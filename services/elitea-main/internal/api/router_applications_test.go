@@ -15,21 +15,21 @@ var applicationRoutes = []struct {
 	method string
 	path   string
 }{
-	{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/1"},
-	{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/1"},
-	{http.MethodGet, "/api/v2/elitea_core/application/prompt_lib/1/2"},
-	{http.MethodPut, "/api/v2/elitea_core/application/prompt_lib/1/2"},
-	{http.MethodDelete, "/api/v2/elitea_core/application/prompt_lib/1/2"},
-	{http.MethodGet, "/api/v2/elitea_core/versions/prompt_lib/1/2"},
-	{http.MethodPost, "/api/v2/elitea_core/versions/prompt_lib/1/2"},
-	{http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/1/2/3"},
-	{http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/1/2/3"},
-	{http.MethodDelete, "/api/v2/elitea_core/version/prompt_lib/1/2/3"},
+	{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001"},
+	{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001"},
+	{http.MethodGet, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodPut, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodDelete, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodGet, "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodPost, "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
+	{http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
+	{http.MethodDelete, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
 	// PATCH on this path is the expanded READ the SDK calls, not an update (#336).
-	{http.MethodPatch, "/api/v2/elitea_core/version/prompt_lib/1/2/3"},
-	{http.MethodGet, "/api/v2/elitea_core/default_version/prompt_lib/1/2"},
-	{http.MethodPatch, "/api/v2/elitea_core/default_version/prompt_lib/1/2/3"},
-	{http.MethodPost, "/api/v2/elitea_core/batch_replace_version/prompt_lib/1/2/3"},
+	{http.MethodPatch, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
+	{http.MethodGet, "/api/v2/elitea_core/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+	{http.MethodPatch, "/api/v2/elitea_core/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
+	{http.MethodPost, "/api/v2/elitea_core/batch_replace_version/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
 }
 
 // TestRouterRegistersEveryApplicationRouteWhenAppsRepoIsComposed pins that
@@ -54,7 +54,7 @@ func TestRouterRegistersEveryApplicationRouteWhenAppsRepoIsComposed(t *testing.T
 	// Control: an unregistered path under the same mounted group still 404s,
 	// so "not 404" below is a real signal.
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/not_a_real_route/prompt_lib/1", nil)))
+	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/not_a_real_route/prompt_lib/00000000-0000-0000-0000-000000000001", nil)))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("an unregistered path answers %d, so this test cannot detect a missing route", response.Code)
 	}
@@ -87,7 +87,7 @@ func TestRouterDropsApplicationRoutesWithoutAppsRepo(t *testing.T) {
 	// The group really is mounted: a sibling route registered by SkillsRepo
 	// answers.
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/1", nil)))
+	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", nil)))
 	if response.Code == http.StatusNotFound {
 		t.Fatalf("the prototype group is not mounted, so this test proves nothing")
 	}

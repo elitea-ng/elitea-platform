@@ -3,9 +3,10 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -127,10 +128,10 @@ type SavedChildCatalogSource interface {
 
 // Captures are populated only by Main's runtime-version freeze, before secrets.
 type FrozenSavedChildVersionCapture interface {
-	CaptureFrozenSavedChildVersion(context.Context, ContentClaim, uint64, uint64, string, json.RawMessage, json.RawMessage) error
+	CaptureFrozenSavedChildVersion(context.Context, ContentClaim, objectids.ApplicationID, objectids.ApplicationVersionID, string, json.RawMessage, json.RawMessage) error
 }
 type FrozenSavedChildVersionReader interface {
-	ReadFrozenSavedChildVersion(context.Context, ContentClaim, uint64, uint64, string) (json.RawMessage, error)
+	ReadFrozenSavedChildVersion(context.Context, ContentClaim, objectids.ApplicationID, objectids.ApplicationVersionID, string) (json.RawMessage, error)
 }
 type RuntimeSavedChildCatalogSource struct{ captures FrozenSavedChildVersionReader }
 
@@ -193,20 +194,20 @@ func (source *RuntimeSavedChildCatalogSource) CaptureSavedChildCatalog(ctx conte
 	if source == nil || source.captures == nil || request.Validate() != nil || parent.ResourceProjectID != input.ProjectID || parent.ActorID != input.ActorID {
 		return CapturedSavedChildCatalog{}, scope.ErrDenied
 	}
-	selected, err := savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID.Int64())
+	selected, err := savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID)
 	owned := request.Family.Kind == "map_item" || request.Family.Kind == "parallel_branch"
 	rootID := selected
 	if owned {
-		rootID = [2]uint64{parent.ApplicationID, parent.VersionID}
+		rootID = SavedChild{ApplicationID: parent.ApplicationID, VersionID: parent.VersionID}
 	}
-	if err != nil || rootID[0] != request.Selected.ApplicationID || rootID[1] != request.Selected.VersionID || request.Selected.MemberPath != "" {
+	if err != nil || rootID.ApplicationID != request.Selected.ApplicationID || rootID.VersionID != request.Selected.VersionID || request.Selected.MemberPath != "" {
 		return CapturedSavedChildCatalog{}, scope.ErrDenied
 	}
 	expected := map[string]string{}
 	for _, member := range request.Members {
 		expected[member.MemberPath] = member.FrozenDefinitionSHA256
 	}
-	capture := catalogCapture{source: source, claim: claim, expected: expected, input: input, cache: map[[2]uint64][]byte{}, counted: map[[2]uint64]bool{}, resolving: map[[2]uint64]bool{}, definitions: map[string][]byte{}, members: map[string]scope.Member{}, blocked: map[string]bool{}}
+	capture := catalogCapture{source: source, claim: claim, expected: expected, input: input, cache: map[SavedChild][]byte{}, counted: map[SavedChild]bool{}, resolving: map[SavedChild]bool{}, definitions: map[string][]byte{}, members: map[string]scope.Member{}, blocked: map[string]bool{}}
 	if owned {
 		capture.rootOwnedNode = request.Family.OwnedNodeID
 		capture.cache[rootID] = bytes.Clone(parent.PreRedemptionVersion)
@@ -242,9 +243,9 @@ type catalogCapture struct {
 	claim         ContentClaim
 	expected      map[string]string
 	input         HTTPActionInput
-	cache         map[[2]uint64][]byte
-	counted       map[[2]uint64]bool
-	resolving     map[[2]uint64]bool
+	cache         map[SavedChild][]byte
+	counted       map[SavedChild]bool
+	resolving     map[SavedChild]bool
 	definitions   map[string][]byte
 	members       map[string]scope.Member
 	hops          int
@@ -254,7 +255,7 @@ type catalogCapture struct {
 	total         int
 }
 
-func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path string, depth int) error {
+func (capture *catalogCapture) saved(ctx context.Context, id SavedChild, path string, depth int) error {
 	if depth > scope.MaxMemberPathTiers || capture.edges >= scope.MaxEdgeTraversals || len(capture.members) == scope.MaxFamilyMembers || capture.resolving[id] {
 		return scope.ErrDenied
 	}
@@ -275,11 +276,11 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 			return scope.ErrDenied
 		}
 		var err error
-		raw, err = capture.source.captures.ReadFrozenSavedChildVersion(ctx, capture.claim, id[0], id[1], expected)
+		raw, err = capture.source.captures.ReadFrozenSavedChildVersion(ctx, capture.claim, id.ApplicationID, id.VersionID, expected)
 		if err != nil {
 			return err
 		}
-		if scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw) != expected {
+		if scope.FrozenDefinitionDigest(capture.input.ProjectID, id.ApplicationID, id.VersionID, raw) != expected {
 			return scope.ErrDenied
 		}
 		if len(raw) > scope.MaxDefinitionBytes || capture.total+len(raw) > scope.MaxCatalogBytes {
@@ -288,7 +289,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 		capture.total += len(raw)
 		capture.cache[id] = bytes.Clone(raw)
 	}
-	if scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw) != capture.expected[path] {
+	if scope.FrozenDefinitionDigest(capture.input.ProjectID, id.ApplicationID, id.VersionID, raw) != capture.expected[path] {
 		return scope.ErrDenied
 	}
 	var version struct {
@@ -298,12 +299,12 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 	if json.Unmarshal(raw, &version) != nil {
 		return scope.ErrDenied
 	}
-	digest := scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw)
+	digest := scope.FrozenDefinitionDigest(capture.input.ProjectID, id.ApplicationID, id.VersionID, raw)
 	capture.definitions[digest] = bytes.Clone(raw)
 	if _, exists := capture.members[path]; exists {
 		return scope.ErrDenied
 	}
-	capture.members[path] = scope.Member{MemberPath: path, ApplicationID: id[0], VersionID: id[1], FrozenDefinitionSHA256: digest, YAMLSHA256: scope.Digest([]byte(version.Instructions))}
+	capture.members[path] = scope.Member{MemberPath: path, ApplicationID: id.ApplicationID, VersionID: id.VersionID, FrozenDefinitionSHA256: digest, YAMLSHA256: scope.Digest([]byte(version.Instructions))}
 	if version.AgentType != "pipeline" {
 		return nil
 	}
@@ -336,7 +337,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 		if scalar(node["type"]) != "agent" {
 			continue
 		}
-		child, err := savedToolSelection(raw, scalar(node["tool"]), capture.input.ProjectID.Int64())
+		child, err := savedToolSelection(raw, scalar(node["tool"]), capture.input.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -356,21 +357,36 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 
 // The caller's selector is checked against the exact immutable parent tool.
 // Same names without matching selected IDs never authorize another application.
-func savedToolSelection(raw []byte, alias string, project int64) ([2]uint64, error) {
+func savedToolSelection(raw []byte, alias string, project objectids.ProjectID) (SavedChild, error) {
 	return savedToolSelectionBy(raw, alias, project, false)
 }
 
 // Native call names are generated from selected IDs by application_tool_name.
 // The editable display alias does not select an application for a model call.
-func savedNativeToolSelection(raw []byte, callName string, project int64) ([2]uint64, error) {
+func savedNativeToolSelection(raw []byte, callName string, project objectids.ProjectID) (SavedChild, error) {
 	return savedToolSelectionBy(raw, callName, project, true)
 }
 
-func SavedApplicationCallName(application, version uint64) string {
-	return fmt.Sprintf("elitea_agent_%d_v_%d", application, version)
+// SavedChild names one saved application version: the agent and its version.
+type SavedChild struct {
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
-func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) ([2]uint64, error) {
+// SavedApplicationCallName is the name of the tool that calls a saved agent
+// version. It is not the two ids: they are 72 characters of text, more than the
+// 64 that a model provider allows in a tool name, so the name carries the first
+// 12 bytes of a SHA-256 over their text. The worker writes the same name
+// (agents/application_tools.rs application_key).
+func SavedApplicationCallName(application objectids.ApplicationID, version objectids.ApplicationVersionID) string {
+	sum := sha256.New()
+	sum.Write([]byte("elitea.application-tool-key.v1\x00"))
+	sum.Write([]byte(application.String()))
+	sum.Write([]byte(version.String()))
+	return "elitea_agent_" + hex.EncodeToString(sum.Sum(nil)[:12])
+}
+
+func savedToolSelectionBy(raw []byte, alias string, project objectids.ProjectID, native bool) (SavedChild, error) {
 	var version struct {
 		Tools []struct {
 			Kind     string `json:"type"`
@@ -383,30 +399,30 @@ func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) 
 		} `json:"tools"`
 	}
 	if alias == "" || json.Unmarshal(raw, &version) != nil {
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
-	var selected [2]uint64
+	var selected SavedChild
 	found := false
 	for _, tool := range version.Tools {
 		name := tool.Alias
 		if native {
-			name = SavedApplicationCallName(uint64(tool.Settings.ApplicationID), uint64(tool.Settings.VersionID))
+			name = SavedApplicationCallName(tool.Settings.ApplicationID, tool.Settings.VersionID)
 		}
 		if name != alias {
 			continue
 		}
-		if found || tool.Kind != "application" || tool.Settings.ApplicationID <= 0 || tool.Settings.VersionID <= 0 || tool.Settings.ApplicationID > 2147483647 || tool.Settings.VersionID > 2147483647 || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != objectids.ProjectIDFromInt64(project) {
-			return [2]uint64{}, scope.ErrDenied
+		if found || tool.Kind != "application" || !tool.Settings.ApplicationID.Valid() || !tool.Settings.VersionID.Valid() || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != project {
+			return SavedChild{}, scope.ErrDenied
 		}
 		found = true
-		selected = [2]uint64{uint64(tool.Settings.ApplicationID), uint64(tool.Settings.VersionID)}
+		selected = SavedChild{ApplicationID: tool.Settings.ApplicationID, VersionID: tool.Settings.VersionID}
 	}
 	if !found {
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 	return selected, nil
 }
-func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]uint64, error) {
+func savedChildEdge(raw []byte, family scope.OriginalFamily, project objectids.ProjectID) (SavedChild, error) {
 	if family.Kind == "agent_native" {
 		return savedNativeToolSelection(raw, family.NodeID, project)
 	}
@@ -414,59 +430,59 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 		Instructions string `json:"instructions"`
 	}
 	if json.Unmarshal(raw, &version) != nil {
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 	nodes, err := savedPipelineNodes(version.Instructions)
 	if err != nil {
-		return [2]uint64{}, err
+		return SavedChild{}, err
 	}
 	node := nodes[family.NodeID]
 	if node == nil {
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 	switch family.Kind {
 	case "agent_graph":
 		owned, err := savedOwnedNodeIDs(nodes)
 		if err != nil || owned[family.NodeID] || scalar(node["type"]) != "agent" {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 		return savedToolSelection(raw, scalar(node["tool"]), project)
 	case "map_item":
 		if scalar(node["type"]) != "map" || scalar(node["worker"]) != family.OwnedNodeID {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 		limit := uint64(maxFanoutChildren)
 		if maxItemsNode := node["max_items"]; maxItemsNode != nil {
 			if maxItemsNode.Kind != yaml.ScalarNode || maxItemsNode.Tag != "!!int" || maxItemsNode.Anchor != "" {
-				return [2]uint64{}, scope.ErrDenied
+				return SavedChild{}, scope.ErrDenied
 			}
 			parsed, err := strconv.ParseUint(maxItemsNode.Value, 10, 32)
 			if err != nil || parsed == 0 || parsed > maxFanoutChildren {
-				return [2]uint64{}, scope.ErrDenied
+				return SavedChild{}, scope.ErrDenied
 			}
 			limit = parsed
 		}
 		if uint64(family.Ordinal) >= limit {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 	case "parallel_branch":
 		if scalar(node["type"]) != "parallel" {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 		branches := node["branches"]
 		if branches == nil || branches.Kind != yaml.SequenceNode || int(family.Ordinal) >= len(branches.Content) {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 		branch, err := scopeYAMLFields(branches.Content[family.Ordinal])
 		if err != nil || scalar(branch["node"]) != family.OwnedNodeID {
-			return [2]uint64{}, scope.ErrDenied
+			return SavedChild{}, scope.ErrDenied
 		}
 	default:
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 	owned := nodes[family.OwnedNodeID]
 	if owned == nil {
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 	switch scalar(owned["type"]) {
 	case "agent":
@@ -475,15 +491,15 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 		// 5d-3/5e-4: direct HTTP Request or DB Action node owned by a Parallel
 		// branch or Map worker. The node lives directly in the parent pipeline;
 		// no child application edge exists.
-		return [2]uint64{}, nil
+		return SavedChild{}, nil
 	default:
-		return [2]uint64{}, scope.ErrDenied
+		return SavedChild{}, scope.ErrDenied
 	}
 }
 
 // SavedChildEdge is a pure declaration selector for the registering repository.
 // It does not grant execution; the current-claim transaction and registry do.
-func SavedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]uint64, error) {
+func SavedChildEdge(raw []byte, family scope.OriginalFamily, project objectids.ProjectID) (SavedChild, error) {
 	return savedChildEdge(raw, family, project)
 }
 func scalar(node *yaml.Node) string {

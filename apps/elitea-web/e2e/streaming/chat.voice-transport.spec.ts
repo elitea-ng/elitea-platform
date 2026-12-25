@@ -53,8 +53,8 @@ const CHAT_MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 /** What `deploy/mock-llm/server.py` answers for every transcription (`TRANSCRIPT_TEXT`). */
 const MOCK_TRANSCRIPT = 'MOCK TRANSCRIPT from the speech model';
 
-const ASR_MODELS_RE = /\/configurations\/models\/(\d+)\?.*section=asr/;
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
+const ASR_MODELS_RE = /\/configurations\/models\/([0-9a-f-]{36})\?.*section=asr/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
 
 interface VoiceModel {
   readonly credentialId: string;
@@ -177,7 +177,7 @@ async function openChatAndReadProject(page: Page): Promise<string> {
   await page.goto(`${BASE_URL}/app/chat`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
   const projectId = ASR_MODELS_RE.exec((await asrLookup).url())?.[1] ?? '';
-  expect(projectId, 'the composer must look up transcription models for a real project').toMatch(/^\d+$/);
+  expect(projectId, 'the composer must look up transcription models for a real project').toMatch(/^[0-9a-f-]{36}$/);
   return projectId;
 }
 

@@ -174,7 +174,7 @@ func registryBucket(t *testing.T, fixture map[string]any) *fakeStore {
 // whole rather than key by key.
 var llmSettings = map[string]any{
 	"model_name": "gpt-4o", "api_base": "http://elitea/llm/v1",
-	"api_key": "<redacted>", "organization": "90200",
+	"api_key": "<redacted>", "organization": "00000000-0000-0000-0000-000000090200",
 }
 
 // wikiRunner is the family over one bucket and canned model-backed halves.

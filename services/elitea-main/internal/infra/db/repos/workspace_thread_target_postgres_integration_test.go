@@ -55,33 +55,33 @@ func TestPostgresThreadTargetReadsTheHandedOffThread(t *testing.T) {
 	conversation := f.thread.thread.ConversationUUID
 
 	// HANDING_OFF: a handed-off thread, not idle.
-	target, err := repo.ThreadTarget(ctx, 1, conversation)
+	target, err := repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	if err != nil || target.Idle || target.Agent || target.ParticipantID != f.model || target.ConversationUUID != conversation {
 		t.Fatalf("handing off = %+v, %v", target, err)
 	}
 	f.completeStopped(t, owner, "")
-	if target, err = repo.ThreadTarget(ctx, 1, conversation); err != nil || !target.Idle {
+	if target, err = repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), conversation); err != nil || !target.Idle {
 		t.Fatalf("cloud idle = %+v, %v", target, err)
 	}
 	// An answer of the thread that still streams: not idle.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		f.thread.conversationID, f.model); err != nil {
 		t.Fatal(err)
 	}
-	if target, err = repo.ThreadTarget(ctx, 1, conversation); err != nil || target.Idle {
+	if target, err = repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), conversation); err != nil || target.Idle {
 		t.Fatalf("streaming = %+v, %v", target, err)
 	}
 	// Another project, or a conversation never handed off: not found.
-	if _, err := repo.ThreadTarget(ctx, 2, conversation); !errors.Is(err, workspacehandoff.ErrNotFound) {
+	if _, err := repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(2), conversation); !errors.Is(err, workspacehandoff.ErrNotFound) {
 		t.Fatalf("another project = %v", err)
 	}
 	plain := seedLocalWorkThread(t, pool, owner, "local_work")
-	if _, err := repo.ThreadTarget(ctx, 1, plain.thread.ConversationUUID); !errors.Is(err, workspacehandoff.ErrNotFound) {
+	if _, err := repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), plain.thread.ConversationUUID); !errors.Is(err, workspacehandoff.ErrNotFound) {
 		t.Fatalf("never handed off = %v", err)
 	}
-	if _, err := repo.ThreadTarget(ctx, 1, uuid.NewString()); !errors.Is(err, workspacehandoff.ErrNotFound) {
+	if _, err := repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), uuid.NewString()); !errors.Is(err, workspacehandoff.ErrNotFound) {
 		t.Fatalf("no conversation = %v", err)
 	}
 }
@@ -139,30 +139,30 @@ func TestPostgresCloudThreadAdmissionIsFencedAndSingle(t *testing.T) {
 	}
 
 	// The overlap read: the run goes until its execution settles.
-	if active, err := repo.RunActive(ctx, 1, admitted); err != nil || !active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), admitted); err != nil || !active {
 		t.Fatalf("running = %v, %v", active, err)
 	}
-	if active, err := repo.RunActive(ctx, 2, admitted); err != nil || active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(2), admitted); err != nil || active {
 		t.Fatalf("another project = %v, %v", active, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = now()
 WHERE execution_id = $1`, admitted); err != nil {
 		t.Fatal(err)
 	}
-	if active, err := repo.RunActive(ctx, 1, admitted); err != nil || active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), admitted); err != nil || active {
 		t.Fatalf("settled = %v, %v", active, err)
 	}
-	if active, err := repo.RunActive(ctx, 1, uuidHex32()); err != nil || active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), uuidHex32()); err != nil || active {
 		t.Fatalf("unknown = %v, %v", active, err)
 	}
 
 	// CLOUD_RUNNING: the fence names the running turn.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
 		f.thread.conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.workspace_handoffs SET state = 'CLOUD_RUNNING', running_execution_id = $2
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, conversation, admitted); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, conversation, admitted); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := admissions.Submit(ctx, f.question(owner, nil)); !errors.Is(err, agentapp.ErrCloudTurnRunning) {
@@ -170,7 +170,7 @@ WHERE project_id = 1 AND conversation_uuid = $1::uuid`, conversation, admitted);
 	}
 	// A take back pending while the turn runs: refused as Local work.
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.workspace_handoffs SET reclaim_pending = TRUE
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, conversation); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := admissions.Submit(ctx, f.question(owner, nil)); !errors.Is(err, agentapp.ErrLocalWorkThread) {
@@ -197,7 +197,7 @@ func TestPostgresThreadOccurrenceChainNotifiesTheOwner(t *testing.T) {
 	f.completeStopped(t, owner, "")
 	request := f.question(owner, nil)
 	request.Unattended = &agentapp.UnattendedAdmission{Start: &unattended.ChainStart{
-		ProjectID: 1, OwnerUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
 		Origin: unattended.OriginCloud, TriggerOrigin: "schedule",
 		Grant:             unattended.Grant{GrantID: uuid.NewString(), ContinueStepLimit: true, ContinueOutputLimit: true},
 		Limits:            unattended.Limits{MaxContinuations: 3, Deadline: time.Hour},
@@ -212,13 +212,13 @@ func TestPostgresThreadOccurrenceChainNotifiesTheOwner(t *testing.T) {
 WHERE execution_id = $1`, outcome.ExecutionID); err != nil {
 		t.Fatal(err)
 	}
-	if active, err := repo.RunActive(ctx, 1, outcome.ExecutionID); err != nil || !active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), outcome.ExecutionID); err != nil || !active {
 		t.Fatalf("open chain = %v, %v", active, err)
 	}
 	if ended, err := NewRunChainsRepository(pool).EndChain(ctx, outcome.ExecutionID, unattended.EndCompleted, ""); err != nil || !ended {
 		t.Fatalf("end chain = %v, %v", ended, err)
 	}
-	if active, err := repo.RunActive(ctx, 1, outcome.ExecutionID); err != nil || active {
+	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), outcome.ExecutionID); err != nil || active {
 		t.Fatalf("ended chain = %v, %v", active, err)
 	}
 	var user int64
@@ -248,17 +248,17 @@ func TestPostgresThreadRunPolicyIsWrittenWithTheAdmission(t *testing.T) {
 	conversation := f.thread.thread.ConversationUUID
 	policy := func(action string, version int64) *agentapp.UnattendedRunPolicy {
 		return &agentapp.UnattendedRunPolicy{
-			ProjectID: 1, ConversationUUID: conversation, TriggerOrigin: "schedule",
-			VersionID: objectids.ApplicationVersionID(version), OwnerUserID: owner, OnApprovalRequired: action,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: conversation, TriggerOrigin: "schedule",
+			VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), OwnerUserID: owner, OnApprovalRequired: action,
 		}
 	}
-	read := func() (action string, version int64, found bool) {
+	read := func() (action string, version objectids.ApplicationVersionID, found bool) {
 		t.Helper()
 		err := pool.QueryRow(ctx, `
 SELECT on_approval_required, version_id FROM elitea_runtime.unattended_run_policies
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, conversation).Scan(&action, &version)
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, conversation).Scan(&action, &version)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", 0, false
+			return "", objectids.ApplicationVersionID{}, false
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -288,7 +288,7 @@ WHERE project_id = 1 AND conversation_uuid = $1::uuid`, conversation).Scan(&acti
 	var action string
 	if err := pool.QueryRow(ctx, `
 SELECT p.on_approval_required FROM elitea_runtime.execution_jobs j
-JOIN elitea_runtime.unattended_run_policies p ON p.project_id = 1 AND p.conversation_uuid = $2::uuid
+JOIN elitea_runtime.unattended_run_policies p ON p.project_id = '00000000-0000-0000-0000-000000000001' AND p.conversation_uuid = $2::uuid
 WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); err != nil || action != "skip" {
 		t.Fatalf("snapshot with the turn = %q, %v", action, err)
 	}
@@ -300,12 +300,12 @@ WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); er
 	if _, err := admissions.Submit(ctx, busy); err == nil {
 		t.Fatal("a second occurrence started while the first streams")
 	}
-	if action, version, _ := read(); action != "skip" || version != 7 {
-		t.Fatalf("snapshot after a refused occurrence = %s, %d", action, version)
+	if action, version, _ := read(); action != "skip" || version != objectids.ApplicationVersionIDFromTestNumber(7) {
+		t.Fatalf("snapshot after a refused occurrence = %s, %s", action, version)
 	}
 
 	// The next started turn replaces it.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
 		f.thread.conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -314,8 +314,8 @@ WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); er
 	if _, err := admissions.Submit(ctx, next); err != nil {
 		t.Fatal(err)
 	}
-	if action, version, _ := read(); action != "notify_and_wait" || version != 8 {
-		t.Fatalf("snapshot of the next turn = %s, %d", action, version)
+	if action, version, _ := read(); action != "notify_and_wait" || version != objectids.ApplicationVersionIDFromTestNumber(8) {
+		t.Fatalf("snapshot of the next turn = %s, %s", action, version)
 	}
 
 	// A snapshot without the cloud thread fence is refused.

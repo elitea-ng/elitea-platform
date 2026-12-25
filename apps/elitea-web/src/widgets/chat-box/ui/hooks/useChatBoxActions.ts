@@ -34,7 +34,7 @@ export interface UseChatBoxActionsParams {
   readonly messages: readonly ChatMessage[];
   readonly isAgentsPage: boolean | undefined;
   readonly readAloudStop: () => void;
-  readonly onConversationCreated?: ((conversation: { readonly id?: string | number; readonly uuid?: string }) => void) | undefined;
+  readonly onConversationCreated?: ((conversation: { readonly id?: string; readonly uuid?: string }) => void) | undefined;
   /** Tells the user a message went out without the project skills it names, which could not be read. */
   readonly onSkillsUnavailable?: ((message: string) => void) | undefined;
   /** ADR-0050 7c: the `addressed_to` of the question (the agents its mentions address); clears the picks. */

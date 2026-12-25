@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -35,9 +36,9 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.generation = binding.generation
  AND job.capability_id = binding.capability_id
 WHERE response.uuid = $1::uuid
-  AND job.tenant_id = $2::integer::text
-  AND job.resource_project_id = $2::integer
-  AND job.projection_project_id = $2::integer
+  AND job.tenant_id = job.resource_project_id::text
+  AND job.resource_project_id = $2
+  AND job.projection_project_id = $2
   AND job.capability_id IN (
       'agent.execute.application.v1',
       'agent.execute.adhoc.v1'
@@ -46,16 +47,16 @@ WHERE response.uuid = $1::uuid
       conversation.author_id = $3::bigint
       OR (
           question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-          AND (question_author.entity_meta ->> 'id')::bigint
-              = $3::bigint
+          AND question_author.entity_meta ->> 'id'
+              = $3::bigint::text
       )
   )
 `
 
 type GetCurrentAgentTaskStatusParams struct {
-	ResponseMessageID pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ProjectID         int32       `db:"project_id" json:"project_id"`
-	ActorUserID       int64       `db:"actor_user_id" json:"actor_user_id"`
+	ResponseMessageID pgtype.UUID         `db:"response_message_id" json:"response_message_id"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	ActorUserID       int64               `db:"actor_user_id" json:"actor_user_id"`
 }
 
 type GetCurrentAgentTaskStatusRow struct {

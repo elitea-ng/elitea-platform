@@ -51,6 +51,8 @@ def render(extra):
 def code_environment(output):
     candidates = [doc["data"] for doc in yaml.safe_load_all(output)
                   if doc and doc.get("kind") == "ConfigMap"
+                  # The upgrade job reads a hook copy of the same document.
+                  and "helm.sh/hook" not in (doc["metadata"].get("annotations") or {})
                   and "ELITEA_RUNTIME_ENABLED" in doc.get("data", {})]
     if len(candidates) != 1:
         raise AssertionError("Expected exactly one Main runtime configuration")

@@ -45,7 +45,7 @@ func TestWarmAttachmentExtractionFilesTheResultTheFirstTurnReads(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	service.WarmAttachmentExtraction(4242, "chat-attachments", key)
+	service.WarmAttachmentExtraction(objectids.ProjectIDFromTestNumber(4242), "chat-attachments", key)
 	require.Eventually(t, func() bool { return cache.savedCount() == 1 }, 10*time.Second, 5*time.Millisecond)
 
 	response := serveAttachment(t, newAttachmentObjectTestServerWithService(t, service), key)
@@ -72,7 +72,7 @@ func TestWarmAttachmentExtractionIsSkippedWithoutASidecarOrPastItsBound(t *testi
 	uncached, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation), source, extractor, nil)
 	require.NoError(t, err)
-	uncached.WarmAttachmentExtraction(4242, "chat-attachments", key)
+	uncached.WarmAttachmentExtraction(objectids.ProjectIDFromTestNumber(4242), "chat-attachments", key)
 
 	// Every warm-up slot taken: the next one is skipped, not queued.
 	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: 3, ByteLength: 4, UpdatedAt: 5}}
@@ -82,14 +82,14 @@ func TestWarmAttachmentExtractionIsSkippedWithoutASidecarOrPastItsBound(t *testi
 	for range cap(full.warmups) {
 		full.warmups <- struct{}{}
 	}
-	full.WarmAttachmentExtraction(4242, "chat-attachments", key)
+	full.WarmAttachmentExtraction(objectids.ProjectIDFromTestNumber(4242), "chat-attachments", key)
 
 	// An unaddressable key never reaches the source.
 	cache2 := &fakeExtractionCache{version: cache.version}
 	open, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation), source, extractor, cache2)
 	require.NoError(t, err)
-	open.WarmAttachmentExtraction(4242, "chat-attachments", "../escape")
+	open.WarmAttachmentExtraction(objectids.ProjectIDFromTestNumber(4242), "chat-attachments", "../escape")
 
 	time.Sleep(50 * time.Millisecond)
 	require.Zero(t, reads.Load())

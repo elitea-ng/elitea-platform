@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // The per-claim worker token for elitea-vector (ADR-0031 decision 1,
@@ -119,7 +120,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The binding comes from the execution, never from the caller.
-	if !minted.Minted || minted.ProjectID != 1 || minted.ActorID != 42 ||
+	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != 42 ||
 		!slices.Equal(minted.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected mint %+v", minted)
 	}
@@ -134,7 +135,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.ProjectID != 1 || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
+	if facts.ProjectID != g7Project(1) || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
 		!slices.Equal(facts.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected facts %+v", facts)
 	}
@@ -377,7 +378,7 @@ VALUES ($1, $2, $3, clock_timestamp() - interval '1 minute', clock_timestamp() +
 		if _, err := f.mint(t, f.fence, "bearer"); err != nil {
 			t.Fatal(err)
 		}
-		f.exec(t, `UPDATE centry.project SET suspended = true WHERE id = 1`)
+		f.exec(t, `UPDATE centry.project SET suspended = true WHERE id = '00000000-0000-0000-0000-000000000001'`)
 		if f.active(t, "bearer") {
 			t.Fatal("a suspended project's token is active")
 		}
@@ -403,16 +404,25 @@ type memoryFixture struct {
 	schema string
 }
 
+func projectSchemaName(t *testing.T, project objectids.ProjectID) string {
+	t.Helper()
+	name, err := tenantschema.Name(project.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
 func newMemoryFixture(t *testing.T, name string) memoryFixture {
 	t.Helper()
 	f := newVectorClaimFixture(t, name)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var projection int64
+	var projection objectids.ProjectID
 	if err := f.pool.QueryRow(ctx, `SELECT projection_project_id FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, f.fence.ExecutionID).Scan(&projection); err != nil {
 		t.Fatal(err)
 	}
-	m := memoryFixture{vectorClaimFixture: f, schema: fmt.Sprintf("p_%d", projection)}
+	m := memoryFixture{vectorClaimFixture: f, schema: projectSchemaName(t, projection)}
 	// The fixture database is private: its tenant schema is replaced by the
 	// four tables the check reads. Actor is user 42.
 	//  1: private chat, the actor alone (and an agent) -- the turn's response
@@ -422,19 +432,19 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 	for _, statement := range []string{
 		`DROP SCHEMA IF EXISTS @S@ CASCADE`,
 		`CREATE SCHEMA @S@`,
-		`CREATE TABLE @S@.chat_conversations (id serial PRIMARY KEY, uuid uuid NOT NULL, is_private boolean NOT NULL DEFAULT false, source varchar(64) NOT NULL DEFAULT 'elitea')`,
+		`CREATE TABLE @S@.chat_conversations (id uuid PRIMARY KEY, is_private boolean NOT NULL DEFAULT false, source varchar(64) NOT NULL DEFAULT 'elitea')`,
 		`CREATE TABLE @S@.chat_participants (id serial PRIMARY KEY, entity_name text NOT NULL, entity_meta jsonb NOT NULL)`,
-		`CREATE TABLE @S@.chat_participant_mapping (conversation_id int NOT NULL, participant_id int NOT NULL)`,
-		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id int NOT NULL, task_id varchar(64))`,
+		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id int NOT NULL)`,
+		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id uuid NOT NULL, task_id varchar(64))`,
 		`INSERT INTO @S@.chat_participants (id, entity_name, entity_meta) VALUES
 		    (1, 'user', '{"id": 42}'), (2, 'user', '{"id": 43}'), (3, 'application', '{"id": 7}'), (4, 'dummy', '{}')`,
-		`INSERT INTO @S@.chat_conversations (id, uuid, is_private, source) VALUES
-		    (1, '11111111-1111-4111-8111-111111111111', true, 'elitea'),
-		    (2, '22222222-2222-4222-8222-222222222222', true, 'elitea'),
-		    (3, '33333333-3333-4333-8333-333333333333', false, 'elitea'),
-		    (4, '44444444-4444-4444-8444-444444444444', true, 'elitea'),
-		    (5, '55555555-5555-4555-8555-555555555555', true, 'mcp')`,
-		`INSERT INTO @S@.chat_participant_mapping VALUES (1, 1), (1, 3), (1, 4), (2, 1), (2, 2), (2, 3), (3, 1), (4, 2), (5, 1), (5, 3)`,
+		`INSERT INTO @S@.chat_conversations (id, is_private, source) VALUES
+		    (@C1@, true, 'elitea'),
+		    (@C2@, true, 'elitea'),
+		    (@C3@, false, 'elitea'),
+		    (@C4@, true, 'elitea'),
+		    (@C5@, true, 'mcp')`,
+		`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 1), (@C1@, 3), (@C1@, 4), (@C2@, 1), (@C2@, 2), (@C2@, 3), (@C3@, 1), (@C4@, 2), (@C5@, 1), (@C5@, 3)`,
 	} {
 		m.exec(t, m.tenant(statement))
 	}
@@ -442,7 +452,11 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 }
 
 func (m memoryFixture) tenant(statement string) string {
-	return strings.ReplaceAll(statement, "@S@", m.schema)
+	statement = strings.ReplaceAll(statement, "@S@", m.schema)
+	for n := 1; n <= 5; n++ {
+		statement = strings.ReplaceAll(statement, fmt.Sprintf("@C%d@", n), "'"+m.conversationUUID(n)+"'::uuid")
+	}
+	return statement
 }
 
 func (m memoryFixture) conversationUUID(id int) string {
@@ -481,7 +495,7 @@ func (m memoryFixture) turn(t *testing.T, stream, origin string, respondIn int) 
 		t.Fatal(err)
 	}
 	if respondIn > 0 {
-		if _, err := conn.Exec(ctx, m.tenant(`INSERT INTO @S@.chat_message_group (conversation_id, task_id) VALUES ($1, $2)`), respondIn, m.fence.ExecutionID); err != nil {
+		if _, err := conn.Exec(ctx, m.tenant(`INSERT INTO @S@.chat_message_group (conversation_id, task_id) VALUES ($1::uuid, $2)`), m.conversationUUID(respondIn), m.fence.ExecutionID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -583,7 +597,7 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed")
 		}
-		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (1, 2)`))
+		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
 		if allowed("bearer") {
 			t.Fatal("still allowed after a second person joined")
 		}
@@ -591,15 +605,15 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 
 	t.Run("a conversation made public mid-run withdraws it", func(t *testing.T) {
 		m.turn(t, m.conversationUUID(1), "manual", 1)
-		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = 1 AND participant_id = 2`))
+		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed again")
 		}
-		m.exec(t, m.tenant(`UPDATE @S@.chat_conversations SET is_private = false WHERE id = 1`))
+		m.exec(t, m.tenant(`UPDATE @S@.chat_conversations SET is_private = false WHERE id = @C1@`))
 		if allowed("bearer") {
 			t.Fatal("still allowed after the conversation became public")
 		}
-		m.exec(t, m.tenant(`UPDATE @S@.chat_conversations SET is_private = true WHERE id = 1`))
+		m.exec(t, m.tenant(`UPDATE @S@.chat_conversations SET is_private = true WHERE id = @C1@`))
 	})
 
 	t.Run("no intent, or a project intent, decides nothing personal", func(t *testing.T) {
@@ -656,14 +670,14 @@ func TestPostgresVectorClaimTokenSharedWritesAreRefusedInATaintedConversation(t 
 		t.Fatal("a personal WRITE tainted the conversation")
 	}
 	// A refused personal read (the conversation is shared) reads nothing.
-	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (1, 2)`))
+	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
 	if m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {
 		t.Fatal("precondition: refused in a shared conversation")
 	}
 	if refused("bearer", MemoryIntentProjectWrite) {
 		t.Fatal("a refused personal read tainted the conversation")
 	}
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = 1 AND participant_id = 2`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
 
 	// Turn 1 reads personal memory: the conversation is tainted.
 	if !m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {
@@ -728,7 +742,8 @@ func TestPostgresVectorClaimTokenParallelReadAndWriteAreSerialised(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, conversationLock, int64(1), m.conversationUUID(1)); err != nil {
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, conversationLock, objectids.ProjectIDFromTestNumber(1), m.conversationUUID(1)); err != nil {
 		t.Fatal(err)
 	}
 	type answer struct {
@@ -810,12 +825,12 @@ FROM elitea_runtime.execution_jobs WHERE execution_id = $1`,
 		t.Fatalf("bundle content added the memory source: %v", got)
 	}
 	// The execution's admitted memory toolkits are copied.
-	f.exec(t, `UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{9}' WHERE execution_id = $1`, f.fence.ExecutionID)
+	f.exec(t, `UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{00000000-0000-0000-0000-000000000009}' WHERE execution_id = $1`, f.fence.ExecutionID)
 	if got := mint("bearer-memory"); !slices.Equal(got, []string{"toolkit_index", "memory"}) {
 		t.Fatalf("an admitted memory toolkit: sources %v", got)
 	}
 	facts, err := f.store.Facts(ctx, sha256.Sum256([]byte("bearer-memory")), MemoryIntentNone)
-	if err != nil || !slices.Equal(facts.MemoryToolkits, []objectids.ToolkitID{9}) {
+	if err != nil || !slices.Equal(facts.MemoryToolkits, []objectids.ToolkitID{g7Toolkit(9)}) {
 		t.Fatalf("memory toolkits = %v, %v; want [9]", facts.MemoryToolkits, err)
 	}
 	// A re-mint decodes nothing: an unreadable bundle entry does not matter.
@@ -858,9 +873,9 @@ func TestPostgresVectorClaimTokenADeletedConversationRefusesSharedWrites(t *test
 	if m.facts(t, "bearer", MemoryIntentSharedIndexWrite).ProjectMemoryWriteRefused {
 		t.Fatal("precondition: allowed while the conversation exists")
 	}
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = 1`))
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_message_group WHERE conversation_id = 1`))
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_conversations WHERE id = 1`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_message_group WHERE conversation_id = @C1@`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_conversations WHERE id = @C1@`))
 	for _, intent := range []MemoryIntent{MemoryIntentProjectWrite, MemoryIntentSharedIndexWrite} {
 		if !m.facts(t, "bearer", intent).ProjectMemoryWriteRefused {
 			t.Fatalf("intent %d allowed after the conversation was deleted", intent)

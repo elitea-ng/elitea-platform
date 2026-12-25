@@ -36,7 +36,7 @@ func frozenInvocation(t *testing.T, snapshot *FrozenSnapshot, inputs string) Inv
 }
 
 func TestFreezeSnapshotV2FreezesTemplateAndRuleNameOnly(t *testing.T) {
-	snapshot, err := FreezeSnapshot(31, 41, frozenPipeline)
+	snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), frozenPipeline)
 	if err != nil || snapshot == nil || len(snapshot.Nodes) != 1 {
 		t.Fatalf("freeze: %v %v", snapshot, err)
 	}
@@ -50,13 +50,13 @@ func TestFreezeSnapshotV2FreezesTemplateAndRuleNameOnly(t *testing.T) {
 		t.Fatalf("template wire\n got %s\nwant %s", wire, want)
 	}
 	// Byte-identical source freezes byte-identically; an edit rebinds.
-	again, _ := FreezeSnapshot(31, 41, frozenPipeline)
-	edited, _ := FreezeSnapshot(31, 41, frozenPipeline+"# edit\n")
+	again, _ := FreezeSnapshot(testApplication(31), testVersion(41), frozenPipeline)
+	edited, _ := FreezeSnapshot(testApplication(31), testVersion(41), frozenPipeline+"# edit\n")
 	if again.Nodes[0].BindingDigest != node.BindingDigest || edited.Nodes[0].BindingDigest == node.BindingDigest || edited.Nodes[0].TemplateDigest != node.TemplateDigest {
 		t.Fatal("binding digest does not bind the exact saved instructions")
 	}
 	// Integer and decimal YAML tokens stay distinct (no float round trip).
-	decimal, err := FreezeSnapshot(31, 41, strings.Replace(frozenPipeline, "n: 1}", "n: 1.0}", 1))
+	decimal, err := FreezeSnapshot(testApplication(31), testVersion(41), strings.Replace(frozenPipeline, "n: 1}", "n: 1.0}", 1))
 	if err != nil || decimal.Nodes[0].TemplateDigest == node.TemplateDigest {
 		t.Fatalf("integer and decimal conflated: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestFreezeSnapshotRefusesRevisionOneAndAmbiguousYAML(t *testing.T) {
 		"bad operation":   strings.Replace(frozenPipeline, "operation: tracker.create_item", "operation: Tracker/Create", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := FreezeSnapshot(31, 41, bad); err == nil {
+			if _, err := FreezeSnapshot(testApplication(31), testVersion(41), bad); err == nil {
 				t.Fatal("admitted")
 			}
 		})
@@ -85,12 +85,12 @@ func TestFreezeSnapshotRefusesRevisionOneAndAmbiguousYAML(t *testing.T) {
 }
 
 func TestFrozenVerifySelectsTemplateAndRefusesTampering(t *testing.T) {
-	snapshot, err := FreezeSnapshot(31, 41, frozenPipeline)
+	snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), frozenPipeline)
 	if err != nil {
 		t.Fatal(err)
 	}
 	inv := frozenInvocation(t, snapshot, `{"headers":{"x-trace-id":"t"},"idempotency_key":"k1","path":{"item":"i"}}`)
-	template, err := snapshot.Verify(31, 41, frozenPipeline, inv)
+	template, err := snapshot.Verify(testApplication(31), testVersion(41), frozenPipeline, inv)
 	if err != nil || template.Operation != "tracker.create_item" {
 		t.Fatalf("verify: %v", err)
 	}
@@ -100,29 +100,29 @@ func TestFrozenVerifySelectsTemplateAndRefusesTampering(t *testing.T) {
 	} {
 		changed := inv
 		change(&changed)
-		if _, err := snapshot.Verify(31, 41, frozenPipeline, changed); err == nil {
+		if _, err := snapshot.Verify(testApplication(31), testVersion(41), frozenPipeline, changed); err == nil {
 			t.Fatalf("%s tampering admitted", name)
 		}
 	}
-	if _, err := snapshot.Verify(31, 42, frozenPipeline, inv); err == nil {
+	if _, err := snapshot.Verify(testApplication(31), testVersion(42), frozenPipeline, inv); err == nil {
 		t.Fatal("other version admitted")
 	}
-	if _, err := snapshot.Verify(32, 41, frozenPipeline, inv); err == nil {
+	if _, err := snapshot.Verify(testApplication(32), testVersion(41), frozenPipeline, inv); err == nil {
 		t.Fatal("other application admitted")
 	}
-	if _, err := snapshot.Verify(31, 41, frozenPipeline+"#edit", inv); err == nil {
+	if _, err := snapshot.Verify(testApplication(31), testVersion(41), frozenPipeline+"#edit", inv); err == nil {
 		t.Fatal("edited instructions admitted")
 	}
 	tampered := *snapshot
 	tampered.Nodes = append([]FrozenNode(nil), snapshot.Nodes...)
 	tampered.Nodes[0].TemplateWireB64 = base64.StdEncoding.EncodeToString([]byte(`{"operation":"other.rule","request":{},"response":{"mode":"json"}}`))
-	if _, err := tampered.Verify(31, 41, frozenPipeline, inv); err == nil {
+	if _, err := tampered.Verify(testApplication(31), testVersion(41), frozenPipeline, inv); err == nil {
 		t.Fatal("swapped template admitted")
 	}
 }
 
 func TestParseInvocationBoundsAndIdentity(t *testing.T) {
-	snapshot, _ := FreezeSnapshot(31, 41, frozenPipeline)
+	snapshot, _ := FreezeSnapshot(testApplication(31), testVersion(41), frozenPipeline)
 	inv := frozenInvocation(t, snapshot, `{"path":{"item":"i"}}`)
 	if _, err := ParseInvocation(inv); err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ nodes:
       execute_once: false
     transition: END
 `
-	snapshot, err := FreezeSnapshot(31, 41, pipelineWithSettings)
+	snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), pipelineWithSettings)
 	if err != nil || snapshot == nil || len(snapshot.Nodes) != 1 {
 		t.Fatalf("freeze with input+settings: %v %v", snapshot, err)
 	}
@@ -220,7 +220,7 @@ nodes:
 	}
 	// settings.timeout_ms above 30s must be refused.
 	overTimeout := strings.Replace(pipelineWithSettings, "timeout_ms: 15000", "timeout_ms: 30001", 1)
-	if _, err := FreezeSnapshot(31, 41, overTimeout); err == nil {
+	if _, err := FreezeSnapshot(testApplication(31), testVersion(41), overTimeout); err == nil {
 		t.Fatal("settings.timeout_ms > 30000 was admitted")
 	}
 }
@@ -253,7 +253,7 @@ nodes:
 	if owned, err := IsFanoutOwnedNode(directFanout, "top_http"); err != nil || owned {
 		t.Fatalf("top-level HTTP node: owned=%v err=%v", owned, err)
 	}
-	if snap, err := FreezeSnapshot(31, 41, directFanout); err != nil || snap == nil || len(snap.Nodes) != 2 {
+	if snap, err := FreezeSnapshot(testApplication(31), testVersion(41), directFanout); err != nil || snap == nil || len(snap.Nodes) != 2 {
 		t.Fatalf("valid fan-out HTTP freeze failed: snap=%v err=%v", snap, err)
 	}
 
@@ -324,7 +324,7 @@ nodes:
 			if owned, err := IsFanoutOwnedNode(yamlDoc, "send_item"); err == nil || owned {
 				t.Fatalf("IsFanoutOwnedNode admitted %s: owned=%v err=%v", name, owned, err)
 			}
-			if snap, err := FreezeSnapshot(31, 41, yamlDoc); err == nil || snap != nil {
+			if snap, err := FreezeSnapshot(testApplication(31), testVersion(41), yamlDoc); err == nil || snap != nil {
 				t.Fatalf("FreezeSnapshot admitted %s: snap=%v err=%v", name, snap, err)
 			}
 		})

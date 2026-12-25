@@ -154,7 +154,7 @@ func governedApplication(request SubmitRequest) (objectids.ApplicationID, object
 		// An idle compaction runs the source's version (issue 1776).
 		return request.CurrentIdleCompactionTurn.ApplicationID, request.CurrentIdleCompactionTurn.ApplicationVersionID
 	}
-	return 0, 0
+	return objectids.ApplicationID{}, objectids.ApplicationVersionID{}
 }
 
 // Freeze resolves the run's toolkit credentials and returns the input with
@@ -177,18 +177,18 @@ func governedApplication(request SubmitRequest) (objectids.ApplicationID, object
 // so the legacy title expansion refuses to run inside it.
 func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest) (*runtimev1.AgentExecutionInputV1, *GovernedCredentialFreeze, error) {
 	applicationID, versionID := governedApplication(request)
-	if request.CapabilityID != executiondomain.AgentApplicationCapability || versionID <= 0 || request.Input == nil {
+	if request.CapabilityID != executiondomain.AgentApplicationCapability || versionID.IsZero() || request.Input == nil {
 		return request.Input, nil, nil
 	}
-	tenant, err := parsePositive(request.Identity.ResourceProjectID)
-	if err != nil {
+	tenant, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
+	if !ok {
 		return nil, nil, ErrInvalidAgentAdmission
 	}
 	ctx = configurationapp.WithGovernedRun(ctx)
 	// A release run binds the binding of the release's own version row
 	// (release.go); the admission transaction reads the same one.
 	versionID = bindingVersionID(request.Release, versionID)
-	bindingID, boundDigest, found, err := g.bindings.UsableBindingForVersion(ctx, objectids.ProjectIDFromInt64(tenant), versionID)
+	bindingID, boundDigest, found, err := g.bindings.UsableBindingForVersion(ctx, tenant, versionID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("governed credentials: read the agent binding: %w", err)
 	}
@@ -209,7 +209,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 			// the release's, whatever the version row holds now.
 			freeze.DefinitionChecked = true
 			freeze.DefinitionDigest = request.Release.DefinitionDigest
-		} else if err := g.checkDefinition(ctx, objectids.ProjectIDFromInt64(tenant), application, freeze); err != nil {
+		} else if err := g.checkDefinition(ctx, tenant, application, freeze); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -232,7 +232,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 		if idle {
 			return request.Input, freeze, nil
 		}
-		if err := g.definitions.RecordDefinitionMismatch(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, applicationID, versionID); err != nil {
+		if err := g.definitions.RecordDefinitionMismatch(ctx, tenant, bindingID, applicationID, versionID); err != nil {
 			return nil, nil, fmt.Errorf("governed credentials: audit the definition digest mismatch: %w", err)
 		}
 		return request.Input, freeze, nil
@@ -278,13 +278,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 		}
 	}
 	slices.SortFunc(freeze.References, func(a, b GovernedCredentialReference) int {
-		switch {
-		case a.ToolkitID < b.ToolkitID:
-			return -1
-		case a.ToolkitID > b.ToolkitID:
-			return 1
-		}
-		return 0
+		return a.ToolkitID.Compare(b.ToolkitID)
 	})
 	if !changed {
 		return request.Input, freeze, nil
@@ -333,16 +327,20 @@ func (g *GovernedCredentials) checkDefinition(ctx context.Context, tenant object
 
 // freezeToolkit resolves one frozen toolkit entry. It answers a nil
 // reference for an entry that is not a credentialed toolkit.
-func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, bindingID string, entry json.RawMessage) (json.RawMessage, *GovernedCredentialReference, error) {
+func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant objectids.ProjectID, bindingID string, entry json.RawMessage) (json.RawMessage, *GovernedCredentialReference, error) {
 	var tool map[string]json.RawMessage
 	if json.Unmarshal(entry, &tool) != nil {
 		return entry, nil, nil
 	}
-	toolkitID, ok := positiveJSONInt(tool["id"])
+	var rawToolkitID string
+	if json.Unmarshal(tool["id"], &rawToolkitID) != nil {
+		return entry, nil, nil
+	}
+	toolkitID, ok := objectids.Param[objectids.ToolkitID](rawToolkitID)
 	if !ok {
 		return entry, nil, nil
 	}
-	toolkitType, stored, found, err := g.toolkits.StoredToolkit(ctx, objectids.ProjectIDFromInt64(tenant), objectids.ToolkitIDFromInt64(toolkitID))
+	toolkitType, stored, found, err := g.toolkits.StoredToolkit(ctx, tenant, toolkitID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("governed credentials: read a stored toolkit: %w", err)
 	}
@@ -354,7 +352,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		if !ok {
 			return fmt.Errorf("governed credentials: resolve a toolkit credential: %w", err)
 		}
-		return &GovernedCredentialAdmissionError{Code: code, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), err: err}
+		return &GovernedCredentialAdmissionError{Code: code, ToolkitID: toolkitID, err: err}
 	}
 	digest, err := credentialgrant.ToolkitDigest(toolkitType, stored)
 	if err != nil {
@@ -366,18 +364,18 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		// No configuration reference: a toolkit the agent binding binds is
 		// frozen at its digest alone (the broker resolves its reference from
 		// the one usable grant); an unbound one is not governed.
-		bound, err := g.resolver.BindToolkit(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest)
+		bound, err := g.resolver.BindToolkit(ctx, tenant, bindingID, toolkitID, digest)
 		if err != nil {
 			return nil, nil, refuse(err)
 		}
 		if !bound {
 			return entry, nil, nil
 		}
-		return entry, &GovernedCredentialReference{ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitDigest: digest}, nil
+		return entry, &GovernedCredentialReference{ToolkitID: toolkitID, ToolkitDigest: digest}, nil
 	case len(refs) > 1:
 		return nil, nil, refuse(configurationapp.ErrGovernedReferenceAmbiguous)
 	}
-	resolution, err := g.resolver.Resolve(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest, refs[0])
+	resolution, err := g.resolver.Resolve(ctx, tenant, bindingID, toolkitID, digest, refs[0])
 	if err != nil {
 		return nil, nil, refuse(err)
 	}
@@ -401,15 +399,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		return nil, nil, err
 	}
 	return rewritten, &GovernedCredentialReference{
-		ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), CredentialReferenceID: resolution.CredentialReferenceID,
+		ToolkitID: toolkitID, CredentialReferenceID: resolution.CredentialReferenceID,
 		TargetBindingID: resolution.TargetBindingID, Generation: resolution.Generation, ToolkitDigest: digest,
 	}, nil
-}
-
-func parsePositive(value string) (int64, error) {
-	id, ok := positiveJSONInt(json.RawMessage(value))
-	if !ok {
-		return 0, errors.New("not a positive integer")
-	}
-	return id, nil
 }

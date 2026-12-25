@@ -45,8 +45,8 @@ import type { Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { describeRefusal, expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -159,7 +159,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);

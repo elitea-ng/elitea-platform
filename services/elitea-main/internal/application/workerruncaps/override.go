@@ -99,7 +99,7 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 
 // Grant records a grant. The caller checked safety.override_cap.
 func (s *OverrideService) Grant(ctx context.Context, request OverrideRequest) (OverrideGrant, error) {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
 		(request.ConversationUUID != "" && !uuidShape.MatchString(request.ConversationUUID)) ||
 		!uuidShape.MatchString(request.MessageID) {
 		return OverrideGrant{}, ErrOverrideInvalid

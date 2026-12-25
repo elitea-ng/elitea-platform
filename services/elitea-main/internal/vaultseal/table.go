@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Table describes one table whose bytea columns hold envelopes of one
@@ -117,4 +119,27 @@ func Digest(fields []any, i int) ([32]byte, error) {
 	}
 	copy(out[:], v)
 	return out, nil
+}
+
+// IDField reads one field of a Table as the value of an id inside additional
+// data. A store builds its additional data once, from a reader, so the form
+// before the GUID switch (an integer) and the form after it (the GUID as text)
+// are the same layout and cannot drift.
+type IDField func(fields []any, i int) (any, error)
+
+// IntegerID reads field i as an integer id: the form before the switch.
+func IntegerID(fields []any, i int) (any, error) { return Int64(fields, i) }
+
+// GUIDText reads field i as a GUID in its lower-case hyphenated text form: the
+// form after the switch. Anything else is refused.
+func GUIDText(fields []any, i int) (any, error) {
+	text, err := String(fields, i)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(text)
+	if err != nil || id.String() != text {
+		return nil, fmt.Errorf("%w: field %d is not a GUID", ErrField, i)
+	}
+	return text, nil
 }

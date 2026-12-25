@@ -47,7 +47,7 @@ func TestDeleteConversationReportsTheAttachmentsItRemoved(t *testing.T) {
 	seedAttachmentItem(t, repo, groupUUIDs[0], "chat-attachments", "conv-uuid/question.png")
 	seedAttachmentItem(t, repo, groupUUIDs[1], "legacy-attachments", "conv-uuid/report.pdf")
 
-	refs, err := repo.Delete(ctx, "1", conversationUUID)
+	refs, err := repo.Delete(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil {
 		t.Fatalf("delete conversation: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestDeleteConversationReportsTheAttachmentsItRemoved(t *testing.T) {
 			convRows, groups, items, texts, mappings)
 	}
 	var attachments int
-	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 0 {
@@ -88,7 +88,7 @@ func TestDeleteConversationReportsAttachmentsForTheNumericID(t *testing.T) {
 	numericID, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 	seedAttachmentItem(t, repo, groupUUIDs[0], "chat-attachments", "conv-uuid/question.png")
 
-	refs, err := repo.Delete(context.Background(), "1", numericID)
+	refs, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", numericID)
 	if err != nil {
 		t.Fatalf("delete conversation by numeric id: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestDeleteConversationReportsOnlyItsOwnAttachments(t *testing.T) {
 	seedAttachmentItem(t, repo, doomedGroups[0], "chat-attachments", "conv-uuid/mine.pdf")
 	seedAttachmentItem(t, repo, bystanderGroups[0], "chat-attachments", "other-conv/theirs.pdf")
 
-	refs, err := repo.Delete(context.Background(), "1", doomedUUID)
+	refs, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", doomedUUID)
 	if err != nil {
 		t.Fatalf("delete conversation: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestDeleteConversationReportsOnlyItsOwnAttachments(t *testing.T) {
 
 	var attachments int
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 1 {
@@ -133,7 +133,7 @@ func TestDeleteConversationReportsNoAttachmentsWhenThereAreNone(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, conversationUUID, _ := seedConversationWithParticipant(t, repo, "question", "answer")
 
-	refs, err := repo.Delete(context.Background(), "1", conversationUUID)
+	refs, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil {
 		t.Fatalf("delete conversation: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestDeleteConversationReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 		"e0ac9d1e-06e4-4d3f-9e39-1f3a1c7f6d55",
 		"not-an-identifier",
 	} {
-		refs, err := repo.Delete(context.Background(), "1", identifier)
+		refs, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", identifier)
 		if err == nil {
 			t.Errorf("deleting conversation %q succeeded, want an error", identifier)
 		}
@@ -168,7 +168,7 @@ func TestDeleteConversationReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 
 	var attachments int
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 1 {

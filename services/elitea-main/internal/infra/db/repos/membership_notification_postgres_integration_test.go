@@ -16,10 +16,11 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 type membershipFixture struct {
-	project  int64
+	project  objectids.ProjectID
 	actor    int64
 	member   int64
 	stranger int64
@@ -30,10 +31,7 @@ func seedMembershipFixture(t *testing.T, pool *pgxpool.Pool) membershipFixture {
 	t.Helper()
 	ctx := context.Background()
 	var fixture membershipFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO centry.project (name, owner_id) VALUES ('QA [Team]', 1) RETURNING id`).Scan(&fixture.project); err != nil {
-		t.Fatalf("seed project: %v", err)
-	}
+	fixture.project = dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(910_001), "QA [Team]")
 	var roleID int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') RETURNING id`,
@@ -71,7 +69,7 @@ type writtenNotification struct {
 	meta      map[string]any
 }
 
-func readNotifications(t *testing.T, pool *pgxpool.Pool, projectID int64) []writtenNotification {
+func readNotifications(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []writtenNotification {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, event_type, meta::text FROM centry.notifications WHERE project_id = $1 ORDER BY id`, projectID)
@@ -108,13 +106,13 @@ func metaKeys(meta map[string]any) string {
 }
 
 func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
-	pool := newMembershipTestPool(t)
+	pool := newMigratedPostgresIntegrationPool(t)
 	fixture := seedMembershipFixture(t, pool)
 	repo := NewMembershipNotificationRepo(pool)
 
 	row := func(recipient int64) notifications.ChatUserAdded {
 		return notifications.ChatUserAdded{
-			ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: recipient, ActorUserID: fixture.actor,
+			ProjectID: fixture.project, RecipientUserID: recipient, ActorUserID: fixture.actor,
 			ConversationUUID: "11111111-2222-3333-4444-555555555555", ConversationName: "Release plan",
 		}
 	}
@@ -147,7 +145,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 			t.Errorf("meta.%s = %v, want %v", key, got.meta[key], value)
 		}
 	}
-	if got.meta["project_id"] != float64(fixture.project) {
+	if got.meta["project_id"] != fixture.project.String() {
 		t.Errorf("meta.project_id = %v", got.meta["project_id"])
 	}
 	actor, _ := got.meta["actor"].(map[string]any)
@@ -157,15 +155,15 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 }
 
 func TestUserAddedToProjectNotifiesTheNewMember(t *testing.T) {
-	pool := newMembershipTestPool(t)
+	pool := newMigratedPostgresIntegrationPool(t)
 	fixture := seedMembershipFixture(t, pool)
 	repo := NewMembershipNotificationRepo(pool)
 
 	if err := repo.NotifyUsersAddedToProject(context.Background(), []notifications.UserAddedToProject{
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.member, ActorUserID: fixture.actor},
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.actor, ActorUserID: fixture.actor},
+		{ProjectID: fixture.project, RecipientUserID: fixture.member, ActorUserID: fixture.actor},
+		{ProjectID: fixture.project, RecipientUserID: fixture.actor, ActorUserID: fixture.actor},
 		// Not a member: an id alone never reaches a bell.
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.stranger, ActorUserID: fixture.actor},
+		{ProjectID: fixture.project, RecipientUserID: fixture.stranger, ActorUserID: fixture.actor},
 	}); err != nil {
 		t.Fatalf("notify: %v", err)
 	}
@@ -184,7 +182,7 @@ func TestUserAddedToProjectNotifiesTheNewMember(t *testing.T) {
 	if got.meta["message"] != "You have been added to [QA (Team)]() project." {
 		t.Errorf("meta.message = %v", got.meta["message"])
 	}
-	if got.meta["project_name"] != "QA [Team]" || got.meta["project_id"] != float64(fixture.project) {
+	if got.meta["project_name"] != "QA [Team]" || got.meta["project_id"] != fixture.project.String() {
 		t.Errorf("meta = %v", got.meta)
 	}
 	actor, _ := got.meta["actor"].(map[string]any)

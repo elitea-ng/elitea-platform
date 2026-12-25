@@ -28,7 +28,7 @@ func newCurrentAgentVersionFreezer(
 ) (*agentexecutionapp.CurrentApplicationToolSnapshotService, error) {
 	if pool == nil || configurations == nil || configurations.expander == nil ||
 		configurations.models == nil || configurations.unsecreter == nil ||
-		configurations.publicProjectID <= 0 {
+		!configurations.publicProjectID.Valid() {
 		return nil, errors.New("current agent configuration dependencies are required")
 	}
 	settings, names, prebuilt, err := newCurrentToolkitSettingsGraph(pool, configurations)
@@ -176,7 +176,7 @@ func (runtime *CurrentConfigurationsRuntime) NewToolkitSettingsValidator(
 	pool *pgxpool.Pool,
 ) (*configurationapp.CurrentToolkitSettingsResolver, error) {
 	if pool == nil || runtime == nil || runtime.expander == nil ||
-		runtime.models == nil || runtime.unsecreter == nil || runtime.publicProjectID <= 0 {
+		runtime.models == nil || runtime.unsecreter == nil || !runtime.publicProjectID.Valid() {
 		return nil, errors.New("current toolkit settings validator dependencies are required")
 	}
 	settings, _, _, err := newCurrentToolkitSettingsGraph(pool, runtime)
@@ -196,7 +196,7 @@ func (runtime *CurrentConfigurationsRuntime) NewProjectOwnedToolkitSettingsResol
 	pool *pgxpool.Pool,
 ) (*configurationapp.CurrentToolkitSettingsResolver, error) {
 	if pool == nil || runtime == nil || runtime.vaultLoader == nil || runtime.scope == nil ||
-		runtime.rows == nil || runtime.models == nil || runtime.publicProjectID <= 0 {
+		runtime.rows == nil || runtime.models == nil || !runtime.publicProjectID.Valid() {
 		return nil, errors.New("project-owned toolkit settings resolver dependencies are required")
 	}
 	unsecreter, err := storage.NewCurrentProjectVaultUnsecreter(runtime.vaultLoader)

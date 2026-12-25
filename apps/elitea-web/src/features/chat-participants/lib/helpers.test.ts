@@ -163,8 +163,8 @@ describe('transformParticipant version resolution', () => {
   });
 
   it('prefers an explicit entity_settings.version_id over version_details', () => {
-    const result = transformParticipant(ChatParticipantType.Applications, { ...detailRow, entity_settings: { version_id: '7' } });
-    expect(result.entity_settings?.version_id).toBe('7');
+    const result = transformParticipant(ChatParticipantType.Applications, { ...detailRow, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' } });
+    expect(result.entity_settings?.version_id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('leaves version_id absent on a list row, which carries no version at all', () => {
@@ -177,7 +177,7 @@ describe('transformParticipant version resolution', () => {
 describe('isSkippedContainerParticipant', () => {
   const agent = (meta: Record<string, unknown>, entityName: string = ChatParticipantType.Applications) => ({
     entity_name: entityName,
-    entity_meta: { id: 7 },
+    entity_meta: { id: '00000007-0000-4000-8001-000000000000' },
     meta: { is_container: true, ...meta },
   });
 

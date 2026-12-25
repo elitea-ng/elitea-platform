@@ -96,7 +96,7 @@ func (service *RuntimeProposeDismissalService) Propose(ctx context.Context, clai
 	if service == nil || service.authorizer == nil || service.sink == nil {
 		return RuntimeProposeDismissalResult{}, runtimeContextUnavailable(runtimeContextStageProposeDismissalRun)
 	}
-	if request.ApplicationID <= 0 {
+	if !request.ApplicationID.Valid() {
 		return dismissalResult(agentworkforce.OutcomeInvalid, "application_id names the agent, a positive id."), nil
 	}
 	builders := RuntimeEntityBuilderService{authorizer: service.authorizer}
@@ -119,7 +119,7 @@ func (service *RuntimeProposeDismissalService) Propose(ctx context.Context, clai
 		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
 		return RuntimeProposeDismissalResult{}, ErrContentUnauthorized
 	}
-	if run.ApplicationID <= 0 || !run.IsWorkforceManager {
+	if !run.ApplicationID.Valid() || !run.IsWorkforceManager {
 		return dismissalResult(agentworkforce.OutcomeNotAllowed,
 			"This agent may not propose dismissals: its version does not set capabilities.can_review_agents."), nil
 	}

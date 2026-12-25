@@ -37,10 +37,10 @@ afterEach(() => {
 
 /** The Pipelines list (an active list query of project 7) beside the editor's delete action. */
 function EditorWithList(): ReactNode {
-  useListApplications('7', { limit: 20, offset: 0 });
+  useListApplications('00000007-0000-4000-8001-000000000000', { limit: 20, offset: 0 });
   const { deletePipeline } = usePipelineEntityActions({
-    projectId: '7',
-    applicationId: '5',
+    projectId: '00000007-0000-4000-8001-000000000000',
+    applicationId: '00000005-0000-4000-8001-000000000000',
     name: 'My pipeline',
     versionId: undefined,
     tab: 'all',
@@ -56,7 +56,7 @@ function EditorWithList(): ReactNode {
 
 /** The list page the delete returns to: it reads the same cached list. */
 function PipelineList(): ReactNode {
-  useListApplications('7', { limit: 20, offset: 0 });
+  useListApplications('00000007-0000-4000-8001-000000000000', { limit: 20, offset: 0 });
   return null;
 }
 
@@ -65,11 +65,11 @@ function renderEditor() {
   // so a second read proves the delete invalidated it (a remount alone does not).
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const rootRoute = createRootRoute();
-  const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipelines/all/5', component: EditorWithList });
+  const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipelines/all/00000005-0000-4000-8001-000000000000', component: EditorWithList });
   const listRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipelines/$tab', component: PipelineList });
   const router = createRouter({
     routeTree: rootRoute.addChildren([editorRoute, listRoute]),
-    history: createMemoryHistory({ initialEntries: ['/pipelines/all/5'] }),
+    history: createMemoryHistory({ initialEntries: ['/pipelines/all/00000005-0000-4000-8001-000000000000'] }),
   });
   render(
     <QueryClientProvider client={queryClient}>

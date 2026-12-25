@@ -175,3 +175,17 @@ and holds no key.
   # prefer azure-workload-identity where AKS supports it.
 {{- end }}
 {{- end }}
+{{- if and (include "elitea.upgrade.enabled" .) .Values.main.serviceAccount.annotations (not .Values.main.migrations.serviceAccountName) }}
+
+The upgrade to GUIDs opens the object store as elitea-main does, so its
+ServiceAccount {{ include "elitea.upgrade.serviceAccountName" . }} carries the same cloud annotations as
+main.serviceAccount.annotations. The cloud side binds an identity to ONE
+Kubernetes ServiceAccount, so grant that identity to this one as well, once. On
+GKE (the same Google service account as elitea-main):
+
+  gcloud iam service-accounts add-iam-policy-binding GSA_EMAIL \
+    --role roles/iam.workloadIdentityUser \
+    --member "serviceAccount:PROJECT_ID.svc.id.goog[{{ .Release.Namespace }}/{{ include "elitea.upgrade.serviceAccountName" . }}]"
+
+Without it the upgrade stops before anything changes (step A1 tests the bucket).
+{{- end }}

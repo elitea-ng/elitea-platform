@@ -50,7 +50,7 @@ export const agentMemoryEntryContentMax = 2048;
 export const AgentMemoryEntry = zod
   .object({
     id: zod.int(),
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     kind: AgentMemoryKind,
     content: zod.string().max(agentMemoryEntryContentMax),
     subject_user_id: zod

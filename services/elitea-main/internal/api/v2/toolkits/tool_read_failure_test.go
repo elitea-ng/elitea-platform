@@ -21,15 +21,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/go-chi/chi/v5"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // missingSchemaProjectIDLegacy names a project whose tenant schema `p_4242` was
@@ -59,7 +56,7 @@ import (
 // deleted so that the removal is a separate, deliberate change with the
 // coverage argument written down. Delete it when someone confirms the mapping
 // above; do not delete it merely to resolve a name collision.
-const missingSchemaProjectIDLegacy = "4242"
+var missingSchemaProjectIDLegacy = objectids.ProjectIDFromTestNumber(4242).String()
 
 // newToolReadFixture builds p_1 with one toolkit attached to one version, so a
 // GOOD read returns exactly one row. Without that half the failure assertions
@@ -71,41 +68,17 @@ func newToolReadFixture(t *testing.T) (*pgRepo, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
-	}
-
-	var applicationID, versionID, toolkitID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ('tool-read-fixture', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
-		t.Fatalf("insert fixture application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions (application_id, name, status, author_id, created_at)
-		VALUES ($1, 'base', 'draft', 7, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID).Scan(&versionID); err != nil {
-		t.Fatalf("insert fixture version: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('tool-read-fixture', 'github', 'fixture toolkit', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
-		RETURNING id`).Scan(&toolkitID); err != nil {
-		t.Fatalf("insert fixture toolkit: %v", err)
-	}
+	database := dbtest.On(pool)
+	agent := database.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "tool-read-fixture", AuthorID: 7})
+	toolkitID := database.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
+		Name: "tool-read-fixture", Description: "fixture toolkit", AuthorID: 7})
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
-		VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`, versionID, applicationID, toolkitID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+		VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`, agent.VersionID, agent.ID, toolkitID); err != nil {
 		t.Fatalf("insert fixture mapping: %v", err)
 	}
 
-	return &pgRepo{pool: pool}, strconv.FormatInt(versionID, 10)
+	return &pgRepo{pool: pool}, agent.VersionID.String()
 }
 
 // ── Repository layer: the half that makes the handler's check reachable ──────
@@ -115,7 +88,7 @@ func TestPgRepoAvailableToolsReturnsAnErrorWhenTheReadFails(t *testing.T) {
 	ctx := context.Background()
 
 	// A good read first: the query itself works and finds the attached toolkit.
-	tools, err := repo.AvailableTools(ctx, "1", versionID)
+	tools, err := repo.AvailableTools(ctx, testProject, versionID)
 	if err != nil {
 		t.Fatalf("read the available tools of the fixture version: %v", err)
 	}
@@ -129,7 +102,7 @@ func TestPgRepoAvailableToolsReturnsAnErrorWhenTheReadFails(t *testing.T) {
 	// The same read against a schema that does not exist must FAIL.
 	failed, err := repo.AvailableTools(ctx, missingSchemaProjectIDLegacy, versionID)
 	if err == nil {
-		t.Fatalf("a read of the missing schema p_%s reported success and returned %d tools; "+
+		t.Fatalf("a read of the missing schema of project %s reported success and returned %d tools; "+
 			"a failed read must return an error, not an empty list", missingSchemaProjectIDLegacy, len(failed))
 	}
 	if failed != nil {
@@ -141,7 +114,7 @@ func TestPgRepoDiscoverToolsReturnsAnErrorWhenTheReadFails(t *testing.T) {
 	repo, _ := newToolReadFixture(t)
 	ctx := context.Background()
 
-	tools, err := repo.DiscoverTools(ctx, "1", "github")
+	tools, err := repo.DiscoverTools(ctx, testProject, "github")
 	if err != nil {
 		t.Fatalf("discover the tools of type github: %v", err)
 	}
@@ -151,7 +124,7 @@ func TestPgRepoDiscoverToolsReturnsAnErrorWhenTheReadFails(t *testing.T) {
 
 	failed, err := repo.DiscoverTools(ctx, missingSchemaProjectIDLegacy, "github")
 	if err == nil {
-		t.Fatalf("a discover against the missing schema p_%s reported success and returned %d tools; "+
+		t.Fatalf("a discover against the missing schema of project %s reported success and returned %d tools; "+
 			"a failed read must return an error, not an empty list", missingSchemaProjectIDLegacy, len(failed))
 	}
 	if failed != nil {
@@ -188,12 +161,12 @@ func newToolReadRouter(repo Repository) chi.Router {
 	return r
 }
 
-var errToolRead = errors.New("relation \"p_1.elitea_tools\" does not exist")
+var errToolRead = errors.New("relation \"p_00000000000000000000000000000001.elitea_tools\" does not exist")
 
 func TestAvailableToolsUnavailableDoesNotReadFailedRepository(t *testing.T) {
 	repo := &toolReadRepo{err: errToolRead}
 	rec := httptest.NewRecorder()
-	newToolReadRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/7", nil))
+	newToolReadRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -209,7 +182,7 @@ func TestAvailableToolsUnavailableDoesNotReadFailedRepository(t *testing.T) {
 func TestDiscoverToolsAnswersAFailureWhenTheReadFails(t *testing.T) {
 	router := newToolReadRouter(&toolReadRepo{err: errToolRead})
 
-	request := httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/1/github", nil)
+	request := httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/00000000-0000-0000-0000-000000000001/github", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 
@@ -233,7 +206,7 @@ func TestDiscoverToolsAnswersAFailureWhenTheReadFails(t *testing.T) {
 func TestAvailableToolsUnavailableDoesNotReportEmptyAttachments(t *testing.T) {
 	repo := &toolReadRepo{tools: []Tool{}}
 	rec := httptest.NewRecorder()
-	newToolReadRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/7", nil))
+	newToolReadRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}

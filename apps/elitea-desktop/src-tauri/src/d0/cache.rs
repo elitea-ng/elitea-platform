@@ -25,10 +25,9 @@
 //! The local turn's `start` itself is never cached: the memory recall it
 //! answers is computed fresh at every turn (ADR-0029 decision 8).
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::HashMap;
 use std::sync::Mutex;
-
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 
 use super::api::{AnsweringParticipant, ResolvedVersion};
 use super::catalogue::Catalogues;
@@ -180,13 +179,14 @@ impl TurnCaches {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::guid;
 
     fn version(identity: &str) -> VersionKey {
         VersionKey {
             identity: identity.into(),
-            project_id: ProjectId::from_i64(1),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            project_id: guid(1),
+            application_id: guid(5),
+            version_id: guid(9),
         }
     }
 
@@ -213,10 +213,10 @@ mod tests {
     fn participant_key(participant_id: Option<i64>) -> ParticipantKey {
         ParticipantKey {
             identity: "a".into(),
-            project_id: ProjectId::from_i64(1),
+            project_id: guid(1),
             conversation: "c".into(),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            application_id: guid(5),
+            version_id: guid(9),
             participant_id,
         }
     }
@@ -224,9 +224,9 @@ mod tests {
     fn answering(id: i64) -> AnsweringParticipant {
         AnsweringParticipant {
             id,
-            application_id: ApplicationId::from_i64(5),
+            application_id: guid(5),
             conversation_uuid: "c".into(),
-            numeric_id: None,
+            chat_id: None,
             message_count: None,
             agents: 2,
             cloud: false,

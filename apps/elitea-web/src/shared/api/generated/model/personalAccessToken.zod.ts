@@ -61,7 +61,7 @@ export const PersonalAccessToken = zod
         "Null is a real stored value here, distinct from an absent key: the create refuses a body with no `name` and accepts an explicit null.\n",
       ),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         'The project this key bills, or null when the key is unbound. It is reported WITHOUT omitempty so a client can tell "unbound" from "a server that does not know about bindings".\n',

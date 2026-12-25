@@ -204,12 +204,12 @@ describe('when the queue drains', () => {
 
   it('announces a conversation a delivery committed', async () => {
     const onConversationCreated = vi.fn();
-    const send = vi.fn(resolving({ createdConversation: { id: 42, uuid: 'u-42' } }));
+    const send = vi.fn(resolving({ createdConversation: { id: '00000042-0000-4000-8001-000000000000', uuid: 'u-42' } }));
     const base: HarnessProps = { isStreaming: true, onSendNow: vi.fn(), send, onConversationCreated };
     const { result, rerender } = renderModel(base);
     act(() => { result.current.onSend('queued before the row existed'); });
     rerender({ ...base, isStreaming: false });
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: 42, uuid: 'u-42' }); });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000042-0000-4000-8001-000000000000', uuid: 'u-42' }); });
   });
 });
 
@@ -271,8 +271,8 @@ describe('the "Sent while running" mark (ELITEA-2870)', () => {
 
 describe('chatBoxQueueKey', () => {
   it('prefers the uuid, falls back to the id, then to the draft sentinel', () => {
-    expect(chatBoxQueueKey('uuid-1', 7)).toBe('uuid-1');
-    expect(chatBoxQueueKey(undefined, 7)).toBe('7');
+    expect(chatBoxQueueKey('uuid-1', '00000007-0000-4000-8001-000000000000')).toBe('uuid-1');
+    expect(chatBoxQueueKey(undefined, '00000007-0000-4000-8001-000000000000')).toBe('00000007-0000-4000-8001-000000000000');
     expect(chatBoxQueueKey(undefined, undefined)).toBe(DRAFT_CONVERSATION_KEY);
   });
 

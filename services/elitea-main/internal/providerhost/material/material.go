@@ -29,6 +29,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // MaxBodyBytes caps what is parsed. The real payload is a handful of small
@@ -184,19 +186,42 @@ func FirstString(parameters map[string]json.RawMessage, keys ...string) string {
 	return ""
 }
 
-// RowID reads a positive row id a client named.
+// RowID reads the toolkit id a client named.
+//
+// A canonical GUID string and nothing else: a number, upper case, another
+// text and the nil GUID are refused. A client sending an expanded object
+// instead is a client pushing its own credentials: refused rather than
+// merged, because merging would leave the caller in control of which token
+// the provider uses.
+func RowID(encoded json.RawMessage, field string) (objectids.ToolkitID, error) {
+	if len(bytes.TrimSpace(encoded)) == 0 || IsNull(encoded) {
+		return objectids.ToolkitID{}, fmt.Errorf("%w: %s is required", ErrRejected, field)
+	}
+	var text string
+	if err := json.Unmarshal(encoded, &text); err != nil {
+		return objectids.ToolkitID{}, fmt.Errorf("%w: %s must be a toolkit id, not %s",
+			ErrRejected, field, Describe(encoded))
+	}
+	id, ok := objectids.Param[objectids.ToolkitID](text)
+	if !ok {
+		return objectids.ToolkitID{}, fmt.Errorf("%w: %s is not a toolkit id", ErrRejected, field)
+	}
+	return id, nil
+}
+
+// ConfigurationID reads the id of a configuration a client named: a row
+// number, which is still a number (configurations are not moved to GUIDs).
 //
 // A NUMBER, or a string of decimal digits, and nothing else. The string form
-// is the same id (issue 3901): the web keeps source ids as the strings
-// `settings.sources` stores, and an agent may send either. A client sending
-// an expanded object instead is a client pushing its own credentials —
-// refused rather than merged, because merging would leave the caller in
-// control of which token the provider uses.
-func RowID(encoded json.RawMessage, field string) (int32, error) {
+// is the same id (issue 3901): the web keeps ids as the strings
+// `settings` stores, and an agent may send either. A client sending an
+// expanded object instead is a client pushing its own credentials: refused
+// rather than merged.
+func ConfigurationID(encoded json.RawMessage, field string) (int32, error) {
 	if len(bytes.TrimSpace(encoded)) == 0 || IsNull(encoded) {
 		return 0, fmt.Errorf("%w: %s is required", ErrRejected, field)
 	}
-	id, ok := rowIDNumber(encoded)
+	id, ok := configurationNumber(encoded)
 	if !ok {
 		return 0, fmt.Errorf("%w: %s must be a row id, not %s",
 			ErrRejected, field, Describe(encoded))
@@ -207,12 +232,12 @@ func RowID(encoded json.RawMessage, field string) (int32, error) {
 	return id, nil
 }
 
-// rowIDNumber decodes a JSON number, or a JSON string holding only ASCII
-// decimal digits without a leading zero, that fits an int32. A sign, a
+// configurationNumber decodes a JSON number, or a JSON string holding only
+// ASCII decimal digits without a leading zero, that fits an int32. A sign, a
 // space, a fraction, an exponent, a leading zero or an empty string is not a
-// row id: "digits only" keeps the
-// string form exactly as strict as the number form.
-func rowIDNumber(encoded json.RawMessage) (int32, bool) {
+// row id: "digits only" keeps the string form exactly as strict as the number
+// form.
+func configurationNumber(encoded json.RawMessage) (int32, bool) {
 	var id int32
 	if err := json.Unmarshal(encoded, &id); err == nil {
 		return id, true
@@ -236,11 +261,12 @@ func rowIDNumber(encoded json.RawMessage) (int32, bool) {
 	return int32(parsed), true
 }
 
-// NarrowRowID converts to the width the platform's id columns use, or refuses.
+// NarrowRowID converts a user number to the width the user id columns use, or
+// refuses. Only users are still numbers; projects and toolkits are GUIDs.
 //
 // Refusing rather than clamping: the columns are Postgres `integer`, so a
 // value above MaxInt32 cannot name a row, and truncating would silently
-// resolve a DIFFERENT project's credentials (CodeQL
+// resolve a DIFFERENT user's credentials (CodeQL
 // go/incorrect-integer-conversion).
 func NarrowRowID(value int64) (int32, bool) {
 	if value <= 0 || value > math.MaxInt32 {

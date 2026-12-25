@@ -37,7 +37,7 @@ func NewCurrentProviderAdmission(
 	resolver CurrentProviderConfigurationResolver,
 	policy CurrentProviderProjectPolicy,
 ) (*CurrentProviderAdmission, error) {
-	if resolver == nil || policy.PublicProjectID <= 0 {
+	if resolver == nil || !policy.PublicProjectID.Valid() {
 		return nil, ErrInvalidCurrentProviderAdmission
 	}
 	return &CurrentProviderAdmission{resolver: resolver, policy: policy}, nil

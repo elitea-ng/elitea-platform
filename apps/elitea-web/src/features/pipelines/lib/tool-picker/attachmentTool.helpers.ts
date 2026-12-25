@@ -50,17 +50,13 @@ export function buildToolkitAttachment(
   };
 }
 
-/**
- * An id from the wire. The v2 contract serves ids as numeric strings
- * (`ApplicationVersionDetail.id`), while the relation write and the node reads need one form (#4077):
- * digit text becomes the number, a GUID stays a GUID, anything else is not an id.
- */
+/** An id from the wire: a GUID (lower case), or nothing. An old number is not an id. */
 export function toObjectId(value: unknown): ObjectId | undefined {
   return parseObjectId(value) ?? undefined;
 }
 
 function resolveApplicationSettings(
-  id: number | string | undefined,
+  id: string | undefined,
   versionId: VersionId | undefined,
 ): PickerToolEntry['settings'] {
   return {

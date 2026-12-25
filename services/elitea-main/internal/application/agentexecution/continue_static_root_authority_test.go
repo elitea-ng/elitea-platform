@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"google.golang.org/protobuf/proto"
@@ -64,16 +65,16 @@ func TestStaticInventoryOriginalInputFences(t *testing.T) {
 			i.Application = bytes.ReplaceAll(i.Application, []byte(`"agent_type":"pipeline"`), []byte(`"agent_type":"openai"`))
 		}},
 		{"contradictory kind", func(i *runtimev1.AgentExecutionInputV1) {
-			i.Application = bytes.Replace(i.Application, []byte(`{"id":31`), []byte(`{"agent_type":"agent","id":31`), 1)
+			i.Application = bytes.Replace(i.Application, []byte(`{"id":"00000000-0000-0000-0000-000000000031"`), []byte(`{"agent_type":"agent","id":"00000000-0000-0000-0000-000000000031"`), 1)
 		}},
 		{"missing version kind", func(i *runtimev1.AgentExecutionInputV1) {
 			i.Application = bytes.Replace(i.Application, []byte(`"agent_type":"pipeline",`), nil, 1)
 		}},
 		{"wrong version", func(i *runtimev1.AgentExecutionInputV1) {
-			i.Application = bytes.Replace(i.Application, []byte(`"version_id":41`), []byte(`"version_id":42`), 1)
+			i.Application = bytes.Replace(i.Application, []byte(`"version_id":"00000000-0000-0000-0000-000000000041"`), []byte(`"version_id":"00000000-0000-0000-0000-000000000042"`), 1)
 		}},
 		{"wrong application", func(i *runtimev1.AgentExecutionInputV1) {
-			i.Application = bytes.Replace(i.Application, []byte(`"application_id":31`), []byte(`"application_id":32`), 1)
+			i.Application = bytes.Replace(i.Application, []byte(`"application_id":"00000000-0000-0000-0000-000000000031"`), []byte(`"application_id":"00000000-0000-0000-0000-000000000032"`), 1)
 		}},
 		{"wrong conversation", func(i *runtimev1.AgentExecutionInputV1) { v := "different-conversation"; i.ConversationId = &v }},
 		{"wrong generation", func(i *runtimev1.AgentExecutionInputV1) { v := "different-generation"; i.ExecutionGeneration = &v }},
@@ -117,7 +118,7 @@ func TestStaticPipelineInventoryContinuationRetainsOriginalAuthority(t *testing.
 			r.StaticDecisions[0].ToolCallID = "new-call"
 		}},
 		{"wrong version", func(_ *CurrentContinuationRequest, r *currentApplicationResolverStub, _ *currentApplicationVersionFreezerStub) {
-			r.target.ApplicationVersionID = 42
+			r.target.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(42)
 		}},
 		{"authority refused", func(_ *CurrentContinuationRequest, r *currentApplicationResolverStub, _ *currentApplicationVersionFreezerStub) {
 			r.err = ErrUnsupportedCurrentAgentStart
@@ -138,7 +139,7 @@ func TestStaticPipelineInventoryContinuationRetainsOriginalAuthority(t *testing.
 			}
 			resolver.target.VersionDetails = app.VersionDetails
 			leaf := tools.Inventory.Pauses[0]
-			request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: input.GetThreadId(), Kind: CurrentContinuationStatic, StaticDecisions: []CurrentStaticLeafDecision{{PauseID: leaf.Proof.PauseID, ChildThreadID: leaf.ChildThreadID, ToolCallID: leaf.ToolCallID, Action: "continue", Value: "next"}}}
+			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: input.GetThreadId(), Kind: CurrentContinuationStatic, StaticDecisions: []CurrentStaticLeafDecision{{PauseID: leaf.Proof.PauseID, ChildThreadID: leaf.ChildThreadID, ToolCallID: leaf.ToolCallID, Action: "continue", Value: "next"}}}
 			freezer := &currentApplicationVersionFreezerStub{}
 			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{ExecutionID: "static-resume", CommandID: "static-command", Created: true}}
 			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)

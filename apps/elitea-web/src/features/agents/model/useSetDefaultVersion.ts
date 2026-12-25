@@ -9,7 +9,7 @@ import {
 import type { OkResponse } from '@/shared/api/generated/model';
 
 import { applicationErrorMessage } from '../lib/errorMessage';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/[fsd]/entities/version/lib/hooks/
@@ -84,7 +84,7 @@ export function useSetDefaultVersion(input: UseSetDefaultVersionInput): UseSetDe
       setIsSettingDefaultVersion(true);
       setError(undefined);
       try {
-        const options = getSetApplicationDefaultVersionQueryOptions(input.projectId, wireId(input.applicationId), wireId(versionId));
+        const options = getSetApplicationDefaultVersionQueryOptions(input.projectId, input.applicationId, versionId);
         const response = await queryClient.query({ ...options, staleTime: 0 });
         const ok = (response as { data: OkResponse }).data.ok;
         // #1991: the application detail is cached (30 s) and embeds the
@@ -93,7 +93,7 @@ export function useSetDefaultVersion(input: UseSetDefaultVersionInput): UseSetDe
         // inside the window replayed the old default (usually `base`) and the
         // pinned version was neither selected nor listed first.
         // Fire-and-forget: the pin has already succeeded, so a failing refetch must not report it as failed.
-        if (ok) void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(input.projectId, wireId(input.applicationId)) });
+        if (ok) void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(input.projectId, input.applicationId) });
         return ok;
       } catch (caught) {
         setError(caught);

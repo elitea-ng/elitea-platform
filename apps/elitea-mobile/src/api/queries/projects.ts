@@ -7,10 +7,11 @@ import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The caller's projects (`listProjects`). The contract mounts the list at
- * `/projects/project/default/{public_project_id}` and the live route uses the
- * literal `1` there (plan-app F2).
+ * `/projects/project/default/{public_project_id}`. The server reads the segment only as the subject of
+ * the `check_public_role` filter, which the app does not send, so the list takes any GUID there:
+ * the all-zero one, because the app does not know the public project before it has the list.
  */
-export const PROJECT_LIST_SEGMENT = 1;
+export const PROJECT_LIST_SEGMENT = '00000000-0000-0000-0000-000000000000';
 
 export interface Project {
   id: ObjectId;
@@ -31,7 +32,7 @@ export async function fetchProjects(
   if (!Array.isArray(rows)) return [];
   return rows
     .filter((p) => isObjectId(p.id))
-    .map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : `Project ${p.id}`, suspended: p.suspended === true }));
+    .map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : 'Project', suspended: p.suspended === true }));
 }
 
 /** Projects the user can switch to: the suspended ones are hidden. */

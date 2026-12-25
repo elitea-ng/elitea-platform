@@ -16,7 +16,7 @@ import { applyAgentAvatarFrame, applyLocalAgentState, useAgentAvatarMotion, useA
 import { useChatStreamTransport, type UseChatStreamTransportResult } from './useChatStreamTransport';
 
 const BASE = '/api/v2';
-const EVENTS_URL = '/api/v2/executions/7/exec-1/events';
+const EVENTS_URL = '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events';
 const MESSAGE_ID = '63c6d989-2860-5d68-9e3e-3587c63350d3';
 const globals = globalThis as unknown as Record<string, unknown>;
 let registry: TestEventSourceRegistry;
@@ -55,7 +55,7 @@ afterEach(() => {
 describe('the chat stream', () => {
   it('routes agent_state into the avatar store, names the live answer, and settles on cancel', async () => {
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`, () =>
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
         HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL, response_message_id: MESSAGE_ID })),
     );
     const initial: readonly ChatMessage[] = [
@@ -72,7 +72,7 @@ describe('the chat stream', () => {
     }
     render(<Probe />);
     await act(async () => {
-      await api.current?.start({ projectId: 7, conversationUuid: 'uuid-1', contract: 'agent.execute.application.v1', body: { question: 'hi' } });
+      await api.current?.start({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', contract: 'agent.execute.application.v1', body: { question: 'hi' } });
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
 

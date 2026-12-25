@@ -5,16 +5,17 @@ import { syncManager } from '@/sync/appSync';
 import { queryKeys } from '@/api/queries/keys';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { ApiError, FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/sync/appSync', () => ({ syncManager: { requestSync: jest.fn() } }));
 
-const FORK = '/elitea_core/conversation_fork/prompt_lib/7/41';
-const made = { id: 90, name: 'Plan (fork)', created_at: '2026-10-21T10:00:00Z', updated_at: '2026-10-21T10:00:00Z', duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false };
+const FORK = `/elitea_core/conversation_fork/prompt_lib/${gid(7)}/${gid(41)}`;
+const made = { id: gid(90), name: 'Plan (fork)', created_at: '2026-10-21T10:00:00Z', updated_at: '2026-10-21T10:00:00Z', duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false };
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'oauth', token: 'elnat_test' });
 });
 
@@ -22,8 +23,8 @@ describe('forkConversation', () => {
   it('forks the whole history with an empty body, or at a message with message_id', async () => {
     const server = fakeServer();
     server.on('POST', FORK, { status: 201, body: made });
-    expect(await forkConversation(7, 41, {}, server.client)).toEqual(made);
-    expect(await forkConversation(7, 41, { messageId: 'uuid-5' }, server.client)).toEqual(made);
+    expect(await forkConversation(gid(7), gid(41), {}, server.client)).toEqual(made);
+    expect(await forkConversation(gid(7), gid(41), { messageId: 'uuid-5' }, server.client)).toEqual(made);
     expect(server.requests.map((r) => [r.url.pathname, JSON.parse(r.body!)])).toEqual([
       [`/api/v2${FORK}`, {}],
       [`/api/v2${FORK}`, { message_id: 'uuid-5' }],
@@ -50,7 +51,7 @@ describe('runFork', () => {
   const withList = () => {
     const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     clients.push(client);
-    client.setQueryData(queryKeys.conversations(7), { pages: [{ rows: [{ ...made, id: 41, name: 'Plan' }], total: 1, offset: 0 }], pageParams: [0] });
+    client.setQueryData(queryKeys.conversations(gid(7)), { pages: [{ rows: [{ ...made, id: gid(41), name: 'Plan' }], total: 1, offset: 0 }], pageParams: [0] });
     return client;
   };
 
@@ -58,9 +59,9 @@ describe('runFork', () => {
     const server = fakeServer();
     server.on('POST', FORK, { status: 201, body: made });
     const client = withList();
-    expect(await runFork(client, 7, 41, {}, server.client, () => true)).toEqual({ ok: true, row: made });
-    const list = client.getQueryData<{ pages: { rows: { id: number }[]; total: number }[] }>(queryKeys.conversations(7));
-    expect(list?.pages[0].rows.map((r) => r.id)).toEqual([90, 41]);
+    expect(await runFork(client, gid(7), gid(41), {}, server.client, () => true)).toEqual({ ok: true, row: made });
+    const list = client.getQueryData<{ pages: { rows: { id: string }[]; total: number }[] }>(queryKeys.conversations(gid(7)));
+    expect(list?.pages[0].rows.map((r) => r.id)).toEqual([gid(90), gid(41)]);
     expect(list?.pages[0].total).toBe(2);
   });
 
@@ -70,15 +71,15 @@ describe('runFork', () => {
     const client = withList();
     const invalidate = jest.spyOn(client, 'invalidateQueries');
     jest.mocked(syncManager.requestSync).mockClear();
-    await runFork(client, 7, 41, {}, server.client, () => true);
+    await runFork(client, gid(7), gid(41), {}, server.client, () => true);
     expect(invalidate).not.toHaveBeenCalled();
-    expect(client.getQueryState(queryKeys.conversations(7))?.isInvalidated).toBe(false);
-    expect(syncManager.requestSync).toHaveBeenCalledWith(7);
+    expect(client.getQueryState(queryKeys.conversations(gid(7)))?.isInvalidated).toBe(false);
+    expect(syncManager.requestSync).toHaveBeenCalledWith(gid(7));
   });
 
   it('offline it sends nothing (a fork is never queued) and says it needs a connection', async () => {
     const server = fakeServer();
-    expect(await runFork(withList(), 7, 41, {}, server.client, () => false)).toEqual({ ok: false, message: FORK_COPY.offline });
+    expect(await runFork(withList(), gid(7), gid(41), {}, server.client, () => false)).toEqual({ ok: false, message: FORK_COPY.offline });
     expect(server.requests).toEqual([]);
   });
 
@@ -86,22 +87,22 @@ describe('runFork', () => {
     const server = fakeServer();
     server.on('POST', FORK, { status: 409, body: { error: 'fork_point_unsettled' } });
     const client = withList();
-    expect(await runFork(client, 7, 41, { messageId: 'uuid-5' }, server.client, () => true)).toEqual({ ok: false, message: FORK_COPY.unsettled });
-    expect(client.getQueryData<{ pages: { rows: unknown[] }[] }>(queryKeys.conversations(7))?.pages[0].rows).toHaveLength(1);
+    expect(await runFork(client, gid(7), gid(41), { messageId: 'uuid-5' }, server.client, () => true)).toEqual({ ok: false, message: FORK_COPY.unsettled });
+    expect(client.getQueryData<{ pages: { rows: unknown[] }[] }>(queryKeys.conversations(gid(7)))?.pages[0].rows).toHaveLength(1);
   });
 
   it('no answer reads as offline', async () => {
     const server = fakeServer();
     server.on('POST', FORK, 'network_error');
-    expect(await runFork(withList(), 7, 41, {}, server.client, () => true)).toEqual({ ok: false, message: FORK_COPY.offline });
+    expect(await runFork(withList(), gid(7), gid(41), {}, server.client, () => true)).toEqual({ ok: false, message: FORK_COPY.offline });
   });
 });
 
 describe('forkStillInScope', () => {
   it('is true only in the workspace and project the fork started in', () => {
-    const started = { workspaceId: 'w1', projectId: 7 };
-    expect(forkStillInScope(started, { workspaceId: 'w1', projectId: 7 })).toBe(true);
-    expect(forkStillInScope(started, { workspaceId: 'w1', projectId: 8 })).toBe(false);
-    expect(forkStillInScope(started, { workspaceId: 'w2', projectId: 7 })).toBe(false);
+    const started = { workspaceId: 'w1', projectId: gid(7) };
+    expect(forkStillInScope(started, { workspaceId: 'w1', projectId: gid(7) })).toBe(true);
+    expect(forkStillInScope(started, { workspaceId: 'w1', projectId: gid(8) })).toBe(false);
+    expect(forkStillInScope(started, { workspaceId: 'w2', projectId: gid(7) })).toBe(false);
   });
 });

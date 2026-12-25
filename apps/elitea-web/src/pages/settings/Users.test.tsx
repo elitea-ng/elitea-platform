@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe('Users (settings)', () => {
   it('renders one table row per member from a {rows,total} body, with no "No users" and a mounted pagination footer', async () => {
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     // One row per member, each carrying its own name/email/role. Reading
     // `resp.data.data.rows` leaves `rows` permanently [] — `UsersTable`
@@ -103,7 +103,7 @@ describe('Users (settings)', () => {
 
   it('offers every role from the bare-array roles body in the invite dialog select (never "No options")', async () => {
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     // Reach the dialog the way a user does — the header's Invite button —
     // rather than via `?inviteUsers=1`: that deep link does not survive its
@@ -142,7 +142,7 @@ describe('Users (settings)', () => {
   it('keeps the dialog open on a mixed batch and names what happened to every address', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/users/default/1', () =>
+      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [
             { email: 'new@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '9', invitation_delivered: true },
@@ -154,7 +154,7 @@ describe('Users (settings)', () => {
       ),
     );
 
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTitle('Invite users'));
 
     const dialog = await screen.findByRole('dialog');
@@ -177,7 +177,7 @@ describe('Users (settings)', () => {
   it('closes and says the plural on a batch where every address landed', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/users/default/1', () =>
+      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json([
           { email: 'a@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '9', invitation_delivered: true },
           { email: 'b@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '10', invitation_delivered: true },
@@ -185,7 +185,7 @@ describe('Users (settings)', () => {
       ),
     );
 
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTitle('Invite users'));
 
     const dialog = await screen.findByRole('dialog');
@@ -204,7 +204,7 @@ describe('Users (settings)', () => {
       getRoleListMockHandler([{ id: '0', name: 'system' }, ...ROLES_BODY]),
     );
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTitle('Invite users'));
 
     const dialog = await screen.findByRole('dialog');
@@ -217,11 +217,11 @@ describe('Users (settings)', () => {
   it('refetches the member list once, not twice, after an invite (#4369)', async () => {
     let listGets = 0;
     server.use(
-      http.get('*/admin/users/default/1', () => {
+      http.get('*/admin/users/default/00000001-0000-4000-8001-000000000000', () => {
         listGets += 1;
         return HttpResponse.json(MEMBERS_BODY);
       }),
-      http.post('*/admin/users/default/1', () =>
+      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
           { status: 400 },
@@ -229,7 +229,7 @@ describe('Users (settings)', () => {
       ),
     );
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByText('Alice Admin');
     expect(listGets).toBe(1);
 
@@ -249,7 +249,7 @@ describe('Users (settings)', () => {
 
   it('deselects a member whose checkbox is clicked while others stay selected (#4371)', async () => {
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByText('Alice Admin');
 
     const grid = screen.getByRole('grid');
@@ -266,7 +266,7 @@ describe('Users (settings)', () => {
 
   it('shows a refused invite in a readable alert (#4370)', async () => {
     server.use(
-      http.post('*/admin/users/default/1', () =>
+      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
           { status: 400 },
@@ -274,7 +274,7 @@ describe('Users (settings)', () => {
       ),
     );
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTitle('Invite users'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'alice@example.com');
@@ -292,7 +292,7 @@ describe('Users (settings)', () => {
   it('sends the search term to the server and shows the rows it answers (#4379)', async () => {
     const searches: Array<string | null> = [];
     server.use(
-      http.get('*/admin/users/default/1', ({ request }) => {
+      http.get('*/admin/users/default/00000001-0000-4000-8001-000000000000', ({ request }) => {
         const search = new URL(request.url).searchParams.get('search');
         searches.push(search);
         if (search === 'zed') {
@@ -305,7 +305,7 @@ describe('Users (settings)', () => {
       }),
     );
     const user = userEvent.setup();
-    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByText('Alice Admin');
 
     await user.type(screen.getByRole('textbox', { name: /search users/i }), 'zed');

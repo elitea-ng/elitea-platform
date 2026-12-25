@@ -32,14 +32,14 @@ describe('usePrivateApplicationParticipants', () => {
   it('sends agents_type + query and returns rows/total from the envelope', async () => {
     let capturedUrl: string | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/applications/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/applications/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
         return HttpResponse.json({ rows: [{ id: 'a1', name: 'Agent', created_at: 't', updated_at: 't', owner_id: 'u', is_forked: false, meta: null, has_interrupt: false }], total: 1, page: 1, page_size: 20, total_pages: 1 });
       }),
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => usePrivateApplicationParticipants({ projectId: '7', agentsType: 'classic', query: 'agent' }),
+      () => usePrivateApplicationParticipants({ projectId: '00000007-0000-4000-8001-000000000000', agentsType: 'classic', query: 'agent' }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.total).toBe(1));
@@ -65,8 +65,8 @@ describe('usePublicApplicationParticipants', () => {
       http.get(`${BASE}/elitea_core/public_applications/prompt_lib`, () =>
         HttpResponse.json({
           rows: [
-            { project_id: '1', id: 'p1', name: 'Public Agent', description: '', version_id: 'v', version_name: 'v', agent_type: 'classic', meta: null },
-            { project_id: '1', id: 'p2', name: 'Public Pipeline', description: '', version_id: 'v', version_name: 'v', agent_type: 'pipeline', meta: null },
+            { project_id: '00000001-0000-4000-8001-000000000000', id: 'p1', name: 'Public Agent', description: '', version_id: 'v', version_name: 'v', agent_type: 'classic', meta: null },
+            { project_id: '00000001-0000-4000-8001-000000000000', id: 'p2', name: 'Public Pipeline', description: '', version_id: 'v', version_name: 'v', agent_type: 'pipeline', meta: null },
           ],
           total: 2,
         }),

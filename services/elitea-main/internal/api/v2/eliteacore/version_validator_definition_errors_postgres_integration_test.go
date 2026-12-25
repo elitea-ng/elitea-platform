@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
@@ -43,17 +44,17 @@ func TestVersionValidatorReportsThePipelineTheWorkerRefuses(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var appID int
+	var appID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('validator pipeline', 'seeded', 1) RETURNING id`).Scan(&appID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ('validator pipeline', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	seed := func(name, agentType, instructions string) int {
+	seed := func(name, agentType, instructions string) objectids.ApplicationVersionID {
 		t.Helper()
-		var versionID int
+		var versionID objectids.ApplicationVersionID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, $2, 'draft', 1, $3, $4) RETURNING id`, appID, name, instructions, agentType).Scan(&versionID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, $2, 'draft', 1, $3, $4, now() AT TIME ZONE 'UTC') RETURNING id`, appID, name, instructions, agentType).Scan(&versionID); err != nil {
 			t.Fatalf("seed version %s: %v", name, err)
 		}
 		return versionID
@@ -61,11 +62,11 @@ VALUES ($1, $2, 'draft', 1, $3, $4) RETURNING id`, appID, name, instructions, ag
 	handler := eliteacore.NewHandler(pool)
 	router := chi.NewRouter()
 	router.Get("/version_validator/prompt_lib/{projectID}/{applicationID}/{versionID}", handler.VersionValidator)
-	validate := func(versionID int) (bool, []map[string]any) {
+	validate := func(versionID objectids.ApplicationVersionID) (bool, []map[string]any) {
 		t.Helper()
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
-			fmt.Sprintf("/version_validator/prompt_lib/1/%d/%d", appID, versionID), nil))
+			fmt.Sprintf("/version_validator/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", appID, versionID), nil))
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
 		}

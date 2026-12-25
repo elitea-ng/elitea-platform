@@ -15,11 +15,17 @@ import (
 
 type reviewerFake struct {
 	review delegationnotice.Review
-	asked  [][3]int64
+	asked  []reviewAsk
 }
 
-func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller int64) (delegationnotice.Review, error) {
-	r.asked = append(r.asked, [3]int64{project.Int64(), user, caller})
+type reviewAsk struct {
+	project objectids.ProjectID
+	user    int64
+	caller  objectids.ApplicationID
+}
+
+func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller objectids.ApplicationID) (delegationnotice.Review, error) {
+	r.asked = append(r.asked, reviewAsk{project, user, caller})
 	return r.review, nil
 }
 
@@ -36,7 +42,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 	notice := func(id string) map[string]any {
 		return map[string]any{
 			"id": id, "kind": "refused", "reason": "no_grant",
-			"edge": map[string]any{"caller_id": float64(2), "callee_name": "Agent1", "kind": "agent_tool"},
+			"edge": map[string]any{"caller_id": "00000000-0000-0000-0000-000000000002", "callee_name": "Agent1", "kind": "agent_tool"},
 		}
 	}
 	for name, c := range map[string]struct {
@@ -59,7 +65,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 			}
 			reviewer := &reviewerFake{review: c.review}
 			router := newRouter(conversations.NewHandler(repo).WithDelegationReviewer(reviewer))
-			request := httptest.NewRequest(http.MethodGet, "/projects/11/conversations/conv-1/messages", nil)
+			request := httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/conv-1/messages", nil)
 			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -81,7 +87,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 					t.Fatalf("notice = %v", got)
 				}
 			}
-			if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 2} {
+			if len(reviewer.asked) != 1 || reviewer.asked[0] != (reviewAsk{objectids.ProjectIDFromTestNumber(11), 7, objectids.ApplicationIDFromTestNumber(2)}) {
 				t.Fatalf("asked = %v", reviewer.asked)
 			}
 			if body.Items[1].Metadata["grounding"] != true || body.Items[2].Metadata != nil {
@@ -105,7 +111,7 @@ func TestListMessagesServesNoticesUnstampedWithoutAReviewerOrViewer(t *testing.T
 		"no viewer":   conversations.NewHandler(repo).WithDelegationReviewer(&reviewerFake{}),
 	} {
 		response := httptest.NewRecorder()
-		newRouter(handler).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/11/conversations/c/messages", nil))
+		newRouter(handler).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/c/messages", nil))
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: %d", name, response.Code)
 		}

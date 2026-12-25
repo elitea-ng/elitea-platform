@@ -105,8 +105,8 @@ func switchApprovalOff(t *testing.T, pool *pgxpool.Pool, from time.Time) {
 		platformconfig.KeyBreakGlassApprovalOffEffectiveFrom: `"` + from.UTC().Format(time.RFC3339Nano) + `"`,
 	} {
 		exec(t, pool, `
-INSERT INTO centry.platform_config (section, key, value) VALUES ($1, $2, $3::jsonb)
-ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, platformconfig.SectionBreakGlass, key, value)
+INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'utc')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`, platformconfig.SectionBreakGlass, key, value)
 	}
 }
 

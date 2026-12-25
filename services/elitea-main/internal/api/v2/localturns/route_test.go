@@ -58,7 +58,7 @@ func tokenUser() *auth.User {
 	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
 }
 
-const startURL = "/api/v2/elitea_core/local_turn/prompt_lib/1/6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
+const startURL = "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
 
 func TestStartPassesTheTokenPrincipalAndAnswersTheRecall(t *testing.T) {
 	useCase := &fakeUseCase{}
@@ -176,7 +176,7 @@ func TestCommitDecodesTheBody(t *testing.T) {
 	useCase := &fakeUseCase{}
 	h := &handler{useCase: useCase}
 	response := serve(t, h.commit, tokenUser(),
-		"/api/v2/elitea_core/local_turn_commit/prompt_lib/1/0123456789abcdef0123456789abcdef", CommitPath,
+		"/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/0123456789abcdef0123456789abcdef", CommitPath,
 		`{"user_message":{"content":"q"},"steering_messages":[{"content":"s1"},{"content":"s2"}],
 		  "assistant_message":{"content":"a","is_error":false},
 		  "tool_calls":{"r":{"tool_name":"shell"}},"thinking_steps":[{"type":"thinking"}],
@@ -198,7 +198,7 @@ func TestCommitDecodesTheBody(t *testing.T) {
 		t.Fatalf("commit credential = %+v", got.Credential)
 	}
 	trailing := serve(t, h.commit, tokenUser(),
-		"/api/v2/elitea_core/local_turn_commit/prompt_lib/1/0123456789abcdef0123456789abcdef", CommitPath, `{} {}`)
+		"/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/0123456789abcdef0123456789abcdef", CommitPath, `{} {}`)
 	if trailing.Code != http.StatusBadRequest {
 		t.Fatalf("two JSON values: status = %d", trailing.Code)
 	}
@@ -209,7 +209,7 @@ func TestCommitDecodesTheBody(t *testing.T) {
 // absent (a desktop from before), and a value that is not an integer is a
 // malformed body.
 func TestCommitDecodesTheSignalContract(t *testing.T) {
-	const path = "/api/v2/elitea_core/local_turn_commit/prompt_lib/1/0123456789abcdef0123456789abcdef"
+	const path = "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/0123456789abcdef0123456789abcdef"
 	useCase := &fakeUseCase{}
 	h := &handler{useCase: useCase}
 	response := serve(t, h.commit, tokenUser(), path, CommitPath,

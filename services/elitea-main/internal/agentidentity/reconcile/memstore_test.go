@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"sort"
 	"sync"
 	"time"
@@ -128,9 +129,9 @@ func (m *memStore) transitionLocked(id string, apply func(identity.ExternalAgent
 
 func changedEvent(e identity.ExternalAgentIdentity) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{Type: securityaudit.TypeExternalIdentityChanged, Time: e.UpdatedAt,
-		TenantProjectID: e.TenantProjectID, Action: "external_identity." + string(e.State), PrincipalRef: e.LastTransitionBy,
+		Action: "external_identity." + string(e.State), PrincipalRef: e.LastTransitionBy,
 		AuthorityID: "external_agent_identity:" + e.ID, ResourceType: "external_agent_identity", ResourceID: e.ID,
-		RevocationEpoch: e.RevocationEpoch}
+		RevocationEpoch: e.RevocationEpoch}.InProject(uuid.UUID(e.TenantProjectID))
 }
 
 func (m *memStore) ApplyDrift(_ context.Context, id string, change reconcile.DriftChange) (identity.ExternalAgentIdentity, error) {

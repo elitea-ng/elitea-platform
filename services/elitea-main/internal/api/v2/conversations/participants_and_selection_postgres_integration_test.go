@@ -28,13 +28,13 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	created, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Participants parity"})
+	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants parity"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/1/conversations/%s/participants", created.ID)
+	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", created.ID)
 
-	existing, err := repo.ListParticipants(context.Background(), "1", created.ID)
+	existing, err := repo.ListParticipants(context.Background(), testProject, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 		t.Fatalf("re-added user 8 got participant id %d, want the existing %d", second[1].ID, first[0].ID)
 	}
 
-	all, err := repo.ListParticipants(context.Background(), "1", created.ID)
+	all, err := repo.ListParticipants(context.Background(), testProject, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,16 +86,16 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	ctx := context.Background()
 	// The tenant migration (0126) declares this foreign key; the hand-made
 	// fixture table does not, and without it the race cannot fail.
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.chat_selected_conversations
-		ADD FOREIGN KEY (conversation_id) REFERENCES p_1.chat_conversations(id) ON DELETE CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.chat_selected_conversations
+		ADD FOREIGN KEY (conversation_id) REFERENCES p_00000000000000000000000000000001.chat_conversations(id) ON DELETE CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.NewConversationsRepo(pool)
-	keep, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Keep"})
+	keep, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Keep"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	doomed, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Doomed"})
+	doomed, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Doomed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,13 +103,13 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	countSelections := func() int {
 		t.Helper()
 		var count int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
 	}
 
-	if err := repo.SelectConversation(ctx, "1", keep.ID, "7"); err != nil {
+	if err := repo.SelectConversation(ctx, testProject, keep.ID, "7"); err != nil {
 		t.Fatalf("select an existing conversation: %v", err)
 	}
 	if got := countSelections(); got != 1 {
@@ -124,15 +124,15 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 		t.Fatal(err)
 	}
 	defer func() { _ = deleter.Rollback(ctx) }()
-	if _, err := deleter.Exec(ctx, `DELETE FROM p_1.chat_participant_mapping WHERE conversation_id=$1`, doomed.ID); err != nil {
+	if _, err := deleter.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1`, doomed.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deleter.Exec(ctx, `DELETE FROM p_1.chat_conversations WHERE id=$1`, doomed.ID); err != nil {
+	if _, err := deleter.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id=$1`, doomed.ID); err != nil {
 		t.Fatal(err)
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- repo.SelectConversation(ctx, "1", doomed.ID, "7") }()
+	go func() { done <- repo.SelectConversation(ctx, testProject, doomed.ID, "7") }()
 	time.Sleep(500 * time.Millisecond)
 	if err := deleter.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	}
 
 	// A conversation that is already gone answers 404 before any write.
-	if err := repo.SelectConversation(ctx, "1", doomed.ID, "7"); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+	if err := repo.SelectConversation(ctx, testProject, doomed.ID, "7"); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 		t.Fatalf("select of a deleted conversation = %v, want a typed 404", err)
 	}
 }
@@ -165,18 +165,18 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	ctx := context.Background()
 	repo := repos.NewConversationsRepo(pool)
-	first, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "First"})
+	first, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "First"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Second"})
+	second, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	countSelections := func() int {
 		t.Helper()
 		var count int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -196,8 +196,8 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	}
 	selectBoth := func() <-chan error {
 		errs := make(chan error, 2)
-		go func() { errs <- repo.SelectConversation(ctx, "1", first.ID, "7") }()
-		go func() { errs <- repo.SelectConversation(ctx, "1", second.ID, "7") }()
+		go func() { errs <- repo.SelectConversation(ctx, testProject, first.ID, "7") }()
+		go func() { errs <- repo.SelectConversation(ctx, testProject, second.ID, "7") }()
 		return errs
 	}
 
@@ -205,7 +205,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	// existing selection, so both selects reach their DELETE before either
 	// can insert. Without the advisory lock both DELETEs then skip the gone
 	// row and both INSERTs land.
-	if err := repo.SelectConversation(ctx, "1", first.ID, "7"); err != nil {
+	if err := repo.SelectConversation(ctx, testProject, first.ID, "7"); err != nil {
 		t.Fatal(err)
 	}
 	holder, err := pool.Begin(ctx)
@@ -213,7 +213,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(ctx) }()
-	if _, err := holder.Exec(ctx, `DELETE FROM p_1.chat_selected_conversations WHERE user_id=7`); err != nil {
+	if _, err := holder.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`); err != nil {
 		t.Fatal(err)
 	}
 	blocked := selectBoth()
@@ -229,7 +229,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	// No prior row: neither DELETE locks anything. Repeat to give the race
 	// room, with a deselect between rounds.
 	for round := range 20 {
-		if err := repo.DeselectConversation(ctx, "1", "7"); err != nil {
+		if err := repo.DeselectConversation(ctx, testProject, "7"); err != nil {
 			t.Fatal(err)
 		}
 		waitBoth(selectBoth(), "concurrent select")
@@ -246,21 +246,21 @@ func TestSidebarSelectionPrefersTheNewestDuplicateRow(t *testing.T) {
 	ctx := context.Background()
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	older, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Older"})
+	older, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Older"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Newer"})
+	newer, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Newer"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{older.ID, newer.ID} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_selected_conversations(conversation_id,user_id) VALUES ($1,7)`, id); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations(conversation_id,user_id) VALUES ($1,7)`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var sidebar map[string]any
-	if err := json.Unmarshal(callChatAuthority(t, router, "7", http.MethodGet, "/1/folders?grouped=true", "", http.StatusOK).Body.Bytes(), &sidebar); err != nil {
+	if err := json.Unmarshal(callChatAuthority(t, router, "7", http.MethodGet, "/00000000-0000-0000-0000-000000000001/folders?grouped=true", "", http.StatusOK).Body.Bytes(), &sidebar); err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(sidebar["selected_conversation_id"]); got != newer.ID {
@@ -278,12 +278,12 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	created, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Participants retry"})
+	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants retry"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/1/conversations/%s/participants", created.ID)
-	body := `{"entity_name":"application","entity_meta":{"id":41,"name":"Agent"},"entity_settings":{"version_id":3}}`
+	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", created.ID)
+	body := `{"entity_name":"application","entity_meta":{"id":"00000000-0000-0000-0000-000000000041","name":"Agent"},"entity_settings":{"version_id":"00000000-0000-0000-0000-000000000003"}}`
 
 	decode := func(raw []byte) []conversations.Participant {
 		t.Helper()
@@ -303,15 +303,15 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 	}
 	// The path project is the default owner, and the version the client sent
 	// is what a later chat send reads.
-	if fmt.Sprint(first[0].EntityMeta["project_id"]) != "1" || fmt.Sprint(first[0].EntitySettings["version_id"]) != "3" {
-		t.Fatalf("added row %+v lost project_id 1 or version_id 3", first[0])
+	if fmt.Sprint(first[0].EntityMeta["project_id"]) != testProject || fmt.Sprint(first[0].EntitySettings["version_id"]) != "00000000-0000-0000-0000-000000000003" {
+		t.Fatalf("added row %+v lost the project id or the version id", first[0])
 	}
 	if name, _ := first[0].Meta["name"].(string); name != "Agent" {
 		t.Fatalf("added row meta %+v, want name Agent", first[0].Meta)
 	}
 
 	var applications int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.chat_participant_mapping m JOIN p_1.chat_participants p ON p.id=m.participant_id WHERE m.conversation_id=$1 AND p.entity_name='application'`, created.ID).Scan(&applications); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m JOIN p_00000000000000000000000000000001.chat_participants p ON p.id=m.participant_id WHERE m.conversation_id=$1 AND p.entity_name='application'`, created.ID).Scan(&applications); err != nil {
 		t.Fatal(err)
 	}
 	if applications != 1 {

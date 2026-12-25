@@ -97,7 +97,7 @@ test.describe('Inventory ingestion', () => {
     const invokeBody = (await estimateInvoke).postDataJSON() as {
       parameters?: { toolkit_id?: unknown; estimate_only?: unknown };
     };
-    expect(invokeBody.parameters?.toolkit_id).toBe(Number(SOURCE.toolkitId));
+    expect(invokeBody.parameters?.toolkit_id).toBe(SOURCE.toolkitId);
     expect(invokeBody.parameters?.estimate_only).toBe(true);
 
     // The click asks for the ESTIMATE first (issue 3889): the dialog shows

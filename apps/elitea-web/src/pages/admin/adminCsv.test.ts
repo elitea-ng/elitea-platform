@@ -47,7 +47,7 @@ describe('toCsvField', () => {
 
 function project(overrides: Partial<AdminProjectRow> = {}): AdminProjectRow {
   return {
-    id: 7,
+    id: '00000007-0000-4000-8001-000000000000',
     name: 'Alpha',
     owner_id: 3,
     owner_name: 'Ada Admin',
@@ -64,15 +64,15 @@ describe('buildAdminProjectsCsv', () => {
   it('writes the reference page\u2019s five columns, admins joined into one cell', () => {
     const csv = buildAdminProjectsCsv([
       project(),
-      project({ id: 8, name: 'Beta, Ltd', owner_name: '', admin_names: [], status: 'suspended' }),
+      project({ id: '00000008-0000-4000-8001-000000000000', name: 'Beta, Ltd', owner_name: '', admin_names: [], status: 'suspended' }),
     ]);
 
     expect(csv.split('\r\n')).toEqual([
       'Name,ID,Owner,Admins,Status',
       // The joined admin list contains a comma, so the CELL must be quoted —
       // unquoted it would shift Status into a column of its own.
-      'Alpha,7,Ada Admin,"Bo Blocked, Cy Coder",Active',
-      '"Beta, Ltd",8,,,Suspended',
+      'Alpha,00000007-0000-4000-8001-000000000000,Ada Admin,"Bo Blocked, Cy Coder",Active',
+      '"Beta, Ltd",00000008-0000-4000-8001-000000000000,,,Suspended',
     ]);
   });
 

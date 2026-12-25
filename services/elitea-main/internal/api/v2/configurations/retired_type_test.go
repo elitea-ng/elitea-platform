@@ -38,7 +38,7 @@ func TestUpdateRefusesAChangeToTheRetiredPgvectorType(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{"type": "pgvector", "data": map[string]any{}})
 	request := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(string(raw)))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	routeContext.URLParams.Add("configID", "3")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"path/filepath"
@@ -20,14 +21,14 @@ import (
 // serving and nothing is registered. Nothing here panics on a nil pool.
 func TestProviderRegistrarSkipsWhatItCannotRegisterWith(t *testing.T) {
 	cfg := facade.Config{Target: "elitea-deepwiki:9443"}
-	if startProviderRegistrar(context.Background(), nil, nil, 1, "deepwiki", cfg, "X", nil) != nil {
+	if startProviderRegistrar(context.Background(), nil, nil, objectids.ProjectIDFromTestNumber(1), "deepwiki", cfg, "X", nil) != nil {
 		t.Fatal("started with no database")
 	}
 	pool := registrarTestPool(t)
-	if startProviderRegistrar(context.Background(), nil, pool, 0, "deepwiki", cfg, "X", nil) != nil {
+	if startProviderRegistrar(context.Background(), nil, pool, objectids.ProjectID{}, "deepwiki", cfg, "X", nil) != nil {
 		t.Fatal("started with no public project")
 	}
-	if startProviderRegistrar(context.Background(), nil, pool, 1, "deepwiki", cfg, "X", nil) != nil {
+	if startProviderRegistrar(context.Background(), nil, pool, objectids.ProjectIDFromTestNumber(1), "deepwiki", cfg, "X", nil) != nil {
 		t.Fatal("started against a database without the admission plane")
 	}
 	sql, err := os.ReadFile(filepath.Join("..", "..", "migrations", "shared", "0107_provider_admitted_revisions.sql"))
@@ -40,7 +41,7 @@ func TestProviderRegistrarSkipsWhatItCannotRegisterWith(t *testing.T) {
 	// The plane is present, so the registrar is built — and refused here
 	// only because no provider client was handed in, which proves the plane
 	// check was passed rather than short-circuited.
-	if startProviderRegistrar(context.Background(), nil, pool, 1, "deepwiki", cfg, "X", nil) != nil {
+	if startProviderRegistrar(context.Background(), nil, pool, objectids.ProjectIDFromTestNumber(1), "deepwiki", cfg, "X", nil) != nil {
 		t.Fatal("started without the facade's provider client")
 	}
 }
@@ -52,7 +53,7 @@ func TestProviderRegistrarSkipsWhatItCannotRegisterWith(t *testing.T) {
 // answered "allow" would be indistinguishable at runtime and would put a
 // database round trip on an invoke path that has no plane to read.
 func TestNoRegistrationMeansNoAdmissionGate(t *testing.T) {
-	if hook := providerAdmissionGate(nil, nil, 0, facade.AdmissionEnforce, nil); hook != nil {
+	if hook := providerAdmissionGate(nil, nil, objectids.ProjectID{}, facade.AdmissionEnforce, nil); hook != nil {
 		t.Fatal("a facade with no registrar was given an admission hook")
 	}
 }

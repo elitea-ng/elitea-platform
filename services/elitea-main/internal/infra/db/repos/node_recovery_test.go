@@ -23,11 +23,11 @@ import (
 type recoveryTxStore struct {
 	*scriptedExecutor
 	entered, committed bool
-	project            int64
+	project            objectids.ProjectID
 }
 
 func (s *recoveryTxStore) WithinProjectTx(ctx context.Context, project objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.project = project.Int64()
+	s.project = project
 	return s.WithinTx(ctx, pgx.TxOptions{}, fn)
 }
 func (s *recoveryTxStore) WithinTx(ctx context.Context, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
@@ -49,12 +49,12 @@ func recoveryFixture(t *testing.T) (domain.Receipt, []byte, []byte) {
 	return r, raw, d[:]
 }
 func recoverySubmission() app.Submission {
-	return app.Submission{Selector: app.Selector{ProjectID: 7, ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}, Request: domain.Request{RequestID: strings.Repeat("2", 64), ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationID: strings.Repeat("1", 64), ExpectedRevision: 3, Action: "retry"}}
+	return app.Submission{Selector: app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}, Request: domain.Request{RequestID: strings.Repeat("2", 64), ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationID: strings.Repeat("1", 64), ExpectedRevision: 3, Action: "retry"}}
 }
 func recoveryRepo(t *testing.T, s *recoveryTxStore) *NodeRecoveryRepository {
 	t.Helper()
 	return &NodeRecoveryRepository{projects: s, shared: s, permissions: func(_ context.Context, tx sqlExecutor, selector app.Selector, permission string) error {
-		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != 7 || selector.ActorUserID != 11 || (permission != "models.chat.messages.create" && permission != "models.applications.task.get") {
+		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || selector.ActorUserID != 11 || (permission != "models.chat.messages.create" && permission != "models.applications.task.get") {
 			t.Fatal("authorization not inside exact transaction")
 		}
 		return nil
@@ -166,7 +166,7 @@ func recoveryClaim() storage.ContentClaim {
 	return storage.ContentClaim{PeerCertificate: &x509.Certificate{URIs: []*url.URL{u}}, ExecutionID: recoverySubmission().Request.ExecutionID, Generation: 1, ClaimID: "claim-recovery-2", FenceToken: bytes.Repeat([]byte{7}, 32)}
 }
 func recoveryClaimRows() []scriptedRow {
-	row := scriptedRow{values: []any{int64(7), int64(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
+	row := scriptedRow{values: []any{objectids.ProjectIDFromTestNumber(7), int64(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
 	return []scriptedRow{row, row}
 }
 

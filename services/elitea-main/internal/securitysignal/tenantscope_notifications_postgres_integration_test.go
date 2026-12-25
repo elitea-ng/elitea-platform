@@ -14,7 +14,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -26,11 +25,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	notificationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -82,25 +83,22 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'security_auditor' AND mo
 func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id) VALUES ($1::bigint, 'tenant-scope-' || $1::bigint::text, $2::bigint)
-ON CONFLICT (id) DO NOTHING`, project, user); err != nil {
-		t.Fatalf("create project %d: %v", project, err)
-	}
+	guid := objectids.ProjectIDFromTestNumber(uint64(project))
+	dbtest.On(pool).CreateProject(t, guid, "tenant-scope-"+strconv.FormatInt(project, 10))
 	var role int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1::bigint, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
-		project, user).Scan(&role); err != nil {
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+		guid, user).Scan(&role); err != nil {
 		t.Fatalf("create the viewer role in %d: %v", project, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, $3)`,
-		project, role, adminaccess.SecuritySignalsProjectView); err != nil {
+		guid, role, adminaccess.SecuritySignalsProjectView); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`,
-		project, user, role); err != nil {
+		guid, user, role); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -274,7 +272,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 		if project == 0 {
 			project = tsProjectA
 		}
-		target := fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%d?limit=1000&event_type=security_signal", project)
+		target := fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%s?limit=1000&event_type=security_signal", tsID(project).String())
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		req.Header.Set("Authorization", "Bearer "+r.bellToken())
 		rec := httptest.NewRecorder()
@@ -311,7 +309,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 			what := fmt.Sprintf("%s e-mail %s", r.name, n.EventID)
 			body, _ := json.Marshal(n)
 			out = append(out, checkPayload(what, r.tsPrincipal, forbidden, body)...)
-			if !r.sees(n.ProjectID.Int64()) {
+			if !r.sees(numberOfTestProject(n.ProjectID)) {
 				out = append(out, fmt.Sprintf("%s: names project %d, a partition the recipient does not see", what, n.ProjectID))
 			}
 			if p, ok := partitionOf(n.EventID); ok && !r.sees(p) {

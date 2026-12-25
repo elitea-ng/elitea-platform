@@ -39,7 +39,7 @@ func TestCompleteReturnsTheFirstNonEmptyChoiceContent(t *testing.T) {
 	temperature := 0.25
 	maxTokens := 512
 	content, err := completer.Complete(context.Background(), CompletionRequest{
-		ProjectID:   "7",
+		ProjectID:   servedProject,
 		UserID:      "42",
 		Model:       "gpt-4o",
 		Temperature: &temperature,
@@ -55,7 +55,7 @@ func TestCompleteReturnsTheFirstNonEmptyChoiceContent(t *testing.T) {
 	if captured.path != "/llm/v1/chat/completions" {
 		t.Errorf("path = %q, want /llm/v1/chat/completions", captured.path)
 	}
-	if captured.project != "7" || captured.user != "42" {
+	if captured.project != servedProject || captured.user != "42" {
 		t.Errorf("identity headers = project %q user %q, want 7 / 42", captured.project, captured.user)
 	}
 	if got := captured.body["model"]; got != "gpt-4o" {

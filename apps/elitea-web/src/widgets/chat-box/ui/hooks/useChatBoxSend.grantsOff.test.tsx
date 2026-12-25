@@ -28,11 +28,11 @@ beforeEach(() => {
   bodies = [];
   // Main with approvals.unattended_grants off: a start with a grant is refused.
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION}`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       bodies.push(body);
       if ('unattended' in body) return HttpResponse.json({ error: 'unattended_grant_refused', reason: 'disabled', message: 'The unattended grant was refused: disabled.' }, { status: 422 });
-      return HttpResponse.json({ task_id: 'exec-1', events_url: '/api/v2/executions/7/exec-1/events', response_message_id: 'r-1', execution_generation: 'gen-1' });
+      return HttpResponse.json({ task_id: 'exec-1', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'r-1', execution_generation: 'gen-1' });
     }),
   );
 });
@@ -50,7 +50,7 @@ function mount(grant: Record<string, unknown>): () => UseChatBoxSendResult | und
   function Probe() {
     live = useChatBoxSend({
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
-      setChatHistory: () => undefined, conversationUuid: CONVERSATION, projectId: 7, projectIdString: '7',
+      setChatHistory: () => undefined, conversationUuid: CONVERSATION, projectId: '00000007-0000-4000-8001-000000000000', projectIdString: '7',
       target: resolvedTarget(PARTICIPANT), participants: [PARTICIPANT],
       unattended: () => grant,
     });
@@ -77,7 +77,7 @@ it('sends the message again without the grant once when grants are off, and hide
   function Probe() {
     live = useChatBoxSend({
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
-      setChatHistory: () => undefined, conversationUuid: CONVERSATION, projectId: 7, projectIdString: '7',
+      setChatHistory: () => undefined, conversationUuid: CONVERSATION, projectId: '00000007-0000-4000-8001-000000000000', projectIdString: '7',
       target: resolvedTarget(PARTICIPANT), participants: [PARTICIPANT],
       unattended: () => GRANT,
     });

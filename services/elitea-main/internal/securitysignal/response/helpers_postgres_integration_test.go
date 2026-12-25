@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,12 +30,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
+	databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 	// fixtureRule groups access.authz_denied by the person; three distinct
 	// signals fire it.
 	fixtureRule      = "derived.test_response_probe"
@@ -50,11 +50,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -62,7 +57,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -235,7 +230,7 @@ ON CONFLICT (rule_id) DO UPDATE SET responses = EXCLUDED.responses`, fixtureRule
 func (f *fixture) denied(userID int64, origin, route string) string {
 	f.t.Helper()
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: 7,
+		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Type:  securitysignal.TypeAuthzDenied, Disposition: securitysignal.DispositionRejected,
 		API: route, Origin: origin,

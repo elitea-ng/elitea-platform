@@ -207,7 +207,7 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 
 	graceRouter := moderationRouter(handler, grace)
 	for _, mode := range []string{"default", "administration"} {
-		target := fmt.Sprintf("/admin/moderation_status/%s/1/wikis_Wikis", mode)
+		target := fmt.Sprintf("/admin/moderation_status/%s/00000000-0000-0000-0000-000000000001/wikis_Wikis", mode)
 		recorder := moderationDo(t, graceRouter, http.MethodDelete, target, nil)
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("grace deleting ada's row on mode %q = %d, want 404 (body %s)",
@@ -222,7 +222,7 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 	// three columns, and this proves all three are applied rather than one.
 	adaRouter := moderationRouter(handler, ada)
 	recorder := moderationDo(t, adaRouter, http.MethodDelete,
-		"/admin/moderation_status/default/1/wikis_Wikis", nil)
+		"/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("ada withdrawing her own row = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -249,7 +249,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
 	principal := auth.User{ID: "4001", UserID: "4001", Email: "ada@example.com"}
-	const target = "/admin/moderation_status/default/1/wikis_Wikis"
+	const target = "/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
 
 	refused := gatedDeleteRouter(handler, grantingResolverForUser(4001, "admin.moderation.view"), principal)
 	if recorder := moderationDo(t, refused, http.MethodDelete, target, nil); recorder.Code != http.StatusForbidden {
@@ -292,14 +292,14 @@ func TestQueuePagesPastTheFirstHundredRows(t *testing.T) {
 	const wanted = "e2e_app_request_probe_newest"
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-SELECT 4001, 1, 'Wikis', 'older_' || n, 'filler ' || n, 'pending',
+SELECT 4001, '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'older_' || n, 'filler ' || n, 'pending',
        TIMESTAMP '2026-08-01 09:00:00' + (n || ' minutes')::interval, now() AT TIME ZONE 'UTC'
 FROM generate_series(1, 104) AS n;`); err != nil {
 		t.Fatalf("seed 104 rows: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-VALUES (4001, 1, 'Wikis', $1, 'the newest request', 'pending', TIMESTAMP '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC');`,
+VALUES (4001, '00000000-0000-0000-0000-000000000001', 'Wikis', $1, 'the newest request', 'pending', TIMESTAMP '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC');`,
 		wanted); err != nil {
 		t.Fatalf("seed the newest row: %v", err)
 	}

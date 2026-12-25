@@ -73,7 +73,7 @@ func (r *ThreadRun) valid(origin executiondomain.TriggerOrigin) bool {
 		r.TriggerID < 0 || r.ScheduleID < 0 || (r.TriggerID > 0) == (r.ScheduleID > 0) {
 		return false
 	}
-	return r.Policy == nil || (r.Policy.OwnerUserID > 0 && r.Policy.VersionID >= 0 && r.Policy.OnApprovalRequired.Valid())
+	return r.Policy == nil || (r.Policy.OwnerUserID > 0 && r.Policy.OnApprovalRequired.Valid())
 }
 
 // snapshot is the admission's policy row for the thread.

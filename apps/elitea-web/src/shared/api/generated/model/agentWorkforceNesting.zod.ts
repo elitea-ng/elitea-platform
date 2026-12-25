@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AgentWorkforceNesting = zod.object({
-  application_id: zod.int(),
+  application_id: zod.uuid(),
   name: zod.string(),
 });
 

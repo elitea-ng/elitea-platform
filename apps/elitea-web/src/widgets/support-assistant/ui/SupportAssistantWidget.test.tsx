@@ -82,7 +82,7 @@ describe('SupportAssistantWidget', () => {
   it('mounts the assistant when the server reports it enabled', async () => {
     server.use(
       http.get(`${BASE}/support_assistant/config/`, () =>
-        HttpResponse.json({ enabled: true, title: 'ELITEA Support', support_project_id: 7 }),
+        HttpResponse.json({ enabled: true, title: 'ELITEA Support', support_project_id: '00000007-0000-4000-8001-000000000000' }),
       ),
     );
 

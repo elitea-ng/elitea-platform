@@ -687,7 +687,7 @@ async fn runtime_401_becomes_the_common_typed_authorization_signal() {
 async fn configured_materializer_merges_sharepoint_with_the_common_auth_catalog() {
     let version = json!({
         "tools":[{
-            "id":81,
+            "id":"00000000-0000-0000-0000-000000000081",
             "type":"sharepoint",
             "toolkit_name":"Project SharePoint",
             "settings":settings(&["get_lists"])
@@ -751,7 +751,7 @@ async fn an_app_only_credential_is_refused_with_the_reason_not_silently_skipped(
         .expect("SharePoint configuration")
         .remove("oauth_discovery_endpoint");
     let version = json!({"tools":[{
-        "id":81,"type":"sharepoint","toolkit_name":"App Only","settings":app_only
+        "id":"00000000-0000-0000-0000-000000000081","type":"sharepoint","toolkit_name":"App Only","settings":app_only
     }]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("SharePoint snapshot")

@@ -26,17 +26,17 @@ func TestCurrentReadToolFreezerUsesReferenceModeAndPreservesExactTarget(t *testi
 	}
 
 	frozen, err := freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-		ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue",
 		Arguments: map[string]any{"issue": json.Number("9007199254740993")},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reader.projectID != 7 || reader.userID != 11 || reader.toolkitID != 19 {
-		t.Fatalf("reader identity = %d/%d/%d", reader.projectID, reader.userID, reader.toolkitID)
+	if reader.projectID != objectids.ProjectIDFromTestNumber(7) || reader.userID != 11 || reader.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("reader identity = %s/%d/%s", reader.projectID, reader.userID, reader.toolkitID)
 	}
 	if settings.request.Mode != configurationapp.CurrentToolkitSettingsReferenceMode ||
-		settings.request.ToolkitType != "github" || settings.request.ProjectID != 7 ||
+		settings.request.ToolkitType != "github" || settings.request.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		settings.request.UserID != 11 {
 		t.Fatalf("settings request = %+v", settings.request)
 	}
@@ -46,7 +46,7 @@ func TestCurrentReadToolFreezerUsesReferenceModeAndPreservesExactTarget(t *testi
 	var toolkit map[string]any
 	decodeUseNumber(t, frozen.ToolkitJSON, &toolkit)
 	if toolkit["type"] != "github" || toolkit["toolkit_name"] != "Source Control" ||
-		toolkit["id"] != json.Number("19") {
+		toolkit["id"] != objectids.ToolkitIDFromTestNumber(19).String() {
 		t.Fatalf("toolkit snapshot = %#v", toolkit)
 	}
 	var arguments map[string]any
@@ -113,7 +113,7 @@ func TestCurrentReadToolFreezerRechecksExposureSelectionAndPolicy(t *testing.T) 
 				t.Fatal(err)
 			}
 			_, err = freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-				ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue", Arguments: map[string]any{},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue", Arguments: map[string]any{},
 			})
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("Freeze() error = %v, want %v", err, test.wantErr)
@@ -135,7 +135,7 @@ func TestCurrentReadToolFreezerNormalizesLegacySelectedTools(t *testing.T) {
 	}
 	freezer := testFreezer(t, toolkit)
 	frozen, err := freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-		ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue", Arguments: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue", Arguments: map[string]any{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestCurrentReadToolFreezerFailsClosedOnMissingOrOversizedInput(t *testing.T
 	toolkit.Settings["selected_tools"] = []any{42, map[string]any{"name": ""}}
 	freezer := testFreezer(t, toolkit)
 	_, err := freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-		ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue", Arguments: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue", Arguments: map[string]any{},
 	})
 	if !errors.Is(err, ErrCurrentReadToolNotSelected) {
 		t.Fatalf("non-authorizing selected tool error = %v", err)
@@ -162,7 +162,7 @@ func TestCurrentReadToolFreezerFailsClosedOnMissingOrOversizedInput(t *testing.T
 
 	freezer = testFreezer(t, exposedToolkit())
 	_, err = freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-		ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue",
 		Arguments: map[string]any{"value": string(make([]byte, MaxCurrentReadToolArgumentsBytes))},
 	})
 	if !errors.Is(err, ErrInvalidCurrentReadTool) {
@@ -181,7 +181,7 @@ func TestCurrentReadToolAdmissionStagePreservesIdentityAndRedactsCauseText(t *te
 		t.Fatal(err)
 	}
 	_, err = freezer.Freeze(context.Background(), FreezeCurrentReadToolRequest{
-		ProjectID: 7, ActorID: 11, ToolkitID: 19, ToolName: "get_issue", Arguments: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "get_issue", Arguments: map[string]any{},
 	})
 	if !errors.Is(err, sensitiveCause) {
 		t.Fatalf("wrapped error lost its cause: %v", err)
@@ -199,7 +199,7 @@ func TestCurrentReadToolAdmissionStagePreservesIdentityAndRedactsCauseText(t *te
 
 func exposedToolkit() CurrentMCPToolkitSnapshot {
 	return CurrentMCPToolkitSnapshot{
-		ID: 19, Type: "github", Name: "Source Control",
+		ID: objectids.ToolkitIDFromTestNumber(19), Type: "github", Name: "Source Control",
 		Settings: map[string]any{"selected_tools": []any{"get_issue"}, "token": "secret-ref"},
 		Meta:     map[string]any{"mcp_options": map[string]any{"available_by_mcp": true}},
 	}
@@ -233,7 +233,7 @@ func (s *toolkitReaderStub) GetCurrentMCPToolkit(_ context.Context, projectID ob
 	if s.err != nil {
 		return CurrentMCPToolkitSnapshot{}, false, s.err
 	}
-	if !s.found && s.toolkit.ID == 0 {
+	if !s.found && s.toolkit.ID.IsZero() {
 		return CurrentMCPToolkitSnapshot{}, false, nil
 	}
 	return s.toolkit, true, nil

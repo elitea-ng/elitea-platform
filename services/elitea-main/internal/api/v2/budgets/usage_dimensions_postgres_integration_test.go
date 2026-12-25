@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -29,7 +31,7 @@ import (
 // the period under test.
 func plantUsageEvent(
 	t *testing.T, pool *pgxpool.Pool,
-	eventID string, projectID int, userID *int,
+	eventID string, projectID objectids.ProjectID, userID *int,
 	provider, model string, prompt, completion int64, costUSD string, occurredAt time.Time,
 ) {
 	t.Helper()
@@ -41,7 +43,7 @@ func plantUsageEvent(
 // test can put a row outside the one under report.
 func plantUsageEventForPeriod(
 	t *testing.T, pool *pgxpool.Pool,
-	eventID string, projectID int, userID *int,
+	eventID string, projectID objectids.ProjectID, userID *int,
 	provider, model string, prompt, completion int64, costUSD string,
 	occurredAt, pStart, pEnd time.Time,
 ) {
@@ -71,7 +73,7 @@ func TestUsageWithoutLedgerRowsOmitsDimensions(t *testing.T) {
 		periodStart(), periodEnd(), "9.00")
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -103,7 +105,7 @@ func TestUsageServesPerDayAndPerModelDimensions(t *testing.T) {
 		periodStart(), periodEnd(), "1.75")
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -162,7 +164,7 @@ func TestUsageUserScopeReportsOnlyTheCallersEvents(t *testing.T) {
 		"anthropic", "claude-3-5-sonnet", 5, 5, "0.25", usageDay(4))
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage?scope=user", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage?scope=user", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -187,7 +189,7 @@ func TestUsageRedactionReachesInsideTheDimensionRows(t *testing.T) {
 	// budgetMemberUser is an editor of budgetProjectID, not an admin, and this
 	// is not their personal project — so they may not see amounts.
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetMemberUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetMemberUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -230,7 +232,7 @@ func TestUsageIgnoresEventsOfOtherPeriods(t *testing.T) {
 		periodStart().AddDate(0, -1, 0), periodStart())
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -258,7 +260,7 @@ func TestUsageKeepsALateWrittenEventInItsBilledPeriod(t *testing.T) {
 		"openai", "gpt-4o", 10, 20, "1.00", lastMinute)
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -283,7 +285,7 @@ func TestUsageEventsAreScopedToTheProject(t *testing.T) {
 		"openai", "gpt-4o", 500, 500, "5.00", usageDay(3))
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	wantNumber(t, decodeMap(t, recorder), "total_tokens", "30")
 }
@@ -370,7 +372,7 @@ VALUES ($1, $2, $3, 'tavily', 'web_search', 0.008, 1, 'tool', 1, 'credit', $4, $
 	}
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -407,7 +409,7 @@ func TestUsageReportsReasoningTokensApart(t *testing.T) {
 		periodStart(), periodEnd(), "0.15")
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/usage/prompt_lib/%d/usage", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/usage/prompt_lib/%s/usage", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 

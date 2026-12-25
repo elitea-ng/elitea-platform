@@ -24,12 +24,10 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
@@ -44,17 +42,17 @@ func TestChatMentionNotificationsLandWithTheEventTypeTheWebResolves(t *testing.T
 	repo, pool := newMentionNotificationRepo(t)
 	ctx := context.Background()
 
-	const projectID = int64(910_977)
+	projectID := objectids.ProjectIDFromTestNumber(910_977)
 	rows := []agentexecutionapp.MentionNotification{
 		{
-			ProjectID:        objectids.ProjectID(projectID),
+			ProjectID:        projectID,
 			UserID:           9_771,
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
 			SenderUserID:     9_770,
 		},
 		{
-			ProjectID:        objectids.ProjectID(projectID),
+			ProjectID:        projectID,
 			UserID:           9_772,
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
@@ -144,21 +142,12 @@ func TestChatMentionNotificationsWriteNothingForAnEmptyAudience(t *testing.T) {
 // for exactly the right reason: a skip is an assertion that stopped running,
 // and this one would have stopped running on the only machine that matters.
 //
-// `db.RunMigrations` over an EMPTY database is how every other test that needs
-// a user row gets one — the skills author join
-// (`newSkillsTestPool`, skills_postgres_integration_test.go) and the
-// applications `getVersions` author cases both do it, and both pass on CI. It
-// replays `internal/infra/db/migrations/001_initial.sql`, which declares the
-// two auth tables (:956, :1028) and `centry.notifications` alongside them.
+// The migrated pool (the converted catalogue the package builds once) carries
+// the two auth tables and `centry.notifications` with GUID project columns, so
+// the seeds below run on it the same on every machine.
 func newMembershipTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	return pool
+	return newMigratedPostgresIntegrationPool(t)
 }
 
 func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {
@@ -166,7 +155,7 @@ func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {
 	repo := NewChatMentionNotificationRepo(pool)
 	ctx := context.Background()
 
-	const projectID = int64(910_978)
+	projectID := objectids.ProjectIDFromTestNumber(910_978)
 	// The membership row's `role_id` is a FOREIGN KEY into
 	// `auth_core__project_role`, and 001_initial seeds no project roles — so
 	// the role has to exist before any member can hold it.
@@ -207,7 +196,7 @@ ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
 		}
 	}
 
-	members, err := repo.ProjectMemberUserIDs(ctx, objectids.ProjectID(projectID))
+	members, err := repo.ProjectMemberUserIDs(ctx, projectID)
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
@@ -240,16 +229,16 @@ func TestProjectMemberUserIDsExcludesAMemberOfAnotherProject(t *testing.T) {
 	repo := NewChatMentionNotificationRepo(pool)
 	ctx := context.Background()
 
-	const homeProject = int64(910_984)
-	const otherProject = int64(910_985)
-	roleOf := func(projectID int64) int64 {
+	homeProject := objectids.ProjectIDFromTestNumber(910_984)
+	otherProject := objectids.ProjectIDFromTestNumber(910_985)
+	roleOf := func(projectID objectids.ProjectID) int64 {
 		var roleID int64
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')
 ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
 RETURNING id`, projectID).Scan(&roleID); err != nil {
-			t.Fatalf("seed project role for %d: %v", projectID, err)
+			t.Fatalf("seed project role for %s: %v", projectID, err)
 		}
 		return roleID
 	}
@@ -268,7 +257,7 @@ RETURNING id`, email).Scan(&userID); err != nil {
 	insider := userOf("mention-insider@example.test")
 	outsider := userOf("mention-outsider@example.test")
 	for _, seed := range []struct {
-		projectID int64
+		projectID objectids.ProjectID
 		userID    int64
 	}{
 		{homeProject, insider},
@@ -282,7 +271,7 @@ ON CONFLICT DO NOTHING`, seed.projectID, seed.userID, roleOf(seed.projectID)); e
 		}
 	}
 
-	members, err := repo.ProjectMemberUserIDs(ctx, objectids.ProjectID(homeProject))
+	members, err := repo.ProjectMemberUserIDs(ctx, homeProject)
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
@@ -316,9 +305,9 @@ ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name
 RETURNING id`).Scan(&sender); err != nil {
 		t.Fatalf("seed sender: %v", err)
 	}
-	const projectID = int64(910_986)
+	projectID := objectids.ProjectIDFromTestNumber(910_986)
 	if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
-		ProjectID:        objectids.ProjectID(projectID),
+		ProjectID:        projectID,
 		UserID:           9_861,
 		ConversationUUID: "33333333-3333-3333-3333-333333333333",
 		MessageID:        "44444444-4444-4444-4444-444444444444",

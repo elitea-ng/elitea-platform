@@ -58,7 +58,7 @@ const (
 
 type purposeTokenQueries interface {
 	CreatePATForActiveUser(context.Context, sqlcgen.CreatePATForActiveUserParams) (sqlcgen.CreatePATForActiveUserRow, error)
-	GetActiveProjectSystemIdentity(context.Context, int32) (sqlcgen.GetActiveProjectSystemIdentityRow, error)
+	GetActiveProjectSystemIdentity(context.Context, objectids.ProjectID) (sqlcgen.GetActiveProjectSystemIdentityRow, error)
 }
 
 // ProjectSystemToken is a minted token of a project's system identity. Its
@@ -112,10 +112,10 @@ func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, pro
 	if m == nil || m.queries == nil {
 		return 0, fmt.Errorf("%w: the purpose token minter is not configured", ErrTokenValidationUnavailable)
 	}
-	if projectID <= 0 || projectID > math.MaxInt32 {
+	if !projectID.Valid() {
 		return 0, fmt.Errorf("%w: project identity is invalid", ErrTokenValidationUnavailable)
 	}
-	row, err := m.queries.GetActiveProjectSystemIdentity(ctx, int32(projectID))
+	row, err := m.queries.GetActiveProjectSystemIdentity(ctx, projectID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return 0, contextErr
@@ -125,8 +125,8 @@ func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, pro
 		}
 		return 0, fmt.Errorf("%w: project system identity lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
-	if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.UserID <= 0 ||
-		row.Email != fmt.Sprintf("system_user_%d@centry.user", projectID) {
+	if row.ProjectID != projectID || row.UserID <= 0 ||
+		row.Email != fmt.Sprintf("system_user_%s@centry.user", projectID) {
 		return 0, fmt.Errorf("%w: the project system identity contains invalid data", ErrTokenValidationUnavailable)
 	}
 	return int64(row.UserID), nil

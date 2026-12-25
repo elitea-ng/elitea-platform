@@ -68,6 +68,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use elitea_engine_core::pyjson::dumps_indent2;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tonic::Code;
@@ -104,7 +105,7 @@ const CHUNK_TYPE: &str = "memory";
 const DOCUMENT_VERSION: &str = "1";
 /// Mixed into the namespace hash, so a memory namespace is a different id
 /// space from every other use of a vector namespace UUID.
-const NAMESPACE_DOMAIN: &[u8] = b"elitea.memory.namespace.v4\0";
+const NAMESPACE_DOMAIN: &[u8] = b"elitea.memory.namespace.v5\0";
 
 /// Whose memory a call works in. The service turns it into an owner from the
 /// token; nothing here names a user.
@@ -133,10 +134,11 @@ impl MemoryScope {
 /// service (which also stamps and filters by the toolkit id), not this hash,
 /// keeps one user's memories from another.
 #[must_use]
-pub fn namespace_id(toolkit_id: i64, namespace: &str) -> String {
+pub fn namespace_id(toolkit_id: ToolkitId, namespace: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(NAMESPACE_DOMAIN);
-    hasher.update(toolkit_id.to_be_bytes());
+    // The canonical GUID text: fixed length, and the one form Go writes.
+    hasher.update(toolkit_id.to_string().as_bytes());
     hasher.update(
         u64::try_from(namespace.len())
             .unwrap_or(u64::MAX)
@@ -635,7 +637,7 @@ impl<'a, B: MemoryBackend, E: MemoryEmbedder> MemoryTools<'a, B, E> {
         embedder: &'a E,
         model_slug: &'a str,
         scope: MemoryScope,
-        toolkit_id: i64,
+        toolkit_id: ToolkitId,
         namespace: &str,
     ) -> Self {
         Self {

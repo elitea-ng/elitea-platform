@@ -74,7 +74,7 @@ func TestListTypesDropsBlockedToolkitTypes(t *testing.T) {
 	})}
 	router := guardrailRouter(&mockRepo{types: []string{"datasource", "sharepoint"}}, source)
 
-	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/1", nil)
+	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -107,7 +107,7 @@ func TestListTypeSchemasDropsBlockedTypesAndTools(t *testing.T) {
 	})}
 	router := guardrailRouter(&mockRepo{}, source)
 
-	recorder := guardrailDo(t, router, http.MethodGet, "/toolkits/prompt_lib/1", nil)
+	recorder := guardrailDo(t, router, http.MethodGet, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -158,7 +158,7 @@ func TestDiscoverToolsRefusesABlockedTypeRatherThanEmptyingIt(t *testing.T) {
 	})}
 	router := guardrailRouter(&mockRepo{tools: []toolkits.Tool{{ID: "1", Name: "s", Type: "shell"}}}, source)
 
-	recorder := guardrailDo(t, router, http.MethodPost, "/toolkit_discover_tools/prompt_lib/1/shell", nil)
+	recorder := guardrailDo(t, router, http.MethodPost, "/toolkit_discover_tools/prompt_lib/00000000-0000-0000-0000-000000000001/shell", nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -170,7 +170,7 @@ func TestDiscoverToolsRefusesABlockedTypeRatherThanEmptyingIt(t *testing.T) {
 func TestAvailableToolsDoesNotUseAttachmentsWhenDiscoveryIsUnavailable(t *testing.T) {
 	source := &guardrailSourceStub{policy: guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"shell"}})}
 	repo := &mockRepo{tools: []toolkits.Tool{{ID: "1", Name: "danger", Type: "shell"}, {ID: "2", Name: "docs", Type: "confluence"}}}
-	recorder := guardrailDo(t, guardrailRouter(repo, source), http.MethodGet, "/toolkit_available_tools/prompt_lib/1/7", nil)
+	recorder := guardrailDo(t, guardrailRouter(repo, source), http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil)
 	assertDiscoveryUnavailable(t, recorder)
 	if repo.availableCalls != 0 {
 		t.Fatalf("runtime discovery read attachments")
@@ -188,9 +188,9 @@ func TestWritePathsRefuseABlockedToolkitType(t *testing.T) {
 		method string
 		path   string
 	}{
-		{"create", http.MethodPost, "/tools/prompt_lib/1"},
-		{"update", http.MethodPut, "/tool/prompt_lib/1/7"},
-		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/1"},
+		{"create", http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"},
+		{"update", http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007"},
+		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/00000000-0000-0000-0000-000000000001"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			recorder := guardrailDo(t, router, testCase.method, testCase.path,
@@ -211,7 +211,7 @@ func TestUpdateWithoutATypeIsNotRefused(t *testing.T) {
 	})}
 	router := guardrailRouter(&mockRepo{}, source)
 
-	recorder := guardrailDo(t, router, http.MethodPut, "/tool/prompt_lib/1/7",
+	recorder := guardrailDo(t, router, http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007",
 		map[string]any{"name": "renamed"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
@@ -227,7 +227,7 @@ func TestAPolicyReadFailureServesTheSurfaceUnfiltered(t *testing.T) {
 	source := &guardrailSourceStub{err: errors.New("pool is gone")}
 	router := guardrailRouter(&mockRepo{types: []string{"datasource"}}, source)
 
-	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/1", nil)
+	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -243,7 +243,7 @@ func TestAnUnwiredSourceBlocksNothing(t *testing.T) {
 	handler := toolkits.NewHandlerWithRepo(&mockRepo{types: []string{"datasource"}})
 	router.Get("/toolkit_types/prompt_lib/{projectID}", handler.ListTypes)
 
-	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/1", nil)
+	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}

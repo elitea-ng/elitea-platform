@@ -29,10 +29,10 @@ use storage_common as common;
 
 /// One wiki id, the one both projects derive from `acme/widgets`.
 const WIKI: &str = "acme--widgets--main";
-const A: i32 = 101;
-const B: i32 = 202;
+const A: u128 = 101;
+const B: u128 = 202;
 /// A project that generated nothing.
-const C: i32 = 303;
+const C: u128 = 303;
 
 const DIM: usize = 4;
 
@@ -61,7 +61,7 @@ fn vector(tag: &str, i: usize) -> Vec<f64> {
 }
 
 /// Publish `count` nodes tagged `tag` as `WIKI` of `project`.
-async fn publish(space: &BuildSpace, project: i32, tag: &str, count: usize) {
+async fn publish(space: &BuildSpace, project: u128, tag: &str, count: usize) {
     let nodes = nodes(tag, count);
     let edges: Vec<IndexEdge> = nodes
         .windows(2)
@@ -101,7 +101,7 @@ async fn publish(space: &BuildSpace, project: i32, tag: &str, count: usize) {
 }
 
 /// Every row of `WIKI` that `project` owns, table by table.
-async fn owned(pool: &PgPool, project: i32) -> Vec<i64> {
+async fn owned(pool: &PgPool, project: u128) -> Vec<i64> {
     let mut counts = Vec::new();
     for table in [
         "wikis",
@@ -116,7 +116,7 @@ async fn owned(pool: &PgPool, project: i32) -> Vec<i64> {
         let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE project_id = $1 AND wiki_id = $2"
         )))
-        .bind(project)
+        .bind(common::project(project).uuid())
         .bind(WIKI)
         .fetch_one(pool)
         .await
@@ -126,7 +126,7 @@ async fn owned(pool: &PgPool, project: i32) -> Vec<i64> {
     counts
 }
 
-fn db(pool: &PgPool, store: &MemoryDense, project: i32) -> UnifiedDb {
+fn db(pool: &PgPool, store: &MemoryDense, project: u128) -> UnifiedDb {
     UnifiedDb::new(pool.clone(), common::key_in(project, WIKI)).with_dense(common::dense(store))
 }
 
@@ -135,7 +135,7 @@ fn db(pool: &PgPool, store: &MemoryDense, project: i32) -> UnifiedDb {
 async fn assert_sees_only(
     pool: &PgPool,
     store: &MemoryDense,
-    project: i32,
+    project: u128,
     tag: &str,
     other: &str,
     count: usize,
@@ -277,7 +277,7 @@ async fn a_publish_replaces_only_its_own_projects_rows() {
 
     // Deleting B's wiki row removes B's whole graph and nothing of A's.
     sqlx::query("DELETE FROM wikis WHERE project_id = $1 AND wiki_id = $2")
-        .bind(B)
+        .bind(common::project(B).uuid())
         .bind(WIKI)
         .execute(&pool)
         .await
@@ -328,9 +328,9 @@ fn arguments(value: &Value) -> serde_json::Map<String, Value> {
 }
 
 /// `ask` as the runner calls it, with the project the host stamped.
-async fn ask(pool: &PgPool, project: Option<i32>, mut payload: Value) -> Result<Value, ErrorType> {
+async fn ask(pool: &PgPool, project: Option<u128>, mut payload: Value) -> Result<Value, ErrorType> {
     if let Some(project) = project {
-        payload[PROJECT_ARG] = json!(project.to_string());
+        payload[PROJECT_ARG] = json!(common::guid(project));
     }
     payload["llm_settings"] =
         json!({"api_base": "http://127.0.0.1:1/llm/v1", "api_key": "k", "model_name": "m"});

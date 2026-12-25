@@ -40,6 +40,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -64,13 +65,13 @@ import (
 // `createdVersions[vIdx]` in the import's phase 3. An index shift there attaches
 // every skill to the wrong agent version, and no single-version agent can see it.
 type skillRoundTripSeed struct {
-	applicationID int
+	applicationID objectids.ApplicationID
 	// latestVersionID pins skill one at `reviewed` and skill two at NULL.
-	latestVersionID int
+	latestVersionID objectids.ApplicationVersionID
 	// earlierVersionID pins skill one at `base`.
-	earlierVersionID int
-	pinnedSkillID    int
-	looseSkillID     int
+	earlierVersionID objectids.ApplicationVersionID
+	pinnedSkillID    objectids.SkillID
+	looseSkillID     objectids.SkillID
 }
 
 const (
@@ -165,12 +166,12 @@ func TestExportImportRoundTripKeepsTheSkillAttachments(t *testing.T) {
 	assertAttachedSkillsOfImportedVersion(t, pool, seeded, "latest", []attachedSkill{want[1], want[2]})
 
 	// The imported skills are NEW rows in this project, not the source rows.
-	for _, sourceID := range []int{seeded.pinnedSkillID, seeded.looseSkillID} {
+	for _, sourceID := range []objectids.SkillID{seeded.pinnedSkillID, seeded.looseSkillID} {
 		if importLinkCount(t, pool, fmt.Sprintf(
-			`SELECT count(*) FROM p_1.entity_skill_mapping
-			 WHERE skill_id = %d AND entity_version_id NOT IN (%d, %d)`,
+			`SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping
+			 WHERE skill_id = '%s' AND entity_version_id NOT IN ('%s', '%s')`,
 			sourceID, seeded.earlierVersionID, seeded.latestVersionID)) != 0 {
-			t.Errorf("the import attached the SOURCE skill %d rather than its own copy", sourceID)
+			t.Errorf("the import attached the SOURCE skill %s rather than its own copy", sourceID)
 		}
 	}
 
@@ -193,8 +194,8 @@ func TestExportImportRoundTripKeepsTheSkillAttachments(t *testing.T) {
 	// can neither be deleted nor unpublished
 	// (internal/infra/db/repos/skills.go:585-604).
 	if count := importLinkCount(t, pool, fmt.Sprintf(`
-SELECT count(*) FROM p_1.skill_versions
-WHERE status <> 'draft' AND skill_id NOT IN (%d, %d)`,
+SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions
+WHERE status <> 'draft' AND skill_id NOT IN ('%s', '%s')`,
 		seeded.pinnedSkillID, seeded.looseSkillID)); count != 0 {
 		t.Errorf("%d imported skill versions are not drafts", count)
 	}
@@ -204,9 +205,9 @@ WHERE status <> 'draft' AND skill_id NOT IN (%d, %d)`,
 	// if the document carried one version, every branch of the resolver would
 	// land on the same row and none of them could fail.
 	if count := importLinkCount(t, pool, fmt.Sprintf(`
-SELECT count(*) FROM p_1.skill_versions AS version
-JOIN p_1.skills AS skill ON skill.id = version.skill_id
-WHERE skill.name = '%s' AND skill.id <> %d`,
+SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions AS version
+JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = version.skill_id
+WHERE skill.name = '%s' AND skill.id <> '%s'`,
 		skillRoundTripPinnedName, seeded.pinnedSkillID)); count != 2 {
 		t.Errorf("the imported copy of %q carries %d versions, want the two the document names",
 			skillRoundTripPinnedName, count)
@@ -271,7 +272,7 @@ func TestForkReportsASkillItCannotFork(t *testing.T) {
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
-			"id": "1", "name": "fixture agent", "owner_id": "9",
+			"id": app(1).String(), "name": "fixture agent", "owner_id": projectOf(9).String(),
 			"versions": []any{map[string]any{"name": "latest", "agent_type": "openai"}},
 		}},
 		"skills": []any{
@@ -308,7 +309,7 @@ func TestForkReportsASkillItCannotFork(t *testing.T) {
 	if !bytes.Contains([]byte(reported[1].Msg), []byte("empty skill")) {
 		t.Errorf("the second message %q does not name the skill", reported[1].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 0 {
 		t.Errorf("skill rows = %d, want 0 — neither entry could be forked", count)
 	}
 }
@@ -325,7 +326,7 @@ func TestForkAttributesTheFailureToTheSkillThatFailed(t *testing.T) {
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
-			"id": "1", "name": "fixture agent", "owner_id": "9",
+			"id": app(1).String(), "name": "fixture agent", "owner_id": projectOf(9).String(),
 			"versions": []any{map[string]any{"name": "latest", "agent_type": "openai"}},
 		}},
 		"skills": []any{
@@ -355,7 +356,7 @@ func TestForkAttributesTheFailureToTheSkillThatFailed(t *testing.T) {
 	}
 	// The good skill still forked. A report that blamed the wrong entry would
 	// send the user to look at a skill that is in their project and correct.
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 		t.Errorf("skill rows = %d, want the one that forked", count)
 	}
 }
@@ -389,11 +390,11 @@ func TestForkSaysWhenTheRequestCarriesNoSkills(t *testing.T) {
 		}
 	}
 	// The agent forked. Only its skills did not.
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 2 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 2 {
 		t.Errorf("applications rows = %d, want the seeded agent and its fork", count)
 	}
 	if count := importLinkCount(t, pool, fmt.Sprintf(
-		`SELECT count(*) FROM p_1.entity_skill_mapping WHERE entity_version_id NOT IN (%d, %d)`,
+		`SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id NOT IN ('%s', '%s')`,
 		seeded.earlierVersionID, seeded.latestVersionID)); count != 0 {
 		t.Errorf("the fork wrote %d skill attachments from a body that named no skills", count)
 	}
@@ -439,7 +440,7 @@ func TestImportReportsASkillItCannotLink(t *testing.T) {
 	if !bytes.Contains([]byte(reported[0].Msg), []byte("sk-missing")) {
 		t.Errorf("reported msg = %q, want it to name the skill it could not link", reported[0].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_skill_mapping`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping`); count != 0 {
 		t.Errorf("skill attachment rows = %d, want 0", count)
 	}
 }
@@ -458,7 +459,7 @@ func TestImportReportsAFailedSkillAttachment(t *testing.T) {
 	// import can write carries a positive entity_version_id and cannot satisfy
 	// this.
 	if _, err := pool.Exec(ctx, `
-ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT attachment_must_fail CHECK (entity_version_id < 0)`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.entity_skill_mapping ADD CONSTRAINT attachment_must_fail CHECK (entity_version_id = '00000000-0000-0000-0000-000000000000')`); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -474,7 +475,7 @@ ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT attachment_must_fail CHECK (
 		t.Errorf("reported msg = %q, want the failed-attachment message", reported[0].Msg)
 	}
 	// The skill itself imported. The report must be about the attachment only.
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 		t.Errorf("skill rows = %d, want the imported skill", count)
 	}
 }
@@ -498,25 +499,26 @@ func TestImportTreatsASkillAsItsOwnEntity(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import status = %d, want %d, body = %s", recorder.Code, http.StatusCreated, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 0 {
 		t.Errorf("applications rows = %d, want 0 — a skill is not an agent", count)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 		t.Errorf("skills rows = %d, want the imported skill", count)
 	}
 	// owner_id on this table is the DESTINATION PROJECT and not a user (#533).
-	var ownerID, versionCount int
+	var ownerID objectids.ProjectID
+	var versionCount int
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := pool.QueryRow(ctx, `
 SELECT skill.owner_id, count(version.id)
-FROM p_1.skills AS skill
-LEFT JOIN p_1.skill_versions AS version ON version.skill_id = skill.id
+FROM p_00000000000000000000000000000001.skills AS skill
+LEFT JOIN p_00000000000000000000000000000001.skill_versions AS version ON version.skill_id = skill.id
 GROUP BY skill.owner_id`).Scan(&ownerID, &versionCount); err != nil {
 		t.Fatalf("read the imported skill: %v", err)
 	}
-	if ownerID != 1 {
-		t.Errorf("skills.owner_id = %d, want the destination project 1", ownerID)
+	if ownerID != projectOf(1) {
+		t.Errorf("skills.owner_id = %s, want the destination project 1", ownerID)
 	}
 	if versionCount != 1 {
 		t.Errorf("skill_versions rows = %d, want the imported version", versionCount)
@@ -587,7 +589,7 @@ func TestImportKeepsTheSkillCapOfAVersion(t *testing.T) {
 	if !bytes.Contains([]byte(reported[0].Msg), []byte(fmt.Sprintf("at most %d skills", limit))) {
 		t.Errorf("reported msg = %q, want it to name the cap", reported[0].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_skill_mapping`); count != limit {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping`); count != limit {
 		t.Errorf("skill attachment rows = %d, want the capped %d", count, limit)
 	}
 }
@@ -660,21 +662,21 @@ func TestImportedSkillIsReadableThroughTheSkillsRoute(t *testing.T) {
 		10*time.Second,
 	)
 	defer cancel()
-	var agentVersionID int
-	if err := pool.QueryRow(ctx, `SELECT id FROM p_1.application_versions`).Scan(&agentVersionID); err != nil {
+	var agentVersionID objectids.ApplicationVersionID
+	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.application_versions`).Scan(&agentVersionID); err != nil {
 		t.Fatalf("the import wrote no agent version: %v", err)
 	}
 
-	var attachedSkillID int
+	var attachedSkillID objectids.SkillID
 	if err := pool.QueryRow(ctx, `
 SELECT mapping.skill_id
-FROM p_1.entity_skill_mapping AS mapping
+FROM p_00000000000000000000000000000001.entity_skill_mapping AS mapping
 WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'`,
 		agentVersionID).Scan(&attachedSkillID); err != nil {
 		t.Fatalf("the import attached no skill to the agent version: %v", err)
 	}
 
-	skill, err := repos.NewSkillsRepo(pool).Get(ctx, "1", strconv.Itoa(attachedSkillID))
+	skill, err := repos.NewSkillsRepo(pool).Get(ctx, projectOf(1).String(), attachedSkillID.String())
 	if err != nil {
 		t.Fatalf("read the agent's skill: %v", err)
 	}
@@ -695,8 +697,8 @@ WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'`,
 	names := map[string]string{}
 	rows, err := pool.Query(ctx, `
 SELECT version.name, version.instructions
-FROM p_1.skill_versions AS version
-JOIN p_1.skills AS skill ON skill.id = version.skill_id
+FROM p_00000000000000000000000000000001.skill_versions AS version
+JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = version.skill_id
 WHERE skill.name = 'pinned skill'`)
 	if err != nil {
 		t.Fatalf("read the imported skill versions: %v", err)
@@ -765,15 +767,15 @@ func TestImportKeepsBothSkillsWithIdenticalNames(t *testing.T) {
 	defer cancel()
 
 	var skillCount int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.skills WHERE name = 'joke-maker'`).Scan(&skillCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skills WHERE name = 'joke-maker'`).Scan(&skillCount); err != nil {
 		t.Fatalf("count joke-maker skills: %v", err)
 	}
 	if skillCount != 2 {
 		t.Fatalf("the project holds %d skills named joke-maker, want 2 — the second was collapsed onto the first", skillCount)
 	}
 
-	var agentVersionID int
-	if err := pool.QueryRow(ctx, `SELECT id FROM p_1.application_versions WHERE name = 'latest'`).Scan(&agentVersionID); err != nil {
+	var agentVersionID objectids.ApplicationVersionID
+	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.application_versions WHERE name = 'latest'`).Scan(&agentVersionID); err != nil {
 		t.Fatalf("the import wrote no agent version: %v", err)
 	}
 
@@ -798,7 +800,7 @@ func TestImportOfTheSameDocumentIsRepeatable(t *testing.T) {
 	// Make the AGENT fail and leave the skill import untouched, which is the
 	// shape that produces the retry.
 	if _, err := pool.Exec(ctx, `
-ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'latest')`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'latest')`); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -809,17 +811,17 @@ ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (nam
 			t.Fatalf("attempt %d: import status = %d, want %d, body = %s",
 				attempt, recorder.Code, http.StatusMultiStatus, recorder.Body.String())
 		}
-		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 			t.Fatalf("after attempt %d the project holds %d skills, want the one the file names", attempt, count)
 		}
-		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skill_versions`); count != 1 {
+		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions`); count != 1 {
 			t.Errorf("after attempt %d the skill holds %d versions, want 1", attempt, count)
 		}
 	}
 
 	// The retry converges: with the agent repaired, the same document attaches
 	// to the one skill it has been writing all along.
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.application_versions DROP CONSTRAINT version_must_fail`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.application_versions DROP CONSTRAINT version_must_fail`); err != nil {
 		t.Fatalf("drop the failing constraint: %v", err)
 	}
 	recorder := importLinkDo(t, router, body)
@@ -827,10 +829,10 @@ ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (nam
 		t.Fatalf("the repaired import status = %d, want %d, body = %s",
 			recorder.Code, http.StatusCreated, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 		t.Errorf("the project holds %d skills after four runs of one document, want 1", count)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_skill_mapping`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping`); count != 1 {
 		t.Errorf("skill attachment rows = %d, want the one the repaired run wrote", count)
 	}
 }
@@ -855,7 +857,7 @@ func TestImportRefusesASkillWithNoImportUUID(t *testing.T) {
 	if len(reported) != 1 || !bytes.Contains([]byte(reported[0].Msg), []byte("import_uuid")) {
 		t.Fatalf("errors.skills = %+v, want it to name the missing import_uuid", reported)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 0 {
 		t.Errorf("skill rows = %d, want 0 — a refused entity must write nothing", count)
 	}
 }
@@ -885,7 +887,7 @@ func TestImportRefusesAnEntityTypeNothingReads(t *testing.T) {
 	if len(reported) != 1 || !bytes.Contains([]byte(reported[0].Msg), []byte("entity_type must be")) {
 		t.Fatalf("errors.skills = %+v, want it to refuse the entity_type", reported)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_skill_mapping`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping`); count != 0 {
 		t.Errorf("skill attachment rows = %d, want 0 — the row would be one nothing reads", count)
 	}
 }
@@ -922,15 +924,15 @@ func TestImportReportsASkillItWroteAndCouldNotFinish(t *testing.T) {
 	if len(reported) != 1 || !bytes.Contains([]byte(reported[0].Msg), []byte("was written and is incomplete")) {
 		t.Fatalf("errors.skills = %+v, want it to say the row exists and is partial", reported)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.skills`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.skills`); count != 1 {
 		t.Fatalf("skill rows = %d, want the row the import wrote", count)
 	}
-	var reportedID int
-	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_1.skills`).Scan(&reportedID); err != nil {
+	var reportedID objectids.SkillID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.skills`).Scan(&reportedID); err != nil {
 		t.Fatalf("read the half-written skill: %v", err)
 	}
-	if !bytes.Contains([]byte(reported[0].Msg), []byte(strconv.Itoa(reportedID))) {
-		t.Errorf("reported msg = %q, want it to name skill %d so the caller can find it", reported[0].Msg, reportedID)
+	if !bytes.Contains([]byte(reported[0].Msg), []byte(reportedID.String())) {
+		t.Errorf("reported msg = %q, want it to name skill %s so the caller can find it", reported[0].Msg, reportedID)
 	}
 }
 
@@ -946,14 +948,14 @@ func TestExportGivesAVersionlessSkillAnEmptyArray(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var skillID int
+	var skillID objectids.SkillID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
-VALUES ('a skill with no version', 'seeded', 1, $1, now() AT TIME ZONE 'UTC') RETURNING id`, importLinkPrincipal).Scan(&skillID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at)
+VALUES ('a skill with no version', 'seeded', '00000000-0000-0000-0000-000000000001', $1, now() AT TIME ZONE 'UTC') RETURNING id`, importLinkPrincipal).Scan(&skillID); err != nil {
 		t.Fatalf("seed the version-less skill: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, NULL, now() AT TIME ZONE 'UTC')`, seeded.versionID, skillID); err != nil {
 		t.Fatalf("attach the version-less skill: %v", err)
 	}
@@ -1002,10 +1004,10 @@ func TestExportRefusesALostSkillRead(t *testing.T) {
 			// data, so the refusal is the effect of the break and nothing else.
 			exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
 
-			roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_1.%s RENAME COLUMN %s TO %s`,
+			roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_00000000000000000000000000000001.%s RENAME COLUMN %s TO %s`,
 				testCase.table, testCase.column, testCase.renamed))
 			t.Cleanup(func() {
-				roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_1.%s RENAME COLUMN %s TO %s`,
+				roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_00000000000000000000000000000001.%s RENAME COLUMN %s TO %s`,
 					testCase.table, testCase.renamed, testCase.column))
 			})
 
@@ -1362,7 +1364,7 @@ func forkSkillDo(t *testing.T, handler *eliteacore.Handler, body map[string]any)
 	if err != nil {
 		t.Fatalf("marshal the fork body: %v", err)
 	}
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/fork/prompt_lib/1", bytes.NewReader(encoded))
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/fork/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -1506,7 +1508,7 @@ func assertAttachedSkills(t *testing.T, got, want []attachedSkill) {
 // COALESCE(skill_version.instructions, ”) projection. A row that carries the
 // wrong entity_type is invisible to that read, so selecting on it proves the
 // column and the presence of the row in one statement.
-func readAttachedSkills(t *testing.T, pool *pgxpool.Pool, versionID int) []attachedSkill {
+func readAttachedSkills(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) []attachedSkill {
 	t.Helper()
 	return readAttachedSkillRows(t, pool, `
 WHERE mapping.entity_version_id = $1
@@ -1527,12 +1529,13 @@ func assertAttachedSkillsOfImportedVersion(
 	// ORDER BY, and a count beside it: exactly one imported version carries this
 	// name today, and a QueryRow with neither would silently take whichever row
 	// the planner returned first the moment a case imports the document twice.
-	var versionID, matches int
+	var versionID objectids.ApplicationVersionID
+	var matches int
 	if err := pool.QueryRow(ctx, `
-SELECT id, count(*) OVER () FROM p_1.application_versions
-WHERE name = $1 AND id <> ALL($2)
+SELECT id, count(*) OVER () FROM p_00000000000000000000000000000001.application_versions
+WHERE name = $1 AND id <> ALL($2::uuid[])
 ORDER BY id`,
-		versionName, []int{seeded.earlierVersionID, seeded.latestVersionID}).Scan(&versionID, &matches); err != nil {
+		versionName, []string{seeded.earlierVersionID.String(), seeded.latestVersionID.String()}).Scan(&versionID, &matches); err != nil {
 		t.Fatalf("the import wrote no version named %q: %v", versionName, err)
 	}
 	if matches != 1 {
@@ -1552,11 +1555,15 @@ ORDER BY id`,
 
 // readAttachedSkillsExcept reads every attachment that is NOT on one of the
 // seeded source versions, which is the set a round trip or a fork wrote.
-func readAttachedSkillsExcept(t *testing.T, pool *pgxpool.Pool, sourceVersionIDs ...int) []attachedSkill {
+func readAttachedSkillsExcept(t *testing.T, pool *pgxpool.Pool, sourceVersionIDs ...objectids.ApplicationVersionID) []attachedSkill {
 	t.Helper()
+	sourceTexts := make([]string, 0, len(sourceVersionIDs))
+	for _, id := range sourceVersionIDs {
+		sourceTexts = append(sourceTexts, id.String())
+	}
 	return readAttachedSkillRows(t, pool, `
-WHERE mapping.entity_version_id <> ALL($1)
-  AND mapping.entity_type = 'agent'`, sourceVersionIDs)
+WHERE mapping.entity_version_id <> ALL($1::uuid[])
+  AND mapping.entity_type = 'agent'`, sourceTexts)
 }
 
 func readAttachedSkillRows(t *testing.T, pool *pgxpool.Pool, predicate string, argument any) []attachedSkill {
@@ -1568,9 +1575,9 @@ SELECT skill.name,
        COALESCE(version.name, ''),
        COALESCE(version.instructions, ''),
        mapping.entity_type
-FROM p_1.entity_skill_mapping AS mapping
-JOIN p_1.skills AS skill ON skill.id = mapping.skill_id
-LEFT JOIN p_1.skill_versions AS version ON version.id = mapping.skill_version_id`+predicate+`
+FROM p_00000000000000000000000000000001.entity_skill_mapping AS mapping
+JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = mapping.skill_id
+LEFT JOIN p_00000000000000000000000000000001.skill_versions AS version ON version.id = mapping.skill_version_id`+predicate+`
 ORDER BY mapping.id`, argument)
 	if err != nil {
 		t.Fatalf("read the skill attachments: %v", err)
@@ -1600,17 +1607,17 @@ ORDER BY mapping.id`, argument)
 // skill's unused version history says nothing about the agent in the file
 // (export_import.py:266-274). The copy must therefore hold exactly two tagged
 // versions, and not the three the source holds.
-func assertImportedSkillTags(t *testing.T, pool *pgxpool.Pool, skillName string, sourceSkillID int) {
+func assertImportedSkillTags(t *testing.T, pool *pgxpool.Pool, skillName string, sourceSkillID objectids.SkillID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var tagged int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*)
-FROM p_1.skills AS skill
-JOIN p_1.skill_versions AS version ON version.skill_id = skill.id
-JOIN p_1.skill_version_tag_association AS association ON association.version_id = version.id
-JOIN p_1.tags AS tag ON tag.id = association.tag_id
+FROM p_00000000000000000000000000000001.skills AS skill
+JOIN p_00000000000000000000000000000001.skill_versions AS version ON version.skill_id = skill.id
+JOIN p_00000000000000000000000000000001.skill_version_tag_association AS association ON association.version_id = version.id
+JOIN p_00000000000000000000000000000001.tags AS tag ON tag.id = association.tag_id
 WHERE skill.name = $1 AND skill.id <> $2 AND tag.name = $3`,
 		skillName, sourceSkillID, skillRoundTripTagName).Scan(&tagged); err != nil {
 		t.Fatalf("read the tags of the imported skill: %v", err)
@@ -1622,8 +1629,8 @@ WHERE skill.name = $1 AND skill.id <> $2 AND tag.name = $3`,
 	var unused int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*)
-FROM p_1.skills AS skill
-JOIN p_1.skill_versions AS version ON version.skill_id = skill.id
+FROM p_00000000000000000000000000000001.skills AS skill
+JOIN p_00000000000000000000000000000001.skill_versions AS version ON version.skill_id = skill.id
 WHERE skill.name = $1 AND skill.id <> $2 AND version.name = $3`,
 		skillName, sourceSkillID, skillRoundTripUnusedVName).Scan(&unused); err != nil {
 		t.Fatalf("look for the unused version of the imported skill: %v", err)
@@ -1654,15 +1661,15 @@ func seedSkillRoundTripAgent(t *testing.T, pool *pgxpool.Pool) skillRoundTripSee
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// `applications.owner_id` is the owning PROJECT, and this row lives in p_1
+	// `applications.owner_id` is the owning PROJECT, and this row lives in p_00000000000000000000000000000001
 	// (#533). The seed wrote the caller here, which is the shape the writers
 	// had before the meaning was settled; tenant/0131 now refuses it with a
 	// foreign key. The caller is the version author, which
 	// seedSkillRoundTripVersion writes.
 	var seed skillRoundTripSeed
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-VALUES ('skill round trip agent', 'seeded', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
+VALUES ('skill round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	seed.earlierVersionID = seedSkillRoundTripVersion(t, ctx, pool, seed.applicationID, "earlier", "2 minutes")
@@ -1670,7 +1677,7 @@ VALUES ('skill round trip agent', 'seeded', 1, now() AT TIME ZONE 'UTC', now() A
 
 	var tagID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`,
 		skillRoundTripTagName).Scan(&tagID); err != nil {
 		t.Fatalf("seed skill tag: %v", err)
 	}
@@ -1688,7 +1695,7 @@ INSERT INTO p_1.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`,
 	seedSkillRoundTripAttachment(t, ctx, pool, seed.earlierVersionID, seed.pinnedSkillID, "base")
 	// `skill_version_id` is nullable, and this is the row that proves it.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, NULL, now() AT TIME ZONE 'UTC')`, seed.latestVersionID, seed.looseSkillID); err != nil {
 		t.Fatalf("seed the unpinned skill attachment: %v", err)
 	}
@@ -1697,12 +1704,12 @@ VALUES ($1, 'agent', $2, NULL, now() AT TIME ZONE 'UTC')`, seed.latestVersionID,
 
 func seedSkillRoundTripVersion(
 	t *testing.T, ctx context.Context, pool *pgxpool.Pool,
-	applicationID int, name, age string,
-) int {
+	applicationID objectids.ApplicationID, name, age string,
+) objectids.ApplicationVersionID {
 	t.Helper()
-	var versionID int
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
 VALUES ($1, $2, 'draft', 'openai', 'do the thing', 'hello',
@@ -1718,21 +1725,21 @@ RETURNING id`, applicationID, name, importLinkPrincipal, age).Scan(&versionID); 
 // agent version.
 func seedSkillRoundTripAttachment(
 	t *testing.T, ctx context.Context, pool *pgxpool.Pool,
-	entityVersionID, skillID int, versionName string,
+	entityVersionID objectids.ApplicationVersionID, skillID objectids.SkillID, versionName string,
 ) {
 	t.Helper()
 	tag, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-SELECT $1, 'agent', $2, id, now() AT TIME ZONE 'UTC' FROM p_1.skill_versions WHERE skill_id = $2 AND name = $3`,
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+SELECT $1, 'agent', $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $2 AND name = $3`,
 		entityVersionID, skillID, versionName)
 	if err != nil {
-		t.Fatalf("seed the %q attachment of skill %d: %v", versionName, skillID, err)
+		t.Fatalf("seed the %q attachment of skill %s: %v", versionName, skillID, err)
 	}
 	// The SELECT form writes nothing when the version name does not exist, and
 	// a seed that silently attached nothing would make every assertion below
 	// measure an empty database.
 	if tag.RowsAffected() != 1 {
-		t.Fatalf("the %q attachment of skill %d wrote %d rows, want 1",
+		t.Fatalf("the %q attachment of skill %s wrote %d rows, want 1",
 			versionName, skillID, tag.RowsAffected())
 	}
 }
@@ -1742,26 +1749,26 @@ SELECT $1, 'agent', $2, id, now() AT TIME ZONE 'UTC' FROM p_1.skill_versions WHE
 func seedRoundTripSkill(
 	t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 	name string, versions map[string]string, tagID int,
-) int {
+) objectids.SkillID {
 	t.Helper()
-	var skillID int
+	var skillID objectids.SkillID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
-VALUES ($1, 'seeded', 1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, name, importLinkPrincipal).Scan(&skillID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at)
+VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', $2, now() AT TIME ZONE 'UTC') RETURNING id`, name, importLinkPrincipal).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill %q: %v", name, err)
 	}
 	// Sorted, so the ids the seed writes do not depend on map iteration order.
 	for _, versionName := range sortedKeys(versions) {
-		var versionID int
+		var versionID objectids.SkillVersionID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, created_at)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
 VALUES ($1, $2, $3, $4, 'published', now() AT TIME ZONE 'UTC') RETURNING id`,
 			skillID, versionName, versions[versionName], importLinkPrincipal).Scan(&versionID); err != nil {
 			t.Fatalf("seed version %q of skill %q: %v", versionName, name, err)
 		}
 		if tagID != 0 {
 			if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.skill_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
+INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
 				versionID, tagID); err != nil {
 				t.Fatalf("tag version %q of skill %q: %v", versionName, name, err)
 			}

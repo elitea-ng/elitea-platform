@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
-	"strings"
 )
 
 type CurrentToolkitMCPTokenLoader interface {
@@ -48,10 +48,10 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 		return nil, ErrContentRejected
 	}
 	var reference toolkitcalltool.MCPTokenReference
-	if json.Unmarshal(encoded, &reference) != nil || reference.ToolkitID <= 0 || reference.Revision <= 0 {
+	if json.Unmarshal(encoded, &reference) != nil || !reference.ToolkitID.Valid() || reference.Revision <= 0 {
 		return nil, ErrContentRejected
 	}
-	projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+	projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 	if !ok {
 		return nil, ErrContentRejected
 	}
@@ -59,7 +59,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
+	binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
 	projected, err := m.resolveMCPTokenReference(ctx, binding, reference.Reference, reference.Revision)
 	if err != nil {
 		return nil, toolkitTokenMaterializationError(ctx, err)
@@ -91,7 +91,7 @@ func (m *CurrentConfigurationsMaterializer) resolveMCPTokenReference(
 		return nil, err
 	}
 	// The credential inventory's last use (ADR-0044 decision 5).
-	credentialuse.Default().Touch(credentialuse.KindMCPOAuthToken, reference, objectids.ProjectIDFromInt64(int64(binding.ProjectID)))
+	credentialuse.Default().Touch(credentialuse.KindMCPOAuthToken, reference, binding.ProjectID)
 	if !strings.EqualFold(token.TokenType, "Bearer") {
 		return nil, mcpoauth.ErrTokenUnavailable
 	}

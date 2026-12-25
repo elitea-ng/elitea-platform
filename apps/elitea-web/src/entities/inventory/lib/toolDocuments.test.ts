@@ -319,7 +319,7 @@ describe('readSourceStatuses', () => {
             updated_at: 'yesterday',
             error: 'branch not found',
           },
-          { toolkit_id: '9010', status: 'pending' },
+          { toolkit_id: '00009010-0000-4000-8001-000000000000', status: 'pending' },
         ],
       }),
     ).toEqual([
@@ -332,7 +332,7 @@ describe('readSourceStatuses', () => {
         errorMessage: 'branch not found',
       },
       {
-        source: '9010',
+        source: '00009010-0000-4000-8001-000000000000',
         status: 'pending',
         entityCount: null,
         relationCount: null,
@@ -389,7 +389,7 @@ describe('readIngestionStatus', () => {
       readIngestionStatus({
         has_active_ingestion: true,
         current_ingestion: {
-          toolkit_id: '9010',
+          toolkit_id: '00009010-0000-4000-8001-000000000000',
           toolkit_name: 'checkout-repo',
           progress_message: 'Extracting entities: 12/40 files',
           invocation_id: 'inv-1',
@@ -411,7 +411,7 @@ describe('readIngestionStatus', () => {
     ).toMatchObject({
       running: true,
       source: 'checkout-repo',
-      sourceId: '9010',
+      sourceId: '00009010-0000-4000-8001-000000000000',
       message: 'Extracting entities: 12/40 files',
       invocationId: 'inv-1',
       stopRequested: true,
@@ -496,15 +496,15 @@ describe('readIndexStatuses', () => {
     expect(
       readIndexStatuses({
         sources: [
-          { toolkit_id: '41', commit_sha: 'a'.repeat(40), indexed_at: '2026-12-20T08:00:00.000000', indexed_branch: 'main' },
-          { toolkit_id: '42', commit_sha: null, indexed_at: null, indexed_branch: null },
+          { toolkit_id: '00000041-0000-4000-8001-000000000000', commit_sha: 'a'.repeat(40), indexed_at: '2026-12-20T08:00:00.000000', indexed_branch: 'main' },
+          { toolkit_id: '00000042-0000-4000-8001-000000000000', commit_sha: null, indexed_at: null, indexed_branch: null },
           { commit_sha: 'b'.repeat(40) },
         ],
         total_sources: 3,
       }),
     ).toEqual([
-      { toolkitId: '41', commitSha: 'a'.repeat(40), indexedAt: '2026-12-20T08:00:00.000000', indexedBranch: 'main' },
-      { toolkitId: '42', commitSha: '', indexedAt: '', indexedBranch: '' },
+      { toolkitId: '00000041-0000-4000-8001-000000000000', commitSha: 'a'.repeat(40), indexedAt: '2026-12-20T08:00:00.000000', indexedBranch: 'main' },
+      { toolkitId: '00000042-0000-4000-8001-000000000000', commitSha: '', indexedAt: '', indexedBranch: '' },
     ]);
     expect(readIndexStatuses(undefined)).toEqual([]);
   });

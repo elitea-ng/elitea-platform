@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
@@ -47,7 +48,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	readToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-1",
 		ActorUserID:       41,
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             4,
 		ExecutionLeaseExp: time.Now().Add(5 * time.Minute),
@@ -74,7 +75,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	// 1. Valid eio1. token in x-elitea-internal-obo is verified and forwarded as Bearer eio1.
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-elitea-internal-obo", readToken))
 	resp, err := server.ListTools(ctx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	})
 	if err != nil || resp == nil {
 		t.Fatalf("expected valid OBO ListTools success, got err=%v", err)
@@ -86,7 +87,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	// 2. Wrong project in eio1. rejected with PermissionDenied before hitting handler.
 	beforeHits := hits.Load()
 	_, err = server.ListTools(ctx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 99, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000099", Scope: "elitea_core/builder"},
 	})
 	if status.Code(err) != codes.PermissionDenied || hits.Load() != beforeHits {
 		t.Fatalf("expected PermissionDenied without handler call, got err=%v hits=%d", err, hits.Load())
@@ -95,7 +96,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	// 3. Revoked epoch rejected at gRPC boundary.
 	checker.verdict.Epoch = 5
 	_, err = server.ListTools(ctx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	})
 	if status.Code(err) != codes.PermissionDenied || hits.Load() != beforeHits {
 		t.Fatalf("expected PermissionDenied on revoked epoch, got err=%v", err)
@@ -104,7 +105,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	// 4. Backward compatibility: direct actor bearer token without eio1. still passes through.
 	compatCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer pat_direct_token"))
 	if _, err := server.ListTools(compatCtx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	}); err != nil {
 		t.Fatalf("expected direct bearer compatibility, got %v", err)
 	}
@@ -118,7 +119,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = noOBOServer.ListTools(ctx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected fail-closed PermissionDenied when verifier nil, got %v", err)
@@ -129,7 +130,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	otherReadToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-2",
 		ActorUserID:       41,
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             4,
 		ExecutionLeaseExp: time.Now().Add(5 * time.Minute),
@@ -142,7 +143,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		"x-elitea-internal-obo", otherReadToken,
 	))
 	if _, err := server.ListTools(dupCtx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected PermissionDenied on duplicate x-elitea-internal-obo headers, got %v", err)
 	}
@@ -151,7 +152,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		"authorization", "Bearer "+otherReadToken,
 	))
 	if _, err := server.ListTools(mismatchCtx, &runtimev1.InternalToolListRequestV1{
-		Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "elitea_core/builder"},
+		Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "elitea_core/builder"},
 	}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected PermissionDenied on header/bearer eio1 mismatch, got %v", err)
 	}
@@ -161,7 +162,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	runToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-1",
 		ActorUserID:       41,
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead, mcp.OBOOpRun},
 		Epoch:             4,
 		ExecutionLeaseExp: time.Now().Add(5 * time.Minute),
@@ -176,9 +177,9 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/search"):
 			_, _ = w.Write([]byte(`{"items":[],"total_matching":0}`))
 		case strings.HasSuffix(r.URL.Path, "/describe"):
-			_, _ = w.Write([]byte(`{"id":5,"version_id":1,"kind":"agent","name":"helper","trust":"project","spec_json":{}}`))
+			_, _ = w.Write([]byte(`{"id":"00000000-0000-0000-0000-000000000005","version_id":"00000000-0000-0000-0000-000000000001","kind":"agent","name":"helper","trust":"project","spec_json":{}}`))
 		case strings.HasSuffix(r.URL.Path, "/admit_launch"):
-			_, _ = w.Write([]byte(`{"admitted":true,"application_id":5,"version_id":1,"kind":"agent","name":"helper"}`))
+			_, _ = w.Write([]byte(`{"admitted":true,"application_id":"00000000-0000-0000-0000-000000000005","version_id":"00000000-0000-0000-0000-000000000001","kind":"agent","name":"helper"}`))
 		default:
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		}
@@ -190,19 +191,19 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	orchServer.WithAdmitLaunchHandler(orchHandler).WithInternalOBO(verifier)
 
 	// Read-only OBO token is refused on AdmitDelegatedLaunch and InvokeToolkit (need "run").
-	if _, err := orchServer.AdmitDelegatedLaunch(ctx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: 7, Kind: "agent", Id: 5}); status.Code(err) != codes.PermissionDenied {
+	if _, err := orchServer.AdmitDelegatedLaunch(ctx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000005"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected read-only OBO refused on AdmitDelegatedLaunch, got %v", err)
 	}
 	invokeStream := &recordingInvokeStream{ctx: ctx}
-	if err := orchServer.InvokeToolkit(&runtimev1.InternalToolInvokeRequestV1{ProjectId: 7, ToolkitId: "12", ToolName: "search"}, invokeStream); status.Code(err) != codes.PermissionDenied {
+	if err := orchServer.InvokeToolkit(&runtimev1.InternalToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000012", ToolName: "search"}, invokeStream); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected read-only OBO refused on InvokeToolkit, got %v", err)
 	}
 
 	// Wrong project rejected on SearchCapabilities / DescribeCapability.
-	if _, err := orchServer.SearchCapabilities(ctx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: 99}); status.Code(err) != codes.PermissionDenied {
+	if _, err := orchServer.SearchCapabilities(ctx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: "00000000-0000-0000-0000-000000000099"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected wrong-project OBO refused on SearchCapabilities, got %v", err)
 	}
-	if _, err := orchServer.DescribeCapability(ctx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: 99, Kind: "agent", Id: 5}); status.Code(err) != codes.PermissionDenied {
+	if _, err := orchServer.DescribeCapability(ctx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: "00000000-0000-0000-0000-000000000099", Kind: "agent", Id: "00000000-0000-0000-0000-000000000005"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("expected wrong-project OBO refused on DescribeCapability, got %v", err)
 	}
 
@@ -211,17 +212,17 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		"x-elitea-internal-obo", runToken,
 		"authorization", "Bearer pat_actor_claim",
 	))
-	if _, err := orchServer.SearchCapabilities(runCtx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: 7}); err != nil {
+	if _, err := orchServer.SearchCapabilities(runCtx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007"}); err != nil {
 		t.Fatalf("SearchCapabilities with valid OBO failed: %v", err)
 	}
-	if _, err := orchServer.DescribeCapability(runCtx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: 7, Kind: "agent", Id: 5}); err != nil {
+	if _, err := orchServer.DescribeCapability(runCtx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000005"}); err != nil {
 		t.Fatalf("DescribeCapability with valid OBO failed: %v", err)
 	}
-	if _, err := orchServer.AdmitDelegatedLaunch(runCtx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: 7, Kind: "agent", Id: 5}); err != nil {
+	if _, err := orchServer.AdmitDelegatedLaunch(runCtx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000005"}); err != nil {
 		t.Fatalf("AdmitDelegatedLaunch with valid OBO failed: %v", err)
 	}
 	invokeStream = &recordingInvokeStream{ctx: runCtx}
-	if err := orchServer.InvokeToolkit(&runtimev1.InternalToolInvokeRequestV1{ProjectId: 7, ToolkitId: "12", ToolName: "search"}, invokeStream); err != nil {
+	if err := orchServer.InvokeToolkit(&runtimev1.InternalToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000012", ToolName: "search"}, invokeStream); err != nil {
 		t.Fatalf("InvokeToolkit with valid OBO + actor bearer failed: %v", err)
 	}
 	if authHdr, _ := seenAuth.Load().(string); authHdr != "Bearer pat_actor_claim" {

@@ -43,7 +43,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { ConversationModelSkillsToggle } from './ConversationModelSkillsToggle';
-import { wireId, type SkillId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type SkillId } from '@elitea/client-core/ids';
 
 export interface ConversationSkillsSectionProps {
   readonly projectId: string | undefined;
@@ -60,7 +60,7 @@ interface SkillRow {
   readonly name?: unknown;
 }
 
-/** A skill row's id, whether the wire sent a number, a numeric string or a GUID. */
+/** A skill row's id when it is a GUID; anything else is not an id. */
 function skillRowId(raw: unknown): SkillId | undefined {
   return parseObjectId(typeof raw === 'string' ? raw.trim() : raw) ?? undefined;
 }
@@ -83,13 +83,11 @@ async function readSkillOptionRows(projectId: string): Promise<SkillRow[]> {
 function useProjectSkillOptions(projectId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['conversation-skills-options', projectId ?? ''],
-    queryFn: async (): Promise<readonly { readonly id: number; readonly name: string }[]> =>
-      (await readSkillOptionRows(projectId ?? '')).flatMap((row) =>
-          // `listSkills` answers the id as a string ("12"); a number is accepted too.
-          skillRowId(row.id) !== undefined && typeof row.name === 'string' && row.name.trim() !== ''
-            ? [{ id: skillRowId(row.id) as number, name: row.name }]
-            : [],
-        )
+    queryFn: async (): Promise<readonly { readonly id: string; readonly name: string }[]> =>
+      (await readSkillOptionRows(projectId ?? '')).flatMap((row) => {
+          const id = skillRowId(row.id);
+          return id !== undefined && typeof row.name === 'string' && row.name.trim() !== '' ? [{ id, name: row.name }] : [];
+        })
         .sort((left, right) => left.name.localeCompare(right.name)),
     enabled: enabled && projectId !== undefined && projectId !== '',
     staleTime: 30_000,
@@ -218,7 +216,7 @@ function AddMenu({
 }: {
   readonly projectId: string | undefined;
   readonly anchor: HTMLElement | null;
-  readonly pinned: ReadonlySet<number>;
+  readonly pinned: ReadonlySet<string>;
   readonly onClose: () => void;
   readonly onPick: (skillId: SkillId) => void;
 }): ReactNode {
@@ -348,7 +346,7 @@ export function ConversationSkillsSection({ projectId, conversationId, readOnly 
         onPick={(skillId) => {
           setAnchor(null);
           setRefusal(null);
-          pin.mutate({ skill_id: wireId(skillId) }, refuse);
+          pin.mutate({ skill_id: skillId }, refuse);
         }}
       />
     </Box>

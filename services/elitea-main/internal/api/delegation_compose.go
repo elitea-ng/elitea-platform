@@ -152,7 +152,7 @@ type permissionChecker struct {
 func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := c.resolver.ResolvePermissions(ctx,
-		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, projectID.String())
 	if err != nil {
 		if errors.Is(err, platformauth.ErrPermissionDenied) {
 			return false, nil

@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const UpdatedConversation = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     uuid: zod.uuid(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     name: zod.string(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),

@@ -749,7 +749,7 @@ func (s *Service) record(ctx context.Context, userID int64, projectID objectids.
 	s.recorder.Record(ctx, audit.Event{
 		Timestamp:  s.now().UTC(),
 		UserID:     audit.ID(userID),
-		ProjectID:  audit.ID(projectID),
+		ProjectID:  &projectID,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: "POST",
@@ -771,7 +771,7 @@ func ResponseMessageID(questionID string) string {
 var localTurnNamespace = uuid.MustParse("6a0e7a36-63d1-4f3b-9a51-0c2d1d6b2a29")
 
 func validStart(request StartRequest) bool {
-	return request.ProjectID > 0 && request.ProjectID <= 2147483647 &&
+	return request.ProjectID.Valid() &&
 		request.ActorUserID > 0 && request.ActorUserID <= 2147483647 &&
 		request.TokenID != "" && request.ParticipantID >= 0 && request.ParticipantID <= 2147483647 &&
 		ValidUUID(request.ConversationUUID) && ValidUUID(request.QuestionID) &&
@@ -780,7 +780,7 @@ func validStart(request StartRequest) bool {
 }
 
 func validCommit(request CommitRequest) bool {
-	if request.ProjectID <= 0 || request.ProjectID > 2147483647 ||
+	if !request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > 2147483647 ||
 		request.Credential.TokenID == "" ||
 		!ValidExecutionID(request.ExecutionID) ||

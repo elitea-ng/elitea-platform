@@ -9,10 +9,11 @@ package configurations_test
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -42,7 +43,7 @@ func (g grants) resolver() auth.PermissionResolver {
 		switch {
 		case mode == auth.PermissionModeAdministration && projectID == "":
 			return auth.PermissionResolution{UserID: 11, Permissions: g.central}, nil
-		case mode == auth.PermissionModeDefault && projectID == "7" && g.project != nil:
+		case mode == auth.PermissionModeDefault && projectID == "00000000-0000-0000-0000-000000000007" && g.project != nil:
 			return auth.PermissionResolution{UserID: 11, Permissions: g.project}, nil
 		}
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
@@ -68,7 +69,7 @@ func centralMutationRoute(t *testing.T, g grants, mutator handler.CurrentConfigu
 
 func centralReadRoute(t *testing.T, g grants) http.Handler {
 	t.Helper()
-	route, err := handler.NewCurrentConfigurationReadRoute(centralRows, 1, centralAuth(), g.resolver(),
+	route, err := handler.NewCurrentConfigurationReadRoute(centralRows, objectids.ProjectIDFromTestNumber(1), centralAuth(), g.resolver(),
 		testTracingRule(t, true))
 	if err != nil {
 		t.Fatal(err)
@@ -89,19 +90,19 @@ func TestCurrentConfigurationWritesTakeTheCentralSettingsBranch(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}{
-		{"create a guarded setting", http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"create a guarded setting", http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody(configurationapp.CloudExecutorConfigurationType), http.StatusOK},
-		{"create a toolkit credential", http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"create a toolkit credential", http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody("github"), http.StatusForbidden},
-		{"create a model credential", http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"create a model credential", http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody("open_ai"), http.StatusForbidden},
-		{"update a guarded setting", http.MethodPut, "/api/v2/configurations/configuration/7/21",
+		{"update a guarded setting", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
 			`{"data":{}}`, http.StatusOK},
-		{"update a toolkit credential", http.MethodPut, "/api/v2/configurations/configuration/7/22",
+		{"update a toolkit credential", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22",
 			`{"data":{}}`, http.StatusForbidden},
-		{"delete a guarded setting", http.MethodDelete, "/api/v2/configurations/configuration/7/21", "", http.StatusNoContent},
-		{"delete a toolkit credential", http.MethodDelete, "/api/v2/configurations/configuration/7/22", "", http.StatusForbidden},
-		{"delete an absent row", http.MethodDelete, "/api/v2/configurations/configuration/7/99", "", http.StatusForbidden},
+		{"delete a guarded setting", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "", http.StatusNoContent},
+		{"delete a toolkit credential", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22", "", http.StatusForbidden},
+		{"delete an absent row", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/99", "", http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mutator := &currentConfigurationMutatorStub{}
@@ -121,7 +122,7 @@ func TestCurrentConfigurationWritesTakeTheCentralSettingsBranch(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{}
 	response := httptest.NewRecorder()
 	centralMutationRoute(t, viewer, mutator).ServeHTTP(response, currentMutationRequest(http.MethodPost,
-		"/api/v2/configurations/configurations/7", createBody(configurationapp.CloudExecutorConfigurationType)))
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", createBody(configurationapp.CloudExecutorConfigurationType)))
 	if response.Code != http.StatusForbidden || mutator.calls != 0 {
 		t.Fatalf("a projects.settings.view holder created a setting: status=%d calls=%d", response.Code, mutator.calls)
 	}
@@ -142,21 +143,21 @@ func TestCurrentConfigurationWritesHoldGuardedSettingsToTheSettingsPermission(t 
 		body         string
 		want         int
 	}{
-		{"editor creates a guarded setting", editor, http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"editor creates a guarded setting", editor, http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody(configurationapp.WorkerEgressConfigurationType), http.StatusForbidden},
-		{"editor updates a guarded setting", editor, http.MethodPut, "/api/v2/configurations/configuration/7/21",
+		{"editor updates a guarded setting", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
 			`{"data":{}}`, http.StatusForbidden},
-		{"editor deletes a guarded setting", editor, http.MethodDelete, "/api/v2/configurations/configuration/7/21",
+		{"editor deletes a guarded setting", editor, http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
 			"", http.StatusForbidden},
-		{"editor creates a toolkit credential", editor, http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"editor creates a toolkit credential", editor, http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody("github"), http.StatusOK},
-		{"editor updates a toolkit credential", editor, http.MethodPut, "/api/v2/configurations/configuration/7/22",
+		{"editor updates a toolkit credential", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22",
 			`{"data":{}}`, http.StatusOK},
 		{"settings editor creates a guarded setting", settingsEditor, http.MethodPost,
-			"/api/v2/configurations/configurations/7",
+			"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody(configurationapp.WorkerEgressConfigurationType), http.StatusOK},
 		{"settings editor deletes a guarded setting", settingsEditor, http.MethodDelete,
-			"/api/v2/configurations/configuration/7/21", "", http.StatusNoContent},
+			"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "", http.StatusNoContent},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mutator := &currentConfigurationMutatorStub{}
@@ -183,14 +184,14 @@ func TestCurrentConfigurationReadsTakeTheCentralSettingsBranch(t *testing.T) {
 		name, path string
 		want       int
 	}{
-		{"list a guarded type", "/api/v2/configurations/configurations/7?type=cloud_executor", http.StatusOK},
-		{"list two guarded types", "/api/v2/configurations/configurations/7?type=browser&type=computer_use", http.StatusOK},
-		{"list with no type", "/api/v2/configurations/configurations/7", http.StatusForbidden},
-		{"list a guarded and a credential type", "/api/v2/configurations/configurations/7?type=browser&type=github",
+		{"list a guarded type", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor", http.StatusOK},
+		{"list two guarded types", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=browser&type=computer_use", http.StatusOK},
+		{"list with no type", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", http.StatusForbidden},
+		{"list a guarded and a credential type", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=browser&type=github",
 			http.StatusForbidden},
-		{"read a guarded row", "/api/v2/configurations/configuration/7/21", http.StatusOK},
-		{"read a credential row", "/api/v2/configurations/configuration/7/22", http.StatusForbidden},
-		{"read an absent row", "/api/v2/configurations/configuration/7/99", http.StatusForbidden},
+		{"read a guarded row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", http.StatusOK},
+		{"read a credential row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22", http.StatusForbidden},
+		{"read an absent row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/99", http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -204,7 +205,7 @@ func TestCurrentConfigurationReadsTakeTheCentralSettingsBranch(t *testing.T) {
 	// No central permission: the member gate alone, as before.
 	response := httptest.NewRecorder()
 	centralReadRoute(t, grants{}).ServeHTTP(response, currentReadRequest(http.MethodGet,
-		"/api/v2/configurations/configurations/7?type=cloud_executor", "10.0.0.8:43120"))
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor", "10.0.0.8:43120"))
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("a caller with no grant read the settings: status=%d", response.Code)
 	}
@@ -226,7 +227,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
 	author := int32(99)
-	return configurationapp.CurrentConfiguration{ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID,
 		Type: configurationapp.CloudExecutorConfigurationType, AuthorID: &author}, nil
 }
 
@@ -236,19 +237,19 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 func TestCentralSettingsReadsSeeUnsharedGuardedRows(t *testing.T) {
 	viewerSeen := new(int32)
 	rows := authoredRows{listViewer: &viewerSeen}
-	route, err := handler.NewCurrentConfigurationReadRoute(rows, 1, centralAuth(),
+	route, err := handler.NewCurrentConfigurationReadRoute(rows, objectids.ProjectIDFromTestNumber(1), centralAuth(),
 		grants{central: []string{adminaccess.ProjectsSettingsManage}}.resolver(), testTracingRule(t, true))
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/configuration/7/21", "10.0.0.8:43120"))
+	route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "10.0.0.8:43120"))
 	if response.Code != http.StatusOK {
 		t.Fatalf("read of an unshared guarded row: status=%d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentReadRequest(http.MethodGet,
-		"/api/v2/configurations/configurations/7?type=cloud_executor", "10.0.0.8:43120"))
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor", "10.0.0.8:43120"))
 	if response.Code != http.StatusOK || viewerSeen != nil {
 		t.Fatalf("list: status=%d viewer=%v, want 200 and no viewer filter; body=%s",
 			response.Code, viewerSeen, response.Body.String())

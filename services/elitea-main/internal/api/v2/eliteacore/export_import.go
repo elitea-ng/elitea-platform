@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -44,7 +44,7 @@ const exportReadFailed = "unable to read the application to export"
 // query, each row's scan, and the fault that `rows.Next` reports at the end
 // through `rows.Err` — a connection lost half way through a result set stops
 // the loop and looks exactly like the end of the rows.
-func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID string) ([]map[string]any, map[int]string, error) {
+func (h *Handler) exportedToolkits(ctx context.Context, schema string, applicationID objectids.ApplicationID) ([]map[string]any, map[objectids.ToolkitID]string, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT DISTINCT t.id, t.name, t.type, COALESCE(t.settings::text, '{}')
 		FROM %s.entity_tool_mapping etm
@@ -52,34 +52,34 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 		JOIN %s.application_versions av ON av.id = etm.entity_version_id
 		WHERE av.application_id = $1`, schema, schema, schema), applicationID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("query the toolkits of application %q in %q: %w", applicationID, schema, err)
+		return nil, nil, fmt.Errorf("query the toolkits of application %s in %q: %w", applicationID, schema, err)
 	}
 	defer rows.Close()
 
-	toolkitMap := map[int]string{}
+	toolkitMap := map[objectids.ToolkitID]string{}
 	toolkits := make([]map[string]any, 0)
 	for rows.Next() {
 		var toolID objectids.ToolkitID
 		var name, toolType, settingsText string
 		if err := rows.Scan(&toolID, &name, &toolType, &settingsText); err != nil {
-			return nil, nil, fmt.Errorf("scan a toolkit of application %q in %q: %w", applicationID, schema, err)
+			return nil, nil, fmt.Errorf("scan a toolkit of application %s in %q: %w", applicationID, schema, err)
 		}
 		var stored map[string]any
 		if err := json.Unmarshal([]byte(settingsText), &stored); err != nil {
-			return nil, nil, fmt.Errorf("decode the settings of toolkit %d in %q: %w", toolID, schema, err)
+			return nil, nil, fmt.Errorf("decode the settings of toolkit %s in %q: %w", toolID, schema, err)
 		}
 		if stored == nil {
 			stored = map[string]any{}
 		}
-		importUUID := fmt.Sprintf("tool-%d", toolID)
-		toolkitMap[int(toolID.Int64())] = importUUID
+		importUUID := "tool-" + toolID.String()
+		toolkitMap[toolID] = importUUID
 		toolkits = append(toolkits, map[string]any{
 			"id": toolID, "name": name, "type": toolType,
 			"import_uuid": importUUID, "settings": stored,
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("read the toolkits of application %q in %q: %w", applicationID, schema, err)
+		return nil, nil, fmt.Errorf("read the toolkits of application %s in %q: %w", applicationID, schema, err)
 	}
 	// After the rows are closed: the schema lookup reads the database too, and
 	// a pool of one has no second connection to give it.
@@ -91,7 +91,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 		exported, err := export(ctx, toolkitType, settings)
 		if err != nil {
 			// A document without the settings would look complete.
-			return nil, nil, fmt.Errorf("export toolkit %v of application %q in %q: %w", toolkit["id"], applicationID, schema, err)
+			return nil, nil, fmt.Errorf("export toolkit %v of application %s in %q: %w", toolkit["id"], applicationID, schema, err)
 		}
 		toolkit["settings"] = exported
 	}
@@ -106,7 +106,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 // open, which needs a second connection for every version and deadlocks a pool
 // of one. Collecting first costs one slice and removes that dependency.
 type exportedVersionRow struct {
-	id            int
+	id            objectids.ApplicationVersionID
 	applicationID objectids.ApplicationID
 	authorID      int
 	name          string
@@ -117,7 +117,6 @@ type exportedVersionRow struct {
 	llmText       string
 	startersText  string
 	metaText      string
-	uuid          string
 	// soulText is the soul column (ADR-0050 decision 1a); nil for none.
 	soulText *string
 	// avatarPackText is the pack (ADR-0050 decision 6, tenant 0165); nil
@@ -131,7 +130,7 @@ type exportedVersionRow struct {
 // exportedVersions reads every version of one application, with its tools,
 // variables, tags and skill attachments.
 func (h *Handler) exportedVersions(
-	ctx context.Context, projectID, schema, applicationID string, toolkitMap map[int]string,
+	ctx context.Context, projectID, schema string, applicationID objectids.ApplicationID, toolkitMap map[objectids.ToolkitID]string,
 ) ([]map[string]any, error) {
 	collected, err := h.exportedVersionRows(ctx, schema, applicationID)
 	if err != nil {
@@ -142,13 +141,13 @@ func (h *Handler) exportedVersions(
 	for _, row := range collected {
 		var llm, starters, meta any
 		if err := json.Unmarshal([]byte(row.llmText), &llm); err != nil {
-			return nil, fmt.Errorf("decode llm_settings of version %d in %q: %w", row.id, schema, err)
+			return nil, fmt.Errorf("decode llm_settings of version %s in %q: %w", row.id, schema, err)
 		}
 		if err := json.Unmarshal([]byte(row.startersText), &starters); err != nil {
-			return nil, fmt.Errorf("decode conversation_starters of version %d in %q: %w", row.id, schema, err)
+			return nil, fmt.Errorf("decode conversation_starters of version %s in %q: %w", row.id, schema, err)
 		}
 		if err := json.Unmarshal([]byte(row.metaText), &meta); err != nil {
-			return nil, fmt.Errorf("decode meta of version %d in %q: %w", row.id, schema, err)
+			return nil, fmt.Errorf("decode meta of version %s in %q: %w", row.id, schema, err)
 		}
 
 		// Ensure meta has icon_meta.
@@ -162,29 +161,23 @@ func (h *Handler) exportedVersions(
 			meta = metaMap
 		}
 
-		// Ensure llm_settings.model_project_id is a string.
 		if llmMap, ok := llm.(map[string]any); ok {
 			dropAutoMaxTokens(llmMap)
-			if projectID, exists := llmMap["model_project_id"]; exists {
-				if numeric, ok := projectID.(float64); ok {
-					llmMap["model_project_id"] = fmt.Sprintf("%d", int(numeric))
-				}
-			}
 		}
 
-		tools, err := h.exportedVersionTools(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)), toolkitMap)
+		tools, err := h.exportedVersionTools(ctx, schema, row.id, toolkitMap)
 		if err != nil {
 			return nil, err
 		}
-		variables, err := h.exportedVersionVariables(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
+		variables, err := h.exportedVersionVariables(ctx, schema, row.id)
 		if err != nil {
 			return nil, err
 		}
-		tags, err := h.exportedVersionTags(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
+		tags, err := h.exportedVersionTags(ctx, schema, row.id)
 		if err != nil {
 			return nil, err
 		}
-		skills, err := h.exportedVersionSkills(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
+		skills, err := h.exportedVersionSkills(ctx, schema, row.id)
 		if err != nil {
 			return nil, err
 		}
@@ -192,8 +185,8 @@ func (h *Handler) exportedVersions(
 		_, isForked := metaMap["parent_entity_id"]
 
 		entry := map[string]any{
-			"id": fmt.Sprintf("%d", row.id), "name": row.name, "status": row.status,
-			"application_id": fmt.Sprintf("%d", row.applicationID),
+			"id": row.id.String(), "name": row.name, "status": row.status,
+			"application_id": row.applicationID.String(),
 			"author_id":      fmt.Sprintf("%d", row.authorID),
 			"agent_type":     row.agentType, "instructions": row.instructions,
 			"welcome_message": row.welcomeMsg, "llm_settings": llm,
@@ -201,13 +194,12 @@ func (h *Handler) exportedVersions(
 			"tools": tools, "variables": variables, "tags": tags,
 			"skills": skills, "is_forked": isForked,
 		}
-		if row.uuid != "" {
-			entry["import_version_uuid"] = row.uuid
-		}
+		// A version's id is the GUID the export names it by.
+		entry["import_version_uuid"] = row.id.String()
 		if row.soulText != nil {
 			var soul map[string]any
 			if err := json.Unmarshal([]byte(*row.soulText), &soul); err != nil {
-				return nil, fmt.Errorf("decode soul of version %d in %q: %w", row.id, schema, err)
+				return nil, fmt.Errorf("decode soul of version %s in %q: %w", row.id, schema, err)
 			}
 			if soul != nil {
 				entry["soul"] = soul
@@ -219,7 +211,7 @@ func (h *Handler) exportedVersions(
 		if row.pipelineSettingsText != nil {
 			var settings map[string]any
 			if err := json.Unmarshal([]byte(*row.pipelineSettingsText), &settings); err != nil {
-				return nil, fmt.Errorf("decode pipeline_settings of version %d in %q: %w", row.id, schema, err)
+				return nil, fmt.Errorf("decode pipeline_settings of version %s in %q: %w", row.id, schema, err)
 			}
 			if len(settings) > 0 {
 				entry["pipeline_settings"] = settings
@@ -228,26 +220,26 @@ func (h *Handler) exportedVersions(
 		// #1853: the pack used to be left out, so an export then an import
 		// lost it silently while meta.icon_meta kept the source's still URL.
 		if err := h.exportedAvatarPack(ctx, projectID, entry, row.avatarPackText, metaMap); err != nil {
-			return nil, fmt.Errorf("version %d in %q: %w", row.id, schema, err)
+			return nil, fmt.Errorf("version %s in %q: %w", row.id, schema, err)
 		}
 		versions = append(versions, entry)
 	}
 	return versions, nil
 }
 
-func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID string) ([]exportedVersionRow, error) {
+func (h *Handler) exportedVersionRows(ctx context.Context, schema string, applicationID objectids.ApplicationID) ([]exportedVersionRow, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT id, name, status, COALESCE(agent_type, 'openai'),
 			COALESCE(instructions, ''), COALESCE(welcome_message, ''),
 			COALESCE(llm_settings::text, '{}'), COALESCE(conversation_starters::text, '[]'),
-			COALESCE(meta::text, '{}'), COALESCE(uuid::text, ''), application_id, COALESCE(author_id, 0),
+			COALESCE(meta::text, '{}'), application_id, COALESCE(author_id, 0),
 			soul::text,
 			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END,
 			CASE WHEN jsonb_typeof(pipeline_settings) = 'object' AND pipeline_settings <> '{}'::jsonb THEN pipeline_settings::text END
 		FROM %s.application_versions WHERE application_id = $1
-		ORDER BY created_at`, schema), applicationID)
+		ORDER BY created_at, id`, schema), applicationID)
 	if err != nil {
-		return nil, fmt.Errorf("query the versions of application %q in %q: %w", applicationID, schema, err)
+		return nil, fmt.Errorf("query the versions of application %s in %q: %w", applicationID, schema, err)
 	}
 	defer rows.Close()
 
@@ -256,13 +248,13 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 		var row exportedVersionRow
 		if err := rows.Scan(&row.id, &row.name, &row.status, &row.agentType,
 			&row.instructions, &row.welcomeMsg, &row.llmText, &row.startersText,
-			&row.metaText, &row.uuid, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText, &row.pipelineSettingsText); err != nil {
-			return nil, fmt.Errorf("scan a version of application %q in %q: %w", applicationID, schema, err)
+			&row.metaText, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText, &row.pipelineSettingsText); err != nil {
+			return nil, fmt.Errorf("scan a version of application %s in %q: %w", applicationID, schema, err)
 		}
 		collected = append(collected, row)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the versions of application %q in %q: %w", applicationID, schema, err)
+		return nil, fmt.Errorf("read the versions of application %s in %q: %w", applicationID, schema, err)
 	}
 	return collected, nil
 }
@@ -277,13 +269,13 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 // column that exported as `{}` put a value in the file that no reader of the
 // file can use.
 func (h *Handler) exportedVersionTools(
-	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, toolkitMap map[int]string,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, toolkitMap map[objectids.ToolkitID]string,
 ) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT tool_id, COALESCE(selected_tools::text, '[]')
 		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema), versionID)
 	if err != nil {
-		return nil, fmt.Errorf("query the toolkit references of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("query the toolkit references of version %s in %q: %w", versionID, schema, err)
 	}
 	defer rows.Close()
 
@@ -292,19 +284,19 @@ func (h *Handler) exportedVersionTools(
 		var toolID objectids.ToolkitID
 		var selectedText string
 		if err := rows.Scan(&toolID, &selectedText); err != nil {
-			return nil, fmt.Errorf("scan a toolkit reference of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("scan a toolkit reference of version %s in %q: %w", versionID, schema, err)
 		}
 		var selected any
 		if err := json.Unmarshal([]byte(selectedText), &selected); err != nil {
-			return nil, fmt.Errorf("decode selected_tools of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("decode selected_tools of version %s in %q: %w", versionID, schema, err)
 		}
 		tools = append(tools, map[string]any{
-			"import_uuid":    toolkitMap[int(toolID.Int64())],
+			"import_uuid":    toolkitMap[toolID],
 			"selected_tools": selected,
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the toolkit references of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("read the toolkit references of version %s in %q: %w", versionID, schema, err)
 	}
 	return tools, nil
 }
@@ -314,7 +306,7 @@ func (h *Handler) exportedVersionVariables(ctx context.Context, schema string, v
 		SELECT name, COALESCE(value, '') FROM %s.application_variables
 		WHERE application_version_id = $1 ORDER BY id`, schema), versionID)
 	if err != nil {
-		return nil, fmt.Errorf("query the variables of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("query the variables of version %s in %q: %w", versionID, schema, err)
 	}
 	defer rows.Close()
 
@@ -322,12 +314,12 @@ func (h *Handler) exportedVersionVariables(ctx context.Context, schema string, v
 	for rows.Next() {
 		var name, value string
 		if err := rows.Scan(&name, &value); err != nil {
-			return nil, fmt.Errorf("scan a variable of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("scan a variable of version %s in %q: %w", versionID, schema, err)
 		}
 		variables = append(variables, map[string]any{"name": name, "value": value})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the variables of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("read the variables of version %s in %q: %w", versionID, schema, err)
 	}
 	return variables, nil
 }
@@ -339,7 +331,7 @@ func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versio
 		JOIN %s.tags t ON t.id = vta.tag_id
 		WHERE vta.version_id = $1`, schema, schema), versionID)
 	if err != nil {
-		return nil, fmt.Errorf("query the tags of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("query the tags of version %s in %q: %w", versionID, schema, err)
 	}
 	defer rows.Close()
 
@@ -347,11 +339,11 @@ func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versio
 	for rows.Next() {
 		var name, dataText string
 		if err := rows.Scan(&name, &dataText); err != nil {
-			return nil, fmt.Errorf("scan a tag of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("scan a tag of version %s in %q: %w", versionID, schema, err)
 		}
 		var data any
 		if err := json.Unmarshal([]byte(dataText), &data); err != nil {
-			return nil, fmt.Errorf("decode the data of a tag of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("decode the data of a tag of version %s in %q: %w", versionID, schema, err)
 		}
 		if data == nil {
 			data = map[string]any{}
@@ -359,7 +351,7 @@ func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versio
 		tags = append(tags, map[string]any{"name": name, "data": data})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the tags of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("read the tags of version %s in %q: %w", versionID, schema, err)
 	}
 	return tags, nil
 }
@@ -405,7 +397,7 @@ func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, vers
 		WHERE mapping.entity_version_id = $1
 		ORDER BY mapping.id`, schema, schema), versionID)
 	if err != nil {
-		return nil, fmt.Errorf("query the skill attachments of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("query the skill attachments of version %s in %q: %w", versionID, schema, err)
 	}
 	defer rows.Close()
 
@@ -414,10 +406,10 @@ func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, vers
 		var skillID objectids.SkillID
 		var entityType, versionName string
 		if err := rows.Scan(&skillID, &entityType, &versionName); err != nil {
-			return nil, fmt.Errorf("scan a skill attachment of version %d in %q: %w", versionID, schema, err)
+			return nil, fmt.Errorf("scan a skill attachment of version %s in %q: %w", versionID, schema, err)
 		}
 		reference := map[string]any{
-			exportedSkillReference: int(skillID.Int64()),
+			exportedSkillReference: skillID,
 			"entity_type":          entityType,
 		}
 		// `skill_version_id` is nullable, so an attachment can name no version
@@ -430,7 +422,7 @@ func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, vers
 		references = append(references, reference)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the skill attachments of version %d in %q: %w", versionID, schema, err)
+		return nil, fmt.Errorf("read the skill attachments of version %s in %q: %w", versionID, schema, err)
 	}
 	return references, nil
 }
@@ -450,9 +442,11 @@ func (h *Handler) exportedSkills(ctx context.Context, schema string, versions []
 
 	skillIDs := make([]objectids.SkillID, 0, len(references))
 	for skillID := range references {
-		skillIDs = append(skillIDs, objectids.SkillIDFromInt64(int64(skillID)))
+		skillIDs = append(skillIDs, skillID)
 	}
-	sort.Slice(skillIDs, func(i, j int) bool { return skillIDs[i] < skillIDs[j] })
+	// The order of the ids is only the order of the query's input; the
+	// documents come back in the order of creation (exportedSkillDocuments).
+	slices.SortFunc(skillIDs, objectids.SkillID.Compare)
 
 	documents, uuidByID, err := h.exportedSkillDocuments(ctx, schema, skillIDs, selectedVersions)
 	if err != nil {
@@ -467,7 +461,7 @@ func (h *Handler) exportedSkills(ctx context.Context, schema string, versions []
 			// than dropped, because dropping it is the defect this whole file
 			// repairs: the export would answer 200 with an agent that has lost
 			// a skill.
-			return nil, fmt.Errorf("skill %d of %q is attached to a version and has no row", skillID, schema)
+			return nil, fmt.Errorf("skill %s of %q is attached to a version and has no row", skillID, schema)
 		}
 		for _, reference := range entries {
 			delete(reference, exportedSkillReference)
@@ -484,16 +478,16 @@ func (h *Handler) exportedSkills(ctx context.Context, schema string, versions []
 // nothing about the agent in the file, and importing it would create versions
 // in the destination project that nothing points at
 // (export_import.py:266-274).
-func collectedSkillReferences(versions []map[string]any) (map[int][]map[string]any, map[int]map[string]bool) {
-	references := map[int][]map[string]any{}
-	selectedVersions := map[int]map[string]bool{}
+func collectedSkillReferences(versions []map[string]any) (map[objectids.SkillID][]map[string]any, map[objectids.SkillID]map[string]bool) {
+	references := map[objectids.SkillID][]map[string]any{}
+	selectedVersions := map[objectids.SkillID]map[string]bool{}
 	for _, version := range versions {
 		entries, ok := version["skills"].([]map[string]any)
 		if !ok {
 			continue
 		}
 		for _, reference := range entries {
-			skillID, ok := reference[exportedSkillReference].(int)
+			skillID, ok := reference[exportedSkillReference].(objectids.SkillID)
 			if !ok {
 				continue
 			}
@@ -516,8 +510,8 @@ func collectedSkillReferences(versions []map[string]any) (map[int][]map[string]a
 // references need. Every fault is reported, for the reason `exportedToolkits`
 // states: a skill this read loses is a skill the imported agent does not have.
 func (h *Handler) exportedSkillDocuments(
-	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[int]map[string]bool,
-) ([]map[string]any, map[int]string, error) {
+	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[objectids.SkillID]map[string]bool,
+) ([]map[string]any, map[objectids.SkillID]string, error) {
 	versionsBySkill, versionIDs, err := h.exportedSkillVersions(ctx, schema, skillIDs, selectedVersions)
 	if err != nil {
 		return nil, nil, err
@@ -528,7 +522,7 @@ func (h *Handler) exportedSkillDocuments(
 	}
 	for _, entries := range versionsBySkill {
 		for _, entry := range entries {
-			versionID, _ := entry["id"].(int)
+			versionID, _ := entry["id"].(objectids.SkillVersionID)
 			tags := tagsByVersion[versionID]
 			if tags == nil {
 				tags = make([]map[string]any, 0)
@@ -538,41 +532,37 @@ func (h *Handler) exportedSkillDocuments(
 	}
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, name, COALESCE(description, ''), COALESCE(uuid::text, ''),
+		SELECT id, name, COALESCE(description, ''),
 			COALESCE(meta::text, '{}'), owner_id
-		FROM %s.skills WHERE id = ANY($1) ORDER BY id`, schema), skillIDs)
+		FROM %s.skills WHERE id = ANY($1) ORDER BY created_at, id`, schema), skillIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query the attached skills of %q: %w", schema, err)
 	}
 	defer rows.Close()
 
 	documents := make([]map[string]any, 0, len(skillIDs))
-	uuidByID := map[int]string{}
+	uuidByID := map[objectids.SkillID]string{}
 	for rows.Next() {
 		var (
 			skillID objectids.SkillID
-			ownerID int
+			ownerID objectids.ProjectID
 		)
-		var name, description, skillUUID, metaText string
-		if err := rows.Scan(&skillID, &name, &description, &skillUUID, &metaText, &ownerID); err != nil {
+		var name, description, metaText string
+		if err := rows.Scan(&skillID, &name, &description, &metaText, &ownerID); err != nil {
 			return nil, nil, fmt.Errorf("scan an attached skill of %q: %w", schema, err)
 		}
 		var meta any
 		if err := json.Unmarshal([]byte(metaText), &meta); err != nil {
-			return nil, nil, fmt.Errorf("decode the meta of skill %d in %q: %w", skillID, schema, err)
+			return nil, nil, fmt.Errorf("decode the meta of skill %s in %q: %w", skillID, schema, err)
 		}
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		// `skills.uuid` has a default but no NOT NULL, so a row written before
-		// that default existed can hold none. `skill-<id>` is then the key, in
-		// the idiom `exportedToolkits` already uses for a toolkit. It is unique
-		// inside one document, which is all a reference needs.
-		importUUID := skillUUID
-		if importUUID == "" {
-			importUUID = fmt.Sprintf("skill-%d", skillID)
-		}
-		uuidByID[int(skillID.Int64())] = importUUID
+		// A skill is named in the file by its own GUID: the row has no other
+		// key, and the GUID is unique inside one document, which is all a
+		// reference needs.
+		importUUID := skillID.String()
+		uuidByID[skillID] = importUUID
 		documents = append(documents, map[string]any{
 			// `entity` is what the import wizard sets on every entry it sends
 			// (apps/elitea-ui .../importWizardParser.helpers.js,
@@ -580,13 +570,13 @@ func (h *Handler) exportedSkillDocuments(
 			// array). The export stamps it as well, so a file sent to the
 			// import route unchanged names its own entities.
 			"entity":      "skills",
-			"id":          fmt.Sprintf("%d", skillID),
+			"id":          skillID.String(),
 			"import_uuid": importUUID,
 			"name":        name,
 			"description": description,
-			"owner_id":    fmt.Sprintf("%d", ownerID),
+			"owner_id":    ownerID.String(),
 			"meta":        meta,
-			"versions":    versionsBySkill[int(skillID.Int64())],
+			"versions":    versionsBySkill[skillID],
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -598,8 +588,8 @@ func (h *Handler) exportedSkillDocuments(
 // exportedSkillVersions reads the versions of the named skills, keeping only
 // the versions the attachments name.
 func (h *Handler) exportedSkillVersions(
-	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[int]map[string]bool,
-) (map[int][]map[string]any, []objectids.SkillVersionID, error) {
+	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[objectids.SkillID]map[string]bool,
+) (map[objectids.SkillID][]map[string]any, []objectids.SkillVersionID, error) {
 	// `status` is deliberately not selected. It says whether this project holds
 	// a twin of the version in the public project, which is true of the project
 	// the file came FROM and can never be true of the project it is imported
@@ -615,13 +605,13 @@ func (h *Handler) exportedSkillVersions(
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id,
 		       COALESCE(status, '') = 'embedded'
-		FROM %s.skill_versions WHERE skill_id = ANY($1) ORDER BY skill_id, id`, schema), skillIDs)
+		FROM %s.skill_versions WHERE skill_id = ANY($1) ORDER BY skill_id, created_at, id`, schema), skillIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query the versions of the attached skills of %q: %w", schema, err)
 	}
 	defer rows.Close()
 
-	all := map[int][]map[string]any{}
+	all := map[objectids.SkillID][]map[string]any{}
 	for rows.Next() {
 		var (
 			versionID objectids.SkillVersionID
@@ -635,16 +625,16 @@ func (h *Handler) exportedSkillVersions(
 		}
 		var meta any
 		if err := json.Unmarshal([]byte(metaText), &meta); err != nil {
-			return nil, nil, fmt.Errorf("decode the meta of skill version %d in %q: %w", versionID, schema, err)
+			return nil, nil, fmt.Errorf("decode the meta of skill version %s in %q: %w", versionID, schema, err)
 		}
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		if frozen && !selectedVersions[int(skillID.Int64())][name] {
+		if frozen && !selectedVersions[skillID][name] {
 			continue
 		}
 		entry := map[string]any{
-			"id": int(versionID.Int64()), "name": name, "instructions": instructions,
+			"id": versionID, "name": name, "instructions": instructions,
 			"author_id": authorID, "meta": meta,
 		}
 		if frozen {
@@ -652,17 +642,17 @@ func (h *Handler) exportedSkillVersions(
 			// a version of its own (importSkill, liveSkillVersions).
 			entry[frozenSkillVersionKey] = true
 		}
-		all[int(skillID.Int64())] = append(all[int(skillID.Int64())], entry)
+		all[skillID] = append(all[skillID], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the versions of the attached skills of %q: %w", schema, err)
 	}
 
-	kept := map[int][]map[string]any{}
+	kept := map[objectids.SkillID][]map[string]any{}
 	versionIDs := make([]objectids.SkillVersionID, 0)
 	for _, skillID := range skillIDs {
-		entries := all[int(skillID.Int64())]
-		selected := selectedVersions[int(skillID.Int64())]
+		entries := all[skillID]
+		selected := selectedVersions[skillID]
 		chosen := make([]map[string]any, 0, len(entries))
 		for _, entry := range entries {
 			name, _ := entry["name"].(string)
@@ -689,10 +679,10 @@ func (h *Handler) exportedSkillVersions(
 		if chosen == nil {
 			chosen = make([]map[string]any, 0)
 		}
-		kept[int(skillID.Int64())] = chosen
+		kept[skillID] = chosen
 		for _, entry := range chosen {
-			if versionID, ok := entry["id"].(int); ok {
-				versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(int64(versionID)))
+			if versionID, ok := entry["id"].(objectids.SkillVersionID); ok {
+				versionIDs = append(versionIDs, versionID)
 			}
 		}
 	}
@@ -702,8 +692,8 @@ func (h *Handler) exportedSkillVersions(
 // exportedSkillVersionTags reads the tags of the exported skill versions.
 func (h *Handler) exportedSkillVersionTags(
 	ctx context.Context, schema string, versionIDs []objectids.SkillVersionID,
-) (map[int][]map[string]any, error) {
-	byVersion := map[int][]map[string]any{}
+) (map[objectids.SkillVersionID][]map[string]any, error) {
+	byVersion := map[objectids.SkillVersionID][]map[string]any{}
 	if len(versionIDs) == 0 {
 		return byVersion, nil
 	}
@@ -731,7 +721,7 @@ func (h *Handler) exportedSkillVersionTags(
 		if data == nil {
 			data = map[string]any{}
 		}
-		byVersion[int(versionID.Int64())] = append(byVersion[int(versionID.Int64())], map[string]any{"name": name, "data": data})
+		byVersion[versionID] = append(byVersion[versionID], map[string]any{"name": name, "data": data})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the tags of the attached skills of %q: %w", schema, err)

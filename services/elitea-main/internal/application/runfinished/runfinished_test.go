@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestNotifyIsTheNoiseRule(t *testing.T) {
@@ -41,7 +43,7 @@ func TestNotifyIsTheNoiseRule(t *testing.T) {
 
 func TestMetaIsContentFreeAndUsesTheContractNames(t *testing.T) {
 	raw, err := json.Marshal(Meta{
-		Outcome: OutcomeLimitReached, Limit: "spend", ProjectID: 7,
+		Outcome: OutcomeLimitReached, Limit: "spend", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		ConversationUUID: "0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c11", ChainRootExecutionID: strings.Repeat("a", 32),
 		ExecutionID: strings.Repeat("b", 32), Origin: OriginCloud, Continuations: 3,
 	})

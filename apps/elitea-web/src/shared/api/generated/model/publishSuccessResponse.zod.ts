@@ -44,17 +44,17 @@ import * as zod from "zod";
 
 export const PublishSuccessResponse = zod
   .object({
-    public_agent_id: zod.string(),
+    public_agent_id: zod.uuid(),
     release_id: zod
       .string()
       .optional()
       .describe(
         "The release this publish recorded (listApplicationReleases), in the publish transaction: a publish whose release cannot be recorded fails whole with 500. Absent only when the deployment records no releases.\n",
       ),
-    public_version_id: zod.string(),
+    public_version_id: zod.uuid(),
     version_name: zod.string(),
     source_version_id: zod
-      .string()
+      .uuid()
       .describe(
         "The DRAFT this publish was made from — the same id the published row's own `meta.source_version_id` carries, so the two answers to \"where did this come from?\" agree inside one response. It used to repeat `public_version_id`, the row the request had just created, and a client following it back to the author's editable version arrived at the published copy.\n",
       ),

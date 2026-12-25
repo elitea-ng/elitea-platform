@@ -28,7 +28,7 @@ import type { ChatBoxHandlerDeps, HitlInterruptAction, StreamStartOutcome } from
 import { cardFlags, cardKey, cardsOf, patchMessageCards, pendingCards, type HitlCard } from './useChatBoxHandlers.hitlCards';
 import { undeliveredText } from './useChatBoxHandlers.turns';
 import { decideLedgerCard, isLedgerCard } from './useChatBoxHandlers.ledger';
-import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The five `hitl_action` values the Go route admits (`currentRootHITLAction`). */
 const ROOT_HITL_ACTIONS: readonly string[] = ['approve', 'reject', 'edit', 'block_with_comment', 'answer'];
@@ -97,7 +97,7 @@ interface HitlContinueBodyParams {
  * must equal the path conversation, and `message_id` must not be empty.
  */
 function hitlContinueIdentity(params: HitlContinueBodyParams): Record<string, unknown> | undefined {
-  const projectId = wireIdOrNone(params.projectId);
+  const projectId = idOrNone(params.projectId);
   if (projectId === undefined) return undefined;
   if (!params.conversationUuid || !params.messageId) return undefined;
   return {

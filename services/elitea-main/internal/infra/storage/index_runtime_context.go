@@ -188,7 +188,7 @@ func (service *ProjectSystemIdentityService) CheckProjectSystemIdentity(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) error {
-	if service == nil || service.checker == nil || ctx == nil || projectID <= 0 {
+	if service == nil || service.checker == nil || ctx == nil || !projectID.Valid() {
 		return runtimeContextUnavailable(runtimeContextStageSystemPATIssuance)
 	}
 	principalID, err := service.checker.CheckProjectSystemIdentity(ctx, projectID)
@@ -383,7 +383,7 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 		}
 		return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageClaimAuthorize)
 	}
-	if authorization.ResourceProjectID <= 0 {
+	if !authorization.ResourceProjectID.Valid() {
 		return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageProjectIdentity)
 	}
 	*authorized = authorization
@@ -548,7 +548,7 @@ func issueProjectSystemToken(
 	token := projectToken.Token()
 	principalID := projectToken.UserID()
 	if err != nil ||
-		objectids.ProjectIDFromInt64(projectToken.ProjectID().Int64()) != projectID ||
+		projectToken.ProjectID() != projectID ||
 		principalID <= 0 ||
 		len(token) == 0 ||
 		len(token) > maxEliteaClientTokenBytes {

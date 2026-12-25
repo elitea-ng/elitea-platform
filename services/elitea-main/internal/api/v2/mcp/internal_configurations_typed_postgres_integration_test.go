@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -11,33 +12,26 @@ import (
 	configapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	configapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES (2, 'Internal MCP fixture', 73)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_2')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, 2); err != nil {
-		t.Fatal(err)
-	}
+	other := dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Internal MCP fixture")
+	otherSchema := dbtest.On(pool).Schema(other)
 	// Seed only the isolated database. Production discovery uses the shared sqlc repositories.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.configuration (project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
-		VALUES (1, 'public_shared', 'Shared model', 'llm_model', 'llm', '{"name":"shared-model"}', true, true, now() AT TIME ZONE 'UTC'),
-		       (1, 'public_private', 'Private model', 'llm_model', 'llm', '{"name":"private-model"}', false, true, now() AT TIME ZONE 'UTC');
-		INSERT INTO p_2.configuration (project_id, elitea_title, label, type, section, data, status_ok, created_at)
-		VALUES (2, 'own_model', 'Own model', 'llm_model', 'llm', '{"name":"own-model"}', true, now() AT TIME ZONE 'UTC'),
-		       (2, 'own_credential', 'Own credential', 'openapi', 'credentials', '{}', true, now() AT TIME ZONE 'UTC')`); err != nil {
+	if err := execEach(ctx, pool, `
+		INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
+		VALUES (gen_random_uuid(), $1, 'public_shared', 'Shared model', 'llm_model', 'llm', '{"name":"shared-model"}', true, true, now() AT TIME ZONE 'UTC'),
+		       (gen_random_uuid(), $1, 'public_private', 'Private model', 'llm_model', 'llm', '{"name":"private-model"}', false, true, now() AT TIME ZONE 'UTC');
+		INSERT INTO `+otherSchema+`.configuration (uuid, project_id, elitea_title, label, type, section, data, status_ok, created_at)
+		VALUES (gen_random_uuid(), $2, 'own_model', 'Own model', 'llm_model', 'llm', '{"name":"own-model"}', true, now() AT TIME ZONE 'UTC'),
+		       (gen_random_uuid(), $2, 'own_credential', 'Own credential', 'openapi', 'credentials', '{}', true, now() AT TIME ZONE 'UTC')`, dbtest.DefaultProject, other); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := repos.NewCurrentConfigurationsRepository(pool)
@@ -71,10 +65,10 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	}
 	t.Cleanup(writer.Destroy)
 	executor := newHandlerInternalConfigurationExecutor(configapi.NewHandler(pool),
-		configapi.NewCurrentConfigurationToolHandler(types, models, writer, 1))
+		configapi.NewCurrentConfigurationToolHandler(types, models, writer, objectids.ProjectIDFromTestNumber(1)))
 	call := func(operation internalConfigurationOperation, args map[string]any) []byte {
 		t.Helper()
-		result, err := executor.Execute(ctx, 2, 73, operation, args)
+		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, operation, args)
 		if err != nil || result.status != http.StatusOK {
 			t.Fatalf("operation %s: status=%d error=%v body=%s", operation, result.status, err, result.body)
 		}
@@ -101,12 +95,12 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 		}
 	}
 	// Project provisioning owns vault creation. Model-default writes cannot replace an absent or damaged vault.
-	selection := map[string]any{"name": "shared-model", "target_project_id": 1}
-	absent, err := executor.Execute(ctx, 2, 73, internalSetDefaultConfigurationModel, selection)
+	selection := map[string]any{"name": "shared-model", "target_project_id": dbtest.DefaultProject.String()}
+	absent, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, internalSetDefaultConfigurationModel, selection)
 	if err != nil || absent.status != http.StatusBadRequest {
 		t.Fatalf("absent vault: status=%d error=%v", absent.status, err)
 	}
-	if err := secretsapi.NewHandler(pool).EnsureProjectVault(ctx, "2"); err != nil {
+	if err := secretsapi.NewHandler(pool).EnsureProjectVault(ctx, other.String()); err != nil {
 		t.Fatal(err)
 	}
 	call(internalSetDefaultConfigurationModel, selection)
@@ -116,11 +110,11 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if selected.DefaultModelName == nil || *selected.DefaultModelName != "shared-model" ||
-		selected.DefaultModelProjectID == nil || *selected.DefaultModelProjectID != 1 {
+		selected.DefaultModelProjectID == nil || *selected.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("persisted default: %s", body)
 	}
 	var endpointVaults, publicVaults int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE id = 'project-2'), count(*) FILTER (WHERE id = 'project-1') FROM centry.secrets_data`).Scan(&endpointVaults, &publicVaults); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE id = $1), count(*) FILTER (WHERE id = $2) FROM centry.secrets_data`, idforms.ProjectVaultRowID(other.String()), idforms.ProjectVaultRowID(dbtest.DefaultProject.String())).Scan(&endpointVaults, &publicVaults); err != nil {
 		t.Fatal(err)
 	}
 	if endpointVaults != 1 || publicVaults != 0 {

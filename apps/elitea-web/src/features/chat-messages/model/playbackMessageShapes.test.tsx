@@ -21,8 +21,8 @@ import { useLoadPlaybackMessages } from './useLoadPlaybackMessages';
 import { usePlaybackConversation } from './usePlaybackConversation';
 
 const BASE = '/api/v2';
-const PROJECT = '9';
-const CONVERSATION = '3';
+const PROJECT = '00000009-0000-4000-8001-000000000000';
+const CONVERSATION = '00000003-0000-4000-8001-000000000000';
 
 /** Two user message groups — the minimum `convertMessagesToChatHistory` turns into two chat messages. */
 const GROUPS = [

@@ -48,9 +48,9 @@ export const ResolvedApplicationVersion = zod
     schema_version: zod
       .string()
       .describe("`elitea.client.resolved-application-version.v1`."),
-    project_id: zod.int(),
-    application_id: zod.int(),
-    version_id: zod.int(),
+    project_id: zod.uuid(),
+    application_id: zod.uuid(),
+    version_id: zod.uuid(),
     definition_sha256: zod
       .string()
       .describe(

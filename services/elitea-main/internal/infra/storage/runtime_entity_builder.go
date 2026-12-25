@@ -204,9 +204,9 @@ func NewRuntimeEntityBuilderService(
 func (service *RuntimeEntityBuilderService) authorizeProject(
 	ctx context.Context,
 	claim ContentClaim,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	authorization, err := service.authorizeBuilder(ctx, claim)
-	return authorization.ResourceProjectID.Int64(), err
+	return authorization.ResourceProjectID, err
 }
 
 func (service *RuntimeEntityBuilderService) authorizeBuilder(
@@ -226,7 +226,7 @@ func (service *RuntimeEntityBuilderService) authorizeBuilder(
 		}
 		return RuntimeContextAuthorization{}, runtimeContextUnavailable(runtimeContextStageClaimAuthorize)
 	}
-	if authorization.ResourceProjectID <= 0 || authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeContextAuthorization{}, runtimeContextUnavailable(runtimeContextStageProjectIdentity)
 	}
 	return authorization, nil
@@ -318,7 +318,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if err != nil {
 		return RuntimeProjectContextWriteContext{}, err
 	}
-	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID))
+	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, projectID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
@@ -338,7 +338,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if request.Enabled != nil {
 		enabled = *request.Enabled
 	}
-	if err := service.projectContext.WriteRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID), content, enabled); err != nil {
+	if err := service.projectContext.WriteRuntimeProjectContext(ctx, projectID, content, enabled); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
 		}
@@ -348,7 +348,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	}
 	return RuntimeProjectContextWriteContext{
 		SchemaVersion: RuntimeProjectContextWriteSchemaVersion,
-		ProjectID:     objectids.ProjectIDFromInt64(projectID),
+		ProjectID:     projectID,
 		ContentBytes:  len(content),
 		Enabled:       enabled,
 		Created:       !existing.Found,

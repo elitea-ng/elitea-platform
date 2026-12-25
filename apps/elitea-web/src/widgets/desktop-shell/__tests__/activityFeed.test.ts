@@ -22,13 +22,13 @@ describe('the activity feed', () => {
   const emit = (event: AgentEvent, now = 1000): void => store.getState().applyAgentEvent(event, now);
 
   it('follows a turn: running, a tool, a step count, then done', () => {
-    store.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    store.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     emit({ ...at(1), kind: 'status', payload: { phase: 'running' } });
     expect(buildActivities(facts(store))[0]).toMatchObject({ kind: 'turn', label: 'Working…', workspaceId: 'w1' });
     emit({ ...at(2), kind: 'tool_call', payload: { call_id: 'c1', tool: 'read_file', args_summary: '', remote: false } });
     expect(buildActivities(facts(store))[0]).toMatchObject({ label: 'Running read_file', detail: 'app · 1 step' });
     emit({ ...at(3), kind: 'tool_result', payload: { call_id: 'c1', ok: true, summary: '', truncated: false } });
-    emit({ ...at(4), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } });
+    emit({ ...at(4), kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
     expect(buildActivities(facts(store))).toEqual([]);
   });
 
@@ -80,11 +80,11 @@ describe('the activity feed', () => {
   });
 
   it('keeps a pending commit visible and a failed one as a warning, until the host says it settled', () => {
-    emit({ ...at(1), kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '77', message_ids: [], changed_files: 1 } });
+    emit({ ...at(1), kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } });
     expect(buildActivities(facts(store))[0]).toMatchObject({ kind: 'commit', label: 'Saving…' });
     emit({ ...at(2), kind: 'commit_failed', payload: { execution_id: 'e', code: 'x', message: 'no' } });
     expect(buildActivities(facts(store))[0]).toMatchObject({ kind: 'commit', label: 'Not saved', tone: 'warn' });
-    store.getState().reconcileTurn('t1', { state: 'done', done: { committed: true, commit: 'committed', conversation_id: '77', message_ids: [], changed_files: 1 } });
+    store.getState().reconcileTurn('t1', { state: 'done', done: { committed: true, commit: 'committed', conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } });
     expect(buildActivities(facts(store))).toEqual([]);
   });
 
@@ -119,9 +119,9 @@ describe('the activity feed', () => {
 
   it('ranks turn > commit > send > cloud > index', () => {
     store.getState().applyIndexEvent({ workspace_id: 'w1', phase: 'listing', message: null, status: building }, 'app');
-    store.getState().setCloud('u2', { conversationUuid: 'u2', state: 'CLOUD_RUNNING', title: 'app', workspaceId: 'w1', conversationId: '1' });
+    store.getState().setCloud('u2', { conversationUuid: 'u2', state: 'CLOUD_RUNNING', title: 'app', workspaceId: 'w1', conversationId: '00000001-0000-4000-8001-000000000000' });
     store.getState().applyHandoffEvent({ conversation_uuid: 'u1', phase: 'upload', done: 1, total: 2, message: null });
-    emit({ ...at(1), kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '77', message_ids: [], changed_files: 1 } });
+    emit({ ...at(1), kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } });
     store.getState().applyAgentEvent({ turn_id: 't2', seq: 1, kind: 'status', payload: { phase: 'running' } }, 5);
     expect(buildActivities(facts(store)).map((a) => a.kind)).toEqual(['turn', 'commit', 'handoff', 'cloud', 'index']);
   });

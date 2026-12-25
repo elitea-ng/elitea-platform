@@ -7,7 +7,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
-	"strconv"
 	"strings"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -101,7 +100,7 @@ func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || projectID <= 0 || userID <= 0 ||
+	if ctx == nil || !projectID.Valid() || userID <= 0 ||
 		!validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
@@ -227,16 +226,16 @@ func (source *currentAgentPrebuiltMCP) trustedInternalMCP(
 	entry mcpregistry.PrebuiltServer,
 	projectID objectids.ProjectID,
 ) bool {
-	if source == nil || source.internalOrigin == "" || projectID <= 0 ||
+	if source == nil || source.internalOrigin == "" || !projectID.Valid() ||
 		!strings.Contains(entry.ServerURL, "{project_id}") {
 		return false
 	}
-	probe := strings.ReplaceAll(entry.ServerURL, "{project_id}", strconv.FormatInt(int64(projectID), 10))
+	probe := strings.ReplaceAll(entry.ServerURL, "{project_id}", projectID.String())
 	parsed, err := url.Parse(probe)
 	if err != nil || strings.ToLower(parsed.Scheme+"://"+parsed.Host) != source.internalOrigin {
 		return false
 	}
-	prefix := "/app/" + strconv.FormatInt(int64(projectID), 10) + "/mcp/"
+	prefix := "/app/" + projectID.String() + "/mcp/"
 	return strings.HasPrefix(parsed.Path, prefix) && len(parsed.Path) > len(prefix)
 }
 

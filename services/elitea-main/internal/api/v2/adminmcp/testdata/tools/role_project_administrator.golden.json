@@ -637,7 +637,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "reason": {
                             "type": "string"
@@ -862,7 +862,7 @@
                         "type": "string"
                       },
                       "project_id": {
-                        "type": "integer"
+                        "type": "string"
                       },
                       "remaining": {
                         "type": "number"
@@ -1100,7 +1100,7 @@
                             "type": "boolean"
                           },
                           "default_project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "default_project_name": {
                             "type": "string"

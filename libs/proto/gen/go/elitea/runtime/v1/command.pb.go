@@ -943,8 +943,8 @@ type WorkerDelegationPolicyV1 struct {
 	// the reserved ranges above are closed.
 	Grants []*WorkerDelegationGrantV1 `protobuf:"bytes,21,rep,name=grants,proto3" json:"grants,omitempty"`
 	// The saved agent or pipeline the run starts with, the caller of its first
-	// delegation. 0 when the run has none (an ad hoc conversation).
-	RootApplicationId uint64 `protobuf:"varint,22,opt,name=root_application_id,json=rootApplicationId,proto3" json:"root_application_id,omitempty"`
+	// delegation. Empty when the run has none (an ad hoc conversation).
+	RootApplicationId string `protobuf:"bytes,31,opt,name=root_application_id,json=rootApplicationId,proto3" json:"root_application_id,omitempty"`
 	// True when grants are enforced: an edge with a grant is bounded by
 	// E(Y) ∪ G and an edge without one is refused (or recorded, in report
 	// mode) as today. False leaves delegation exactly as before grants.
@@ -1018,11 +1018,11 @@ func (x *WorkerDelegationPolicyV1) GetGrants() []*WorkerDelegationGrantV1 {
 	return nil
 }
 
-func (x *WorkerDelegationPolicyV1) GetRootApplicationId() uint64 {
+func (x *WorkerDelegationPolicyV1) GetRootApplicationId() string {
 	if x != nil {
 		return x.RootApplicationId
 	}
-	return 0
+	return ""
 }
 
 func (x *WorkerDelegationPolicyV1) GetGrantsEnforced() bool {
@@ -1037,8 +1037,8 @@ func (x *WorkerDelegationPolicyV1) GetGrantsEnforced() bool {
 type WorkerDelegationGrantV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The saved agents or pipelines of the edge.
-	CallerApplicationId uint64 `protobuf:"varint,1,opt,name=caller_application_id,json=callerApplicationId,proto3" json:"caller_application_id,omitempty"`
-	CalleeApplicationId uint64 `protobuf:"varint,2,opt,name=callee_application_id,json=calleeApplicationId,proto3" json:"callee_application_id,omitempty"`
+	CallerApplicationId string `protobuf:"bytes,11,opt,name=caller_application_id,json=callerApplicationId,proto3" json:"caller_application_id,omitempty"`
+	CalleeApplicationId string `protobuf:"bytes,12,opt,name=callee_application_id,json=calleeApplicationId,proto3" json:"callee_application_id,omitempty"`
 	// sub_agent, agent_tool, pipeline_child or pipeline_node.
 	EdgeKind string `protobuf:"bytes,3,opt,name=edge_kind,json=edgeKind,proto3" json:"edge_kind,omitempty"`
 	GrantId  uint64 `protobuf:"varint,4,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
@@ -1082,18 +1082,18 @@ func (*WorkerDelegationGrantV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *WorkerDelegationGrantV1) GetCallerApplicationId() uint64 {
+func (x *WorkerDelegationGrantV1) GetCallerApplicationId() string {
 	if x != nil {
 		return x.CallerApplicationId
 	}
-	return 0
+	return ""
 }
 
-func (x *WorkerDelegationGrantV1) GetCalleeApplicationId() uint64 {
+func (x *WorkerDelegationGrantV1) GetCalleeApplicationId() string {
 	if x != nil {
 		return x.CalleeApplicationId
 	}
-	return 0
+	return ""
 }
 
 func (x *WorkerDelegationGrantV1) GetEdgeKind() string {
@@ -1219,7 +1219,7 @@ func (x *WorkerPrincipalBoundV1) GetDataClasses() []string {
 // One toolkit the principal may use.
 type WorkerPrincipalToolkitV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ToolkitId uint64                 `protobuf:"varint,1,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId string                 `protobuf:"bytes,8,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// True: every tool of the toolkit. False: only tool_names.
 	AllTools bool `protobuf:"varint,2,opt,name=all_tools,json=allTools,proto3" json:"all_tools,omitempty"`
 	// At most 1024, each at most 256 bytes. Ignored when all_tools is set.
@@ -1258,11 +1258,11 @@ func (*WorkerPrincipalToolkitV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *WorkerPrincipalToolkitV1) GetToolkitId() uint64 {
+func (x *WorkerPrincipalToolkitV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *WorkerPrincipalToolkitV1) GetAllTools() bool {
@@ -1723,34 +1723,34 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x14WorkerEgressPolicyV1\x129\n" +
 	"\x04mode\x18\x01 \x01(\x0e2%.elitea.runtime.v1.WorkerEgressModeV1R\x04mode\x12\x14\n" +
 	"\x05allow\x18\x02 \x03(\tR\x05allow\x12#\n" +
-	"\rprivate_allow\x18\v \x03(\tR\fprivateAllowJ\x04\b\x03\x10\v\"\xa5\x03\n" +
+	"\rprivate_allow\x18\v \x03(\tR\fprivateAllowJ\x04\b\x03\x10\v\"\xab\x03\n" +
 	"\x18WorkerDelegationPolicyV1\x12\x1b\n" +
 	"\tmax_depth\x18\x01 \x01(\rR\bmaxDepth\x12=\n" +
 	"\x04mode\x18\x02 \x01(\x0e2).elitea.runtime.v1.WorkerDelegationModeV1R\x04mode\x12*\n" +
 	"\x11root_data_classes\x18\x03 \x03(\tR\x0frootDataClasses\x12R\n" +
 	"\x0fprincipal_bound\x18\v \x01(\v2).elitea.runtime.v1.WorkerPrincipalBoundV1R\x0eprincipalBound\x12B\n" +
 	"\x06grants\x18\x15 \x03(\v2*.elitea.runtime.v1.WorkerDelegationGrantV1R\x06grants\x12.\n" +
-	"\x13root_application_id\x18\x16 \x01(\x04R\x11rootApplicationId\x12'\n" +
-	"\x0fgrants_enforced\x18\x17 \x01(\bR\x0egrantsEnforcedJ\x04\b\x04\x10\vJ\x04\b\f\x10\x15J\x04\b\x18\x10\x1f\"\xf4\x01\n" +
+	"\x13root_application_id\x18\x1f \x01(\tR\x11rootApplicationId\x12'\n" +
+	"\x0fgrants_enforced\x18\x17 \x01(\bR\x0egrantsEnforcedJ\x04\b\x04\x10\vJ\x04\b\f\x10\x15J\x04\b\x18\x10\x1fJ\x04\b\x16\x10\x17\"\x80\x02\n" +
 	"\x17WorkerDelegationGrantV1\x122\n" +
-	"\x15caller_application_id\x18\x01 \x01(\x04R\x13callerApplicationId\x122\n" +
-	"\x15callee_application_id\x18\x02 \x01(\x04R\x13calleeApplicationId\x12\x1b\n" +
+	"\x15caller_application_id\x18\v \x01(\tR\x13callerApplicationId\x122\n" +
+	"\x15callee_application_id\x18\f \x01(\tR\x13calleeApplicationId\x12\x1b\n" +
 	"\tedge_kind\x18\x03 \x01(\tR\bedgeKind\x12\x19\n" +
 	"\bgrant_id\x18\x04 \x01(\x04R\agrantId\x12\x16\n" +
 	"\x06digest\x18\x05 \x01(\tR\x06digest\x12\x1b\n" +
-	"\tgrant_set\x18\x06 \x01(\tR\bgrantSetJ\x04\b\a\x10\v\"\x8f\x02\n" +
+	"\tgrant_set\x18\x06 \x01(\tR\bgrantSetJ\x04\b\a\x10\vJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x8f\x02\n" +
 	"\x16WorkerPrincipalBoundV1\x12\x18\n" +
 	"\abounded\x18\x01 \x01(\bR\abounded\x12G\n" +
 	"\btoolkits\x18\x02 \x03(\v2+.elitea.runtime.v1.WorkerPrincipalToolkitV1R\btoolkits\x12/\n" +
 	"\x13credentials_bounded\x18\x03 \x01(\bR\x12credentialsBounded\x128\n" +
 	"\x18credential_reference_ids\x18\x04 \x03(\tR\x16credentialReferenceIds\x12!\n" +
-	"\fdata_classes\x18\x05 \x03(\tR\vdataClassesJ\x04\b\x06\x10\x10\"{\n" +
+	"\fdata_classes\x18\x05 \x03(\tR\vdataClassesJ\x04\b\x06\x10\x10\"\x81\x01\n" +
 	"\x18WorkerPrincipalToolkitV1\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x01 \x01(\x04R\ttoolkitId\x12\x1b\n" +
+	"toolkit_id\x18\b \x01(\tR\ttoolkitId\x12\x1b\n" +
 	"\tall_tools\x18\x02 \x01(\bR\ballTools\x12\x1d\n" +
 	"\n" +
-	"tool_names\x18\x03 \x03(\tR\ttoolNamesJ\x04\b\x04\x10\b\"l\n" +
+	"tool_names\x18\x03 \x03(\tR\ttoolNamesJ\x04\b\x04\x10\bJ\x04\b\x01\x10\x02\"l\n" +
 	"\x16WorkerApprovalPolicyV1\x12\x1b\n" +
 	"\trisk_tier\x18\x01 \x01(\tR\briskTier\x12/\n" +
 	"\x13approval_categories\x18\x02 \x03(\tR\x12approvalCategoriesJ\x04\b\x03\x10\v\"\xbf\x02\n" +

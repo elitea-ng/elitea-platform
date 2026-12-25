@@ -29,7 +29,7 @@ function createWrapper(client: TestSocketClient): ({ children }: { children: Rea
 function stubConfigurationsEndpoints(): void {
   server.use(
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([])),
-    http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0 })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0 })),
   );
 }
 
@@ -43,7 +43,7 @@ describe('useAIContentGenerationStreaming', () => {
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -59,10 +59,10 @@ describe('useAIContentGenerationStreaming', () => {
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
     let called = false;
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => { called = true; return HttpResponse.json({}); }));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => { called = true; return HttpResponse.json({}); }));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: null, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: null, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -81,14 +81,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -123,10 +123,10 @@ describe('useAIContentGenerationStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({})));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -148,14 +148,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -181,18 +181,18 @@ describe('useAIContentGenerationStreaming', () => {
     let capturedBody: { stream_id?: string } = {};
     let stopCalled = false;
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
-      http.delete(`${BASE}/elitea_core/task/prompt_lib/7/*`, () => {
+      http.delete(`${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/*`, () => {
         stopCalled = true;
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -216,14 +216,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -252,14 +252,14 @@ describe('useAIContentGenerationStreaming', () => {
       const client = createTestSocketClient();
       let capturedBody: { stream_id?: string } = {};
       server.use(
-        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
           capturedBody = (await request.json()) as { stream_id?: string };
           return HttpResponse.json({});
         }),
       );
 
       const { result } = renderHook(
-        () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+        () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
         { wrapper: createWrapper(client) },
       );
 
@@ -298,14 +298,14 @@ describe('useAIContentGenerationStreaming', () => {
       const client = createTestSocketClient();
       let capturedBody: { stream_id?: string } = {};
       server.use(
-        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
           capturedBody = (await request.json()) as { stream_id?: string };
           return HttpResponse.json({});
         }),
       );
 
       const { result } = renderHook(
-        () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+        () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
         { wrapper: createWrapper(client) },
       );
 
@@ -345,14 +345,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -376,14 +376,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -407,14 +407,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -438,14 +438,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -490,10 +490,10 @@ describe('useAIContentGenerationStreaming', () => {
       configureGeneratedClient({ baseUrl: BASE });
       stubConfigurationsEndpoints();
       const client = createTestSocketClient();
-      server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({})));
+      server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
 
       const { result } = renderHook(
-        () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+        () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
         { wrapper: createWrapper(client) },
       );
 
@@ -518,10 +518,10 @@ describe('useAIContentGenerationStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({ error: 'Internal failure' }, { status: 500 })));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'Internal failure' }, { status: 500 })));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -540,14 +540,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -568,18 +568,18 @@ describe('useAIContentGenerationStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([])),
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ id: 1, name: 'sys', data: { key: 'llm_system_assistant', prompt: 'CUSTOM BASE PROMPT' } }],
           total: 1,
         }),
       ),
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({})),
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({})),
     );
     const client = createTestSocketClient();
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -597,14 +597,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -627,10 +627,10 @@ describe('useAIContentGenerationStreaming', () => {
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
     let stopCalled = false;
-    server.use(http.delete(`${BASE}/elitea_core/task/prompt_lib/7/*`, () => { stopCalled = true; return HttpResponse.json({}); }));
+    server.use(http.delete(`${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/*`, () => { stopCalled = true; return HttpResponse.json({}); }));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -648,14 +648,14 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let capturedBody: { stream_id?: string } = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { stream_id?: string };
         return HttpResponse.json({});
       }),
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -685,10 +685,10 @@ describe('useAIContentGenerationStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({})));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: undefined }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: undefined }),
       { wrapper: createWrapper(client) },
     );
 
@@ -702,10 +702,10 @@ describe('useAIContentGenerationStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({ error: 'rejected by backend' })));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'rejected by backend' })));
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -724,7 +724,7 @@ describe('useAIContentGenerationStreaming', () => {
     const client = createTestSocketClient();
     let callCount = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async () => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async () => {
         callCount += 1;
         // The FIRST call resolves slower than the second -- by the time it resolves,
         // genTokenRef has already moved on to the second call's token.
@@ -734,7 +734,7 @@ describe('useAIContentGenerationStreaming', () => {
     );
 
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 
@@ -757,7 +757,7 @@ describe('useAIContentGenerationStreaming', () => {
     stubConfigurationsEndpoints();
     const client = createTestSocketClient();
     const { result } = renderHook(
-      () => useAIContentGenerationStreaming({ projectId: 7, modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
+      () => useAIContentGenerationStreaming({ projectId: '00000007-0000-4000-8001-000000000000', modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 }, fieldName: 'system' }),
       { wrapper: createWrapper(client) },
     );
 

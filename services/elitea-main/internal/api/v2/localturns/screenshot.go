@@ -124,7 +124,7 @@ func (body screenshotBody) bytes() ([]byte, bool) {
 }
 
 func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_local_turn", "Invalid local turn request")
 		return
@@ -148,7 +148,7 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 		writeScreenshotOff(writer)
 		return
 	}
-	on, err := h.computer.UploadScreenshots(ctx, objectids.ProjectIDFromInt64(projectID))
+	on, err := h.computer.UploadScreenshots(ctx, projectID)
 	if err != nil {
 		slog.ErrorContext(ctx, "local turn: computer use setting unreadable", "project_id", projectID, "err", err)
 		writeUseCaseError(ctx, writer, "screenshot", localturn.ErrUnavailable)
@@ -158,14 +158,14 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 		writeScreenshotOff(writer)
 		return
 	}
-	conversationUUID, err := h.computer.ScreenshotTurn(ctx, objectids.ProjectIDFromInt64(projectID), actor, chi.URLParam(request, "executionID"),
+	conversationUUID, err := h.computer.ScreenshotTurn(ctx, projectID, actor, chi.URLParam(request, "executionID"),
 		localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID})
 	if err != nil {
 		writeUseCaseError(ctx, writer, "screenshot", err)
 		return
 	}
 	executionID := chi.URLParam(request, "executionID")
-	usage, err := h.computer.ScreenshotUsage(ctx, objectids.ProjectIDFromInt64(projectID), conversationUUID, executionID)
+	usage, err := h.computer.ScreenshotUsage(ctx, projectID, conversationUUID, executionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "local turn: count a turn's screenshots", "project_id", projectID, "err", err)
 		writeUseCaseError(ctx, writer, "screenshot", localturn.ErrUnavailable)
@@ -181,7 +181,7 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 			"This turn's screenshots would pass the 64 MiB one turn may upload; later ones stay on the device.")
 		return
 	}
-	filepath, err := h.computer.StoreScreenshot(ctx, objectids.ProjectIDFromInt64(projectID), conversationUUID, turnScreenshotName(executionID, body.Name), body.MediaType, content)
+	filepath, err := h.computer.StoreScreenshot(ctx, projectID, conversationUUID, turnScreenshotName(executionID, body.Name), body.MediaType, content)
 	if err != nil {
 		var refused *apierr.APIError
 		if errors.As(err, &refused) && refused.Status < http.StatusInternalServerError {

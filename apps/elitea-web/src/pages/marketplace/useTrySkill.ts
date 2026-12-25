@@ -26,7 +26,7 @@ import { t } from '@/shared/i18n';
 import { ChatParticipantType } from '@/shared/lib/chat';
 import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 import { useSelectedProjectId } from '@/pages/skills/lib/useSelectedProjectId';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -78,7 +78,7 @@ export function modelParticipant(model: ConfigModel): Record<string, unknown> {
   return {
     entity_name: ChatParticipantType.Dummy,
     entity_meta: {},
-    entity_settings: { llm_settings: { model_name: model.name, model_project_id: wireId(model.project_id) } },
+    entity_settings: { llm_settings: { model_name: model.name, model_project_id: model.project_id } },
   };
 }
 
@@ -102,7 +102,7 @@ export function useTrySkill(): TrySkill {
     mutationFn: async ({ project, target }: { readonly project: string; readonly target: TrySkillTarget }): Promise<string> => {
       // Resolved first: with no model there is nothing to create (issue 3360).
       const participants = await defaultParticipants(project);
-      const created = await eliteaFetch<{ data: { readonly id?: string | number; readonly uuid?: string } }>(
+      const created = await eliteaFetch<{ data: { readonly id?: string; readonly uuid?: string } }>(
         `/elitea_core/conversations/prompt_lib/${project}`,
         {
           method: 'POST',

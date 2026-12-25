@@ -22,7 +22,7 @@ import {
 } from '@/shared/api/generated/settings/settings';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
-import { wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The permission every suspend and resume route is gated on (shared 0194). */
 export const SAFETY_SUSPEND_PERMISSION = 'safety.suspend';
@@ -194,7 +194,7 @@ export function useStopAgent(projectId: string | undefined) {
       suspensionRow(
         await createProjectExecutionSuspension(projectId ?? '', {
           scope: 'agent',
-          application_id: wireId(input.applicationId),
+          application_id: input.applicationId,
           reason: input.reason,
         }),
       ),

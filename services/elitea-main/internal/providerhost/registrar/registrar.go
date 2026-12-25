@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -79,8 +78,8 @@ func New(cfg facade.Config, envName string, store Store, opts Options, logger *s
 	if store == nil {
 		return nil, errors.New("registrar: a store is required")
 	}
-	if opts.ProjectID <= 0 {
-		return nil, errors.New("registrar: a positive project id is required")
+	if !opts.ProjectID.Valid() {
+		return nil, errors.New("registrar: a project id is required")
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -176,7 +175,7 @@ func nextRegistrarRetry(previous, interval time.Duration) time.Duration {
 // proxied calls use. The health probe is admitted unsigned and carries it
 // anyway.
 func (r *Registrar) signed(ctx context.Context) context.Context {
-	return proxy.SignedContext(ctx, r.secret, strconv.FormatInt(r.opts.ProjectID.Int64(), 10), "0", "")
+	return proxy.SignedContext(ctx, r.secret, r.opts.ProjectID.String(), "0", "")
 }
 
 // register reads the descriptor and files it when its bytes differ from the

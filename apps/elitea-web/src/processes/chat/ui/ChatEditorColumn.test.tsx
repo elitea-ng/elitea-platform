@@ -122,7 +122,7 @@ describe('ChatEditorColumn', () => {
       baseProps({
         agent: {
           isEditing: true,
-          agentForEditor: { id: '1', entity_meta: { id: '1' }, entity_settings: { version_id: '10' }, meta: { name: 'Clarifier' } },
+          agentForEditor: { id: '1', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' }, meta: { name: 'Clarifier' } },
           editAgent: { isCreateMode: false, onCloseAgentEditor: vi.fn() },
           agentCreation: { onAgentCreated: vi.fn() },
           config: { renderConfigurationForm: () => <div data-testid="agent-config-form" />, onSaveVersion: vi.fn(), isSavingVersion: false, isConfigurationDirty: false },

@@ -36,7 +36,7 @@ afterEach(() => {
 
 import { WikiPageReader } from './WikiPageReader';
 
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 /** The open wiki: GitHub, pinned to a commit, so chips link. */
 const CONTEXT = {
   wiki: { repository: 'acme/svc', provider_type: 'github', commit_hash: 'abc1234def' },
@@ -46,7 +46,7 @@ const KEY = 'acme--svc--main/wiki_pages/overview/getting-started.md';
 const BROKEN = 'graph TD\n  A -->';
 const FIXED = 'graph TD\n  A --> B';
 const PAGE = `# Overview\n\nIntro text.\n\n\`\`\`mermaid\n${BROKEN}\n\`\`\`\n\nAfter text.\n`;
-const MODELS_OK = { low_tier_default_model_name: 'small', low_tier_default_model_project_id: '7' };
+const MODELS_OK = { low_tier_default_model_name: 'small', low_tier_default_model_project_id: '00000007-0000-4000-8001-000000000000' };
 const PROMPT_OK = { items: [{ data: { key: 'MERMAID_QUICK_FIX', prompt: 'Repair this diagram.' } }] };
 /** mermaid parses in jsdom, but slowly on a cold engine — the same budget MermaidDiagram's own suite uses. */
 const MERMAID_TIMEOUT = 15000;

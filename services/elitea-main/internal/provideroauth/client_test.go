@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/refresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"io"
@@ -310,14 +311,14 @@ func TestSealBindsTheRowAndThePurpose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	aad := GrantAAD{TenantProjectID: 1, GrantID: "g", Provider: "jira", TargetBindingID: "t", SubjectUserID: 7, AgentBindingID: "b"}
+	aad := GrantAAD{TenantProjectID: objectids.ProjectIDFromTestNumber(1), GrantID: "g", Provider: "jira", TargetBindingID: "t", SubjectUserID: 7, AgentBindingID: "b"}
 	sealed := s.seal("refresh-token", aad.with(purposeRefresh))
 	if got, err := s.open(sealed, aad.with(purposeRefresh)); err != nil || got != "refresh-token" {
 		t.Fatalf("open = %q %v", got, err)
 	}
 	moved := []GrantAAD{aad.with(purposeAccess)}
 	for _, mutate := range []func(*GrantAAD){
-		func(a *GrantAAD) { a.TenantProjectID = 2 }, func(a *GrantAAD) { a.GrantID = "h" },
+		func(a *GrantAAD) { a.TenantProjectID = objectids.ProjectIDFromTestNumber(2) }, func(a *GrantAAD) { a.GrantID = "h" },
 		func(a *GrantAAD) { a.Provider = "aha" }, func(a *GrantAAD) { a.TargetBindingID = "u" },
 		func(a *GrantAAD) { a.SubjectUserID = 8 }, func(a *GrantAAD) { a.AgentBindingID = "c" },
 	} {

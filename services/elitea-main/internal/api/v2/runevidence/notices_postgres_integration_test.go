@@ -24,12 +24,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -47,11 +47,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(noticesBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -59,10 +54,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -131,34 +123,35 @@ const (
 func seedNoticeRun(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
+	p3, p4 := objectids.ProjectIDFromTestNumber(3).String(), objectids.ProjectIDFromTestNumber(4).String()
 	hash := `'\x` + strings.Repeat("00", 32) + `'::bytea`
 	for _, statement := range []string{
 		// Four refusals of run exec-bn-1 by user 8 in project 3, and one
 		// masked verdict (no blocked notice).
 		`INSERT INTO gateway.guardrail_verdicts
        (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
-VALUES (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Credential leaks', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{github-token}', '` + evBlocked + `'),
-       (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Prompt attacks', 'injection', 'prompt_injection', 'block', 'blocked', 'closed', '{jailbreak}', '` + evFolded + `'),
-       (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Cloud moderation', 'azure', 'azure', 'block', 'error_closed', 'closed', '{detector_error}', '` + evNoSignal + `'),
-       (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Legacy row', 'regex', 'regex', 'block', 'blocked', 'closed', '{}', NULL),
-       (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Strays', 'other', 'regex', 'block', 'blocked', 'closed', '{}', '` + evOther + `'),
-       (3, 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Personal data', 'pii', 'personal_data', 'mask', 'masked', 'open', '{email}', gen_random_uuid())`,
-		// The ledger row of the first verdict, in partition 3, with its
+VALUES ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Credential leaks', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{github-token}', '` + evBlocked + `'),
+       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Prompt attacks', 'injection', 'prompt_injection', 'block', 'blocked', 'closed', '{jailbreak}', '` + evFolded + `'),
+       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Cloud moderation', 'azure', 'azure', 'block', 'error_closed', 'closed', '{detector_error}', '` + evNoSignal + `'),
+       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Legacy row', 'regex', 'regex', 'block', 'blocked', 'closed', '{}', NULL),
+       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Strays', 'other', 'regex', 'block', 'blocked', 'closed', '{}', '` + evOther + `'),
+       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Personal data', 'pii', 'personal_data', 'mask', 'masked', 'open', '{email}', gen_random_uuid())`,
+		// The ledger row of the first verdict, in partition 3 (its project GUID), with its
 		// reference.
 		`INSERT INTO elitea_runtime.security_signals
-       (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity, occurred_at, canonical, prev_hash, hash)
-VALUES ('3', 1, 1, '` + evBlocked + `', 3, 'content.secret', 'content', 'high', now(), '{}'::bytea, ` + hash + `, ` + hash + `),
-       ('4', 1, 1, '` + evOther + `', 4, 'content.secret', 'content', 'high', now(), '{}'::bytea, ` + hash + `, ` + hash + `)`,
+       (partition, epoch, partition_seq, event_id, project_guid, signal_type, category, severity, occurred_at, canonical, prev_hash, hash)
+VALUES ('` + p3 + `', 1, 1, '` + evBlocked + `', '` + p3 + `', 'content.secret', 'content', 'high', now(), '{}'::bytea, ` + hash + `, ` + hash + `),
+       ('` + p4 + `', 1, 1, '` + evOther + `', '` + p4 + `', 'content.secret', 'content', 'high', now(), '{}'::bytea, ` + hash + `, ` + hash + `)`,
 		`INSERT INTO elitea_runtime.security_signal_references (reference, signal_id, created_at)
 SELECT '` + refLedger + `'::uuid, id, now() FROM elitea_runtime.security_signals WHERE event_id = '` + evBlocked + `'`,
 		// The verdict's event id is in project 4's ledger: a forged
 		// verdict row must not reach another partition's reference.
 		`INSERT INTO elitea_runtime.security_signal_references (reference, signal_id, created_at)
 SELECT '` + refOther + `'::uuid, id, now() FROM elitea_runtime.security_signals WHERE event_id = '` + evOther + `'`,
-		// The second verdict's signal was folded into a window of partition 3.
+		// The second verdict's signal was folded into a window of partition 3 (its project GUID).
 		`INSERT INTO elitea_runtime.security_signal_windows
        (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen, count, folded_event_ids)
-VALUES ('k-1', now() - interval '1 minute', now(), '3', 3, 'content.prompt_injection', gen_random_uuid(), now(), now(), 2,
+VALUES ('k-1', now() - interval '1 minute', now(), '` + p3 + `', '` + p3 + `', 'content.prompt_injection', gen_random_uuid(), now(), now(), 2,
         ARRAY['` + evFolded + `'::uuid])`,
 		`INSERT INTO elitea_runtime.security_signal_references (reference, window_id, created_at)
 SELECT '` + refWindow + `'::uuid, id, now() FROM elitea_runtime.security_signal_windows WHERE window_key = 'k-1'`,
@@ -185,7 +178,7 @@ func TestGuardrailNoticesResolveTheReferenceFromTheLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := NewHandler(steps, nil, WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)))
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/exec-bn-1", handler.GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/exec-bn-1", handler.GuardrailNotices)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
@@ -220,7 +213,7 @@ func TestGuardrailNoticesResolveTheReferenceFromTheLedger(t *testing.T) {
 	// Another member of the project reads nothing of the run.
 	router := chi.NewRouter()
 	router.Get(NoticesPath, handler.GuardrailNotices)
-	request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/3/exec-bn-1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/exec-bn-1", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "9", UserID: "9"}))
 	other := httptest.NewRecorder()
 	router.ServeHTTP(other, request)

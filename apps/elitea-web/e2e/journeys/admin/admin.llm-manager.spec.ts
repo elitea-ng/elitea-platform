@@ -45,7 +45,7 @@ const GOVERNANCE_URL = `${API_BASE}/admin/gateway/governance`;
 /** A seeded team project (`scripts/e2e-stack.sh seed`). */
 const BUDGET_PROJECT = 'e2e-team-active';
 
-function budgetUrl(projectId: number): string {
+function budgetUrl(projectId: string): string {
   return `${API_BASE}/elitea_core/project_budget/administration/${String(projectId)}/budget`;
 }
 
@@ -80,7 +80,7 @@ async function sweep(request: APIRequestContext, provider: string, model: string
 /** Puts a project budget back as it was read: deleted when the project had none. */
 async function restoreBudget(
   request: APIRequestContext,
-  projectId: number,
+  projectId: string,
   before: ProjectBudget | undefined,
 ): Promise<void> {
   if (before === undefined || before.monthly_limit === null) {
@@ -96,7 +96,7 @@ async function restoreBudget(
   });
 }
 
-async function readBudget(request: APIRequestContext, projectId: number): Promise<ProjectBudget | undefined> {
+async function readBudget(request: APIRequestContext, projectId: string): Promise<ProjectBudget | undefined> {
   const response = await request.get(budgetUrl(projectId));
   if (response.status() === 404) return undefined;
   expect(response.status(), await response.text()).toBe(200);
@@ -183,7 +183,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
         .filter({ hasText: BUDGET_PROJECT })
         .getByTestId(/^admin-budgets-edit-/);
       await expect(edit).toBeVisible({ timeout: 20_000 });
-      const projectId = Number((await edit.getAttribute('data-testid'))?.replace('admin-budgets-edit-', ''));
+      const projectId = String((await edit.getAttribute('data-testid'))?.replace('admin-budgets-edit-', ''));
       const budgetBefore = await readBudget(request, projectId);
       try {
         await edit.click();

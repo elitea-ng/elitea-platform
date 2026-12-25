@@ -80,10 +80,11 @@ func (h *Handler) served(ctx context.Context, kind nativeauth.ResourceKind) bool
 
 // notFound is the one answer of a document that is not served, whatever the
 // reason: the resource is off, the path names no resource, or the project does
-// not exist. Nothing separates them.
+// not exist. Nothing separates them: the body carries no support reference
+// either, which is new for every request, so one cause is one body (ADR-0068).
 func notFound(w http.ResponseWriter, r *http.Request, code faults.Code) {
 	w.Header().Set("Cache-Control", "no-store")
-	httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(code, nil))
+	httperr.Write(w, r.WithContext(faults.WithSupportRef(r.Context(), "")), slog.Default(), http.StatusNotFound, faults.New(code, nil))
 }
 
 func write(w http.ResponseWriter, document any) {

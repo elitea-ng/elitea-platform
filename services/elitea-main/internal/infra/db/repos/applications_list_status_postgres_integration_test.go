@@ -32,7 +32,7 @@ func TestApplicationsRepoPostgres_ListReportsThePublishState(t *testing.T) {
 	// the only version, so this also proves an agent whose base version is
 	// still a draft is reported as published.
 	if _, err := pool.Exec(testContext(t), `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, agent_type, created_at)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
 VALUES ($1, 'v1', 'published', 1, 'openai', now() AT TIME ZONE 'UTC')`, published.ID); err != nil {
 		t.Fatalf("seed the published version: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestApplicationsRepoPostgres_ListDoesNotCallAnEmbeddedClonePublished(t *tes
 		Name: "base", AuthorID: 1, AgentType: "openai",
 	})
 	if _, err := pool.Exec(testContext(t), `
-UPDATE p_1.application_versions SET status = 'embedded' WHERE application_id = $1`, embedded.ID); err != nil {
+UPDATE p_00000000000000000000000000000001.application_versions SET status = 'embedded' WHERE application_id = $1`, embedded.ID); err != nil {
 		t.Fatalf("seed the embedded version: %v", err)
 	}
 

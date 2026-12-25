@@ -172,7 +172,7 @@ func TestTheMigrationRepairsExistingRowsAndKeepsThem(t *testing.T) {
 	}
 
 	runner := migrate.New(pool, migrations.Files)
-	if err := runner.ApplyTenant(ctx, 2); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "2"); err != nil {
 		t.Fatalf("apply the tenant history to p_2: %v", err)
 	}
 

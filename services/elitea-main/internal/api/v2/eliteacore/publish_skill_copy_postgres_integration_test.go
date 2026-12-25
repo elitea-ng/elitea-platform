@@ -29,24 +29,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// publishSkillAttachment is one seeded row of p_1.entity_skill_mapping.
+// publishSkillAttachment is one seeded row of p_00000000000000000000000000000001.entity_skill_mapping.
 type publishSkillAttachment struct {
-	skillID int
+	skillID objectids.SkillID
 	// skillVersionID is nullable in the table, so it is held as a pointer. A
 	// published skill whose version is dropped renders with empty instructions.
-	skillVersionID *int
+	skillVersionID *objectids.SkillVersionID
 	entityType     string
 }
 
-// publishSkillFixture is one agent in p_1 with two skills attached to its single
+// publishSkillFixture is one agent in p_00000000000000000000000000000001 with two skills attached to its single
 // draft version.
 type publishSkillFixture struct {
-	appID       int
-	versionID   int
+	appID       objectids.ApplicationID
+	versionID   objectids.ApplicationVersionID
 	attachments []publishSkillAttachment
 }
 
@@ -72,7 +74,7 @@ func TestPublishCarriesSkillAttachments(t *testing.T) {
 	}
 	publishedVersionID := publishedVersionIDFrom(t, recorder.Body.Bytes())
 	if publishedVersionID == fixture.versionID {
-		t.Fatalf("publish returned the source version %d", publishedVersionID)
+		t.Fatalf("publish returned the source version %s", publishedVersionID)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -88,7 +90,7 @@ func TestPublishCarriesSkillAttachments(t *testing.T) {
 	for index, want := range fixture.attachments {
 		got := copied[index]
 		if got.skillID != want.skillID {
-			t.Errorf("copied attachment %d: skill_id = %d, want %d", index, got.skillID, want.skillID)
+			t.Errorf("copied attachment %d: skill_id = %s, want %s", index, got.skillID, want.skillID)
 		}
 		if got.entityType != want.entityType {
 			t.Errorf("copied attachment %d: entity_type = %q, want %q", index, got.entityType, want.entityType)
@@ -100,11 +102,11 @@ func TestPublishCarriesSkillAttachments(t *testing.T) {
 		// follow it.
 		switch {
 		case want.skillVersionID == nil && got.skillVersionID != nil:
-			t.Errorf("copied attachment %d: skill_version_id = %d, want NULL", index, *got.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = %s, want NULL", index, *got.skillVersionID)
 		case want.skillVersionID != nil && got.skillVersionID == nil:
-			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %d", index, *want.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %s", index, *want.skillVersionID)
 		case want.skillVersionID != nil && *got.skillVersionID == *want.skillVersionID:
-			t.Errorf("copied attachment %d: skill_version_id = %d, the author's editable version, want a frozen copy", index, *got.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = %s, the author's editable version, want a frozen copy", index, *got.skillVersionID)
 		case want.skillVersionID != nil:
 			assertFrozenSkillCopy(t, ctx, pool, *got.skillVersionID, *want.skillVersionID)
 		}
@@ -129,11 +131,11 @@ func TestPublishReportsAFailedSkillCopy(t *testing.T) {
 	defer cancel()
 	// Make the skill-mapping copy the statement that fails, and leave the version
 	// clone before it untouched. The seeded rows satisfy this constraint; every
-	// copied row carries a higher entity_version_id and cannot. The fixture
+	// copied row carries another entity_version_id and cannot. The fixture
 	// attaches no toolkit, so the tool copy ahead of it writes no row and passes.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT copy_must_fail CHECK (entity_version_id < %d)`,
-		fixture.versionID+1)); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.entity_skill_mapping ADD CONSTRAINT copy_must_fail CHECK (entity_version_id = '%s')`,
+		fixture.versionID)); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -147,7 +149,7 @@ ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT copy_must_fail CHECK (entity
 
 	var publishedVersions int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND status = 'published'`,
+SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1 AND status = 'published'`,
 		fixture.appID).Scan(&publishedVersions); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND stat
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func publishedVersionIDFrom(t *testing.T, body []byte) int {
+func publishedVersionIDFrom(t *testing.T, body []byte) objectids.ApplicationVersionID {
 	t.Helper()
 	var response struct {
 		PublicVersionID string `json:"public_version_id"`
@@ -172,8 +174,8 @@ func publishedVersionIDFrom(t *testing.T, body []byte) int {
 	if err := json.Unmarshal(body, &response); err != nil {
 		t.Fatalf("decode publish response %q: %v", string(body), err)
 	}
-	var publishedVersionID int
-	if _, err := fmt.Sscanf(response.PublicVersionID, "%d", &publishedVersionID); err != nil {
+	publishedVersionID, err := objectids.ParseApplicationVersionID(response.PublicVersionID)
+	if err != nil {
 		t.Fatalf("publish returned public_version_id %q: %v", response.PublicVersionID, err)
 	}
 	return publishedVersionID
@@ -182,27 +184,27 @@ func publishedVersionIDFrom(t *testing.T, body []byte) int {
 // readPublishSkillAttachments selects the attachments of one version through the
 // predicate of the chat read (internal/db/queries/agent_chat.sql:131-132), in
 // its ordering.
-func readPublishSkillAttachments(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID int) []publishSkillAttachment {
+func readPublishSkillAttachments(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) []publishSkillAttachment {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT skill_id, skill_version_id, entity_type
-FROM p_1.entity_skill_mapping
+FROM p_00000000000000000000000000000001.entity_skill_mapping
 WHERE entity_version_id = $1 AND entity_type = 'agent'
 ORDER BY id`, versionID)
 	if err != nil {
-		t.Fatalf("read skill attachments of version %d: %v", versionID, err)
+		t.Fatalf("read skill attachments of version %s: %v", versionID, err)
 	}
 	defer rows.Close()
 	var attachments []publishSkillAttachment
 	for rows.Next() {
 		var attachment publishSkillAttachment
 		if err := rows.Scan(&attachment.skillID, &attachment.skillVersionID, &attachment.entityType); err != nil {
-			t.Fatalf("scan skill attachment of version %d: %v", versionID, err)
+			t.Fatalf("scan skill attachment of version %s: %v", versionID, err)
 		}
 		attachments = append(attachments, attachment)
 	}
 	if err := rows.Err(); err != nil {
-		t.Fatalf("read skill attachments of version %d: %v", versionID, err)
+		t.Fatalf("read skill attachments of version %s: %v", versionID, err)
 	}
 	return attachments
 }
@@ -218,16 +220,10 @@ func seedPublishSkillFixture(t *testing.T, pool *pgxpool.Pool) publishSkillFixtu
 	defer cancel()
 
 	var fixture publishSkillFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('skill fixture agent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.appID); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent') RETURNING id`, fixture.appID).Scan(&fixture.versionID); err != nil {
-		t.Fatalf("seed application version: %v", err)
-	}
+	database := dbtest.On(pool)
+	agent := database.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		Name: "skill fixture agent", Description: "seeded", VersionName: "latest", Type: "agent", Instructions: "do the thing"})
+	fixture.appID, fixture.versionID = agent.ID, agent.VersionID
 
 	for _, seed := range []struct {
 		name        string
@@ -237,22 +233,15 @@ VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent') RETURNING id`, fixtur
 		{name: "fixture skill two", withVersion: false},
 	} {
 		attachment := publishSkillAttachment{entityType: "agent"}
-		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, seed.name).
-			Scan(&attachment.skillID); err != nil {
-			t.Fatalf("seed skill %q: %v", seed.name, err)
-		}
+		skill := database.SeedSkill(t, dbtest.DefaultProject, dbtest.SkillSeed{
+			Name: seed.name, Description: "seeded", Instructions: "follow the steps", Status: "published"})
+		attachment.skillID = skill.ID
 		if seed.withVersion {
-			var skillVersionID int
-			if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, created_at)
-VALUES ($1, 'base', 'follow the steps', 1, 'published', now() AT TIME ZONE 'UTC') RETURNING id`, attachment.skillID).Scan(&skillVersionID); err != nil {
-				t.Fatalf("seed skill version for %q: %v", seed.name, err)
-			}
+			skillVersionID := skill.VersionID
 			attachment.skillVersionID = &skillVersionID
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')`, fixture.versionID, attachment.entityType, attachment.skillID, attachment.skillVersionID); err != nil {
 			t.Fatalf("seed skill attachment for %q: %v", seed.name, err)
 		}
@@ -273,23 +262,23 @@ func assertPublishSkillKeyColumns(t *testing.T, pool *pgxpool.Pool) {
 	var notNull bool
 	if err := pool.QueryRow(ctx, `
 SELECT attnotnull FROM pg_attribute
-WHERE attrelid = 'p_1.entity_skill_mapping'::regclass AND attname = 'entity_type' AND NOT attisdropped`).
+WHERE attrelid = 'p_00000000000000000000000000000001.entity_skill_mapping'::regclass AND attname = 'entity_type' AND NOT attisdropped`).
 		Scan(&notNull); err != nil {
-		t.Fatalf("read p_1.entity_skill_mapping.entity_type: %v", err)
+		t.Fatalf("read p_00000000000000000000000000000001.entity_skill_mapping.entity_type: %v", err)
 	}
 	if !notNull {
-		t.Fatal("p_1.entity_skill_mapping.entity_type is not NOT NULL — the migration corpus no longer reproduces the defect")
+		t.Fatal("p_00000000000000000000000000000001.entity_skill_mapping.entity_type is not NOT NULL — the migration corpus no longer reproduces the defect")
 	}
 	// The table carries no entity_id. If a migration ever adds one, the copy in
 	// Handler.Publish must set it, exactly as the tool copy beside it does.
 	var hasEntityID bool
 	if err := pool.QueryRow(ctx, `
 SELECT EXISTS(SELECT 1 FROM pg_attribute
-WHERE attrelid = 'p_1.entity_skill_mapping'::regclass AND attname = 'entity_id' AND NOT attisdropped)`).
+WHERE attrelid = 'p_00000000000000000000000000000001.entity_skill_mapping'::regclass AND attname = 'entity_id' AND NOT attisdropped)`).
 		Scan(&hasEntityID); err != nil {
-		t.Fatalf("look for p_1.entity_skill_mapping.entity_id: %v", err)
+		t.Fatalf("look for p_00000000000000000000000000000001.entity_skill_mapping.entity_id: %v", err)
 	}
 	if hasEntityID {
-		t.Fatal("p_1.entity_skill_mapping now has an entity_id column — the publish copy must set it")
+		t.Fatal("p_00000000000000000000000000000001.entity_skill_mapping now has an entity_id column — the publish copy must set it")
 	}
 }

@@ -47,8 +47,8 @@ export const listExternalAgentIdentitiesParamsLimitMax = 200;
 export const listExternalAgentIdentitiesParamsOffsetMin = 0;
 
 export const ListExternalAgentIdentitiesParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
-  application_id: zod.int().min(1).optional(),
+  tenant_project_id: zod.uuid().optional(),
+  application_id: zod.uuid().optional(),
   state: zod.string().optional(),
   limit: zod
     .int()

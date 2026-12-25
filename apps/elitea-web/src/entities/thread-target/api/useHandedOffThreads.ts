@@ -70,9 +70,9 @@ export function useHandedOffThreads(projectId: string | undefined): HandedOffThr
     const names = new Map<string, string>();
     const threads: HandedOffThread[] = [];
     for (const row of query.data?.rows ?? []) {
-      if (typeof row.uuid !== 'string' || row.uuid === '') continue;
-      names.set(row.uuid, row.name);
-      if (row.workspace_executor === 'cloud') threads.push({ uuid: row.uuid, name: row.name });
+      if (row.id === '') continue;
+      names.set(row.id, row.name);
+      if (row.workspace_executor === 'cloud') threads.push({ uuid: row.id, name: row.name });
     }
     return { threads, names, isLoading: query.isLoading, capped: query.data?.capped === true };
   }, [query.data, query.isLoading]);

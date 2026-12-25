@@ -31,6 +31,7 @@ import { useSecuritySignalDetail, type SecuritySignalDetail } from './api/securi
 import { SecuritySignalEvidence } from './SecuritySignalEvidence';
 import { SecuritySignalReidentify } from './SecuritySignalReidentify';
 import { SecuritySignalTriage } from './SecuritySignalTriage';
+import { ProjectRef } from './ProjectRef';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
 import { actorText, auditTrailHref, signalAboutLabels, triageLabel } from './securitySignalLabels';
 import type { ProjectId } from '@elitea/client-core/ids';
@@ -55,7 +56,7 @@ function Section({ title, testId, children }: { readonly title: string; readonly
   );
 }
 
-function Fields({ fields }: { readonly fields: readonly SignalField[] }): ReactNode {
+function Fields({ fields, named = true }: { readonly fields: readonly SignalField[]; readonly named?: boolean }): ReactNode {
   return (
     <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(8rem, max-content) 1fr', columnGap: 2, rowGap: 0.5 }}>
       {fields.map((entry) => (
@@ -64,7 +65,7 @@ function Fields({ fields }: { readonly fields: readonly SignalField[] }): ReactN
             {entry.label}
           </Typography>
           <Typography variant="bodySmall" component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
-            {entry.value}
+            {entry.projectId === undefined ? entry.value : <ProjectRef projectId={entry.projectId} named={named} />}
           </Typography>
         </Box>
       ))}
@@ -132,7 +133,7 @@ function DetailBody({ detail, central, onOpen }: DetailBodyProps): ReactNode {
         <Fields fields={signalFields(detail)} />
       </Section>
       <Section title={t('pages.admin.securitySignals.drawer.where', 'Where and when')} testId="security-signal-where">
-        <Fields fields={whereFields(detail)} />
+        <Fields fields={whereFields(detail)} named={central} />
       </Section>
       <Section title={t('pages.admin.securitySignals.drawer.provenance', 'Provenance')} testId="security-signal-provenance">
         {provenance === undefined ? (

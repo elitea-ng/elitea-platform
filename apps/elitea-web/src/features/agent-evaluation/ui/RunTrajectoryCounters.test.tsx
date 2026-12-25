@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 const run: EvalRun = {
-  id: '2', dataset_id: '5', application_id: 42, status: 'finished', execution_mode: 'runtime_plane',
+  id: '2', dataset_id: '5', application_id: '00000042-0000-4000-8001-000000000000', status: 'finished', execution_mode: 'runtime_plane',
   progress: { done: 2, total: 2 }, headline_score: 70, created_at: '2026-11-02T00:00:00Z',
 };
 
@@ -56,7 +56,7 @@ describe('the Trajectory card counters of issue 2192', () => {
         agent_step_limit: true,
       }),
     ];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(results)} />);
 
     expect(await screen.findByTestId('run-trajectory-distinct-tools')).toHaveTextContent('1.5 per case, 2 in all');
     expect(screen.getByTestId('run-trajectory-redundant')).toHaveTextContent('1 (13% of tool calls)');
@@ -74,7 +74,7 @@ describe('the Trajectory card counters of issue 2192', () => {
       row('b', { trajectory: trajectory(2) }),
       row('c', { guardrail: { events: 2, blocked: 2, masked: 0, warned: 0, gated: 0, truncated: true }, agent_step_limit: true }),
     ];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(results)} />);
 
     expect(await screen.findByTestId('trajectory-untracked-c')).toHaveTextContent('question c');
     expect(screen.getByTestId('trajectory-untracked-c')).toHaveTextContent('2 guardrail event(s)');
@@ -86,7 +86,7 @@ describe('the Trajectory card counters of issue 2192', () => {
   });
 
   it('says not recorded for a run stored before the counters, never 0', async () => {
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard([row('a', { trajectory: trajectory(2) })])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard([row('a', { trajectory: trajectory(2) })])} />);
 
     expect(await screen.findByTestId('run-trajectory-distinct-tools')).toHaveTextContent('not recorded');
     expect(screen.getByTestId('run-trajectory-redundant')).toHaveTextContent('not recorded');

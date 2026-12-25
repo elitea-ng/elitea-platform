@@ -25,22 +25,22 @@ func TestWorkerApprovalPolicySourcesRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	// No registry row is the empty tier (read as low).
-	tier, err := sources.AgentRiskTier(ctx, 1, 31)
+	tier, err := sources.AgentRiskTier(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31))
 	if err != nil || tier != "" {
 		t.Fatalf("no row: %q %v", tier, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
-VALUES (1, 31, 'critical'), (1, 32, 'low')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'critical'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000032', 'low')`); err != nil {
 		t.Fatalf("seed the registry: %v", err)
 	}
 	for application, want := range map[int64]string{31: "critical", 32: "low", 33: ""} {
-		tier, err := sources.AgentRiskTier(ctx, 1, objectids.ApplicationID(application))
+		tier, err := sources.AgentRiskTier(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(application)))
 		if err != nil || tier != want {
 			t.Fatalf("application %d: %q %v, want %q", application, tier, err, want)
 		}
 	}
-	if tier, err := sources.AgentRiskTier(ctx, 2, 31); err != nil || tier != "" {
+	if tier, err := sources.AgentRiskTier(ctx, objectids.ProjectIDFromTestNumber(2), objectids.ApplicationIDFromTestNumber(31)); err != nil || tier != "" {
 		t.Fatalf("another project read the row: %q %v", tier, err)
 	}
 

@@ -50,26 +50,26 @@ describe('permission guards through the real sessionAuthContext', () => {
   });
 
   it('redirects a user who lacks the chat permission', () => {
-    writePersistedProject({ id: 'p-1', name: 'Team' });
+    writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Team' });
     useSessionStore.setState({
-      user: { id: 'u-1', permissions: ['configuration.artifacts.artifacts.view'], permissionsProjectId: 'p-1' },
+      user: { id: 'u-1', permissions: ['configuration.artifacts.artifacts.view'], permissionsProjectId: '00000001-0000-4000-8001-000000000000' },
     });
 
     expect(catchRedirectTarget(() => requireChatPermission({ context: CONTEXT }))).toBe('/onboarding');
   });
 
   it('lets a user who holds the chat permission through', () => {
-    writePersistedProject({ id: 'p-1', name: 'Team' });
+    writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Team' });
     useSessionStore.setState({
-      user: { id: 'u-1', permissions: ['models.chat.folders.get'], permissionsProjectId: 'p-1' },
+      user: { id: 'u-1', permissions: ['models.chat.folders.get'], permissionsProjectId: '00000001-0000-4000-8001-000000000000' },
     });
 
     expect(() => requireChatPermission({ context: CONTEXT })).not.toThrow();
   });
 
   it('redirects a user who lacks the artifacts permission to /agents', () => {
-    writePersistedProject({ id: 'p-1', name: 'Team' });
-    useSessionStore.setState({ user: { id: 'u-1', permissions: [], permissionsProjectId: 'p-1' } });
+    writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Team' });
+    useSessionStore.setState({ user: { id: 'u-1', permissions: [], permissionsProjectId: '00000001-0000-4000-8001-000000000000' } });
 
     expect(catchRedirectTarget(() => requireArtifactsPermission({ context: CONTEXT }))).toBe('/agents');
   });
@@ -86,15 +86,15 @@ describe('permission guards through the real sessionAuthContext', () => {
    * one, so the guard defers until the refreshed list arrives.
    */
   it('defers when the list belongs to a different project', () => {
-    writePersistedProject({ id: 'p-2', name: 'Other' });
-    useSessionStore.setState({ user: { id: 'u-1', permissions: [], permissionsProjectId: 'p-1' } });
+    writePersistedProject({ id: '00000002-0000-4000-8001-000000000000', name: 'Other' });
+    useSessionStore.setState({ user: { id: 'u-1', permissions: [], permissionsProjectId: '00000001-0000-4000-8001-000000000000' } });
 
     expect(() => requireChatPermission({ context: CONTEXT })).not.toThrow();
   });
 
   it('matches the personal project when nothing is selected yet', () => {
     useSessionStore.setState({
-      user: { id: 'u-1', personal_project_id: 'p-9', permissions: [], permissionsProjectId: 'p-9' },
+      user: { id: 'u-1', personal_project_id: '00000009-0000-4000-8001-000000000000', permissions: [], permissionsProjectId: '00000009-0000-4000-8001-000000000000' },
     });
 
     expect(catchRedirectTarget(() => requireChatPermission({ context: CONTEXT }))).toBe('/onboarding');
@@ -130,7 +130,7 @@ describe('the guard after a real session boot', () => {
     stubValidConfig();
     server.use(
       http.get('/auth/info', () => HttpResponse.json({ authenticated: true, user_id: 'u-42' })),
-      http.get(`${API_BASE}/social/author/`, () => HttpResponse.json({ id: 'u-42', personal_project_id: 'p-9' })),
+      http.get(`${API_BASE}/social/author/`, () => HttpResponse.json({ id: 'u-42', personal_project_id: '00000009-0000-4000-8001-000000000000' })),
       http.get(`${API_BASE}/auth/permissions/prompt_lib/:projectId`, () =>
         HttpResponse.json([{ name: 'models.chat.folders.get', enabled: false }]),
       ),

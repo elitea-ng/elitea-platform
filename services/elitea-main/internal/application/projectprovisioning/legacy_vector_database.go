@@ -131,21 +131,46 @@ func cleanupLegacyVectorDatabase(ctx context.Context, p *Provisioner, projectID 
 	}
 	// The step is on the list without a dropper only because the decision
 	// recorded evidence (legacyVectorStepOwed).
-	database := legacyDatabaseName(projectID)
 	p.logger.ErrorContext(ctx, "project delete: the deleted project's legacy PgVector database is NOT dropped, so its chunk text and embeddings remain; the cleanup journal keeps the row open until it can drop it",
-		"project_id", projectID, "database", database, "role", legacyRoleName(projectID),
+		"project_id", projectID,
 		"set", LegacyPgvectorAdminURLEnv, "or_if_the_server_is_gone", LegacyPgvectorRetiredEnv+"=true")
-	return "", fmt.Errorf("legacy PgVector database %s may remain and no admin URL is configured: set %s, or %s=true if that server is gone",
-		database, LegacyPgvectorAdminURLEnv, LegacyPgvectorRetiredEnv)
+	return "", fmt.Errorf("legacy PgVector database of project %s may remain and no admin URL is configured: set %s, or %s=true if that server is gone",
+		projectID, LegacyPgvectorAdminURLEnv, LegacyPgvectorRetiredEnv)
 }
 
-// legacyDatabaseName and legacyRoleName are the old store's names; the same
-// derivation as infra/legacypgvector, which this layer does not import.
-func legacyDatabaseName(projectID objectids.ProjectID) string {
-	return "project_" + strconv.FormatInt(projectID.Int64(), 10)
-}
-func legacyRoleName(projectID objectids.ProjectID) string {
-	return legacyDatabaseName(projectID) + "_user"
+// legacyNumberMap is the table the upgrade wrote: the number every project had
+// before the switch. The old store named its database project_<number>, and a
+// GUID cannot name it, so the number is read from here. A project with no row
+// there never had such a database.
+const legacyNumberMap = "elitea_audit.guid_number_map"
+
+// legacyNames returns the old store's database and role name of a project, and
+// false when the project has none: the table is not there (a fresh install),
+// the platform role may not read it, or it holds no row for the project. The
+// names are the same derivation as infra/legacypgvector, which this layer does
+// not import.
+func legacyNames(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID) (database, role string, ok bool, err error) {
+	// Checked first, because a statement that names a missing or unreadable
+	// table would abort the deciding transaction.
+	var readable bool
+	if err := transaction.QueryRow(ctx,
+		`SELECT to_regclass($1::text) IS NOT NULL AND has_table_privilege($1::text, 'SELECT')`,
+		legacyNumberMap).Scan(&readable); err != nil {
+		return "", "", false, fmt.Errorf("look for the legacy project numbers: %w", err)
+	}
+	if !readable {
+		return "", "", false, nil
+	}
+	var number int64
+	switch err := transaction.QueryRow(ctx,
+		`SELECT old_number FROM `+legacyNumberMap+` WHERE kind = 'project' AND guid = $1`, projectID).Scan(&number); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", "", false, nil
+	case err != nil:
+		return "", "", false, fmt.Errorf("read the legacy project number: %w", err)
+	}
+	database = "project_" + strconv.FormatInt(number, 10)
+	return database, database + "_user", true, nil
 }
 
 // recordLegacyVectorEvidence reads, through the deciding transaction and
@@ -156,18 +181,24 @@ func legacyRoleName(projectID objectids.ProjectID) string {
 // the row even where no admin URL is configured, so the delete cannot finish
 // silently over the data.
 func recordLegacyVectorEvidence(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID, cleanup *deletionCleanup) error {
-	var onServer bool
-	if err := transaction.QueryRow(ctx, `
+	database, role, numbered, err := legacyNames(ctx, transaction, projectID)
+	if err != nil {
+		return err
+	}
+	if numbered {
+		var onServer bool
+		if err := transaction.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
     OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = $2)`,
-		legacyDatabaseName(projectID), legacyRoleName(projectID)).Scan(&onServer); err != nil {
-		return fmt.Errorf("read the legacy PgVector database on the platform server: %w", err)
+			database, role).Scan(&onServer); err != nil {
+			return fmt.Errorf("read the legacy PgVector database on the platform server: %w", err)
+		}
+		if onServer {
+			cleanup.HadVectorStore = true
+			return nil
+		}
 	}
-	if onServer {
-		cleanup.HadVectorStore = true
-		return nil
-	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return fmt.Errorf("resolve the tenant configuration table: %w", err)
 	}
@@ -179,7 +210,7 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
 	if !tenantPresent {
 		return nil
 	}
-	// The schema name is derived from an integer id and quoted; the title is
+	// The schema name is derived from the project GUID and quoted; the title is
 	// bound. Type and section are compared as the retired-type gate compares
 	// them (configurations/retired.go), case- and space-insensitively.
 	var recorded bool

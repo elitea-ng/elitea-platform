@@ -24,6 +24,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 )
@@ -42,30 +43,56 @@ const (
 )
 
 type interruptHarness struct {
-	t              *testing.T
+	t *testing.T
+	// project is the project of the fixture: the default project, or
+	// auditedProject for the tests whose code appends to the security audit
+	// chain (newInterruptHarnessIn). The SQL text of the harness names the
+	// default project; sql() puts the project of the harness in its place.
+	project        objectids.ProjectID
 	pool           *pgxpool.Pool
 	repo           *ExecutionInterruptRepository
 	executions     map[string]string
-	conversationID int64
+	conversationID objectids.ConversationID
 	responses      []string
 	sequence       int
 }
 
 func newInterruptHarness(t *testing.T) *interruptHarness {
 	t.Helper()
+	return newInterruptHarnessIn(t, postgresIntegrationTenantID)
+}
+
+// newInterruptHarnessIn is newInterruptHarness in another project. The project
+// is made as a clone of the default one.
+func newInterruptHarnessIn(t *testing.T, project objectids.ProjectID) *interruptHarness {
+	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
+	dbtest.On(pool).CreateProject(t, project, "interrupts")
 	repo, err := NewExecutionInterruptRepository(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &interruptHarness{t: t, pool: pool, repo: repo, executions: map[string]string{}}
+	h := &interruptHarness{t: t, project: project, pool: pool, repo: repo, executions: map[string]string{}}
 	h.seedPrincipals()
 	h.conversationID = h.seedConversation()
 	return h
 }
 
+// sql puts the project of the harness into SQL text that names the default
+// project (its schema and its GUID in quotes).
+func (h *interruptHarness) sql(query string) string {
+	schema := "p_" + strings.ReplaceAll(h.project.String(), "-", "")
+	return strings.NewReplacer(
+		"p_00000000000000000000000000000001", schema,
+		"p_00000000000040008000000000000001", schema,
+		"'00000000-0000-0000-0000-000000000001'", "'"+h.project.String()+"'",
+		"'00000000-0000-4000-8000-000000000001'", "'"+h.project.String()+"'",
+	).Replace(query)
+}
+
 func (h *interruptHarness) exec(query string, args ...any) {
 	h.t.Helper()
+	query = h.sql(query)
 	if _, err := h.pool.Exec(h.t.Context(), query, args...); err != nil {
 		h.t.Fatalf("seed %q: %v", strings.SplitN(strings.TrimSpace(query), "\n", 2)[0], err)
 	}
@@ -85,48 +112,39 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
     id serial PRIMARY KEY, project_id integer NOT NULL,
     role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
-	h.exec(`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE)`)
+	dbtest.On(h.pool).CreateProject(h.t, objectids.ProjectIDFromTestNumber(2), "second")
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
  (7, 'owner@example.com', 'Owner', false), (8, 'asker@example.com', 'Asker', false),
  (9, 'outsider@example.com', 'Outsider', false), (10, 'foreigner@example.com', 'Foreigner', false),
  (11, 'suspended@example.com', 'Suspended', true)
  ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`)
-	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, 1, 'm2_chat'), (9102, 2, 'm2_chat')`)
+	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, '00000000-0000-0000-0000-000000000001', 'm2_chat'), (9102, '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
 	h.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 SELECT role.project_id, role.id, permission.name
 FROM public.auth_core__project_role role
 CROSS JOIN (VALUES ('models.chat.messages.create'), ('models.applications.task.get')) AS permission(name)
 WHERE role.id IN (9101, 9102)`)
 	h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
- (1, 7, 9101), (1, 8, 9101), (1, 9, 9101), (1, 11, 9101), (2, 10, 9102), (2, 7, 9102)`)
+ ('00000000-0000-0000-0000-000000000001', 7, 9101), ('00000000-0000-0000-0000-000000000001', 8, 9101), ('00000000-0000-0000-0000-000000000001', 9, 9101), ('00000000-0000-0000-0000-000000000001', 11, 9101), ('00000000-0000-0000-0000-000000000002', 10, 9102), ('00000000-0000-0000-0000-000000000002', 7, 9102)`)
 	// Project 2 has a tenant schema with no conversations, so a project-1
 	// response cannot be reached through it.
-	h.exec(`CREATE SCHEMA p_2`)
-	for _, table := range []string{"chat_conversations", "chat_participants", "chat_participant_mapping", "chat_message_group"} {
-		h.exec(fmt.Sprintf(`CREATE TABLE p_2.%[1]s (LIKE p_1.%[1]s INCLUDING ALL)`, table))
-	}
 }
 
-func (h *interruptHarness) seedConversation() int64 {
+func (h *interruptHarness) seedConversation() objectids.ConversationID {
 	h.t.Helper()
-	var conversationID int64
-	if err := h.pool.QueryRow(h.t.Context(), `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'interrupts', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
-		h.t.Fatal(err)
-	}
+	conversationID := dbtest.On(h.pool).SeedChat(h.t, h.project, dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: 7})
 	for _, user := range []int64{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint)) RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
 	}
 	h.exec(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'application', '{"id": 1}'::jsonb) RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $2::text)) RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, objectids.ApplicationIDFromTestNumber(1).String())
 	return conversationID
 }
 
@@ -135,22 +153,22 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 func (h *interruptHarness) newResponse() string {
 	h.t.Helper()
 	var responseID string
-	if err := h.pool.QueryRow(h.t.Context(), `
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`
 WITH asker AS (
-  SELECT participant.id FROM p_1.chat_participants participant
-  JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+  SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+  JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '8'
 ), agent AS (
-  SELECT participant.id FROM p_1.chat_participants participant
-  JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+  SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+  JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'application'
 ), question AS (
-  INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
   SELECT gen_random_uuid(), asker.id, $1, now() AT TIME ZONE 'UTC' FROM asker RETURNING id
 )
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), agent.id, $1, question.id, true, now() AT TIME ZONE 'UTC' FROM agent, question
-RETURNING uuid::text`, h.conversationID).Scan(&responseID); err != nil {
+RETURNING uuid::text`), h.conversationID).Scan(&responseID); err != nil {
 		h.t.Fatal(err)
 	}
 	h.responses = append(h.responses, responseID)
@@ -172,7 +190,7 @@ func (h *interruptHarness) seedExecution(executionID string) {
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by, created_at
-) VALUES ($1, '1', 'application/x-protobuf', 1, decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp())
+) VALUES ($1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid, decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp())
 ON CONFLICT (input_bundle_id) DO NOTHING`, "bundle-"+executionID)
 	h.exec(`
 INSERT INTO elitea_runtime.input_bundle_entries (
@@ -188,7 +206,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '1', 1, 1, '8', 'user:8', 'agent.execute.application.v1',
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '8', 'user:8', 'agent.execute.application.v1',
     '1', $3, decode(repeat('ef', 32), 'hex'), 'execution-interrupts', $4, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, "bundle-"+executionID, "idempotency-"+executionID)
 }
@@ -261,7 +279,7 @@ func (h *interruptHarness) card(fixture string, mutate func(map[string]any)) (ke
 func (h *interruptHarness) raiseInput(responseID string, raw []byte) domain.RaiseInput {
 	h.sequence++
 	return domain.RaiseInput{
-		ProjectID: 1, RootResponseID: responseID, ExecutionID: h.executions[responseID], Generation: 1,
+		ProjectID: h.project, RootResponseID: responseID, ExecutionID: h.executions[responseID], Generation: 1,
 		SourceEventID: fmt.Sprintf("event-%s-%d", h.t.Name(), h.sequence), SourceClaimID: "claim-raise",
 		Frontier: domain.Frontier{ChildThread: "child-thread-1", FanoutNode: "research", Ordinal: 1},
 		Card:     raw,
@@ -298,7 +316,7 @@ func decisionBody(t *testing.T, requestSeed, action, value string, credentialRef
 func (h *interruptHarness) decide(actor int64, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
 	_, canonical := decisionBody(h.t, requestSeed, action, value, "")
 	return h.repo.Decide(h.t.Context(), domain.DecideInput{
-		Selector:     domain.Selector{ProjectID: 1, ActorUserID: actor, ResponseMessageID: responseID},
+		Selector:     domain.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: responseID},
 		InterruptKey: key, Canonical: canonical,
 	})
 }
@@ -349,7 +367,7 @@ WHERE root_response_id = $1::uuid`, responseID).Scan(&revision); err != nil {
 }
 
 func TestRaiseReplayIdenticalIsNoopAndDifferentBytesFault(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key, raw := h.card("fanout-interrupt-card-v1.json", nil)
 	input := h.raiseInput(response, raw)
@@ -407,7 +425,7 @@ func TestRaiseReplayIdenticalIsNoopAndDifferentBytesFault(t *testing.T) {
 }
 
 func TestRaiseRefusesInvalidInputBeforeAnyWrite(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	_, raw := h.card("fanout-interrupt-card-v1.json", nil)
 	for name, mutate := range map[string]func(*domain.RaiseInput){
@@ -431,7 +449,7 @@ func TestRaiseRefusesInvalidInputBeforeAnyWrite(t *testing.T) {
 }
 
 func TestRaiseCapAtSixteenAndSeventeen(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	keys := make([]string, 0, domain.MaxOpenInterrupts)
 	for range domain.MaxOpenInterrupts {
@@ -460,7 +478,7 @@ func TestRaiseCapAtSixteenAndSeventeen(t *testing.T) {
 
 // Twenty concurrent raises for one response admit exactly sixteen.
 func TestRaiseCapHoldsUnderConcurrency(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	inputs := make([]domain.RaiseInput, 20)
 	for i := range inputs {
@@ -490,7 +508,7 @@ func TestRaiseCapHoldsUnderConcurrency(t *testing.T) {
 }
 
 func TestDecideAppliesOnceAndReplays(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	got, err := h.decide(interruptOwner, response, key, "tab-1", "approve", "")
@@ -522,7 +540,7 @@ func TestDecideAppliesOnceAndReplays(t *testing.T) {
 }
 
 func TestDecideRefusesInvalidActionStaleRevisionAndUnknownKey(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json") // approve, reject, block_with_comment
 	if _, err := h.decide(interruptOwner, response, key, "r", "edit", "x"); !errors.Is(err, domain.ErrInvalidDecision) {
@@ -534,7 +552,7 @@ func TestDecideRefusesInvalidActionStaleRevisionAndUnknownKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := h.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	}); !errors.Is(err, domain.ErrAlreadyResolved) {
 		t.Fatalf("stale expected revision: %v", err)
 	}
@@ -550,7 +568,7 @@ func TestDecideRefusesInvalidActionStaleRevisionAndUnknownKey(t *testing.T) {
 // own decision at once. Exactly one decision is applied; the winning tab's
 // other copies replay and every copy from the losing tab gets 409.
 func TestDecideFiftyConcurrentTwoTabs(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	type outcome struct {
@@ -608,7 +626,7 @@ func TestDecideFiftyConcurrentTwoTabs(t *testing.T) {
 // Cards are independent: deciding in reverse raise order works, and TG-03,
 // the same tool_call_id in two children, gives two separately decided cards.
 func TestDecideReverseOrderAndSameToolCallInTwoChildren(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	keys := []string{}
 	for ordinal := 1; ordinal <= 3; ordinal++ {
@@ -639,7 +657,7 @@ func TestDecideReverseOrderAndSameToolCallInTwoChildren(t *testing.T) {
 			}
 		}
 	}
-	list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response})
+	list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response})
 	if err != nil || len(list.Interrupts) != 3 || list.DecisionRevision != 3 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -651,7 +669,7 @@ func TestDecideReverseOrderAndSameToolCallInTwoChildren(t *testing.T) {
 }
 
 func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	refused := func(name string, selector domain.Selector) {
@@ -665,22 +683,22 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 			t.Errorf("%s list: %v, want ErrNotAllowed", name, err)
 		}
 	}
-	selector := func(project, actor int64) domain.Selector {
-		return domain.Selector{ProjectID: objectids.ProjectID(project), ActorUserID: actor, ResponseMessageID: response}
+	selector := func(project objectids.ProjectID, actor int64) domain.Selector {
+		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
 	}
-	refused("outsider (member, not a participant)", selector(1, interruptOutsider))
-	refused("foreign actor (other project only)", selector(1, interruptForeigner))
-	refused("foreign project (owner's own grant there)", selector(2, interruptOwner))
-	refused("suspended participant", selector(1, interruptSuspended))
-	refused("unknown response", domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: "10000000-0000-4000-8000-000000000098"})
+	refused("outsider (member, not a participant)", selector(auditedProject, interruptOutsider))
+	refused("foreign actor (other project only)", selector(auditedProject, interruptForeigner))
+	refused("foreign project (owner's own grant there)", selector(objectids.ProjectIDFromTestNumber(2), interruptOwner))
+	refused("suspended participant", selector(auditedProject, interruptSuspended))
+	refused("unknown response", domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: "10000000-0000-4000-8000-000000000098"})
 
 	// The question's author loses their participant mapping: refused.
-	h.exec(`DELETE FROM p_1.chat_participant_mapping mapping USING p_1.chat_participants participant
+	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
-	refused("removed member", selector(1, interruptAsker))
+	refused("removed member", selector(auditedProject, interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 7`)
-	refused("revoked role", selector(1, interruptOwner))
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 7`)
+	refused("revoked role", selector(auditedProject, interruptOwner))
 	if got := h.row(response, key); got.state != "PENDING" || got.revision != 1 {
 		t.Fatalf("row changed by a refused caller: %+v", got)
 	}
@@ -689,7 +707,7 @@ WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id'
 // interruptKey grants nothing: a key from another response is not found
 // under an authorized response.
 func TestDecideKeyFromOtherResponseIs404(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	mine := h.newResponse()
 	other := h.newResponse()
 	h.raise(mine, "fanout-interrupt-card-v1.json")
@@ -705,7 +723,7 @@ func TestDecideKeyFromOtherResponseIs404(t *testing.T) {
 func closeOpen(t *testing.T, h *interruptHarness, responseID string, state domain.State, by domain.Closer) []domain.Resolved {
 	t.Helper()
 	var closed []domain.Resolved
-	err := h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
 		if state == domain.StateCancelled {
 			closed, err = h.repo.CancelAllForResponse(t.Context(), tx, responseID, by)
@@ -721,7 +739,7 @@ func closeOpen(t *testing.T, h *interruptHarness, responseID string, state domai
 }
 
 func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	for _, tc := range []struct {
 		state domain.State
 		by    domain.Closer
@@ -759,12 +777,12 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		if again := closeOpen(t, h, response, tc.state, tc.by); len(again) != 0 {
 			t.Fatalf("second %s closed %d", tc.state, len(again))
 		}
-		list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response})
+		list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response})
 		if err != nil || len(list.Interrupts) != 0 {
 			t.Fatalf("list after %s = %+v %v", tc.state, list, err)
 		}
 	}
-	err := h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: 7, ClaimID: "both"})
 		return err
 	})
@@ -786,7 +804,7 @@ func (h *interruptHarness) ack(fence domain.ClaimFence, ack domain.Ack) (domain.
 }
 
 func TestFetchAndAckUnderTheLiveClaim(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	empty, err := h.repo.FetchDecided(t.Context(), fence)
@@ -802,7 +820,7 @@ func TestFetchAndAckUnderTheLiveClaim(t *testing.T) {
 	}
 	_, canonical := decisionBody(t, "fetch-auth", "authorize", "", "tsr_4f9a1c2b7d3e8f60")
 	if _, err := h.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: auth, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: auditedProject, ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: auth, Canonical: canonical,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -878,7 +896,7 @@ func TestFetchAndAckUnderTheLiveClaim(t *testing.T) {
 // refuses node recovery claims in either desired state and a foreign
 // projection, for fetch and ACK alike (contract section 7).
 func TestTheLedgerAcceptsAnOrdinaryClaimFirstOrModelCheckpointReclaimed(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -887,7 +905,7 @@ func TestTheLedgerAcceptsAnOrdinaryClaimFirstOrModelCheckpointReclaimed(t *testi
 	}
 	restore := func() {
 		h.exec(`UPDATE elitea_runtime.execution_claims SET recovery_mode = 'NONE', model_checkpoint_digest = NULL WHERE claim_id = $1`, fence.ClaimID)
-		h.exec(`UPDATE elitea_runtime.execution_jobs SET desired_state = 'RUNNING', projection_project_id = 1 WHERE execution_id = $1`, fence.ExecutionID)
+		h.exec(`UPDATE elitea_runtime.execution_jobs SET desired_state = 'RUNNING', projection_project_id = '00000000-0000-4000-8000-000000000001' WHERE execution_id = $1`, fence.ExecutionID)
 	}
 	for _, mode := range []string{"NONE", "AGENT_MODEL_CHECKPOINT"} {
 		h.exec(`UPDATE elitea_runtime.execution_claims SET recovery_mode = $2 WHERE claim_id = $1`, fence.ClaimID, mode)
@@ -901,7 +919,7 @@ func TestTheLedgerAcceptsAnOrdinaryClaimFirstOrModelCheckpointReclaimed(t *testi
 		"node recovery claim, running":   `UPDATE elitea_runtime.execution_claims SET recovery_mode = 'NODE_RECOVERY' WHERE claim_id = $1`,
 		"node recovery claim, suspended": `WITH c AS (UPDATE elitea_runtime.execution_claims SET recovery_mode = 'NODE_RECOVERY' WHERE claim_id = $1 RETURNING execution_id) UPDATE elitea_runtime.execution_jobs j SET desired_state = 'SUSPENDED' FROM c WHERE j.execution_id = c.execution_id`,
 		"model checkpoint, suspended":    `WITH c AS (UPDATE elitea_runtime.execution_claims SET recovery_mode = 'AGENT_MODEL_CHECKPOINT' WHERE claim_id = $1 RETURNING execution_id) UPDATE elitea_runtime.execution_jobs j SET desired_state = 'SUSPENDED' FROM c WHERE j.execution_id = c.execution_id`,
-		"foreign projection":             `UPDATE elitea_runtime.execution_jobs SET projection_project_id = 2 WHERE execution_id = (SELECT execution_id FROM elitea_runtime.execution_claims WHERE claim_id = $1)`,
+		"foreign projection":             `UPDATE elitea_runtime.execution_jobs SET projection_project_id = '00000000-0000-0000-0000-000000000002' WHERE execution_id = (SELECT execution_id FROM elitea_runtime.execution_claims WHERE claim_id = $1)`,
 	} {
 		h.exec(statement, fence.ClaimID)
 		if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrStaleFence) {
@@ -927,7 +945,7 @@ func TestTheLedgerAcceptsAnOrdinaryClaimFirstOrModelCheckpointReclaimed(t *testi
 }
 
 func TestFetchAndAckRefuseStaleFences(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -993,7 +1011,7 @@ FROM elitea_runtime.execution_claims c WHERE c.claim_id = $1`,
 		}
 	}
 	// The original actor losing the decision permission stops delivery.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 8`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrStaleFence) {
 		t.Errorf("revoked actor fetch: %v", err)
 	}
@@ -1004,7 +1022,7 @@ FROM elitea_runtime.execution_claims c WHERE c.claim_id = $1`,
 
 // A stop closes the card; the late ACK of the old claim is refused.
 func TestLateAckAfterCancelRefused(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -1028,7 +1046,7 @@ func TestLateAckAfterCancelRefused(t *testing.T) {
 
 // The table CHECKs make an incoherent row impossible to write, whoever writes it.
 func TestInterruptStateChecksRejectIncoherentRows(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	for name, statement := range map[string]string{
@@ -1086,7 +1104,7 @@ func (c *interruptStatementCounter) take() []string {
 // frame). A parked response adds 1 statement (the wake row). A replay is the
 // same reads without the CAS and emits nothing.
 func TestDecideSingleTransaction(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	counter := &interruptStatementCounter{}
@@ -1102,7 +1120,7 @@ func TestDecideSingleTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, canonical := decisionBody(t, "budget", "approve", "", "")
-	input := domain.DecideInput{Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical}
+	input := domain.DecideInput{Selector: domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical}
 	counter.take()
 	if _, err := repo.Decide(t.Context(), input); err != nil {
 		t.Fatal(err)
@@ -1150,7 +1168,7 @@ func TestDecideSingleTransaction(t *testing.T) {
 // the host: the test runs three rounds and asserts the best round's p95, so a
 // transient load spike does not fail it while a slow decision path does.
 func TestDecideLatencyBudget(t *testing.T) {
-	assertDecideLatencyBudget(t, newInterruptHarness(t))
+	assertDecideLatencyBudget(t, newInterruptHarnessIn(t, auditedProject))
 }
 
 // assertDecideLatencyBudget measures three rounds of 200 sequential decisions
@@ -1220,7 +1238,7 @@ WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
 // same request replays (200) and the other gets 409. A decide that read the
 // card before the winner committed would answer the same tab 409.
 func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	decision, canonical := decisionBody(t, "in-flight", "approve", "", "")
@@ -1231,7 +1249,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	}
 	defer func() { _ = winner.Rollback(context.Background()) }()
 	for _, statement := range []string{
-		`SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
 		`UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = $3,
  decision_json = $4, decided_by = 7, decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
 		`UPDATE elitea_runtime.execution_interrupt_responses SET decision_revision = decision_revision + 1 WHERE root_response_id = $1::uuid`,
@@ -1252,7 +1270,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	same, other := make(chan outcome, 1), make(chan outcome, 1)
 	go func() {
 		result, err := h.repo.Decide(t.Context(), domain.DecideInput{
-			Selector:     domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response},
+			Selector:     domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response},
 			InterruptKey: key, Canonical: canonical,
 		})
 		same <- outcome{result, err}
@@ -1278,7 +1296,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 // decision is refused (review finding: one-statement lock+check used the
 // pre-wait snapshot).
 func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	holder, err := h.pool.Begin(t.Context())
@@ -1286,7 +1304,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -1295,7 +1313,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		done <- err
 	}()
 	h.waitForLockWaiters(1)
-	h.exec(`DELETE FROM p_1.chat_participant_mapping mapping USING p_1.chat_participants participant
+	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
 	if err := holder.Commit(t.Context()); err != nil {
 		t.Fatal(err)
@@ -1312,7 +1330,7 @@ WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id'
 // authority is looked up again after the lock with the database clock
 // (contract §7), so nothing is delivered under the expired lease.
 func TestFetchRechecksTheClaimAfterTheLockWait(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -1360,7 +1378,7 @@ func TestFetchRechecksTheClaimAfterTheLockWait(t *testing.T) {
 // closes the response. Cancel takes the per-response lock itself, so it waits
 // for the raise and closes the new card too instead of leaving it PENDING.
 func TestCancelSeesACardRaisedWhileItWaited(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	first := h.raise(response, "fanout-interrupt-card-v1.json")
 	key, raw := h.card("fanout-interrupt-card-v1.json", nil)
@@ -1369,7 +1387,7 @@ func TestCancelSeesACardRaisedWhileItWaited(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = raising.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), raising, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), raising, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := raiseExecutionInterrupt(t.Context(), pgxExecutor{queryer: raising}, h.raiseInput(response, raw)); err != nil {
@@ -1395,7 +1413,7 @@ func TestCancelSeesACardRaisedWhileItWaited(t *testing.T) {
 
 // Raise binds the raising execution to the root response and the project.
 func TestRaiseRefusesAnExecutionNotBoundToTheResponse(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	mine, other := h.newResponse(), h.newResponse()
 	_, raw := h.card("fanout-interrupt-card-v1.json", nil)
 	input := h.raiseInput(mine, raw)
@@ -1403,7 +1421,7 @@ func TestRaiseRefusesAnExecutionNotBoundToTheResponse(t *testing.T) {
 	if _, err := h.repo.Raise(t.Context(), input); !errors.Is(err, domain.ErrInvalidRaise) {
 		t.Fatalf("execution of another response: %v", err)
 	}
-	h.exec(`UPDATE elitea_runtime.execution_jobs SET resource_project_id = 2, projection_project_id = 2, tenant_id = '2' WHERE execution_id = $1`, h.executions[mine])
+	h.exec(`UPDATE elitea_runtime.execution_jobs SET resource_project_id = '00000000-0000-0000-0000-000000000002', projection_project_id = '00000000-0000-0000-0000-000000000002', tenant_id = '00000000-0000-0000-0000-000000000002' WHERE execution_id = $1`, h.executions[mine])
 	if _, err := h.repo.Raise(t.Context(), h.raiseInput(mine, raw)); !errors.Is(err, domain.ErrInvalidRaise) {
 		t.Fatalf("execution of another project: %v", err)
 	}
@@ -1412,7 +1430,7 @@ func TestRaiseRefusesAnExecutionNotBoundToTheResponse(t *testing.T) {
 // More than MaxOpenInterrupts open or DECIDED rows can only come from a
 // broken invariant; List and FetchDecided refuse them instead of truncating.
 func TestFetchAndListRefuseMoreThanTheCap(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	var last string
@@ -1436,14 +1454,14 @@ FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`, last)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrLedgerFault) {
 		t.Fatalf("fetch over the cap: %v", err)
 	}
-	if _, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}); !errors.Is(err, domain.ErrLedgerFault) {
+	if _, err := h.repo.List(t.Context(), domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOwner, ResponseMessageID: response}); !errors.Is(err, domain.ErrLedgerFault) {
 		t.Fatalf("list over the cap: %v", err)
 	}
 }
 
 // Every invalid ACK fixture is refused before any row is touched.
 func TestAckRefusesInvalidBodies(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -1472,7 +1490,7 @@ func TestAckRefusesInvalidBodies(t *testing.T) {
 // another transaction holds it, an outsider is refused at once instead of
 // queueing behind the owner's writes.
 func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	holder, err := h.pool.Begin(t.Context())
@@ -1480,14 +1498,14 @@ func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, canonical := decisionBody(t, "outsider-lock", "approve", "", "")
 	_, err = h.repo.Decide(ctx, domain.DecideInput{
-		Selector:     domain.Selector{ProjectID: 1, ActorUserID: interruptOutsider, ResponseMessageID: response},
+		Selector:     domain.Selector{ProjectID: auditedProject, ActorUserID: interruptOutsider, ResponseMessageID: response},
 		InterruptKey: key, Canonical: canonical,
 	})
 	if !errors.Is(err, domain.ErrNotAllowed) {

@@ -127,7 +127,7 @@ func (h *Handler) GlobalModelDefaultUsage(w http.ResponseWriter, r *http.Request
 		writePlatformDefaultModelUnavailable(w)
 		return
 	}
-	if h.publicProjectID <= 0 {
+	if !h.publicProjectID.Valid() {
 		writePlatformDefaultModelUnavailable(w)
 		return
 	}
@@ -166,11 +166,11 @@ func (h *Handler) releaseDeletedModelDefault(ctx context.Context, projectID stri
 		!configurationapp.IsSupportedCurrentModelSection(deleted.section) {
 		return
 	}
-	owner, err := objectids.ParseProjectID32(projectID)
-	if err != nil || owner <= 0 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return
 	}
-	if h.publicProjectID > 0 && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
+	if h.publicProjectID.Valid() && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
 		return
 	}
 	row := deleted.modelRow(owner)
@@ -269,7 +269,7 @@ func (row deletedModelRow) modelRow(owner objectids.ProjectID) configurationapp.
 // it through modelRowLookup.
 func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
 	if h.modelRowLookup != nil {
-		return h.modelRowLookup(ctx, int(projectID.Int64()), configID)
+		return h.modelRowLookup(ctx, projectID, configID)
 	}
 	if h.pool == nil {
 		return deletedModelRow{}, false, errors.New("the configuration store is not available")
@@ -277,7 +277,7 @@ func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.Projec
 	if configID == "" {
 		return deletedModelRow{}, false, nil
 	}
-	schema := tenantschema.QuoteIntOrInvalid(int64(projectID))
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var id int32
 	var section, title, dataName string
 	var shared bool

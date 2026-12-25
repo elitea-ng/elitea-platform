@@ -18,6 +18,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
@@ -76,7 +77,7 @@ func TestPostgresToolCallAdmissionResolvesEgressInItsTransaction(t *testing.T) {
 	}
 	request := toolRunSubmitRequest("egress-in-tx", `{"repo":"a"}`)
 	request.Inputs.Settings = json.RawMessage(
-		`{"id":19,"type":"github","toolkit_name":"gh","settings":{"github_configuration":{"base_url":"https://github.corp.example/api/v3"},"token":"secret-ref://toolkit/19"}}`)
+		`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"gh","settings":{"github_configuration":{"base_url":"https://github.corp.example/api/v3"},"token":"secret-ref://toolkit/19"}}`)
 	admitted, err := newToolRunAdmissionService(t, repository, "egress-in-tx").Submit(ctx, request)
 	if err != nil {
 		t.Fatalf("an allowlist tool call was not admitted: %v", err)
@@ -105,7 +106,7 @@ func TestPostgresWorkerEgressSourcesReadThroughTheAdmissionTransaction(t *testin
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
-	stored := &runtimev1.ExecutionSecurityContextV1{SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7}
+	stored := &runtimev1.ExecutionSecurityContextV1{SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String()}
 	contextBytes, err := proto.Marshal(stored)
 	if err != nil {
 		t.Fatal(err)
@@ -130,14 +131,14 @@ VALUES ('egress-tx-1', 'elitea.security-context/egress-tx-1', 'elitea.runtime.se
 		t.Fatalf("in the transaction: %v %v", targets, err)
 	}
 
-	if _, err := tx.Exec(ctx, `INSERT INTO centry.project (id) VALUES (1) ON CONFLICT DO NOTHING`); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', 1) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ('bundle-egress-tx', 'admission:bundle-egress-tx', 1, 'application/x-protobuf',
+VALUES ('bundle-egress-tx', 'admission:bundle-egress-tx', '00000000-0000-0000-0000-000000000001', 'application/x-protobuf',
         decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`); err != nil {
 		t.Fatal(err)
 	}

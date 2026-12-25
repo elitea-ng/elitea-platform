@@ -23,6 +23,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -146,8 +147,8 @@ func TestNATSPlatformReplayAnswersARetryOnAnotherReplica(t *testing.T) {
 	}
 	// The same key is the caller's own: another project's call with it is a
 	// new call (the key hashes caller, project and Idempotency-Key).
-	if platformReplayKey(7, 3, "k-replay") == platformReplayKey(7, 4, "k-replay") ||
-		platformReplayKey(7, 3, "k-replay") == platformReplayKey(8, 3, "k-replay") {
+	if platformReplayKey(7, objectids.ProjectIDFromTestNumber(3), "k-replay") == platformReplayKey(7, objectids.ProjectIDFromTestNumber(4), "k-replay") ||
+		platformReplayKey(7, objectids.ProjectIDFromTestNumber(3), "k-replay") == platformReplayKey(8, objectids.ProjectIDFromTestNumber(3), "k-replay") {
 		t.Fatal("the replay key ignores the caller or the project")
 	}
 	// A refusal is replayed as well, with its status.
@@ -298,7 +299,7 @@ func TestNATSPlatformReplayExpiresWithTheBucketTTL(t *testing.T) {
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		claim, err := replicas[1].store.Claim(context.Background(), platformReplayKey(7, 3, "k-ttl"),
+		claim, err := replicas[1].store.Claim(context.Background(), platformReplayKey(7, objectids.ProjectIDFromTestNumber(3), "k-ttl"),
 			platformCallDigest("mcp_elitea_internal_applications", "post_elitea_core_applications", argumentsDigest(json.RawMessage(`{"name":"a"}`))))
 		if err != nil {
 			t.Fatal(err)

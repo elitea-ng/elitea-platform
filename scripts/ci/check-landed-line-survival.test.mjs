@@ -318,6 +318,33 @@ test("an allowlist entry that matches nothing is red", scenario((repo, root) => 
   assert.ok(result.stdout.includes("match nothing"), result.stdout);
 }));
 
+// The pull request that removes lines on purpose records the removal itself. The
+// tip still holds the lines, so its entry matches nothing until the merge.
+test("an entry that the tip does not hold yet is printed and is not red", scenario((repo, root) => {
+  const list = "allow.txt";
+  const landed = "502 src/logout.ts  # accepted\n";
+  staleSquashHistory(repo);
+  const files = { "src/logout.ts": BEFORE_502, "src/budgets.ts": UNRELATED };
+  const checkout = path.join(root, "work");
+  const write = (text) => fs.writeFileSync(path.join(checkout, list), text);
+  repo.commit({ ...files, [list]: landed }, "ci: accept the removal (#541)");
+  repo.git(["worktree", "add", "--detach", checkout, repo.head]);
+  const added = `${landed}516 src/nowhere.ts  # this pull request removes it\n`;
+  write(added);
+  const check = () => run([process.execPath, CHECKER, "--repo", checkout, "--tip", repo.head, "--limit", "10", "--allowlist", list]);
+
+  const before = check();
+  assert.equal(before.returncode, 0, before.stdout);
+  assert.ok(before.stdout.includes("judged once they are merged: 1"), before.stdout);
+  assert.ok(before.stdout.includes("src/nowhere.ts"), before.stdout);
+
+  // Merged, and it still matches nothing: now it is red.
+  repo.commit({ ...files, [list]: added }, "feat: remove it (#542)");
+  const after = check();
+  assert.equal(after.returncode, 1, after.stdout);
+  assert.ok(after.stdout.includes("match nothing"), after.stdout);
+}));
+
 test("an allowlist entry outside the window is ignored", scenario((repo, root) => {
   staleSquashHistory(repo);
   const allow = path.join(root, "allow.txt");

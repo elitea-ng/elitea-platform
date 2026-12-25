@@ -28,7 +28,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 	fixture := newEvalRunFixture(t)
 	router := humanScoreRouter(fixture)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Agent runs","execution_mode":"runtime_plane","step_limit_per_case":12,`+
 			`"time_limit_per_case_seconds":90,"store_tool_outputs":false}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
@@ -40,7 +40,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 	require.False(t, suite.KeepsToolOutputs())
 
 	// A suite that says nothing keeps predict_blocking and keeps tool outputs.
-	plain := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", `{"name":"Plain"}`)
+	plain := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name":"Plain"}`)
 	require.Equal(t, http.StatusCreated, plain.Code, plain.Body.String())
 	plainSuite := decodeSuite(t, plain.Body.Bytes())
 	require.Equal(t, evaluation.ExecutionModePredictBlocking, plainSuite.ExecutionMode)
@@ -49,19 +49,19 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 
 	// The controls mean nothing for predict_blocking: the handler refuses them,
 	// and so does the table when something bypasses the handler.
-	refused := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	refused := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Wrong","step_limit_per_case":3}`)
 	require.Equal(t, http.StatusBadRequest, refused.Code, refused.Body.String())
 	_, err := fixture.pool.Exec(context.Background(),
-		`INSERT INTO p_1.eval_suites (name, step_limit_per_case) VALUES ('bypass', 3)`)
+		`INSERT INTO p_00000000000000000000000000000001.eval_suites (name, step_limit_per_case) VALUES ('bypass', 3)`)
 	require.Error(t, err, "the table stored a step limit on a predict_blocking suite")
 
 	// Switching a suite back to predict_blocking while keeping the controls is
 	// refused; clearing them is accepted.
-	update := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	update := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Agent runs","execution_mode":"predict_blocking","step_limit_per_case":12}`)
 	require.Equal(t, http.StatusBadRequest, update.Code, update.Body.String())
-	update = callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	update = callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Agent runs","execution_mode":"predict_blocking"}`)
 	require.Equal(t, http.StatusOK, update.Code, update.Body.String())
 	require.Nil(t, decodeSuite(t, update.Body.Bytes()).StepLimitPerCase)
@@ -72,15 +72,15 @@ func TestEvalRunStartFreezesTheExecutionMode(t *testing.T) {
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedAIDimension(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Agent runs","execution_mode":"runtime_plane","step_limit_per_case":8,"time_limit_per_case_seconds":60}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	suite := decodeSuite(t, created.Body.Bytes())
 
 	start := func(extra string) evaluation.Run {
-		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]%s}`,
-			fixture.dataset, fixture.version, dimensionID, extra)
-		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]%s}`,
+			fixture.dataset, fixture.version.String(), dimensionID, extra)
+		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 		var run evaluation.Run
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
@@ -104,10 +104,10 @@ func TestEvalRunStartFreezesTheExecutionMode(t *testing.T) {
 	require.Equal(t, evaluation.ExecutionModeRuntimePlane, start(`,"execution_mode":"runtime_plane"`).ExecutionMode)
 
 	// A runtime_plane run executes the agent, so it needs one.
-	noApp := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%d,"dimension_ids":[%q],"execution_mode":"runtime_plane"}`,
-		fixture.dataset, fixture.version, dimensionID)
+	noApp := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%q,"dimension_ids":[%q],"execution_mode":"runtime_plane"}`,
+		fixture.dataset, fixture.version.String(), dimensionID)
 	require.Equal(t, http.StatusBadRequest,
-		callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", noApp).Code)
+		callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", noApp).Code)
 }
 
 // The worker signs a case's model calls with the runtime execution id, not with
@@ -124,9 +124,9 @@ func TestEvaluationUsageAttributesTheCaseRunsExecution(t *testing.T) {
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 2, 4001, now.Add(-time.Minute))
 
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", "00000000-0000-4000-8000-000000000001"))
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""), "recording twice is idempotent")
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "22", "exec-b", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", "00000000-0000-4000-8000-000000000001"))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", ""), "recording twice is idempotent")
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "22", "exec-b", ""))
 
 	plantRunCall(t, pool, 1, 7, "exec-a", now, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 7, "exec-a", now, "gpt-4o", 200, 200, 50)
@@ -134,19 +134,19 @@ func TestEvaluationUsageAttributesTheCaseRunsExecution(t *testing.T) {
 	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
 	plantRunCall(t, pool, 1, 7, "exec-other", now, "gpt-4o", 200, 9999, 9999)
 
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 150+250+1000, whole.Tokens, "both executions, not the judge (issue 4156) and not another run's execution")
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "21")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "21")
 	require.NoError(t, err)
 	require.EqualValues(t, 150+250, one.Tokens, "case 21 is its execution, not its judge (issue 4156) and not case 22's")
 
-	other, err := repo.EvaluationUsage(ctx, "1", "2", "")
+	other, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "2", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 0, other.Tokens, "run 2 recorded no execution")
 
-	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "1", "1")
+	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.True(t, analytics.Available)
 	require.EqualValues(t, 3, analytics.Agent.LLMCalls, "the agent role is the runtime executions")
@@ -172,11 +172,11 @@ func TestEvaluationUsageAttributesLinkedExecutionsOfTheCase(t *testing.T) {
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	const root, child = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", root, ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", root, ""))
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, 7, gen_random_uuid(), 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $2)`, root, child)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, gen_random_uuid(), 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $2)`, root, child)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)
@@ -186,14 +186,14 @@ VALUES ($1, $1, 0, 'root'), ($2, $1, 1, 'step_limit')`, root, child)
 	plantRunCall(t, pool, 1, 7, root, now, "gpt-4o", 200, 100, 0)
 	plantRunCall(t, pool, 1, 7, child, now, "gpt-4o", 200, 300, 0)
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "21")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "21")
 	require.NoError(t, err)
 	require.EqualValues(t, 400, one.Tokens, "the root run and its continuation")
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 400, whole.Tokens)
 
-	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "1", "1")
+	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, analytics.Agent.LLMCalls)
 	require.Len(t, analytics.ByCase, 1)
@@ -210,7 +210,7 @@ func TestCostEstimateIncludesAgentRunEvaluationSpend(t *testing.T) {
 
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
-	require.NoError(t, runs.RecordCaseRun(context.Background(), "1", "1", "21", "exec-agent", ""))
+	require.NoError(t, runs.RecordCaseRun(context.Background(), "00000000-0000-0000-0000-000000000001", "1", "21", "exec-agent", ""))
 	plantRunCall(t, pool, 1, 7, "exec-agent", now, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
 

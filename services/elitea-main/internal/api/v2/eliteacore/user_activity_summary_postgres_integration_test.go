@@ -12,19 +12,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"reflect"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // newSummaryPool is an isolated database with the bootstrap chain and every
@@ -32,53 +26,7 @@ import (
 // trigger_origin (shared 0140) and the account table.
 func newSummaryPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL user activity summary test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_activity_summary_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply bootstrap migrations: %v", err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
+	return newConvertedPool(t, 2)
 }
 
 func summaryExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
@@ -89,7 +37,7 @@ func summaryExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 // plantSummaryCall writes one request-log row as the gateway does.
-func plantSummaryCall(t *testing.T, pool *pgxpool.Pool, project, user int64, route string, status int, at time.Time, execution any) {
+func plantSummaryCall(t *testing.T, pool *pgxpool.Pool, project int, user int64, route string, status int, at time.Time, execution any) {
 	t.Helper()
 	summaryExec(t, pool, `
 INSERT INTO gateway.llm_request_logs
@@ -97,7 +45,7 @@ INSERT INTO gateway.llm_request_logs
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
 VALUES ($1, $2, $3, $4, 'POST', $5::smallint, 200, 'openai', 'gpt-4o', 10, 10, $6,
         CASE WHEN $5 >= 400 THEN 'upstream_error' ELSE '' END)`,
-		at, project, user, route, status, execution)
+		at, projectOf(project), user, route, status, execution)
 }
 
 // seedScheduleRun records an unattended run of actor in project 1.
@@ -107,8 +55,8 @@ func seedScheduleRun(t *testing.T, pool *pgxpool.Pool, executionID string, actor
 INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ($1, 'admission:'||$1, 1, 'application/x-protobuf',
-        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, "bundle-"+executionID)
+VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
+        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, "bundle-"+executionID, projectOf(1))
 	summaryExec(t, pool, `
 INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id,
@@ -116,11 +64,11 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at, trigger_origin
 ) VALUES (
-    $1, 1, 'cmd-'||$1, '1', 1, 1, $2, $2,
+    $1, 1, 'cmd-'||$1, $4::text, $4::uuid, $4::uuid, $2, $2,
     'agent.execute.application.v1', 'v1', 'bundle-'||$1,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'SUCCEEDED', 'RUNNING',
     $3, 'schedule'
-)`, executionID, fmt.Sprint(actor), admitted)
+)`, executionID, fmt.Sprint(actor), admitted, projectOf(1).String())
 }
 
 type summaryDay struct {

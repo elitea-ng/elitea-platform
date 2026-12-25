@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-const webTestPublicProject objectids.ProjectID = 1
+var webTestPublicProject = objectids.ProjectIDFromTestNumber(1)
 
 type webProviderSourceStub struct {
 	policy  WebProviderPolicy
-	rows    map[int32]map[string]CurrentExpansionConfiguration // project -> type -> row
-	shared  map[int32]map[string]bool
+	rows    map[objectids.ProjectID]map[string]CurrentExpansionConfiguration // project -> type -> row
+	shared  map[objectids.ProjectID]map[string]bool
 	allowed map[string]bool
 	lookups []string
 }
@@ -24,15 +24,15 @@ func (s *webProviderSourceStub) WebProviderPolicy(context.Context) (WebProviderP
 
 func (s *webProviderSourceStub) FindConfigurationByType(_ context.Context, projectID objectids.ProjectID, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error) {
 	s.lookups = append(s.lookups, configurationType)
-	row, found := s.rows[int32(projectID.Int64())][configurationType]
-	if found && sharedOnly && !s.shared[int32(projectID.Int64())][configurationType] {
+	row, found := s.rows[projectID][configurationType]
+	if found && sharedOnly && !s.shared[projectID][configurationType] {
 		return CurrentExpansionConfiguration{}, false, nil
 	}
 	return row, found, nil
 }
 
 func (s *webProviderSourceStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
-	return objectids.ProjectIDFromInt64(int64(webTestPublicProject)), nil
+	return webTestPublicProject, nil
 }
 
 func (s *webProviderSourceStub) ToolkitTypeAllowed(_ context.Context, _ objectids.ProjectID, toolkitType string) (bool, error) {
@@ -52,7 +52,7 @@ func (u *anyProjectUnsecreter) Unsecret(_ context.Context, projectID objectids.P
 
 func webRow(project objectids.ProjectID, configurationType, key string) CurrentExpansionConfiguration {
 	return CurrentExpansionConfiguration{
-		UUID: configurationType + "-uuid", ProjectID: objectids.ProjectIDFromInt64(int64(project)), Type: configurationType,
+		UUID: configurationType + "-uuid", ProjectID: project, Type: configurationType,
 		Data: map[string]any{"api_key": key},
 	}
 }
@@ -70,7 +70,7 @@ func webResolver(t *testing.T, source CurrentWebProviderSource, unsecreter Curre
 func resolveWeb(t *testing.T, resolver *CurrentToolkitSettingsResolver, toolkitType string, mode CurrentToolkitSettingsMode, settings map[string]any) map[string]any {
 	t.Helper()
 	got, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: toolkitType, Settings: settings, ProjectID: 7, UserID: 42, Mode: mode,
+		ToolkitType: toolkitType, Settings: settings, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
 	})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
@@ -83,8 +83,8 @@ func TestWebResolvesEnabledProvidersOnly(t *testing.T) {
 	source := &webProviderSourceStub{
 		policy: WebProviderPolicy{EnabledProviders: []string{"tavily", "ddg_instant"}, DirectFetchEnabled: true,
 			DefaultSearchProvider: "tavily", MaxResultsCap: 10, FetchDenyDomains: []string{"evil.example"}},
-		rows: map[int32]map[string]CurrentExpansionConfiguration{7: {
-			"tavily": webRow(7, "tavily", "{{secret.t}}"), "brave_search": webRow(7, "brave_search", "{{secret.b}}"),
+		rows: map[objectids.ProjectID]map[string]CurrentExpansionConfiguration{objectids.ProjectIDFromTestNumber(7): {
+			"tavily": webRow(objectids.ProjectIDFromTestNumber(7), "tavily", "{{secret.t}}"), "brave_search": webRow(objectids.ProjectIDFromTestNumber(7), "brave_search", "{{secret.b}}"),
 		}},
 	}
 	got := resolveWeb(t, webResolver(t, source, &anyProjectUnsecreter{}), WebToolkitType,
@@ -98,7 +98,7 @@ func TestWebResolvesEnabledProvidersOnly(t *testing.T) {
 	}
 	tavily := providers["tavily"].(map[string]any)
 	if tavily["api_key"] != "{{secret.t}}" || tavily[CurrentFrozenConfigurationMarker] != true ||
-		tavily["configuration_project_id"] != int32(7) || tavily["configuration_type"] != "tavily" {
+		tavily["configuration_project_id"] != objectids.ProjectIDFromTestNumber(7).String() || tavily["configuration_type"] != "tavily" {
 		t.Fatalf("tavily = %#v", tavily)
 	}
 	want := map[string]any{
@@ -117,11 +117,11 @@ func TestWebProjectConfigBeatsShared(t *testing.T) {
 	t.Parallel()
 	source := &webProviderSourceStub{
 		policy: WebProviderPolicy{EnabledProviders: []string{"tavily", "brave"}},
-		rows: map[int32]map[string]CurrentExpansionConfiguration{
-			7:                                   {"tavily": webRow(7, "tavily", "own")},
-			int32(webTestPublicProject.Int64()): {"tavily": webRow(1, "tavily", "shared"), "brave_search": webRow(1, "brave_search", "shared-brave")},
+		rows: map[objectids.ProjectID]map[string]CurrentExpansionConfiguration{
+			objectids.ProjectIDFromTestNumber(7): {"tavily": webRow(objectids.ProjectIDFromTestNumber(7), "tavily", "own")},
+			webTestPublicProject:                 {"tavily": webRow(webTestPublicProject, "tavily", "shared"), "brave_search": webRow(webTestPublicProject, "brave_search", "shared-brave")},
 		},
-		shared: map[int32]map[string]bool{int32(webTestPublicProject.Int64()): {"tavily": true, "brave_search": true}},
+		shared: map[objectids.ProjectID]map[string]bool{webTestPublicProject: {"tavily": true, "brave_search": true}},
 	}
 	unsecreter := &anyProjectUnsecreter{}
 	got := resolveWeb(t, webResolver(t, source, unsecreter), WebToolkitType, CurrentToolkitSettingsClaimMode, map[string]any{})
@@ -130,13 +130,13 @@ func TestWebProjectConfigBeatsShared(t *testing.T) {
 		t.Fatalf("tavily key = %v, want the project's own", key)
 	}
 	brave := providers["brave"].(map[string]any)
-	if brave["api_key"] != "plain-shared-brave" || brave["configuration_project_id"] != int32(webTestPublicProject.Int64()) {
+	if brave["api_key"] != "plain-shared-brave" || brave["configuration_project_id"] != webTestPublicProject.String() {
 		t.Fatalf("brave = %#v, want the public project's shared row", brave)
 	}
 	if _, marked := brave[CurrentFrozenConfigurationMarker]; marked {
 		t.Fatal("claim mode must not stamp the frozen marker")
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{7, webTestPublicProject}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7), webTestPublicProject}) {
 		t.Fatalf("vaults opened = %v; each row must be redeemed through its own project", unsecreter.projects)
 	}
 }
@@ -145,8 +145,8 @@ func TestShodanIgnoresSharedConfig(t *testing.T) {
 	t.Parallel()
 	source := &webProviderSourceStub{
 		policy:  WebProviderPolicy{EnabledProviders: []string{"shodan"}, HostMaxResultsCap: 20},
-		rows:    map[int32]map[string]CurrentExpansionConfiguration{int32(webTestPublicProject.Int64()): {"shodan": webRow(1, "shodan", "shared")}},
-		shared:  map[int32]map[string]bool{int32(webTestPublicProject.Int64()): {"shodan": true}},
+		rows:    map[objectids.ProjectID]map[string]CurrentExpansionConfiguration{webTestPublicProject: {"shodan": webRow(webTestPublicProject, "shodan", "shared")}},
+		shared:  map[objectids.ProjectID]map[string]bool{webTestPublicProject: {"shodan": true}},
 		allowed: map[string]bool{HostIntelToolkitType: true},
 	}
 	got := resolveWeb(t, webResolver(t, source, &anyProjectUnsecreter{}), HostIntelToolkitType, CurrentToolkitSettingsReferenceMode, map[string]any{})
@@ -156,7 +156,7 @@ func TestShodanIgnoresSharedConfig(t *testing.T) {
 	if got["max_results_cap"] != int64(20) {
 		t.Fatalf("max_results_cap = %#v", got["max_results_cap"])
 	}
-	source.rows[7] = map[string]CurrentExpansionConfiguration{"shodan": webRow(7, "shodan", "own")}
+	source.rows[objectids.ProjectIDFromTestNumber(7)] = map[string]CurrentExpansionConfiguration{"shodan": webRow(objectids.ProjectIDFromTestNumber(7), "shodan", "own")}
 	got = resolveWeb(t, webResolver(t, source, &anyProjectUnsecreter{}), HostIntelToolkitType, CurrentToolkitSettingsReferenceMode, map[string]any{})
 	if providers := got["providers"].(map[string]any); providers["shodan"] == nil {
 		t.Fatalf("providers = %#v; the project's own shodan key must resolve", providers)
@@ -167,7 +167,7 @@ func TestHostIntelResolvesNoProviderWithoutGrant(t *testing.T) {
 	t.Parallel()
 	source := &webProviderSourceStub{
 		policy: WebProviderPolicy{EnabledProviders: []string{"shodan"}},
-		rows:   map[int32]map[string]CurrentExpansionConfiguration{7: {"shodan": webRow(7, "shodan", "own")}},
+		rows:   map[objectids.ProjectID]map[string]CurrentExpansionConfiguration{objectids.ProjectIDFromTestNumber(7): {"shodan": webRow(objectids.ProjectIDFromTestNumber(7), "shodan", "own")}},
 	}
 	got := resolveWeb(t, webResolver(t, source, &anyProjectUnsecreter{}), HostIntelToolkitType, CurrentToolkitSettingsReferenceMode, map[string]any{})
 	if providers := got["providers"].(map[string]any); len(providers) != 0 || len(source.lookups) != 0 {

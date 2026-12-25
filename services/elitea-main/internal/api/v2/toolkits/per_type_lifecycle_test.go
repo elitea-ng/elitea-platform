@@ -36,6 +36,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
@@ -69,7 +70,7 @@ func (r *lifecycleRepo) CreateToolkit(
 		return nil, r.failWrite
 	}
 	r.created = append(r.created, body)
-	id := fmt.Sprintf("%d", r.nextID)
+	id := objectids.ToolkitIDFromTestNumber(uint64(r.nextID)).String()
 	r.nextID++
 	row := map[string]any{"id": id}
 	for key, value := range body {
@@ -454,7 +455,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			router := lifecycleRouter(repo, catalogueOptions(t, "rust")...)
 
 			// ── create
-			created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{
+			created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 				"name":        "autotest-" + toolkitType,
 				"description": "per-type lifecycle fixture",
 				"type":        toolkitType,
@@ -485,7 +486,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			assertSettingsRoundTrip(t, toolkitType, "create", settings, repo.created[0])
 
 			// ── read
-			read := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/1/"+id, nil)
+			read := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+id, nil)
 			if read.Code != http.StatusOK {
 				t.Fatalf("read %s: status=%d body=%s", toolkitType, read.Code, read.Body.String())
 			}
@@ -507,7 +508,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			// so the assertion cannot pass on the stored copy.
 			updatedSettings := cloneSettings(settings)
 			updatedSettings["selected_tools"] = []any{}
-			update := doJSON(t, router, http.MethodPut, "/tool/prompt_lib/1/"+id, map[string]any{
+			update := doJSON(t, router, http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+id, map[string]any{
 				"name":     "autotest-" + toolkitType + "-renamed",
 				"type":     toolkitType,
 				"settings": updatedSettings,
@@ -528,7 +529,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			assertSettingsRoundTrip(t, toolkitType, "update", updatedSettings, stored)
 
 			// ── fork
-			fork := doJSON(t, router, http.MethodPost, "/tools/fork/prompt_lib/1", map[string]any{
+			fork := doJSON(t, router, http.MethodPost, "/tools/fork/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 				"name": "autotest-" + toolkitType + "-fork", "type": toolkitType,
 				"settings": settings,
 			})
@@ -545,7 +546,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			assertSettingsRoundTrip(t, toolkitType, "fork", settings, forked)
 
 			// ── delete
-			deleted := doJSON(t, router, http.MethodDelete, "/tool/prompt_lib/1/"+id, nil)
+			deleted := doJSON(t, router, http.MethodDelete, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+id, nil)
 			if deleted.Code != http.StatusNoContent {
 				t.Fatalf("delete %s: status=%d body=%s", toolkitType, deleted.Code, deleted.Body.String())
 			}
@@ -553,7 +554,7 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 				t.Errorf("delete %s asked the repository for %v", toolkitType, repo.deleted)
 			}
 			// The row is gone: a read after the delete must not answer 200.
-			gone := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/1/"+id, nil)
+			gone := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+id, nil)
 			if gone.Code != http.StatusNotFound {
 				t.Errorf("read after delete %s: status=%d, want 404", toolkitType, gone.Code)
 			}
@@ -635,9 +636,9 @@ func TestEveryServedToolkitTypeIsRefusedWhenGuardrailsBlockIt(t *testing.T) {
 				method string
 				path   string
 			}{
-				{"create", http.MethodPost, "/tools/prompt_lib/1"},
-				{"update", http.MethodPut, "/tool/prompt_lib/1/1"},
-				{"fork", http.MethodPost, "/tools/fork/prompt_lib/1"},
+				{"create", http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"},
+				{"update", http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001"},
+				{"fork", http.MethodPost, "/tools/fork/prompt_lib/00000000-0000-0000-0000-000000000001"},
 			} {
 				response := doJSON(t, router, surface.method, surface.path, body)
 				if response.Code != http.StatusForbidden {

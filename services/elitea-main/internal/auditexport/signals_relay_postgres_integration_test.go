@@ -13,7 +13,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -58,7 +58,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, projectID int64, n int) []l
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for range n {
 			e := securitysignal.Entry{
-				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(projectID),
+				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(projectID),
 				Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 				Signal: securitysignal.Signal{
 					Type: "access.authz_denied", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "access",
@@ -402,13 +402,13 @@ func TestSignalStreamDeadLettersAMalformedEventAndDeliversItsNeighbours(t *testi
 	}
 	var (
 		stream, sink string
-		project      *int64
+		project      *objectids.ProjectID
 	)
 	if err := h.pool.QueryRow(ctx, `SELECT stream, sink, project_id FROM elitea_runtime.audit_export_dead_letters WHERE source_ref = $1`,
 		"security_signal:"+strconv.FormatInt(bad.id, 10)).Scan(&stream, &sink, &project); err != nil {
 		t.Fatalf("no dead letter for the refused signal: %v", err)
 	}
-	if stream != StreamSecuritySignals || sink != "webhook" || project == nil || *project != 7 {
+	if stream != StreamSecuritySignals || sink != "webhook" || project == nil || *project != testProject(7) {
 		t.Fatalf("dead letter stream %q sink %q project %v", stream, sink, project)
 	}
 	if got := h.metrics.DeadLettered("webhook", SourceSecuritySignal); got != 1 {
@@ -449,8 +449,9 @@ func (o *orderSink) Send(_ context.Context, events []Event) error {
 
 // A partition with 10 000 unexported rows does not delay a partition with
 // one: the relay serves partitions round robin, one batch each per round.
-// Partition "10" sorts before "9", so without round robin "9" would wait
-// for all of "10".
+// The partitions are GUID texts of the test numbers 9 and 10: the text of 9
+// sorts before that of 10, so without round robin the second would wait for
+// all of the first.
 func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
@@ -463,8 +464,8 @@ func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	if _, err := relay.Drain(ctx); err != nil {
 		t.Fatal(err)
 	}
-	appendSignals(t, pool, 10, 10000)
-	small := appendSignals(t, pool, 9, 1)
+	appendSignals(t, pool, 9, 10000)
+	small := appendSignals(t, pool, 10, 1)
 	n, err := relay.Drain(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -475,7 +476,7 @@ func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	if len(sink.sends) < 2 || len(sink.sends[1]) != 1 || sink.sends[1][0] != small[0].part {
 		first := len(sink.sends)
 		for i, s := range sink.sends {
-			if slices.Contains(s, "9") {
+			if slices.Contains(s, small[0].part) {
 				first = i
 				break
 			}
@@ -504,8 +505,8 @@ func TestSignalPositionsOfADeletedPartitionAreDropped(t *testing.T) {
 	}
 	count := func() int {
 		var n int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND partition_key = '9005'`,
-			StreamSecuritySignals).Scan(&n); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND partition_key = $2`,
+			StreamSecuritySignals, testPartition(9005)).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -515,12 +516,15 @@ func TestSignalPositionsOfADeletedPartitionAreDropped(t *testing.T) {
 	}
 	// The project deletion pass removes the rows and then the head; the
 	// guards admit it for a recorded deletion of a project with no row.
-	for _, sql := range []string{
-		`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (9005, '{}')`,
-		`DELETE FROM elitea_runtime.security_signals WHERE partition = '9005'`,
-		`DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '9005'`,
+	for _, step := range []struct {
+		sql string
+		arg any
+	}{
+		{`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(9005)},
+		{`DELETE FROM elitea_runtime.security_signals WHERE partition = $1`, testPartition(9005)},
+		{`DELETE FROM elitea_runtime.security_signal_heads WHERE partition = $1`, testPartition(9005)},
 	} {
-		if _, err := pool.Exec(ctx, sql); err != nil {
+		if _, err := pool.Exec(ctx, step.sql, step.arg); err != nil {
 			t.Fatal(err)
 		}
 	}

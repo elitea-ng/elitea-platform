@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestFanoutWakeMetaIsTheContractFixture(t *testing.T) {
@@ -40,7 +42,7 @@ func TestFanoutWakeMetaIsTheContractFixture(t *testing.T) {
 
 // A browser can never request a fanout_wake: it carries no decision.
 func TestBrowserContinuationCannotSelectFanoutWake(t *testing.T) {
-	request := CurrentContinuationResolveRequest{ProjectID: 1, ActorUserID: 7,
+	request := CurrentContinuationResolveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7,
 		ConversationUUID: "10000000-0000-4000-8000-000000000001", ResponseMessageID: "10000000-0000-4000-8000-000000000002",
 		Kind: CurrentContinuationFanoutWake}
 	if request.Validate() == nil {

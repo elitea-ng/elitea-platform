@@ -140,7 +140,8 @@ SELECT name, origin, signals_enabled, seeded_fresh, health, paused_reason, pause
        last_error_class, last_error_at, last_success_at
   FROM elitea_runtime.audit_export_sinks
  WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
-   AND (origin <> 'project' OR ($2::boolean AND project_id > 0 AND name LIKE 'p' || project_id::text || '\_%'))
+   AND (origin <> 'project' OR ($2::boolean AND project_id IS NOT NULL AND project_id <> '00000000-0000-0000-0000-000000000000'::uuid
+                                  AND name LIKE 'p' || replace(project_id::text, '-', '') || '\_%'))
  ORDER BY name`
 
 // ReadPosture answers the export posture entries in sink name order:

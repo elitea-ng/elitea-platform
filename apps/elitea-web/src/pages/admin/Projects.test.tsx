@@ -42,7 +42,7 @@ import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConso
 const PROJECTS_BODY = {
   rows: [
     {
-      id: 41,
+      id: '00000041-0000-4000-8001-000000000000',
       name: 'atlas',
       owner_id: 7,
       owner_name: 'Ada Owner',
@@ -54,7 +54,7 @@ const PROJECTS_BODY = {
       workspace_bytes: 1610612736,
     },
     {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'borealis',
       owner_id: 8,
       owner_name: 'Bea Owner',
@@ -66,7 +66,7 @@ const PROJECTS_BODY = {
       workspace_bytes: 0,
     },
     {
-      id: 43,
+      id: '00000043-0000-4000-8001-000000000000',
       name: 'cirrus',
       owner_id: 9,
       owner_name: '',
@@ -109,7 +109,7 @@ function useAdminProjectHandlers(): void {
     }),
     http.put('*/admin/project_suspend/administration/*', async ({ request }) => {
       recorded.push({ method: 'PUT-suspend', url: request.url, body: await request.json() });
-      return HttpResponse.json({ id: 41, suspended: true });
+      return HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', suspended: true });
     }),
     http.get('*/admin/roles/administration/*', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
@@ -252,7 +252,7 @@ describe('Admin › Projects', () => {
     expect(request.method).toBe('PUT-suspend');
     // The id is in the PATH, mirroring the legacy
     // `project_suspend/<mode>/<project_id>`.
-    expect(request.url).toContain('/admin/project_suspend/administration/41');
+    expect(request.url).toContain('/admin/project_suspend/administration/00000041-0000-4000-8001-000000000000');
     expect(request.body).toEqual({ suspended: true });
   });
 
@@ -265,7 +265,7 @@ describe('Admin › Projects', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/project_suspend/administration/42');
+    expect(writes()[0]!.url).toContain('/admin/project_suspend/administration/00000042-0000-4000-8001-000000000000');
   });
 
   it('reports a refused suspend instead of leaving the row unchanged and silent', async () => {
@@ -473,7 +473,7 @@ describe('Admin › Projects', () => {
 
       // The dialog must list what it is about to destroy, by name.
       const list = await screen.findByTestId('admin-projects-delete-list');
-      expect(within(list).getByText('atlas (ID: 41)')).toBeInTheDocument();
+      expect(within(list).getByText('atlas (ID: 00000041-0000-4000-8001-000000000000)')).toBeInTheDocument();
 
       // Armed only by the typed word. This is the one control on the page whose
       // effect cannot be undone, so a mis-click must not be enough.
@@ -495,8 +495,8 @@ describe('Admin › Projects', () => {
       // One request per project: there is no batch route.
       await waitFor(() => expect(writes()).toHaveLength(2));
       expect(writes().map((entry) => entry.method)).toEqual(['DELETE-project', 'DELETE-project']);
-      expect(writes()[0]!.url).toContain('/projects/project/administration/41');
-      expect(writes()[1]!.url).toContain('/projects/project/administration/42');
+      expect(writes()[0]!.url).toContain('/projects/project/administration/00000041-0000-4000-8001-000000000000');
+      expect(writes()[1]!.url).toContain('/projects/project/administration/00000042-0000-4000-8001-000000000000');
       // A critical action (ADR-0059 R3.8b): the reason code travels in the
       // DELETE's header on every request of the loop.
       expect(writes().map((entry) => entry.body)).toEqual([{ reasonCode: 'incident' }, { reasonCode: 'incident' }]);
@@ -504,7 +504,7 @@ describe('Admin › Projects', () => {
 
     it('reports the projects it could not delete, by name', async () => {
       server.use(
-        http.delete('*/projects/project/administration/42', () =>
+        http.delete('*/projects/project/administration/00000042-0000-4000-8001-000000000000', () =>
           HttpResponse.json({ steps: [] }, { status: 500 }),
         ),
       );
@@ -597,10 +597,10 @@ describe('Admin › Projects', () => {
     const lines = (await exported!.text()).split('\r\n');
     expect(lines[0]).toBe('Name,ID,Owner,Admins,Status');
     // The joined admin list carries a comma, so the cell has to be quoted.
-    expect(lines[1]).toBe('atlas,41,Ada Owner,"Bo Admin, Cy Admin",Active');
+    expect(lines[1]).toBe('atlas,00000041-0000-4000-8001-000000000000,Ada Owner,"Bo Admin, Cy Admin",Active');
     // Status is the server's derived field — the same reading the chip makes.
-    expect(lines[2]).toBe('borealis,42,Bea Owner,,Suspended');
-    expect(lines[3]).toBe('cirrus,43,,,Failed');
+    expect(lines[2]).toBe('borealis,00000042-0000-4000-8001-000000000000,Bea Owner,,Suspended');
+    expect(lines[3]).toBe('cirrus,00000043-0000-4000-8001-000000000000,,,Failed');
 
     // The export walks the LIST endpoint, filtered by the active tab.
     const exportRead = recorded.filter((entry) => entry.url.includes('/admin/projects/')).at(-1)!;
@@ -677,7 +677,7 @@ describe('Admin › Projects', () => {
       await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
 
       await waitFor(() =>
-        expect(recorded.some((entry) => entry.url.includes('/admin/roles/administration/41'))).toBe(
+        expect(recorded.some((entry) => entry.url.includes('/admin/roles/administration/00000041-0000-4000-8001-000000000000'))).toBe(
           true,
         ),
       );
@@ -699,7 +699,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-member');
-      expect(writes()[0]!.url).toContain('/admin/users/administration/41');
+      expect(writes()[0]!.url).toContain('/admin/users/administration/00000041-0000-4000-8001-000000000000');
       expect(writes()[0]!.body).toEqual({ emails: ['new@example.com'], roles: ['admin'] });
     });
 
@@ -746,7 +746,7 @@ describe('Admin › Projects', () => {
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('DELETE-member');
       const url = new URL(writes()[0]!.url);
-      expect(url.pathname).toMatch(/\/admin\/users\/administration\/41$/);
+      expect(url.pathname).toMatch(/\/admin\/users\/administration\/00000041-0000-4000-8001-000000000000$/);
       expect(url.searchParams.get('id[]')).toBe('77');
       expect(await screen.findByText('User removed from the project.')).toBeInTheDocument();
     });

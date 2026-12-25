@@ -1,6 +1,7 @@
 //! `super::brief` (#1827): the ids the model reads, and the check of each
 //! kind of brief entry against them.
 
+use crate::testutil::{guid, guid_text};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -215,8 +216,8 @@ fn the_seeded_historys_ids_are_the_ones_the_check_accepts() {
             "message_items": [{"item_type": "text_message", "item_details": {"content": "CI is red [message m-0123456789]."}}]}),
     ];
     let participants = vec![
-        json!({"id": 20, "entity_name": "application", "entity_meta": {"id": 5}, "meta": {"name": "Reader"}}),
-        json!({"id": 30, "entity_name": "application", "entity_meta": {"id": 6}, "meta": {"name": "CI Doctor"}}),
+        json!({"id": 20, "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
+        json!({"id": 30, "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "meta": {"name": "CI Doctor"}}),
     ];
     let events = crate::seed::fold(
         &groups,
@@ -224,7 +225,7 @@ fn the_seeded_historys_ids_are_the_ones_the_check_accepts() {
         "elitea_agent",
         crate::seed::Reader {
             participant_id: Some(20),
-            application_id: Some(elitea_object_ids::ApplicationId::from_i64(5)),
+            application_id: Some(guid(5)),
             asker_user_id: None,
             participants: &participants,
         },

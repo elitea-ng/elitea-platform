@@ -71,7 +71,7 @@ message IntrospectTokenResponse {
   // expired, not bound to an active project, or without an expiry.
   bool active = 1;
   // project_id is the project the token is bound to.
-  int64 project_id = 2;
+  string project_id = 12;
   // principal is the token owner, as `user:<id>`.
   string principal = 3;
   TokenKind kind = 4;
@@ -103,7 +103,7 @@ message IntrospectTokenResponse {
   // store of a toolkit its run was not given. Empty for every callback token and
   // for a token without the memory source; a memory-source token with none
   // reaches no memory at all.
-  repeated int64 memory_toolkit_ids = 9;
+  repeated string memory_toolkit_ids = 13;
   // conversation_unbound is true when elitea-main has established that the
   // worker claim's execution is bound to NO conversation: no agent turn at the
   // root of its lineage (an index ingest, a direct toolkit call from the UI or
@@ -116,15 +116,17 @@ message IntrospectTokenResponse {
   bool conversation_unbound = 11;
   reserved 10;
   reserved "conversation_bound";
+  reserved 2, 9;
 }
 
 message ResolveObjectGuidsRequest {
-  int64 project_id = 1;
+  string project_id = 5;
   Source source = 2;
   // namespace_id is the namespace of the points, for every source but memory.
   string namespace_id = 3;
-  // toolkit_id is the memory toolkit's number, for memory only.
-  int64 toolkit_id = 4;
+  // toolkit_id is the memory toolkit's id, for memory only.
+  string toolkit_id = 6;
+  reserved 1, 4;
 }
 
 message ResolveObjectGuidsResponse {

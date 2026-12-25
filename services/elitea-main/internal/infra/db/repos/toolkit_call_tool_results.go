@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 	"math"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -57,7 +57,7 @@ func (r *ToolkitCallToolResultsRepository) ExpectedToolkitCallTool(
 	if err != nil {
 		return outputapp.ExpectedToolkitCallTool{}, fmt.Errorf("load tool-run output binding: %w", err)
 	}
-	if header.Generation <= 0 || header.ResourceProjectID <= 0 || header.ProjectionProjectID <= 0 {
+	if header.Generation <= 0 || !header.ResourceProjectID.Valid() || !header.ProjectionProjectID.Valid() {
 		return outputapp.ExpectedToolkitCallTool{}, outputapp.ErrInvalidToolkitCallToolOutput
 	}
 	bundleDigest, err := storedDigest(header.InputBundleDigest)
@@ -100,8 +100,8 @@ func (r *ToolkitCallToolResultsRepository) ExpectedToolkitCallTool(
 	}
 	expected := outputapp.ExpectedToolkitCallTool{
 		TenantID:            header.TenantID,
-		ResourceProjectID:   strconv.FormatInt(int64(header.ResourceProjectID), 10),
-		ProjectionProjectID: strconv.FormatInt(int64(header.ProjectionProjectID), 10),
+		ResourceProjectID:   header.ResourceProjectID.String(),
+		ProjectionProjectID: header.ProjectionProjectID.String(),
 		CapabilityID:        header.CapabilityID,
 		CommandID:           header.CommandID,
 		ExecutionID:         header.ExecutionID,
@@ -117,15 +117,15 @@ func (r *ToolkitCallToolResultsRepository) ExpectedToolkitCallTool(
 		return outputapp.ExpectedToolkitCallTool{}, fmt.Errorf("load saved tool-run identity: %w", err)
 	}
 	var saved struct {
-		ID       int64          `json:"id"`
-		Type     string         `json:"type"`
-		Name     string         `json:"toolkit_name"`
-		Settings map[string]any `json:"settings"`
+		ID       objectids.ToolkitID `json:"id"`
+		Type     string              `json:"type"`
+		Name     string              `json:"toolkit_name"`
+		Settings map[string]any      `json:"settings"`
 	}
-	if len(savedBytes) > 256*1024 || json.Unmarshal(savedBytes, &saved) != nil || saved.ID <= 0 {
+	if len(savedBytes) > 256*1024 || json.Unmarshal(savedBytes, &saved) != nil || !saved.ID.Valid() {
 		return outputapp.ExpectedToolkitCallTool{}, outputapp.ErrInvalidToolkitCallToolOutput
 	}
-	expected.ToolkitID = strconv.FormatInt(saved.ID, 10)
+	expected.ToolkitID = saved.ID.String()
 	expected.ToolkitType = saved.Type
 	expected.ToolkitName = saved.Name
 	expected.ServerURL, _ = mcpoauth.ToolkitResource(saved.Type, saved.Settings)
@@ -223,7 +223,7 @@ func toolkitCallToolOutputRecord(frame outputapp.ToolkitCallToolFrame) (outputRe
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeToolkitCallToolResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,

@@ -100,7 +100,7 @@ const LIST = '/elitea_core/memories/prompt_lib/{project_id}' as const;
 
 export async function fetchMemories(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<Memory[]> {
   try {
-    const data = await unwrap(client.GET(LIST, { params: { path: { project_id: String(projectId) } }, signal }));
+    const data = await unwrap(client.GET(LIST, { params: { path: { project_id: projectId } }, signal }));
     return memoriesOf(data);
   } catch (error) {
     throw failureOf(error);
@@ -113,7 +113,7 @@ export async function deleteMemory(projectId: ObjectId, memoryId: string, client
   try {
     await unwrap(
       client.DELETE('/elitea_core/memory/prompt_lib/{project_id}/{memory_id}', {
-        params: { path: { project_id: String(projectId), memory_id: memoryId } },
+        params: { path: { project_id: projectId, memory_id: memoryId } },
       }),
     );
   } catch (error) {
@@ -124,7 +124,7 @@ export async function deleteMemory(projectId: ObjectId, memoryId: string, client
 /** Deletes every one of the caller's memories in the project; resolves to how many went. */
 export async function clearMemories(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<number> {
   try {
-    const data = await unwrap(client.DELETE(LIST, { params: { path: { project_id: String(projectId) } } }));
+    const data = await unwrap(client.DELETE(LIST, { params: { path: { project_id: projectId } } }));
     return typeof data?.removed === 'number' && data.removed >= 0 ? data.removed : 0;
   } catch (error) {
     throw failureOf(error);
@@ -133,7 +133,7 @@ export async function clearMemories(projectId: ObjectId, client: ApiClient = ses
 
 export function useMemories(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: queryKeys.memories(projectId ?? 0),
+    queryKey: queryKeys.memories(projectId),
     queryFn: ({ signal }) => fetchMemories(projectId!, sessionApiClient(), signal),
     enabled: enabled && projectId !== null,
     retry: false,

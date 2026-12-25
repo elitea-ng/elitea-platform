@@ -30,7 +30,7 @@ func readLocalTurnFloor(
 	err := queryer.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.meta -> 'floor'
 FROM %[1]s.chat_conversations AS conversation
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
   AND EXISTS (
       SELECT 1 FROM %[1]s.chat_participant_mapping AS mapping
       JOIN %[1]s.chat_participants AS author ON author.id = mapping.participant_id
@@ -58,14 +58,15 @@ SELECT participant.id,
                 NULLIF(btrim(participant.meta ->> 'name'), ''),
                 NULLIF(btrim(participant.entity_meta ->> 'name'), ''), ''),
        CASE WHEN mapping.entity_settings ->> 'executor' = 'cloud' THEN 'cloud' ELSE 'local' END,
-       CASE WHEN participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,8}$'
-             AND participant.entity_meta ->> 'project_id' = ($2::bigint)::text
-            THEN (participant.entity_meta ->> 'id')::bigint ELSE 0 END
+       CASE WHEN participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+             AND participant.entity_meta ->> 'project_id' = $2::uuid::text
+            THEN (participant.entity_meta ->> 'id')::uuid
+            ELSE '00000000-0000-0000-0000-000000000000'::uuid END
 FROM %[1]s.chat_conversations AS conversation
 JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 ORDER BY participant.id`, schema), conversationUUID, projectID)
 	if err != nil {
 		return localturn.ConversationFloor{}, fmt.Errorf("local turn floor: read the agents: %w", err)

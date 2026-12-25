@@ -1548,7 +1548,7 @@ mod tests {
         use super::pull_request_targets;
 
         let version = serde_json::json!({"tools": [{
-            "id": 7,
+            "id": "00000000-0000-0000-0000-000000000007",
             "type": "github",
             "toolkit_name": "team-github",
             "settings": {

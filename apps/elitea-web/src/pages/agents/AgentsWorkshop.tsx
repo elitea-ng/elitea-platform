@@ -28,12 +28,11 @@ import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useStartAgentChat } from './lib/useStartAgentChat';
 import { AgentChatError } from './ui/AgentChatError';
 import { ApplicationListPanel, type RichCardOptions } from './ui/ApplicationListPanel';
-import { wireId } from '@elitea/client-core/ids';
 
 type Permissions = ReturnType<typeof usePermissionSet>;
 
-/** An agent's id as the folders know it (a number on the wire, a string in the list rows). */
-const entityIdOf = (application: Application): number => wireId(application.id);
+/** An agent's id as the folders know it. */
+const entityIdOf = (application: Application): string => application.id;
 
 /**
  * The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import.

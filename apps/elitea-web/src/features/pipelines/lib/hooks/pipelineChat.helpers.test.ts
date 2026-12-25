@@ -38,7 +38,7 @@ describe('getInitialChatHistory', () => {
 
 describe('buildPipelineParticipant', () => {
   it('returns null when pipelineId or pipelineVersionDetails is missing', () => {
-    expect(buildPipelineParticipant(undefined, 'name', { id: 1 }, 'p1')).toBeNull();
+    expect(buildPipelineParticipant(undefined, 'name', { id: '00000001-0000-4000-8001-000000000000' }, 'p1')).toBeNull();
     expect(buildPipelineParticipant('1', 'name', undefined, 'p1')).toBeNull();
   });
 
@@ -46,7 +46,7 @@ describe('buildPipelineParticipant', () => {
     const participant = buildPipelineParticipant(
       '10',
       'My Pipeline',
-      { id: 5, variables: [{ name: 'x' }], agent_type: 'pipeline', meta: { icon_meta: { url: 'a.png' } } },
+      { id: '00000005-0000-4000-8001-000000000000', variables: [{ name: 'x' }], agent_type: 'pipeline', meta: { icon_meta: { url: 'a.png' } } },
       'proj-1',
     );
     expect(participant).toMatchObject({
@@ -55,7 +55,7 @@ describe('buildPipelineParticipant', () => {
       entityMeta: { id: '10', name: 'My Pipeline', projectId: 'proj-1' },
       entitySettings: {
         variables: [{ name: 'x' }],
-        versionId: 5,
+        versionId: '00000005-0000-4000-8001-000000000000',
         iconMeta: { url: 'a.png' },
         agentType: 'pipeline',
       },
@@ -99,12 +99,12 @@ describe('buildActiveParticipantDetails', () => {
   });
 
   it('defaults agent_type to "pipeline" when the version omits it', () => {
-    const details = buildActiveParticipantDetails('1', 'My Pipeline', { id: 5 }, 'p1');
+    const details = buildActiveParticipantDetails('1', 'My Pipeline', { id: '00000005-0000-4000-8001-000000000000' }, 'p1');
     expect(details).toMatchObject({ id: '1', name: 'My Pipeline', agent_type: 'pipeline', project_id: 'p1' });
   });
 
   it('preserves an explicit agent_type', () => {
-    const details = buildActiveParticipantDetails('1', 'name', { id: 5, agent_type: 'chat' }, 'p1');
+    const details = buildActiveParticipantDetails('1', 'name', { id: '00000005-0000-4000-8001-000000000000', agent_type: 'chat' }, 'p1');
     expect(details).toMatchObject({ agent_type: 'chat' });
   });
 });
@@ -123,22 +123,22 @@ describe('isMessageInFlight', () => {
 
 describe('buildSwitchVersionInput', () => {
   it('leaves versionId undefined until both a conversation id and participant id exist (first version is never a switch)', () => {
-    const input = buildSwitchVersionInput('p1', null, null, { id: 5 });
+    const input = buildSwitchVersionInput('p1', null, null, { id: '00000005-0000-4000-8001-000000000000' });
     expect(input.versionId).toBeUndefined();
   });
 
   it('sets versionId once a conversation and participant are both resolved', () => {
     const input = buildSwitchVersionInput(
       'p1',
-      { id: 7, chat_history: [] },
+      { id: '00000007-0000-4000-8001-000000000000', chat_history: [] },
       { id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} },
-      { id: 5, variables: [{ name: 'x' }], llm_settings: { model_name: 'gpt' }, meta: { icon_meta: { a: 1 } } },
+      { id: '00000005-0000-4000-8001-000000000000', variables: [{ name: 'x' }], llm_settings: { model_name: 'gpt' }, meta: { icon_meta: { a: 1 } } },
     );
     expect(input).toMatchObject({
       projectId: 'p1',
-      conversationId: 7,
+      conversationId: '00000007-0000-4000-8001-000000000000',
       participantId: 9,
-      versionId: 5,
+      versionId: '00000005-0000-4000-8001-000000000000',
       variables: [{ name: 'x' }],
       llmSettings: { model_name: 'gpt' },
       iconMeta: { a: 1 },
@@ -148,11 +148,11 @@ describe('buildSwitchVersionInput', () => {
 
 describe('mergeSwitchedEntitySettings', () => {
   it('merges entitySettings into the previous participant', () => {
-    const prev = { id: '1', entityName: 'application' as const, entityMeta: {}, entitySettings: { versionId: 1 } };
-    expect(mergeSwitchedEntitySettings(prev, { versionId: 2 })).toEqual({ ...prev, entitySettings: { versionId: 2 } });
+    const prev = { id: '1', entityName: 'application' as const, entityMeta: {}, entitySettings: { versionId: '00000001-0000-4000-8001-000000000000' } };
+    expect(mergeSwitchedEntitySettings(prev, { versionId: '00000002-0000-4000-8001-000000000000' })).toEqual({ ...prev, entitySettings: { versionId: '00000002-0000-4000-8001-000000000000' } });
   });
 
   it('returns null unchanged when there is no previous participant', () => {
-    expect(mergeSwitchedEntitySettings(null, { versionId: 2 })).toBeNull();
+    expect(mergeSwitchedEntitySettings(null, { versionId: '00000002-0000-4000-8001-000000000000' })).toBeNull();
   });
 });

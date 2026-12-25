@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	coreagentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -140,7 +141,7 @@ func TestCreateExternalIdentityRefusesUnknownFieldsAndRecordsTheCaller(t *testin
 		t.Fatalf("unknown field = %d", bad.Code)
 	}
 	got := serve(router, http.MethodPost, "/api/v2/admin/external_agent_identities",
-		`{"tenant_project_id":7,"application_id":11,"mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
+		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000011","mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
 	if got.Code != http.StatusCreated || service.lastActor != "42" {
 		t.Fatalf("create = %d %s", got.Code, got.Body)
 	}
@@ -177,7 +178,7 @@ func TestDriftRouteListsOpenFindingsAndHealth(t *testing.T) {
 	drift := &fakeDrift{
 		findings: []reconcile.Finding{
 			{ID: bindingID, Kind: reconcile.KindDisabled, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-1",
-				ExternalAgentIdentityID: bindingID, TenantProjectID: 7, ApplicationID: 11, RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
+				ExternalAgentIdentityID: bindingID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
 			{ID: bindingID, Kind: reconcile.KindOrphan, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-2", DetectedAt: at, LastSeenAt: at},
 		},
 		health: []reconcile.ProviderHealth{{Provider: "entra", ConsecutiveFailures: 3, AdmissionDenied: true, LastPassAt: at},

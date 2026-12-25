@@ -39,7 +39,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
@@ -60,7 +59,7 @@ type Callees interface {
 
 // Grants reads the approved and stale grants whose caller is one of callerIDs.
 type Grants interface {
-	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error)
+	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) ([]dg.Grant, error)
 }
 
 // Edge is the desktop agent Y and the nested agent X it starts as a child.
@@ -147,8 +146,8 @@ func (e *Evaluator) apply(ctx context.Context, edge Edge, out *Outcome, versionD
 	notice := delegationnotice.Notice{
 		ID: edge.NoticeID,
 		Edge: delegationnotice.Edge{
-			CallerID: edge.CallerApplicationID.Int64(), CallerName: caller.Name,
-			CalleeID: edge.CalleeApplicationID.Int64(), CalleeName: callee.Name,
+			CallerID: edge.CallerApplicationID, CallerName: caller.Name,
+			CalleeID: edge.CalleeApplicationID, CalleeName: callee.Name,
 			Kind: string(dg.EdgeAgentTool),
 		},
 		Missing: []delegationnotice.Item{},
@@ -203,13 +202,13 @@ func snapshotError(which string, err error) error {
 // edgeGrant is the approved or stale grant of the edge, whatever its kind, read
 // in the order the worker reads them: an agent attached as a tool first.
 func (e *Evaluator) edgeGrant(ctx context.Context, edge Edge) (*dg.Grant, error) {
-	grants, err := e.grants.ConsumableFromCallers(ctx, edge.ProjectID, []int64{edge.CallerApplicationID.Int64()})
+	grants, err := e.grants.ConsumableFromCallers(ctx, edge.ProjectID, []objectids.ApplicationID{edge.CallerApplicationID})
 	if err != nil {
 		return nil, fmt.Errorf("delegation edge: read the edge's grant: %w", err)
 	}
 	for _, kind := range []dg.EdgeKind{dg.EdgeAgentTool, dg.EdgePipelineChild, dg.EdgeSubAgent, dg.EdgePipelineNode} {
 		for i := range grants {
-			if objectids.ApplicationIDFromInt64(grants[i].Edge.CalleeEntityID) == edge.CalleeApplicationID && grants[i].Edge.Kind == kind {
+			if grants[i].Edge.CalleeEntityID == edge.CalleeApplicationID && grants[i].Edge.Kind == kind {
 				return &grants[i], nil
 			}
 		}
@@ -276,9 +275,9 @@ func toolKey(tool map[string]any) (string, bool) {
 	if toolType == "" || toolType == "application" {
 		return "", false
 	}
-	if id, ok := tool["id"].(json.Number); ok {
-		if n, err := strconv.ParseInt(id.String(), 10, 64); err == nil && n > 0 {
-			return "toolkit:" + strconv.FormatInt(n, 10), true
+	if text, ok := tool["id"].(string); ok {
+		if id, ok := objectids.Param[objectids.ToolkitID](text); ok {
+			return "toolkit:" + id.String(), true
 		}
 	}
 	return "builtin:" + toolType, true

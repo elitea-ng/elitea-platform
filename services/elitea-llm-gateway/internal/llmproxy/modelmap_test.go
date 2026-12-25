@@ -137,7 +137,7 @@ func newDispatchSpy() *dispatchSpy {
 // ── the fixture ───────────────────────────────────────────────────────────────
 
 // mapProjectID is the project every request in this file carries.
-const mapProjectID = "42"
+const mapProjectID = "00000000-0000-0000-0000-000000000042"
 
 // modelMapRows are three configured llm_model rows whose advertised
 // elitea_title differs from the provider's own data.name — the exact condition

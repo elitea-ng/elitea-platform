@@ -31,14 +31,14 @@ func TestPostgresDelegationNoticeFoldsOntoTheAnswer(t *testing.T) {
 	admitted := admitPostgresAgentExecution(t, pool, conversationID, responseID, clientGeneration)
 	seedCurrentAgentResponseGroup(t, pool, conversationID, responseID, clientGeneration, admitted.ExecutionID)
 	groupID := currentResponseGroupID(t, pool, responseID)
-	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`, groupID); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`), groupID); err != nil {
 		t.Fatal(err)
 	}
 	// The calling agent is a saved one: the stored notice names it, whatever label the worker sent.
-	if _, err := pool.Exec(t.Context(), `CREATE TABLE IF NOT EXISTS p_1.applications (
-    id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL);
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (2, 'Real Agent2', 'fixture', 11)`); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL);
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	store, err := newPostgresSharedStore(pool)
@@ -53,14 +53,14 @@ INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (2, 'Real 
 				frameType, conversationID, bindingMessage, clientGeneration, notice)),
 		}
 		return store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projectDelegationNotice(t.Context(), tx, 1, frame)
+			return projectDelegationNotice(t.Context(), tx, pn(1), frame)
 		})
 	}
 	refused := `{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","secret":"hunter2",
-"edge":{"caller_id":2,"caller_name":"elitea-agent","callee_id":1,"callee_name":"Agent1","kind":"agent_tool"},
+"edge":{"caller_id":"00000000-0000-0000-0000-000000000002","caller_name":"elitea-agent","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},
 "missing":[{"kind":"toolkit","name":"Git"}]}`
 	narrowed := `{"id":"call-2","kind":"narrowed","reason":"stale","grant_id":5,"missing_total":1,
-"edge":{"caller_id":2,"callee_id":3,"callee_name":"Agent3","kind":"pipeline_child"},
+"edge":{"caller_id":"00000000-0000-0000-0000-000000000002","callee_id":"00000000-0000-0000-0000-000000000003","callee_name":"Agent3","kind":"pipeline_child"},
 "missing":[{"kind":"toolkit","name":"Database"}]}`
 	for _, step := range []struct{ frameType, notice string }{
 		{delegationnotice.EventRefused, refused},
@@ -77,8 +77,8 @@ INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (2, 'Real 
 	}
 
 	var meta []byte
-	if err := pool.QueryRow(t.Context(), `
-SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&meta); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`
+SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), groupID).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	notices := delegationnotice.Decode(meta)
@@ -95,7 +95,7 @@ SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_1.chat_me
 		t.Fatalf("an unknown key was stored: %s", meta)
 	}
 	var grounding bool
-	if err := pool.QueryRow(t.Context(), `SELECT meta ? 'grounding' FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&grounding); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`SELECT meta ? 'grounding' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), groupID).Scan(&grounding); err != nil {
 		t.Fatal(err)
 	}
 	if !grounding {
@@ -116,8 +116,8 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	seedAuthCoreTables(t, pool)
 	ctx := t.Context()
 	// The application tables belong to the agent editor, not the ledgered schema.
-	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS p_1.applications (
-    id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL)`); err != nil {
+	if _, err := pool.Exec(ctx, tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL)`)); err != nil {
 		t.Fatal(err)
 	}
 	var ada, grace, nameless int64
@@ -135,10 +135,17 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		}
 	}
 	for _, app := range []struct {
-		id    int64
+		id    objectids.ApplicationID
 		owner int64
-	}{{216101, ada}, {216102, ada}, {216103, nameless}} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ($1, 'Fixture', 'fixture', $2)`,
+	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($1, 'Fixture', 'fixture', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`),
+			app.id, pn(1)); err != nil {
+			t.Fatal(err)
+		}
+		// The agent's person is the author of its newest version: the owner column names the project.
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, llm_settings, instructions,
+    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
+VALUES ($1, 'base', 'draft', $2, '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
 			app.id, app.owner); err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +153,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	// 216102 has registry owners: they win over the application's owner.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier, business_owner_id, technical_owner_id)
-VALUES (1, 216102, 'medium', $1, $2)`, grace, ada); err != nil {
+VALUES ($3, $4, 'medium', $1, $2)`, grace, ada, pn(1), na(216102)); err != nil {
 		t.Fatal(err)
 	}
 	editors, err := NewDelegationEditors(pool)
@@ -155,17 +162,17 @@ VALUES (1, 216102, 'medium', $1, $2)`, grace, ada); err != nil {
 	}
 	for _, c := range []struct {
 		name  string
-		app   int64
+		app   objectids.ApplicationID
 		limit int
 		want  []string
 	}{
-		{"the application's owner when there is no registry row", 216101, 3, []string{"Ada"}},
-		{"registry owners first, in order", 216102, 3, []string{"Grace", "Ada"}},
-		{"bounded", 216102, 1, []string{"Grace"}},
-		{"an owner with no name is not offered", 216103, 3, nil},
-		{"an unknown agent has no one to ask", 999999, 3, nil},
+		{"the newest version's author when there is no registry row", na(216101), 3, []string{"Ada"}},
+		{"registry owners first, in order", na(216102), 3, []string{"Grace", "Ada"}},
+		{"bounded", na(216102), 1, []string{"Grace"}},
+		{"an owner with no name is not offered", na(216103), 3, nil},
+		{"an unknown agent has no one to ask", na(999999), 3, nil},
 	} {
-		got, err := editors.EditorNames(ctx, 1, objectids.ApplicationID(c.app), c.limit)
+		got, err := editors.EditorNames(ctx, pn(1), c.app, c.limit)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -174,13 +181,13 @@ VALUES (1, 216102, 'medium', $1, $2)`, grace, ada); err != nil {
 		}
 	}
 	// A live frame names the calling agent by its saved name (#2276); a gone one keeps the worker's label.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.applications SET name = 'Release helper' WHERE id = 216101`); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.applications SET name = 'Release helper' WHERE id = $1`), na(216101)); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[int64]string{216101: "Release helper", 999999: ""} {
-		got, err := editors.AgentName(ctx, 1, objectids.ApplicationID(id))
+	for id, want := range map[objectids.ApplicationID]string{na(216101): "Release helper", na(999999): ""} {
+		got, err := editors.AgentName(ctx, pn(1), id)
 		if err != nil || got != want {
-			t.Errorf("AgentName(%d) = %q, %v; want %q", id, got, err, want)
+			t.Errorf("AgentName(%s) = %q, %v; want %q", id, got, err, want)
 		}
 	}
 }

@@ -11,7 +11,7 @@ import type {
 } from '@/shared/api/generated/model';
 
 import type { EditPipelineVersionFields } from './useEditPipelineVersionFields';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * Pure mapping helpers for `EditPipeline.tsx`, split into their own file
@@ -291,7 +291,7 @@ export function toChatPipelineVersionDetails(version: ApplicationVersionDetail |
  * `features/agents/index.ts` already makes for `AgentEditorDeps`).
  */
 export interface EditPipelineVersionOption {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly created_at?: string | undefined;
   readonly status?: string | undefined;
@@ -309,7 +309,7 @@ export interface EditPipelineVersionOption {
  */
 export function toVersionOptions(versions: readonly ApplicationVersionSummary[]): EditPipelineVersionOption[] {
   return versions.map((version) => ({
-    id: wireId(version.id),
+    id: version.id,
     name: version.name,
     created_at: version.created_at,
     status: version.status,

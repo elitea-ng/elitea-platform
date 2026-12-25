@@ -47,7 +47,7 @@ func (v fixedTokenValidator) ValidateToken(context.Context, string) (auth.User, 
 type fixedRunTokenValidator struct{ user auth.User }
 
 func (v fixedRunTokenValidator) ValidateRunToken(context.Context, string, string) (auth.User, runtoken.Binding, error) {
-	return v.user, runtoken.Binding{ProjectID: 1, ExecutionID: "run-1"}, nil
+	return v.user, runtoken.Binding{ProjectID: pid(1), ExecutionID: "run-1"}, nil
 }
 
 func sessionAuthenticatedAt(authenticatedAt time.Time) browsersession.Session {

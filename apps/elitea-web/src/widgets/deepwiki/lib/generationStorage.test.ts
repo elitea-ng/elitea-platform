@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('createGenerationStorage', () => {
   it('remembers a run and gives it back', () => {
-    const storage = createGenerationStorage(7, 42, () => 1000);
+    const storage = createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', () => 1000);
     storage.save({ invocationId: 'inv-1', startedAt: 1000 });
     expect(storage.load()).toEqual({ invocationId: 'inv-1', startedAt: 1000 });
   });
@@ -28,7 +28,7 @@ describe('createGenerationStorage', () => {
     // The legacy TTL. A generation that died with its tab must not be shown as
     // running for ever on every later visit.
     let clock = 0;
-    const storage = createGenerationStorage(7, 42, () => clock);
+    const storage = createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', () => clock);
     storage.save({ invocationId: 'inv-1', startedAt: 0 });
     clock = GENERATION_STATE_TTL_MS - 1;
     expect(storage.load()).not.toBeNull();
@@ -38,21 +38,21 @@ describe('createGenerationStorage', () => {
   });
 
   it('keeps one run per (project, toolkit)', () => {
-    createGenerationStorage(7, 42).save({ invocationId: 'a', startedAt: Date.now() });
-    createGenerationStorage(7, 43).save({ invocationId: 'b', startedAt: Date.now() });
-    expect(createGenerationStorage(7, 42).load()?.invocationId).toBe('a');
-    expect(createGenerationStorage(7, 43).load()?.invocationId).toBe('b');
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'a', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000043-0000-4000-8001-000000000000').save({ invocationId: 'b', startedAt: Date.now() });
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()?.invocationId).toBe('a');
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000043-0000-4000-8001-000000000000').load()?.invocationId).toBe('b');
   });
 
   it('reads a corrupt entry as none', () => {
     window.localStorage.setItem(`${STORAGE_NAMESPACE}deepwiki.generation.7.42`, '{"invocationId":""}');
-    expect(createGenerationStorage(7, 42).load()).toBeNull();
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
   });
 
   it('lives inside the namespace the logout sweep clears', () => {
-    createGenerationStorage(7, 42).save({ invocationId: 'a', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'a', startedAt: Date.now() });
     for (const key of allKeys()) expect(key.startsWith(STORAGE_NAMESPACE)).toBe(true);
     clearNamespace();
-    expect(createGenerationStorage(7, 42).load()).toBeNull();
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
   });
 });

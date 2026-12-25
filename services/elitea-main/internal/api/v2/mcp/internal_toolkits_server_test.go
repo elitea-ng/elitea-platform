@@ -15,7 +15,7 @@ import (
 )
 
 type recordingInternalToolkitExecutor struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 	operation internalToolkitOperation
 	arguments map[string]any
@@ -32,7 +32,7 @@ func (executor *recordingInternalToolkitExecutor) Execute(
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID.Int64()
+	executor.projectID = projectID
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments
@@ -73,7 +73,7 @@ func internalToolkitTool(operation internalToolkitOperation, permission string) 
 
 func TestInternalToolkitsCategoryPublishesOnlyTruthfulMainOwnedOperations(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
-		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalToolkitsCategory},
+		context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalToolkitsCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal toolkit tools: %v", err)
@@ -134,16 +134,16 @@ func TestInternalToolkitCallUsesExactPermissionAndEndpointProject(t *testing.T) 
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalListToolkits, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/toolkits",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%d actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
+		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
 	}
-	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
+	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
 	}
-	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != "7" {
+	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != guidText(7) {
 		t.Fatalf("permission request = mode:%q project:%q", permissions.mode, permissions.projectID)
 	}
 	if text := textOf(t, result); text != `{"rows":[],"total":0}` {
@@ -160,8 +160,8 @@ func TestInternalToolkitCallRefusesForeignProjectBeforeAuthorization(t *testing.
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalListToolkits, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/toolkits",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":8}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000008"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -177,7 +177,7 @@ func TestInternalToolkitInfrastructureFailureIsRedacted(t *testing.T) {
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalUpdateToolkit, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/toolkits",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{}}}`))
 
 	text := textOf(t, result)

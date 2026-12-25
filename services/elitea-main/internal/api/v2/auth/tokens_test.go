@@ -228,20 +228,20 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.Routes().ServeHTTP(rec, browserSessionTokenRequest(
-		"/token/", `{"name":"team-key","project_id":42}`,
+		"/token/", `{"name":"team-key","project_id":"00000000-0000-0000-0000-000000000042"}`,
 	))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotProjectID == nil || *gotProjectID != 42 {
+	if gotProjectID == nil || *gotProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("repository project = %v, want 42", gotProjectID)
 	}
 	var response Token
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	if response.ProjectID == nil || *response.ProjectID != 42 {
+	if response.ProjectID == nil || *response.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("response project = %v, want 42", response.ProjectID)
 	}
 }
@@ -297,7 +297,7 @@ func TestTokenCreateRefusesNonMemberProject(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.Routes().ServeHTTP(rec, browserSessionTokenRequest(
-		"/token/", `{"name":"team-key","project_id":42}`,
+		"/token/", `{"name":"team-key","project_id":"00000000-0000-0000-0000-000000000042"}`,
 	))
 
 	if rec.Code != http.StatusForbidden {
@@ -310,7 +310,7 @@ func TestTokenCreateRefusesNonMemberProject(t *testing.T) {
 	if response.Error.Type != "permission_error" || response.Error.Code != "project_forbidden" {
 		t.Fatalf("error envelope = %+v", response.Error)
 	}
-	if !strings.Contains(response.Error.Message, "42") {
+	if !strings.Contains(response.Error.Message, objectids.ProjectIDFromTestNumber(42).String()) {
 		t.Fatalf("message = %q, want the requested project named", response.Error.Message)
 	}
 }
@@ -324,7 +324,10 @@ func TestTokenCreateRefusesMalformedProjectID(t *testing.T) {
 		"zero":         `{"name":"k","project_id":0}`,
 		"negative":     `{"name":"k","project_id":-1}`,
 		"aboveInt32":   `{"name":"k","project_id":2147483648}`,
-		"string":       `{"name":"k","project_id":"42"}`,
+		"numberText":   `{"name":"k","project_id":"42"}`,
+		"upperCase":    `{"name":"k","project_id":"00000000-0000-0000-0000-00000000004A"}`,
+		"nilGUID":      `{"name":"k","project_id":"00000000-0000-0000-0000-000000000000"}`,
+		"integer":      `{"name":"k","project_id":42}`,
 		"float":        `{"name":"k","project_id":42.5}`,
 		"boolean":      `{"name":"k","project_id":true}`,
 		"object":       `{"name":"k","project_id":{"id":42}}`,
@@ -364,17 +367,17 @@ func TestTokenCreateRefusesMalformedProjectID(t *testing.T) {
 // Without this, a bound key is indistinguishable from an unbound one.
 func TestTokenReadsReportProjectBinding(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	bound := int64(42)
+	bound := objectids.ProjectIDFromTestNumber(42)
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))},
+					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
 					{ID: 12, UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
 			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
-				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))}, nil
+				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
 	}
@@ -388,7 +391,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed) != 2 || listed[0].ProjectID == nil || *listed[0].ProjectID != 42 || listed[1].ProjectID != nil {
+	if len(listed) != 2 || listed[0].ProjectID == nil || *listed[0].ProjectID != objectids.ProjectIDFromTestNumber(42) || listed[1].ProjectID != nil {
 		t.Fatalf("listed bindings = %+v", listed)
 	}
 
@@ -401,7 +404,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&single); err != nil {
 		t.Fatal(err)
 	}
-	if single.ProjectID == nil || *single.ProjectID != 42 {
+	if single.ProjectID == nil || *single.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("get binding = %v, want 42", single.ProjectID)
 	}
 }
@@ -417,7 +420,7 @@ func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 	for _, method := range []string{http.MethodPut, http.MethodPatch} {
 		for _, target := range []string{"/token/", "/token/" + tokenUUID} {
 			rec := httptest.NewRecorder()
-			handler.Routes().ServeHTTP(rec, authenticatedTokenRequest(method, target, `{"project_id":42}`))
+			handler.Routes().ServeHTTP(rec, authenticatedTokenRequest(method, target, `{"project_id":"00000000-0000-0000-0000-000000000042"}`))
 			if rec.Code != http.StatusMethodNotAllowed {
 				t.Fatalf("%s %s status = %d, want 405", method, target, rec.Code)
 			}

@@ -55,6 +55,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/config"
@@ -330,7 +331,7 @@ func signalEntry(s proxy.Signal) *runtimev1.EgressSignalV1 {
 	return &runtimev1.EgressSignalV1{
 		EventId: s.EventID, Type: signalType(s.Type), Reason: s.Reason,
 		Host: s.Host, Port: uint32(max(s.Port, 0)), //nolint:gosec // a port is 0..65535
-		ExecutionId: s.ExecutionID, ProjectId: s.ProjectID.Int64(), ClientKey: s.ClientKey,
+		ExecutionId: s.ExecutionID, ProjectId: projectText(s.ProjectID), ClientKey: s.ClientKey,
 		Count: s.Count, FirstSeenUnixMs: s.FirstSeen.UnixMilli(), LastSeenUnixMs: s.LastSeen.UnixMilli(),
 	}
 }
@@ -404,7 +405,7 @@ func (r *Reporter) deliver(request *runtimev1.ReportRunSummaryRequestV1) {
 
 func (r *Reporter) request(s proxy.Summary) *runtimev1.ReportRunSummaryRequestV1 {
 	request := &runtimev1.ReportRunSummaryRequestV1{
-		ReplicaId: r.replicaID, ExecutionId: s.ExecutionID, ProjectId: s.ProjectID.Int64(),
+		ReplicaId: r.replicaID, ExecutionId: s.ExecutionID, ProjectId: projectText(s.ProjectID),
 		Final: s.Final, ReplicaShutdown: s.ReplicaShutdown, TokenExpiresAtUnix: s.TokenExpiresAt.Unix(),
 		Connections: s.Connections, BytesUp: s.BytesUp, BytesDown: s.BytesDown, OtherHosts: s.OtherHosts,
 	}
@@ -512,4 +513,12 @@ func final(err error) bool {
 		return true
 	}
 	return false
+}
+
+// projectText is the canonical text of a project, or empty text for none.
+func projectText(id objectids.ProjectID) string {
+	if id.IsZero() {
+		return ""
+	}
+	return id.String()
 }

@@ -137,7 +137,7 @@ func TestBudgetCounter_NeverNegative_AcrossEveryExitPath(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ch.Chat(httptest.NewRecorder(), chatReqWithProject(t, "77", false))
+			ch.Chat(httptest.NewRecorder(), chatReqWithProject(t, "00000000-0000-0000-0000-000000000077", false))
 		}()
 	}
 	wg.Wait()
@@ -147,7 +147,7 @@ func TestBudgetCounter_NeverNegative_AcrossEveryExitPath(t *testing.T) {
 	errRouter.chatErr = &schemas.BifrostError{Error: &schemas.ErrorField{Message: "upstream boom"}}
 	errH := newTestHandler(errRouter, nil, nil, WithBudgetGate(gate, &fakeCostEstimator{totalNano: perChatNano}))
 	errRec := httptest.NewRecorder()
-	errH.Chat(errRec, chatReqWithProject(t, "77", false))
+	errH.Chat(errRec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000077", false))
 	if errRec.Code == http.StatusOK {
 		t.Fatalf("provider-error path returned 200; the fake router did not fail the request")
 	}
@@ -164,7 +164,7 @@ func TestBudgetCounter_NeverNegative_AcrossEveryExitPath(t *testing.T) {
 	}
 	blockH := newTestHandler(blockRouter, nil, nil, WithBudgetGate(blockGate, &fakeCostEstimator{totalNano: perChatNano}))
 	blockRec := httptest.NewRecorder()
-	blockH.Chat(blockRec, chatReqWithProject(t, "77", false))
+	blockH.Chat(blockRec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000077", false))
 	if blockRec.Code != http.StatusPaymentRequired {
 		t.Fatalf("admission-block path status = %d, want 402", blockRec.Code)
 	}
@@ -180,7 +180,7 @@ func TestBudgetCounter_NeverNegative_AcrossEveryExitPath(t *testing.T) {
 	}
 	imgH := newTestHandler(imgRouter, nil, nil, WithBudgetGate(gate, &fakeCostEstimator{totalNano: perChatNano}))
 	imgRec := httptest.NewRecorder()
-	imgH.ImageGeneration(imgRec, imageReqNoUsage("77"))
+	imgH.ImageGeneration(imgRec, imageReqNoUsage("00000000-0000-0000-0000-000000000077"))
 	if imgRec.Code != http.StatusOK {
 		t.Fatalf("image path status = %d, want 200", imgRec.Code)
 	}
@@ -244,7 +244,7 @@ func TestCheckBudget_AdmissionPassesNoEstimate(t *testing.T) {
 	// admission, this is the value that would show up on the gate.
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, &fakeCostEstimator{totalNano: 999_000_000}))
 
-	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "77", false))
+	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "00000000-0000-0000-0000-000000000077", false))
 	h.DrainBilling()
 
 	if got := gate.firstAdmissionCost(t); got != 0 {
@@ -263,7 +263,7 @@ func TestBillingRefusedAfterDrain_AppliesNothing(t *testing.T) {
 
 	h.DrainBilling() // billing closed
 
-	got := h.updateUsage(context.Background(), "openai", "gpt-4o", 10, 20, "77", "")
+	got := h.updateUsage(context.Background(), "openai", "gpt-4o", 10, 20, "00000000-0000-0000-0000-000000000077", "")
 	if got != billRefused {
 		t.Fatalf("updateUsage after drain = %v, want billRefused", got)
 	}

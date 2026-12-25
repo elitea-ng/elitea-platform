@@ -31,7 +31,10 @@ import {
   replaceApplicationIcon as replaceApplicationIconRequest,
   uploadApplicationIcon as uploadApplicationIconRequest,
 } from '@/shared/api/generated/applications/applications';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
+
+/** The upload route names a version in its path, and the server never reads it; the nil GUID is the placeholder. */
+const NO_VERSION_GUID = '00000000-0000-0000-0000-000000000000';
 
 /** The stored shape of `application_versions.meta.icon_meta`. */
 export interface ApplicationIconMeta {
@@ -52,11 +55,10 @@ export async function uploadApplicationIconFile(
   projectId: string,
   params: UploadApplicationIconParams,
 ): Promise<ApplicationIconMeta | null> {
-  // `versionId` is a required positional arg of the generated fetcher (the
-  // route also accepts an optional trailing segment), but `UploadIcon`'s own
-  // Go body never reads it — only `projectID`. `0` is therefore inert, not a
-  // real version reference; binding is the separate PUT below.
-  const response = await uploadApplicationIconRequest(projectId, 0, { file: params.file });
+  // The route names a version, but `UploadIcon`'s own Go body never reads it — only the project.
+  // The path needs a GUID, so the nil GUID stands in: it is not a version reference; binding is the
+  // separate PUT below.
+  const response = await uploadApplicationIconRequest(projectId, NO_VERSION_GUID, { file: params.file });
   const body = (response as { data: { ok: boolean; url: string; icon_meta?: { url: string; width: number; height: number } } }).data;
   if (!body.icon_meta) return null; // the "no file" fast path — matches the baseline's own no-op
   return { url: body.icon_meta.url, width: body.icon_meta.width, height: body.icon_meta.height };
@@ -81,7 +83,7 @@ export interface BindApplicationIconParams {
 
 export async function bindApplicationIcon(projectId: string, params: BindApplicationIconParams): Promise<void> {
   const body: Record<string, unknown> = params.iconMeta ? { ...params.iconMeta } : {};
-  await replaceApplicationIconRequest(projectId, wireId(params.versionId), body);
+  await replaceApplicationIconRequest(projectId, params.versionId, body);
 }
 
 export function useBindApplicationIconMutation(
@@ -95,7 +97,7 @@ export function useBindApplicationIconMutation(
     // `getApplication` query, so invalidating anything else would leave the
     // header/list card showing the old icon until an unrelated refetch.
     onSuccess: (_data, params) => {
-      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(params.applicationId)) });
+      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, params.applicationId) });
       // #1995: the agents list card shows this icon too, and its query is
       // cached; without this the dashboard kept the old glyph for 30 s.
       void queryClient.invalidateQueries({ queryKey: getListApplicationsQueryKey(projectId) });

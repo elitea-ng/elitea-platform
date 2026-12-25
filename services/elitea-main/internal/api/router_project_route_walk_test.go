@@ -96,7 +96,7 @@ var projectRouteAllowlist = map[string]string{
 }
 
 const (
-	walkOwnProject     = "7"
+	walkOwnProject     = "00000000-0000-0000-0000-000000000007"
 	walkForeignProject = "8"
 )
 

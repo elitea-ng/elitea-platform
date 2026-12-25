@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 )
@@ -70,8 +71,8 @@ type modeWorld struct {
 
 func newModeWorld(t *testing.T, modes ...profile.Mode) *modeWorld {
 	t.Helper()
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, resolver, _, _, definitions := governedWorldWithDefinitions(t, stored, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, resolver, _, _, definitions := governedWorldWithDefinitions(t, stored, objectids.ToolkitIDFromTestNumber(21))
 	reader := &scriptedModes{modes: modes}
 	admission := governedAdmissionForTest(t).WithModeReader(reader)
 	store := &modeStore{recordingAdmissionStore: *successfulRecordingStore()}
@@ -113,7 +114,7 @@ func (w *modeWorld) carried(t *testing.T) profile.Resolution {
 // reference, and the store sees the Enforce resolution with the boot revision.
 func TestEnforceAdmissionIsTodays(t *testing.T) {
 	w := newModeWorld(t, profile.ModeEnforce)
-	w.submit(t, governedSubmit(t, 21))
+	w.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 	if w.store.admission.GovernedCredentials == nil || len(w.store.admission.GovernedCredentials.References) != 1 {
 		t.Fatalf("freeze = %+v", w.store.admission.GovernedCredentials)
 	}
@@ -121,13 +122,13 @@ func TestEnforceAdmissionIsTodays(t *testing.T) {
 		t.Fatalf("resolution = %+v", got)
 	}
 	// With no mode wiring at all (an upgrade) the admission is the same.
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, _, _ := governedWorld(t, stored, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, _, _ := governedWorld(t, stored, objectids.ToolkitIDFromTestNumber(21))
 	plain := &modeStore{recordingAdmissionStore: *successfulRecordingStore()}
 	service := testAdmissionService(t, &plain.recordingAdmissionStore)
 	service.store = plain
 	service.WithGovernedCredentials(credentials)
-	if _, err := service.Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := service.Submit(context.Background(), governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err != nil {
 		t.Fatal(err)
 	}
 	if plain.admission.Record.RequestDigest != w.store.admission.Record.RequestDigest ||
@@ -145,7 +146,7 @@ func TestOffAndAuditOnlyDoNotFreezeOrRewrite(t *testing.T) {
 	legacy := &modeStore{recordingAdmissionStore: *successfulRecordingStore()}
 	legacyService := testAdmissionService(t, &legacy.recordingAdmissionStore)
 	legacyService.store = legacy
-	if _, err := legacyService.Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := legacyService.Submit(context.Background(), governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err != nil {
 		t.Fatal(err)
 	}
 	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
@@ -153,7 +154,7 @@ func TestOffAndAuditOnlyDoNotFreezeOrRewrite(t *testing.T) {
 			w := newModeWorld(t, mode)
 			// A resolver that would refuse: the freeze must not even run.
 			w.resolver.revoked = true
-			w.submit(t, governedSubmit(t, 21))
+			w.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 			if len(w.resolver.governed) != 0 {
 				t.Fatalf("the freeze resolved %d toolkits", len(w.resolver.governed))
 			}
@@ -175,7 +176,7 @@ func TestOffAndAuditOnlyDoNotFreezeOrRewrite(t *testing.T) {
 // the admitted input is unchanged.
 func TestAuditOnlyEvaluatesACopy(t *testing.T) {
 	w := newModeWorld(t, profile.ModeAudit)
-	request := governedSubmit(t, 21)
+	request := governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))
 	before, err := proto.Marshal(request.Input)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +190,7 @@ func TestAuditOnlyEvaluatesACopy(t *testing.T) {
 		t.Fatal("the evaluator changed the request input")
 	}
 	off := newModeWorld(t, profile.ModeOff)
-	off.submit(t, governedSubmit(t, 21))
+	off.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 	if len(off.evaluator.calls) != 0 {
 		t.Fatal("Off must not evaluate")
 	}
@@ -199,7 +200,7 @@ func TestAuditOnlyEvaluatesACopy(t *testing.T) {
 // flips between calls cannot produce a mixed admission.
 func TestTheModeIsResolvedOnce(t *testing.T) {
 	w := newModeWorld(t, profile.ModeOff, profile.ModeEnforce, profile.ModeEnforce)
-	w.submit(t, governedSubmit(t, 21))
+	w.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 	if w.modes.reads != 1 {
 		t.Fatalf("the mode was read %d times, want once", w.modes.reads)
 	}
@@ -213,17 +214,17 @@ func TestTheModeIsResolvedOnce(t *testing.T) {
 
 // A retry of a committed admission is replayed before anything is resolved.
 func TestAReplayReadsNoMode(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, _, _, replays := governedWorldWithReplays(t, stored, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, _, _, replays := governedWorldWithReplays(t, stored, objectids.ToolkitIDFromTestNumber(21))
 	first := newModeWorld(t, profile.ModeEnforce)
-	first.submit(t, governedSubmit(t, 21))
+	first.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 	replays.outcome, replays.digest, replays.found = executionapp.AdmissionOutcome{ExecutionID: "e", CommandID: "c"}, first.store.admission.Record.RequestDigest, true
 
 	reader := &scriptedModes{modes: []profile.Mode{profile.ModeEnforce}}
 	replayStore := successfulRecordingStore()
 	service := testAdmissionService(t, replayStore).WithGovernedCredentials(credentials).
 		WithCredentialModes(governedAdmissionForTest(t).WithModeReader(reader), &fakeContinuations{})
-	if _, err := service.Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := service.Submit(context.Background(), governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err != nil {
 		t.Fatal(err)
 	}
 	if reader.reads != 0 {
@@ -238,7 +239,7 @@ func TestFlagOffAdmissionReadsNoMode(t *testing.T) {
 	service := testAdmissionService(t, &store.recordingAdmissionStore)
 	service.store = store
 	service.WithCredentialModes(profile.LegacyAdmission(false).WithModeReader(reader), &fakeContinuations{})
-	if _, err := service.Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := service.Submit(context.Background(), governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err != nil {
 		t.Fatal(err)
 	}
 	if reader.reads != 0 {
@@ -251,7 +252,7 @@ func TestFlagOffAdmissionReadsNoMode(t *testing.T) {
 
 func continuedRequest(t *testing.T) SubmitRequest {
 	t.Helper()
-	request := governedSubmit(t, 21)
+	request := governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))
 	turn := request.CurrentTurn
 	request.CurrentTurn = nil
 	request.SIOEvent = "chat_continue_predict"
@@ -261,7 +262,7 @@ func continuedRequest(t *testing.T) SubmitRequest {
 	request.Input.HitlAction = proto.String("approve")
 	request.Input.HitlDecisions = []byte(`[{"interrupt_id":"interrupt-root-1","action":"approve","value":""}]`)
 	request.CurrentContinueTurn = &CurrentContinueTurn{
-		ProjectID: 7, ActorUserID: 19, ConversationUUID: turn.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 19, ConversationUUID: turn.ConversationUUID,
 		TargetParticipantID: turn.TargetParticipantID, Kind: CurrentRegenerationApplication,
 		ApplicationID: turn.ApplicationID, ApplicationVersionID: turn.ApplicationVersionID, QuestionID: turn.QuestionID,
 		ResponseMessageID: turn.ResponseMessageID, ExecutionGeneration: turn.QuestionID,
@@ -309,7 +310,7 @@ func TestAContinuationOfALegacyRunFollowsTheMode(t *testing.T) {
 		t.Fatal("a legacy continuation was frozen")
 	}
 	fresh := newModeWorld(t, profile.ModeOff)
-	fresh.submit(t, governedSubmit(t, 21))
+	fresh.submit(t, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21)))
 	if len(fresh.continued.scopes) != 0 {
 		t.Fatalf("a fresh turn looked up a predecessor: %v", fresh.continued.scopes)
 	}
@@ -333,7 +334,7 @@ func TestAnUnreadablePredecessorIsEnforce(t *testing.T) {
 func TestACarriedResolutionIsKept(t *testing.T) {
 	w := newModeWorld(t, profile.ModeEnforce)
 	ctx := profile.WithResolution(context.Background(), profile.Resolution{Mode: profile.ModeAudit, RevisionID: "r1"})
-	if _, err := w.service.Submit(ctx, governedSubmit(t, 21)); err != nil {
+	if _, err := w.service.Submit(ctx, governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.carried(t); got.Mode != profile.ModeAudit || w.modes.reads != 0 {

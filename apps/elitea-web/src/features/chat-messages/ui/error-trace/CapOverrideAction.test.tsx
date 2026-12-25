@@ -43,7 +43,7 @@ function renderAction(code: string | undefined, cap?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <CapOverrideAction projectId="7" messageId={MESSAGE} code={code} cap={cap} />
+      <CapOverrideAction projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} code={code} cap={cap} />
     </QueryClientProvider>,
   );
 }
@@ -66,7 +66,7 @@ describe('CapOverrideAction', () => {
     render(
       <QueryClientProvider client={client}>
         <AnswerGuardrails answer={answer} projectId={undefined} settled><p>generic runtime error</p></AnswerGuardrails>
-        <CapOverrideAction projectId="7" messageId={MESSAGE} code="CAP_REACHED" />
+        <CapOverrideAction projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} code="CAP_REACHED" />
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('blocked-notice')).toHaveTextContent('The run stopped at its limit.');

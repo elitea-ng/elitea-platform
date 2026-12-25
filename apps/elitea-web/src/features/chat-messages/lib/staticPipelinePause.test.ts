@@ -71,9 +71,9 @@ describe("static occurrence controls", () => {
         proof("a", kind),
         undefined,
       )!;
-      const body = staticContinuationBody(pause, 7, generation, "Continue", []);
+      const body = staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Continue", []);
       expect(body).toEqual({
-        project_id: 7,
+        project_id: '00000007-0000-4000-8001-000000000000',
         conversation_uuid: generation,
         message_id: response,
         thread_id: "root",
@@ -105,7 +105,7 @@ describe("static occurrence controls", () => {
     };
     const selected = inventory().pauses[1]!.proof.pause_id;
     expect(
-      staticContinuationBody(pause, 7, generation, "Proceed", [selected]),
+      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Proceed", [selected]),
     ).toMatchObject({
       static_decisions: [
         {
@@ -263,12 +263,12 @@ describe("static occurrence controls", () => {
       tools,
     )!;
     expect(() =>
-      staticContinuationBody(pause, 7, generation, "é".repeat(4097), [
+      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "é".repeat(4097), [
         tools.pauses[0]!.proof.pause_id,
       ]),
     ).toThrow();
     expect(() =>
-      staticContinuationBody(pause, 7, generation, "Proceed", ["unknown"]),
+      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Proceed", ["unknown"]),
     ).toThrow();
   });
   it("restores original persisted identity without synthesizing HITL", () => {
@@ -395,11 +395,11 @@ describe("static occurrence controls", () => {
     expect(pause?.messageId).toBe(response);
     expect(pause?.generation).toBe(generation);
     expect(
-      staticContinuationBody(pause!, 7, generation, "Continue", [
+      staticContinuationBody(pause!, '00000007-0000-4000-8001-000000000000', generation, "Continue", [
         proof("d", "after").pause_id,
       ]),
     ).toEqual({
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       conversation_uuid: generation,
       message_id: response,
       thread_id: "root",

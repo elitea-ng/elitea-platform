@@ -63,14 +63,14 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
 	resourceProject, err := parseProjectID(admission.Record.Job.ResourceProjectID)
-	if err != nil || resourceProject > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf(
 			"resource project: %w",
 			errors.New("project ID must fit the current integer schema"),
 		)
 	}
 	projectionProject, err := parseProjectID(admission.Record.Job.ProjectionProjectID)
-	if err != nil || projectionProject > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf(
 			"projection project: %w",
 			errors.New("project ID must fit the current integer schema"),
@@ -165,7 +165,7 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	if err := insertRuntimeInputBundle(
-		ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt,
+		ctx, txQueries, resourceProject, admission.Record, timing.AdmittedAt,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -174,8 +174,8 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		Generation:          int64(admission.Record.Job.Generation),
 		CommandID:           admission.Record.Job.CommandID,
 		TenantID:            admission.Record.Job.TenantID,
-		ResourceProjectID:   int32(resourceProject),
-		ProjectionProjectID: int32(projectionProject),
+		ResourceProjectID:   resourceProject,
+		ProjectionProjectID: projectionProject,
 		ActorID:             admission.Record.Job.ActorID,
 		PrincipalRef:        admission.Record.Job.ActorID,
 		CapabilityVersion:   r.policy.CapabilityVersion,
@@ -229,7 +229,7 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("insert toolkit discovery command outbox: %w", err)
 	}
 	securityContext, err := admitExecutionProfile(ctx, tx, pgxRows(tx), r.policy.CredentialProfile,
-		admissionPin{executionID: admission.Record.Outbox.ExecutionID}, recordFacts(admission.Record, timing.AdmittedAt, 0))
+		admissionPin{executionID: admission.Record.Outbox.ExecutionID}, recordFacts(admission.Record, timing.AdmittedAt, objectids.ApplicationVersionID{}))
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}

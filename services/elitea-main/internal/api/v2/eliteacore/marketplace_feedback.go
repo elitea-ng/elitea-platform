@@ -65,11 +65,12 @@ func writeFeedbackError(w http.ResponseWriter, err error) bool {
 }
 
 func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID objectids.ProjectID, listingID int64, ok bool) {
-	projectID = objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID")))
+	projectID = parseProjectID(chi.URLParam(r, "projectID"))
 	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if projectID <= 0 || err != nil || listingID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project or listing id"})
-		return 0, 0, false
+	if !projectID.Valid() || err != nil || listingID <= 0 {
+		// An id that names nothing is an unknown one.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return objectids.ProjectID{}, 0, false
 	}
 	return projectID, listingID, true
 }
@@ -120,9 +121,9 @@ func (h *Handler) MarketplaceFeedback(w http.ResponseWriter, r *http.Request) {
 		Moderator: detail.CanModerate, Publisher: detail.CanManage,
 	}
 	if raw := values.Get("version_id"); raw != "" {
-		parsed, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || parsed <= 0 {
-			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "version_id", Message: "must be a positive integer"})
+		parsed, parsedOK := objectids.Param[objectids.ObjectID](raw)
+		if !parsedOK {
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "version_id", Message: "must be a version id"})
 			return
 		}
 		query.VersionID = parsed
@@ -205,17 +206,17 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
-	var versionID objectids.ApplicationVersionID
+	var versionID objectids.ObjectID
 	if body.VersionID != "" {
-		parsed, err := strconv.ParseInt(body.VersionID, 10, 64)
-		if err != nil || parsed <= 0 {
-			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "version_id", Message: "must be a positive integer"})
+		parsed, parsedOK := objectids.Param[objectids.ObjectID](body.VersionID)
+		if !parsedOK {
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "version_id", Message: "must be a version id"})
 			return
 		}
-		versionID = objectids.ApplicationVersionIDFromInt64(parsed)
+		versionID = parsed
 	}
 	id, created, err := marketplace.SaveReview(ctx, h.pool, marketplace.ReviewInput{
-		ListingID: listingID, VersionID: versionID.Int64(), ProjectID: projectID, UserID: caller,
+		ListingID: listingID, VersionID: versionID, ProjectID: projectID, UserID: caller,
 		Rating: body.Rating, Body: body.Body,
 	})
 	if writeFeedbackError(w, err) {
@@ -270,7 +271,7 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only an agent manager publishes a workforce report", "code": "workforce_forbidden"})
 		return
 	}
-	manages, err := h.holdsWorkforceManage(r, strconv.FormatInt(projectID.Int64(), 10))
+	manages, err := h.holdsWorkforceManage(r, projectID.String())
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace: resolve the agent manager permission failed", "project_id", projectID, "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to check the permission"})

@@ -8,6 +8,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // recordingDB captures the SQL and the arguments of the point-read so a test
@@ -30,9 +32,9 @@ func (d *recordingDB) QueryRow(_ context.Context, sql string, args ...any) Row {
 func (d *recordingDB) Begin(context.Context) (Tx, error) { return d.tx, nil }
 
 func TestUserScopeID_RoundTrips(t *testing.T) {
-	got := UserScopeID(42, 7)
-	if got != "42:7" {
-		t.Fatalf("UserScopeID = %q, want %q — elitea-main joins on this exact shape", got, "42:7")
+	got := UserScopeID(objectids.ProjectIDFromTestNumber(42), 7)
+	if got != "00000000-0000-0000-0000-000000000042:7" {
+		t.Fatalf("UserScopeID = %q, want %q — elitea-main joins on this exact shape", got, "00000000-0000-0000-0000-000000000042:7")
 	}
 	userID, ok := UserIDFromScopeID(got)
 	if !ok || userID != 7 {
@@ -41,7 +43,7 @@ func TestUserScopeID_RoundTrips(t *testing.T) {
 }
 
 func TestUserIDFromScopeID_RejectsMalformed(t *testing.T) {
-	for _, scopeID := range []string{"", "42", "42:", "42:0", "42:-1", "42:abc", ":7"} {
+	for _, scopeID := range []string{"", "42", "42:", "42:0", "42:-1", "42:abc", ":7", "42:7", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000042:", "00000000-0000-0000-0000-000000000042:0", "00000000-0000-0000-0000-000000000042:-1", "00000000-0000-0000-0000-000000000042:abc", "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D:7"} {
 		if _, ok := UserIDFromScopeID(scopeID); ok {
 			t.Fatalf("UserIDFromScopeID(%q) accepted a scope_id that names no member", scopeID)
 		}
@@ -54,7 +56,7 @@ func TestReadSnapshot_UserScopeReadsUserBudget(t *testing.T) {
 	db := &recordingDB{row: scriptedRow{vals: []any{
 		false, int64(5) * NanoUSD, int64(1) * NanoUSD, 75, nil, true, 12.0, false,
 	}}}
-	snap, err := NewStore(db).ReadSnapshot(context.Background(), 42, ScopeUser, "42:7", 1000)
+	snap, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(42), ScopeUser, "00000000-0000-0000-0000-000000000042:7", 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +80,7 @@ func TestReadSnapshot_ProjectScopeReadsProjectBudget(t *testing.T) {
 	db := &recordingDB{row: scriptedRow{vals: []any{
 		false, int64(9) * NanoUSD, int64(0), 80, nil, false, 0.0, false,
 	}}}
-	if _, err := NewStore(db).ReadSnapshot(context.Background(), 42, ScopeProject, "42", 1000); err != nil {
+	if _, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(42), ScopeProject, "00000000-0000-0000-0000-000000000042", 1000); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(db.lastSQL, "gateway.project_budget pb") {
@@ -95,7 +97,7 @@ func TestReadSnapshot_ProjectScopeReadsProjectBudget(t *testing.T) {
 // would admit a capped member whenever the key was malformed.
 func TestReadSnapshot_UserScopeRejectsMalformedScopeID(t *testing.T) {
 	db := &recordingDB{row: scriptedRow{vals: []any{}}}
-	_, err := NewStore(db).ReadSnapshot(context.Background(), 42, ScopeUser, "not-a-key", 1000)
+	_, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(42), ScopeUser, "not-a-key", 1000)
 	if err == nil {
 		t.Fatal("a malformed member scope_id was accepted")
 	}
@@ -119,7 +121,7 @@ func TestReadSnapshot_CarriesSoftAlertSwitch(t *testing.T) {
 			db := &recordingDB{row: scriptedRow{vals: []any{
 				false, int64(100) * NanoUSD, int64(0), 80, nil, false, 0.0, tc.column,
 			}}}
-			snap, err := NewStore(db).ReadSnapshot(context.Background(), 7, ScopeProject, "7", 1000)
+			snap, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(7), ScopeProject, "00000000-0000-0000-0000-000000000007", 1000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -158,7 +160,7 @@ func TestPersistOutageDelta_WritesLedgerRow(t *testing.T) {
 	store := NewStore(&execRecordingDB{tx: tx})
 
 	err := store.PersistOutageDelta(context.Background(), OutageDelta{
-		ProjectID:    42,
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		Scope:        ScopeProject,
 		ScopeID:      "42",
 		EventID:      "11111111-1111-1111-1111-111111111111",
@@ -199,9 +201,9 @@ func TestPersistOutageDelta_WritesLedgerRow(t *testing.T) {
 func TestPersistOutageDelta_NoUsageWritesNoLedgerRow(t *testing.T) {
 	tx := &multiExecTx{}
 	err := NewStore(&execRecordingDB{tx: tx}).PersistOutageDelta(context.Background(), OutageDelta{
-		ProjectID:    42,
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		Scope:        ScopeUser,
-		ScopeID:      "42:7",
+		ScopeID:      "00000000-0000-0000-0000-000000000042:7",
 		EventID:      "22222222-2222-2222-2222-222222222222",
 		PeriodStart:  1000,
 		PeriodEnd:    2000,
@@ -221,7 +223,7 @@ func TestPersistOutageDelta_NoUsageWritesNoLedgerRow(t *testing.T) {
 func TestOutageDelta_UsageWithoutEventIDIsRejected(t *testing.T) {
 	tx := &multiExecTx{}
 	err := NewStore(&execRecordingDB{tx: tx}).PersistOutageDelta(context.Background(), OutageDelta{
-		ProjectID:    42,
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		Scope:        ScopeProject,
 		ScopeID:      "42",
 		PeriodStart:  1000,

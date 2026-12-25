@@ -25,17 +25,12 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 func TestToolkitDetailsReportsTheRuntimeIdentifierAgainstPostgres(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	repo := &pgRepo{pool: pool}
 
 	for _, testCase := range []struct {
@@ -69,7 +64,7 @@ func TestToolkitDetailsReportsTheRuntimeIdentifierAgainstPostgres(t *testing.T) 
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			created, err := repo.CreateToolkit(ctx, "1", map[string]any{
+			created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
 				"name":       testCase.storedName,
 				"type":       testCase.toolkitType,
 				"settings":   map[string]any{"selected_tools": []any{}},
@@ -84,12 +79,12 @@ func TestToolkitDetailsReportsTheRuntimeIdentifierAgainstPostgres(t *testing.T) 
 				t.Fatalf("CreateToolkit returned no id: %#v", created)
 			}
 			t.Cleanup(func() {
-				if err := repo.DeleteToolkit(context.Background(), "1", toolkitID); err != nil {
+				if err := repo.DeleteToolkit(context.Background(), testProject, toolkitID); err != nil {
 					t.Errorf("DeleteToolkit: %v", err)
 				}
 			})
 
-			row, err := repo.GetToolkit(ctx, "1", toolkitID)
+			row, err := repo.GetToolkit(ctx, testProject, toolkitID)
 			if err != nil {
 				t.Fatalf("GetToolkit: %v", err)
 			}

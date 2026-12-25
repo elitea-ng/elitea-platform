@@ -17,6 +17,7 @@ export const SECURITY_ROUTES_EXAMPLE = {
       min_confidence: 'medium',
       categories: [],
       project_ids: [],
+      include_platform: false,
       include_floor_types: true,
       include_derived: true,
       recipients: { kind: 'permission', permission: 'security.signals.view', roles: [], user_ids: [], user_count: 0 },

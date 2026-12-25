@@ -1,7 +1,7 @@
 import { toWebhookScope, useVersionWebhooks } from '@/entities/inbound-webhook';
 import { useGetPipelineInboundTrigger, useGetPipelineSchedule } from '@/shared/api/generated/applications/applications';
 import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * What the application-information panel says started, or will start, this
@@ -46,8 +46,8 @@ function okBody<T>(answer: { readonly status: number; readonly data: unknown } |
 
 export function usePipelineTriggerType({ isPipeline, projectId, versionId }: PipelineTriggerParams): PipelineTriggerTypeResult {
   const enabled = isPipeline && projectId !== undefined && versionId !== undefined;
-  const project = wireId(projectId ?? 0);
-  const version = wireId(versionId ?? 0);
+  const project = projectId ?? '';
+  const version = versionId ?? '';
   const scheduleQuery = useGetPipelineSchedule(project, version, { query: { enabled, retry: false } });
   const triggerQuery = useGetPipelineInboundTrigger(project, version, { query: { enabled, retry: false } });
   const schedule = okBody<PipelineSchedule>(scheduleQuery.data);

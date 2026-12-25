@@ -37,7 +37,7 @@ func TestAFailedToolListIsLoggedOnceWithTheSupportReferenceItReturns(t *testing.
 			slog.SetDefault(logx.New(&logs, logx.Options{}))
 			defer slog.SetDefault(previous)
 
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/toolkit_available_tools/prompt_lib/2/104", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000104", nil)
 			request = request.WithContext(faults.WithSupportRef(request.Context(), "sr-a1b2c3d4e5f60718"))
 			recorder := httptest.NewRecorder()
 			WriteRequestError(recorder, request, tc.err)

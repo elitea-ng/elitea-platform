@@ -90,7 +90,7 @@ import {
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The model the turn depends on. Pinned onto the agent VERSION for the reason
@@ -202,7 +202,7 @@ test('an openapi toolkit authored in the form is offered to the model and its ca
   );
   const frozenTools =
     ((await withTools.json()) as {
-      version_details?: { tools?: readonly { id?: number; tool_id?: number; type?: string }[] };
+      version_details?: { tools?: readonly { id?: number; tool_id?: string; type?: string }[] };
     }).version_details?.tools ?? [];
   // `tool_id`, NOT `id`. On this row `id` is the MAPPING's own key
   // (`entity_tool_mapping.id`) and `tool_id` is the toolkit's — measured, they
@@ -218,7 +218,7 @@ test('an openapi toolkit authored in the form is offered to the model and its ca
   // ── 4. Chat, and ask for the READ-ONLY operation ────────────────────────
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );

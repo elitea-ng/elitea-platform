@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -114,7 +115,7 @@ func TestProjectSubAgentLaneLeavesOtherFramesAlone(t *testing.T) {
 		"no entry":            `{"type":"agent_subagent","response_metadata":{}}`,
 	} {
 		frame := outputapp.NodeEventFrame{BrowserData: json.RawMessage(data)}
-		if err := projectSubAgentLane(context.Background(), nil, 1, frame); err != nil {
+		if err := projectSubAgentLane(context.Background(), nil, objectids.ProjectIDFromTestNumber(1), frame); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}

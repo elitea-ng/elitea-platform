@@ -50,7 +50,7 @@ import {
   fillComposer,
 } from '../fixtures/api';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
 /**
@@ -207,8 +207,8 @@ async function createQtestAgent(page: Page, label: string): Promise<QtestAgent> 
 
   const attached = await page.request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
     data: {
-      entity_version_id: Number(agent.versionId),
-      entity_id: Number(agent.id),
+      entity_version_id: agent.versionId,
+      entity_id: agent.id,
       entity_type: 'agent',
       has_relation: true,
     },
@@ -243,7 +243,7 @@ async function createQtestAgent(page: Page, label: string): Promise<QtestAgent> 
       data: [
         {
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+          entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
         { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

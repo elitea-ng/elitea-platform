@@ -63,9 +63,9 @@ var dimensionListFields = []string{"daily", "models"}
 
 // GetUsage serves usage.py's prompt_lib GET.
 func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -85,7 +85,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	payload, err := h.usagePayload(w, r, objectids.ProjectIDFromInt64(projectID), caller, scope)
+	payload, err := h.usagePayload(w, r, projectID, caller, scope)
 	if err != nil {
 		return
 	}
@@ -98,7 +98,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	if scope == usageScopeUser {
 		memberFilter = &caller
 	}
-	dims, err := h.readUsageDimensions(ctx, objectids.ProjectIDFromInt64(projectID), memberFilter, periodFor(h.clock()))
+	dims, err := h.readUsageDimensions(ctx, projectID, memberFilter, periodFor(h.clock()))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read usage")
 		return
@@ -108,7 +108,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
+	visible, err := h.canSeeAmounts(ctx, projectID, caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return

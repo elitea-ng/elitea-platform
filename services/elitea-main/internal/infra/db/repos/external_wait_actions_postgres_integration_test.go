@@ -31,7 +31,7 @@ import (
 type stubToolkits struct{ source githubci.Source }
 
 func (s stubToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (conditionwait.Toolkit, error) {
-	return conditionwait.Toolkit{ID: 5, Type: "github", Source: s.source}, nil
+	return conditionwait.Toolkit{ID: objectids.ToolkitIDFromTestNumber(5), Type: "github", Source: s.source}, nil
 }
 
 type stubGitHub struct {
@@ -116,7 +116,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 }
 
 func (h *actionHarness) selector(actor int64, response string) conditionwait.Selector {
-	return conditionwait.Selector{ProjectID: 1, ActorUserID: actor, ResponseMessageID: response}
+	return conditionwait.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: response}
 }
 
 // parked inserts and arms one wait on a fresh response.
@@ -132,12 +132,12 @@ func (h *actionHarness) parked() (response, waitID string) {
 }
 
 func (h *actionHarness) addParticipant(user int64) {
-	h.exec(`
+	h.exec(h.sql(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint, 'user_name', 'Pat Participant')) RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
-SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, h.conversationID, user)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
+SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`), h.conversationID, user)
 }
 
 // TestPostgresWaitActionsAuthorizeLikeTheLedger: Check now and the list are for
@@ -301,15 +301,15 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); 
 	// The admission transaction writes the resume line onto the response.
 	resumed := h.newResponse()
 	h.bindLiveClaim(resumed)
-	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: 1, ActorUserID: 8, ResponseMessageID: response,
+	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: 8, ResponseMessageID: response,
 		ConditionResume: &agentexecutionapp.ConditionResumeTurn{WaitID: waitID, DecisionRevision: 2, ResumedBy: "person"}}
-	if err := h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return admitConditionResumeRows(ctx, tx, h.executions[resumed], turn)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	var meta string
-	if err := h.pool.QueryRow(ctx, `SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
+	if err := h.pool.QueryRow(ctx, h.sql(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	var line struct {
@@ -421,7 +421,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 		"another commit":     {1, "owner/name", other},
 		"a malformed commit": {1, "owner/name", "abc"},
 	} {
-		if moved, err := recheck.Recheck(ctx, objectids.ProjectID(tc.project), tc.repo, tc.sha); err != nil || moved != 0 {
+		if moved, err := recheck.Recheck(ctx, auditedProjectOf(uint64(tc.project)), tc.repo, tc.sha); err != nil || moved != 0 {
 			t.Fatalf("%s moved %d %v", name, moved, err)
 		}
 	}
@@ -430,7 +430,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 		!next.After(time.Now().Add(4*time.Minute)) {
 		t.Fatalf("a non-matching event moved the poll: %v %v", next, err)
 	}
-	if moved, err := recheck.Recheck(ctx, 1, "Owner/Name", waitSHA); err != nil || moved != 1 {
+	if moved, err := recheck.Recheck(ctx, h.project, "Owner/Name", waitSHA); err != nil || moved != 1 {
 		t.Fatalf("matching event moved %d %v", moved, err)
 	}
 	if err := h.pool.QueryRow(ctx, `SELECT next_poll_at FROM elitea_runtime.external_condition_targets`).Scan(&next); err != nil ||
@@ -440,7 +440,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 	// 100 events in a burst: no second move inside the interval.
 	moves := 0
 	for range 100 {
-		moved, err := recheck.Recheck(ctx, 1, "owner/name", waitSHA)
+		moved, err := recheck.Recheck(ctx, h.project, "owner/name", waitSHA)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -451,7 +451,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 	}
 	// The interval passes: one more is allowed. Nothing decided the wait.
 	h.exec(`UPDATE elitea_runtime.external_condition_targets SET recheck_requested_at = clock_timestamp() - interval '31 seconds'`)
-	if moved, err := recheck.Recheck(ctx, 1, "owner/name", waitSHA); err != nil || moved != 1 {
+	if moved, err := recheck.Recheck(ctx, h.project, "owner/name", waitSHA); err != nil || moved != 1 {
 		t.Fatalf("after the interval moved %d %v", moved, err)
 	}
 	if state, _ := h.waitState(waitID); state != "WAITING" {
@@ -487,7 +487,7 @@ func TestPostgresANestedChildsWaitParksTheRunAndResumesThroughTheParent(t *testi
 	waitID := uuid.NewString()
 	run := h.run(response)
 	refusal, err := h.waits.InsertWait(ctx, conditionwait.NewWait{
-		WaitID: waitID, Run: run, ToolkitID: 5, ToolkitType: "github", ToolCallID: "call-child-wait",
+		WaitID: waitID, Run: run, ToolkitID: objectids.ToolkitIDFromTestNumber(5), ToolkitType: "github", ToolCallID: "call-child-wait",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: externalwait.Spec{Repository: "owner/name", PRNumber: 7},
 		WaitUntil: time.Now().Add(3 * time.Hour), MaxPerProject: 25,
 		Target: conditionwait.NewTarget{Provider: "github", Host: "api.github.com", Repository: "owner/name", SHA: waitSHA,
@@ -499,11 +499,11 @@ func TestPostgresANestedChildsWaitParksTheRunAndResumesThroughTheParent(t *testi
 	// The child's pause reaches Main with the hierarchy of the call chain.
 	parentName, parentCall := "Factory Reviewer", "call-parent"
 	pause := externalConditionPause{WaitID: waitID, InterruptID: "hitl_nested:child", ToolCallID: "call-child-wait",
-		ToolName: "wait_for_ci", ToolkitName: "GitHub", ToolkitID: 5, Guardrail: "external_condition",
+		ToolName: "wait_for_ci", ToolkitName: "GitHub", ToolkitID: objectids.ToolkitIDFromTestNumber(5), Guardrail: "external_condition",
 		ParentAgentName: &parentName, ParentAgentCallID: &parentCall,
 		ParentAgentPath: []json.RawMessage{json.RawMessage(`{"name":"Factory Reviewer","call_id":"call-parent"}`)}}
 	h.bindLiveClaim(response)
-	if err := h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return armExternalWait(ctx, tx, executionIdentity{ExecutionID: h.executions[response], Generation: 1,
 			ResponseMessageID: response}, "thread-1", pause, []byte(`{"tool_calls":3,"model_turns":2,"records_read":5}`))
 	}); err != nil {

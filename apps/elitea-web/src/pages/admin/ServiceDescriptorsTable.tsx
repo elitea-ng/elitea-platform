@@ -53,6 +53,7 @@ import { DataGrid } from '@mui/x-data-grid';
 import { t } from '@/shared/i18n';
 
 import { ADMIN_ACTION } from './adminItemIds';
+import { ProjectRef } from './ProjectRef';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdminServiceDescriptor } from './api/adminServiceDescriptorsApi';
 
@@ -182,8 +183,11 @@ export const AdminServiceDescriptorsTable = memo(function AdminServiceDescriptor
     () => [
       {
         field: 'project_id',
-        headerName: t('pages.admin.serviceDescriptors.column.project', 'Project ID'),
-        width: 120,
+        headerName: t('pages.admin.serviceDescriptors.column.project', 'Project'),
+        width: 180,
+        renderCell: (params: GridRenderCellParams<DescriptorGridRow>) => (
+          <ProjectRef projectId={String(params.row.project_id)} />
+        ),
       },
       {
         field: 'provider_name',

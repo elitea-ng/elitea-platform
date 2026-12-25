@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // A computer call's step record keeps its allowed keys only: whatever a
@@ -22,7 +24,7 @@ func TestLocalTurnStepRecordsKeepNoTypedText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: 1, actorUserID: 7}
+	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7}
 	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(dropped) != 0 {
 		t.Fatalf("dropped = %v", dropped)
@@ -63,7 +65,7 @@ func TestLocalTurnStepRecordsDropABadRecordNotTheTurn(t *testing.T) {
 		{key: "bad", entry: map[string]any{"computer_step": "text"}},
 		{key: "good", entry: map[string]any{"computer_step": map[string]any{"v": 1, "tool": "computer_apps"}}},
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: 1, actorUserID: 7}
+	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7}
 	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(records) != 1 || records[0].NodeID != "good" || len(dropped) != 1 || dropped[0] != "bad" {
 		t.Fatalf("records = %+v, dropped = %v", records, dropped)
@@ -90,7 +92,7 @@ func TestLocalTurnBrowserStepRecordsKeepNoTypedTextOrQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: 1, actorUserID: 7}
+	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7}
 	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(dropped) != 0 || len(records) != 2 {
 		t.Fatalf("records = %d, dropped = %v", len(records), dropped)
@@ -133,7 +135,7 @@ func TestLocalTurnStepRecordsKeepAKnownOutcomeKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: 1, actorUserID: 7}
+	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7}
 	records, dropped, unknown := localTurnStepRecords(scope, calls, time.Now())
 	if len(dropped) != 0 || len(records) != 5 {
 		t.Fatalf("records = %d, dropped = %v; want five records kept", len(records), dropped)
@@ -192,7 +194,7 @@ func TestLocalTurnStepRecordsCountUnknownKindsOfStoredRecordsOnly(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("c", 32), projectID: 1, actorUserID: 7}
+	scope := localTurnStepScope{executionID: strings.Repeat("c", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7}
 	records, dropped, unknown := localTurnStepRecords(scope, calls, time.Now())
 	if len(records) != 0 || len(dropped) != 1 || unknown != 0 {
 		t.Fatalf("records = %d, dropped = %v, unknown = %d; want the record dropped and nothing counted",

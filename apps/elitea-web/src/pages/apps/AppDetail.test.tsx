@@ -31,13 +31,13 @@ afterEach(() => {
 describe('AppDetail (ROUTE-040)', () => {
   it('shows a spinner while fetching', async () => {
     server.use(getGetApplicationMockHandler(() => new Promise(() => {})));
-    renderAppsRoute('/apps/applications/7', { projectId: 'proj-1' });
+    renderAppsRoute('/apps/applications/00000007-0000-4000-8001-000000000000', { projectId: 'proj-1' });
     expect(await screen.findByRole('progressbar')).toBeInTheDocument();
   });
 
   it('shows an error alert when the fetch fails', async () => {
     server.use(getGetApplicationMockHandler(() => Promise.reject(new Error('network down'))));
-    renderAppsRoute('/apps/applications/7', { projectId: 'proj-1' });
+    renderAppsRoute('/apps/applications/00000007-0000-4000-8001-000000000000', { projectId: 'proj-1' });
     expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 
@@ -47,7 +47,7 @@ describe('AppDetail (ROUTE-040)', () => {
         detail({
           version_details: {
             id: '1',
-            application_id: '7',
+            application_id: '00000007-0000-4000-8001-000000000000',
             name: 'v1',
             status: 'active',
             meta: { custom_ui_route: 'wiki', provider: 'deepwiki' },
@@ -55,7 +55,7 @@ describe('AppDetail (ROUTE-040)', () => {
         }),
       ),
     );
-    renderAppsRoute('/apps/applications/7', { projectId: 'proj-1' });
+    renderAppsRoute('/apps/applications/00000007-0000-4000-8001-000000000000', { projectId: 'proj-1' });
 
     await waitFor(() => expect(screen.getByTestId('app-detail-edit-toolkit-slot')).toBeInTheDocument());
     expect(document.querySelector('iframe')).toBeNull();
@@ -64,7 +64,7 @@ describe('AppDetail (ROUTE-040)', () => {
 
   it('renders the (composition-gap) EditToolkit slot for an ordinary detail', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAppsRoute('/apps/applications/7', { projectId: 'proj-1' });
+    renderAppsRoute('/apps/applications/00000007-0000-4000-8001-000000000000', { projectId: 'proj-1' });
 
     await waitFor(() => expect(screen.getByTestId('app-detail-edit-toolkit-slot')).toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

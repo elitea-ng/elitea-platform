@@ -19,24 +19,25 @@ beforeEach(() => {
   server.use(
     http.get('/api/v2/projects/project/default/:publicProjectId', ({ params }) => {
       asked.push(String(params['publicProjectId']));
-      return HttpResponse.json([{ id: 2, name: 'Acme', suspended: false }]);
+      return HttpResponse.json([{ id: '00000002-0000-4000-8001-000000000000', name: 'Acme', suspended: false }]);
     }),
   );
 });
 afterEach(() => resetGeneratedClient());
 
-// The list is asked for with the public project as a number; before it is known it is 0, as it always was.
+// The list is asked for with the public project GUID; before it is known it is not asked for at all.
 describe('useProjectOptions', () => {
-  it('asks with the number of the public project', async () => {
-    const { result } = renderHook(() => useProjectOptions('11'), { wrapper });
+  it('asks with the GUID of the public project', async () => {
+    const { result } = renderHook(() => useProjectOptions('00000011-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => expect(result.current.projects).toHaveLength(1));
-    expect(asked).toEqual(['11']);
+    expect(asked).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
-  it('asks with 0 while the public project is not known yet', async () => {
+  it('does not ask while the public project is not known yet', async () => {
     const { result } = renderHook(() => useProjectOptions(''), { wrapper });
-    await waitFor(() => expect(result.current.projects).toHaveLength(1));
-    expect(asked).toEqual(['0']);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.projects).toHaveLength(0);
+    expect(asked).toEqual([]);
   });
 
   it('does not ask with text that is not an id', async () => {

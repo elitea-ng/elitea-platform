@@ -40,7 +40,7 @@ func (s currentProviderToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || projectID <= 0 || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
+	if ctx == nil || !projectID.Valid() || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
 	if err := ctx.Err(); err != nil {

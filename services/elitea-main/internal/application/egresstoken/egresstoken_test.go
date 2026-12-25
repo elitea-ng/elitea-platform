@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func writeKey(t *testing.T) (string, ed25519.PublicKey) {
@@ -45,7 +46,7 @@ func TestMintVerifiesAtTheProxy(t *testing.T) {
 	if m.KeyID() != runtoken.KeyID(pub) || !m.PublicKey().Equal(pub) {
 		t.Fatal("the minter must sign with the key in the file")
 	}
-	tok, err := m.Mint("exec-1", 7, []string{"api.github.com", "*.pypi.org"}, 15*time.Minute)
+	tok, err := m.Mint("exec-1", objectids.ProjectIDFromTestNumber(7), []string{"api.github.com", "*.pypi.org"}, 15*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func TestMintVerifiesAtTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := v.Claims
-	if c.ExecutionID != "exec-1" || c.ProjectID != 7 || c.KeyID != m.KeyID() || len(c.Nonce) < 16 {
+	if c.ExecutionID != "exec-1" || c.ProjectID != objectids.ProjectIDFromTestNumber(7) || c.KeyID != m.KeyID() || len(c.Nonce) < 16 {
 		t.Fatalf("claims: %+v", c)
 	}
 	if !c.NotBefore.Equal(now.Truncate(time.Second)) || c.ExpiresAt.Sub(c.NotBefore) != 15*time.Minute {
@@ -65,7 +66,7 @@ func TestMintVerifiesAtTheProxy(t *testing.T) {
 		t.Fatalf("the token must expire after the ttl: %v", err)
 	}
 	// Two tokens for one run are distinct.
-	again, _ := m.Mint("exec-1", 7, []string{"api.github.com"}, time.Minute)
+	again, _ := m.Mint("exec-1", objectids.ProjectIDFromTestNumber(7), []string{"api.github.com"}, time.Minute)
 	if again == tok {
 		t.Fatal("the nonce must make each token distinct")
 	}
@@ -78,14 +79,26 @@ func TestMintRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]func() (string, error){
-		"zero ttl":        func() (string, error) { return m.Mint("e", 1, []string{"a.example"}, 0) },
-		"sub-second ttl":  func() (string, error) { return m.Mint("e", 1, []string{"a.example"}, time.Millisecond) },
-		"ttl over max":    func() (string, error) { return m.Mint("e", 1, []string{"a.example"}, MaxTTL+time.Second) },
-		"empty allowlist": func() (string, error) { return m.Mint("e", 1, nil, time.Minute) },
-		"private entry":   func() (string, error) { return m.Mint("e", 1, []string{"10.0.0.1"}, time.Minute) },
-		"bad entry":       func() (string, error) { return m.Mint("e", 1, []string{"https://a.example/"}, time.Minute) },
-		"no execution":    func() (string, error) { return m.Mint("", 1, []string{"a.example"}, time.Minute) },
-		"no project":      func() (string, error) { return m.Mint("e", 0, []string{"a.example"}, time.Minute) },
+		"zero ttl": func() (string, error) {
+			return m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"a.example"}, 0)
+		},
+		"sub-second ttl": func() (string, error) {
+			return m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"a.example"}, time.Millisecond)
+		},
+		"ttl over max": func() (string, error) {
+			return m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"a.example"}, MaxTTL+time.Second)
+		},
+		"empty allowlist": func() (string, error) { return m.Mint("e", objectids.ProjectIDFromTestNumber(1), nil, time.Minute) },
+		"private entry": func() (string, error) {
+			return m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"10.0.0.1"}, time.Minute)
+		},
+		"bad entry": func() (string, error) {
+			return m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"https://a.example/"}, time.Minute)
+		},
+		"no execution": func() (string, error) {
+			return m.Mint("", objectids.ProjectIDFromTestNumber(1), []string{"a.example"}, time.Minute)
+		},
+		"no project": func() (string, error) { return m.Mint("e", objectids.ProjectID{}, []string{"a.example"}, time.Minute) },
 	}
 	for name, mint := range cases {
 		if tok, err := mint(); err == nil || tok != "" {
@@ -93,7 +106,7 @@ func TestMintRefusals(t *testing.T) {
 		}
 	}
 	m.nonce = func() (string, error) { return "", errors.New("no entropy") }
-	if _, err := m.Mint("e", 1, []string{"a.example"}, time.Minute); err == nil {
+	if _, err := m.Mint("e", objectids.ProjectIDFromTestNumber(1), []string{"a.example"}, time.Minute); err == nil {
 		t.Error("a nonce failure must fail the mint")
 	}
 }
@@ -129,7 +142,7 @@ func TestMintOpenVerifiesAsOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := m.MintOpen("exec-1", 7, 15*time.Minute)
+	tok, err := m.MintOpen("exec-1", objectids.ProjectIDFromTestNumber(7), 15*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,10 +151,10 @@ func TestMintOpenVerifiesAsOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !v.Claims.Open || len(v.Claims.Allowlist) != 0 || v.Claims.ExecutionID != "exec-1" || v.Claims.ProjectID != 7 {
+	if !v.Claims.Open || len(v.Claims.Allowlist) != 0 || v.Claims.ExecutionID != "exec-1" || v.Claims.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("claims: %+v", v.Claims)
 	}
-	if _, err := m.MintOpen("exec-1", 7, 0); err == nil {
+	if _, err := m.MintOpen("exec-1", objectids.ProjectIDFromTestNumber(7), 0); err == nil {
 		t.Fatal("a ttl outside the bounds must be refused")
 	}
 }

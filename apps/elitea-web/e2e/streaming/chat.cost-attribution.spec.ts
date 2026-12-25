@@ -48,7 +48,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** Mirrors chat.toolkit.spec.ts's own pin — see that file for why. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -172,7 +172,7 @@ test('a real toolkit turn is attributed to its agent and its tool on the cost es
   // ── One turn, calling the read operation ─────────────────────────────────
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );

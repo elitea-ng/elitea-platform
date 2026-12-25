@@ -13,12 +13,13 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { AGENT, VERSION } from '@/test/ids';
 
 // Issue 1835: the thread draws the answering agent's avatar pack, and only from a server that
 // speaks client contract 1.46: from `persona.avatar_pack_v1` (1.49, #1881), else from the object a
 // 1.46 to 1.48 server sent as `persona.avatar_pack`.
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn(), push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/api/__fixtures__/chat13').CAPTURE.conversationId }), Stack: { Screen: () => null }, router: { replace: jest.fn(), push: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 // The media download goes through expo/fetch (redirects refused); route it to the fake server.
@@ -44,7 +45,7 @@ let queries: QueryClient | null = null;
 
 async function open(contract: string, { key = 'avatar_pack_v1', still = STILL }: { key?: 'avatar_pack' | 'avatar_pack_v1'; still?: string } = {}) {
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: withPack(key, still) });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`, { status: 200, body: withPack(key, still) });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', still.replace(/^\/api\/v2/, ''), { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -98,13 +99,13 @@ describe('avatar packs in the thread', () => {
 
   it("downloads the primary agent's still once when its icon is the same file (issue 1882)", async () => {
     const still = `/api/v2/agent_media/${P}/${'c'.repeat(64)}.png`;
-    server.on('GET', `/elitea_core/application/prompt_lib/${P}/1`, {
+    server.on('GET', `/elitea_core/application/prompt_lib/${P}/${AGENT}`, {
       status: 200,
-      body: { id: 1, name: 'Elitea Tool Agent', version_details: { id: 1, meta: { icon_meta: { url: still } } } },
+      body: { id: AGENT, name: 'Elitea Tool Agent', version_details: { id: VERSION, meta: { icon_meta: { url: still } } } },
     });
     await open('1.49', { still });
     await waitFor(() => expect(images().some((uri) => isStillFile(uri, still))).toBe(true));
-    await waitFor(() => expect(server.requests.some((r) => r.url.pathname.endsWith(`/application/prompt_lib/${P}/1`))).toBe(true));
+    await waitFor(() => expect(server.requests.some((r) => r.url.pathname.endsWith(`/application/prompt_lib/${P}/${AGENT}`))).toBe(true));
     expect(mediaRequests(still)).toHaveLength(1);
   });
 
@@ -124,7 +125,7 @@ describe('avatar packs in the participants sheet (#3131)', () => {
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
       <QueryClientProvider client={queries}>
-        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={participants} selfUserId={null} offline onChanged={() => {}} />
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={CAPTURE.conversationId} participants={participants} selfUserId={null} offline onChanged={() => {}} />
       </QueryClientProvider>,
     );
     // One row has a pack: its still is drawn (from the media cache, which earlier tests may have filled already).
@@ -143,7 +144,7 @@ describe('agent logos in the participants sheet (#3130, the #3135 rule)', () => 
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
       <QueryClientProvider client={queries}>
-        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={CAPTURE.conversationId} participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
       </QueryClientProvider>,
     );
     // The logo, not the letter: its checked bytes are drawn in the row's avatar place.
@@ -161,7 +162,7 @@ describe('agent logos in the participants sheet (#3130, the #3135 rule)', () => 
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
       <QueryClientProvider client={queries}>
-        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={CAPTURE.conversationId} participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
       </QueryClientProvider>,
     );
     await waitFor(() => expect(images().filter((uri) => isStillFile(uri))).toHaveLength(1));

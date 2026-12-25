@@ -6,7 +6,7 @@ import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/a
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import { useApplicationsStore } from '../../model/applicationsStore';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -60,7 +60,7 @@ export function useRefetchAgentDetails({ projectId, applicationId, values }: Use
   const updateData = useCallback(() => {
     if (shouldRefetchDetails && projectId !== undefined && applicationId !== undefined && values !== undefined) {
       queryClient.setQueryData(
-        getGetApplicationQueryKey(projectId, wireId(applicationId)),
+        getGetApplicationQueryKey(projectId, applicationId),
         (old: { readonly data: ApplicationDetail; readonly status: 200 } | undefined) =>
           old ? { ...old, data: { ...old.data, ...values } } : old,
       );

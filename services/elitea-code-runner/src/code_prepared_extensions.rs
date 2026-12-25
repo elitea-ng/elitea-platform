@@ -21,12 +21,23 @@ pub(crate) struct Workspace {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
-    toolkit_id: i32,
+    toolkit_id: String,
     toolkit_reference_sha256: String,
     repository_id: String,
     commit: String,
     mode: String,
     include: Vec<String>,
+}
+/// The canonical text of a GUID: 36 characters, lower case, dashes in place,
+/// and not the all-zero GUID. A number or any other text is not an id.
+fn is_guid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+        })
+        && bytes.iter().any(|byte| !matches!(byte, b'0' | b'-'))
 }
 fn hex(value: &str, lengths: &[usize]) -> bool {
     lengths.contains(&value.len())
@@ -52,7 +63,7 @@ impl Workspace {
         if self.revision != 1
             || !hex(&self.manifest_sha256, &[64])
             || !hex(&self.policy_sha256, &[64])
-            || s.toolkit_id <= 0
+            || !is_guid(&s.toolkit_id)
             || !hex(&s.toolkit_reference_sha256, &[64])
             || !hex(&s.commit, &[40, 64])
             || s.repository_id.is_empty()
@@ -106,7 +117,7 @@ pub(crate) struct SkillScriptInputSpec {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SkillScriptSpec {
-    pub(crate) skill_version_id: i64,
+    pub(crate) skill_version_id: String,
     pub(crate) manifest_sha256: String,
     pub(crate) script_path: String,
     #[serde(default)]
@@ -148,7 +159,7 @@ fn valid_skill_script_path(path: &str) -> bool {
 
 impl SkillScriptSpec {
     pub(crate) fn validate(&self) -> Result<(), &'static str> {
-        if self.skill_version_id <= 0
+        if !is_guid(&self.skill_version_id)
             || !hex(&self.manifest_sha256, &[64])
             || !valid_skill_script_path(&self.script_path)
             || !self.env_empty
@@ -239,7 +250,7 @@ mod tests {
         serde_json::json!({"revision":1,"policy_sha256":"a".repeat(64),"max_calls":128,"max_total_bytes":16777216})
     }
     fn workspace() -> Value {
-        serde_json::json!({"revision":1,"selection":{"toolkit_id":7,"toolkit_reference_sha256":"b".repeat(64),"repository_id":"repo","commit":"c".repeat(40),"mode":"read","include":["src"]},"manifest_sha256":"d".repeat(64),"policy_sha256":"e".repeat(64)})
+        serde_json::json!({"revision":1,"selection":{"toolkit_id":"00000000-0000-0000-0000-000000000007","toolkit_reference_sha256":"b".repeat(64),"repository_id":"repo","commit":"c".repeat(40),"mode":"read","include":["src"]},"manifest_sha256":"d".repeat(64),"policy_sha256":"e".repeat(64)})
     }
     #[test]
     fn absent_and_all_extension_combinations_preserve_dependency_revision() {
@@ -267,7 +278,7 @@ mod tests {
     fn revision_6_admits_only_airgapped_skill_script_without_broker_or_workspace() {
         let sha = "a".repeat(64);
         let spec = serde_json::json!({
-            "skill_version_id": 12,
+            "skill_version_id": "00000000-0000-0000-0000-000000000012",
             "manifest_sha256": sha,
             "script_path": "scripts/run.py",
             "args": ["--flag"],

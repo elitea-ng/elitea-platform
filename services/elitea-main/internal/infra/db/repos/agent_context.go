@@ -30,11 +30,11 @@ func (postgresCurrentAgentContextProjector) projectAgentContext(ctx context.Cont
 	if err != nil || !ok {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}

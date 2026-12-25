@@ -69,11 +69,11 @@ type Item struct {
 
 // Edge is the composition edge the delegation crossed.
 type Edge struct {
-	CallerID   int64  `json:"caller_id,omitempty"`
-	CallerName string `json:"caller_name,omitempty"`
-	CalleeID   int64  `json:"callee_id,omitempty"`
-	CalleeName string `json:"callee_name"`
-	Kind       string `json:"kind"`
+	CallerID   objectids.ApplicationID `json:"caller_id,omitzero"`
+	CallerName string                  `json:"caller_name,omitempty"`
+	CalleeID   objectids.ApplicationID `json:"callee_id,omitzero"`
+	CalleeName string                  `json:"callee_name"`
+	Kind       string                  `json:"kind"`
 }
 
 // Notice is one refused or narrowed delegation, as the answer keeps it.
@@ -124,8 +124,8 @@ func Sanitize(raw json.RawMessage) (Notice, bool) {
 	out := Notice{
 		ID: in.ID, Kind: in.Kind, Reason: in.Reason, Code: in.Code,
 		Edge: Edge{
-			CallerID: positive(in.Edge.CallerID), CallerName: clip(in.Edge.CallerName),
-			CalleeID: positive(in.Edge.CalleeID), CalleeName: clip(in.Edge.CalleeName),
+			CallerID: in.Edge.CallerID, CallerName: clip(in.Edge.CallerName),
+			CalleeID: in.Edge.CalleeID, CalleeName: clip(in.Edge.CalleeName),
 			Kind: in.Edge.Kind,
 		},
 		Missing:      []Item{},
@@ -197,8 +197,8 @@ type Review struct {
 // Reviewer answers a viewer's Review of the delegations of one agent.
 type Reviewer interface {
 	// DelegationReview answers for the user in the project and the calling
-	// agent (0 when the caller has no saved identity).
-	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error)
+	// agent (the zero id when the caller has no saved identity).
+	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error)
 }
 
 // Stamp returns the notice as a viewer is served it: `can_review`, and the
@@ -224,16 +224,14 @@ func Stamp(notice map[string]any, review Review) {
 }
 
 // CallerOf is the calling agent of a notice in a decoded frame or meta value.
-func CallerOf(notice map[string]any) int64 {
+// It is the zero id when the notice names none, or names it with a number
+// (a notice stored before the GUID switch): such a caller has no grant to
+// review.
+func CallerOf(notice map[string]any) objectids.ApplicationID {
 	edge, _ := notice["edge"].(map[string]any)
-	switch id := edge["caller_id"].(type) {
-	case float64:
-		return int64(id)
-	case json.Number:
-		parsed, _ := id.Int64()
-		return parsed
-	}
-	return 0
+	text, _ := edge["caller_id"].(string)
+	id, _ := objectids.Param[objectids.ApplicationID](text)
+	return id
 }
 
 // StampFrame stamps the notice of one served node event. It answers the frame

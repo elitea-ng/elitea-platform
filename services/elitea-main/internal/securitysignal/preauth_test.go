@@ -18,6 +18,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 )
@@ -138,7 +139,7 @@ func TestPreAuthTableKeepsDifferentSignalsApart(t *testing.T) {
 		func(in *Input) { in.API = "mcp.tools_call" },
 		func(in *Input) { in.ClientKey = "203.0.113.8" },
 		func(in *Input) { in.AccountIdentifier = "someone@example.test" },
-		func(in *Input) { in.ProjectID = 4 },
+		func(in *Input) { in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(4)) },
 		func(in *Input) { in.Actor = InputActor{Type: "user", UserID: 9, Role: "subject"} },
 		func(in *Input) { in.Type = TypeAuthzDenied },
 	}
@@ -607,9 +608,9 @@ func TestAuthenticatedSignalsAreNeitherAggregatedNorCapped(t *testing.T) {
 	sink := AccessRefusalSignals{Buffer: b}
 	const flood = 500
 	for range flood {
-		sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: 7, ProjectID: 5,
+		sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(5)),
 			Mode: "project", Code: "missing_permission", Route: "/api/v2/x", ClientKey: "203.0.113.7"})
-		sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 5,
+		sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(5)),
 			Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation,
 			EntityID: uuid.NewString(), ClientKey: "203.0.113.7"})
 	}

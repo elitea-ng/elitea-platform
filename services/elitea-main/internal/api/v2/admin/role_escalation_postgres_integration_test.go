@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,8 +87,9 @@ func newEscalationEnvironment(t *testing.T) escalationEnvironment {
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 			SELECT role.project_id, account.id, role.id
 			FROM public.auth_core__project_role role, public.auth_core__user account
-			WHERE role.project_id = 1 AND role.name = 'viewer' AND account.email = 'esc-admin@autotest.local'`,
+			WHERE role.project_id = '{{public}}' AND role.name = 'viewer' AND account.email = 'esc-admin@autotest.local'`,
 	} {
+		statement = fixtureProjects.Replace(statement)
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
@@ -364,8 +366,7 @@ func TestThePersonalProjectMatrixCannotWidenTheCaller(t *testing.T) {
 	// own grant (models.gamma.delete).
 	if _, err := env.pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 3, $1, id FROM public.auth_core__project_role WHERE project_id = 3 AND name = 'viewer'`,
-		env.ids[escalationAdmin]); err != nil {
+SELECT $2::uuid, $1, id FROM public.auth_core__project_role WHERE project_id = $2::uuid AND name = 'viewer'`, env.ids[escalationAdmin], projectOf(3)); err != nil {
 		t.Fatal(err)
 	}
 	router := env.as(escalationAdmin)
@@ -373,7 +374,7 @@ SELECT 3, $1, id FROM public.auth_core__project_role WHERE project_id = 3 AND na
 
 	expectRefusal(t, adminDo(t, router, http.MethodPut, path,
 		map[string]any{"viewer": []string{"models.gamma.delete", "models.beta.edit"}}), adminaccess.CodeSelfEscalation)
-	if contains(projectGrantsSQL(t, env.pool, 3, "viewer"), "models.beta.edit") {
+	if contains(projectGrantsSQL(t, env.pool, personalProjectID, "viewer"), "models.beta.edit") {
 		t.Fatal("the refused grant was written")
 	}
 	expectRefusal(t, adminDo(t, router, http.MethodPut, path,
@@ -394,11 +395,11 @@ func TestABulkInviteCannotGiveTheCallerAProjectRole(t *testing.T) {
 	// The admin holds nothing in project 2, so its own account in the batch
 	// refuses the whole batch.
 	expectRefusal(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationAdmin], env.ids[escalationPlainTarget]}, "projects": []int{2}, "role": "admin",
+		"users": []int{env.ids[escalationAdmin], env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), adminaccess.CodeSelfEscalation)
 	var members int
 	if err := env.pool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM public.auth_core__project_user_role WHERE project_id = 2`).Scan(&members); err != nil {
+		`SELECT COUNT(*) FROM public.auth_core__project_user_role WHERE project_id = $1`, projectOf(2)).Scan(&members); err != nil {
 		t.Fatal(err)
 	}
 	if members != 0 {
@@ -406,7 +407,7 @@ func TestABulkInviteCannotGiveTheCallerAProjectRole(t *testing.T) {
 	}
 	// Placing other accounts is the operator authority the central gate grants.
 	expectStatus(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationPlainTarget]}, "projects": []int{2}, "role": "admin",
+		"users": []int{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), http.StatusOK)
 }
 
@@ -419,9 +420,9 @@ func TestARenameCannotWidenTheCallerThroughTheTemplateFallback(t *testing.T) {
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ('power', 'default')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'models.beta.edit' FROM public.auth_core__role WHERE name = 'power' AND mode = 'default'`,
-		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'helper')`,
+		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('{{public}}', 'helper')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT 1, %d, id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'helper'`,
+			SELECT '{{public}}', %d, id FROM public.auth_core__project_role WHERE project_id = '{{public}}' AND name = 'helper'`,
 			env.ids[escalationAdmin]),
 		// The admin's viewer membership would hide the gain: drop it.
 		fmt.Sprintf(`DELETE FROM public.auth_core__project_user_role assignment
@@ -429,13 +430,13 @@ func TestARenameCannotWidenTheCallerThroughTheTemplateFallback(t *testing.T) {
 			WHERE role.id = assignment.role_id AND role.name = 'viewer' AND assignment.user_id = %d`,
 			env.ids[escalationAdmin]),
 	} {
-		if _, err := env.pool.Exec(context.Background(), statement); err != nil {
+		if _, err := env.pool.Exec(context.Background(), fixtureProjects.Replace(statement)); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
 	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPut, "/r2/admin/roles/public/default",
 		map[string]any{"name": "helper", "new_name": "power"}), adminaccess.CodeSelfEscalation)
-	if roles := projectRoleNamesSQL(t, env.pool, 1); !contains(roles, "helper") || contains(roles, "power") {
+	if roles := projectRoleNamesSQL(t, env.pool, projectOf(1)); !contains(roles, "helper") || contains(roles, "power") {
 		t.Fatalf("project roles after the refused rename = %v", roles)
 	}
 }
@@ -457,6 +458,12 @@ func TestAGroupBindingAssignsOnlyARoleTheCallerHolds(t *testing.T) {
 		if _, err := env.pool.Exec(ctx, string(migration)); err != nil {
 			t.Fatalf("apply %s: %v", file, err)
 		}
+	}
+	// 0098 makes the project of a binding a number; after the switch it is a
+	// GUID (the table is empty in a fixture, so the change of the column is the
+	// type alone).
+	if _, err := env.pool.Exec(ctx, `ALTER TABLE elitea_auth.scim_group_bindings ALTER COLUMN project_id TYPE uuid USING NULL`); err != nil {
+		t.Fatalf("convert the group bindings to a GUID project: %v", err)
 	}
 	bindingsAs := func(email string) chi.Router {
 		id := fmt.Sprint(env.ids[email])
@@ -541,7 +548,7 @@ func TestARoleWriteWaitsForTheHoldOfAnother(t *testing.T) {
 	}
 }
 
-func projectRoleNamesSQL(t *testing.T, pool *pgxpool.Pool, projectID int) []string {
+func projectRoleNamesSQL(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY 1`, projectID)

@@ -151,13 +151,13 @@ func (p *Proxy) recordMeteredAudit(ctx context.Context, rpc gatewayRPC, id Ident
 	})
 }
 
-// optionalProjectID parses a project id, nil when it is not a positive integer.
+// optionalProjectID parses a project id, nil when it is not a project GUID.
 func optionalProjectID(value string) *objectids.ProjectID {
-	n, err := objectids.ParseProjectID(value)
-	if err != nil || !n.Valid() {
+	n, ok := objectids.Param[objectids.ProjectID](value)
+	if !ok {
 		return nil
 	}
-	return audit.ID(n)
+	return &n
 }
 
 // optionalID parses an identity id, nil when it is not a positive integer.

@@ -8,6 +8,8 @@ import (
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type executionFreezerStub struct {
@@ -83,7 +85,7 @@ func TestCurrentReadToolExecutionRunsOneExactDurableInvocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if freezer.calls != 1 || submitter.calls != 1 || waiter.calls != 1 ||
-		freezer.request.ToolkitID != 73 || freezer.request.ToolName != "get_issue" ||
+		freezer.request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || freezer.request.ToolName != "get_issue" ||
 		submitter.request.IdempotencyKey != "mcp-call-1" ||
 		waiter.executionID != "execution-1" || waiter.generation != 1 ||
 		outcome.ExecutionID != "execution-1" || string(outcome.Completion.ResultJSON) != `{"ok":true}` {
@@ -171,10 +173,10 @@ func TestCurrentReadToolExecutionRejectsIdentityDriftBeforeDependencies(t *testi
 func validExecuteCurrentReadToolRequest(arguments map[string]any) ExecuteCurrentReadToolRequest {
 	return ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "17", ResourceProjectID: "17", ProjectionProjectID: "17", ActorID: "7",
+			TenantID: objectids.ProjectIDFromTestNumber(17).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "7",
 		},
 		IdempotencyKey: "mcp-call-1",
-		ProjectID:      17, ActorID: 7, ToolkitID: 73,
+		ProjectID:      objectids.ProjectIDFromTestNumber(17), ActorID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(73),
 		ToolName: "get_issue", Arguments: arguments,
 	}
 }

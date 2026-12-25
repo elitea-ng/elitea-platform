@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const GetMarketplaceUpstreamReviewParams = zod.object({
-  version_id: zod.int().optional(),
+  version_id: zod.uuid().optional(),
 });
 
 export type GetMarketplaceUpstreamReviewParams = zod.input<

@@ -23,7 +23,7 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	projectItems, err := repository.List(ctx, 2, configurationapp.CurrentModelSectionLLM, false)
+	projectItems, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(2), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("list project LLM candidates: %v", err)
 	}
@@ -36,24 +36,24 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 		t.Fatalf("mid-tier fallback was not mapped: %#v", projectItems[2])
 	}
 
-	publicItems, err := repository.List(ctx, 1, configurationapp.CurrentModelSectionLLM, true)
+	publicItems, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM, true)
 	if err != nil {
 		t.Fatalf("list public shared LLM candidates: %v", err)
 	}
-	if len(publicItems) != 1 || publicItems[0].Name != "public-shared" || publicItems[0].ProjectID != 1 || !publicItems[0].Shared {
+	if len(publicItems) != 1 || publicItems[0].Name != "public-shared" || publicItems[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || !publicItems[0].Shared {
 		t.Fatalf("public shared candidates=%#v", publicItems)
 	}
 
 	response := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
 		Section:           configurationapp.CurrentModelSectionLLM,
-		ProjectID:         2,
-		PublicProjectID:   1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(2),
+		PublicProjectID:   objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:     true,
 		ProjectItems:      projectItems,
 		PublicSharedItems: publicItems,
 	})
 	if response.Total != 3 || response.DefaultModelName == nil || *response.DefaultModelName != "alpha" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 2 {
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("combined catalog=%#v", response)
 	}
 	for _, item := range response.Items {
@@ -63,11 +63,11 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 	}
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    6, '00000000-0000-0000-0000-000000000206', 2, 'Malformed',
+    6, '00000000-0000-0000-0000-000000000206', '00000000-0000-0000-0000-000000000002', 'Malformed',
     'project_two_llm_malformed', 'llm_model', 'llm',
     '{"name":"malformed","max_output_tokens":"private-secret"}'::jsonb,
     '{}'::jsonb, false, true, 'test'
@@ -82,7 +82,7 @@ INSERT INTO p_2.configuration (
 	// project. The compatibility write path stores `data` with no
 	// registry-schema check. The model picker was empty for every member until someone
 	// repaired the row.
-	afterMalformed, err := repository.List(ctx, 2, configurationapp.CurrentModelSectionLLM, false)
+	afterMalformed, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(2), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("one malformed row removed the whole catalogue: %v", err)
 	}
@@ -102,40 +102,40 @@ func seedCurrentModelConfigurations(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (1, '00000000-0000-0000-0000-000000000201', 2, 'Alpha Max',
+    (1, '00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000002', 'Alpha Max',
      'project_two_llm_alpha_max', 'llm_model', 'llm',
      '{"name":"alpha","context_window":200000,"max_output_tokens":32000,"supports_reasoning":true,"mid_tier":true}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (2, '00000000-0000-0000-0000-000000000202', 2, 'Beta',
+    (2, '00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000002', 'Beta',
      'project_two_llm_beta', 'llm_model', 'llm',
      '{"name":"beta","max_output_tokens":8000}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (3, '00000000-0000-0000-0000-000000000203', 2, 'Alpha Newer But Smaller',
+    (3, '00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000002', 'Alpha Newer But Smaller',
      'project_two_llm_alpha_smaller', 'llm_model', 'llm',
      '{"name":"alpha","max_output_tokens":16000,"high_tier":false,"mid_tier":true}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (4, '00000000-0000-0000-0000-000000000204', 2, 'Not an LLM',
+    (4, '00000000-0000-0000-0000-000000000204', '00000000-0000-0000-0000-000000000002', 'Not an LLM',
      'project_two_embedding', 'embedding_model', 'embedding',
      '{"name":"not-an-llm"}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (5, '00000000-0000-0000-0000-000000000205', 2, 'Disabled',
+    (5, '00000000-0000-0000-0000-000000000205', '00000000-0000-0000-0000-000000000002', 'Disabled',
      'project_two_llm_disabled', 'llm_model', 'llm',
      '{"name":"disabled","max_output_tokens":64000}'::jsonb,
      '{}'::jsonb, false, false, 'test', now() AT TIME ZONE 'UTC');
 
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (3, '00000000-0000-0000-0000-000000000103', 1, 'Public Shared',
+    (3, '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000001', 'Public Shared',
      'public_llm_shared', 'llm_model', 'llm',
      '{"name":"public-shared","max_output_tokens":16000}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (4, '00000000-0000-0000-0000-000000000104', 1, 'Public Private',
+    (4, '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000001', 'Public Private',
      'public_llm_private', 'llm_model', 'llm',
      '{"name":"public-private","max_output_tokens":16000}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
@@ -152,20 +152,20 @@ func TestCurrentModelCatalogProviderProtocolPostgres(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
-    (11, '00000000-0000-0000-0000-000000000111', 1, 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
+    (11, '00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000001', 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
      '{"api_base":"http://proxy.internal/v1"}'::jsonb, '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (12, '00000000-0000-0000-0000-000000000112', 1, 'Anthropic', 'anthropic-key', 'anthropic', 'ai_credentials',
+    (12, '00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000001', 'Anthropic', 'anthropic-key', 'anthropic', 'ai_credentials',
      '{}'::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (13, '00000000-0000-0000-0000-000000000113', 1, 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
+    (13, '00000000-0000-0000-0000-000000000113', '00000000-0000-0000-0000-000000000001', 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
      '{"name":"global.anthropic.claude-haiku-5-5","ai_credentials":{"elitea_title":"demo-proxy","private":false}}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC');
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
-    (21, '00000000-0000-0000-0000-000000000221', 2, 'Claude', 'claude', 'llm_model', 'llm',
+    (21, '00000000-0000-0000-0000-000000000221', '00000000-0000-0000-0000-000000000002', 'Claude', 'claude', 'llm_model', 'llm',
      '{"name":"claude-native","ai_credentials":{"elitea_title":"anthropic-key","private":false}}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("seed provider credentials and models: %v", err)
@@ -179,7 +179,7 @@ INSERT INTO p_2.configuration (
 		t.Fatal(err)
 	}
 	response, err := service.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 2, PublicProjectID: 1, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(2), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)

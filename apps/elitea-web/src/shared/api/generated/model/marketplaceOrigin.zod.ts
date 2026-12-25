@@ -52,7 +52,7 @@ export const MarketplaceOrigin = zod
     listing_state: zod
       .string()
       .describe("`listed` or `delisted`; delisted shows the withdrawn banner."),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     version_name: zod.string(),
     version_state: zod
       .string()

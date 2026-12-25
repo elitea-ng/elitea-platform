@@ -46,12 +46,12 @@ type ResolverProjectViews struct {
 
 // HoldsProjectView implements ProjectViews.
 func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
-	if r.Resolver == nil || userID <= 0 || projectID <= 0 {
+	if r.Resolver == nil || userID <= 0 || !projectID.Valid() {
 		return false, nil
 	}
 	id := strconv.FormatInt(userID, 10)
 	res, err := r.Resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault,
-		strconv.FormatInt(projectID.Int64(), 10))
+		projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}
@@ -77,7 +77,10 @@ func (DenyProjectViews) HoldsProjectView(context.Context, int64, objectids.Proje
 	return false, nil
 }
 
-type viewKey struct{ user, project int64 }
+type viewKey struct {
+	user    int64
+	project objectids.ProjectID
+}
 
 // viewCache answers ProjectViews for the dispatcher, each (user, project)
 // answer kept for one pass (RunOnce resets it), so a pass's pages and its
@@ -110,7 +113,7 @@ func (c *viewCache) holds(ctx context.Context, user int64, project objectids.Pro
 	if c == nil || c.views == nil {
 		return false
 	}
-	key := viewKey{user, project.Int64()}
+	key := viewKey{user, project}
 	c.mu.Lock()
 	held, ok := c.held[key]
 	c.mu.Unlock()
@@ -142,7 +145,7 @@ func (s recipientScope) allows(ctx context.Context, user int64, projectID object
 	if s.central[user] {
 		return true
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return false
 	}
 	return s.views.holds(ctx, user, projectID)

@@ -53,7 +53,7 @@ export const AuditSpan = zod
       .describe(
         'Null for a person whose account no longer exists, shown as "Deleted user" with `user_id`.',
       ),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     event_type: zod
       .string()
       .describe(
@@ -66,6 +66,16 @@ export const AuditSpan = zod
     duration_ms: zod.number().nullable(),
     is_error: zod.boolean(),
     entity_name: zod.string().nullable(),
+    entity_type: zod
+      .string()
+      .nullable()
+      .describe("The kind of the entity the row names."),
+    entity_id: zod
+      .string()
+      .nullable()
+      .describe(
+        "The GUID of the entity of the row, or its number as text for a kind that keeps its number (a user, a proposal). Null when the row names none.",
+      ),
     tool_name: zod.string().nullable().describe("No current writer fills it."),
     model_name: zod.string().nullable().describe("No current writer fills it."),
     trace_id: zod.string().nullable(),

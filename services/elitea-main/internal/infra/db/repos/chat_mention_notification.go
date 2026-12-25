@@ -110,7 +110,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 	}
 
 	names := repo.senderNames(ctx, rows)
-	projectIDs := make([]int64, 0, len(rows))
+	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	userIDs := make([]int64, 0, len(rows))
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -124,7 +124,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 		if err != nil {
 			return fmt.Errorf("encode mention notification meta: %w", err)
 		}
-		projectIDs = append(projectIDs, row.ProjectID.Int64())
+		projectIDs = append(projectIDs, row.ProjectID)
 		userIDs = append(userIDs, row.UserID)
 		metas = append(metas, string(encoded))
 	}
@@ -144,7 +144,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
-FROM unnest($1::bigint[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)`,
+FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)`,
 		projectIDs, userIDs, metas, string(agentexecutionapp.ChatMentionNotificationEventType),
 	); err != nil {
 		return fmt.Errorf("insert %d mention notifications: %w", len(rows), err)
@@ -173,7 +173,7 @@ JOIN public.auth_core__user AS account ON account.id = pur.user_id
 WHERE pur.project_id = $1
   AND account.email NOT LIKE '%@centry.user'`, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("read project %d membership: %w", projectID, err)
+		return nil, fmt.Errorf("read project %s membership: %w", projectID, err)
 	}
 	defer rows.Close()
 
@@ -181,12 +181,12 @@ WHERE pur.project_id = $1
 	for rows.Next() {
 		var userID int64
 		if err := rows.Scan(&userID); err != nil {
-			return nil, fmt.Errorf("scan project %d member: %w", projectID, err)
+			return nil, fmt.Errorf("scan project %s member: %w", projectID, err)
 		}
 		members = append(members, userID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read project %d membership: %w", projectID, err)
+		return nil, fmt.Errorf("read project %s membership: %w", projectID, err)
 	}
 	return members, nil
 }

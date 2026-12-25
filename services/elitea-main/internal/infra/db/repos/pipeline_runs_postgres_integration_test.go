@@ -8,6 +8,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
@@ -21,8 +22,8 @@ func TestPipelineRunsRepoRecordsAndClaimsExactlyOnce(t *testing.T) {
 	run := pipelineruns.Run{
 		ExecutionID:      "exec-repo-1",
 		ProjectID:        "proj-repo-1",
-		ApplicationID:    11,
-		VersionID:        3,
+		ApplicationID:    objectids.ApplicationIDFromTestNumber(11),
+		VersionID:        objectids.ApplicationVersionIDFromTestNumber(3),
 		ConversationUUID: "conv-repo-1",
 		Origin:           "Webhook",
 	}
@@ -108,7 +109,7 @@ func TestPipelineRunsRepoConcurrentClaimsSeeExactlyOneWinner(t *testing.T) {
 	ctx := context.Background()
 	repo := NewPipelineRunsRepo(pool)
 
-	run := pipelineruns.Run{ExecutionID: "exec-repo-race", ProjectID: "proj-repo-race", ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-race", Origin: "Webhook"}
+	run := pipelineruns.Run{ExecutionID: "exec-repo-race", ProjectID: "proj-repo-race", ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-race", Origin: "Webhook"}
 	if err := repo.RecordRunStart(ctx, run); err != nil {
 		t.Fatalf("RecordRunStart: %v", err)
 	}

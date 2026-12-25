@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 )
 
@@ -28,7 +29,7 @@ func TestTheSubappCloneRefusalIsAccepted(t *testing.T) {
 	} {
 		signals = append(signals, &securityv1.ReportedSignalV1{
 			EventId: uuid.NewString(), Type: string(refusalsignal.HostRefused), Disposition: "blocked",
-			OccurredAtUnixMs: now.Add(-time.Minute).UnixMilli(), ProjectId: 41, ActorUserId: 9,
+			OccurredAtUnixMs: now.Add(-time.Minute).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000041", ActorUserId: 9,
 			Labels: refusalsignal.CloneRefusalLabels(r),
 		})
 	}
@@ -39,7 +40,7 @@ func TestTheSubappCloneRefusalIsAccepted(t *testing.T) {
 		t.Fatalf("batches %+v", ingester.batches)
 	}
 	got := ingester.batches[0][0]
-	if got.ProjectID != 41 || got.Type != "egress.host_refused" || strings.Join(got.Labels, ",") != "reason:host-not-allowed,engine:DeepWiki,host:gitlab.example.com,execution:exec-77" {
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(41) || got.Type != "egress.host_refused" || strings.Join(got.Labels, ",") != "reason:host-not-allowed,engine:DeepWiki,host:gitlab.example.com,execution:exec-77" {
 		t.Fatalf("signal %+v", got)
 	}
 }

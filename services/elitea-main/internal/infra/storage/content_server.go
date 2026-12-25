@@ -655,11 +655,11 @@ func (s *ContentServer) GetApplicationVersion(ctx context.Context, request *runt
 	if err != nil {
 		return nil, s.unauthenticated(ctx, "GetApplicationVersion", request.GetScope().GetExecutionId())
 	}
-	if request.GetApplicationId() == 0 || request.GetVersionId() == 0 {
+	if !validRequestID[objectids.ApplicationID](request.GetApplicationId()) || !validRequestID[objectids.ApplicationVersionID](request.GetVersionId()) {
 		return nil, contentStatus(codes.InvalidArgument)
 	}
 	value, err := s.runtimeVersions.Resolve(ctx, claim,
-		objectids.ApplicationIDFromInt64(int64(request.GetApplicationId())), objectids.ApplicationVersionIDFromInt64(int64(request.GetVersionId())))
+		mustRequestID[objectids.ApplicationID](request.GetApplicationId()), mustRequestID[objectids.ApplicationVersionID](request.GetVersionId()))
 	if err != nil {
 		code := codes.Unavailable
 		switch {
@@ -1262,4 +1262,18 @@ func boundedClaimPart(value string) bool {
 		}
 	}
 	return true
+}
+
+// validRequestID reports whether a proto field holds the canonical text of an
+// id: a lower-case GUID that is not the nil GUID. An empty field names no object.
+func validRequestID[T ~[16]byte](text string) bool {
+	_, ok := objectids.Param[T](text)
+	return ok
+}
+
+// mustRequestID reads a proto id field that validRequestID has accepted. A
+// field that was not accepted gives the zero id, which every caller refuses.
+func mustRequestID[T ~[16]byte](text string) T {
+	id, _ := objectids.Param[T](text)
+	return id
 }

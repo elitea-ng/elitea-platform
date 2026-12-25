@@ -22,9 +22,12 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	signaltest.ApplyLedger(t, pool)
+	// The heads of the signal chains take a project GUID and carry closed_to.
+	applyFile(t, pool, "shared/0433_ledger_guid_chains.sql")
+	applyTable(t, pool, "shared/0432_audit_guid_chains.sql", "CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_chain_closures")
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 
 	// The actor (user 1) is a member of the project: its invite raises none.
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,
@@ -49,7 +52,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	}
 	got := signaltest.Signals(t, pool)
 	if len(got) != 1 || got[0].Type != securitysignal.TypeAdminMembershipGranted ||
-		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID.Int64() != int64(usersWriteProjectID) {
+		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID != usersWriteProjectID {
 		t.Fatalf("signals after a non-member's invite = %+v, want one medium in the project", got)
 	}
 

@@ -153,7 +153,7 @@ function CredentialInventoryPage(): ReactNode {
           onChange={(event) => setFilter('projectId', event.target.value)}
           slotProps={{
             htmlInput: {
-              inputMode: 'numeric',
+              inputMode: 'text',
               'data-testid': 'credential-inventory-filter-project',
             },
           }}

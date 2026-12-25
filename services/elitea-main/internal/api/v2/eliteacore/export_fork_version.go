@@ -1,20 +1,21 @@
 package eliteacore
 
 import (
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // followedVersionIDs reads `follow_version_ids`: repeated values and
-// comma-separated lists, numeric ids only. An empty or non-numeric value
-// names nothing.
+// comma-separated lists, GUIDs only. An empty value or a text that is not a
+// GUID names nothing.
 func followedVersionIDs(followVersionIDs []string) []string {
 	var wanted []string
 	for _, raw := range followVersionIDs {
 		for _, part := range strings.Split(raw, ",") {
 			if id := strings.TrimSpace(part); id != "" {
-				if _, err := strconv.ParseInt(id, 10, 64); err == nil {
-					wanted = append(wanted, id)
+				if version, ok := objectids.Param[objectids.ApplicationVersionID](id); ok {
+					wanted = append(wanted, version.String())
 				}
 			}
 		}

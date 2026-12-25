@@ -7,13 +7,15 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const authorizeRuntimeValidationProject = `-- name: AuthorizeRuntimeValidationProject :one
 SELECT EXISTS (
     SELECT 1
     FROM centry.project AS project
-    WHERE project.id = $1::integer
+    WHERE project.id = $1
       AND project.suspended = FALSE
       AND (
           project.owner_id = $2::integer
@@ -28,8 +30,8 @@ SELECT EXISTS (
 `
 
 type AuthorizeRuntimeValidationProjectParams struct {
-	ProjectID int32 `db:"project_id" json:"project_id"`
-	UserID    int32 `db:"user_id" json:"user_id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32               `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) AuthorizeRuntimeValidationProject(ctx context.Context, arg AuthorizeRuntimeValidationProjectParams) (bool, error) {
@@ -48,9 +50,9 @@ FROM elitea_runtime.execution_jobs AS job
 JOIN centry.project AS project
   ON project.id = job.projection_project_id
 WHERE job.execution_id = $1::text
-  AND job.tenant_id = ($2::integer)::text
-  AND job.resource_project_id = $2::integer
-  AND job.projection_project_id = $2::integer
+  AND job.tenant_id = job.resource_project_id::text
+  AND job.resource_project_id = $2
+  AND job.projection_project_id = $2
   AND job.capability_id IN (
       'configuration.validate.v1',
       'index.ingest.v1',
@@ -61,8 +63,8 @@ WHERE job.execution_id = $1::text
 `
 
 type ResolveRuntimeExecutionEventCapabilityParams struct {
-	ExecutionID string `db:"execution_id" json:"execution_id"`
-	ProjectID   int32  `db:"project_id" json:"project_id"`
+	ExecutionID string              `db:"execution_id" json:"execution_id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 func (q *Queries) ResolveRuntimeExecutionEventCapability(ctx context.Context, arg ResolveRuntimeExecutionEventCapabilityParams) (string, error) {

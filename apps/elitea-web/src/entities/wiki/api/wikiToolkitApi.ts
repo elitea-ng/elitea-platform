@@ -37,7 +37,7 @@ import type { RepositoryIdentity, Toolkit, ToolkitSettings } from '../model/type
  * times (#126/#129/#134/#136/#138/#149).
  */
 interface WikiToolkit extends Toolkit {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
   readonly type?: string;
 }

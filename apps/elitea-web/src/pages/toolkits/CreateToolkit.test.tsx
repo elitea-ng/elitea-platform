@@ -201,7 +201,7 @@ describe('CreateToolkit', () => {
     server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 77, type: 'github', name: 'GitHub' });
-    const returnUrl = encodeURIComponent('/agents/all/5?name=Agent&destTab=Configuration');
+    const returnUrl = encodeURIComponent('/agents/all/00000005-0000-4000-8001-000000000000?name=Agent&destTab=Configuration');
 
     const { router } = renderToolkitsRoute(
       <CreateToolkit deps={{ createToolkit }} />,
@@ -215,7 +215,7 @@ describe('CreateToolkit', () => {
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/5'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/00000005-0000-4000-8001-000000000000'));
     expect(router.state.location.search).toMatchObject({ name: 'Agent', destTab: 'Configuration', newToolkitId: 77 });
   });
 
@@ -249,7 +249,7 @@ describe('CreateToolkit', () => {
         isApplication
         deps={{ createToolkit }}
       />,
-      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/5')}`,
+      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/00000005-0000-4000-8001-000000000000')}`,
       { projectId: 'proj-1' },
     );
 

@@ -5,6 +5,8 @@
  * so the drawer renders what they return; a field the signal does not carry
  * is left out, never shown as empty.
  */
+import { hasId } from '@elitea/client-core/ids';
+
 import { t } from '@/shared/i18n';
 
 import type { SecuritySignalDetail } from './api/securitySignalListApi';
@@ -15,6 +17,8 @@ export interface SignalField {
   readonly key: string;
   readonly label: string;
   readonly value: string;
+  /** Set on the project field: the drawer shows the project's name, not the text. */
+  readonly projectId?: string;
 }
 
 type Envelope = SecuritySignalDetail['signal'];
@@ -52,7 +56,9 @@ function targetText(target: SecuritySignalDetail['target']): string | undefined 
 /** Where and when: the project, the times, the target and the correlation ids. */
 export function whereFields(detail: SecuritySignalDetail): SignalField[] {
   return [
-    ...field('project', t('pages.admin.securitySignals.field.project', 'Project'), signalProjectLabel(detail.project_id)),
+    ...field('project', t('pages.admin.securitySignals.field.project', 'Project'), signalProjectLabel(detail.project_id)).map((entry) =>
+      hasId(detail.project_id) ? { ...entry, projectId: String(detail.project_id) } : entry,
+    ),
     ...field('time', t('pages.admin.securitySignals.field.time', 'Occurred'), signalTime(detail.time)),
     ...field('recorded', t('pages.admin.securitySignals.field.recorded', 'Recorded'), signalTime(detail.recorded_at)),
     ...field('target', t('pages.admin.securitySignals.field.target', 'Target'), targetText(detail.target)),

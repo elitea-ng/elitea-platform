@@ -65,7 +65,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -178,10 +177,11 @@ type scopeTotal struct {
 
 // Costs serves analytics_costs.py's prompt_lib GET.
 func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || projectID < 1 {
-		writeJSON(w, http.StatusBadRequest,
-			map[string]any{"error": "project id must be a positive integer"})
+	// A number or other text that is not a project GUID answers as a GUID
+	// that no project has.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 	from, to, err := dateWindow(r.URL.Query(), h.clock)
@@ -221,7 +221,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 	// The money first, and from an aggregate: every figure this endpoint
 	// reports is summed over the whole window by PostgreSQL, so the row listing
 	// below cannot influence a total by being short.
-	totals, err := scopeTotals(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
+	totals, err := scopeTotals(ctx, tx, projectID, from, to)
 	if err != nil {
 		// Not an empty breakdown: "no spend" and "the query failed" must not
 		// render as the same screen.
@@ -230,7 +230,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	periods, truncated, err := periods(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
+	periods, truncated, err := periods(ctx, tx, projectID, from, to)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]any{"error": "failed to query analytics costs"})
@@ -241,7 +241,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 	// accumulator (estimate.go). It is nil when this database carries no
 	// request log, and the key is then absent — the answer a deployment
 	// without the gateway's own tables must give.
-	estimate, err := buildEstimate(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
+	estimate, err := buildEstimate(ctx, tx, projectID, from, to)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]any{"error": "failed to query analytics costs"})

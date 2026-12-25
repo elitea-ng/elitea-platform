@@ -18,7 +18,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { AgentId } from '@elitea/client-core/ids';
 
 interface PublicApplicationLatest {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
   readonly description?: string;
   readonly version_details?: ApplicationVersionDetail;

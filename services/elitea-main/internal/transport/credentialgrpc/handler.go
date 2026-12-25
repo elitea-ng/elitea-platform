@@ -51,7 +51,6 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"go.opentelemetry.io/otel"
@@ -68,6 +67,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 )
 
 // ClientsEnv lists the workload identities admitted to the service.
@@ -155,8 +155,13 @@ type Config struct {
 	Vaults  storage.SecretVaultLoader
 	Grants  GrantVerifier
 	Clients grpcauth.Allowlist
-	// PublicProjectID is the operator-configured public project. Positive.
+	// PublicProjectID is the operator-configured public project. A valid GUID.
 	PublicProjectID objectids.ProjectID
+	// PublicProjectFor answers GetPublicProject: the public project for the
+	// value that the gateway holds in ELITEA_AI_PROJECT_ID. Nil serves the public
+	// project of this server for an empty value, a GUID as it is and refuses
+	// anything else.
+	PublicProjectFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
@@ -166,13 +171,14 @@ type Config struct {
 type Server struct {
 	gatewayv1.UnimplementedProviderCredentialServiceServer
 
-	rows     RowReader
-	vaults   storage.SecretVaultLoader
-	grants   GrantVerifier
-	clients  grpcauth.Allowlist
-	public   objectids.ProjectID
-	logger   *slog.Logger
-	outcomes metric.Int64Counter
+	rows      RowReader
+	vaults    storage.SecretVaultLoader
+	grants    GrantVerifier
+	clients   grpcauth.Allowlist
+	public    objectids.ProjectID
+	publicFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
+	logger    *slog.Logger
+	outcomes  metric.Int64Counter
 }
 
 // NewServer builds the service.
@@ -185,7 +191,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if !cfg.Clients.Configured() {
 		return nil, errors.New("provider credential service requires at least one client identity")
 	}
-	if cfg.PublicProjectID <= 0 {
+	if !cfg.PublicProjectID.Valid() {
 		return nil, errors.New("provider credential service requires the public project id")
 	}
 	if cfg.Logger == nil {
@@ -202,8 +208,16 @@ func NewServer(cfg Config) (*Server, error) {
 		cfg.Logger.Warn("provider credential resolution counter not registered", "metric", metricResolutions, "error", err)
 		outcomes = nil
 	}
+	publicFor := cfg.PublicProjectFor
+	if publicFor == nil {
+		public := cfg.PublicProjectID
+		publicFor = func(_ context.Context, value string) (objectids.ProjectID, string, error) {
+			return upgradesettings.PublicProjectFor(value, public, nil, nil)
+		}
+	}
 	return &Server{
-		rows: cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
+		publicFor: publicFor,
+		rows:      cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
 		public: cfg.PublicProjectID, logger: cfg.Logger, outcomes: outcomes,
 	}, nil
 }
@@ -255,10 +269,11 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 	}
 	seen := make(map[string]struct{}, len(refs))
 	for _, ref := range refs {
-		if ref.GetOwnerProjectId() <= 0 || !validConfigurationID(ref.GetConfigurationId()) {
+		owner, ok := objectids.Param[objectids.ProjectID](ref.GetOwnerProjectId())
+		if !ok || !validConfigurationID(ref.GetConfigurationId()) {
 			return nil, status.Error(codes.InvalidArgument, "a credential reference is malformed")
 		}
-		key := fmt.Sprintf("%d\x00%s", ref.GetOwnerProjectId(), ref.GetConfigurationId())
+		key := owner.String() + "\x00" + ref.GetConfigurationId()
 		if _, dup := seen[key]; dup {
 			return nil, status.Error(codes.InvalidArgument, "a credential is named twice")
 		}
@@ -271,7 +286,9 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 	call := newResolution(s, claims)
 	out := make([]*gatewayv1.ResolvedProviderCredential, 0, len(refs))
 	for _, ref := range refs {
-		material, refusal, err := call.credential(ctx, objectids.ProjectIDFromInt64(ref.GetOwnerProjectId()), ref.GetConfigurationId())
+		// Every owner parsed in the loop above, so the parse cannot fail here.
+		owner, _ := objectids.Param[objectids.ProjectID](ref.GetOwnerProjectId())
+		material, refusal, err := call.credential(ctx, owner, ref.GetConfigurationId())
 		if err != nil {
 			s.count(ctx, OutcomeUnavailable)
 			s.logger.WarnContext(ctx, "provider credential resolution unavailable", "call_id", claims.CallID, "error_class", errorClass(err))
@@ -316,6 +333,30 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 		Refusal:     refusal,
 		Secret:      secret,
 	}, nil
+}
+
+// GetPublicProject implements ProviderCredentialServiceServer. It answers which
+// project is the public project for the value the gateway holds, so that the
+// gateway, which may read nothing in centry, never names another project than
+// this server. A value that names no project is a FailedPrecondition with the
+// reason in plain words.
+func (s *Server) GetPublicProject(ctx context.Context, request *gatewayv1.GetPublicProjectRequest) (*gatewayv1.GetPublicProjectResponse, error) {
+	if _, err := s.clients.Authorize(ctx); err != nil {
+		return nil, err
+	}
+	value := strings.TrimSpace(request.GetValue())
+	if len(value) > 64 {
+		return nil, status.Error(codes.InvalidArgument, "the value is not a project id")
+	}
+	id, note, err := s.publicFor(ctx, value)
+	if err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+	response := &gatewayv1.GetPublicProjectResponse{Note: note}
+	if id.Valid() {
+		response.ProjectId = id.String()
+	}
+	return response, nil
 }
 
 func (s *Server) verifyGrant(ctx context.Context, encoded, scope string) (gatewaygrant.Claims, bool) {
@@ -437,7 +478,7 @@ func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, 
 			return nil, refusalNotPermitted, nil
 		}
 	}
-	if admitted, err := r.callAdmits(ctx, owner.Int64(), row); err != nil || !admitted {
+	if admitted, err := r.callAdmits(ctx, owner, row); err != nil || !admitted {
 		return nil, refusalNotPermitted, err
 	}
 	fields, ok := storedSecretFields(row.Data)
@@ -466,7 +507,7 @@ func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, 
 // callAdmits applies the grant's scope to a row the owner rule admitted
 // (issue #3501). A ScopeProject grant admits it; a ScopeModel grant admits
 // it only when the bound model can use it.
-func (r *resolution) callAdmits(ctx context.Context, owner int64, row CredentialRow) (bool, error) {
+func (r *resolution) callAdmits(ctx context.Context, owner objectids.ProjectID, row CredentialRow) (bool, error) {
 	switch r.claims.Scope {
 	case gatewaygrant.ScopeProject:
 		return true, nil
@@ -500,6 +541,8 @@ func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field
 	}
 	stored, scoped, ok := guardrailSecretField(data, detector, field)
 	if !ok {
+		// Also a row whose project_ids hold an entry that is not a GUID: the
+		// gateway rejects such a row, so it never runs for any call.
 		return "", refusalNotFound, nil
 	}
 	if len(scoped) > 0 && !slices.Contains(scoped, r.claims.ProjectID) {
@@ -658,30 +701,37 @@ func guardrailSecretField(data []byte, detector, field string) (string, []object
 		if !ok || value == "" {
 			return "", nil, false
 		}
-		return value, guardrailProjects(doc), true
+		projects, ok := guardrailProjects(doc)
+		return value, projects, ok
 	}
 	return "", nil, false
 }
 
 // guardrailProjects reads scope.project_ids (or a top-level project_ids when
-// there is no scope object) with the gateway's parseScope and intSlice
-// rules: a JSON number or a numeric string, anything else skipped.
-func guardrailProjects(doc map[string]any) []objectids.ProjectID {
+// there is no scope object) as the gateway reads it: an array of canonical
+// project GUID strings. One entry that is not one rejects the row, so the
+// answer is false then (a number counts as such an entry).
+func guardrailProjects(doc map[string]any) ([]objectids.ProjectID, bool) {
 	scope, _ := doc["scope"].(map[string]any)
 	if len(scope) == 0 {
 		scope = doc
 	}
-	raw, _ := scope["project_ids"].([]any)
+	field, present := scope["project_ids"]
+	if !present || field == nil {
+		return nil, true
+	}
+	raw, isList := field.([]any)
+	if !isList {
+		return nil, false
+	}
 	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, v := range raw {
-		switch n := v.(type) {
-		case float64:
-			out = append(out, objectids.ProjectIDFromInt64(int64(n)))
-		case string:
-			if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
-				out = append(out, objectids.ProjectIDFromInt64(i))
-			}
+		text, isText := v.(string)
+		id, ok := objectids.Param[objectids.ProjectID](text)
+		if !isText || !ok {
+			return nil, false
 		}
+		out = append(out, id)
 	}
-	return out
+	return out, true
 }

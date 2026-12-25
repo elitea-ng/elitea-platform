@@ -60,7 +60,7 @@ func (service *CurrentApplicationStartService) resolveAgentMemory(
 	conversationUUID, userInput string,
 	versionDetails json.RawMessage,
 ) AgentMemoryRecall {
-	if service.agentMemory == nil || applicationID <= 0 || currentApplicationInstructionsAreAGraph(versionDetails) {
+	if service.agentMemory == nil || !applicationID.Valid() || currentApplicationInstructionsAreAGraph(versionDetails) {
 		return AgentMemoryRecall{}
 	}
 	settings, err := versionMemorySettings(versionDetails)

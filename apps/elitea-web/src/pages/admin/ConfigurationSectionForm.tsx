@@ -21,6 +21,7 @@
  * unsupported rows would have made the page's first screen a form whose two
  * most important controls do nothing.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -224,7 +225,7 @@ function ListField({ field, value, disabled, onChange }: FieldProps) {
 
 /** A1 (ELITEA-0016): the project-picker widget for `*whitelist_project_ids` fields — see `ProjectListEditor.tsx`'s own module doc. */
 function ProjectListField({ field, value, disabled, onChange }: FieldProps) {
-  const ids = Array.isArray(value) ? value.filter((entry): entry is number => typeof entry === 'number') : [];
+  const ids = Array.isArray(value) ? value.flatMap((entry) => (typeof entry === 'string' ? (parseObjectId(entry) ?? []) : [])) : [];
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
       <FieldHeading field={field} />

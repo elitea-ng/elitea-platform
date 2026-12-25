@@ -33,7 +33,7 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 		currentNotificationStoreStub: currentNotificationStoreStub{count: 4},
 		page: notificationapp.Changes{
 			Rows: []notificationapp.Notification{{
-				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42, Meta: json.RawMessage(`{}`),
+				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{}`),
 				EventType: "x", CreatedAt: time.Date(2026, 7, 31, 17, 50, 0, 0, time.UTC),
 			}},
 			Tombstones: []changesync.Tombstone{{ID: 9, UUID: &uuid, Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},

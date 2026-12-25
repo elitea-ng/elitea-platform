@@ -48,10 +48,10 @@ func TestNilNotifierPublishesNothing(t *testing.T) {
 		t.Fatal("New without a store or a bus must answer nil")
 	}
 	var n *Notifier
-	n.ConversationChanged(context.Background(), 1, "c")
+	n.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
 	n.ExecutionChanged(context.Background(), "e")
-	n.MessageChanged(context.Background(), 1, "m")
-	n.Read(context.Background(), 1, 2, 3, "c", "t")
+	n.MessageChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "m")
+	n.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ConversationIDFromTestNumber(3), "c", "t")
 }
 
 func TestNotifierHintsUnreadOnlyWhenTheTurnStops(t *testing.T) {
@@ -60,7 +60,7 @@ func TestNotifierHintsUnreadOnlyWhenTheTurnStops(t *testing.T) {
 		hint  bool
 	}{{"running", false}, {"needs_you", true}, {"idle", true}} {
 		bus := &fakeBus{}
-		store := fakeStore{found: true, snapshot: Snapshot{ProjectID: 1, Audience: Audience{Project: true}, Frame: Frame{ConversationID: 3, State: tc.state}}}
+		store := fakeStore{found: true, snapshot: Snapshot{ProjectID: objectids.ProjectIDFromTestNumber(1), Audience: Audience{Project: true}, Frame: Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), State: tc.state}}}
 		New(store, bus, nil, Synchronous()).ExecutionChanged(context.Background(), "e")
 		if len(bus.frames) != 1 {
 			t.Fatalf("%s: %d frames", tc.state, len(bus.frames))
@@ -74,12 +74,12 @@ func TestNotifierHintsUnreadOnlyWhenTheTurnStops(t *testing.T) {
 
 func TestNotifierSkipsHiddenMissingAndFailedReads(t *testing.T) {
 	for name, store := range map[string]fakeStore{
-		"hidden":  {found: true, snapshot: Snapshot{ProjectID: 1, Hidden: true, Frame: Frame{State: "idle"}}},
+		"hidden":  {found: true, snapshot: Snapshot{ProjectID: objectids.ProjectIDFromTestNumber(1), Hidden: true, Frame: Frame{State: "idle"}}},
 		"missing": {},
 		"failed":  {err: errors.New("down")},
 	} {
 		bus := &fakeBus{}
-		New(store, bus, nil, Synchronous()).ConversationChanged(context.Background(), 1, "c")
+		New(store, bus, nil, Synchronous()).ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
 		if len(bus.frames) != 0 {
 			t.Fatalf("%s: published %v", name, bus.frames)
 		}
@@ -88,9 +88,9 @@ func TestNotifierSkipsHiddenMissingAndFailedReads(t *testing.T) {
 
 func TestNotifierPublishesDetachedFromTheCaller(t *testing.T) {
 	bus := &fakeBus{done: make(chan struct{}, 1)}
-	store := fakeStore{found: true, snapshot: Snapshot{ProjectID: 1, Frame: Frame{ConversationID: 3, State: "running"}}}
+	store := fakeStore{found: true, snapshot: Snapshot{ProjectID: objectids.ProjectIDFromTestNumber(1), Frame: Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), State: "running"}}}
 	ctx, cancel := context.WithCancel(context.Background())
-	New(store, bus, nil).ConversationChanged(ctx, 1, "c")
+	New(store, bus, nil).ConversationChanged(ctx, objectids.ProjectIDFromTestNumber(1), "c")
 	cancel() // the caller's request ends; the frame still goes out
 	select {
 	case <-bus.done:
@@ -104,24 +104,24 @@ func TestNotifierPublishesDetachedFromTheCaller(t *testing.T) {
 // after a failed publish, go out.
 func TestNotifierSendsEachTransitionOnce(t *testing.T) {
 	bus := &fakeBus{}
-	frame := Frame{ConversationID: 3, State: "idle", Since: "t1", LastActivityAt: "t1"}
-	store := &switchingStore{snapshot: Snapshot{ProjectID: 1, Audience: Audience{Project: true}, Frame: frame}}
+	frame := Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), State: "idle", Since: "t1", LastActivityAt: "t1"}
+	store := &switchingStore{snapshot: Snapshot{ProjectID: objectids.ProjectIDFromTestNumber(1), Audience: Audience{Project: true}, Frame: frame}}
 	n := New(store, bus, nil, Synchronous())
 	n.ExecutionChanged(context.Background(), "e")
 	n.ExecutionChanged(context.Background(), "e")
 	if len(bus.frames) != 1 {
 		t.Fatalf("a repeated transition sent %d frames, want 1", len(bus.frames))
 	}
-	store.snapshot.Frame = Frame{ConversationID: 3, State: "running", Since: "t2", LastActivityAt: "t2"}
-	n.ConversationChanged(context.Background(), 1, "c")
+	store.snapshot.Frame = Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), State: "running", Since: "t2", LastActivityAt: "t2"}
+	n.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
 	if len(bus.frames) != 2 {
 		t.Fatalf("a new transition sent %d frames in all, want 2", len(bus.frames))
 	}
 
 	failing := &failingBus{}
 	n = New(store, failing, nil, Synchronous())
-	n.ConversationChanged(context.Background(), 1, "c")
-	n.ConversationChanged(context.Background(), 1, "c")
+	n.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
+	n.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
 	if failing.calls != 2 {
 		t.Fatalf("a retry after a failed publish was dropped: %d publishes, want 2", failing.calls)
 	}

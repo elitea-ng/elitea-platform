@@ -41,7 +41,7 @@ func insertCurrentSocialFeedbackSQL() string {
 		project_id,
 		created_at
 	)
-	SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::int, now() AT TIME ZONE 'UTC'
+	SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
 	WHERE ` + projectaccess.Membership(6, 1) + `
 		AND ` + projectaccess.ProjectExists(6) + `
 	RETURNING id`
@@ -157,7 +157,7 @@ func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 	referrer *string,
 	userAgent string,
 ) (int64, error) {
-	if ctx == nil || userID <= 0 || projectID <= 0 || rating < 0 || rating > 5 {
+	if ctx == nil || userID <= 0 || !projectID.Valid() || rating < 0 || rating > 5 {
 		return 0, errors.New("invalid current social feedback")
 	}
 	if err := ctx.Err(); err != nil {
@@ -198,7 +198,7 @@ func (repository *CurrentSocialFeedbacksRepository) ListCurrentFeedback(
 	page FeedbackPage,
 ) (FeedbackList, error) {
 	query, sortOK := feedbackListQuery(page)
-	if ctx == nil || callerID <= 0 || projectID <= 0 || !sortOK ||
+	if ctx == nil || callerID <= 0 || !projectID.Valid() || !sortOK ||
 		page.Limit < 1 || page.Limit > MaxFeedbackPageLimit ||
 		page.Offset < 0 || page.Offset > MaxFeedbackPageOffset {
 		return FeedbackList{}, errors.New("invalid current social feedback list")

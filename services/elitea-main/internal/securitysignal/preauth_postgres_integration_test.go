@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -243,10 +244,10 @@ func TestPreAuthFloodDoesNotStopAnAuthenticatedCrossTenantSignal(t *testing.T) {
 	// Two authenticated refusals from inside the flooded /24s: neither is
 	// capped (caps of 1) nor dropped.
 	sink := AccessRefusalSignals{Buffer: rig.buffer}
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: crossProjectA,
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation, EntityID: inB,
 		ClientKey: "10.0.0.1", Time: rig.clock.get()})
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: crossCaller, ProjectID: crossProjectA,
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Code: "missing_permission", ClientKey: "10.0.0.1", Time: rig.clock.get()})
 	rig.buffer.drain(context.Background())
 	if n := countSignals(t, rig.pool, `signal_type = $1 AND client_key = '10.0.0.1'`, TypeCrossTenant); n != 1 {

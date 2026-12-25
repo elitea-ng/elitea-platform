@@ -36,36 +36,37 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// embedSkillAttachment is one row of p_1.entity_skill_mapping, read back through
+// embedSkillAttachment is one row of p_00000000000000000000000000000001.entity_skill_mapping, read back through
 // the chat read's own projection.
 type embedSkillAttachment struct {
-	skillID int
+	skillID objectids.SkillID
 	// skillVersionID is nullable in the table, so it is held as a pointer. An
 	// attachment whose version is dropped renders with empty instructions.
-	skillVersionID *int
+	skillVersionID *objectids.SkillVersionID
 	name           string
 	// instructions is COALESCE(skill_version.instructions, ''), which is what the
 	// chat read hands the model. An empty string here is a skill in name only.
 	instructions string
 }
 
-// embedSkillFixture is a parent agent in p_1 whose draft version references one
+// embedSkillFixture is a parent agent in p_00000000000000000000000000000001 whose draft version references one
 // sub-agent, and that sub-agent with two skills attached to its own version.
 type embedSkillFixture struct {
-	parentAppID     int
-	parentVersionID int
-	subAppID        int
-	subVersionID    int
+	parentAppID     objectids.ApplicationID
+	parentVersionID objectids.ApplicationVersionID
+	subAppID        objectids.ApplicationID
+	subVersionID    objectids.ApplicationVersionID
 	attachments     []embedSkillAttachment
 }
 
@@ -104,7 +105,7 @@ func TestEmbedCarriesSubAgentSkillAttachments(t *testing.T) {
 	for index, want := range fixture.attachments {
 		got := copied[index]
 		if got.skillID != want.skillID {
-			t.Errorf("copied attachment %d: skill_id = %d, want %d", index, got.skillID, want.skillID)
+			t.Errorf("copied attachment %d: skill_id = %s, want %s", index, got.skillID, want.skillID)
 		}
 		if got.name != want.name {
 			t.Errorf("copied attachment %d: name = %q, want %q", index, got.name, want.name)
@@ -115,11 +116,11 @@ func TestEmbedCarriesSubAgentSkillAttachments(t *testing.T) {
 		// that row stays editable, and the embedded sub-agent must not follow it.
 		switch {
 		case want.skillVersionID == nil && got.skillVersionID != nil:
-			t.Errorf("copied attachment %d: skill_version_id = %d, want NULL", index, *got.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = %s, want NULL", index, *got.skillVersionID)
 		case want.skillVersionID != nil && got.skillVersionID == nil:
-			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %d", index, *want.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %s", index, *want.skillVersionID)
 		case want.skillVersionID != nil && *got.skillVersionID == *want.skillVersionID:
-			t.Errorf("copied attachment %d: skill_version_id = %d, the author's editable version, want a frozen copy", index, *got.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = %s, the author's editable version, want a frozen copy", index, *got.skillVersionID)
 		case want.skillVersionID != nil:
 			assertFrozenSkillCopy(t, ctx, pool, *got.skillVersionID, *want.skillVersionID)
 		}
@@ -158,10 +159,10 @@ func TestEmbedSkillCopyFailureFailsThePublish(t *testing.T) {
 	defer cancel()
 	// Make the skill copy the statement that fails, and leave the application and
 	// version clones before it untouched. The seeded rows satisfy this
-	// constraint; every copied row carries a higher entity_version_id and cannot.
+	// constraint; every copied row carries another entity_version_id and cannot.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT embed_copy_must_fail CHECK (entity_version_id < %d)`,
-		fixture.subVersionID+1)); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.entity_skill_mapping ADD CONSTRAINT embed_copy_must_fail CHECK (entity_version_id = '%s')`,
+		fixture.subVersionID)); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -179,7 +180,7 @@ ALTER TABLE p_1.entity_skill_mapping ADD CONSTRAINT embed_copy_must_fail CHECK (
 	var published, embedded int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FILTER (WHERE status = 'published'), count(*) FILTER (WHERE status = 'embedded')
-FROM p_1.application_versions`).Scan(&published, &embedded); err != nil {
+FROM p_00000000000000000000000000000001.application_versions`).Scan(&published, &embedded); err != nil {
 		t.Fatal(err)
 	}
 	if published != 0 || embedded != 0 {
@@ -187,7 +188,7 @@ FROM p_1.application_versions`).Scan(&published, &embedded); err != nil {
 	}
 
 	if entry := log.String(); !strings.Contains(entry, "publish: embed the sub-agents") ||
-		!strings.Contains(entry, "copy the skill attachments of sub-agent version "+strconv.Itoa(fixture.subVersionID)) {
+		!strings.Contains(entry, "copy the skill attachments of sub-agent version "+fixture.subVersionID.String()) {
 		t.Errorf("the failed skill copy was not reported on the log; log was:\n%s", entry)
 	}
 
@@ -202,14 +203,14 @@ FROM p_1.application_versions`).Scan(&published, &embedded); err != nil {
 
 // embeddedVersionIDOf finds the embedded clone of one source version, by the
 // meta the embed writes onto it.
-func embeddedVersionIDOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sourceVersionID int) int {
+func embeddedVersionIDOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sourceVersionID objectids.ApplicationVersionID) objectids.ApplicationVersionID {
 	t.Helper()
-	var embeddedVersionID int
+	var embeddedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-SELECT id FROM p_1.application_versions
+SELECT id FROM p_00000000000000000000000000000001.application_versions
 WHERE status = 'embedded' AND meta ->> 'source_version_id' = $1`,
-		strconv.Itoa(sourceVersionID)).Scan(&embeddedVersionID); err != nil {
-		t.Fatalf("the publish embedded no copy of sub-agent version %d: %v", sourceVersionID, err)
+		sourceVersionID.String()).Scan(&embeddedVersionID); err != nil {
+		t.Fatalf("the publish embedded no copy of sub-agent version %s: %v", sourceVersionID, err)
 	}
 	return embeddedVersionID
 }
@@ -218,23 +219,23 @@ WHERE status = 'embedded' AND meta ->> 'source_version_id' = $1`,
 // joins, predicate and ordering of the chat read
 // (internal/db/queries/agent_chat.sql:126-132), including its
 // COALESCE(skill_version.instructions, ”) projection.
-func readEmbedSkillAttachments(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID int) []embedSkillAttachment {
+func readEmbedSkillAttachments(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) []embedSkillAttachment {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT skill_mapping.skill_id,
        skill_mapping.skill_version_id,
        skill.name,
        COALESCE(skill_version.instructions, '')
-FROM p_1.entity_skill_mapping AS skill_mapping
-JOIN p_1.skills AS skill
+FROM p_00000000000000000000000000000001.entity_skill_mapping AS skill_mapping
+JOIN p_00000000000000000000000000000001.skills AS skill
   ON skill.id = skill_mapping.skill_id
-LEFT JOIN p_1.skill_versions AS skill_version
+LEFT JOIN p_00000000000000000000000000000001.skill_versions AS skill_version
   ON skill_version.id = skill_mapping.skill_version_id
 WHERE skill_mapping.entity_version_id = $1
   AND skill_mapping.entity_type = 'agent'
 ORDER BY skill_mapping.id`, versionID)
 	if err != nil {
-		t.Fatalf("read skill attachments of version %d: %v", versionID, err)
+		t.Fatalf("read skill attachments of version %s: %v", versionID, err)
 	}
 	defer rows.Close()
 	var attachments []embedSkillAttachment
@@ -242,12 +243,12 @@ ORDER BY skill_mapping.id`, versionID)
 		var attachment embedSkillAttachment
 		if err := rows.Scan(&attachment.skillID, &attachment.skillVersionID,
 			&attachment.name, &attachment.instructions); err != nil {
-			t.Fatalf("scan skill attachment of version %d: %v", versionID, err)
+			t.Fatalf("scan skill attachment of version %s: %v", versionID, err)
 		}
 		attachments = append(attachments, attachment)
 	}
 	if err := rows.Err(); err != nil {
-		t.Fatalf("read skill attachments of version %d: %v", versionID, err)
+		t.Fatalf("read skill attachments of version %s: %v", versionID, err)
 	}
 	return attachments
 }
@@ -264,16 +265,10 @@ func seedEmbedSkillFixture(t *testing.T, pool *pgxpool.Pool) embedSkillFixture {
 	defer cancel()
 
 	var fixture embedSkillFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('embed fixture sub-agent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.subAppID); err != nil {
-		t.Fatalf("seed sub-agent application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'do the sub thing', 'agent') RETURNING id`, fixture.subAppID).
-		Scan(&fixture.subVersionID); err != nil {
-		t.Fatalf("seed sub-agent version: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "embed fixture sub-agent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "do the sub thing"})
+		fixture.subAppID, fixture.subVersionID = agent.ID, agent.VersionID
 	}
 
 	for _, seed := range []struct {
@@ -284,52 +279,38 @@ VALUES ($1, 'latest', 'draft', 1, 'do the sub thing', 'agent') RETURNING id`, fi
 		{name: "embed fixture skill two"},
 	} {
 		attachment := embedSkillAttachment{name: seed.name}
-		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, seed.name).
-			Scan(&attachment.skillID); err != nil {
-			t.Fatalf("seed skill %q: %v", seed.name, err)
-		}
+		skill := dbtest.On(pool).SeedSkill(t, dbtest.DefaultProject, dbtest.SkillSeed{
+			Name: seed.name, Description: "seeded", Instructions: seed.instructions, Status: "published"})
+		attachment.skillID = skill.ID
 		if seed.instructions != "" {
-			var skillVersionID int
-			if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, created_at)
-VALUES ($1, 'base', $2, 1, 'published', now() AT TIME ZONE 'UTC') RETURNING id`, attachment.skillID, seed.instructions).
-				Scan(&skillVersionID); err != nil {
-				t.Fatalf("seed skill version for %q: %v", seed.name, err)
-			}
+			skillVersionID := skill.VersionID
 			attachment.skillVersionID = &skillVersionID
 			attachment.instructions = seed.instructions
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fixture.subVersionID, attachment.skillID, attachment.skillVersionID); err != nil {
 			t.Fatalf("seed skill attachment for %q: %v", seed.name, err)
 		}
 		fixture.attachments = append(fixture.attachments, attachment)
 	}
 
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('embed fixture parent agent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.parentAppID); err != nil {
-		t.Fatalf("seed parent application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'delegate the thing', 'agent') RETURNING id`, fixture.parentAppID).
-		Scan(&fixture.parentVersionID); err != nil {
-		t.Fatalf("seed parent version: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "embed fixture parent agent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "delegate the thing"})
+		fixture.parentAppID, fixture.parentVersionID = agent.ID, agent.VersionID
 	}
 	// The two keys the embed reads out of settings (handler.go, the settings
 	// decode in embedSubAgentsRecursive): application_id and version_id.
 	settings, err := json.Marshal(map[string]any{
-		"application_id": strconv.Itoa(fixture.subAppID),
-		"version_id":     strconv.Itoa(fixture.subVersionID),
+		"application_id": fixture.subAppID.String(),
+		"version_id":     fixture.subVersionID.String(),
 	})
 	if err != nil {
 		t.Fatalf("marshal sub-agent tool settings: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_tools (application_version_id, name, type, settings)
+INSERT INTO p_00000000000000000000000000000001.application_tools (application_version_id, name, type, settings)
 VALUES ($1, 'embed fixture sub-agent', 'application', $2)`, fixture.parentVersionID, settings); err != nil {
 		t.Fatalf("seed sub-agent reference: %v", err)
 	}
@@ -341,17 +322,17 @@ VALUES ($1, 'embed fixture sub-agent', 'application', $2)`, fixture.parentVersio
 // application_tools; internal/infra/db/repos/applications.go:381-397 probes for
 // it with to_regclass for that reason. The columns, types and nullability below
 // are the live legacy shape recorded in
-// testdata/postgres/legacy-centry-catalog.json, schema p_1. A looser stub would
+// testdata/postgres/legacy-centry-catalog.json, schema p_00000000000000000000000000000001. A looser stub would
 // let the embed write rows that the legacy runtime would reject.
 func createLegacyApplicationTools(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.application_tools (
-    id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL REFERENCES p_1.application_versions(id),
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
+CREATE TABLE p_00000000000000000000000000000001.application_tools (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
+    created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMP,
     type VARCHAR NOT NULL,
     name VARCHAR(128) NOT NULL,
@@ -374,24 +355,24 @@ func assertEmbedSkillKeyColumns(t *testing.T, pool *pgxpool.Pool) {
 	var notNull bool
 	if err := pool.QueryRow(ctx, `
 SELECT attnotnull FROM pg_attribute
-WHERE attrelid = 'p_1.entity_skill_mapping'::regclass AND attname = 'entity_type' AND NOT attisdropped`).
+WHERE attrelid = 'p_00000000000000000000000000000001.entity_skill_mapping'::regclass AND attname = 'entity_type' AND NOT attisdropped`).
 		Scan(&notNull); err != nil {
-		t.Fatalf("read p_1.entity_skill_mapping.entity_type: %v", err)
+		t.Fatalf("read p_00000000000000000000000000000001.entity_skill_mapping.entity_type: %v", err)
 	}
 	if !notNull {
-		t.Fatal("p_1.entity_skill_mapping.entity_type is not NOT NULL — the migration corpus no longer reproduces the defect")
+		t.Fatal("p_00000000000000000000000000000001.entity_skill_mapping.entity_type is not NOT NULL — the migration corpus no longer reproduces the defect")
 	}
 	// The table carries no entity_id. If a migration ever adds one, the embed
 	// copy must set it, exactly as the tool copy beside it does.
 	var hasEntityID bool
 	if err := pool.QueryRow(ctx, `
 SELECT EXISTS(SELECT 1 FROM pg_attribute
-WHERE attrelid = 'p_1.entity_skill_mapping'::regclass AND attname = 'entity_id' AND NOT attisdropped)`).
+WHERE attrelid = 'p_00000000000000000000000000000001.entity_skill_mapping'::regclass AND attname = 'entity_id' AND NOT attisdropped)`).
 		Scan(&hasEntityID); err != nil {
-		t.Fatalf("look for p_1.entity_skill_mapping.entity_id: %v", err)
+		t.Fatalf("look for p_00000000000000000000000000000001.entity_skill_mapping.entity_id: %v", err)
 	}
 	if hasEntityID {
-		t.Fatal("p_1.entity_skill_mapping now has an entity_id column — the embed copy must set it")
+		t.Fatal("p_00000000000000000000000000000001.entity_skill_mapping now has an entity_id column — the embed copy must set it")
 	}
 }
 

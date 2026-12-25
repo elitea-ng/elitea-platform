@@ -22,7 +22,7 @@ import (
 // with no row (or no tenant table) keeps screenshots on the device. An
 // undecodable row is an error, never "on".
 func (r *LocalTurnsRepo) UploadScreenshots(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -62,7 +62,7 @@ func (r *LocalTurnsRepo) ScreenshotTurn(
 SELECT conversation_uuid::text, committed_at IS NOT NULL, expires_at <= clock_timestamp(),
        token_id, native_client_id
 FROM elitea_runtime.local_turn_executions
-WHERE execution_id = $1::text AND project_id = $2::integer AND actor_id = $3::text`,
+WHERE execution_id = $1::text AND project_id = $2::uuid AND actor_id = $3::text`,
 		executionID, projectID, strconv.FormatInt(actorUserID, 10)).
 		Scan(&conversationUUID, &committed, &expired, &stored.TokenID, &stored.NativeClientID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && stored != credential) {
@@ -93,7 +93,7 @@ func (r *LocalTurnsRepo) CountConversationAttachments(ctx context.Context, proje
 SELECT count(*)::integer, coalesce(sum(o.byte_length), 0)::bigint
 FROM elitea_storage.objects o
 JOIN elitea_storage.buckets b ON b.id = o.bucket_id
-WHERE b.project_id = $1::bigint AND b.bucket_type = 'system'
+WHERE b.project_id = $1::uuid AND b.bucket_type = 'system'
   AND starts_with(o.key, $2::text)`, projectID, keyPrefix).Scan(&count, &bytes)
 	if err != nil {
 		return 0, 0, fmt.Errorf("computer use: count the turn's screenshots: %w", err)

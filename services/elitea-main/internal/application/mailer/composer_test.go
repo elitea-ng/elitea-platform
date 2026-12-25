@@ -3,6 +3,7 @@ package mailer
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"strings"
@@ -317,7 +318,7 @@ const routeNoticeEventID = "3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8"
 func routeNotice() SignalNotice {
 	return SignalNotice{
 		EventID: routeNoticeEventID, Type: "derived.secret_exposure", Category: "derived",
-		Severity: "high", Confidence: "medium", ProjectID: 7, ProjectName: "Payments",
+		Severity: "high", Confidence: "medium", ProjectID: objectids.ProjectIDFromTestNumber(7), ProjectName: "Payments",
 		Time: time.Date(2026, 12, 9, 10, 15, 0, 0, time.UTC), ConsoleLink: true, InvolvesPerson: true,
 	}
 }
@@ -403,11 +404,11 @@ func TestSignalNoticeWithoutConsoleLinkOrProjectNameOrPerson(t *testing.T) {
 		if strings.Contains(part, "/security/signals") || strings.Contains(part, "person") || strings.Contains(part, "Confidence") {
 			t.Fatalf("the message carries a link, a person or an empty confidence:\n%s", part)
 		}
-		if !strings.Contains(part, "project 7") || !strings.Contains(part, "Sign in to review the signal.") {
+		if !strings.Contains(part, "project "+objectids.ProjectIDFromTestNumber(7).String()) || !strings.Contains(part, "Sign in to review the signal.") {
 			t.Fatalf("the message does not name the project by id or ask to sign in:\n%s", part)
 		}
 	}
-	notice.ProjectID = 0
+	notice.ProjectID = objectids.ProjectID{}
 	if _, _, text, err = composer.RenderSignalNotice(context.Background(), notice); err != nil || !strings.Contains(text, "Where: the platform") {
 		t.Fatalf("platform notice: %v\n%s", err, text)
 	}
@@ -425,7 +426,6 @@ func TestSignalNoticeRefusesValuesOutsideTheirGrammar(t *testing.T) {
 		"severity":   func(n *SignalNotice) { n.Severity = "urgent" },
 		"confidence": func(n *SignalNotice) { n.Confidence = "certain" },
 		"event id":   func(n *SignalNotice) { n.EventID = "not-a-uuid" },
-		"project":    func(n *SignalNotice) { n.ProjectID = -1 },
 	} {
 		notice := routeNotice()
 		mutate(&notice)

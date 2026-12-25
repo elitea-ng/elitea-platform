@@ -129,7 +129,7 @@ func TestGetKeysForProvider_EgressAllowlistRejectsHost(t *testing.T) {
 	}}
 	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 
-	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
+	_, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.VLLM)
 	if err == nil {
 		t.Fatal("expected the egress allowlist to reject a non-allowlisted api_base host")
 	}
@@ -163,7 +163,7 @@ func TestGetKeysForProvider_EgressGuardBeforeVault(t *testing.T) {
 	resolver := &fakeResolver{}
 	a := newEgressAccount(t, db, resolver, "vllm.ml.svc.cluster.local:8000")
 
-	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
+	_, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.VLLM)
 	if !errors.Is(err, ErrEgressNotAllowed) {
 		t.Fatalf("expected the egress guard to fire BEFORE the secret resolve; got %v", err)
 	}
@@ -180,7 +180,7 @@ func TestGetKeysForProvider_EgressAllowlistAdmitsAllowedHost(t *testing.T) {
 	}}
 	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.VLLM)
 	if err != nil {
 		t.Fatalf("allowlisted host was rejected: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestGetKeysForProvider_NoAllowlistLeavesHostsUnrestricted(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("unexpected rejection with no allowlist configured: %v", err)
 	}

@@ -33,7 +33,7 @@ describe('ThreadTargetLine', () => {
         return getGetConversationResponseMock({ uuid: THREAD, name: 'A colleague’s thread' });
       }),
     );
-    renderLine(<ThreadTargetLine projectId="1" target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);
+    renderLine(<ThreadTargetLine projectId={'00000001-0000-4000-8001-000000000000'} target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);
     await waitFor(() => expect(screen.getByTestId('thread-target-line')).toHaveTextContent('Runs on A colleague’s thread'));
     expect(asked).toBe(THREAD);
     expect(screen.getByRole('link', { name: 'A colleague’s thread' })).toHaveAttribute('href', expect.stringContaining(`/chat/${THREAD}`));
@@ -47,13 +47,13 @@ describe('ThreadTargetLine', () => {
         return HttpResponse.json({ error: 'forbidden' }, { status: 403 });
       }),
     );
-    renderLine(<ThreadTargetLine projectId="1" target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);
+    renderLine(<ThreadTargetLine projectId={'00000001-0000-4000-8001-000000000000'} target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);
     await waitFor(() => expect(answered).toBe(true));
     expect(screen.getByTestId('thread-target-line')).toHaveTextContent('Runs on a handed-off thread');
   });
 
   it('shows nothing for a target that is not a thread', async () => {
-    renderLine(<ThreadTargetLine projectId="1" target={{ target_kind: 'pipeline' }} />);
+    renderLine(<ThreadTargetLine projectId={'00000001-0000-4000-8001-000000000000'} target={{ target_kind: 'pipeline' }} />);
     await waitFor(() => expect(document.body).toBeInTheDocument());
     expect(screen.queryByTestId('thread-target-line')).toBeNull();
   });

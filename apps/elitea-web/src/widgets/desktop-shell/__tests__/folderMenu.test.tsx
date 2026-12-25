@@ -8,8 +8,8 @@ import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { folderContextActions } from '../lib/folderMenu';
 import { ProjectPickerSheet } from '../ui/ProjectPickerSheet';
 
-const WORKSPACE: Workspace = { id: 'w1', path: '/Users/me/app', name: 'app', project_id: 3, is_git: true };
-const projects = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `Project ${String(i + 1)}`, suspended: i === 0 }));
+const WORKSPACE: Workspace = { id: 'w1', path: '/Users/me/app', name: 'app', project_id: '00000003-0000-4000-8001-000000000000', is_git: true };
+const projects = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `${String(i + 1).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `Project ${String(i + 1)}`, suspended: i === 0 }));
 
 function build(count: number, choosePicker = vi.fn()) {
   return folderContextActions({
@@ -44,7 +44,7 @@ describe('folderContextActions', () => {
   });
 
   it('truncates a long project name', () => {
-    const [first] = submenuOf(folderContextActions({ workspace: WORKSPACE, projects: [{ id: 9, name: 'x'.repeat(200) }], appIpc: undefined, primary: { label: 'Open', run: vi.fn() }, bind: vi.fn(), remove: vi.fn(), choosePicker: vi.fn() }));
+    const [first] = submenuOf(folderContextActions({ workspace: WORKSPACE, projects: [{ id: '00000009-0000-4000-8001-000000000000', name: 'x'.repeat(200) }], appIpc: undefined, primary: { label: 'Open', run: vi.fn() }, bind: vi.fn(), remove: vi.fn(), choosePicker: vi.fn() }));
     expect(first?.label.length).toBeLessThanOrEqual(60);
   });
 });
@@ -55,13 +55,13 @@ describe('ProjectPickerSheet', () => {
     const onClose = vi.fn();
     render(
       <AppProviders>
-        <ProjectPickerSheet open projects={projects(40)} currentId={3} onPick={onPick} onClose={onClose} />
+        <ProjectPickerSheet open projects={projects(40)} currentId={'00000003-0000-4000-8001-000000000000'} onPick={onPick} onClose={onClose} />
       </AppProviders>,
     );
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(39);
     expect(screen.getByRole('menuitemradio', { name: 'Project 3' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.setup().click(screen.getByRole('menuitemradio', { name: 'Project 40' }));
-    expect(onPick).toHaveBeenCalledWith(40);
+    expect(onPick).toHaveBeenCalledWith('00000040-0000-4000-8001-000000000000');
     expect(onClose).toHaveBeenCalled();
   });
 });

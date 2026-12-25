@@ -44,8 +44,8 @@ const MANIFEST = {
 const MANIFEST_KEY = `${MANIFEST.wiki_id}/wiki_manifest_1.json`;
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-const PROJECT_ID = '7';
-const TOOLKIT_ID = '42';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
+const TOOLKIT_ID = '00000042-0000-4000-8001-000000000000';
 
 function show(route: { link?: WikiLink; onLinkChange?: (link: WikiLink) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

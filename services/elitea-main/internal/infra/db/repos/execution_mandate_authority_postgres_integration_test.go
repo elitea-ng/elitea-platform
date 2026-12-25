@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	mandatedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -49,13 +50,15 @@ func TestPostgresAdmissionRecordsTheFireTimeMandate(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-u1', 'active', '100', '200')`, unattendedExternal)
+VALUES ($1::uuid, $2::uuid, $3::uuid, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-u1', 'active', '100', '200')`,
+		unattendedExternal, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3))
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
-		unattendedBinding, bytes.Repeat([]byte{8}, 32), unattendedExternal, revision.ID)
+VALUES ($1::uuid, $5::uuid, $6::uuid, $7::uuid, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+		unattendedBinding, bytes.Repeat([]byte{8}, 32), unattendedExternal, revision.ID,
+		objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4))
 	for _, m := range []struct {
 		id, kind string
 		subject  any
@@ -64,8 +67,9 @@ VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '2
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
-			m.id, m.kind, unattendedBinding, m.subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
+VALUES ($1::uuid, $8::uuid, $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
+			m.id, m.kind, unattendedBinding, m.subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID,
+			objectids.ProjectIDFromTestNumber(7))
 	}
 
 	admit := func(executionID, actor string, authority securitycontext.RunAuthority) (*securitycontext.Reference, error) {
@@ -78,7 +82,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		err := pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: 7, actorID: actor, applicationVersionID: 4, admittedAt: now,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: actor, applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: now,
 			})
 			return err
 		})
@@ -147,7 +151,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		runCtx := securitycontext.WithRunAuthority(ctx, securitycontext.RunAuthority{MandateID: unattendedAutonomous, MandateEpoch: 3})
 		return pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			_, err := recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: 7, applicationVersionID: objectids.ApplicationVersionID(versionID), bindingVersionID: objectids.ApplicationVersionID(bindingVersionID), admittedAt: now,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)), bindingVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(bindingVersionID)), admittedAt: now,
 			})
 			return err
 		})
@@ -217,30 +221,19 @@ func TestPostgresIndexScheduleTargetReadsItsCrons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// elitea_tools is created with the tenant schema itself (001_initial.sql),
-	// not by the ledgered corpus this template is built from.
+	// elitea_tools belongs to the converted tenant schema; the row only needs
+	// the schedules the target reads.
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    type VARCHAR(64) NOT NULL,
-    description TEXT,
-    owner_id INTEGER NOT NULL,
-    author_id INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    meta JSONB DEFAULT '{}'::jsonb,
-    settings JSONB DEFAULT '{}'::jsonb
-);
-INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id, meta, created_at) VALUES
-    (941, 'repo', 'github', 1, 1,
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000941', 'repo', 'github', '00000000-0000-0000-0000-000000000001', 1,
      '{"indexes_meta":{"docs":{"schedules":{"-1":{"cron":"0 3 * * *","enabled":true},"17":{"cron":"30 2 * * *","enabled":true}}},"empty":{}}}',
      now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	mandates := NewUnattendedRunMandates(pool, appender)
-	attachment := MandateAttachment{Origin: runmandate.OriginIndexSchedule, ProjectID: 1, ToolkitID: 941, IndexName: "docs", ActorID: 1}
+	attachment := MandateAttachment{Origin: runmandate.OriginIndexSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(941), IndexName: "docs", ActorID: 1}
 	target, err := mandates.Target(ctx, attachment)
-	if err != nil || target.ResourceID != "941:docs" || len(target.Crons) != 2 ||
+	if err != nil || target.ResourceID != "00000000-0000-0000-0000-000000000941:docs" || len(target.Crons) != 2 ||
 		target.Crons[0] != "0 3 * * *" || target.Crons[1] != "30 2 * * *" {
 		t.Fatalf("target %+v err=%v", target, err)
 	}
@@ -252,9 +245,9 @@ INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id, meta, created
 	}
 
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", 1, 0)
-	store.PutMandate("one-cron", 1, mandatedomain.KindAutonomous, "binding-1", 0, runmandate.CronScope("0 3 * * *"))
-	store.PutMandate("both-crons", 1, mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionID{})
+	store.PutMandate("one-cron", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0, runmandate.CronScope("0 3 * * *"))
+	store.PutMandate("both-crons", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 3 * * *"), runmandate.CronScope("30 2 * * *"))
 	service := store.Service()
 	if _, err := service.CheckAttach(ctx, "one-cron", target); !errors.Is(err, runmandate.ErrScopeMismatch) {
@@ -280,19 +273,20 @@ func TestPostgresUnattendedRunMandatesAudit(t *testing.T) {
 	}
 	// The template's application_versions holds only what the tenant history
 	// alters; the schedule's foreign key needs nothing more than the id.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(931), VersionID: objectids.ApplicationVersionIDFromTestNumber(932), Name: "scheduled pipeline", Type: "pipeline"})
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_versions (id) VALUES (932);
-INSERT INTO p_1.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
-VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
+VALUES ('00000000-0000-0000-0000-000000000931', '00000000-0000-0000-0000-000000000932', '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var indexTable bool
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_1.index_schedule_mandates') IS NOT NULL`).Scan(&indexTable); err != nil || !indexTable {
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_00000000000000000000000000000001.index_schedule_mandates') IS NOT NULL`).Scan(&indexTable); err != nil || !indexTable {
 		t.Fatalf("tenant 0158 not applied: %v %v", indexTable, err)
 	}
 
 	mandates := NewUnattendedRunMandates(pool, appender)
-	attachment := MandateAttachment{Origin: runmandate.OriginPipelineSchedule, ProjectID: 1, VersionID: 932, MandateID: unattendedAutonomous, ActorID: 41}
+	attachment := MandateAttachment{Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(932), MandateID: unattendedAutonomous, ActorID: 41}
 	target, err := mandates.Target(ctx, attachment)
 	if err != nil || target.Cron != "0 * * * *" || target.Input == nil || *target.Input != "scheduled" {
 		t.Fatalf("target %+v err=%v", target, err)
@@ -301,7 +295,7 @@ VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var attached *string
-	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_1.pipeline_schedules WHERE version_id = 932`).Scan(&attached); err != nil ||
+	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = '00000000-0000-0000-0000-000000000932'`).Scan(&attached); err != nil ||
 		attached == nil || *attached != unattendedAutonomous {
 		t.Fatalf("mandate_id = %v err=%v", attached, err)
 	}
@@ -314,7 +308,7 @@ VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	missing := attachment
-	missing.VersionID = 999
+	missing.VersionID = objectids.ApplicationVersionIDFromTestNumber(999)
 	if err := mandates.Attach(ctx, missing, target); !errors.Is(err, ErrAttachmentTargetNotFound) {
 		t.Fatalf("attach to no schedule: %v", err)
 	}
@@ -361,28 +355,29 @@ func TestPostgresThreadScheduleAttachReadsThePrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(941), VersionID: objectids.ApplicationVersionIDFromTestNumber(942), Name: "stale pipeline", Type: "pipeline"})
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_versions (id) VALUES (942);
-INSERT INTO p_1.pipeline_schedules
+INSERT INTO p_00000000000000000000000000000001.pipeline_schedules
     (application_id, version_id, cron, active, user_input, author_id,
      target_kind, target_conversation_uuid, target_prompt)
-VALUES (941, 942, '0 * * * *', true, 'stale input', 41,
+VALUES ('00000000-0000-0000-0000-000000000941', '00000000-0000-0000-0000-000000000942', '0 * * * *', true, 'stale input', 41,
         'workspace_thread', '6f1c4a0e-1b2d-4c3e-8f4a-5b6c7d8e9f01', 'Run the nightly checks.');`); err != nil {
 		t.Fatal(err)
 	}
 	mandates := NewUnattendedRunMandates(pool, appender)
 	target, err := mandates.Target(ctx, MandateAttachment{
-		Origin: runmandate.OriginPipelineSchedule, ProjectID: 1, VersionID: 942, ActorID: 41,
+		Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(942), ActorID: 41,
 	})
 	if err != nil || target.Input == nil || *target.Input != "Run the nightly checks." {
 		t.Fatalf("target %+v err=%v", target, err)
 	}
 
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", 1, 942)
-	store.PutMandate("prompt", 1, mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(942))
+	store.PutMandate("prompt", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 * * * *"), runmandate.InputScope("Run the nightly checks."))
-	store.PutMandate("user-input", 1, mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutMandate("user-input", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 * * * *"), runmandate.InputScope("stale input"))
 	service := store.Service()
 	if _, err := service.CheckAttach(ctx, "prompt", target); err != nil {

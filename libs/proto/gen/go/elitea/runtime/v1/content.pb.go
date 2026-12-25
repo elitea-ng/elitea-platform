@@ -659,8 +659,8 @@ func (*RedeemCredentialResponseV1_Denial) isRedeemCredentialResponseV1_Result() 
 type GetApplicationVersionRequestV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	ApplicationId uint64                 `protobuf:"varint,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	VersionId     uint64                 `protobuf:"varint,3,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	ApplicationId string                 `protobuf:"bytes,16,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	VersionId     string                 `protobuf:"bytes,17,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -702,18 +702,18 @@ func (x *GetApplicationVersionRequestV1) GetScope() *RuntimeContentScopeV1 {
 	return nil
 }
 
-func (x *GetApplicationVersionRequestV1) GetApplicationId() uint64 {
+func (x *GetApplicationVersionRequestV1) GetApplicationId() string {
 	if x != nil {
 		return x.ApplicationId
 	}
-	return 0
+	return ""
 }
 
-func (x *GetApplicationVersionRequestV1) GetVersionId() uint64 {
+func (x *GetApplicationVersionRequestV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
 type GetApplicationVersionResponseV1 struct {
@@ -1782,9 +1782,9 @@ func (x *ProposeAgentResponseV1) GetResponseJson() []byte {
 type ProposeDismissalRequestV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Scope *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// {"application_id": int64, "stage": "watch" | "demote" | "suspend" |
+	// {"application_id": string, "stage": "watch" | "demote" | "suspend" |
 	// "retire", "rationale": string, "narrowing": {"remove_toolkit_ids":
-	// [int64], "memory_review": bool, "proactivity_off": bool,
+	// [string], "memory_review": bool, "proactivity_off": bool,
 	// "remove_capabilities": [string], "remove_lead": bool,
 	// "toolkit_type_ceiling": [string]}}
 	RequestJson   []byte `protobuf:"bytes,2,opt,name=request_json,json=requestJson,proto3" json:"request_json,omitempty"`
@@ -2570,7 +2570,7 @@ func (*AdmitCodeDebugResponseV1) Descriptor() ([]byte, []int) {
 type AdmitExternalWaitRequestV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	ToolkitId     uint64                 `protobuf:"varint,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId     string                 `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	ToolCallId    string                 `protobuf:"bytes,3,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
 	ConditionType string                 `protobuf:"bytes,4,opt,name=condition_type,json=conditionType,proto3" json:"condition_type,omitempty"`
 	SpecJson      []byte                 `protobuf:"bytes,5,opt,name=spec_json,json=specJson,proto3" json:"spec_json,omitempty"`
@@ -2615,11 +2615,11 @@ func (x *AdmitExternalWaitRequestV1) GetScope() *RuntimeContentScopeV1 {
 	return nil
 }
 
-func (x *AdmitExternalWaitRequestV1) GetToolkitId() uint64 {
+func (x *AdmitExternalWaitRequestV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *AdmitExternalWaitRequestV1) GetToolCallId() string {
@@ -5511,12 +5511,12 @@ const file_elitea_runtime_v1_content_proto_rawDesc = "" +
 	"\x1aRedeemCredentialResponseV1\x12E\n" +
 	"\benvelope\x18\x01 \x01(\v2'.elitea.runtime.v1.CredentialEnvelopeV1H\x00R\benvelope\x12E\n" +
 	"\x06denial\x18\x02 \x01(\v2+.elitea.runtime.v1.CredentialRedeemDenialV1H\x00R\x06denialB\b\n" +
-	"\x06resultJ\x04\b\x03\x10\x10\"\xac\x01\n" +
+	"\x06resultJ\x04\b\x03\x10\x10\"\xb8\x01\n" +
 	"\x1eGetApplicationVersionRequestV1\x12>\n" +
 	"\x05scope\x18\x01 \x01(\v2(.elitea.runtime.v1.RuntimeContentScopeV1R\x05scope\x12%\n" +
-	"\x0eapplication_id\x18\x02 \x01(\x04R\rapplicationId\x12\x1d\n" +
+	"\x0eapplication_id\x18\x10 \x01(\tR\rapplicationId\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x03 \x01(\x04R\tversionIdJ\x04\b\x04\x10\x10\"J\n" +
+	"version_id\x18\x11 \x01(\tR\tversionIdJ\x04\b\x04\x10\x10J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"J\n" +
 	"\x1fGetApplicationVersionResponseV1\x12!\n" +
 	"\fversion_json\x18\x01 \x01(\fR\vversionJsonJ\x04\b\x02\x10\x10\"\x90\x01\n" +
 	"\x1cGetAttachmentObjectRequestV1\x12>\n" +
@@ -5611,15 +5611,15 @@ const file_elitea_runtime_v1_content_proto_rawDesc = "" +
 	"\x17AdmitCodeDebugRequestV1\x12>\n" +
 	"\x05scope\x18\x01 \x01(\v2(.elitea.runtime.v1.RuntimeContentScopeV1R\x05scope\x12%\n" +
 	"\x0eadmission_json\x18\x02 \x01(\fR\radmissionJsonJ\x04\b\x03\x10\x10\" \n" +
-	"\x18AdmitCodeDebugResponseV1J\x04\b\x01\x10\x10\"\xe7\x01\n" +
+	"\x18AdmitCodeDebugResponseV1J\x04\b\x01\x10\x10\"\xed\x01\n" +
 	"\x1aAdmitExternalWaitRequestV1\x12>\n" +
 	"\x05scope\x18\x01 \x01(\v2(.elitea.runtime.v1.RuntimeContentScopeV1R\x05scope\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x02 \x01(\x04R\ttoolkitId\x12 \n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitId\x12 \n" +
 	"\ftool_call_id\x18\x03 \x01(\tR\n" +
 	"toolCallId\x12%\n" +
 	"\x0econdition_type\x18\x04 \x01(\tR\rconditionType\x12\x1b\n" +
-	"\tspec_json\x18\x05 \x01(\fR\bspecJsonJ\x04\b\x06\x10\x10\"\xc2\x01\n" +
+	"\tspec_json\x18\x05 \x01(\fR\bspecJsonJ\x04\b\x06\x10\x10J\x04\b\x02\x10\x03\"\xc2\x01\n" +
 	"\x1bAdmitExternalWaitResponseV1\x12K\n" +
 	"\aoutcome\x18\x01 \x01(\x0e21.elitea.runtime.v1.ExternalWaitAdmissionOutcomeV1R\aoutcome\x12\x17\n" +
 	"\await_id\x18\x02 \x01(\tR\x06waitId\x12\x1f\n" +

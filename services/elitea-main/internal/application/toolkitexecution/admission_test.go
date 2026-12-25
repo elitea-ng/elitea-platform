@@ -8,6 +8,8 @@ import (
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type toolkitReadAdmissionStoreStub struct {
@@ -34,8 +36,8 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 		"bundle-1", "content-1", "execution-1", "command-1", "outbox-1")
 	outcome, err := service.Submit(context.Background(), SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant-1", ResourceProjectID: "17",
-			ProjectionProjectID: "17", ActorID: "29",
+			TenantID: "tenant-1", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
 		},
 		IdempotencyKey: "mcp-request-1",
 		Frozen:         validFrozenCurrentReadTool(),
@@ -46,7 +48,7 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 	if outcome.ExecutionID != "execution-1" || store.admission.Record.Job.CapabilityID != executiondomain.ToolkitExecuteReadCapability ||
 		store.admission.Record.Job.ID != "execution-1" || store.admission.Record.Outbox.ID != "outbox-1" ||
 		store.admission.Binding.RequestEntryID != toolkitReadRequestEntryID ||
-		store.admission.Record.IdempotencyScope != "tenant-1/17/29" ||
+		store.admission.Record.IdempotencyScope != "tenant-1/"+objectids.ProjectIDFromTestNumber(17).String()+"/29" ||
 		store.admission.Record.RequestDigest.IsZero() {
 		t.Fatalf("admission = %#v outcome = %#v", store.admission, outcome)
 	}
@@ -58,7 +60,7 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 
 func TestToolkitExecuteReadAdmissionDigestChangesWithAuthorityOrInvocation(t *testing.T) {
 	identity := executionapp.AdmissionIdentity{
-		TenantID: "tenant-1", ResourceProjectID: "17", ProjectionProjectID: "17", ActorID: "29",
+		TenantID: "tenant-1", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
 	}
 	content := []byte("invocation")
 	base := toolkitReadRequestDigest(identity, content)
@@ -77,7 +79,7 @@ func TestToolkitExecuteReadAdmissionRejectsUnsafeIdentityAndPreservesCancellatio
 		"bundle-1", "content-1", "execution-1", "command-1", "outbox-1")
 	_, err := service.Submit(context.Background(), SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant\nforged", ResourceProjectID: "17", ProjectionProjectID: "17", ActorID: "29",
+			TenantID: "tenant\nforged", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
 		},
 		IdempotencyKey: "request", Frozen: validFrozenCurrentReadTool(),
 	})
@@ -88,7 +90,7 @@ func TestToolkitExecuteReadAdmissionRejectsUnsafeIdentityAndPreservesCancellatio
 	cancel()
 	_, err = service.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant", ResourceProjectID: "17", ProjectionProjectID: "17", ActorID: "29",
+			TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
 		},
 		IdempotencyKey: "request", Frozen: validFrozenCurrentReadTool(),
 	})

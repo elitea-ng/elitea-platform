@@ -35,6 +35,7 @@ interface Choice {
 
 interface SelectSpec {
   readonly field: Field;
+  readonly hidden?: boolean;
   readonly label: string;
   readonly all: string;
   readonly choices: readonly Choice[];
@@ -52,8 +53,15 @@ function triageChoice(state: (typeof SIGNAL_TRIAGE_FILTERS)[number]): Choice {
     : { value: state, label: triageLabel(state) };
 }
 
-function selects(): readonly SelectSpec[] {
+function selects(fixedProject: boolean): readonly SelectSpec[] {
   return [
+    {
+      field: 'platform',
+      hidden: fixedProject,
+      label: t('pages.admin.securitySignals.filter.platform', 'Platform signals'),
+      all: t('pages.admin.securitySignals.filter.platformDefault', 'By the project field'),
+      choices: [{ value: 'include', label: t('pages.admin.securitySignals.filter.platformInclude', 'Include (alone with no project)') }],
+    },
     {
       field: 'category',
       label: t('pages.admin.securitySignals.filter.category', 'Category'),
@@ -144,7 +152,9 @@ export function SecuritySignalFilterBar({ filters, onChange, fixedProject, inval
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': `security-signals-${field}` } }}
         />
       ))}
-      {selects().map((spec) => (
+      {selects(fixedProject)
+        .filter((spec) => spec.hidden !== true)
+        .map((spec) => (
         <TextField
           key={spec.field}
           select
@@ -175,7 +185,7 @@ export function SecuritySignalFilterBar({ filters, onChange, fixedProject, inval
             sx={textSx}
             error={invalid.includes(field)}
             helperText={invalid.includes(field) ? t('pages.admin.securitySignals.filter.notAnId', 'Not an id') : undefined}
-            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}`, inputMode: field === 'type' ? undefined : 'numeric' } }}
+            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}` } }}
           />
         ))}
     </FilterBar>

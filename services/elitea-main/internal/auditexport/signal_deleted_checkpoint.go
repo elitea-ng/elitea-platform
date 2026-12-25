@@ -25,7 +25,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -169,9 +168,8 @@ func (r *AuditEventsRelay) deletedCheckpointsFor(ctx context.Context, sink Sink)
 		if chainSeq != nil && len(chainHash) > 0 {
 			h.length, h.headHash = chainSeq, chainHash
 		}
-		if id, err := strconv.ParseInt(position, 10, 64); err == nil && id > 0 {
-			p := objectids.ProjectIDFromInt64(id)
-			h.projectID = &p
+		if id, ok := objectids.Param[objectids.ProjectID](position); ok {
+			h.projectID = &id
 		}
 		todo = append(todo, recordCheckpoint{position: position, head: h})
 	}

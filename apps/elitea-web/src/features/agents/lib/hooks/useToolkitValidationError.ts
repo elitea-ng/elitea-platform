@@ -19,7 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getValidateApplicationVersionQueryOptions } from '@/shared/api/generated/applications/applications';
 import type { VersionToolkitError } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { sameId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 interface ToolkitValidationScope {
   readonly projectId: string | undefined;
@@ -33,13 +33,13 @@ export interface ToolkitValidationError {
   readonly revalidate: () => void;
 }
 
-/** The entry for one toolkit id, or `undefined`. `loc[1]` is a number on the wire and the row id may be a string, so both compare as text. */
+/** The entry for one toolkit id, or `undefined`. `loc[1]` is the toolkit's id as text (a GUID); compare it with `sameId`. */
 function findToolkitError(
   errors: readonly VersionToolkitError[] | undefined,
   toolkitId: ToolkitId | undefined,
 ): VersionToolkitError | undefined {
   if (errors === undefined || toolkitId === undefined) return undefined;
-  return errors.find((entry) => entry.loc[1] !== undefined && String(entry.loc[1]) === String(toolkitId) && entry.msg !== '');
+  return errors.find((entry) => typeof entry.loc[1] === 'string' && sameId(entry.loc[1], toolkitId) && entry.msg !== '');
 }
 
 export function useToolkitValidationError(
@@ -49,7 +49,7 @@ export function useToolkitValidationError(
   const { projectId, applicationId, versionId } = scope;
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
   const query = useQuery(
-    getValidateApplicationVersionQueryOptions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
+    getValidateApplicationVersionQueryOptions(projectId ?? '', applicationId ?? '', versionId ?? '', {
       query: { enabled },
     }),
   );

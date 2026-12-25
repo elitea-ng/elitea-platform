@@ -212,7 +212,7 @@ type IntrospectTokenResponse struct {
 	// expired, not bound to an active project, or without an expiry.
 	Active bool `protobuf:"varint,1,opt,name=active,proto3" json:"active,omitempty"`
 	// project_id is the project the token is bound to.
-	ProjectId int64 `protobuf:"varint,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string `protobuf:"bytes,12,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// principal is the token owner, as `user:<id>`.
 	Principal string    `protobuf:"bytes,3,opt,name=principal,proto3" json:"principal,omitempty"`
 	Kind      TokenKind `protobuf:"varint,4,opt,name=kind,proto3,enum=elitea.vector.v1.TokenKind" json:"kind,omitempty"`
@@ -244,7 +244,7 @@ type IntrospectTokenResponse struct {
 	// store of a toolkit its run was not given. Empty for every callback token and
 	// for a token without the memory source; a memory-source token with none
 	// reaches no memory at all.
-	MemoryToolkitIds []int64 `protobuf:"varint,9,rep,packed,name=memory_toolkit_ids,json=memoryToolkitIds,proto3" json:"memory_toolkit_ids,omitempty"`
+	MemoryToolkitIds []string `protobuf:"bytes,13,rep,name=memory_toolkit_ids,json=memoryToolkitIds,proto3" json:"memory_toolkit_ids,omitempty"`
 	// conversation_unbound is true when elitea-main has established that the
 	// worker claim's execution is bound to NO conversation: no agent turn at the
 	// root of its lineage (an index ingest, a direct toolkit call from the UI or
@@ -296,11 +296,11 @@ func (x *IntrospectTokenResponse) GetActive() bool {
 	return false
 }
 
-func (x *IntrospectTokenResponse) GetProjectId() int64 {
+func (x *IntrospectTokenResponse) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *IntrospectTokenResponse) GetPrincipal() string {
@@ -345,7 +345,7 @@ func (x *IntrospectTokenResponse) GetProjectMemoryWriteRefused() bool {
 	return false
 }
 
-func (x *IntrospectTokenResponse) GetMemoryToolkitIds() []int64 {
+func (x *IntrospectTokenResponse) GetMemoryToolkitIds() []string {
 	if x != nil {
 		return x.MemoryToolkitIds
 	}
@@ -361,12 +361,12 @@ func (x *IntrospectTokenResponse) GetConversationUnbound() bool {
 
 type ResolveObjectGuidsRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Source    Source                 `protobuf:"varint,2,opt,name=source,proto3,enum=elitea.vector.v1.Source" json:"source,omitempty"`
 	// namespace_id is the namespace of the points, for every source but memory.
 	NamespaceId string `protobuf:"bytes,3,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
-	// toolkit_id is the memory toolkit's number, for memory only.
-	ToolkitId     int64 `protobuf:"varint,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	// toolkit_id is the memory toolkit's id, for memory only.
+	ToolkitId     string `protobuf:"bytes,6,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -401,11 +401,11 @@ func (*ResolveObjectGuidsRequest) Descriptor() ([]byte, []int) {
 	return file_elitea_vector_v1_introspection_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ResolveObjectGuidsRequest) GetProjectId() int64 {
+func (x *ResolveObjectGuidsRequest) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ResolveObjectGuidsRequest) GetSource() Source {
@@ -422,11 +422,11 @@ func (x *ResolveObjectGuidsRequest) GetNamespaceId() string {
 	return ""
 }
 
-func (x *ResolveObjectGuidsRequest) GetToolkitId() int64 {
+func (x *ResolveObjectGuidsRequest) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 type ResolveObjectGuidsResponse struct {
@@ -492,27 +492,28 @@ const file_elitea_vector_v1_introspection_proto_rawDesc = "" +
 	"$elitea/vector/v1/introspection.proto\x12\x10elitea.vector.v1\x1a\x1delitea/vector/v1/vector.proto\"s\n" +
 	"\x16IntrospectTokenRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12C\n" +
-	"\rmemory_intent\x18\x02 \x01(\x0e2\x1e.elitea.vector.v1.MemoryIntentR\fmemoryIntent\"\xfe\x03\n" +
+	"\rmemory_intent\x18\x02 \x01(\x0e2\x1e.elitea.vector.v1.MemoryIntentR\fmemoryIntent\"\x8a\x04\n" +
 	"\x17IntrospectTokenResponse\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\bR\x06active\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x02 \x01(\x03R\tprojectId\x12\x1c\n" +
+	"project_id\x18\f \x01(\tR\tprojectId\x12\x1c\n" +
 	"\tprincipal\x18\x03 \x01(\tR\tprincipal\x12/\n" +
 	"\x04kind\x18\x04 \x01(\x0e2\x1b.elitea.vector.v1.TokenKindR\x04kind\x12&\n" +
 	"\x0fexpires_at_unix\x18\x05 \x01(\x03R\rexpiresAtUnix\x12A\n" +
 	"\x0fallowed_sources\x18\x06 \x03(\x0e2\x18.elitea.vector.v1.SourceR\x0eallowedSources\x126\n" +
 	"\x17personal_memory_allowed\x18\a \x01(\bR\x15personalMemoryAllowed\x12?\n" +
 	"\x1cproject_memory_write_refused\x18\b \x01(\bR\x19projectMemoryWriteRefused\x12,\n" +
-	"\x12memory_toolkit_ids\x18\t \x03(\x03R\x10memoryToolkitIds\x121\n" +
+	"\x12memory_toolkit_ids\x18\r \x03(\tR\x10memoryToolkitIds\x121\n" +
 	"\x14conversation_unbound\x18\v \x01(\bR\x13conversationUnboundJ\x04\b\n" +
-	"\x10\vR\x12conversation_bound\"\xae\x01\n" +
+	"\x10\vJ\x04\b\x02\x10\x03J\x04\b\t\x10\n" +
+	"R\x12conversation_bound\"\xba\x01\n" +
 	"\x19ResolveObjectGuidsRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x120\n" +
+	"project_id\x18\x05 \x01(\tR\tprojectId\x120\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x18.elitea.vector.v1.SourceR\x06source\x12!\n" +
 	"\fnamespace_id\x18\x03 \x01(\tR\vnamespaceId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x04 \x01(\x03R\ttoolkitId\"^\n" +
+	"toolkit_id\x18\x06 \x01(\tR\ttoolkitIdJ\x04\b\x01\x10\x02J\x04\b\x04\x10\x05\"^\n" +
 	"\x1aResolveObjectGuidsResponse\x12!\n" +
 	"\fproject_guid\x18\x01 \x01(\tR\vprojectGuid\x12\x1d\n" +
 	"\n" +

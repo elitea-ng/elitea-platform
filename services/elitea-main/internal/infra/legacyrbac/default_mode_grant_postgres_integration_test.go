@@ -40,10 +40,11 @@ package legacyrbac_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,7 +70,7 @@ func TestDefaultModeGrantMakesAProjectMemberResolveNonEmpty(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	member := auth.User{ID: "1", UserID: "1"}
 
-	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestDefaultModeGrantMakesAProjectMemberResolveNonEmpty(t *testing.T) {
 
 	applyGrant(t, pool)
 
-	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestDefaultModeGrantGivesANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "2", UserID: "2"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "2", UserID: "2"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,13 +132,13 @@ func TestDefaultModeGrantIsInertForAProjectWithItsOwnGrants(t *testing.T) {
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, 10, 'models.something.else')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.something.else')`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,12 +158,12 @@ func seedFreshDatabaseShape(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES (1, 'team', 1, '{}', true)`,
+			VALUES ('00000000-0000-0000-0000-000000000001', 'team', 1, '{}', true)`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'ada@example.com', 'Ada')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
 			(1, 'admin', 'default'), (2, 'editor', 'default'), (3, 'viewer', 'default')`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (10, 1, 'editor')`,
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 1, 10)`,
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (10, '00000000-0000-0000-0000-000000000001', 'editor')`,
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 1, 10)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

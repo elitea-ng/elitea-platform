@@ -96,7 +96,7 @@ func releaseGateActorCheck(permissions auth.PermissionResolver) releasegate.Acto
 	return func(ctx context.Context, tenantProjectID objectids.ProjectID, userID int64) (bool, error) {
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(tenantProjectID.Int64(), 10))
+			auth.PermissionModeDefault, tenantProjectID.String())
 		if err != nil {
 			return false, err
 		}

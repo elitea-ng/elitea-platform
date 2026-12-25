@@ -320,7 +320,7 @@ ORDER BY id LIMIT 1`, key.projectID, agentRef(key.applicationID)).Scan(&id)
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("agent lifecycle: read the active suspension of agent %d: %w", key.applicationID, err)
+			return fmt.Errorf("agent lifecycle: read the active suspension of agent %s: %w", key.applicationID, err)
 		}
 		if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, 0,
 			"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseSuspend,
@@ -376,7 +376,7 @@ WHERE registry.certification_state = 'suspended'
 			continue
 		}
 		if err != nil {
-			return written, fmt.Errorf("agent lifecycle: suspend agent %d: %w", key.applicationID, err)
+			return written, fmt.Errorf("agent lifecycle: suspend agent %s: %w", key.applicationID, err)
 		}
 		written++
 		if deps.Notify != nil {

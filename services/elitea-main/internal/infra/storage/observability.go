@@ -128,7 +128,7 @@ func recordOperation(ctx context.Context, backend, operation string, start time.
 // own tick interval), which is the cardinality profile a gauge is for.
 func RecordProjectByteUsage(ctx context.Context, projectID objectids.ProjectID, totalBytes int64) {
 	projectBytesUsed.Record(ctx, totalBytes, metric.WithAttributes(
-		attribute.Int64("project_id", projectID.Int64()),
+		attribute.String("project_id", projectID.String()),
 	))
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 )
 
@@ -50,7 +51,7 @@ func TestSecuredCredentialChangeReachesTheGateway(t *testing.T) {
 	if notifier == nil {
 		t.Fatal("no notifier on a live connection")
 	}
-	notifier.VaultChanged(context.Background(), 42)
+	notifier.VaultChanged(context.Background(), objectids.ProjectIDFromTestNumber(42))
 	if err := conn.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestSecuredCredentialChangeReachesTheGateway(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the credential change never reached GATEWAY: %v\nserver log:\n%s", err, s.Log())
 	}
-	if string(msg.Data) != `{"v":1,"owner_project_id":42}` {
+	if string(msg.Data) != `{"v":1,"owner_project_id":"`+objectids.ProjectIDFromTestNumber(42).String()+`"}` {
 		t.Fatalf("received %s", msg.Data)
 	}
 	s.RequireNoViolations(t, natsconn.IdentityMain)
@@ -92,7 +93,7 @@ func TestSecuredRefusedCredentialChangeIsObserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeCredentialChangeErrors(conn, publisher)
-	publisher.VaultChanged(context.Background(), 42)
+	publisher.VaultChanged(context.Background(), objectids.ProjectIDFromTestNumber(42))
 	_ = conn.Flush()
 	select {
 	case err := <-seen:

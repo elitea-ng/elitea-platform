@@ -49,7 +49,7 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission: "models.applications.applications.list",
 		operation:  internalListApplications,
 		schema: objectSchema(map[string]any{
-			"project_id":         intProperty("Current project ID. The server verifies this value."),
+			"project_id":         guidProperty("Current project ID. The server verifies this value."),
 			"query":              stringProperty("Optional name search."),
 			"agents_type":        enumProperty("Optional application type filter. Omit for all.", "all", "classic", "pipeline"),
 			"limit":              integerRangeProperty("Maximum results.", 1, 100),
@@ -57,7 +57,7 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 			"tags":               boundedStringProperty("Comma-separated tag names or IDs. Every tag must match.", 0, 12800),
 			"author_id":          integerRangeProperty("Match an author of any version.", 1, 2147483647),
 			"statuses":           boundedStringProperty("Comma-separated version statuses. Any listed status can match.", 0, 2079),
-			"ids":                boundedStringProperty("Comma-separated positive application IDs, at most 100. Pagination still applies.", 1, 1099),
+			"ids":                boundedStringProperty("Comma-separated application IDs, at most 100. Pagination still applies.", 1, 3699),
 			"my_liked":           map[string]any{"type": "boolean", "description": "Only applications liked by the authenticated user."},
 			"without_tags":       map[string]any{"type": "boolean", "description": "Only applications with no tags on any version."},
 			"trend_start_period": stringProperty("Start of the like period, ISO timestamp."),
@@ -72,7 +72,7 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission:  "models.applications.applications.create",
 		operation:   internalCreateApplication,
 		schema: objectSchema(map[string]any{
-			"project_id":  intProperty("Current project ID. The server verifies this value."),
+			"project_id":  guidProperty("Current project ID. The server verifies this value."),
 			"name":        stringProperty("Application name."),
 			"description": stringProperty("Application description."),
 			"type":        stringProperty("Application type."),
@@ -90,8 +90,8 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission: "models.applications.application.details",
 		operation:  internalGetApplication,
 		schema: objectSchema(map[string]any{
-			"project_id":     intProperty("Current project ID. The server verifies this value."),
-			"application_id": intProperty("Application ID."),
+			"project_id":     guidProperty("Current project ID. The server verifies this value."),
+			"application_id": guidProperty("Application ID."),
 			"version_name":   stringProperty("Optional version name."),
 		}, "project_id", "application_id"),
 	},
@@ -101,10 +101,10 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission:  "models.applications.versions.create",
 		operation:   internalCreateVersion,
 		schema: mergeObjectSchema(versionWriteSchema(true), map[string]any{
-			"project_id":     intProperty("Current project ID. The server verifies this value."),
-			"application_id": intProperty("Application ID."),
-			"copy_skills_from_version_id": integerRangeProperty(
-				"Optional source version in the same application. Copy its exact skill bindings. A missing or foreign source is ignored.", 1, 2147483647),
+			"project_id":     guidProperty("Current project ID. The server verifies this value."),
+			"application_id": guidProperty("Application ID."),
+			"copy_skills_from_version_id": guidProperty(
+				"Optional source version in the same application. Copy its exact skill bindings. A missing or foreign source is ignored."),
 		}, "project_id", "application_id", "name"),
 	},
 	{
@@ -123,14 +123,14 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission: "models.applications.version.update",
 		operation:  internalUpdateVersion,
 		schema: mergeObjectSchema(versionWriteSchema(false), map[string]any{
-			"project_id":     intProperty("Current project ID. The server verifies this value."),
-			"application_id": intProperty("Application ID."),
-			"version_id":     intProperty("Version ID."),
+			"project_id":     guidProperty("Current project ID. The server verifies this value."),
+			"application_id": guidProperty("Application ID."),
+			"version_id":     guidProperty("Version ID."),
 			"tools": map[string]any{
 				"type": "array", "maxItems": maxInternalVersionToolLinks,
 				"description": "Toolkits to link to this version. Adds; never removes. The caller also needs the right to link toolkits.",
 				"items": objectSchema(map[string]any{
-					"toolkit_id":     intProperty("Toolkit ID in this project."),
+					"toolkit_id":     guidProperty("Toolkit ID in this project."),
 					"selected_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string", "minLength": 1}},
 				}, "toolkit_id"),
 			},
@@ -157,11 +157,11 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 		permission:  "models.applications.application_relation.patch",
 		operation:   internalUpdateAgentRelation,
 		schema: objectSchema(map[string]any{
-			"project_id":        intProperty("Current project ID. The server verifies this value."),
-			"application_id":    intProperty("Child application ID."),
-			"version_id":        intProperty("Child version ID."),
-			"entity_id":         intProperty("Parent application ID."),
-			"entity_version_id": intProperty("Parent version ID."),
+			"project_id":        guidProperty("Current project ID. The server verifies this value."),
+			"application_id":    guidProperty("Child application ID."),
+			"version_id":        guidProperty("Child version ID."),
+			"entity_id":         guidProperty("Parent application ID."),
+			"entity_version_id": guidProperty("Parent version ID."),
 			"has_relation":      map[string]any{"type": "boolean"},
 		}, "project_id", "application_id", "version_id", "entity_id", "entity_version_id", "has_relation"),
 	},
@@ -180,7 +180,7 @@ func internalApplicationBuilderTools() []Tool {
 			permission:               "models.applications.applications.list",
 			internalBuilderOperation: internalBuilderReferenceAlias,
 			InputSchema: objectSchema(map[string]any{
-				"project_id": intProperty("Current project ID. The server verifies this value."),
+				"project_id": guidProperty("Current project ID. The server verifies this value."),
 				"topic":      boundedStringProperty("Reference topic. Default overview.", 1, 128),
 			}, "project_id"),
 		},
@@ -191,7 +191,7 @@ func internalApplicationBuilderTools() []Tool {
 			permission:               "models.applications.application.details",
 			internalBuilderOperation: internalBuilderValidatePipelineYAML,
 			InputSchema: objectSchema(map[string]any{
-				"project_id": intProperty("Current project ID. The server verifies this value."),
+				"project_id": guidProperty("Current project ID. The server verifies this value."),
 				"draft_id":   boundedStringProperty("Draft session UUID to validate.", 32, 64),
 				"yaml":       boundedStringProperty("Raw pipeline YAML string (mutually exclusive with draft_id).", 1, 512*1024),
 			}, "project_id"),
@@ -240,9 +240,9 @@ func mergeObjectSchema(base map[string]any, additions map[string]any, required .
 
 func applicationVersionIdentitySchema() map[string]any {
 	return objectSchema(map[string]any{
-		"project_id":     intProperty("Current project ID. The server verifies this value."),
-		"application_id": intProperty("Application ID."),
-		"version_id":     intProperty("Version ID."),
+		"project_id":     guidProperty("Current project ID. The server verifies this value."),
+		"application_id": guidProperty("Application ID."),
+		"version_id":     guidProperty("Version ID."),
 	}, "project_id", "application_id", "version_id")
 }
 
@@ -287,6 +287,15 @@ func stringProperty(description string) map[string]any {
 
 func intProperty(description string) map[string]any {
 	return map[string]any{"type": "integer", "minimum": 1, "description": description}
+}
+
+// guidPattern is the canonical text of an id: lower case, 36 characters. The
+// server answers a number or any other text as an unknown id, but the schema
+// tells a client what an id looks like.
+const guidPattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
+func guidProperty(description string) map[string]any {
+	return map[string]any{"type": "string", "pattern": guidPattern, "minLength": 36, "maxLength": 36, "description": description}
 }
 
 func integerMinProperty(description string, minimum int) map[string]any {

@@ -33,7 +33,9 @@
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { checkA11y } from '../../fixtures/axe';
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -41,10 +43,10 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 const SUBJECT = 'database';
 
 /** The project the admin persona is a member of, seeded by `e2e-stack.sh`. */
-const PROJECT_ID = 1;
+const PROJECT_ID = DEFAULT_PROJECT_ID;
 
 /** A project this persona is NOT reading below. It exists only to prove a grant is scoped. */
-const OTHER_PROJECT_ID = 90200;
+const OTHER_PROJECT_ID = testGuid(90200);
 
 const POLICY_URL = `/api/v2/admin/toolkit_types/administration/${SUBJECT}`;
 const CATALOGUE_URL = `/api/v2/elitea_core/toolkits/prompt_lib/${PROJECT_ID}`;
@@ -74,7 +76,7 @@ async function decide(page: Page, availability: string, reason: string): Promise
   expect(response.status(), `the ${availability} decision must be accepted`).toBe(200);
 }
 
-async function grant(page: Page, projectId: number, availability: string): Promise<void> {
+async function grant(page: Page, projectId: string, availability: string): Promise<void> {
   const response = await page.request.put(BASE_URL + `${POLICY_URL}/projects/${projectId}`, {
     data: { availability, reason: 'JRNY-038 exception' },
   });

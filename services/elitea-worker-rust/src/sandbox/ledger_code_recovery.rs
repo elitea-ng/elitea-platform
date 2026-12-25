@@ -64,7 +64,7 @@ impl JobLedger {
         let record = std::str::from_utf8(&bytes).map_err(|_| LedgerError::Invalid)?;
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query("SELECT request_digest,phase,dispatched_at,code_recovery_binding_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 FOR UPDATE")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).fetch_optional(&mut *tx).await?.ok_or(LedgerError::Missing)?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).fetch_optional(&mut *tx).await?.ok_or(LedgerError::Missing)?;
         let digest: Vec<u8> = row.try_get("request_digest")?;
         intent
             .binding(scope, chrono::Utc::now().timestamp_millis())
@@ -82,7 +82,7 @@ impl JobLedger {
                     .binding(scope, chrono::Utc::now().timestamp_millis())
                     .map_err(|_| LedgerError::Fenced)?;
                 let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET code_recovery_binding_json=$5,updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase='reserved' AND dispatched_at IS NULL AND NOT cancellation_requested AND code_recovery_binding_json IS NULL")
-                    .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(record).execute(&mut *tx).await?.rows_affected();
+                    .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(record).execute(&mut *tx).await?.rows_affected();
                 super::changed(count)?;
             }
         }
@@ -97,7 +97,7 @@ impl JobLedger {
         let scope = authority.scope();
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query("SELECT request_digest,phase,result_json,failure_code,cancellation_requested,dispatched_at,code_recovery_binding_json,code_recovery_receipt_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 FOR UPDATE")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).fetch_optional(&mut *tx).await?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).fetch_optional(&mut *tx).await?;
         let Some(row) = row else {
             return Ok(CodeOwnerObservation::state(CodeOwnerState::Missing));
         };
@@ -164,7 +164,7 @@ impl JobLedger {
                 // The same row lock and phase CAS serialize against every plain/compiled mark_dispatched.
                 // Expire/increment the owner epoch; a retained inert allocation cannot signal user code.
                 let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET phase='failed',failure_code=$5,code_recovery_receipt_json=$6,owner_id=COALESCE(owner_id,'node-code-recovery-seal'),lease_epoch=lease_epoch+1,lease_until=clock_timestamp(),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase='reserved' AND dispatched_at IS NULL AND NOT cancellation_requested AND lease_epoch < 9223372036854775807 AND code_recovery_receipt_json IS NULL")
-                    .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(NO_EFFECT_FAILURE_CODE).bind(record).execute(&mut *tx).await?.rows_affected();
+                    .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(NO_EFFECT_FAILURE_CODE).bind(record).execute(&mut *tx).await?.rows_affected();
                 super::changed(count)?;
                 tx.commit().await?;
                 return Ok(CodeOwnerObservation::receipt(
@@ -184,7 +184,7 @@ impl JobLedger {
             .map_err(|_| LedgerError::Invalid)?;
         let record = std::str::from_utf8(&bytes).map_err(|_| LedgerError::Invalid)?;
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET code_recovery_receipt_json=$5,updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase='completed' AND NOT cancellation_requested AND code_recovery_receipt_json IS NULL")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(record).execute(&mut *tx).await?.rows_affected();
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(record).execute(&mut *tx).await?.rows_affected();
         super::changed(count)?;
         tx.commit().await?;
         Ok(CodeOwnerObservation::receipt(state, receipt))

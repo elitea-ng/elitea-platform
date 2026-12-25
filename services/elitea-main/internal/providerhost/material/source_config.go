@@ -2,7 +2,8 @@ package material
 
 import (
 	"encoding/json"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // MergeSourceConfig applies the invoking toolkit's per-source configuration.
@@ -14,10 +15,10 @@ import (
 func MergeSourceConfig(
 	source, ownerSettings map[string]any,
 	tool map[string]json.RawMessage,
-	sourceID int32,
+	sourceID objectids.ToolkitID,
 ) {
 	stored := ObjectOf(
-		ObjectOf(ownerSettings["source_configs"])[strconv.Itoa(int(sourceID))])
+		ObjectOf(ownerSettings["source_configs"])[sourceID.String()])
 	for _, key := range []string{"file_patterns", "exclude_patterns"} {
 		if value := Text(stored[key]); value != "" {
 			source[key] = value

@@ -48,7 +48,7 @@ export const ResolvedApplicationTool = zod
   .object({
     kind: zod.string(),
     type: zod.string(),
-    id: zod.int().nullish(),
+    id: zod.uuid().nullish(),
     name: zod.string().nullish(),
     toolkit_name: zod.string().nullish(),
     description: zod.string().nullish(),
@@ -56,8 +56,8 @@ export const ResolvedApplicationTool = zod
       .string()
       .optional()
       .describe("An `application` tool's agent type."),
-    application_id: zod.int().optional(),
-    application_version_id: zod.int().optional(),
+    application_id: zod.uuid().optional(),
+    application_version_id: zod.uuid().optional(),
     nested_skill_registry: zod
       .array(zod.record(zod.string(), zod.unknown()))
       .optional(),

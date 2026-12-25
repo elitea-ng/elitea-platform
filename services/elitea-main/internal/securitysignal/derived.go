@@ -107,11 +107,11 @@ func (q *derivedQueue) WriteDerived(_ context.Context, _ pgx.Tx, d Derived) (Row
 }
 
 // derivedProject is the owning project of a derived signal.
-func derivedProject(d Derived) int64 {
-	if d.SpansProjects || d.ProjectID <= 0 {
-		return 0
+func derivedProject(d Derived) objectids.ProjectID {
+	if d.SpansProjects {
+		return objectids.ProjectID{}
 	}
-	return d.ProjectID.Int64()
+	return d.ProjectID
 }
 
 // flushDerived writes the queued derived signals. It first locks the
@@ -119,7 +119,7 @@ func derivedProject(d Derived) int64 {
 // ascending order, the order every writer takes them in. A derived signal
 // that cannot be written is logged (ingest counted it), its Release runs and
 // the raw signal goes on.
-func (i *Ingester) flushDerived(ctx context.Context, tx pgx.Tx, q *derivedQueue, outer []int64) error {
+func (i *Ingester) flushDerived(ctx context.Context, tx pgx.Tx, q *derivedQueue, outer []objectids.ProjectID) error {
 	if len(q.items) == 0 {
 		return nil
 	}
@@ -127,9 +127,9 @@ func (i *Ingester) flushDerived(ctx context.Context, tx pgx.Tx, q *derivedQueue,
 	for _, d := range q.items {
 		projects = append(projects, derivedProject(d))
 	}
-	slices.Sort(projects)
+	slices.SortFunc(projects, objectids.ProjectID.Compare)
 	for _, project := range slices.Compact(projects) {
-		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(objectids.ProjectIDFromInt64(project))); err != nil {
+		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(project)); err != nil {
 			return err
 		}
 	}

@@ -107,12 +107,12 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.projectSwitch == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }

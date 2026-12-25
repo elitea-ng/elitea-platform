@@ -271,10 +271,10 @@ func (o *Orchestrator) runtimeCase(
 		request.ActorUserID = *run.CreatedBy
 	}
 	if run.ApplicationID != nil {
-		request.ApplicationID = objectids.ApplicationIDFromInt64(int64(*run.ApplicationID))
+		request.ApplicationID = *run.ApplicationID
 	}
 	if run.ApplicationVersionID != nil {
-		request.VersionID = objectids.ApplicationVersionIDFromInt64(int64(*run.ApplicationVersionID))
+		request.VersionID = *run.ApplicationVersionID
 	}
 
 	started := time.Now()

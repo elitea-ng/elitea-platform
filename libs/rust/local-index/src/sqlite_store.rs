@@ -1,10 +1,10 @@
 //! The index's [`GraphStore`]: one owner-only SQLite file per workspace
 //! (`<app data>/workspaces/<id>/index/index.sqlite`).
 //!
-//! Schema version 4 (`PRAGMA user_version`; a newer one is refused, the app
+//! Schema version 5 (`PRAGMA user_version`; a newer one is refused, the app
 //! that wrote it knows it and this one does not; version 1 gains the
 //! `embedding_hash` column when it is opened, version 2 the chunk tables,
-//! version 3 the chunk vectors):
+//! version 3 the chunk vectors, version 4 the key columns as GUID text):
 //!
 //! ```sql
 //! meta      (key TEXT PRIMARY KEY, value TEXT)            -- schema_version, revision_seq, setting:*,
@@ -96,36 +96,36 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 /// The database's file name in its directory.
 pub const FILE_NAME: &str = "index.sqlite";
 
 const SCHEMA: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE graphs (
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL,
     revision INTEGER NOT NULL, attributes TEXT NOT NULL, metadata TEXT NOT NULL, schema TEXT,
     PRIMARY KEY (project_id, application_id));
 CREATE TABLE entities (
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL,
     entity_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
     attributes TEXT NOT NULL, embedding BLOB, embedding_hash TEXT, attr_hash BLOB NOT NULL,
     PRIMARY KEY (project_id, application_id, entity_id),
     UNIQUE (project_id, application_id, ordinal));
 CREATE TABLE relations (
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL,
     source_id TEXT NOT NULL, target_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
     attributes TEXT NOT NULL, attr_hash BLOB NOT NULL,
     PRIMARY KEY (project_id, application_id, source_id, target_id));
 CREATE INDEX relations_by_ordinal ON relations (project_id, application_id, ordinal);
 CREATE TABLE documents (
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL,
     source_name TEXT NOT NULL, key TEXT NOT NULL,
     version TEXT NOT NULL, mime TEXT NOT NULL, acl TEXT NOT NULL, restricted INTEGER NOT NULL,
     size INTEGER NOT NULL DEFAULT -1, mtime_ns INTEGER NOT NULL DEFAULT -1,
     PRIMARY KEY (project_id, application_id, source_name, key));
 CREATE TABLE sources (
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL, toolkit_id TEXT NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL, toolkit_id TEXT NOT NULL,
     toolkit_name TEXT NOT NULL, toolkit_type TEXT NOT NULL, status TEXT NOT NULL,
     started_at TEXT, last_updated TEXT NOT NULL,
     entities_count INTEGER NOT NULL DEFAULT 0, relations_count INTEGER NOT NULL DEFAULT 0,
@@ -134,7 +134,7 @@ CREATE TABLE sources (
     PRIMARY KEY (project_id, application_id, toolkit_id));
 CREATE TABLE runs (
     id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL, application_id INTEGER NOT NULL, toolkit_id TEXT NOT NULL,
+    project_id TEXT NOT NULL, application_id TEXT NOT NULL, toolkit_id TEXT NOT NULL,
     started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL,
     counts TEXT, error TEXT, tokens INTEGER NOT NULL DEFAULT 0);
 ";
@@ -382,18 +382,41 @@ fn migrate(conn: &Connection) -> Result<()> {
             ))?;
             Ok(())
         }
-        1..=3 => {
+        1..=4 => {
             // Version 2 records the hash of each vector's text; version 3
             // adds the search chunks (made by the next refresh); version 4
-            // the chunk vectors (made by the background embedder).
+            // the chunk vectors (made by the background embedder); version 5
+            // keeps the key columns as GUID text, so the rows of an older
+            // file (the one local graph) move to the key's text.
             let embedding_hash = if version == 1 {
                 "ALTER TABLE entities ADD COLUMN embedding_hash TEXT;"
             } else {
                 ""
             };
             let chunks = if version < 3 { CHUNK_SCHEMA } else { "" };
+            let vectors = if version < 4 { VECTOR_SCHEMA } else { "" };
+            let (project, toolkit) = (
+                GraphKey::LOCAL.project_id.to_string(),
+                GraphKey::LOCAL.application_id.to_string(),
+            );
+            let keys = [
+                "graphs",
+                "entities",
+                "relations",
+                "documents",
+                "sources",
+                "runs",
+            ]
+            .iter()
+            .map(|table| {
+                format!(
+                    "UPDATE {table} SET project_id = '{project}', application_id = '{toolkit}';"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
             conn.execute_batch(&format!(
-                "BEGIN; {embedding_hash} {chunks} {VECTOR_SCHEMA}
+                "BEGIN; {embedding_hash} {chunks} {vectors} {keys}
                  UPDATE meta SET value = '{SCHEMA_VERSION}' WHERE key = 'schema_version';
                  PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))?;
@@ -519,7 +542,7 @@ impl SqliteGraphStore {
             let built = conn
                 .query_row(
                     "SELECT 1 FROM graphs WHERE project_id = ?1 AND application_id = ?2",
-                    params![key.project_id.as_i64(), key.application_id.as_i64()],
+                    params![key.project_id.to_string(), key.application_id.to_string()],
                     |_| Ok(()),
                 )
                 .optional()?
@@ -529,7 +552,7 @@ impl SqliteGraphStore {
                     &format!(
                         "SELECT count(*) FROM {table} WHERE project_id = ?1 AND application_id = ?2"
                     ),
-                    params![key.project_id.as_i64(), key.application_id.as_i64()],
+                    params![key.project_id.to_string(), key.application_id.to_string()],
                     |row| row.get(0),
                 )?;
                 Ok(u64::try_from(n).unwrap_or(0))
@@ -652,8 +675,8 @@ impl SqliteGraphStore {
             )?;
             let rows = statement.query_map(
                 params![
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id.to_string(),
+                    key.application_id.to_string(),
                     EMBEDDING_RUNS
                 ],
                 |row| {
@@ -735,8 +758,8 @@ impl SqliteGraphStore {
                          VALUES (?1, ?2, ?3, {NOW}, 'embedding')"
                     ),
                     params![
-                        GraphKey::LOCAL.project_id.as_i64(),
-                        GraphKey::LOCAL.application_id.as_i64(),
+                        GraphKey::LOCAL.project_id.to_string(),
+                        GraphKey::LOCAL.application_id.to_string(),
                         EMBEDDING_RUNS
                     ],
                 )?;
@@ -826,8 +849,8 @@ impl SqliteGraphStore {
                         AND status = 'in_progress'"
                 ),
                 params![
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id.to_string(),
+                    key.application_id.to_string(),
                     toolkit_id
                 ],
             )?;
@@ -838,8 +861,8 @@ impl SqliteGraphStore {
                         AND status = 'completed'
                       ORDER BY id DESC LIMIT 1",
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         toolkit_id
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),
@@ -858,8 +881,8 @@ impl SqliteGraphStore {
                                 progress_message = NULL
                           WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3",
                         params![
-                            key.project_id.as_i64(),
-                            key.application_id.as_i64(),
+                            key.project_id.to_string(),
+                            key.application_id.to_string(),
                             toolkit_id,
                             finished_at,
                             documents
@@ -874,8 +897,8 @@ impl SqliteGraphStore {
                               WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3"
                         ),
                         params![
-                            key.project_id.as_i64(),
-                            key.application_id.as_i64(),
+                            key.project_id.to_string(),
+                            key.application_id.to_string(),
                             toolkit_id
                         ],
                     )?;
@@ -1406,7 +1429,7 @@ impl SqliteGraphStore {
             Ok(conn
                 .query_row(
                     "SELECT revision FROM graphs WHERE project_id = ?1 AND application_id = ?2",
-                    params![key.project_id.as_i64(), key.application_id.as_i64()],
+                    params![key.project_id.to_string(), key.application_id.to_string()],
                     |row| row.get(0),
                 )
                 .optional()?)
@@ -1440,8 +1463,8 @@ impl SqliteGraphStore {
             )?;
             let rows = statement.query_map(
                 params![
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id.to_string(),
+                    key.application_id.to_string(),
                     source_name
                 ],
                 |row| {
@@ -1678,7 +1701,7 @@ fn write_entities(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u64
               WHERE project_id = ?1 AND application_id = ?2",
         )?;
         let rows = statement.query_map(
-            params![key.project_id.as_i64(), key.application_id.as_i64()],
+            params![key.project_id.to_string(), key.application_id.to_string()],
             |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)),
         )?;
         for row in rows {
@@ -1694,8 +1717,8 @@ fn write_entities(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u64
         )?;
         for id in old.keys().filter(|id| !keep.contains(id.as_str())) {
             written += count(delete.execute(params![
-                key.project_id.as_i64(),
-                key.application_id.as_i64(),
+                key.project_id.to_string(),
+                key.application_id.to_string(),
                 id
             ])?);
         }
@@ -1727,8 +1750,8 @@ fn write_entities(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u64
                 last = *ordinal;
                 if *stored != row.hash {
                     written += count(update.execute(params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         row.id,
                         row.attributes,
                         row.embedding,
@@ -1743,8 +1766,8 @@ fn write_entities(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u64
                 next += 1;
                 last = next;
                 written += count(place.execute(params![
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id.to_string(),
+                    key.application_id.to_string(),
                     row.id,
                     next,
                     row.attributes,
@@ -1768,7 +1791,7 @@ fn write_relations(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u6
               WHERE project_id = ?1 AND application_id = ?2",
         )?;
         let rows = statement.query_map(
-            params![key.project_id.as_i64(), key.application_id.as_i64()],
+            params![key.project_id.to_string(), key.application_id.to_string()],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -1798,8 +1821,8 @@ fn write_relations(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u6
             .filter(|(source, target)| !keep.contains(&(source.as_str(), target.as_str())))
         {
             written += count(delete.execute(params![
-                key.project_id.as_i64(),
-                key.application_id.as_i64(),
+                key.project_id.to_string(),
+                key.application_id.to_string(),
                 source,
                 target
             ])?);
@@ -1836,8 +1859,8 @@ fn write_relations(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u6
                 last = *ordinal;
                 if *stored != row.hash {
                     written += count(update.execute(params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         row.source,
                         row.target,
                         row.attributes,
@@ -1849,8 +1872,8 @@ fn write_relations(conn: &Connection, key: GraphKey, graph: &Graph) -> Result<u6
                 next += 1;
                 last = next;
                 written += count(place.execute(params![
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id.to_string(),
+                    key.application_id.to_string(),
                     row.source,
                     row.target,
                     next,
@@ -1880,8 +1903,8 @@ fn write_documents(
         )?;
         let rows = statement.query_map(
             params![
-                key.project_id.as_i64(),
-                key.application_id.as_i64(),
+                key.project_id.to_string(),
+                key.application_id.to_string(),
                 completion.source_name
             ],
             |row| {
@@ -1913,8 +1936,8 @@ fn write_documents(
             .filter(|document| !completion.documents.contains_key(*document))
         {
             written += count(delete.execute(params![
-                key.project_id.as_i64(),
-                key.application_id.as_i64(),
+                key.project_id.to_string(),
+                key.application_id.to_string(),
                 completion.source_name,
                 document
             ])?);
@@ -1945,8 +1968,8 @@ fn write_documents(
             continue;
         }
         written += count(upsert.execute(params![
-            key.project_id.as_i64(),
-            key.application_id.as_i64(),
+            key.project_id.to_string(),
+            key.application_id.to_string(),
             completion.source_name,
             document,
             state.version,
@@ -2135,7 +2158,7 @@ fn last_completed_run(conn: &Connection, key: GraphKey) -> Result<Option<String>
     Ok(conn.query_row(
         "SELECT max(finished_at) FROM runs
           WHERE project_id = ?1 AND application_id = ?2 AND status = 'completed'",
-        params![key.project_id.as_i64(), key.application_id.as_i64()],
+        params![key.project_id.to_string(), key.application_id.to_string()],
         |row| row.get(0),
     )?)
 }
@@ -2167,8 +2190,8 @@ fn write_graph(
              revision = excluded.revision, attributes = excluded.attributes,
              metadata = excluded.metadata, schema = excluded.schema",
         params![
-            key.project_id.as_i64(),
-            key.application_id.as_i64(),
+            key.project_id.to_string(),
+            key.application_id.to_string(),
             revision,
             to_text(&Value::Object(graph.attributes.clone()))?,
             to_text(&Value::Object(graph.metadata.clone()))?,
@@ -2200,8 +2223,8 @@ fn commit(
               WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3"
         ),
         params![
-            key.project_id.as_i64(),
-            key.application_id.as_i64(),
+            key.project_id.to_string(),
+            key.application_id.to_string(),
             completion.toolkit_id,
             completion.counts.entities,
             completion.counts.relations,
@@ -2222,8 +2245,8 @@ fn commit(
                             AND toolkit_id = ?3 AND status = 'in_progress')"
         ),
         params![
-            key.project_id.as_i64(),
-            key.application_id.as_i64(),
+            key.project_id.to_string(),
+            key.application_id.to_string(),
             completion.toolkit_id,
             counts
         ],
@@ -2245,7 +2268,7 @@ fn load_read(conn: &mut Connection, key: GraphKey, vectors: bool) -> Result<Opti
         .query_row(
             "SELECT revision, attributes, metadata, schema FROM graphs
               WHERE project_id = ?1 AND application_id = ?2",
-            params![key.project_id.as_i64(), key.application_id.as_i64()],
+            params![key.project_id.to_string(), key.application_id.to_string()],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?;
@@ -2276,7 +2299,7 @@ fn load_read(conn: &mut Connection, key: GraphKey, vectors: bool) -> Result<Opti
               WHERE project_id = ?1 AND application_id = ?2 ORDER BY ordinal"
         })?;
         let rows = statement.query_map(
-            params![key.project_id.as_i64(), key.application_id.as_i64()],
+            params![key.project_id.to_string(), key.application_id.to_string()],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -2308,7 +2331,7 @@ fn load_read(conn: &mut Connection, key: GraphKey, vectors: bool) -> Result<Opti
               WHERE project_id = ?1 AND application_id = ?2 ORDER BY ordinal",
         )?;
         let rows = statement.query_map(
-            params![key.project_id.as_i64(), key.application_id.as_i64()],
+            params![key.project_id.to_string(), key.application_id.to_string()],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -2344,7 +2367,7 @@ fn rank(conn: &Connection, key: GraphKey, vector: &[f64], min_score: f64) -> Res
             AND embedding IS NOT NULL AND length(embedding) > 0",
     )?;
     let rows = statement.query_map(
-        params![key.project_id.as_i64(), key.application_id.as_i64()],
+        params![key.project_id.to_string(), key.application_id.to_string()],
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)),
     )?;
     let mut stored = Vec::new();
@@ -2385,7 +2408,7 @@ fn status_document(conn: &Connection, key: GraphKey) -> Result<Value> {
            FROM sources WHERE project_id = ?1 AND application_id = ?2 ORDER BY toolkit_id",
     )?;
     let rows = statement.query_map(
-        params![key.project_id.as_i64(), key.application_id.as_i64()],
+        params![key.project_id.to_string(), key.application_id.to_string()],
         |row| {
             let toolkit_id: String = row.get(0)?;
             let updated: String = row.get(5)?;
@@ -2471,8 +2494,8 @@ impl GraphStore for SqliteGraphStore {
                 )?;
                 let rows = statement.query_map(
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         source_name
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),
@@ -2491,7 +2514,7 @@ impl GraphStore for SqliteGraphStore {
                   WHERE project_id = ?1 AND application_id = ?2 AND restricted = 1",
                 )?;
                 let rows = statement.query_map(
-                    params![key.project_id.as_i64(), key.application_id.as_i64()],
+                    params![key.project_id.to_string(), key.application_id.to_string()],
                     |row| {
                         Ok((
                             row.get::<_, String>(0)?,
@@ -2534,8 +2557,8 @@ impl GraphStore for SqliteGraphStore {
                          branch = excluded.branch"
                     ),
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         status.toolkit_id,
                         status.toolkit_name,
                         status.toolkit_type,
@@ -2548,8 +2571,8 @@ impl GraphStore for SqliteGraphStore {
                      VALUES (?1, ?2, ?3, {NOW}, 'in_progress')"
                 ),
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         status.toolkit_id
                     ],
                 )?;
@@ -2570,7 +2593,7 @@ impl GraphStore for SqliteGraphStore {
                             last_updated = {NOW}
                       WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3"
                 ),
-                params![key.project_id.as_i64(), key.application_id.as_i64(), toolkit_id, error],
+                params![key.project_id.to_string(), key.application_id.to_string(), toolkit_id, error],
             )?;
             transaction.execute(
                 &format!(
@@ -2578,7 +2601,7 @@ impl GraphStore for SqliteGraphStore {
                       WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3
                         AND status = 'in_progress'"
                 ),
-                params![key.project_id.as_i64(), key.application_id.as_i64(), toolkit_id, error],
+                params![key.project_id.to_string(), key.application_id.to_string(), toolkit_id, error],
             )?;
             transaction.commit()?;
             Ok(())
@@ -2641,7 +2664,7 @@ impl GraphStore for SqliteGraphStore {
                         &format!(
                             "DELETE FROM {table} WHERE project_id = ?1 AND application_id = ?2"
                         ),
-                        params![key.project_id.as_i64(), key.application_id.as_i64()],
+                        params![key.project_id.to_string(), key.application_id.to_string()],
                     )?;
                     if table == "graphs" {
                         existed = removed > 0;
@@ -2687,8 +2710,8 @@ impl GraphStore for SqliteGraphStore {
                     "DELETE FROM documents
                   WHERE project_id = ?1 AND application_id = ?2 AND source_name = ?3",
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         source_name
                     ],
                 )?;
@@ -2696,8 +2719,8 @@ impl GraphStore for SqliteGraphStore {
                     "DELETE FROM sources
                   WHERE project_id = ?1 AND application_id = ?2 AND toolkit_id = ?3",
                     params![
-                        key.project_id.as_i64(),
-                        key.application_id.as_i64(),
+                        key.project_id.to_string(),
+                        key.application_id.to_string(),
                         toolkit_id
                     ],
                 )?;
@@ -2722,7 +2745,7 @@ impl GraphStore for SqliteGraphStore {
                     &format!(
                         "SELECT count(*) FROM {table} WHERE project_id = ?1 AND application_id = ?2"
                     ),
-                    params![key.project_id.as_i64(), key.application_id.as_i64()],
+                    params![key.project_id.to_string(), key.application_id.to_string()],
                     |row| row.get(0),
                 )?;
                     if replace_state {
@@ -2730,7 +2753,7 @@ impl GraphStore for SqliteGraphStore {
                             &format!(
                                 "DELETE FROM {table} WHERE project_id = ?1 AND application_id = ?2"
                             ),
-                            params![key.project_id.as_i64(), key.application_id.as_i64()],
+                            params![key.project_id.to_string(), key.application_id.to_string()],
                         )?;
                     }
                 }
@@ -2745,7 +2768,7 @@ impl GraphStore for SqliteGraphStore {
                     // replaced, as `delete` clears it.
                     transaction.execute(
                         "DELETE FROM runs WHERE project_id = ?1 AND application_id = ?2",
-                        params![key.project_id.as_i64(), key.application_id.as_i64()],
+                        params![key.project_id.to_string(), key.application_id.to_string()],
                     )?;
                     clear_chunks(&transaction)?;
                 }

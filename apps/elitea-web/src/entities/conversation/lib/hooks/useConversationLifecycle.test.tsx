@@ -28,8 +28,8 @@ describe('useConversationLifecycle', () => {
   });
 
   it('createConversation POSTs and returns the server response', async () => {
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/7`, () => HttpResponse.json({ id: 1, name: 'New' })));
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'New' })));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let created;
     await act(async () => {
       created = await result.current.createConversation({ name: 'New', isPrivate: true });
@@ -41,15 +41,15 @@ describe('useConversationLifecycle', () => {
 
   it('seeds model settings before the server adds its blank responder', async () => {
     let capturedBody: unknown;
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/7`, async ({ request }) => {
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       capturedBody = await request.json();
       return HttpResponse.json({ id: 777, name: 'New' });
     }));
     const participants = [{
       entity_name: 'dummy', entity_meta: {},
-      entity_settings: { llm_settings: { model_name: 'eu.anthropic.claude-haiku', model_project_id: 1 } },
+      entity_settings: { llm_settings: { model_name: 'eu.anthropic.claude-haiku', model_project_id: '00000001-0000-4000-8001-000000000000' } },
     }];
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     await act(async () => {
       await result.current.createConversation({ name: 'New', isPrivate: true, participants });
     });
@@ -57,8 +57,8 @@ describe('useConversationLifecycle', () => {
   });
 
   it('createConversation records an error and returns undefined on failure', async () => {
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/7`, () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let created;
     await act(async () => {
       created = await result.current.createConversation({ name: 'New', isPrivate: true });
@@ -70,65 +70,65 @@ describe('useConversationLifecycle', () => {
   it('editConversation PUTs only the fields given', async () => {
     let capturedBody: unknown;
     server.use(
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ id: 1, name: 'Renamed' });
       }),
     );
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     await act(async () => {
-      await result.current.editConversation({ id: 1, name: 'Renamed' });
+      await result.current.editConversation({ id: '00000001-0000-4000-8001-000000000000', name: 'Renamed' });
     });
     expect(capturedBody).toEqual({ name: 'Renamed' });
   });
 
   it('deleteConversation resolves true without a network call for a playback row', async () => {
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let ok;
     await act(async () => {
-      ok = await result.current.deleteConversation({ id: 1, isPlayback: true });
+      ok = await result.current.deleteConversation({ id: '00000001-0000-4000-8001-000000000000', isPlayback: true });
     });
     expect(ok).toBe(true);
   });
 
   it('deleteConversation DELETEs and resolves true on success', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, () => HttpResponse.json({})));
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let ok;
     await act(async () => {
-      ok = await result.current.deleteConversation({ id: 1 });
+      ok = await result.current.deleteConversation({ id: '00000001-0000-4000-8001-000000000000' });
     });
     expect(ok).toBe(true);
   });
 
   it('deleteConversation resolves false on request failure', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let ok;
     await act(async () => {
-      ok = await result.current.deleteConversation({ id: 1 });
+      ok = await result.current.deleteConversation({ id: '00000001-0000-4000-8001-000000000000' });
     });
     expect(ok).toBe(false);
   });
 
   it('selectConversation resolves undefined without a network call for a playback row', async () => {
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let details;
     await act(async () => {
-      details = await result.current.selectConversation({ id: 1, isPlayback: true });
+      details = await result.current.selectConversation({ id: '00000001-0000-4000-8001-000000000000', isPlayback: true });
     });
     expect(details).toBeUndefined();
   });
 
   it('selectConversation fetches details and marks-selected together', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, () => HttpResponse.json({ id: 1, name: 'Conv' })),
-      http.post(`${BASE}/elitea_core/select_conversation/prompt_lib/7/1`, () => HttpResponse.json({})),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'Conv' })),
+      http.post(`${BASE}/elitea_core/select_conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})),
     );
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let details;
     await act(async () => {
-      details = await result.current.selectConversation({ id: 1 });
+      details = await result.current.selectConversation({ id: '00000001-0000-4000-8001-000000000000' });
     });
     expect(details).toEqual({ id: 1, name: 'Conv' });
   });
@@ -136,12 +136,12 @@ describe('useConversationLifecycle', () => {
   it('unselectConversation DELETEs the project-scoped selection', async () => {
     let called = false;
     server.use(
-      http.delete(`${BASE}/elitea_core/select_conversation/prompt_lib/7`, () => {
+      http.delete(`${BASE}/elitea_core/select_conversation/prompt_lib/00000007-0000-4000-8001-000000000000`, () => {
         called = true;
         return HttpResponse.json({});
       }),
     );
-    const { result } = renderHook(() => useConversationLifecycle(7));
+    const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     await act(async () => result.current.unselectConversation());
     expect(called).toBe(true);
   });
@@ -156,10 +156,10 @@ describe('useConversationLifecycle', () => {
    */
   it('keeps every action function\'s identity stable across re-renders (no referential-instability regression)', () => {
     const { result, rerender } = renderHook(({ projectId }) => useConversationLifecycle(projectId), {
-      initialProps: { projectId: 7 as string | number },
+      initialProps: { projectId: '00000007-0000-4000-8001-000000000000' },
     });
     const first = result.current;
-    rerender({ projectId: 7 });
+    rerender({ projectId: '00000007-0000-4000-8001-000000000000' });
     const second = result.current;
     expect(second.createConversation).toBe(first.createConversation);
     expect(second.editConversation).toBe(first.editConversation);

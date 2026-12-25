@@ -79,7 +79,7 @@ func (repository *CurrentIndexScheduleNotificationRepository) Persist(
 		ctx,
 		sqlcgen.InsertCurrentIndexScheduleNotificationParams{
 			NotificationUuid: scheduleFailureUUID(effect.EffectID),
-			ProjectID:        int32(effect.ProjectID),
+			ProjectID:        &effect.ProjectID,
 			UserID:           int32(effect.UserID),
 			Meta:             metadata,
 		},

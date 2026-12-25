@@ -149,7 +149,7 @@ var ownedRowTables = map[string]string{
 	"elitea_storage.bucket_permissions":         `SELECT count(*) FROM elitea_storage.bucket_permissions WHERE project_id = $1`,
 	"elitea_storage.project_storage_policy":     `SELECT count(*) FROM elitea_storage.project_storage_policy WHERE project_id = $1`,
 	"elitea_storage.attachment_chunks":          `SELECT count(*) FROM elitea_storage.attachment_chunks WHERE project_id = $1`,
-	"public.pipeline_runs":                      `SELECT count(*) FROM public.pipeline_runs WHERE project_id = ($1::bigint)::text`,
+	"public.pipeline_runs":                      `SELECT count(*) FROM public.pipeline_runs WHERE project_id = ($1::uuid)::text`,
 	"centry.social_pins":                        `SELECT count(*) FROM centry.social_pins WHERE project_id = $1`,
 	"elitea_runtime.tool_call_records":          `SELECT count(*) FROM elitea_runtime.tool_call_records WHERE project_id = $1`,
 	"elitea_runtime.http_action_rules":          `SELECT count(*) FROM elitea_runtime.http_action_rules WHERE project_id = $1`,
@@ -162,10 +162,10 @@ var ownedRowTables = map[string]string{
 	"elitea_lifecycle.monitored_agents":         `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
 	"elitea_runtime.inbound_webhook_directory":  `SELECT count(*) FROM elitea_runtime.inbound_webhook_directory WHERE project_id = $1`,
 	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
-	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
+	    OR (event #>> '{tenant,project_id}') = ($1::uuid)::text`,
 }
 
-func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
+func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
 	statements := []string{
 		// A live user bucket, a soft-deleted one, and an object row.
@@ -178,24 +178,24 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_storage.attachment_chunks (project_id, conversation_id, file_id, chunk_index, total_chunks, file_name, bytes)
 		 VALUES ($1, 'c', 'f', 0, 1, 'f.txt', '\x00')`,
 		`INSERT INTO public.pipeline_runs (execution_id, project_id, application_id, version_id, conversation_uuid, origin)
-		 VALUES ('exec-' || ($1::bigint)::text, ($1::bigint)::text, 1, 1, gen_random_uuid()::text, 'manual')`,
-		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		 VALUES ('exec-' || ($1::uuid)::text, ($1::uuid)::text, '00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, gen_random_uuid()::text, 'manual')`,
+		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', 1, $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end)
-		 VALUES ($1::bigint, 'project', ($1::bigint)::text, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month')`,
+		 VALUES ($1::uuid, 'project', ($1::uuid)::text, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month')`,
 		`INSERT INTO elitea_runtime.tool_call_records (project_id, source, source_ref, tool_name, started_at)
-		 VALUES ($1::bigint, 'agent_turn', 'ref-' || ($1::bigint)::text, 'search', now())`,
+		 VALUES ($1::uuid, 'agent_turn', 'ref-' || ($1::uuid)::text, 'search', now())`,
 		`INSERT INTO elitea_runtime.http_action_rules (project_id, name, origin, path_template, method, configuration_id, toolkit, tool, created_by, updated_by)
-		 VALUES ($1::bigint, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', 0, 'openapi', 'get_order', 1, 1)`,
+		 VALUES ($1::uuid, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', 0, 'openapi', 'get_order', 1, 1)`,
 		`INSERT INTO elitea_runtime.http_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
-		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.http_action_rules WHERE project_id = $1::bigint`,
+		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.http_action_rules WHERE project_id = $1::uuid`,
 		`INSERT INTO elitea_runtime.db_action_rules (project_id, name, configuration_id, dialect, database_name, mode, created_by, updated_by)
-		 VALUES ($1::bigint, 'warehouse.read', 1, 'postgres', 'analytics', 'read', 1, 1)`,
+		 VALUES ($1::uuid, 'warehouse.read', 1, 'postgres', 'analytics', 'read', 1, 1)`,
 		`INSERT INTO elitea_runtime.db_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
-		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::bigint`,
+		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::uuid`,
 		// An approval decision of the project (shared 0315: deleted in the
 		// decision transaction, issue 2484).
 		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
-		 VALUES ($1::bigint, 'exec-al-' || ($1::bigint)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
+		 VALUES ($1::uuid, 'exec-al-' || ($1::uuid)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
 		// The consent to score agents from chat history and the watch list
 		// (shared 0410, issue 4129): the consent table is append-only, and a
 		// project delete must still remove its rows, so that a project created
@@ -203,31 +203,31 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
 		`INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
 		 SELECT id, tenant_project_id, 1 FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
-		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, 5, 'live')`,
+		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, '00000000-0000-0000-0000-000000000005'::uuid, 'live')`,
 		// The directory row of an inbound webhook of the project (shared 0419).
 		`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`,
 		// Two export dead letters of the project (shared 0310): the insert
 		// names no project, as a replica of the previous release writes
 		// it, so the trigger derives it from the envelope.
 		`INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event)
-		 SELECT 'run_step:' || ($1::bigint)::text || n, gen_random_uuid()::text, 'webhook', '422', 5,
-		        jsonb_build_object('source', 'run_step', 'tenant', jsonb_build_object('project_id', $1::bigint))
+		 SELECT 'run_step:' || ($1::uuid)::text || n, gen_random_uuid()::text, 'webhook', '422', 5,
+		        jsonb_build_object('source', 'run_step', 'tenant', jsonb_build_object('project_id', $1::uuid))
 		   FROM generate_series(1, 2) AS n`,
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement, projectID); err != nil {
-			t.Fatalf("seed project %d: %v\n%s", projectID, err, statement)
+			t.Fatalf("seed project %s: %v\n%s", projectID, err, statement)
 		}
 	}
 }
 
-func countOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) map[string]int {
+func countOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) map[string]int {
 	t.Helper()
 	counts := make(map[string]int, len(ownedRowTables))
 	for table, query := range ownedRowTables {
 		var count int
 		if err := pool.QueryRow(ctx, query, projectID).Scan(&count); err != nil {
-			t.Fatalf("count %s for project %d: %v", table, projectID, err)
+			t.Fatalf("count %s for project %s: %v", table, projectID, err)
 		}
 		counts[table] = count
 	}
@@ -248,28 +248,28 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	bystander := projectID + 100000
+	bystander := objectids.ProjectIDFromTestNumber(100000)
 
-	seedProjectOwnedRows(ctx, t, pool, projectID.Int64())
-	seedProjectOwnedRows(ctx, t, pool, bystander.Int64())
+	seedProjectOwnedRows(ctx, t, pool, projectID)
+	seedProjectOwnedRows(ctx, t, pool, bystander)
 	store.seed("user-bucket", "a.txt")
 	// The monitoring runs, their turn results (with the text of a rationale) and
 	// the evidence of the project live in its tenant schema (tenant 0265, 0271,
 	// issue 4131): they must go with it, not stay under the id.
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := projectSchemaName(projectID)
 	for _, statement := range []string{
 		`INSERT INTO ` + schema + `.monitoring_runs (application_id, application_version_id, mode, status, judged_count)
-		 VALUES (5, 9, 'history', 'finished', 1)`,
+		 VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'finished', 1)`,
 		`INSERT INTO ` + schema + `.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
 		        text_digest, answering_version_id, label, status, score, rationale)
-		 SELECT id, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80, 'on topic'
+		 SELECT id, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009'::uuid, 'User 1', 'ok', 80, 'on topic'
 		   FROM ` + schema + `.monitoring_runs`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed the monitoring rows of the project: %v", err)
 		}
 	}
-	for table, rows := range countOwnedRows(ctx, t, pool, projectID.Int64()) {
+	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
 		if rows == 0 {
 			t.Fatalf("the seed wrote no row in %s, so the delete proves nothing there", table)
 		}
@@ -279,12 +279,12 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 
-	for table, rows := range countOwnedRows(ctx, t, pool, projectID.Int64()) {
+	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
 		if rows != 0 {
-			t.Errorf("%s kept %d row(s) of the deleted project %d", table, rows, projectID)
+			t.Errorf("%s kept %d row(s) of the deleted project %s", table, rows, projectID)
 		}
 	}
-	for table, rows := range countOwnedRows(ctx, t, pool, bystander.Int64()) {
+	for table, rows := range countOwnedRows(ctx, t, pool, bystander) {
 		if rows == 0 {
 			t.Errorf("%s lost the bystander project's rows: the delete is not scoped", table)
 		}
@@ -542,10 +542,10 @@ func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T)
 			t.Fatalf("provision: %v", err)
 		}
 		projectID := created.ProjectID
-		schema := fmt.Sprintf("p_%d", projectID)
+		schema := projectSchemaName(projectID)
 		var run int64
 		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
-VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 			t.Fatalf("seed the run: %v", err)
 		}
 		watch, err := repos.NewMonitoringWatch(pool)
@@ -570,9 +570,9 @@ VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 				}
 				score := 80.0
 				_ = runs.RecordResults(ctx, fmt.Sprint(projectID), run, []agentmonitoring.TurnResult{{
-					ConversationID: objectids.ConversationIDFromInt64(int64(i + 1)), ConversationUUID: "00000000-0000-4000-8000-000000000001",
+					ConversationID: objectids.ConversationIDFromTestNumber(uint64(i + 1)), ConversationUUID: "00000000-0000-4000-8000-000000000001",
 					QuestionGroupUUID: "00000000-0000-4000-8000-000000000002", ResponseGroupUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
-					AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
+					AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
 				}})
 			}
 		}()
@@ -627,7 +627,7 @@ func TestDeprovisionTriesTheSchemaDropAgainAfterADeadlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provision: %v", err)
 	}
-	schema := fmt.Sprintf("p_%d", created.ProjectID)
+	schema := projectSchemaName(created.ProjectID)
 
 	writer, err := pool.Begin(ctx)
 	if err != nil {

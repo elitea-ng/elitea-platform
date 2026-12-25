@@ -1,0 +1,234 @@
+package guidswitch
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+)
+
+// ErrNumberLeft stops the switch: a number sits at a listed path or in a listed
+// column, and it names no object and the list says nothing to do about that.
+var ErrNumberLeft = errors.New("guidswitch: a number is left where an id belongs")
+
+// ErrShape stops the switch: the value at a listed path is not an id, a list of
+// ids or null, so the code does not know how to rewrite it.
+var ErrShape = errors.New("guidswitch: the value at a listed path has a form that is not understood")
+
+var (
+	guidText   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	digitsText = regexp.MustCompile(`^[0-9]{1,19}$`)
+)
+
+// resolver turns a number into a GUID. ok is false for a number without object.
+type resolver func(number int64) (guid string, ok bool, err error)
+
+// rewriter rewrites the id values at one path.
+type rewriter struct {
+	path     JSONPath
+	onDelete string
+	resolve  resolver
+	where    string // for messages
+	// Counts, for the detail of the unit.
+	Converted, Emptied, Removed, Kept int
+	// DeleteRow is set when a value without an object asks for the whole row to
+	// go (remove-row).
+	DeleteRow bool
+}
+
+// rewrite changes the document and reports whether it changed.
+func (w *rewriter) rewrite(document []byte) ([]byte, bool, error) {
+	decoder := json.NewDecoder(bytes.NewReader(document))
+	decoder.UseNumber()
+	var root any
+	if err := decoder.Decode(&root); err != nil {
+		return nil, false, fmt.Errorf("%s: %w: %v", w.where, ErrShape, err)
+	}
+	before := w.Converted + w.Emptied + w.Removed
+	root, err := w.walk(root, w.path.Segs)
+	if err != nil {
+		return nil, false, err
+	}
+	if w.Converted+w.Emptied+w.Removed == before {
+		return document, false, nil
+	}
+	if root == removed {
+		root = nil
+	}
+	out, err := json.Marshal(root)
+	return out, true, err
+}
+
+func (w *rewriter) walk(node any, segs []Seg) (any, error) {
+	if len(segs) == 0 {
+		return w.leaf(node)
+	}
+	seg, rest := segs[0], segs[1:]
+	switch {
+	case seg.Each:
+		items, ok := node.([]any)
+		if !ok {
+			return node, nil
+		}
+		kept := items[:0:0]
+		for _, item := range items {
+			next, err := w.walk(item, rest)
+			if err != nil {
+				return nil, err
+			}
+			if next == removed {
+				continue
+			}
+			kept = append(kept, next)
+		}
+		return kept, nil
+	case seg.Deep:
+		return w.deep(node, seg.Name, rest)
+	default:
+		object, ok := node.(map[string]any)
+		if !ok {
+			return node, nil
+		}
+		value, found := object[seg.Name]
+		if !found {
+			return node, nil
+		}
+		next, err := w.walk(value, rest)
+		if err != nil {
+			return nil, err
+		}
+		if next == removed {
+			delete(object, seg.Name)
+		} else {
+			object[seg.Name] = next
+		}
+		return object, nil
+	}
+}
+
+// deep applies the rest of the path to the value of every key called name, at
+// any depth.
+func (w *rewriter) deep(node any, name string, rest []Seg) (any, error) {
+	switch typed := node.(type) {
+	case map[string]any:
+		for key, value := range typed {
+			if key == name {
+				next, err := w.walk(value, rest)
+				if err != nil {
+					return nil, err
+				}
+				if next == removed {
+					delete(typed, key)
+					continue
+				}
+				value = next
+				typed[key] = value
+			}
+			if isContainer(value) {
+				next, err := w.deep(value, name, rest)
+				if err != nil {
+					return nil, err
+				}
+				typed[key] = next
+			}
+		}
+		return typed, nil
+	case []any:
+		for i, item := range typed {
+			if isContainer(item) {
+				next, err := w.deep(item, name, rest)
+				if err != nil {
+					return nil, err
+				}
+				typed[i] = next
+			}
+		}
+		return typed, nil
+	}
+	return node, nil
+}
+
+func isContainer(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
+}
+
+// removed marks an element that leaves its array or object.
+var removed = &struct{ gone bool }{true}
+
+// leaf rewrites the value at the end of the path: an id, a list of ids or null.
+func (w *rewriter) leaf(value any) (any, error) {
+	switch typed := value.(type) {
+	case nil:
+		return nil, nil
+	case []any:
+		kept := typed[:0:0]
+		for _, item := range typed {
+			if _, nested := item.([]any); nested {
+				return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
+			}
+			next, err := w.leaf(item)
+			if err != nil {
+				return nil, err
+			}
+			if next == removed {
+				continue
+			}
+			kept = append(kept, next)
+		}
+		return kept, nil
+	case json.Number:
+		number, err := typed.Int64()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w: %s", w.where, ErrShape, typed)
+		}
+		return w.convert(number, typed.String(), typed)
+	case string:
+		if guidText.MatchString(typed) {
+			return typed, nil
+		}
+		if !digitsText.MatchString(typed) {
+			return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
+		}
+		var number int64
+		if _, err := fmt.Sscan(typed, &number); err != nil {
+			return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
+		}
+		return w.convert(number, typed, typed)
+	}
+	return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
+}
+
+func (w *rewriter) convert(number int64, shown string, original any) (any, error) {
+	guid, ok, err := w.resolve(number)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		w.Converted++
+		return guid, nil
+	}
+	switch w.onDelete {
+	case OnSetEmpty:
+		w.Emptied++
+		return nil, nil
+	case OnRemoveElement:
+		w.Removed++
+		return removed, nil
+	case OnRemoveRow:
+		w.DeleteRow = true
+		w.Removed++
+		return nil, nil
+	case OnKeepNumber:
+		// The value stays as it was written (a number stays a number, a digit
+		// string stays a string); it names no object, and no reader
+		// resolves it (frozen definitions of releases).
+		w.Kept++
+		return original, nil
+	}
+	return nil, fmt.Errorf("%w: %s holds the number %s and no object has it", ErrNumberLeft, w.where, shown)
+}

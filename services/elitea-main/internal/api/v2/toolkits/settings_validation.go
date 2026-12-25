@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -282,8 +281,8 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.settingsValidator == nil || toolkitType == "" {
 		return false
 	}
-	projectNumber, err := tenantOwnerID(save.projectID)
-	if err != nil || projectNumber > math.MaxInt32 {
+	project, err := tenantOwnerID(save.projectID)
+	if err != nil {
 		return false
 	}
 	user, ok := auth.UserFromContext(r.Context())
@@ -298,7 +297,7 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if _, err := h.settingsValidator.Resolve(r.Context(), configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkitType,
 		Settings:    settings,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(projectNumber)),
+		ProjectID:   project,
 		UserID:      int32(ownerID),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 		// A governed credential reference is written only through the

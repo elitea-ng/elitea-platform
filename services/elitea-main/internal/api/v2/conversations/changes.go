@@ -20,7 +20,7 @@ import (
 // conversationSelectSQL is the projection of one conversation-list row,
 // shared by the legacy page and the delta so a delta row is byte-identical to
 // the legacy row. withSync appends c.sync_at (the cursor position) and
-// c.uuid (the id of a tombstone, see loadConversationChanges), never wire
+// c.id::text (the uuid member and the id of a tombstone), never wire
 // fields of the row. The caller appends WHERE / ORDER BY / LIMIT.
 //
 // `is_pinned` (client contract 1.4) is whether the project holds a
@@ -54,18 +54,18 @@ func conversationSelectSQL(s, projectID string, withSync bool) string {
 	if withSync {
 		sync = ", c.sync_at"
 	}
-	project, err := objectids.ParseProjectID32(projectID)
-	if err != nil {
-		project = -1 // no project has this id, so no row reads as pinned
-	}
+	// Text that is not a project GUID names no project, so no row reads as
+	// pinned: the zero id, which no project has. The canonical text is the
+	// only thing put into the statement, so it is never caller text.
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	return fmt.Sprintf(`
 		SELECT c.id, c.name, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta,
 			(SELECT COUNT(*) FROM %[1]s.chat_message_group mg WHERE mg.conversation_id = c.id),
 			EXISTS (SELECT 1 FROM centry.social_pins sp
-			        WHERE sp.entity = 'conversation' AND sp.project_id = %[3]d AND sp.entity_id = c.id),
-			arch.archived_by, arch.archived_at, COALESCE(c.uuid::text, ''), COALESCE(c.source, '')%[2]s
+			        WHERE sp.entity = 'conversation' AND sp.project_id = '%[3]s'::uuid AND sp.entity_id = c.id),
+			arch.archived_by, arch.archived_at, c.id::text, COALESCE(c.source, '')%[2]s
 		FROM %[1]s.chat_conversations c
-		LEFT JOIN %[1]s.chat_conversation_archives arch ON arch.conversation_id = c.id`, s, sync, project)
+		LEFT JOIN %[1]s.chat_conversation_archives arch ON arch.conversation_id = c.id`, s, sync, project.String())
 }
 
 // archivedPredicate is true when the project archived the conversation
@@ -108,7 +108,7 @@ func archivedFilter(s, mode string) string {
 // scanConversationRow reads one conversationSelectSQL row into the wire map.
 // With withSync it also returns the row's sync position and uuid.
 func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesync.Position, *string, error) {
-	var id int
+	var id objectids.ConversationID
 	var name string
 	var createdAt, updatedAt time.Time
 	var metaBytes []byte
@@ -144,8 +144,10 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		"message_groups_count": msgCount,
 		"is_pinned":            pinned,
 		"is_archived":          archivedBy != nil,
-		"uuid":                 conversationUUID,
-		"source":               source,
+		// The chat has one id, its GUID; `uuid` repeats it for the clients
+		// that read the old member.
+		"uuid":   conversationUUID,
+		"source": source,
 	}
 	// Client contract 1.11: the fork's source, from the server-owned meta key.
 	if ff := forkedFrom(meta); ff != nil {
@@ -160,7 +162,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 	if conversationUUID != "" {
 		tombstoneUUID = &conversationUUID
 	}
-	return row, changesync.Position{At: syncAt, ID: int64(id)}, tombstoneUUID, nil
+	return row, changesync.Position{At: syncAt, Chat: id}, tombstoneUUID, nil
 }
 
 // annotateArchivers fills `archived_by.name` with the archiver's display
@@ -368,13 +370,13 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	rowsStart := cursor.RowsStart()
 	n := len(q.args)
 	rowWhere := where
-	rowArgs := append(append([]any{}, q.args...), rowsStart.At, rowsStart.ID, limit+1)
+	rowArgs := append(append([]any{}, q.args...), rowsStart.At, rowsStart.Chat, limit+1)
 	if !snapshot.IsZero() {
 		rowWhere += fmt.Sprintf(" AND (c.sync_at > $%d::timestamptz OR %s)", n+4, q.archived)
 		rowArgs = append(rowArgs, snapshot)
 	}
 	rows, err := pool.Query(ctx, conversationSelectSQL(s, q.projectID, true)+fmt.Sprintf(`
-		WHERE %s AND (c.sync_at, c.id) > ($%d::timestamptz, $%d::bigint)
+		WHERE %s AND (c.sync_at, c.id) > ($%d::timestamptz, $%d::uuid)
 		ORDER BY c.sync_at, c.id
 		LIMIT $%d`, rowWhere, n+1, n+2, n+3), rowArgs...)
 	if err != nil {
@@ -418,7 +420,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 				at = archivedAt
 			}
 			archivedTombs = append(archivedTombs, changesync.Tombstone{
-				ID: positions[i].ID, UUID: uuids[i], Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
+				Chat: positions[i].Chat, UUID: uuids[i], Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
 			})
 		}
 		page.Rows = kept
@@ -454,7 +456,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	tombsStart := cursor.TombstonesStart(bound)
 	tombArgs := append(append([]any{}, q.args...), tombsStart.At, tombsStart.ID, limit+1, q.admin)
 	tombRows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT t.id, t.kind, t.entity_id, COALESCE(t.entity_uuid, c.uuid)::text, t.deleted_at
+		SELECT t.id, t.kind, t.entity_id, t.deleted_at
 		FROM %[1]s.chat_sync_tombstones t
 		LEFT JOIN %[1]s.chat_conversations c ON c.id = t.entity_id AND t.kind <> 'conversation'
 		WHERE t.kind <> 'message_group'
@@ -485,10 +487,9 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	for tombRows.Next() {
 		var id int64
 		var kind string
-		var entityID int64
-		var uuid *string
+		var chat objectids.ConversationID
 		var deletedAt time.Time
-		if err := tombRows.Scan(&id, &kind, &entityID, &uuid, &deletedAt); err != nil {
+		if err := tombRows.Scan(&id, &kind, &chat, &deletedAt); err != nil {
 			tombRows.Close()
 			return ConversationChanges{}, fmt.Errorf("conversations: scan tombstone: %w", err)
 		}
@@ -497,7 +498,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 			reason = changesync.ReasonDeleted
 		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
-			ID: entityID, UUID: uuid, Reason: reason, DeletedAt: changesync.FormatTime(deletedAt),
+			Chat: chat, Reason: reason, DeletedAt: changesync.FormatTime(deletedAt),
 		})
 		tombPositions = append(tombPositions, changesync.Position{At: deletedAt, ID: id})
 	}
@@ -576,7 +577,7 @@ func (h *Handler) listMessageChanges(w http.ResponseWriter, r *http.Request, pro
 }
 
 // MessageScope is the cursor scope of one conversation's transcript: the
-// project and the NUMERIC conversation id (the path may carry the uuid).
+// project and the conversation's GUID.
 func MessageScope(projectID string, conversationID objectids.ConversationID) string {
 	return projectID + "/" + conversationID.String()
 }

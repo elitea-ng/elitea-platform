@@ -46,16 +46,14 @@ import { ImportedAgentModel } from "./importedAgentModel.zod";
 
 export const ImportedAgent = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
-    owner_id: zod
-      .string()
-      .describe("Target project id (quirk — not a user id)."),
+    owner_id: zod.uuid().describe("Target project id (quirk — not a user id)."),
     versions: zod.array(
       zod.object({
-        id: zod.string(),
-        application_id: zod.string(),
+        id: zod.uuid(),
+        application_id: zod.uuid(),
         name: zod.string(),
         status: zod.string(),
       }),

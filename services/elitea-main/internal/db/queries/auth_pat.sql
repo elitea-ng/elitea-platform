@@ -12,7 +12,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -33,7 +35,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -84,7 +88,7 @@ RETURNING
 -- (spec-llm-project-scope §4).
 -- name: CreateTokenProjectBinding :exec
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id)::integer);
+VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id));
 
 -- The list and get responses read the binding back through the LEFT JOIN
 -- above, so no point-read query exists. A separate read would be a second round
@@ -132,7 +136,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
@@ -160,7 +166,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
@@ -198,7 +206,7 @@ JOIN public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS project_role
   ON project_role.id = assignment.role_id
  AND project_role.project_id = project.id
-WHERE project.id = sqlc.arg(project_id)::integer
+WHERE project.id = sqlc.arg(project_id)
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false

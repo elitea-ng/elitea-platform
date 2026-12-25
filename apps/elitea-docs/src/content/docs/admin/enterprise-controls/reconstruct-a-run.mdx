@@ -3,7 +3,7 @@ title: "Reconstruct an agent run"
 description: "Go from a chat answer to the run that produced it, list every step the agent took, read what went in and out of each step, and verify that the record was not altered."
 ---
 
-Use this procedure to answer "what exactly did the agent do for this answer?". It uses the [run step records](/admin/enterprise-controls/audit-evidence-and-retention#run-step-records). You need the `runs.evidence.read` permission and an API token of a user who has it. The examples use project `31`.
+Use this procedure to answer "what exactly did the agent do for this answer?". It uses the [run step records](/admin/enterprise-controls/audit-evidence-and-retention#run-step-records). You need the `runs.evidence.read` permission and an API token of a user who has it. In the examples, `$PROJECT` is the GUID of the project, for example `6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f`.
 
 <Steps>
 <Step title="Find the run">
@@ -11,7 +11,7 @@ Open the conversation and copy its id from the address bar. List its runs:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$ELITEA/api/v2/elitea_core/conversation_runs/prompt_lib/31/$CONVERSATION_UUID"
+  "$ELITEA/api/v2/elitea_core/conversation_runs/prompt_lib/$PROJECT/$CONVERSATION_UUID"
 ```
 
 Each run lists the `message_id` of the answer it produced, its step count, and whether it is `anchored`. Pick the run whose `message_id` is the answer you are investigating.
@@ -20,7 +20,7 @@ Each run lists the `message_id` of the answer it produced, its step count, and w
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/31/$RUN_ID"
+  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/$PROJECT/$RUN_ID"
 ```
 
 `run` is the head: the agent (`application_id`), the conversation, the step count and the head hash. `steps` lists every record in order (`seq` 1, 2, 3, …). For a run with more than 1000 steps, pass `after_seq` with the `next_after_seq` of the previous page.
@@ -38,7 +38,7 @@ Read the record of each step:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/31/$RUN_ID/$STEP_ID/outputs"
+  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/$PROJECT/$RUN_ID/$STEP_ID/outputs"
 ```
 
 The content is checked against its recorded digest before it is returned; a mismatch is refused with 409. `truncated` means the content was cut at 256 KiB, and `filtered` means the toolkit's `evidence_fields` kept only some fields. When retention has removed the content, the answer is `expired` with the date and the policy that removed it.
@@ -49,7 +49,7 @@ Each content read is written to the [audit trail](/admin/audit-trail) with your 
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/31/$RUN_ID/verify"
+  "$ELITEA/api/v2/elitea_core/run_steps/prompt_lib/$PROJECT/$RUN_ID/verify"
 ```
 
 `ok: true` means every record links to the one before it and its hash matches its content, from `seq` 1 to the head. Otherwise `break` names the first `seq` that does not verify and why. `anchored_seq` is how far the run's chain is anchored in the security audit log.
@@ -68,7 +68,7 @@ A security signal exported at the `reference` or `excerpt` [content level](/admi
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"reference": "'"$REF"'"}' \
-  "$ELITEA/api/v2/elitea_core/evidence_references/prompt_lib/31/resolve"
+  "$ELITEA/api/v2/elitea_core/evidence_references/prompt_lib/$PROJECT/resolve"
 ```
 
 **Centrally, as a Security auditor.** A Security auditor is not a member of the project. The central route needs `runs.evidence.read` in the administration mode and the right to view the signal (`security.signals.view`, or `security.signals.project.view` in its project), and a reason code:

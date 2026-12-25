@@ -46,7 +46,7 @@ import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 export const proposeAgentWorkforceStageBodyRationaleMax = 4000;
 
 export const ProposeAgentWorkforceStageBody = zod.object({
-  application_id: zod.int().min(1),
+  application_id: zod.uuid(),
   stage: zod.string().describe("watch, demote, suspend, retire or delete"),
   rationale: zod
     .string()

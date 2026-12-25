@@ -49,11 +49,11 @@ func newSDKArtifactTestRouter(h *artifacts.Handler) chi.Router {
 
 func TestSDKArtifactPathServesTheObjectBytes(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "run-12/summary.txt", []byte("attach me"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "run-12/summary.txt", []byte("attach me"), "")
 
 	rr := httptest.NewRecorder()
 	newSDKArtifactTestRouter(h).ServeHTTP(rr,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/run-12/summary.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/run-12/summary.txt", nil))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -74,7 +74,7 @@ func TestSDKArtifactPathAnswersTheTypedEnvelopeForAnAbsentKey(t *testing.T) {
 
 	rr := httptest.NewRecorder()
 	newSDKArtifactTestRouter(h).ServeHTTP(rr,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/nothing-here.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/nothing-here.txt", nil))
 
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body=%s", rr.Code, rr.Body.String())
@@ -93,14 +93,14 @@ func TestSDKArtifactPathAnswersTheTypedEnvelopeForAnAbsentKey(t *testing.T) {
 // The alias answers exactly what the object plane answers, header and body.
 func TestSDKArtifactPathMatchesTheObjectPlaneAnswer(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a/b/c.png", []byte{0x89, 'P', 'N', 'G'}, "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a/b/c.png", []byte{0x89, 'P', 'N', 'G'}, "")
 
 	native := httptest.NewRecorder()
 	newObjectTestRouter(h).ServeHTTP(native,
-		httptest.NewRequest(http.MethodGet, "/objects/1/reports/a/b/c.png", nil))
+		httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil))
 	alias := httptest.NewRecorder()
 	newSDKArtifactTestRouter(h).ServeHTTP(alias,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a/b/c.png", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil))
 
 	if native.Code != alias.Code {
 		t.Fatalf("alias status = %d, object-plane status = %d", alias.Code, native.Code)
@@ -118,12 +118,12 @@ func TestSDKArtifactPathMatchesTheObjectPlaneAnswer(t *testing.T) {
 // it lives inside requireBucket, so it is only kept by reusing the handler.
 func TestSDKArtifactPathIsRefusedForABlockedMember(t *testing.T) {
 	h, repo, store := newACLFixture(t)
-	store.seedContent("1", "reports", "a.txt", []byte("secret"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("secret"), "")
 	repo.setException(1, 7, "reports", []string{})
 
 	rr := httptest.NewRecorder()
 	newSDKArtifactTestRouter(h).ServeHTTP(rr,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a.txt", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 7))
 
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 for a member the bucket blocks; body=%s", rr.Code, rr.Body.String())

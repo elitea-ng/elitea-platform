@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 // The issue's fixture text: a placeholder line and a synthetic `sk-` key with
@@ -26,11 +28,11 @@ const (
 	pubContentSecretLine  = "Use this test key for the demo API: " + pubContentSecretValue
 )
 
-func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64, instructions string) {
+func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, instructions string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET instructions = $2 WHERE id = $1`, versionID, instructions); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET instructions = $2 WHERE id = $1`, versionID, instructions); err != nil {
 		t.Fatalf("set instructions: %v", err)
 	}
 }
@@ -38,18 +40,19 @@ func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64
 // attachPubContentSkill creates a skill whose base version holds content and
 // attaches it to the version. pinned attaches the version by id; otherwise the
 // attachment names no version, and the runtime ships no content for it.
-func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, name, content string, pinned bool) {
+func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, name, content string, pinned bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var skillID, skillVersionID int64
+	var skillID objectids.SkillID
+	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
 		Scan(&skillID); err != nil {
 		t.Fatalf("seed skill %q: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, created_at)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
 VALUES ($1, 'base', $2, 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, skillID, content).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version for %q: %v", name, err)
 	}
@@ -58,7 +61,7 @@ VALUES ($1, 'base', $2, 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, ski
 		mapped = skillVersionID
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, versionID, skillID, mapped); err != nil {
 		t.Fatalf("attach skill %q: %v", name, err)
 	}

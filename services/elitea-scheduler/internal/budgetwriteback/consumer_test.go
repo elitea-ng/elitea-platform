@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func quietLogger() *slog.Logger {
@@ -142,8 +144,8 @@ func TestProcessBatch_DistinctKeysApplySeparately(t *testing.T) {
 	a := validDelta()
 	b := validDelta()
 	b.EventID = "22222222-2222-2222-2222-222222222222"
-	b.ScopeID = "43" // different key ⇒ separate group ⇒ separate tx
-	b.ProjectID = 43
+	b.ScopeID = "00000000-0000-0000-0000-000000000043" // different key ⇒ separate group ⇒ separate tx
+	b.ProjectID = objectids.ProjectIDFromTestNumber(43)
 	ma, mb := msg(a), msg(b)
 
 	c.processBatch(context.Background(), []Message{ma, mb})

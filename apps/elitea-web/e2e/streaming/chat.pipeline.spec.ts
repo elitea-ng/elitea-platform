@@ -80,9 +80,9 @@ import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The node id, held apart from the document because it is an ASSERTION
@@ -179,7 +179,7 @@ test('a pipeline authored on the pipelines create page runs its graph and answer
     version_details?: { id?: string; name?: string; agent_type?: string };
   };
   const pipelineId = body.id ?? '';
-  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the resolver joins nothing').not.toBe('');
 
@@ -237,7 +237,7 @@ test('a pipeline authored on the pipelines create page runs its graph and answer
   // ── 3. Chat: both participants, and the pipeline still an `application` ─
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );

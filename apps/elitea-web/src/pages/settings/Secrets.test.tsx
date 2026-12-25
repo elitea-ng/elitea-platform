@@ -293,14 +293,17 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
    * the link's project and the row opens there.
    */
   it('warns on a link for another project and opens the row only after switching', async () => {
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Acme' } });
     let listCalls = 0;
     server.use(
       permissionsHandler(),
+      http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () =>
+        HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' }),
+      ),
       http.get(`${BASE}/projects/project/default/:publicProjectId`, () =>
         HttpResponse.json([
-          { id: 1, name: 'Acme', suspended: false },
-          { id: 2, name: 'Beta', suspended: false },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
+          { id: '00000002-0000-4000-8001-000000000000', name: 'Beta', suspended: false },
         ]),
       ),
       http.get(SECRETS_PATH, () => {
@@ -311,7 +314,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
 
     render(
       <AppProviders>
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000002-0000-4000-8001-000000000000'} search="" onSearchChange={noop} />
       </AppProviders>,
     );
 
@@ -328,7 +331,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Switch to Beta' }));
 
-    expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Beta' });
+    expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Beta' });
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('API_TOKEN');
@@ -339,25 +342,25 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
     render(
       <AppProviders>
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000002-0000-4000-8001-000000000000'} search="" onSearchChange={noop} />
       </AppProviders>,
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('dismissing a link for another project clears the pre-filled name', async () => {
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Acme' } });
     server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
 
     render(
       <AppProviders>
         {/* The route seeds the filter with the link's name; the cleared row must still show. */}
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="API_TOKEN" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000009-0000-4000-8001-000000000000'} search="API_TOKEN" onSearchChange={noop} />
       </AppProviders>,
     );
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('This link is for project 9, but Acme is selected.');
+    expect(alert).toHaveTextContent('This link is for project 00000009-0000-4000-8001-000000000000, but Acme is selected.');
     expect(within(alert).queryByRole('button', { name: /Switch to/ })).not.toBeInTheDocument();
     fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss link' }));
 

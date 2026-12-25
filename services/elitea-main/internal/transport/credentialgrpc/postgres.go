@@ -7,8 +7,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,7 +40,7 @@ const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea
 
 // CredentialRow implements RowReader.
 func (p *PostgresRows) CredentialRow(ctx context.Context, owner objectids.ProjectID, configurationID string) (CredentialRow, error) {
-	schema, err := tenantschema.QuoteInt(owner.Int64())
+	schema, err := tenantschema.Quote(owner.String())
 	if err != nil {
 		return CredentialRow{}, ErrRowNotFound
 	}
@@ -73,10 +71,10 @@ const publishedModelsSQL = `SELECT data
 // (by configuration_uuid with the public project as configuration_project_id,
 // or by title).
 func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID) (func(CredentialRow) bool, error) {
-	public, caller := publicProjectID.Int64(), callerProjectID.Int64()
+	public, caller := publicProjectID, callerProjectID
 	none := func(CredentialRow) bool { return false }
-	schema, err := tenantschema.QuoteInt(public)
-	if err != nil || caller <= 0 || caller > math.MaxInt32 {
+	schema, err := tenantschema.Quote(public.String())
+	if err != nil || !public.Valid() || !caller.Valid() {
 		return none, nil
 	}
 	rows, err := p.db.Query(ctx, fmt.Sprintf(publishedModelsSQL, schema))
@@ -93,7 +91,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID,
 		if err := rows.Scan(&data); err != nil {
 			return nil, fmt.Errorf("scan published model: %w", err)
 		}
-		if link, ok := grantedLink(data, callerProjectID); ok {
+		if link, ok := grantedLink(data, caller); ok {
 			links = append(links, link)
 		}
 	}
@@ -104,7 +102,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID,
 	} else if err != nil {
 		return nil, fmt.Errorf("iterate published models: %w", err)
 	}
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public.String()
 	return func(row CredentialRow) bool {
 		for _, link := range links {
 			if link.names(row, publicID) {
@@ -123,7 +121,27 @@ type modelLink struct {
 	Private                bool        `json:"private"`
 	ConfigurationType      string      `json:"configuration_type"`
 	ConfigurationUUID      string      `json:"configuration_uuid"`
-	ConfigurationProjectID json.Number `json:"configuration_project_id"`
+	ConfigurationProjectID linkProject `json:"configuration_project_id"`
+}
+
+// linkProject is the owner project of a linked row, as the canonical GUID text.
+// A value of another shape (an old number) reads as no owner and never matches,
+// without failing the decode of the rest of the model row.
+type linkProject string
+
+// UnmarshalJSON keeps a canonical project GUID and drops anything else.
+func (p *linkProject) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		*p = ""
+		return nil
+	}
+	if _, ok := objectids.Param[objectids.ProjectID](text); !ok {
+		*p = ""
+		return nil
+	}
+	*p = linkProject(text)
+	return nil
 }
 
 // grantedLink is the link of a model row granted to caller, when the link
@@ -149,7 +167,7 @@ func grantedLink(data []byte, caller objectids.ProjectID) (modelLink, bool) {
 func (link modelLink) names(row CredentialRow, publicID string) bool {
 	if link.ConfigurationType != "" && link.ConfigurationUUID != "" {
 		// The expanded shape names the row by uuid and owner.
-		return link.ConfigurationUUID == row.ConfigurationID && link.ConfigurationProjectID.String() == publicID
+		return link.ConfigurationUUID == row.ConfigurationID && string(link.ConfigurationProjectID) == publicID
 	}
 	title := link.EliteaTitle
 	if title == "" {

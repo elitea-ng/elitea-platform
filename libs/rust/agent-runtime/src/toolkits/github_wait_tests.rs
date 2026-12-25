@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use adk_core::{ReadonlyContext, Tool, ToolContext};
 use adk_tool::SimpleToolContext;
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Value, json};
 
 use super::families::github::client::{GitHubApi, GitHubClient};
@@ -97,7 +98,7 @@ async fn rig(host: &Arc<ScriptedHost>) -> Rig {
     let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("policy"));
     let authority = ExternalWaitAuthority::new(host.clone());
     let waits = WaitBinding {
-        toolkit_id: 77,
+        toolkit_id: ToolkitId::from_test_number(77),
         authority: authority.clone(),
     };
     let toolset = test_build_with_waits(
@@ -221,7 +222,7 @@ async fn valid_arguments_are_sent_as_the_spec_without_null_keys() {
     assert_eq!(answer, finished);
     let asked = host.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].toolkit_id, 77);
+    assert_eq!(asked[0].toolkit_id, ToolkitId::from_test_number(77));
     assert_eq!(asked[0].tool_call_id, "call-7");
     assert_eq!(asked[0].condition_type, CI_CHECKS_COMPLETED);
     let spec: Value = serde_json::from_slice(&asked[0].spec_json).expect("a JSON spec");
@@ -278,7 +279,7 @@ async fn an_admitted_wait_is_recorded_and_a_second_one_is_refused_locally() {
     assert_eq!(admitted.tool_call_id, "call-1");
     assert_eq!(admitted.wait_id, "0b6f0e0a-1d6e-4a55-9a59-5d5d4d2b6a10");
     assert_eq!(admitted.toolkit_name, "team-github");
-    assert_eq!(admitted.toolkit_id, 77);
+    assert_eq!(admitted.toolkit_id, ToolkitId::from_test_number(77));
     assert_eq!(admitted.arguments, arguments);
 
     let second = rig
@@ -350,7 +351,7 @@ async fn the_tool_is_not_offered_without_the_wait_authority() {
     assert_eq!(names, ["get_me"]);
     // With the authority, the same selection offers it.
     let waits = WaitBinding {
-        toolkit_id: 5,
+        toolkit_id: ToolkitId::from_test_number(5),
         authority: ExternalWaitAuthority::new(ScriptedHost::answering(Vec::new())),
     };
     let offered = build_github_toolset(

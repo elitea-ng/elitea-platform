@@ -44,8 +44,8 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
              progress = NULL,
              heartbeat_at = EXCLUDED.heartbeat_at",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(&source.toolkit_id)
     .bind(&source.toolkit_name)
     .bind(&source.toolkit_type)
@@ -78,8 +78,8 @@ pub async fn progress(
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3
             AND status = 'in_progress'",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(toolkit_id)
     .bind(message)
     .bind(Json(progress))
@@ -115,8 +115,8 @@ pub async fn running_invocation(pool: &PgPool, key: GraphKey) -> Result<Option<R
           ORDER BY stop_requested, created_at DESC
           LIMIT 1",
     )
-    .bind(key.project_id.as_i64().to_string())
-    .bind(key.application_id.as_i64().to_string())
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
     .fetch_optional(pool)
     .await?;
     Ok(
@@ -139,8 +139,8 @@ pub async fn fail(pool: &PgPool, key: GraphKey, toolkit_id: &str, error: &str) -
                 last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(toolkit_id)
     .bind(error)
     .execute(pool)
@@ -167,8 +167,8 @@ pub async fn document_versions(
         "SELECT document_key, version FROM inventory_graph.documents
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(source_name)
     .fetch_all(pool)
     .await?;
@@ -191,8 +191,8 @@ pub async fn restricted_documents(
         "SELECT source_name, document_key, acl FROM inventory_graph.documents
           WHERE project_id = $1 AND application_id = $2 AND acl ->> 'scope' = 'restricted'",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_all(pool)
     .await?;
     rows.into_iter()
@@ -286,8 +286,8 @@ async fn commit_prepared(
         "DELETE FROM inventory_graph.documents
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(completion.source_name)
     .execute(&mut *transaction)
     .await?;
@@ -307,8 +307,8 @@ async fn commit_prepared(
          SELECT $1, $2, $3, k, v, m, a
            FROM unnest($4::text[], $5::text[], $6::text[], $7::jsonb[]) AS d(k, v, m, a)",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(completion.source_name)
     .bind(&keys)
     .bind(&versions)
@@ -324,8 +324,8 @@ async fn commit_prepared(
                 indexed_branch = branch, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(completion.toolkit_id)
     .bind(completion.counts.entities)
     .bind(completion.counts.relations)
@@ -398,8 +398,8 @@ async fn remove_prepared(
         "DELETE FROM inventory_graph.documents
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(source_name)
     .execute(&mut *transaction)
     .await?;
@@ -407,8 +407,8 @@ async fn remove_prepared(
         "DELETE FROM inventory_graph.sources
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(toolkit_id)
     .execute(&mut *transaction)
     .await?;
@@ -436,8 +436,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
           WHERE project_id = $1 AND application_id = $2
           ORDER BY toolkit_id",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_all(pool)
     .await?;
     let mut sources = Map::new();
@@ -604,8 +604,8 @@ pub async fn lease_held(pool: &PgPool, key: GraphKey) -> Result<bool> {
                 AND classid::int8 = (hashtext('elitea_inventory.ingest')::int8 & 4294967295)
                 AND objid::int8 = (hashtext($1 || '/' || $2)::int8 & 4294967295))",
     )
-    .bind(key.project_id.as_i64().to_string())
-    .bind(key.application_id.as_i64().to_string())
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
     .fetch_one(pool)
     .await?)
 }
@@ -678,8 +678,8 @@ pub async fn lease(pool: &PgPool, key: GraphKey) -> Result<Option<Lease>> {
         "SELECT deleted_at::text FROM inventory_graph.deleted_toolkits
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_optional(&mut *connection)
     .await?;
     if let Some(deleted_at) = deleted_at {
@@ -687,8 +687,7 @@ pub async fn lease(pool: &PgPool, key: GraphKey) -> Result<Option<Lease>> {
         drop(connection.detach());
         return Err(StoreError::Deleted(format!(
             "Inventory toolkit {} of project {} was deleted (at {deleted_at}); its graph cannot be written again",
-            key.application_id.as_i64(),
-            key.project_id.as_i64()
+            key.application_id, key.project_id
         )));
     }
     Ok(Some(Lease {
@@ -715,8 +714,8 @@ async fn take_lock(pool: &PgPool, key: GraphKey) -> Result<Option<PoolConnection
     let taken: bool = sqlx::query_scalar(
         "SELECT pg_try_advisory_lock(hashtext('elitea_inventory.ingest'), hashtext($1 || '/' || $2))",
     )
-    .bind(key.project_id.as_i64().to_string())
-    .bind(key.application_id.as_i64().to_string())
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
     .fetch_one(&mut *connection)
     .await?;
     if taken {

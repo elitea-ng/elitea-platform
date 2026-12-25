@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,7 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("chunk diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, 1, 9, "exec-1", 1, changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, objectids.ProjectIDFromTestNumber(1), 9, "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls chunk: %v", err)
 	}
 	if len(execNoToolWrite.execCalls) != 1 {
@@ -172,7 +173,7 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new batch diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execBatch, 1, 9, "exec-1", 1, changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execBatch, objectids.ProjectIDFromTestNumber(1), 9, "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls batch: %v", err)
 	}
 	if len(execBatch.execCalls) != 2 {
@@ -204,10 +205,10 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 func TestRecordToolCallsDeduplicatesAndValidatesBatch(t *testing.T) {
 	started := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	valid := ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "9:run-1",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "9:run-1",
 		ToolName: "search", StartedAt: started,
 	}
-	invalid := ToolCallRecord{ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "", ToolName: "search", StartedAt: started}
+	invalid := ToolCallRecord{ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "", ToolName: "search", StartedAt: started}
 	if err := RecordToolCalls(context.Background(), &scriptedExecutor{}, []ToolCallRecord{valid, invalid}); !errors.Is(err, ErrInvalidToolCallRecord) {
 		t.Fatalf("expected ErrInvalidToolCallRecord, got %v", err)
 	}
@@ -258,7 +259,7 @@ func TestAgentTurnActor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			exec := &scriptedExecutor{rowResults: []scriptedRow{tc.row}}
-			got, err := agentTurnActor(t.Context(), exec, 1, "exec-1", 3)
+			got, err := agentTurnActor(t.Context(), exec, objectids.ProjectIDFromTestNumber(1), "exec-1", 3)
 			if err != nil || got != tc.want {
 				t.Fatalf("agentTurnActor = %d, %v; want %d", got, err, tc.want)
 			}

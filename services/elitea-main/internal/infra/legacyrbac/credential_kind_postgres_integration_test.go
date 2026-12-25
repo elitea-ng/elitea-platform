@@ -26,6 +26,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -258,7 +259,7 @@ type runTokenOf struct{ anchor string }
 func (v runTokenOf) ValidateRunToken(context.Context, string, string) (auth.User, runtoken.Binding, error) {
 	return auth.User{ID: "1", UserID: "1", TokenID: v.anchor, AuthType: "token",
 			CredentialKind: auth.CredentialKindRun},
-		runtoken.Binding{ProjectID: 1, UserID: 1}, nil
+		runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: 1}, nil
 }
 
 type passThroughPrincipals struct{}

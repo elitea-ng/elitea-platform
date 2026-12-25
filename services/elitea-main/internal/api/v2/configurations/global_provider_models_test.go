@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/gatewaytest"
 )
@@ -80,7 +81,7 @@ func TestAStoredSealedCredentialListsModelsWithTheRedeemedSecret(t *testing.T) {
 		WithConnectionChecker(lister),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if failure != nil {
 		t.Fatalf("listing refused: %d %q", failure.status, failure.message)
@@ -105,8 +106,8 @@ func TestAStoredSealedCredentialListsModelsWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("the resolver was called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 7 {
-		t.Fatalf("resolved against project %d, want 7", request.ProjectID)
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved against project %v, want 7", request.ProjectID)
 	}
 	if request.AuthorID == nil || *request.AuthorID != 4964 {
 		t.Fatalf("resolved with author %v, want the row's author", request.AuthorID)
@@ -143,7 +144,7 @@ func TestAModelListingThatCannotResolveNeverCallsTheGateway(t *testing.T) {
 		WithConnectionChecker(lister),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if body != nil || failure == nil {
 		t.Fatal("an unresolved credential reported a catalogue")
@@ -171,7 +172,7 @@ func TestAModelListingOfAnUnlistableTypeSaysSo(t *testing.T) {
 	row := sealedCredentialRow()
 	row.configType = "github"
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", row)
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", row)
 
 	if body != nil || failure == nil {
 		t.Fatal("an unlistable type reported a catalogue")
@@ -254,7 +255,7 @@ func TestAModelListingWithoutItsDependenciesRefusesAndDoesNotPanic(t *testing.T)
 			WithConnectionChecker(checkOnlyChecker{})),
 	} {
 		t.Run(name, func(t *testing.T) {
-			body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+			body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 			if body != nil || failure == nil {
 				t.Fatal("an uncomposed listing reported a catalogue")
 			}
@@ -286,7 +287,7 @@ func TestAModelListingSurvivesATypedNilChecker(t *testing.T) {
 			t.Fatalf("a typed-nil checker panicked: %v", recovered)
 		}
 	}()
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 	if body != nil || failure == nil {
 		t.Fatal("a typed-nil checker reported a catalogue")
 	}
@@ -300,7 +301,7 @@ func TestAModelListingTransportFailureIsNotAnEmptyCatalogue(t *testing.T) {
 		WithConnectionChecker(&recordingLister{err: errors.New("dial tcp: connection refused")}),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if body != nil || failure == nil {
 		t.Fatal("a transport failure reported a catalogue")
@@ -323,7 +324,7 @@ func TestAProviderRefusalIsReportedWithItsMessage(t *testing.T) {
 		}}),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if body != nil || failure == nil {
 		t.Fatal("a refused credential reported a catalogue")
@@ -336,9 +337,9 @@ func TestAProviderRefusalIsReportedWithItsMessage(t *testing.T) {
 	}
 }
 
-// A project id outside the column is refused rather than narrowed: a truncated
-// id would redeem another project's vault.
-func TestAModelListingRefusesAProjectIDOutsideTheColumn(t *testing.T) {
+// A project id that is no GUID (a number, here) is refused rather than
+// narrowed: a guessed id would redeem another project's vault.
+func TestAModelListingRefusesAProjectIDThatIsNoGUID(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: map[string]any{"api_key": "sk-x"}}
 	handler := NewHandler(nil,
 		WithStoredConfigurationResolver(resolver),
@@ -348,10 +349,10 @@ func TestAModelListingRefusesAProjectIDOutsideTheColumn(t *testing.T) {
 	body, failure := handler.listStoredRowModels(context.Background(), "4294967297", sealedCredentialRow())
 
 	if body != nil || failure == nil {
-		t.Fatal("an out-of-range project id was accepted")
+		t.Fatal("a project id that is no GUID was accepted")
 	}
 	if len(resolver.requests) != 0 {
-		t.Fatalf("the resolver was asked %d times for an out-of-range project", len(resolver.requests))
+		t.Fatalf("the resolver was asked %d times for a project id that is no GUID", len(resolver.requests))
 	}
 }
 
@@ -373,7 +374,7 @@ func TestAModelListingRefusesASelfReferentialEndpoint(t *testing.T) {
 		WithConnectionChecker(lister),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if body != nil || failure == nil {
 		t.Fatal("a self-referential endpoint was listed")
@@ -392,7 +393,7 @@ func TestAnEmptyCatalogueIsAnEmptyListNotNull(t *testing.T) {
 		WithConnectionChecker(&recordingLister{listing: ProviderModelListing{Success: true, Models: nil}}),
 	)
 
-	body, failure := handler.listStoredRowModels(context.Background(), "7", sealedCredentialRow())
+	body, failure := handler.listStoredRowModels(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 	if failure != nil {
 		t.Fatalf("refused: %q", failure.message)
 	}
@@ -423,7 +424,7 @@ func TestTheGatewayClientReadsTheListing(t *testing.T) {
 
 	client := NewGatewayConnectionChecker(gatewaytest.Client(t, gateway, "shared-secret"))
 	listing, err := client.ListProviderModels(
-		WithConnectionCheckProjectID(context.Background(), "7"), "open_ai",
+		WithConnectionCheckProjectID(context.Background(), "00000000-0000-0000-0000-000000000007"), "open_ai",
 		map[string]any{"api_base": "https://api.openai.com/v1", "api_key": "sk-redeemed"})
 	if err != nil {
 		t.Fatalf("list failed: %v", err)

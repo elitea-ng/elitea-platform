@@ -7,12 +7,12 @@
 //! A failed command here rejects with [`IpcError`], `{code, message}`: the
 //! UI branches on the machine code and shows the message.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter as _, Manager as _, State};
@@ -642,7 +642,6 @@ fn agent_models_of(
     }
     entries
         .into_iter()
-        .filter(|entry| entry.application_id.is_valid())
         .map(|entry| {
             ModelChoice::parse(&entry.name, entry.reasoning_effort.as_deref())
                 .map(|choice| (entry.application_id, choice))
@@ -1468,35 +1467,49 @@ pub async fn checkpoint_preview(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
 
     /// #3145: each agent's model choice is checked like `model`, keyed by its
     /// application id; a choice without an agent is dropped.
     #[test]
     fn the_agents_model_choices_are_checked_and_keyed_by_agent() {
-        let entry = |number: i64, name: &str, effort: Option<&str>| AgentModel {
-            application_id: ApplicationId::from_i64(number),
+        let entry = |application_id, name: &str, effort: Option<&str>| AgentModel {
+            application_id,
             name: name.to_owned(),
             reasoning_effort: effort.map(str::to_owned),
         };
         let models = agent_models_of(vec![
-            entry(6, "gpt-5", Some("high")),
-            entry(0, "gpt-4o", None),
+            entry(guid(6), "gpt-5", Some("high")),
+            entry(guid(7), "gpt-4o", None),
         ])
         .unwrap();
-        assert_eq!(models.len(), 1);
+        assert_eq!(models.len(), 2);
         assert_eq!(
-            models.get(&ApplicationId::from_i64(6)),
+            models.get(&guid::<ApplicationId>(6)),
             Some(&ModelChoice::parse("gpt-5", Some("high")).unwrap())
         );
-        let max_models = agent_models_of(vec![entry(6, "gpt-5", Some("max"))]).unwrap();
+        let max_models = agent_models_of(vec![entry(guid(6), "gpt-5", Some("max"))]).unwrap();
         assert_eq!(
-            max_models.get(&ApplicationId::from_i64(6)),
+            max_models.get(&guid::<ApplicationId>(6)),
             Some(&ModelChoice::parse("gpt-5", Some("max")).unwrap())
         );
-        let bad = agent_models_of(vec![entry(6, "gpt-5", Some("ultra"))]).unwrap_err();
+        let bad = agent_models_of(vec![entry(guid(6), "gpt-5", Some("ultra"))]).unwrap_err();
         assert_eq!(bad.code, "invalid_request");
-        let many = (1..=65).map(|id| entry(id, "gpt-5", None)).collect();
+        let many = (1..=65_u128)
+            .map(|id| entry(guid(id), "gpt-5", None))
+            .collect();
         assert_eq!(agent_models_of(many).unwrap_err().code, "invalid_request");
+    }
+
+    /// A choice that names an agent by an old number is refused when it is
+    /// read, never matched to an agent (ADR-0068).
+    #[test]
+    fn a_model_choice_for_an_old_number_is_not_read() {
+        let old = serde_json::json!({"application_id": 6, "name": "gpt-5"});
+        assert!(serde_json::from_value::<AgentModel>(old).is_err());
+        let guid_id = serde_json::json!({"application_id": guid_text(6), "name": "gpt-5"});
+        let read = serde_json::from_value::<AgentModel>(guid_id).unwrap();
+        assert_eq!(read.application_id, guid(6));
     }
 
     #[test]

@@ -44,7 +44,7 @@ func TestCurrentAgentCancellationSettlesWithoutFailureMetadata(t *testing.T) {
 			err := persistCurrentAgentRuntimeTerminal(
 				t.Context(),
 				executor,
-				7,
+				g7Project(7),
 				executiondomain.AgentAdhocCapability,
 				outputRecord{ExecutionID: "execution-1", Generation: 3},
 				test.failureCode,
@@ -74,7 +74,7 @@ func TestCurrentAgentCancellationSettlesAfterEmptyResponseWasRemoved(t *testing.
 	err := persistCurrentAgentRuntimeTerminal(
 		t.Context(),
 		executor,
-		7,
+		g7Project(7),
 		executiondomain.AgentAdhocCapability,
 		outputRecord{ExecutionID: "execution-1", Generation: 3},
 		"CANCELLED",
@@ -92,7 +92,7 @@ func TestCurrentAgentFailureRequiresExistingResponse(t *testing.T) {
 	err := persistCurrentAgentRuntimeTerminal(
 		t.Context(),
 		executor,
-		7,
+		g7Project(7),
 		executiondomain.AgentApplicationCapability,
 		outputRecord{ExecutionID: "execution-1", Generation: 3},
 		"INTERNAL",
@@ -132,7 +132,7 @@ func TestConfigurationValidationProjectionUsesOneTenantTransaction(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 42 || !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 {
+	if projects.projectID != g7Project(42) || !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 {
 		t.Fatalf("unexpected projection outcome: project=%d outcome=%+v", projects.projectID, outcome)
 	}
 	if len(executor.rowCalls) != 7 || len(executor.execCalls) != 2 {
@@ -420,8 +420,8 @@ func TestCanonicalCancellationOutputMatchesPythonGeneratedGolden(t *testing.T) {
 				ExecutionID:           original.GetIdentity().GetExecutionId(),
 				Generation:            original.GetIdentity().GetGeneration(),
 				TenantID:              original.GetIdentity().GetTenantId(),
-				ResourceProjectID:     1,
-				ProjectionProjectID:   1,
+				ResourceProjectID:     g7Project(1),
+				ProjectionProjectID:   g7Project(1),
 				CommandID:             original.GetIdentity().GetCommandId(),
 				WorkloadIdentity:      "spiffe://elitea.test/python-reference",
 				WorkloadSessionID:     original.GetFence().GetWorkloadSessionId(),
@@ -592,8 +592,8 @@ func testValidationFrame(t *testing.T) outputapp.ConfigurationValidationFrame {
 	frame := outputapp.ConfigurationValidationFrame{
 		StreamID:            "execution-1:1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(42).String(),
 		WorkloadSessionID:   "session-1",
 		ProducerID:          "producer-1",
 		EventID:             "command-1:1",

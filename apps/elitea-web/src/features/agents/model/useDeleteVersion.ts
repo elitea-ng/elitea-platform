@@ -13,7 +13,7 @@ import type { ApplicationRelationList } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { applicationServerErrorMessage } from '../lib/errorMessage';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The message shown when the server refused the delete and explained nothing.
@@ -171,7 +171,7 @@ export function useDeleteVersion(input: UseDeleteVersionInput): UseDeleteVersion
     setIsCheckingInUse(true);
     setError(undefined);
     try {
-      const options = getCheckVersionInUseQueryOptions(input.projectId, wireId(input.applicationId), wireId(input.versionId));
+      const options = getCheckVersionInUseQueryOptions(input.projectId, input.applicationId, input.versionId);
       const response = await queryClient.query(options);
       const body = (response as { data: ApplicationRelationList }).data;
       return {
@@ -212,9 +212,9 @@ export function useDeleteVersion(input: UseDeleteVersionInput): UseDeleteVersion
         await queryClient.query(
           getDeleteApplicationVersionQueryOptions(
             input.projectId,
-            wireId(input.applicationId),
-            wireId(input.versionId),
-            replacementVersionId === undefined ? undefined : { replacement_version_id: wireId(replacementVersionId) },
+            input.applicationId,
+            input.versionId,
+            replacementVersionId === undefined ? undefined : { replacement_version_id: replacementVersionId },
           ),
         );
         return { ok: true, errorMessage: undefined };

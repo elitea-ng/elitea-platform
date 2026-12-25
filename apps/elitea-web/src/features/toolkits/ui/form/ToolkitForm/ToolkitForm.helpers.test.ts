@@ -355,8 +355,8 @@ describe('applyAutoSelectFormReset', () => {
 
 describe('toToolCustomDetail (#3951)', () => {
   it('reads name and description from the toolkit, never from its settings', () => {
-    const detail = { id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } };
-    expect(toToolCustomDetail(detail, detail)).toEqual({ index: undefined, id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } });
+    const detail = { id: '00000003-0000-4000-8001-000000000000', type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } };
+    expect(toToolCustomDetail(detail, detail)).toEqual({ index: undefined, id: '00000003-0000-4000-8001-000000000000', type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } });
   });
 
   it('prefers the form values the create page keeps name and description in', () => {

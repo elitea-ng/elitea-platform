@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func applicationsToolRouter(t *testing.T, permissions []string, executor interna
 
 func callApplicationsTool(t *testing.T, router chi.Router, name, arguments string) map[string]any {
 	t.Helper()
-	return resultOf(t, post(t, router, "/app/7/mcp/elitea_core/applications",
+	return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/applications",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+arguments+`}}`))
 }
 
@@ -79,7 +80,7 @@ func TestApplicationsCategoryValidatesPipelineYAMLThroughTheBuilderExecutor(t *t
 }
 
 func TestVersionUpdateWithToolsNeedsTheToolkitLinkPermissionToo(t *testing.T) {
-	arguments := `{"application_id":3,"version_id":4,"tools":[{"toolkit_id":9}]}`
+	arguments := `{"application_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000004","tools":[{"toolkit_id":"00000000-0000-0000-0000-000000000009"}]}`
 
 	executor := &recordingInternalApplicationExecutor{
 		result: internalApplicationExecution{status: http.StatusCreated, body: []byte(`{}`)},
@@ -91,12 +92,12 @@ func TestVersionUpdateWithToolsNeedsTheToolkitLinkPermissionToo(t *testing.T) {
 	}
 
 	// Without tools the old permission is all that is needed.
-	if result := callApplicationsTool(t, update, "put_elitea_core_version", `{"application_id":3,"version_id":4,"notes":"x"}`); result["isError"] == true || executor.calls != 1 {
+	if result := callApplicationsTool(t, update, "put_elitea_core_version", `{"application_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000004","notes":"x"}`); result["isError"] == true || executor.calls != 1 {
 		t.Fatalf("update without tools: calls=%d result=%v", executor.calls, result)
 	}
 
 	// An empty list links nothing and needs nothing more.
-	if result := callApplicationsTool(t, update, "put_elitea_core_version", `{"application_id":3,"version_id":4,"notes":"x","tools":[]}`); result["isError"] == true || executor.calls != 2 {
+	if result := callApplicationsTool(t, update, "put_elitea_core_version", `{"application_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000004","notes":"x","tools":[]}`); result["isError"] == true || executor.calls != 2 {
 		t.Fatalf("update with an empty tools list: calls=%d result=%v", executor.calls, result)
 	}
 
@@ -108,16 +109,16 @@ func TestVersionUpdateWithToolsNeedsTheToolkitLinkPermissionToo(t *testing.T) {
 
 func TestParseInternalToolLinks(t *testing.T) {
 	links, problem := parseInternalToolLinks([]any{
-		map[string]any{"toolkit_id": float64(5), "selected_tools": []any{"a"}},
-		map[string]any{"toolkit_id": float64(6)},
-		map[string]any{"toolkit_id": float64(5), "selected_tools": []any{"b"}},
+		map[string]any{"toolkit_id": guidText(5), "selected_tools": []any{"a"}},
+		map[string]any{"toolkit_id": guidText(6)},
+		map[string]any{"toolkit_id": guidText(5), "selected_tools": []any{"b"}},
 	})
-	if problem != nil || len(links) != 2 || links[0].toolkitID != 5 || string(links[0].selected) != `["b"]` || links[1].selected != nil {
+	if problem != nil || len(links) != 2 || links[0].toolkitID != objectids.ToolkitIDFromTestNumber(5) || string(links[0].selected) != `["b"]` || links[1].selected != nil {
 		t.Fatalf("links = %+v problem = %v", links, problem)
 	}
 	kept, _ := parseInternalToolLinks([]any{
-		map[string]any{"toolkit_id": float64(5), "selected_tools": []any{"a"}},
-		map[string]any{"toolkit_id": float64(5)},
+		map[string]any{"toolkit_id": guidText(5), "selected_tools": []any{"a"}},
+		map[string]any{"toolkit_id": guidText(5)},
 	})
 	if len(kept) != 1 || string(kept[0].selected) != `["a"]` {
 		t.Fatalf("a later entry without selected_tools dropped the earlier selection: %+v", kept)
@@ -127,9 +128,9 @@ func TestParseInternalToolLinks(t *testing.T) {
 		"bare id":         []any{float64(5)},
 		"no id":           []any{map[string]any{}},
 		"negative id":     []any{map[string]any{"toolkit_id": float64(-1)}},
-		"unknown field":   []any{map[string]any{"toolkit_id": float64(5), "type": "agent"}},
-		"bad selection":   []any{map[string]any{"toolkit_id": float64(5), "selected_tools": "a"}},
-		"empty tool name": []any{map[string]any{"toolkit_id": float64(5), "selected_tools": []any{""}}},
+		"unknown field":   []any{map[string]any{"toolkit_id": guidText(5), "type": "agent"}},
+		"bad selection":   []any{map[string]any{"toolkit_id": guidText(5), "selected_tools": "a"}},
+		"empty tool name": []any{map[string]any{"toolkit_id": guidText(5), "selected_tools": []any{""}}},
 	} {
 		if _, problem := parseInternalToolLinks(bad); problem == nil {
 			t.Errorf("%s was accepted", name)

@@ -44,7 +44,7 @@ func storedGlobalProviderAPIBase(t *testing.T, pool *pgxpool.Pool, id int) strin
 	t.Helper()
 	var apiBase string
 	if err := pool.QueryRow(t.Context(), fmt.Sprintf(
-		`SELECT data->>'api_base' FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).Scan(&apiBase); err != nil {
+		`SELECT data->>'api_base' FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&apiBase); err != nil {
 		t.Fatal(err)
 	}
 	return apiBase

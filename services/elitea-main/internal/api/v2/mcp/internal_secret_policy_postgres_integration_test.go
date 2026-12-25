@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -15,7 +16,7 @@ func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
 	handler := secretsapi.NewHandler(pool, secretsapi.WithPlatformDefaultSecretPolicy(pool))
 	executor := newHandlerInternalSecretExecutor(handler)
 	created, err := invokeInternalHandler(ctx, http.MethodPost, nil,
-		map[string]any{"name": "protected", "value": "private-marker"}, map[string]string{"projectID": "1"}, handler.Create)
+		map[string]any{"name": "protected", "value": "private-marker"}, map[string]string{"projectID": homeProjectText}, handler.Create)
 	if err != nil || created.status != http.StatusCreated {
 		t.Fatalf("seed status=%d error=%v", created.status, err)
 	}
@@ -24,13 +25,13 @@ func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := readProjectVault(ctx, t, pool)
-	listed, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil)
 	if err != nil || listed.status != http.StatusOK || string(listed.body) != "[]" {
 		t.Fatalf("list status=%d error=%v body=%s", listed.status, err, listed.body)
 	}
 	// The policy is enforced where the value is entered (the form's vault
 	// handler); the MCP tool stores nothing, with or without a value.
-	changed, err := executor.Execute(ctx, 1, 73, internalUpdateSecret, map[string]any{"secret": "protected", "value": "replacement"})
+	changed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSecret, map[string]any{"secret": "protected", "value": "replacement"})
 	if err != nil || changed.status != http.StatusForbidden {
 		t.Fatalf("update status=%d error=%v", changed.status, err)
 	}

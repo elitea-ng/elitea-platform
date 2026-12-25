@@ -16,12 +16,12 @@ import (
 )
 
 type wireInput struct {
-	EventID     string          `json:"event_id"`
-	Type        string          `json:"type"`
-	Disposition string          `json:"disposition"`
-	Detector    *SignalDetector `json:"detector"`
-	Labels      []string        `json:"labels"`
-	ProjectID   int64           `json:"project_id"`
+	EventID     string              `json:"event_id"`
+	Type        string              `json:"type"`
+	Disposition string              `json:"disposition"`
+	Detector    *SignalDetector     `json:"detector"`
+	Labels      []string            `json:"labels"`
+	ProjectID   objectids.ProjectID `json:"project_id,omitzero"`
 	Actor       struct {
 		Type   string `json:"type"`
 		UserID int64  `json:"user_id"`
@@ -73,7 +73,7 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 			}
 			want := Input{
 				EventID: c.Input.EventID, Type: c.Input.Type, Disposition: Disposition(c.Input.Disposition),
-				Detector: c.Input.Detector, Labels: c.Input.Labels, ProjectID: objectids.ProjectIDFromInt64(c.Input.ProjectID),
+				Detector: c.Input.Detector, Labels: c.Input.Labels, ProjectID: c.Input.ProjectID,
 				Actor:  InputActor{Type: c.Input.Actor.Type, UserID: c.Input.Actor.UserID, Role: c.Input.Actor.Role},
 				Target: c.Input.Target, ExecutionID: c.Input.ExecutionID, Time: c.Input.Time,
 				Origin: c.Input.Origin, Locator: c.Input.Locator,

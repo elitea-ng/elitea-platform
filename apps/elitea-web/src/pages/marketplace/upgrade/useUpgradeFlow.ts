@@ -28,7 +28,8 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { applyChoice, bindingsOf, choicesOf, unboundRequirements, type BindingChoices } from '../hire/hireModel';
 import { invalidateMarketplace } from '../invalidate';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
+import { listingVersionGuid } from '../listingNumber';
 
 export interface UpgradeFlowInput {
   readonly open: boolean;
@@ -71,14 +72,18 @@ function useOfferedVersions(input: UpgradeFlowInput) {
 
 function useUpgradePlan(input: UpgradeFlowInput, versionId: string) {
   const { open, projectId, applicationId } = input;
+  // A listing version is a GUID.
+  const version = listingVersionGuid(versionId);
   return useQuery({
     queryKey: ['marketplace', 'upgrade-plan', projectId, applicationId, versionId],
-    enabled: open && projectId !== undefined && versionId !== '',
+    enabled: open && projectId !== undefined && version !== undefined,
     retry: false,
-    queryFn: async ({ signal }) =>
-      unwrapBody(
-        await getMarketplaceUpgradePlan(projectId ?? '', wireId(applicationId), { version_id: wireId(versionId) }, { signal }),
-      ) as MarketplaceUpgradePlan,
+    queryFn: async ({ signal }) => {
+      if (version === undefined) throw new Error('the upgrade plan needs a listing version');
+      return unwrapBody(
+        await getMarketplaceUpgradePlan(projectId ?? '', applicationId, { version_id: version }, { signal }),
+      ) as MarketplaceUpgradePlan;
+    },
   });
 }
 
@@ -98,7 +103,7 @@ export function useUpgradeFlow(input: UpgradeFlowInput): UpgradeFlow {
   const upgrade = useMutation({
     mutationFn: async () => {
       if (planned === undefined) throw new Error('The plan did not load');
-      const response = await upgradeMarketplaceAgent(projectId ?? '', wireId(applicationId), {
+      const response = await upgradeMarketplaceAgent(projectId ?? '', applicationId, {
         version_id: versionId,
         bindings: bindingsOf(planned.requirements, choices),
       });

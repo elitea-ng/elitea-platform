@@ -25,7 +25,7 @@ func TestAMapItemAuthorizeIsGatedToAnOptedInWorkerAndCarriesOnlyItsGrant(t *test
 	wakeExecution := h.executions[response]
 	h.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes
   (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $2)`, response, wakeExecution)
+VALUES ($1::uuid, 1, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $2)`, response, wakeExecution)
 	gated := func() bool {
 		var value bool
 		if err := h.pool.QueryRow(t.Context(), `SELECT `+wakeCredentialsSQL+`

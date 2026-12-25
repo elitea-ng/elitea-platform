@@ -37,28 +37,28 @@ type securitycontextView struct {
 	// toolkit id.
 	applicationID        objectids.ApplicationID
 	applicationVersionID objectids.ApplicationVersionID
-	frozen               map[int64]securitycontext.CredentialReference
+	frozen               map[objectids.ToolkitID]securitycontext.CredentialReference
 }
 
 func viewOf(m *runtimev1.ExecutionSecurityContextV1) *securitycontextView {
 	v := &securitycontextView{
-		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: objectids.ProjectIDFromInt64(m.GetTenantProjectId()),
+		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: projectOf(m.GetTenantProjectId()),
 		subjectPrincipal: m.GetSubjectPrincipalRef(), agentBindingID: m.GetAgentBindingId(),
 		agentBindingEpoch: m.GetAgentBindingEpoch(), mandateID: m.GetMandateId(), mandateEpoch: m.GetMandateEpoch(),
 		delegationID: m.GetDelegationId(), delegationEpoch: m.GetDelegationEpoch(),
 		authSource: m.GetCaller().GetAuthenticationSource(), callingApplication: m.GetCaller().GetCallingApplicationId(),
-		applicationID: objectids.ApplicationIDFromInt64(m.GetApplicationId()), applicationVersionID: objectids.ApplicationVersionIDFromInt64(m.GetApplicationVersionId()),
-		frozen: map[int64]securitycontext.CredentialReference{},
+		applicationID: guidOf[objectids.ApplicationID](m.GetApplicationId()), applicationVersionID: guidOf[objectids.ApplicationVersionID](m.GetApplicationVersionId()),
+		frozen: map[objectids.ToolkitID]securitycontext.CredentialReference{},
 	}
 	// One pass; the first entry of a toolkit wins, as CredentialReferenceFor.
-	seen := make(map[int64]bool, len(m.GetCredentialReferences()))
+	seen := make(map[string]bool, len(m.GetCredentialReferences()))
 	for _, ref := range m.GetCredentialReferences() {
 		if seen[ref.GetToolkitId()] {
 			continue
 		}
 		seen[ref.GetToolkitId()] = true
 		if frozen, ok := securitycontext.CredentialReferenceOf(ref); ok {
-			v.frozen[frozen.ToolkitID.Int64()] = frozen
+			v.frozen[frozen.ToolkitID] = frozen
 		}
 	}
 	copy(v.policyDigest[:], m.GetPolicyDigest().GetValue())
@@ -138,7 +138,7 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 	// digest of the executed version exists to compare it with (#1118, note
 	// (d)).
 	agent.ApplicationID, agent.ApplicationVersionID = sc.applicationID, sc.applicationVersionID
-	toolkitDigest := sc.frozen[inv.ToolkitID.Int64()].ToolkitDigest
+	toolkitDigest := sc.frozen[inv.ToolkitID].ToolkitDigest
 	if sc.agentBindingID != "" {
 		binding, err := b.cfg.Bindings.GetUsable(ctx, sc.agentBindingID)
 		switch {
@@ -253,3 +253,12 @@ func authSource(name string) auth.AuthenticationSource {
 	}
 	return auth.AuthenticationSourceUnknown
 }
+
+// guidOf reads an id of the frozen security context: canonical GUID text, or
+// the zero id for anything else.
+func guidOf[T ~[16]byte](text string) T {
+	id, _ := objectids.Param[T](text)
+	return id
+}
+
+func projectOf(text string) objectids.ProjectID { return guidOf[objectids.ProjectID](text) }

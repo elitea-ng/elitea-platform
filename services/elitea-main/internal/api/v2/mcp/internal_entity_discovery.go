@@ -79,9 +79,9 @@ func (h *Handler) callInternalDiscoveryTool(r *http.Request, projectID objectids
 			if e != nil {
 				return internalNotificationBadRequest("invalid discovery filters")
 			}
-			result, err = svc.Tags(ctx, strconv.FormatInt(projectID.Int64(), 10), filters)
+			result, err = svc.Tags(ctx, projectID.String(), filters)
 		case internalDiscoverySearch:
-			result, err = svc.SearchOptions(ctx, strconv.FormatInt(projectID.Int64(), 10), values)
+			result, err = svc.SearchOptions(ctx, projectID.String(), values)
 		default:
 			return internalNotificationBadRequest("unknown discovery operation")
 		}

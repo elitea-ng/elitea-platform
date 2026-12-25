@@ -33,16 +33,14 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -61,12 +59,11 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const (
-	onboardingDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-	// Relative to this package. The same bootstrap file
-	// provisioner_postgres_integration_test.go reads.
-	onboardingBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
+// centry's public project. Its vault holds the deployment-wide model
+// defaults that a project with none of its own falls back to.
+var onboardingPublicProjectID = objectids.ProjectIDFromTestNumber(1)
 
+const (
 	// The account 001_initial.sql seeds. newOnboardingPool gives it the
 	// administration-mode `admin` role, which migration 0069 grants
 	// `projects.projects.project.create`. The role is granted by the fixture
@@ -75,10 +72,6 @@ const (
 	// standing global-admin grant that an e-mail match could adopt.
 	onboardingMakerID    = 1
 	onboardingMakerEmail = "dev@elitea.ai"
-
-	// centry's public project. Its vault holds the deployment-wide model
-	// defaults that a project with none of its own falls back to.
-	onboardingPublicProjectID = 1
 
 	// The deployment default model the fixture puts in the public vault. The
 	// model picker of a new project must resolve to this value.
@@ -114,12 +107,12 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 
 	// PREMISE. Without this the vault assertions below could pass vacuously
 	// against a project the route never really built.
-	if tables := onboardingSchemaTables(ctx, t, pool, fmt.Sprintf("p_%d", projectID)); len(tables) == 0 {
+	if tables := onboardingSchemaTables(ctx, t, pool, projectSchemaName(projectID)); len(tables) == 0 {
 		t.Fatal("the route created no tenant schema, so this test cannot prove anything about its vault")
 	}
 
 	// ── the rows ─────────────────────────────────────────────────────────
-	vaultID := fmt.Sprintf("project-%d", projectID)
+	vaultID := fmt.Sprintf("project-%s", projectID)
 	for _, table := range []string{"centry.secrets_key", "centry.secrets_data"} {
 		var rows int
 		if err := pool.QueryRow(ctx,
@@ -139,7 +132,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// is worse than an absent pair, because the secrets handler never overwrites
 	// an unreadable vault and the project would 500 for ever. So the real reader
 	// has to open it.
-	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(projectID))
+	vault, err := environment.vaults.LoadProjectVault(ctx, projectID)
 	if err != nil {
 		t.Fatalf("the new project's vault does not open: %v", err)
 	}
@@ -159,7 +152,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// to the public project's vault and the admin vault — and that fallback is
 	// only reached when the PROJECT vault opened first.
 	defaults, err := environment.modelDefaults.Load(
-		ctx, objectids.ProjectIDFromInt64(int64(projectID)), onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
+		ctx, projectID, onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
 	if err != nil {
 		t.Fatalf("the model defaults of the new project do not resolve: %v", err)
 	}
@@ -171,7 +164,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// And the catalogue the model picker actually calls.
 	catalogue, err := environment.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionLLM,
-		ProjectID:       objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID:       projectID,
 		PublicProjectID: onboardingPublicProjectID,
 		IncludeShared:   true,
 	})
@@ -205,7 +198,7 @@ func TestCreateProjectRouteWithoutAnAdministratorOnboardsItsMaker(t *testing.T) 
 	})
 
 	// PREMISE.
-	if tables := onboardingSchemaTables(ctx, t, pool, fmt.Sprintf("p_%d", projectID)); len(tables) == 0 {
+	if tables := onboardingSchemaTables(ctx, t, pool, projectSchemaName(projectID)); len(tables) == 0 {
 		t.Fatal("the route created no tenant schema, so this test cannot prove anything about its membership")
 	}
 
@@ -232,7 +225,7 @@ SELECT EXISTS (
 	// rather than the query, because the sidebar reads the route.
 	listed := environment.listProjects(ctx, t)
 	if !onboardingContainsID(listed, projectID) {
-		t.Errorf("project %d is absent from its maker's project list %v", projectID, listed)
+		t.Errorf("project %s is absent from its maker's project list %v", projectID, listed)
 	}
 
 	// ── real work in the new project ─────────────────────────────────────
@@ -287,11 +280,11 @@ func TestCreateProjectRouteBuildsTheReferenceTenant(t *testing.T) {
 	environment := newOnboardingEnvironment(ctx, t, pool)
 	projectID := environment.createProject(ctx, t, map[string]any{"name": "Reference Tenant"})
 
-	reference := onboardingSchemaTables(ctx, t, pool, "p_1")
+	reference := onboardingSchemaTables(ctx, t, pool, projectSchemaName(dbtest.DefaultProject))
 	if len(reference) == 0 {
 		t.Fatal("reference schema p_1 has no tables; the fixture is broken, not the code")
 	}
-	provisioned := onboardingSchemaTables(ctx, t, pool, fmt.Sprintf("p_%d", projectID))
+	provisioned := onboardingSchemaTables(ctx, t, pool, projectSchemaName(projectID))
 	if !onboardingEqualStrings(reference, provisioned) {
 		t.Fatalf("the route's tenant does not match the reference p_1\n missing: %v\n extra:   %v",
 			onboardingDifference(reference, provisioned), onboardingDifference(provisioned, reference))
@@ -314,7 +307,7 @@ func TestCreateThenDeleteLeavesTheDeploymentMigratable(t *testing.T) {
 	projectID := environment.createProject(ctx, t, map[string]any{"name": "Short Lived"})
 
 	// PREMISE: something really was created, so "it is gone" means something.
-	if tables := onboardingSchemaTables(ctx, t, pool, fmt.Sprintf("p_%d", projectID)); len(tables) == 0 {
+	if tables := onboardingSchemaTables(ctx, t, pool, projectSchemaName(projectID)); len(tables) == 0 {
 		t.Fatal("nothing was provisioned, so this test cannot prove anything was deleted")
 	}
 	onboardingAssertDeploymentMigrates(ctx, t, pool)
@@ -418,14 +411,14 @@ func newOnboardingEnvironment(ctx context.Context, t *testing.T, pool *pgxpool.P
 // createProject drives POST /projects/project/administration and returns the
 // new project id. It fails the test on any status other than 201, and reports
 // the per-step body, which is where a provisioning failure names its step.
-func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T, body map[string]any) int64 {
+func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T, body map[string]any) objectids.ProjectID {
 	t.Helper()
 	recorder := e.do(ctx, t, http.MethodPost, "/projects/project/administration", body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, want 201; body = %s", recorder.Code, recorder.Body.String())
 	}
 	var decoded struct {
-		ID    *int64 `json:"id"`
+		ID    *objectids.ProjectID `json:"id"`
 		Steps []struct {
 			Step string `json:"step"`
 			OK   *bool  `json:"ok"`
@@ -434,7 +427,7 @@ func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T,
 	if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
 		t.Fatalf("decode create response %s: %v", recorder.Body.String(), err)
 	}
-	if decoded.ID == nil || *decoded.ID <= 1 {
+	if decoded.ID == nil || !decoded.ID.Valid() || *decoded.ID == onboardingPublicProjectID {
 		t.Fatalf("create returned no newly allocated project id: %s", recorder.Body.String())
 	}
 	for _, status := range decoded.Steps {
@@ -445,9 +438,9 @@ func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T,
 	return *decoded.ID
 }
 
-func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T, projectID int64) {
+func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T, projectID objectids.ProjectID) {
 	t.Helper()
-	path := fmt.Sprintf("/projects/project/administration/%d", projectID)
+	path := fmt.Sprintf("/projects/project/administration/%s", projectID)
 	recorder := e.do(ctx, t, http.MethodDelete, path, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("delete status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
@@ -456,19 +449,19 @@ func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T,
 
 // listProjects reads the maker's own project list through the route the web
 // client's project switcher calls.
-func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) []int64 {
+func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) []objectids.ProjectID {
 	t.Helper()
 	recorder := e.do(ctx, t, http.MethodGet, "/projects/project/default/1", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("project list status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
 	}
 	var decoded []struct {
-		ID int64 `json:"id"`
+		ID objectids.ProjectID `json:"id"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
 		t.Fatalf("decode project list %s: %v", recorder.Body.String(), err)
 	}
-	ids := make([]int64, 0, len(decoded))
+	ids := make([]objectids.ProjectID, 0, len(decoded))
 	for _, project := range decoded {
 		ids = append(ids, project.ID)
 	}
@@ -477,9 +470,9 @@ func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) 
 
 // createAgent makes an agent in the new project through the same route the
 // create-agent form posts to. The body is the shape apps/elitea-web sends.
-func (e *onboardingEnvironment) createAgent(ctx context.Context, t *testing.T, projectID int64, name string) string {
+func (e *onboardingEnvironment) createAgent(ctx context.Context, t *testing.T, projectID objectids.ProjectID, name string) string {
 	t.Helper()
-	path := fmt.Sprintf("/elitea_core/applications/prompt_lib/%d", projectID)
+	path := fmt.Sprintf("/elitea_core/applications/prompt_lib/%s", projectID)
 	recorder := e.do(ctx, t, http.MethodPost, path, map[string]any{
 		"name":        name,
 		"description": "created by the onboarding test",
@@ -508,10 +501,10 @@ func (e *onboardingEnvironment) createAgent(ctx context.Context, t *testing.T, p
 
 // readAgentBack proves the agent is durable rather than merely accepted.
 func (e *onboardingEnvironment) readAgentBack(
-	ctx context.Context, t *testing.T, projectID int64, applicationID, want string,
+	ctx context.Context, t *testing.T, projectID objectids.ProjectID, applicationID, want string,
 ) {
 	t.Helper()
-	path := fmt.Sprintf("/elitea_core/application/prompt_lib/%d/%s", projectID, applicationID)
+	path := fmt.Sprintf("/elitea_core/application/prompt_lib/%s/%s", projectID, applicationID)
 	recorder := e.do(ctx, t, http.MethodGet, path, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("read agent status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
@@ -551,77 +544,18 @@ func (e *onboardingEnvironment) do(
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
 
-// newOnboardingPool builds an isolated database holding exactly what a real
-// deployment holds: the bootstrap schema plus the embedded corpus. Same recipe
-// as provisioner_postgres_integration_test.go's newProvisioningPool, and for
-// the same reason — the shared corpus carries the grant migrations, so a
-// fixture that skipped it would answer 403 for reasons unrelated to the code.
+// newOnboardingPool is an isolated database holding exactly what a real
+// deployment holds after the switch: dbtest's converted catalogue (the
+// bootstrap schema, the embedded corpus, the conversion, the default project
+// and its tenant). Same recipe as provisioner_postgres_integration_test.go's
+// newProvisioningPool, and for the same reason: the shared corpus carries the
+// grant migrations, so a fixture that skipped it would answer 403 for reasons
+// unrelated to the code.
 func newOnboardingPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(onboardingDatabaseURLEnv))
-	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
-		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
-	}
-	if databaseURL == "" {
-		t.Skipf("set %s to run the project onboarding integration test", onboardingDatabaseURLEnv)
-	}
-
+	pool := dbtest.New(t).Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-
-	databaseName := fmt.Sprintf("elitea_onboarding_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{databaseName}.Sanitize()); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", onboardingDatabaseURLEnv, err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, dropErr := pgxpool.New(dropCtx, databaseURL)
-		if dropErr != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx,
-			"DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
-	})
-
-	bootstrap, err := os.ReadFile(onboardingBootstrapSchema)
-	if err != nil {
-		t.Fatalf("read bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply bootstrap schema: %v", err)
-	}
-
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
-	}
 
 	// THE MAKER'S ROLE IS STATED, NOT INHERITED.
 	//
@@ -643,12 +577,6 @@ WHERE role.mode = 'administration' AND role.name = 'admin'
 ON CONFLICT (user_id, role_id) DO NOTHING`, onboardingMakerID); err != nil {
 		t.Fatalf("grant the project maker its administration role: %v", err)
 	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }
 
@@ -668,7 +596,7 @@ ON CONFLICT (user_id, role_id) DO NOTHING`, onboardingMakerID); err != nil {
 func onboardingSeedDeploymentVaults(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	secrets := v2secrets.NewHandler(pool)
-	publicProject := fmt.Sprintf("%d", onboardingPublicProjectID)
+	publicProject := onboardingPublicProjectID.String()
 	for name, value := range map[string]string{
 		"default_llm_model_name":       onboardingDefaultModelName,
 		"default_llm_model_project_id": publicProject,
@@ -715,7 +643,7 @@ SELECT
     EXISTS (
         SELECT 1
         FROM pg_catalog.pg_namespace
-        WHERE nspname = 'p_' || project.id::text
+        WHERE nspname = 'p_' || replace(project.id::text, '-', '')
     ) AS schema_exists
 FROM centry.project AS project
 WHERE project.create_success = TRUE
@@ -725,18 +653,18 @@ ORDER BY project.id`)
 	}
 	defer rows.Close()
 
-	projectIDs := make([]int64, 0)
+	projectIDs := make([]objectids.ProjectID, 0)
 	for rows.Next() {
 		var (
-			projectID    int64
+			projectID    objectids.ProjectID
 			schemaExists bool
 		)
 		if err := rows.Scan(&projectID, &schemaExists); err != nil {
 			t.Fatalf("scan preflight row: %v", err)
 		}
 		if !schemaExists {
-			t.Fatalf("project %d is marked created and has no p_%d schema: "+
-				"elitea-migrate refuses to run for the whole deployment in this state", projectID, projectID)
+			t.Fatalf("project %s is marked created and has no %s schema: "+
+				"elitea-migrate refuses to run for the whole deployment in this state", projectID, projectSchemaName(projectID))
 		}
 		projectIDs = append(projectIDs, projectID)
 	}
@@ -749,8 +677,8 @@ ORDER BY project.id`)
 
 	runner := migrate.New(pool, platformmigrations.Files)
 	for _, projectID := range projectIDs {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
-			t.Fatalf("elitea-migrate cannot apply the corpus to project %d: %v", projectID, err)
+		if err := runner.ApplyTenant(ctx, projectID); err != nil {
+			t.Fatalf("elitea-migrate cannot apply the corpus to project %s: %v", projectID, err)
 		}
 	}
 }
@@ -768,7 +696,7 @@ func onboardingSeedUser(ctx context.Context, t *testing.T, pool *pgxpool.Pool, e
 
 // onboardingProjectMembers maps every member of a project to its role names.
 func onboardingProjectMembers(
-	ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64,
+	ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID,
 ) map[int64][]string {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
@@ -822,7 +750,7 @@ ORDER BY table_name`, schema)
 	return names
 }
 
-func onboardingContainsID(values []int64, want int64) bool {
+func onboardingContainsID(values []objectids.ProjectID, want objectids.ProjectID) bool {
 	for _, value := range values {
 		if value == want {
 			return true
@@ -859,4 +787,10 @@ func onboardingDifference(from, remove []string) []string {
 		}
 	}
 	return missing
+}
+
+// projectSchemaName is the unquoted tenant schema of a project: "p_" and the
+// 32 hexadecimal digits of its GUID.
+func projectSchemaName(projectID objectids.ProjectID) string {
+	return "p_" + strings.ReplaceAll(projectID.String(), "-", "")
 }

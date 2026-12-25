@@ -47,7 +47,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The canonical internal-tool names — `INTERNAL_TOOLS_LIST[].name` in
@@ -161,20 +161,20 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   const relationURL = (childId: string, childVersionId: string): string =>
     `${BASE_URL}/api/v2/elitea_core/application_relation/prompt_lib/${projectId}/${childId}/${childVersionId}`;
   const selfAttach = await page.request.patch(relationURL(agentId, versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: true },
+    data: { application_id: agentId, version_id: versionId, has_relation: true },
   });
   expect(selfAttach.status(), 'an agent attached to itself must be refused').toBe(400);
   expect(((await selfAttach.json()) as { code?: string }).code).toBe('APPLICATION_COMPOSITION_INVALID');
 
   const child = await createAgentWithVersion(page.request, `${name}-child`, {}, String(projectId));
   const relation = await page.request.patch(relationURL(child.id, child.versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: true },
+    data: { application_id: agentId, version_id: versionId, has_relation: true },
   });
   expect(relation.status(), 'the relation route must be writable').toBeLessThan(300);
   const relationList = await page.request.get(relationURL(agentId, versionId));
   expect(relationList.ok()).toBe(true);
   const detached = await page.request.patch(relationURL(child.id, child.versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: false },
+    data: { application_id: agentId, version_id: versionId, has_relation: false },
   });
   expect(
     detached.status(),
@@ -184,7 +184,7 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
 
   // ── 4. Chat: both participants, and an admitted, answered turn ─────────
   const conversationCreated = page.waitForResponse(
-    (r) => /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
+    (r) => /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();

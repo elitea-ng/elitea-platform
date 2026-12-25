@@ -20,45 +20,45 @@ function spyClient(): { client: QueryClient; keys: () => unknown[] } {
 describe('invalidateBuilderFrame', () => {
   it('refreshes the applications list when an agent was written', () => {
     const { client, keys } = spyClient();
-    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' }))).toBe(true);
-    expect(keys()).toEqual([getListApplicationsQueryKey('5')]);
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' }))).toBe(true);
+    expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   // #3937: the worker's own shape, `{"output": "<the tool's JSON text>"}`, read as "names no entity" and refreshed nothing.
   it('refreshes the applications list from the result as the worker streams it', () => {
     const { client, keys } = spyClient();
-    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' });
-    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', JSON.stringify({ output: body })))).toBe(true);
-    expect(keys()).toEqual([getListApplicationsQueryKey('5')]);
+    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' });
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', JSON.stringify({ output: body })))).toBe(true);
+    expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   it('refreshes the applications list for a pipeline and the skills list for a skill', () => {
     const pipeline = spyClient();
-    invalidateBuilderFrame(pipeline.client, 5, toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: 9 }));
-    expect(pipeline.keys()).toEqual([getListApplicationsQueryKey('5')]);
+    invalidateBuilderFrame(pipeline.client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: '00000009-0000-4000-8001-000000000000' }));
+    expect(pipeline.keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
     const skill = spyClient();
-    invalidateBuilderFrame(skill.client, '5', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/3).'));
-    expect(skill.keys()).toEqual([getListSkillsQueryKey('5')]);
+    invalidateBuilderFrame(skill.client, '00000005-0000-4000-8001-000000000000', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/00000003-0000-4000-8001-000000000000).'));
+    expect(skill.keys()).toEqual([getListSkillsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   it('refreshes every builder list when the answer cannot be read', () => {
     const { client, keys } = spyClient();
-    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', ''));
-    expect(keys()).toEqual([getListApplicationsQueryKey('5'), getListSkillsQueryKey('5')]);
+    invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', ''));
+    expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000'), getListSkillsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   it('leaves the lists alone for a refusal or a staged proposal', () => {
     const { client, keys } = spyClient();
-    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { error: 'insufficient permissions inside builder_apply' }));
-    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { changeset_id: 'a'.repeat(32), status: 'proposed' }));
+    invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { error: 'insufficient permissions inside builder_apply' }));
+    invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { changeset_id: 'a'.repeat(32), status: 'proposed' }));
     expect(keys()).toEqual([]);
   });
 
   it('leaves the lists alone for other tools, failed calls and other frames', () => {
     const { client, keys } = spyClient();
-    expect(invalidateBuilderFrame(client, 5, toolEnd('remember', { status: 'active' }))).toBe(false);
-    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { error: 'x' }, { is_error: true }))).toBe(false);
-    expect(invalidateBuilderFrame(client, 5, { ...toolEnd('builder_apply', {}), type: 'agent_tool_start' } as ChatStreamFrame)).toBe(false);
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('remember', { status: 'active' }))).toBe(false);
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { error: 'x' }, { is_error: true }))).toBe(false);
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', { ...toolEnd('builder_apply', {}), type: 'agent_tool_start' } as ChatStreamFrame)).toBe(false);
     expect(invalidateBuilderFrame(client, undefined, toolEnd('builder_apply', {}))).toBe(false);
     expect(keys()).toEqual([]);
   });

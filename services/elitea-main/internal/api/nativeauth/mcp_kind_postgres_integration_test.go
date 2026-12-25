@@ -79,7 +79,7 @@ func (s *stack) approve(userID int64, clientID, redirect, resource string, scope
 		// The sign-in for the model endpoint is made for a project: the
 		// person's own, as the consent page offers it first.
 		decision, err := s.store.DecideResource(ctx, authorization.ID, domain.Consent{
-			UserID: userID, Allow: true, Scopes: scopes, DeviceName: "Agent on macOS", DefaultProjectID: objectids.ProjectIDFromInt64(s.modelProject(userID)),
+			UserID: userID, Allow: true, Scopes: scopes, DeviceName: "Agent on macOS", DefaultProjectID: objectids.ProjectIDFromTestNumber(uint64(s.modelProject(userID))),
 		})
 		if err != nil {
 			s.t.Fatalf("approve: %v", err)
@@ -534,7 +534,7 @@ func (s *stack) modelProject(userID int64) int64 {
 	id := 2000 + userID
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::int, 'model_project_' || $1::text, 1, '{}', true) ON CONFLICT DO NOTHING`, id); err != nil {
+		VALUES ($1::uuid, 'model_project_' || ($2::bigint)::text, 1, '{}', true) ON CONFLICT DO NOTHING`, gid(id), id); err != nil {
 		s.t.Fatalf("seed the model project: %v", err)
 	}
 	s.role(id, userID, "editor")

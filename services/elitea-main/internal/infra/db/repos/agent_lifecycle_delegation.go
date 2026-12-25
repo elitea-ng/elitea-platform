@@ -44,7 +44,7 @@ func (s *AgentLifecycle) ComposeDelegationApplier(applier DelegationApplier) {
 // runs in the transaction that proposes the grant, so a grant either has its
 // request or does not exist. It answers the request.
 func (s *AgentLifecycle) RecordDelegationChangeTx(ctx context.Context, tx pgx.Tx, change agentlifecycle.NewDelegationChange) (agentlifecycle.ChangeRequest, error) {
-	if change.ProposedBy <= 0 || change.GrantID <= 0 || change.ApplicationID <= 0 {
+	if change.ProposedBy <= 0 || change.GrantID <= 0 || !change.ApplicationID.Valid() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A delegation change request needs a signed-in user and a grant.")
 	}
 	if err := EnsureRegistryTx(ctx, tx, change.ProjectID, change.ApplicationID, change.ProposedBy); err != nil {

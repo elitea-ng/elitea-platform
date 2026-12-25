@@ -32,6 +32,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 // The short id of a message (#1831), over its canonical uuid form: the
 // runtime's, which the desktop uses too (#1909).
 use elitea_agent_runtime::subagents::message_ref::short_message_ref;
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
@@ -1656,8 +1657,8 @@ impl AuthorizedNativeCommandBinding {
         Self {
             tenant_id: "tenant-1".to_owned(),
             principal_ref: "user:42".to_owned(),
-            resource_project_id: "17".to_owned(),
-            projection_project_id: "9".to_owned(),
+            resource_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
+            projection_project_id: "00000000-0000-0000-0000-000000000009".to_owned(),
             execution_id: "execution-one".to_owned(),
             generation: 3,
             client_stream_id: "conversation-1".to_owned(),
@@ -1976,8 +1977,8 @@ impl OrdinaryNativeAgentPlan {
             execution_generation,
             sio_event: binding.sio_event.clone(),
             thread_id: thread_id.clone(),
-            project_id: current_numeric_identity(&binding.resource_project_id),
-            chat_project_id: current_numeric_identity(&binding.projection_project_id),
+            project_id: Value::String(binding.resource_project_id.clone()),
+            chat_project_id: Value::String(binding.projection_project_id.clone()),
             root_agent_name: ROOT_AGENT_NAME.to_owned(),
             model_name: profile.model_name().to_owned(),
             application_details,
@@ -2280,15 +2281,15 @@ impl NativeSessionBackend {
             Self::Postgres { pool, limits, .. } => {
                 let resource_project_id = claim
                     .resource_project_id
-                    .parse::<i32>()
+                    .parse::<ProjectId>()
                     .ok()
-                    .filter(|value| *value > 0)
+                    .filter(|value| value.is_valid())
                     .ok_or_else(invalid_configuration)?;
                 let projection_project_id = claim
                     .projection_project_id
-                    .parse::<i32>()
+                    .parse::<ProjectId>()
                     .ok()
-                    .filter(|value| *value > 0)
+                    .filter(|value| value.is_valid())
                     .ok_or_else(invalid_configuration)?;
                 let fence_token: [u8; 32] = claim
                     .fence_token
@@ -2526,15 +2527,15 @@ async fn activate_pipeline_postgres(
 ) -> Result<PipelineStateServices, NativeAgentAssemblyError> {
     let resource_project_id = claim
         .resource_project_id
-        .parse::<i32>()
+        .parse::<ProjectId>()
         .ok()
-        .filter(|value| *value > 0)
+        .filter(|value| value.is_valid())
         .ok_or_else(invalid_configuration)?;
     let projection_project_id = claim
         .projection_project_id
-        .parse::<i32>()
+        .parse::<ProjectId>()
         .ok()
-        .filter(|value| *value > 0)
+        .filter(|value| value.is_valid())
         .ok_or_else(invalid_configuration)?;
     let fence_token: [u8; 32] = claim
         .fence_token
@@ -6608,11 +6609,12 @@ fn stable_definition_digest(
     context.update(DEFINITION_DIGEST_DOMAIN);
     match request.kind {
         super::request::AgentExecutionKind::Application => {
-            let application_id = positive_json_identity(request.payload.application.get("id"))?;
-            let version_id = positive_json_identity(request.payload.application.get("version_id"))?;
+            let application_id = guid_json_identity(request.payload.application.get("id"))?;
+            let version_id = guid_json_identity(request.payload.application.get("version_id"))?;
             context.update(APPLICATION_DEFINITION_KIND);
-            context.update(&application_id.to_be_bytes());
-            context.update(&version_id.to_be_bytes());
+            // The canonical GUID text: 36 bytes each, so no length prefix is needed.
+            context.update(application_id.as_bytes());
+            context.update(version_id.as_bytes());
         }
         super::request::AgentExecutionKind::Adhoc => {
             context.update(ADHOC_DEFINITION_KIND);
@@ -6623,19 +6625,10 @@ fn stable_definition_digest(
     Ok(definition_digest)
 }
 
-fn positive_json_identity(value: Option<&Value>) -> Result<u64, NativeAgentAssemblyError> {
+fn guid_json_identity(value: Option<&Value>) -> Result<&str, NativeAgentAssemblyError> {
     value
-        .and_then(Value::as_u64)
-        .filter(|value| (1..=i64::MAX.cast_unsigned()).contains(value))
+        .and_then(super::protocol::guid_value)
         .ok_or_else(invalid_input)
-}
-
-fn current_numeric_identity(value: &str) -> Value {
-    value
-        .parse::<u64>()
-        .ok()
-        .filter(|value| *value > 0)
-        .map_or_else(|| Value::String(value.to_owned()), Value::from)
 }
 
 fn public_application_details(
@@ -6912,7 +6905,7 @@ mod public_application_metadata_tests {
                 "id": 90,
                 "agent_type": "pipeline",
                 "instructions": instructions,
-                "skills": [{"id": 7, "version_id": 8, "instructions": "skill body"}],
+                "skills": [{"id": 7, "version_id": "00000000-0000-0000-0000-000000000008", "instructions": "skill body"}],
                 "project_context": {"instructions": "project body"}
             }
         });
@@ -6921,7 +6914,10 @@ mod public_application_metadata_tests {
         assert_eq!(projected["id"], 83);
         assert_eq!(projected["version_details"]["id"], 90);
         assert_eq!(projected["version_details"]["agent_type"], "pipeline");
-        assert_eq!(projected["version_details"]["skills"][0]["version_id"], 8);
+        assert_eq!(
+            projected["version_details"]["skills"][0]["version_id"],
+            "00000000-0000-0000-0000-000000000008"
+        );
         assert!(projected.get("instructions").is_none());
         assert!(projected["version_details"].get("instructions").is_none());
         assert!(
@@ -6975,7 +6971,7 @@ mod public_application_metadata_tests {
                 "id": 90,
                 "db_action_snapshot": {
                     "schema_version": "elitea.runtime.db-action-snapshot.v1",
-                    "project_id": 7,
+                    "project_id": "00000000-0000-0000-0000-000000000007",
                     "application_id": "83",
                     "version_id": "90",
                     "rules": [{

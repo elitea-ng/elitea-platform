@@ -9,7 +9,7 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { t } from '@/shared/i18n';
 import { CodeDebugTraceArtifact } from '@/shared/ui/CodeDebugArtifact';
 import { calmPlainPreSx } from './CalmActivity.styles';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const LazyToolModal = lazy(() => import('../ToolModal').then((module) => ({ default: module.ToolModal })));
 
@@ -213,7 +213,7 @@ function stepTitle(step: MessageTraceStep): string {
  */
 function TracePanel({ reference }: { readonly reference: TraceReference }): ReactNode {
   const [selected, setSelected] = useState<MessageTraceStep>();
-  const summary = useListMessageTraces(reference.projectId, wireId(reference.conversationId), { message_group_ids: String(reference.messageGroupId) }, { query: { enabled: false } });
+  const summary = useListMessageTraces(reference.projectId, reference.conversationId, { message_group_ids: String(reference.messageGroupId) }, { query: { enabled: false } });
   const listing = summary.data?.data as { rows?: MessageTraceStep[] } | undefined;
   const steps = listing?.rows ?? reference.steps;
   const only = steps.length === 1 ? steps[0] : undefined;

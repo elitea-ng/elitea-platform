@@ -8,7 +8,7 @@ import (
 )
 
 func TestToolkitAuthorizationChallengeContract(t *testing.T) {
-	original := &runtimev1.ToolkitCallToolSummaryV1{Status: runtimev1.ToolkitCallToolStatusV1_TOOLKIT_CALL_TOOL_STATUS_V1_AUTHORIZATION_REQUIRED, ErrorMessage: executiondomain.ToolkitAuthorizationMessage, AuthorizationRequired: &runtimev1.ToolkitAuthorizationRequiredV1{ToolkitName: "saved", ToolkitType: "mcp", ToolkitId: "19", ServerUrl: "https://mcp.example.test/", ResourceMetadataJson: []byte(`{"authorization_servers":["https://login.example.test"],"oauth_authorization_server":{"authorization_endpoint":"https://login.example.test/auth","token_endpoint":"https://login.example.test/token"}}`)}}
+	original := &runtimev1.ToolkitCallToolSummaryV1{Status: runtimev1.ToolkitCallToolStatusV1_TOOLKIT_CALL_TOOL_STATUS_V1_AUTHORIZATION_REQUIRED, ErrorMessage: executiondomain.ToolkitAuthorizationMessage, AuthorizationRequired: &runtimev1.ToolkitAuthorizationRequiredV1{ToolkitName: "saved", ToolkitType: "mcp", ToolkitId: "00000000-0000-0000-0000-000000000019", ServerUrl: "https://mcp.example.test/", ResourceMetadataJson: []byte(`{"authorization_servers":["https://login.example.test"],"oauth_authorization_server":{"authorization_endpoint":"https://login.example.test/auth","token_endpoint":"https://login.example.test/token"}}`)}}
 	if _, err := toolkitCallToolSummaryDomain(original); err != nil {
 		t.Fatal(err)
 	}

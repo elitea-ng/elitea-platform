@@ -75,8 +75,8 @@ func (s *ContentServer) AdmitExternalWait(ctx context.Context, request *runtimev
 	if err != nil {
 		return nil, s.unauthenticated(ctx, "AdmitExternalWait", request.GetScope().GetExecutionId())
 	}
-	if len(request.GetSpecJson()) > externalwait.MaxSpecBytes || request.GetToolkitId() == 0 ||
-		request.GetToolkitId() > 1<<31 || request.GetConditionType() == "" || len(request.GetToolCallId()) > 512 {
+	if len(request.GetSpecJson()) > externalwait.MaxSpecBytes || !validRequestID[objectids.ToolkitID](request.GetToolkitId()) ||
+		request.GetConditionType() == "" || len(request.GetToolCallId()) > 512 {
 		return nil, contentStatus(codes.InvalidArgument)
 	}
 	run, err := service.authorizer.AuthorizeExternalWait(ctx, claim)
@@ -87,7 +87,7 @@ func (s *ContentServer) AdmitExternalWait(ctx context.Context, request *runtimev
 		return nil, contentStatus(codes.Unavailable)
 	}
 	result, err := service.admitter.Admit(ctx, conditionwait.AdmitRequest{
-		Run: run, ToolkitID: objectids.ToolkitIDFromInt64(int64(request.GetToolkitId())), ToolCallID: request.GetToolCallId(),
+		Run: run, ToolkitID: mustRequestID[objectids.ToolkitID](request.GetToolkitId()), ToolCallID: request.GetToolCallId(),
 		ConditionType: request.GetConditionType(), Spec: request.GetSpecJson(),
 	})
 	if err != nil {
@@ -122,7 +122,7 @@ func (r *PostgresContentRepository) AuthorizeExternalWait(ctx context.Context, c
 	}
 	run := conditionwait.RunContext{ExecutionID: claim.ExecutionID, Generation: int64(claim.Generation)}
 	var actor string
-	var application *int64
+	var application *objectids.ApplicationID
 	var chainDeadline *time.Time
 	err = r.store.QueryRow(ctx, `
 SELECT j.resource_project_id, j.actor_id, COALESCE(a.client_stream_id, ''), COALESCE(a.client_message_id, ''),
@@ -167,7 +167,7 @@ WHERE c.claim_id = $1
 		return conditionwait.RunContext{}, ErrContentUnauthorized
 	}
 	if application != nil {
-		run.ApplicationID = objectids.ApplicationIDFromInt64(*application)
+		run.ApplicationID = *application
 	}
 	if chainDeadline != nil {
 		run.ChainDeadline = *chainDeadline

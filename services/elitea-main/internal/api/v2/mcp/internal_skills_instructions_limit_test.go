@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestInternalSkillCreateAcceptsInstructionsUpToTheSharedLimit(t *testing.T) 
 
 	// Multi-byte runes: the limit counts characters, not bytes.
 	atLimit := strings.Repeat("é", skillsapi.SkillInstructionsMaxLength)
-	result, err := executor.Execute(context.Background(), 9, 41, internalCreateSkill, createSkillArguments(atLimit))
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, createSkillArguments(atLimit))
 	if err != nil || result.status != http.StatusCreated {
 		t.Fatalf("create with %d characters: status=%d err=%v body=%s",
 			skillsapi.SkillInstructionsMaxLength, result.status, err, result.body)
@@ -43,7 +44,7 @@ func TestInternalSkillCreateAcceptsInstructionsUpToTheSharedLimit(t *testing.T) 
 	}
 
 	overLimit := atLimit + "x"
-	result, err = executor.Execute(context.Background(), 9, 41, internalCreateSkill, createSkillArguments(overLimit))
+	result, err = executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, createSkillArguments(overLimit))
 	if err != nil || result.status != http.StatusBadRequest {
 		t.Fatalf("create one character over the limit: status=%d err=%v, want 400", result.status, err)
 	}

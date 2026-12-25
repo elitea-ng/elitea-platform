@@ -23,6 +23,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // signalTestKeys signs with one fixed test key.
@@ -135,7 +137,7 @@ func dropCount(p *signalpub.Publisher, typ, reason string) int64 {
 func blockedSecretRequest() *http.Request {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"use ` + guardTestSecret + `"}]}`
 	req := guardPost("/llm/v1/chat/completions", body)
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	req.Header.Set(headerUserID, "7")
 	req.Header.Set(headerExecutionID, "exec-1")
 	return req
@@ -202,7 +204,7 @@ func TestVerdictSignalCarriesEventIDTypeConfidenceAndLocator(t *testing.T) {
 		*s.Detector != (signalpub.Detector{Component: "gateway-guardrail", Name: "secret-pattern", Type: "secrets"}) {
 		t.Fatalf("signal = %+v detector %+v", s, s.Detector)
 	}
-	if s.ProjectID != 42 || s.UserID != 7 || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageInput {
+	if s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != 7 || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageInput {
 		t.Fatalf("signal context = %+v", s)
 	}
 	labels := strings.Join(func() []string {
@@ -260,7 +262,7 @@ func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {
 	parts := splitAnswer()
 	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
 	h := signalGuardHandler(t, router, pub, secretsRow("output", "mask"))
-	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	if len(verdicts) != 1 || verdicts[0].Outcome != guardrail.OutcomeMasked {
 		t.Fatalf("verdicts = %+v", verdicts)
 	}
@@ -283,7 +285,7 @@ func TestStreamedOutputBlockSignalCarriesANoticeReference(t *testing.T) {
 	parts := splitAnswer()
 	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
 	h := signalGuardHandler(t, router, pub, secretsRow("output", "block"))
-	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	if len(verdicts) != 1 || verdicts[0].Outcome != guardrail.OutcomeBlocked {
 		t.Fatalf("verdicts = %+v", verdicts)
 	}

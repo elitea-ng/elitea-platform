@@ -13,7 +13,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -79,7 +78,7 @@ func gate(authConfig apimw.AuthConfig, permissions auth.PermissionResolver, perm
 		permissions, mode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := desktopwire.PositiveID(projectID)
+			_, valid := objectids.Param[objectids.ProjectID](projectID)
 			return projectID, valid
 		},
 		permission,
@@ -99,7 +98,7 @@ type resolvedVersionHandler struct {
 // unreadable answer is "no": the context is withheld rather than served on a
 // guess.
 func (h *resolvedVersionHandler) mayViewProjectContext(request *http.Request, user auth.User, projectID objectids.ProjectID) bool {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	permissions, resolved := apimw.ResolvedProjectPermissions(request.Context(), mode, project)
 	if !resolved {
 		if h.permissions == nil {
@@ -120,11 +119,13 @@ func (h *resolvedVersionHandler) mayViewProjectContext(request *http.Request, us
 }
 
 func (h *resolvedVersionHandler) serve(writer http.ResponseWriter, request *http.Request) {
-	projectID, okProject := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
-	applicationID, okApplication := desktopwire.PositiveID(chi.URLParam(request, "applicationID"))
-	versionID, okVersion := desktopwire.PositiveID(chi.URLParam(request, "versionID"))
+	projectID, okProject := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
+	applicationID, okApplication := objectids.Param[objectids.ApplicationID](chi.URLParam(request, "applicationID"))
+	versionID, okVersion := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(request, "versionID"))
 	if !okProject || !okApplication || !okVersion {
-		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_resolved_version_request", "Invalid project, application or version id.")
+		// An id that is not a GUID answers as a GUID nobody has.
+		desktopwire.WriteError(writer, http.StatusNotFound, "application_version_not_found",
+			"The application version was not found in this project.")
 		return
 	}
 	user, ok := auth.UserFromContext(request.Context())
@@ -142,7 +143,7 @@ func (h *resolvedVersionHandler) serve(writer http.ResponseWriter, request *http
 			"This deployment does not run cloud agents, so it cannot resolve a version for execution.")
 		return
 	}
-	resolved, err := h.useCase.Resolve(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
+	resolved, err := h.useCase.Resolve(request.Context(), projectID, actor, applicationID, versionID)
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrContentNotFound):
@@ -168,7 +169,7 @@ func (h *resolvedVersionHandler) serve(writer http.ResponseWriter, request *http
 	if resolved.WithheldSecrets == nil {
 		resolved.WithheldSecrets = []string{}
 	}
-	if !h.mayViewProjectContext(request, user, objectids.ProjectIDFromInt64(projectID)) {
+	if !h.mayViewProjectContext(request, user, projectID) {
 		resolved, err = resolved.WithoutProjectContext()
 		if err != nil {
 			desktopwire.WriteError(writer, http.StatusInternalServerError, "resolved_version_failed", "The version could not be encoded.")

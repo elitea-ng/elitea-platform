@@ -30,6 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,10 +47,7 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-)
+const databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 
 // provisioningTemplate names the template database that every test in this
 // package copies. TestMain sets it.
@@ -68,12 +66,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -81,11 +73,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    string(bootstrap),
-		Tenants: []int64{1},
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -150,11 +138,11 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
 	}
-	if result.ProjectID <= 1 {
-		t.Fatalf("project id = %d, want a newly allocated id greater than the seeded project 1", result.ProjectID)
+	if !result.ProjectID.Valid() || result.ProjectID == objectids.ProjectIDFromTestNumber(1) {
+		t.Fatalf("project id = %s, want a new GUID that is not the seeded project 1", result.ProjectID)
 	}
 	projectID := result.ProjectID
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := projectSchemaName(projectID)
 	var emptyGroups bool
 	if err := pool.QueryRow(ctx, `SELECT keycloak_groups::jsonb = '{}'::jsonb FROM centry.project WHERE id = $1`, projectID).Scan(&emptyGroups); err != nil {
 		t.Fatalf("read project groups: %v", err)
@@ -170,7 +158,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	// out-of-date list silently stops discriminating. p_1 is built by
 	// 001_initial.sql's own create_tenant_schema call plus ApplyTenant, which is
 	// the composition production runs.
-	reference := schemaTables(ctx, t, pool, "p_1")
+	reference := schemaTables(ctx, t, pool, projectSchemaName(objectids.ProjectIDFromTestNumber(1)))
 	provisioned := schemaTables(ctx, t, pool, schema)
 	if len(reference) == 0 {
 		t.Fatal("reference schema p_1 has no tables; the fixture is broken, not the code")
@@ -183,8 +171,8 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	// The tenant migration ledger must be at head for the new project, not just
 	// for p_1. Without this, `elitea-migrate` would re-apply the corpus.
 	if err := migrate.New(pool, platformmigrations.Files).
-		CheckHead(ctx, migrate.ScopeTenant, fmt.Sprintf("%d", projectID)); err != nil {
-		t.Fatalf("tenant migration head is not applied for project %d: %v", projectID, err)
+		CheckHead(ctx, migrate.ScopeTenant, projectID.String()); err != nil {
+		t.Fatalf("tenant migration head is not applied for project %s: %v", projectID, err)
 	}
 
 	// ── the shared rows ──────────────────────────────────────────────────
@@ -244,7 +232,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	// central default-mode grants only for a project with no per-project rows,
 	// so seeding permissions here would cut the project off from every grant
 	// migration 0062-0069 adds.
-	roles := projectRoleNames(ctx, t, pool, projectID.Int64())
+	roles := projectRoleNames(ctx, t, pool, projectID)
 	for _, want := range []string{"admin", "editor", "viewer", "system"} {
 		if !contains(roles, want) {
 			t.Errorf("project role %q was not created (have %v)", want, roles)
@@ -292,7 +280,7 @@ SELECT EXISTS (
 	// requires the system user, its project-role assignment and
 	// create_success = true. Provisioning stores no token for it (issue
 	// 2961): each scheduled run gets a new short-lived one.
-	identity, err := sqlcgen.New(pool).GetActiveProjectSystemIdentity(ctx, int32(projectID))
+	identity, err := sqlcgen.New(pool).GetActiveProjectSystemIdentity(ctx, projectID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			t.Fatal("GetActiveProjectSystemIdentity finds nothing for the new project: " +
@@ -301,8 +289,8 @@ SELECT EXISTS (
 		t.Fatalf("resolve project system identity: %v", err)
 	}
 	patUserID := int64(identity.UserID)
-	if identity.Email != fmt.Sprintf("system_user_%d@centry.user", projectID) {
-		t.Errorf("system user email = %q, want system_user_%d@centry.user", identity.Email, projectID)
+	if identity.Email != fmt.Sprintf("system_user_%s@centry.user", projectID) {
+		t.Errorf("system user email = %q, want system_user_%s@centry.user", identity.Email, projectID)
 	}
 	var storedTokens int
 	if err := pool.QueryRow(ctx,
@@ -322,8 +310,8 @@ SELECT EXISTS (
 	).Scan(&systemName); err != nil {
 		t.Fatalf("read system user name: %v", err)
 	}
-	if systemName == nil || *systemName != fmt.Sprintf(":system:project:%d:", projectID) {
-		t.Errorf("system user name = %v, want :system:project:%d:", systemName, projectID)
+	if systemName == nil || *systemName != fmt.Sprintf(":system:project:%s:", projectID) {
+		t.Errorf("system user name = %v, want :system:project:%s:", systemName, projectID)
 	}
 
 	// Every step reported success, and the successful path rolled nothing back.
@@ -364,15 +352,15 @@ func TestProvisionIsIdempotent(t *testing.T) {
 	// convergence that matters is asserted directly against the steps that a
 	// retry repeats.
 	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`,
-		fmt.Sprintf("p_%d", first.ProjectID)); err != nil {
+		projectSchemaName(first.ProjectID)); err != nil {
 		t.Fatalf("re-run create_tenant_schema: %v", err)
 	}
 	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, first.ProjectID); err != nil {
 		t.Fatalf("re-run ApplyTenant: %v", err)
 	}
 
-	tables := schemaTables(ctx, t, pool, fmt.Sprintf("p_%d", first.ProjectID))
-	if !equalStrings(schemaTables(ctx, t, pool, "p_1"), tables) {
+	tables := schemaTables(ctx, t, pool, projectSchemaName(first.ProjectID))
+	if !equalStrings(schemaTables(ctx, t, pool, projectSchemaName(objectids.ProjectIDFromTestNumber(1))), tables) {
 		t.Error("re-running the tenant steps changed the schema; provisioning is not idempotent")
 	}
 
@@ -383,10 +371,10 @@ func TestProvisionIsIdempotent(t *testing.T) {
 		t.Fatalf("second provision: %v", err)
 	}
 	if second.ProjectID == first.ProjectID {
-		t.Fatalf("second provision reused project id %d", second.ProjectID)
+		t.Fatalf("second provision reused project id %s", second.ProjectID)
 	}
-	if !equalStrings(schemaTables(ctx, t, pool, "p_1"),
-		schemaTables(ctx, t, pool, fmt.Sprintf("p_%d", second.ProjectID))) {
+	if !equalStrings(schemaTables(ctx, t, pool, projectSchemaName(objectids.ProjectIDFromTestNumber(1))),
+		schemaTables(ctx, t, pool, projectSchemaName(second.ProjectID))) {
 		t.Error("the second project's tenant does not match the reference")
 	}
 }
@@ -413,7 +401,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("provision reported success while the tenant corpus could not be applied")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 	projectID := result.ProjectID
@@ -442,7 +430,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 		{"role assignments", `SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = $1`, projectID},
 		// target_id is TEXT in the ledger, so the id is bound as one.
 		{"tenant ledger rows", `SELECT count(*) FROM elitea_runtime.schema_migrations
-                                WHERE target_kind = 'tenant' AND target_id = $1`, fmt.Sprintf("%d", projectID)},
+                                WHERE target_kind = 'tenant' AND target_id = $1`, projectID.String()},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -458,7 +446,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 	var systemUsers int
 	if err := pool.QueryRow(ctx,
 		`SELECT count(*) FROM public.auth_core__user WHERE email = $1`,
-		fmt.Sprintf("system_user_%d@centry.user", projectID),
+		fmt.Sprintf("system_user_%s@centry.user", projectID),
 	).Scan(&systemUsers); err != nil {
 		t.Fatalf("count system users: %v", err)
 	}
@@ -470,7 +458,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 	var schemaExists bool
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
-		fmt.Sprintf("p_%d", projectID),
+		projectSchemaName(projectID),
 	).Scan(&schemaExists); err != nil {
 		t.Fatalf("check schema: %v", err)
 	}
@@ -577,7 +565,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 
 	// Premise: it really was provisioned. Without this the delete assertions
 	// below would pass against a project that never existed.
-	if tables := schemaTables(ctx, t, pool, fmt.Sprintf("p_%d", projectID)); len(tables) == 0 {
+	if tables := schemaTables(ctx, t, pool, projectSchemaName(projectID)); len(tables) == 0 {
 		t.Fatal("nothing was provisioned, so this test cannot prove anything was deleted")
 	}
 
@@ -589,7 +577,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 	var schemaExists bool
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
-		fmt.Sprintf("p_%d", projectID),
+		projectSchemaName(projectID),
 	).Scan(&schemaExists); err != nil {
 		t.Fatalf("check schema: %v", err)
 	}
@@ -608,9 +596,9 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 		{"project roles", `SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, projectID},
 		{"role assignments", `SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = $1`, projectID},
 		{"system users", `SELECT count(*) FROM public.auth_core__user WHERE email = $1`,
-			fmt.Sprintf("system_user_%d@centry.user", projectID)},
+			fmt.Sprintf("system_user_%s@centry.user", projectID)},
 		{"tenant ledger rows", `SELECT count(*) FROM elitea_runtime.schema_migrations
-                                WHERE target_kind = 'tenant' AND target_id = $1`, fmt.Sprintf("%d", projectID)},
+                                WHERE target_kind = 'tenant' AND target_id = $1`, projectID.String()},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -627,7 +615,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 
 	// p_1 must be untouched: the delete names one schema, and a CASCADE against
 	// the wrong one would take the whole deployment with it.
-	if len(schemaTables(ctx, t, pool, "p_1")) == 0 {
+	if len(schemaTables(ctx, t, pool, projectSchemaName(objectids.ProjectIDFromTestNumber(1)))) == 0 {
 		t.Fatal("deleting one project destroyed the reference tenant p_1")
 	}
 
@@ -670,8 +658,8 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 		t.Fatalf("provision kept: %v", err)
 	}
 
-	doomedToken := bindTokenToProject(ctx, t, pool, "deprovision-doomed", doomed.ProjectID.Int64())
-	keptToken := bindTokenToProject(ctx, t, pool, "deprovision-kept", kept.ProjectID.Int64())
+	doomedToken := bindTokenToProject(ctx, t, pool, "deprovision-doomed", doomed.ProjectID)
+	keptToken := bindTokenToProject(ctx, t, pool, "deprovision-kept", kept.ProjectID)
 
 	// Premise: both bindings exist. Without this the "gone" assertion below
 	// would pass against a binding that was never written.
@@ -695,7 +683,7 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 // projectID. It returns the token id. It writes the rows directly because the
 // token API lives in another package; the columns are the same ones that API
 // writes.
-func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenUUID string, projectID int64) int32 {
+func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenUUID string, projectID objectids.ProjectID) int32 {
 	t.Helper()
 	var tokenID int32
 	if err := pool.QueryRow(ctx,
@@ -708,7 +696,7 @@ func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, t
 		`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`,
 		tokenID, projectID,
 	); err != nil {
-		t.Fatalf("bind token %s to project %d: %v", tokenUUID, projectID, err)
+		t.Fatalf("bind token %s to project %s: %v", tokenUUID, projectID, err)
 	}
 	return tokenID
 }
@@ -807,7 +795,7 @@ func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {
 		t.Fatalf("verify shared migration head: %v", err)
 	}
-	if err := runner.CheckHead(ctx, migrate.ScopeTenant, "1"); err != nil {
+	if err := runner.CheckHead(ctx, migrate.ScopeTenant, objectids.ProjectIDFromTestNumber(1).String()); err != nil {
 		t.Fatalf("verify tenant migration head for p_1: %v", err)
 	}
 	return pool
@@ -837,7 +825,7 @@ ORDER BY table_name`, schema)
 	return names
 }
 
-func projectRoleNames(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) []string {
+func projectRoleNames(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx,
 		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY name`, projectID)
@@ -943,14 +931,14 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	execution := seedExecutionGraph(ctx, t, pool, projectID.Int64())
+	execution := seedExecutionGraph(ctx, t, pool, projectID)
 
 	// Keep another project's complete definition and source rows unchanged.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length)
-VALUES(1,1,1,repeat('c',64),'bystander-definition'::bytea,octet_length('bystander-definition'::bytea));
+VALUES('00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-definition'::bytea,octet_length('bystander-definition'::bytea));
 INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire)
-VALUES(repeat('d',64),1,repeat('c',64),1,1,1,1,repeat('c',64),'bystander-source'::bytea)`); err != nil {
+VALUES(repeat('d',64),1,repeat('c',64),'00000000-0000-0000-0000-000000000001'::uuid,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-source'::bytea)`); err != nil {
 		t.Fatal(err)
 	}
 	const bystanderSQL = `SELECT to_jsonb(d)::text,to_jsonb(r)::text
@@ -965,7 +953,7 @@ WHERE r.source_id=repeat('d',64)`
 	// Premise: the rows really are there. Without this the "gone" assertions
 	// below would pass against a project that never ran anything, which is what
 	// every delete test in this file did before #374.
-	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID.Int64(), execution) {
+	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID, execution) {
 		if rows == 0 {
 			t.Fatalf("the seed wrote no row in %s, so this test cannot prove the delete clears it", table)
 		}
@@ -983,7 +971,7 @@ WHERE r.source_id=repeat('d',64)`
 		t.Fatalf("deprovision a project that ran an execution: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 
-	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID.Int64(), execution) {
+	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID, execution) {
 		if rows != 0 {
 			t.Errorf("%s kept %d row(s) that name the deleted project", table, rows)
 		}
@@ -1001,7 +989,7 @@ WHERE r.source_id=repeat('d',64)`
 	if err := pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1),
        EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $2)`,
-		projectID, fmt.Sprintf("p_%d", projectID),
+		projectID, projectSchemaName(projectID),
 	).Scan(&rowSurvived, &schemaSurvived); err != nil {
 		t.Fatalf("read the project row and its schema: %v", err)
 	}
@@ -1044,7 +1032,7 @@ func TestDeprovisionKeepsTheTenantSchemaWhenTheProjectRowCannotGo(t *testing.T) 
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := projectSchemaName(projectID)
 	tenantTables := schemaTables(ctx, t, pool, schema)
 	if len(tenantTables) == 0 {
 		t.Fatal("nothing was provisioned, so this test cannot prove anything was kept")
@@ -1054,7 +1042,7 @@ func TestDeprovisionKeepsTheTenantSchemaWhenTheProjectRowCannotGo(t *testing.T) 
 	// is the shape of all seven real ones.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE centry.delete_blocker (
-    project_id INTEGER NOT NULL REFERENCES centry.project(id)
+    project_id UUID NOT NULL REFERENCES centry.project(id)
 )`); err != nil {
 		t.Fatalf("create the blocking table: %v", err)
 	}
@@ -1093,8 +1081,8 @@ CREATE TABLE centry.delete_blocker (
 	if err != nil {
 		t.Fatalf("elitea-migrate preflight fails after a failed delete, so no tenant in this deployment can migrate: %v", err)
 	}
-	if !containsID(eligible, projectID.Int64()) {
-		t.Errorf("the preflight does not list project %d, so its tenant would never migrate again", projectID)
+	if !containsID(eligible, projectID) {
+		t.Errorf("the preflight does not list project %s, so its tenant would never migrate again", projectID)
 	}
 
 	// The report names the deciding step, and only it: the row delete runs in
@@ -1202,12 +1190,12 @@ ORDER BY 1`, removed)
 // The rows are written with raw SQL because the repositories that normally
 // write them live in other packages, and a fixture that went through them would
 // test those packages instead of the delete.
-func seedExecutionGraph(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) string {
+func seedExecutionGraph(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) string {
 	t.Helper()
-	execution := fmt.Sprintf("%032x", projectID)
-	bundle := fmt.Sprintf("bundle-delete-%d", projectID)
-	claim := fmt.Sprintf("claim-delete-%d", projectID)
-	record := fmt.Sprintf("storage-record-%d", projectID)
+	execution := strings.ReplaceAll(projectID.String(), "-", "")
+	bundle := fmt.Sprintf("bundle-delete-%s", projectID)
+	claim := fmt.Sprintf("claim-delete-%s", projectID)
+	record := fmt.Sprintf("storage-record-%s", projectID)
 	digest := make([]byte, 32)
 	payload := []byte("payload")
 
@@ -1231,7 +1219,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     idempotency_key, state, desired_state
 ) VALUES ($1, 1, $2, $3, $4, $4, '1', 'principal', 'index.ingest.v1', '1',
           $5, $6, 'tests', $2, 'RUNNING', 'RUNNING')`,
-			[]any{execution, "command-" + execution, fmt.Sprintf("%d", projectID), projectID, bundle, digest}},
+			[]any{execution, "command-" + execution, projectID.String(), projectID, bundle, digest}},
 
 		{"execution claim", `
 INSERT INTO elitea_runtime.execution_claims (
@@ -1301,7 +1289,7 @@ INSERT INTO elitea_runtime.execution_replay_state (
 		{"index generation counter", `
 INSERT INTO elitea_runtime.index_generation_counters (
     resource_project_id, toolkit_id, index_name, last_generation
-) VALUES ($1, 1, 'index', 1)`,
+) VALUES ($1, '00000000-0000-0000-0000-000000000001'::uuid, 'index', 1)`,
 			[]any{projectID}},
 	} {
 		if _, err := pool.Exec(ctx, seed.statement, seed.arguments...); err != nil {
@@ -1313,7 +1301,7 @@ INSERT INTO elitea_runtime.index_generation_counters (
 }
 
 // These rows exercise retention edges only. They never grant runtime authority.
-func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64, execution, claim string) {
+func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, execution, claim string) {
 	t.Helper()
 	for _, seed := range []struct{ name, sql string }{
 		{"node recovery visit", `INSERT INTO elitea_runtime.node_recovery_visits(execution_id,generation,activation_id,journal_revision,node_id,graph_thread,step,attempt,receipt_json,receipt_digest,source_event_id,source_claim_id,status) SELECT execution,1,repeat('e',64),1,'node','thread',0,1,'{}'::bytea,decode(repeat('00',32),'hex'),execution||':recovery',claim,'RECONCILED' FROM fixture`},
@@ -1325,15 +1313,15 @@ func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpoo
 		{"workspace snapshot", `INSERT INTO elitea_runtime.code_workspace_snapshots(execution_id,generation,visit_id,visit_digest_sha256,activation_id,tenant_id,resource_project_id,actor_id,base_prepared_sha256,selection_sha256,policy_sha256) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('e',64),project::text,project,1,repeat('a',64),repeat('a',64),repeat('a',64) FROM fixture`},
 		{"broker binding", `INSERT INTO elitea_runtime.original_code_broker_bindings(execution_id,original_generation,visit_id,prepared_sha256,prepared_fingerprint,policy_sha256,dependency_bundle_sha256,broker_json) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('a',64),repeat('a',64),'','{}'::bytea FROM fixture`},
 		{"Code debug artifact", `INSERT INTO elitea_runtime.code_debug_artifacts(tenant_id,project_id,execution_id,original_visit_id,original_visit_revision,original_visit_digest,attempt,activation_id,actor_id,original_generation,admission_json,object_key,state) SELECT project::text,project,execution,decode(repeat('bb',32),'hex'),1,decode(repeat('aa',32),'hex'),1,decode(repeat('ee',32),'hex'),1,1,'{}'::bytea,repeat('f',64)||'.json','staging' FROM fixture`},
-		{"captured definition", `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) SELECT project,1,1,repeat('a',64),'{}'::bytea,2 FROM fixture`},
-		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,1,1,1,repeat('a',64),'{}'::bytea FROM fixture`},
+		{"captured definition", `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) SELECT project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea,2 FROM fixture`},
+		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea FROM fixture`},
 		{"parent child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('c',64),1,repeat('a',64),'{}'::bytea,'retired',claim,1 FROM fixture`},
 		{"nested child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,parent_scope_id,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('d',64),1,repeat('a',64),'{}'::bytea,repeat('c',64),'retired',claim,1 FROM fixture`},
-		{"saved child definition", `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) SELECT execution,1,repeat('d',64),'member','nested-thread',project,1,1,repeat('a',64),repeat('a',64) FROM fixture`},
-		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,1,1,repeat('a',64),repeat('a',64),project,1,md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
+		{"saved child definition", `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) SELECT execution,1,repeat('d',64),'member','nested-thread',project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64) FROM fixture`},
+		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64),project,1,md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
 		{"saved child HTTP effect", `INSERT INTO elitea_runtime.execution_http_effects(execution_id,generation,activation_id,effect_id,request_digest,request_bytes,credential_revision,dispatch_claim_id,dispatch_lease_epoch,state,frozen_binding_digest,policy_digest,output_bucket,saved_child_scope_id,saved_child_scope_revision,saved_child_scope_digest,saved_child_graph_thread) SELECT execution,1,repeat('e',64),md5(execution)||md5('effect'||execution),repeat('a',64),'{}'::bytea,'',claim,1,'dispatching',repeat('a',64),repeat('a',64),'outputs',repeat('d',64),1,repeat('a',64),'nested-thread' FROM fixture`},
 	} {
-		const fixture = `WITH fixture AS (SELECT $1::bigint AS project,$2::text AS execution,$3::text AS claim) `
+		const fixture = `WITH fixture AS (SELECT $1::uuid AS project,$2::text AS execution,$3::text AS claim) `
 		if _, err := pool.Exec(ctx, fixture+seed.sql, projectID, execution, claim); err != nil {
 			t.Fatalf("seed %s: %v", seed.name, err)
 		}
@@ -1344,7 +1332,7 @@ func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpoo
 // tables with no project column are counted by execution, which is the only
 // route they have to the project.
 func executionGraphRowCounts(
-	ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64, execution string,
+	ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, execution string,
 ) map[string]int {
 	t.Helper()
 	counts := make(map[string]int)
@@ -1413,9 +1401,9 @@ func executionGraphRowCounts(
 	return counts
 }
 
-func containsID(values []int64, want int64) bool {
+func containsID(values []string, want objectids.ProjectID) bool {
 	for _, value := range values {
-		if value == want {
+		if value == want.String() {
 			return true
 		}
 	}

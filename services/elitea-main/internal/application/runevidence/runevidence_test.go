@@ -27,7 +27,7 @@ func chained(t *testing.T, records ...Record) []Record {
 func sample(kind Kind) Record {
 	at := time.Date(2026, 10, 28, 9, 0, 0, 123456000, time.UTC)
 	return Record{
-		RunID: "run-1", StepID: "0192f0c1-7b6e-7c3a-8f00-0000000000a1", Generation: 1, ProjectID: 3, Kind: kind,
+		RunID: "run-1", StepID: "0192f0c1-7b6e-7c3a-8f00-0000000000a1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: kind,
 		Actor: "user:8", StartedAt: at, EndedAt: at.Add(time.Second), Summary: []byte(`{"b":1e2,"a":[1,2.50]}`),
 		Inputs: ContentMeta{Digest: bytes.Repeat([]byte{1}, 32), Size: 4, OriginalSize: 4, MediaType: MediaJSON, ObjectKey: "k"},
 	}
@@ -145,7 +145,7 @@ func (f *fakeStore) log(event string) {
 }
 
 func (f *fakeStore) RunContext(context.Context, string, uint64) (RunContext, error) {
-	return RunContext{RunID: "run-1", Generation: 1, ProjectID: 3, Actor: "user:8"}, nil
+	return RunContext{RunID: "run-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Actor: "user:8"}, nil
 }
 
 func (f *fakeStore) EvidenceFields(_ context.Context, _ objectids.ProjectID, toolkit string) ([]string, bool, error) {
@@ -218,7 +218,7 @@ func TestReportStoresContentByDigestAndFiltersToolResults(t *testing.T) {
 	if !first.Outputs.Filtered || string(content[first.Outputs.ObjectKey]) != `{"id":1}` {
 		t.Fatalf("filtered outputs = %+v %s", first.Outputs, content[first.Outputs.ObjectKey])
 	}
-	if first.Inputs.Filtered || first.Inputs.ObjectKey != "3/runs/run-1/0192f0c1-7b6e-7c3a-8f00-0000000000a1/inputs" {
+	if first.Inputs.Filtered || first.Inputs.ObjectKey != "00000000-0000-0000-0000-000000000003/runs/run-1/0192f0c1-7b6e-7c3a-8f00-0000000000a1/inputs" {
 		t.Fatalf("inputs = %+v", first.Inputs)
 	}
 	if store.appended[1].Outputs.Filtered || !strings.Contains(string(content[store.appended[1].Outputs.ObjectKey]), "secret") {
@@ -263,7 +263,7 @@ func TestReportJournalsKeysBeforeWritingObjects(t *testing.T) {
 	if _, err := service.Report(context.Background(), "run-1", 1, []StepInput{a, b}); err != nil {
 		t.Fatal(err)
 	}
-	prefix := "3/runs/run-1/"
+	prefix := "00000000-0000-0000-0000-000000000003/runs/run-1/"
 	want := []string{
 		"journal " + prefix + "0192f0c1-7b6e-7c3a-8f00-0000000000a1/inputs",
 		"journal " + prefix + "0192f0c1-7b6e-7c3a-8f00-0000000000a1/outputs",
@@ -278,23 +278,62 @@ func TestReportJournalsKeysBeforeWritingObjects(t *testing.T) {
 	}
 }
 
-// The chain hashes the canonical bytes, so a typed id must be written as the
-// number it has always been: rows hashed before ids were typed still verify.
-func TestCanonicalWritesIDsAsNumbers(t *testing.T) {
+// A step written after the switch hashes the GUID text of its project and its
+// agent (form "2"). The bytes are the contract between this chain and its
+// auditors, so the expected text is spelled out.
+func TestCanonicalWritesIDsAsGUIDText(t *testing.T) {
 	r := sample(KindModelCall)
-	r.ProjectID = objectids.ProjectIDFromInt64(7)
-	app := objectids.ApplicationIDFromInt64(42)
+	r.ProjectID = objectids.ProjectIDFromTestNumber(7)
+	app := objectids.ApplicationIDFromTestNumber(42)
 	r.ApplicationID = &app
 	got, err := Canonical(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":42,`)) {
-		t.Fatalf("ids are not plain numbers: %s", got)
+	if !bytes.HasPrefix(got, []byte(`{"v":"2",`)) ||
+		!bytes.Contains(got, []byte(`"project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000042",`)) {
+		t.Fatalf("ids are not GUID text: %s", got)
 	}
 	r.ApplicationID = nil
 	got, _ = Canonical(r)
+	if !bytes.Contains(got, []byte(`"project_id":"00000000-0000-0000-0000-000000000007","application_id":null,`)) {
+		t.Fatalf("a missing application id is not null: %s", got)
+	}
+}
+
+// A step hashed before the switch has the numbers it was hashed with, so its
+// chain still verifies: the hash of an old row is never recomputed.
+func TestCanonicalOfAnOldStepKeepsTheNumbers(t *testing.T) {
+	r := sample(KindModelCall)
+	number := int64(42)
+	r.Legacy = &LegacyIDs{ProjectID: 7, ApplicationID: &number}
+	got, err := Canonical(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(got, []byte(`{"v":"1",`)) || !bytes.Contains(got, []byte(`"project_id":7,"application_id":42,`)) {
+		t.Fatalf("old ids are not plain numbers: %s", got)
+	}
+	r.Legacy.ApplicationID = nil
+	got, _ = Canonical(r)
 	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":null,`)) {
 		t.Fatalf("a missing application id is not null: %s", got)
+	}
+	// The two forms never hash alike.
+	r.Legacy = nil
+	again, _ := Canonical(r)
+	if bytes.Equal(got, again) {
+		t.Fatal("the old and the new form encode alike")
+	}
+}
+
+// A row the reader found holding both forms of id, or naming another project than
+// its run, is a break even though its hash matches its own content.
+func TestVerifierReportsAReaderConflict(t *testing.T) {
+	records := chained(t, sample(KindModelCall), sample(KindToolCall))
+	records[1].Conflict = "the step holds the ids of both forms"
+	b := VerifyChain(records, 2, records[1].Hash)
+	if b == nil || b.Seq != 2 || b.Reason != records[1].Conflict {
+		t.Fatalf("conflict: %+v", b)
 	}
 }

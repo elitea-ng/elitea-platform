@@ -64,7 +64,7 @@ import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { routeTree } from '../../routeTree.gen';
 import { server } from '../../test/setup';
 
-const PROJECT_ID = '7';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
 const CREDENTIAL_UID = 'cred-9';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);

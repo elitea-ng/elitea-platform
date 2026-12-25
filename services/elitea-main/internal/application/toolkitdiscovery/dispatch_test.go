@@ -9,6 +9,8 @@ import (
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type dispatchStore struct {
@@ -54,7 +56,7 @@ func TestDiscoveryDispatchRetriesExactDurableBytes(t *testing.T) {
 	store := &dispatchStore{}
 	producer := &dispatchProducer{fail: true}
 	dispatcher, _ := NewDispatcher(store, producer)
-	dispatch := Dispatch{OutboxID: "outbox", CommandID: "command", ExecutionID: "execution", Generation: 1, DispatchOrdinal: 1, TenantID: "7", ResourceProjectID: "7", ProjectionProjectID: "7", PrincipalRef: "42", InputBundleID: "bundle", InputBundleVersion: "version", InputBundleMediaType: domain.InputBundleManifestMediaType, InputBundleByteLength: 1, InputBundleDigest: runtime.SHA256([]byte("bundle")), CapabilityID: domain.ToolkitAvailableToolsCapability, CapabilityVersion: "1", ResourceClass: "indexing", IsolationClass: "project", Priority: 1, Deadline: time.Now().Add(time.Hour), LimitsRevision: "limits", ToolkitType: "github", SettingsEntryID: SettingsEntryID}
+	dispatch := Dispatch{OutboxID: "outbox", CommandID: "command", ExecutionID: "execution", Generation: 1, DispatchOrdinal: 1, TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), PrincipalRef: "42", InputBundleID: "bundle", InputBundleVersion: "version", InputBundleMediaType: domain.InputBundleManifestMediaType, InputBundleByteLength: 1, InputBundleDigest: runtime.SHA256([]byte("bundle")), CapabilityID: domain.ToolkitAvailableToolsCapability, CapabilityVersion: "1", ResourceClass: "indexing", IsolationClass: "project", Priority: 1, Deadline: time.Now().Add(time.Hour), LimitsRevision: "limits", ToolkitType: "github", SettingsEntryID: SettingsEntryID}
 	if dispatcher.Dispatch(context.Background(), dispatch) == nil || store.stored == nil || store.marks != 0 {
 		t.Fatal("uncertain publish was marked or intent lost")
 	}

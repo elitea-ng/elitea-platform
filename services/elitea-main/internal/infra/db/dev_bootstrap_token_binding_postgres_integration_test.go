@@ -1,11 +1,12 @@
-package db
+package db_test
 
 // The dev-bootstrap gap, and why a shape assertion could not see it.
 //
-// RunMigrations is the ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA path. It applies
-// internal/infra/db/migrations/*.sql plus a short exempt list, and it never
-// applies the ledgered shared corpus that elitea-migrate applies. So a database
-// built by that flag alone holds only what this function names.
+// freshdb.Bootstrap is the ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA path: on an empty
+// database it does what the fresh mode of elitea-migrate upgrade does, the
+// legacy-era schema, every migration and the conversion to GUIDs. (It used to
+// apply internal/infra/db/migrations/*.sql plus a short exempt list, and left a
+// catalog of numbers that no server of this release can read.)
 //
 // internal/db/queries/auth_pat.sql's GetActivePATPrincipalByUUID — the single
 // query authsvc.LocalValidator runs for EVERY credential — now LEFT JOINs
@@ -15,7 +16,7 @@ package db
 // direction (issue #306) and was fixed in this same function; 0071 follows it.
 //
 // gateway_migrations_test.go asserts the SHAPE of a migration file. This test
-// asserts the OUTCOME of the bootstrap: it runs RunMigrations against a real
+// asserts the OUTCOME of the bootstrap: it runs the bootstrap against a real
 // empty database and then executes the generated validator query itself. A file
 // that exists but is never applied passes every shape assertion and fails here.
 
@@ -23,10 +24,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,13 +42,13 @@ import (
 const devBootstrapTokenUUID = "9d7c1f1e-2b3a-4c5d-8e9f-0a1b2c3d4e5f"
 
 func TestDevBootstrapBuildsTokenProjectBindingForPATValidation(t *testing.T) {
-	pool := newDevBootstrapPool(t)
+	pool := newBootstrapDatabase(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	if err := RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("dev bootstrap RunMigrations: %v", err)
+	if err := freshdb.Bootstrap(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("dev bootstrap: %v", err)
 	}
 
 	// to_regclass answers NULL for a name that does not resolve, and answers it
@@ -89,13 +94,17 @@ RETURNING id`, devBootstrapTokenUUID, userID).Scan(&tokenID); err != nil {
 			t.Errorf("admin_access = %q, admin_scopes = %v, want none and empty", principal.AdminAccess, principal.AdminScopes)
 		}
 		// An unbound token is the default and must stay unbound (spec §3.3).
-		if principal.ProjectID != nil {
-			t.Errorf("project_id = %d for a token with no binding row, want NULL", *principal.ProjectID)
+		if principal.ProjectID.Valid {
+			t.Errorf("project_id = %v for a token with no binding row, want NULL", principal.ProjectID)
 		}
 	})
 
 	t.Run("a bound token resolves its project on the same round trip", func(t *testing.T) {
-		const boundProject = int32(77)
+		var boundProject objectids.ProjectID
+		if err := pool.QueryRow(ctx, `
+INSERT INTO centry.project (name, owner_id, create_success) VALUES ('first-bound-project', $1, true) RETURNING id`, userID).Scan(&boundProject); err != nil {
+			t.Fatalf("seed the project: %v", err)
+		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`,
 			tokenID, boundProject); err != nil {
@@ -106,8 +115,8 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		if err != nil {
 			t.Fatalf("PAT validation for a bound token: %v", err)
 		}
-		if principal.ProjectID == nil || *principal.ProjectID != boundProject {
-			t.Fatalf("project_id = %v, want %d", principal.ProjectID, boundProject)
+		if got, ok := objectids.FromPG[objectids.ProjectID](principal.ProjectID); !ok || got != boundProject {
+			t.Fatalf("project_id = %v, want %s", principal.ProjectID, boundProject)
 		}
 	})
 
@@ -129,7 +138,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// `(bound_project.suspended IS FALSE AND bound_project.create_success IS
 	// TRUE)`, so a unit test with a stubbed row cannot cover it.
 	t.Run("the bound project lifecycle state rides on the same row", func(t *testing.T) {
-		var projectID int32
+		var projectID objectids.ProjectID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success, suspended)
 VALUES ('bound-project', $1, true, false)
@@ -162,8 +171,8 @@ UPDATE centry.project SET suspended = $1, create_success = $2 WHERE id = $3`,
 				if err != nil {
 					t.Fatalf("PAT validation for a bound token: %v", err)
 				}
-				if principal.ProjectID == nil || *principal.ProjectID != projectID {
-					t.Fatalf("project_id = %v, want %d", principal.ProjectID, projectID)
+				if got, ok := objectids.FromPG[objectids.ProjectID](principal.ProjectID); !ok || got != projectID {
+					t.Fatalf("project_id = %v, want %s", principal.ProjectID, projectID)
 				}
 				if principal.BoundProjectActive != lifecycle.wantActive {
 					t.Fatalf("bound_project_active = %t, want %t: the edge reads this "+
@@ -198,15 +207,15 @@ UPDATE centry.project SET suspended = $1, create_success = $2 WHERE id = $3`,
 		// The dev flag runs on every start, and the exempt files land with no
 		// ledger row, so RunMigrations applies them over an existing schema on
 		// each boot. That must not error.
-		if err := RunMigrations(ctx, pool); err != nil {
-			t.Fatalf("second RunMigrations over an existing schema: %v", err)
+		if err := freshdb.Bootstrap(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatalf("second bootstrap over a converted database: %v", err)
 		}
 	})
 }
 
-// newDevBootstrapPool opens a throwaway database. RunMigrations must build
+// newBootstrapDatabase opens a throwaway database. freshdb.Bootstrap must build
 // everything else itself — nothing is created here by hand, which is the point.
-func newDevBootstrapPool(t *testing.T) *pgxpool.Pool {
+func newBootstrapDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	const environment = "ELITEA_TEST_DATABASE_URL"
 	databaseURL := testpg.DSN(os.Getenv(environment))

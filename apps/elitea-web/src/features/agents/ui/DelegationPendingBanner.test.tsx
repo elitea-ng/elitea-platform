@@ -8,10 +8,10 @@ import { DelegationPendingBanner } from './DelegationPendingBanner';
 function grant(overrides: Partial<DelegationGrant>): DelegationGrant {
   return {
     id: 1,
-    caller_application_id: 9,
-    callee_application_id: 31,
+    caller_application_id: '00000009-0000-4000-8001-000000000000',
+    callee_application_id: '00000031-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
-    callee_version_id: 41,
+    callee_version_id: '00000041-0000-4000-8001-000000000000',
     state: 'pending',
     legacy: false,
     governed: false,
@@ -29,7 +29,7 @@ function grant(overrides: Partial<DelegationGrant>): DelegationGrant {
 
 describe('DelegationPendingBanner', () => {
   it('counts the legacy delegations that await review and says nothing was approved for the editor', () => {
-    render(<DelegationPendingBanner grants={[grant({ id: 1, legacy: true }), grant({ id: 2, legacy: true, callee_application_id: 32 })]} />);
+    render(<DelegationPendingBanner grants={[grant({ id: 1, legacy: true }), grant({ id: 2, legacy: true, callee_application_id: '00000032-0000-4000-8001-000000000000' })]} />);
     const banner = screen.getByTestId('delegation-pending-banner');
     expect(banner).toHaveTextContent('2 delegations from before this release await review');
     expect(banner).toHaveAttribute('data-legacy', '2');

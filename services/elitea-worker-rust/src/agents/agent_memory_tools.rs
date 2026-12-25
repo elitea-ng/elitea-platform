@@ -24,6 +24,7 @@
 //!
 //! Every failure is a tool RESULT the model reads, never a failed turn.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::sync::Arc;
 
 use adk_rust::tool::BasicToolset;
@@ -254,7 +255,7 @@ pub(crate) struct AgentMemoryAuthority {
     recalled: Arc<RecalledEntries>,
     /// FU-353 D2(a1): when set, every memory call targets this nested saved
     /// agent `(application_id, version_id)` rather than the claim's root agent.
-    nested_target: Option<(u64, u64)>,
+    nested_target: Option<(ApplicationId, ApplicationVersionId)>,
 }
 
 impl AgentMemoryAuthority {
@@ -284,7 +285,11 @@ impl AgentMemoryAuthority {
     /// isolated [`RecalledEntries`] recorder while sharing the run's
     /// [`UntrustedReads`] taint tracker.
     #[must_use]
-    pub(crate) fn for_nested_target(&self, application_id: u64, version_id: u64) -> Self {
+    pub(crate) fn for_nested_target(
+        &self,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
+    ) -> Self {
         Self {
             platform: Arc::clone(&self.platform),
             authority: Arc::clone(&self.authority),
@@ -797,8 +802,17 @@ mod tests {
         ));
         let root = AgentMemoryAuthority::new(platform, authority, Arc::clone(&untrusted))
             .with_recalled(Arc::clone(&root_recalled));
-        let nested = root.for_nested_target(30, 40);
-        assert_eq!(nested.nested_target, Some((30, 40)));
+        let nested = root.for_nested_target(
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
+        );
+        assert_eq!(
+            nested.nested_target,
+            Some((
+                ApplicationId::from_test_number(30),
+                ApplicationVersionId::from_test_number(40)
+            ))
+        );
         // Child cannot cite root's N·TAG, and child recalls never pollute root.
         assert_eq!(nested.recalled.cited("7·r00ttag123"), None);
         assert_eq!(nested.recalled.forget_target("7·r00ttag123"), None);

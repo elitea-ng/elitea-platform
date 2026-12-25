@@ -39,7 +39,7 @@ import {
   useLegalHolds,
   useReleaseLegalHold,
 } from './api/adminRetentionApi';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 type HoldScope = 'project' | 'agent' | 'user';
 
@@ -61,10 +61,9 @@ function subject(hold: LegalHold): string {
   }
 }
 
-/** A project or agent id as typed: digits or a GUID. */
-function objectIdOf(value: string): number | undefined {
-  const id = parseObjectId(value.trim());
-  return id === null ? undefined : wireId(id);
+/** A project or agent id as typed: a GUID. */
+function objectIdOf(value: string): string | undefined {
+  return parseObjectId(value.trim()) ?? undefined;
 }
 
 /** A user id as typed: a number above zero. */

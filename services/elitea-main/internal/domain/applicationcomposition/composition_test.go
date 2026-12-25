@@ -4,23 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 )
 
 type fakeSource map[int64]applicationcomposition.Version
 
 func (s fakeSource) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := s[id.VersionID.Int64()]
+	version, ok := s[number(id.VersionID)]
 	return version, ok, nil
 }
 
 func id(n int64) applicationcomposition.Identity {
-	return applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(n), VersionID: objectids.ApplicationVersionIDFromInt64(n)}
+	return applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(n)), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(n))}
+}
+
+// number is the test number a version id was made from: the decimal digits at
+// the end of its GUID.
+func number(v objectids.ApplicationVersionID) int64 {
+	n, err := strconv.ParseInt(v.String()[24:], 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	return n
 }
 
 func agent(name string, attached ...int64) applicationcomposition.Version {
@@ -342,7 +353,7 @@ type countingSource struct {
 }
 
 func (s *countingSource) Version(ctx context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	s.reads[id.VersionID.Int64()]++
+	s.reads[number(id.VersionID)]++
 	return s.fakeSource.Version(ctx, id)
 }
 

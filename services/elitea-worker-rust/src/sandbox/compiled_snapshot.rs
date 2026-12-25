@@ -1,4 +1,5 @@
 //! Exact runner snapshot JSON. Content identity does not grant execution authority.
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -42,7 +43,7 @@ pub(crate) struct Binding {
     pub(crate) revision: u8,
     pub(crate) reuse_policy: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) base_prepared_request_sha256: ContentSha256,
     pub(crate) source_sha256: ContentSha256,
     pub(crate) compilation_image_digest: String,
@@ -75,7 +76,7 @@ impl Binding {
             || self.reuse_policy != "snapshot_v1"
             || !platform_target
             || self.compilation_image_digest != self.execution_image_digest
-            || self.project_id <= 0
+            || !self.project_id.is_valid()
             || self.tenant_id.is_empty()
             || self.tenant_id.len() > 128
             || !self
@@ -296,7 +297,7 @@ impl SnapshotProfile {
         &self,
         job: &super::request::PreparedJob,
         tenant: &str,
-        project: i32,
+        project: ProjectId,
     ) -> io::Result<Binding> {
         let bytes = job.to_transport().map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
@@ -533,7 +534,9 @@ mod tests {
             30,
         )
         .unwrap();
-        let binding = profile.binding(&job, "tenant", 2).unwrap();
+        let binding = profile
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
+            .unwrap();
         assert!(binding.validate_job(&job).is_ok());
         let mut state = BTreeMap::new();
         state.insert("input".into(), serde_json::json!(2));
@@ -550,14 +553,18 @@ mod tests {
         assert_ne!(
             binding.key().unwrap(),
             profile
-                .binding(&changed, "tenant", 2)
+                .binding(&changed, "tenant", ProjectId::from_test_number(2))
                 .unwrap()
                 .key()
                 .unwrap()
         );
         assert_ne!(
             binding.key().unwrap(),
-            profile.binding(&job, "tenant", 3).unwrap().key().unwrap()
+            profile
+                .binding(&job, "tenant", ProjectId::from_test_number(3))
+                .unwrap()
+                .key()
+                .unwrap()
         );
         let source = PreparedJob::new(
             Language::Rust,
@@ -578,7 +585,11 @@ mod tests {
             30,
         )
         .unwrap();
-        assert!(profile.binding(&image, "tenant", 2).is_err());
+        assert!(
+            profile
+                .binding(&image, "tenant", ProjectId::from_test_number(2))
+                .is_err()
+        );
     }
     #[test]
     fn empty_bundle_profile_matches_only_dependency_free_jobs() {

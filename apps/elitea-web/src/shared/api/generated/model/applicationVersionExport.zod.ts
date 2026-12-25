@@ -52,10 +52,10 @@ import { VersionVariable } from "./versionVariable.zod";
 
 export const ApplicationVersionExport = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     status: zod.string(),
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     author_id: zod.string(),
     agent_type: zod.string(),
     instructions: zod.string(),

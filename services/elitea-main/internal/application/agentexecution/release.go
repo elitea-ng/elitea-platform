@@ -25,7 +25,7 @@ type ReleaseRun struct {
 // bindingVersionID is the version whose agent binding a governed run binds:
 // the release's version row for a release run, else versionID.
 func bindingVersionID(release *ReleaseRun, versionID objectids.ApplicationVersionID) objectids.ApplicationVersionID {
-	if release != nil && release.ApplicationVersionID > 0 {
+	if release != nil && release.ApplicationVersionID.Valid() {
 		return release.ApplicationVersionID
 	}
 	return versionID

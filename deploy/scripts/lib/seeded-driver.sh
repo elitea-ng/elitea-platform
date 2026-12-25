@@ -26,7 +26,7 @@
 
 # resolve_seeded_driver <reader-fn>
 #
-# Echoes "<pat-uuid> <project-id>" for the seeded driver, or nothing at all
+# Echoes "<pat-uuid> <project-guid>" for the seeded driver, or nothing at all
 # when no PAT owns a personal project.
 #
 # <reader-fn> is the name of a function taking one SQL string and echoing the
@@ -58,8 +58,10 @@ resolve_seeded_driver() {
         # Here `</dev/null` is doubly load-bearing: this loop's stdin is the
         # heredoc below, and a reader that consumed it would swallow the
         # remaining candidates after the first iteration.
+        # The tenant schema is p_ and the 32 digits of the project's GUID (ADR-0068).
+        seeded_driver_schema="p_$(printf '%s' "$seeded_driver_project" | tr -d '-')"
         seeded_driver_model="$("$seeded_driver_reader" \
-            "SELECT 1 FROM p_${seeded_driver_project}.configuration
+            "SELECT 1 FROM ${seeded_driver_schema}.configuration
               WHERE section = 'llm' AND type = 'llm_model' AND status_ok = true
               LIMIT 1" </dev/null)"
         if [ -n "$(printf '%s' "$seeded_driver_model" | tr -d '[:space:]')" ]; then

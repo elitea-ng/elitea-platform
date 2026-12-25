@@ -26,7 +26,7 @@ function run(id: string, overrides: Partial<EvalRun> = {}): EvalRun {
   return {
     id,
     dataset_id: '5',
-    application_version_id: 9,
+    application_version_id: '00000009-0000-4000-8001-000000000000',
     status: 'finished',
     execution_mode: 'predict_blocking',
     progress: { done: 2, total: 2 },
@@ -91,7 +91,7 @@ function mockUsage(byRun: Readonly<Record<string, Totals>>, settlements: Readonl
 }
 
 const BUDGET = {
-  project_id: 1,
+  project_id: '00000001-0000-4000-8001-000000000000',
   budget_period: 'monthly',
   can_see_amounts: true,
   limit_source: 'explicit',
@@ -115,7 +115,7 @@ function mockBudget(body: Record<string, unknown>, status = 200): void {
 function renderForm(runs: readonly EvalRun[]): void {
   renderWithEvaluationProviders(
     <RunStartForm
-      projectId="1"
+      projectId={'00000001-0000-4000-8001-000000000000'}
       runs={runs}
       datasets={[
         {
@@ -130,8 +130,8 @@ function renderForm(runs: readonly EvalRun[]): void {
       ]}
       dimensions={[dimension('3', 'ai'), dimension('4', 'ai'), dimension('7', 'human')]}
       suites={[]}
-      applicationId={42}
-      applicationVersionId={9}
+      applicationId={'00000042-0000-4000-8001-000000000000'}
+      applicationVersionId={'00000009-0000-4000-8001-000000000000'}
       isStarting={false}
       error={undefined}
       onStart={() => undefined}
@@ -210,7 +210,7 @@ describe('the run estimate', () => {
 
   it('shows no range from one run', async () => {
     mockUsage({ '114': usage() });
-    renderForm([run('114', { application_version_id: 8 })]);
+    renderForm([run('114', { application_version_id: '00000008-0000-4000-8001-000000000000' })]);
     await fillForm();
     expect(await screen.findByTestId('run-estimate-cost')).toHaveTextContent(`Estimated ${usd(0.09)}`);
     expect(screen.getByTestId('run-estimate-cost')).not.toHaveTextContent('Range');
@@ -327,7 +327,7 @@ describe('the remaining project budget', () => {
           <button type="button" onClick={() => setRuns([run('114')])}>
             end
           </button>
-          <RunEstimatePanel projectId="1" runs={runs} request={undefined} />
+          <RunEstimatePanel projectId={'00000001-0000-4000-8001-000000000000'} runs={runs} request={undefined} />
         </>
       );
     }

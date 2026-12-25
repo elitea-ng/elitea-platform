@@ -59,6 +59,12 @@ func TestIndexV2PreflightShippedBinary(t *testing.T) {
 	natsServer := natstest.Start(t)
 	natsServer.Bootstrap(t, nil)
 
+	// Built before the clock of the test starts.
+	migrateBinary := filepath.Join(root, "elitea-migrate")
+	preflightBinary := filepath.Join(root, "index-v2-preflight")
+	buildGoBinary(t, repositoryRoot, migrateBinary, "./cmd/elitea-migrate")
+	buildGoBinary(t, repositoryRoot, preflightBinary, "./cmd/index-v2-preflight")
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	containers := &containerSet{}
@@ -87,10 +93,6 @@ func TestIndexV2PreflightShippedBinary(t *testing.T) {
 	defer pool.Close()
 	bootstrapDatabase(t, ctx, repositoryRoot, pool)
 
-	migrateBinary := filepath.Join(root, "elitea-migrate")
-	preflightBinary := filepath.Join(root, "index-v2-preflight")
-	buildGoBinary(t, repositoryRoot, migrateBinary, "./cmd/elitea-migrate")
-	buildGoBinary(t, repositoryRoot, preflightBinary, "./cmd/index-v2-preflight")
 	runCommand(
 		t,
 		filepath.Join(repositoryRoot, "services", "elitea-main"),

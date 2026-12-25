@@ -39,12 +39,12 @@ Use the narrowest scope that stops the damage:
 <Step title="Suspend">
 In the UI: on the agent's page select **Stop agent**, or open **Admin › Kill switch** and select **Suspend**. Type a reason that names the incident.
 
-With the API, for one agent (project 7, agent 31):
+With the API, for one agent (the project and the agent are GUIDs):
 
 ```bash
-curl -sS -X POST "$ELITEA/api/v2/elitea_core/execution_suspensions/prompt_lib/7" \
+curl -sS -X POST "$ELITEA/api/v2/elitea_core/execution_suspensions/prompt_lib/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"scope":"agent","application_id":31,"reason":"INC-42: repeated customer e-mails"}'
+  -d '{"scope":"agent","application_id":"3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f","reason":"INC-42: repeated customer e-mails"}'
 ```
 
 For the whole platform:
@@ -96,7 +96,7 @@ If a replica cannot read the suspensions table and has no earlier copy (for exam
 
 ## Daily self-test
 
-The routine `main.kill_switch_selftest` checks the switch once a day by default. It suspends a synthetic agent (project 0, agent 0, which no real run uses), checks that admission refuses it within 10 seconds, resumes it, and checks that admission accepts it again. It does not run while maintenance mode is on. Change the schedule or turn it off in **Admin › Platform › Schedules and tasks**.
+The routine `main.kill_switch_selftest` checks the switch once a day by default. It suspends a synthetic agent (no project and no agent id, which no real run uses), checks that admission refuses it within 10 seconds, resumes it, and checks that admission accepts it again. It does not run while maintenance mode is on. Change the schedule or turn it off in **Admin › Platform › Schedules and tasks**.
 
 Each pass writes an audit event with the action `safety.kill_switch.selftest` and the event type `schedule`. For example:
 

@@ -38,7 +38,7 @@ import { server } from '../../test/setup';
 import { AIConfiguration } from './AIConfiguration';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -79,7 +79,7 @@ function setConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example.test/api/v2',
     vite_base_uri: '/',
-    vite_public_project_id: '99',
+    vite_public_project_id: '00000099-0000-4000-8001-000000000000',
   };
   resetConfigForTests();
 }

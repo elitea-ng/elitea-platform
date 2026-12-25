@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -89,7 +88,7 @@ func (s *WorkerEgressSources) WorkerEgressSettings(ctx context.Context) (platfor
 // writes this row, and a missing tenant table (undefinedTable) inside the
 // admission's transaction would abort it.
 func (s *WorkerEgressSources) WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -178,29 +177,35 @@ WHERE execution_id = $1`, executionID).Scan(&contextBytes, &digest)
 		return nil, workeregress.ErrSecurityContextInvalid
 	}
 	var targetIDs []string
-	var digestOnly []int64
+	var digestOnly []objectids.ToolkitID
 	// The frozen (reference, toolkit) pairs the Atlassian gateway branch
 	// reads: reference "" is a toolkit whose reference the broker resolves
 	// from the one usable grant.
 	var frozenRefs []string
-	var frozenToolkits []int64
+	var frozenToolkits []objectids.ToolkitID
 	for _, frozen := range stored.GetCredentialReferences() {
 		switch {
 		case frozen.GetTargetBindingId() != "":
 			if agentIdentityIsUUID(frozen.GetTargetBindingId()) {
 				targetIDs = append(targetIDs, frozen.GetTargetBindingId())
 			}
-		case frozen.GetCredentialReferenceId() == "" && frozen.GetToolkitId() > 0:
-			digestOnly = append(digestOnly, frozen.GetToolkitId())
+		case frozen.GetCredentialReferenceId() == "":
+			if toolkit, ok := objectids.Param[objectids.ToolkitID](frozen.GetToolkitId()); ok {
+				digestOnly = append(digestOnly, toolkit)
+			}
 		}
 		reference := frozen.GetCredentialReferenceId()
-		if frozen.GetToolkitId() > 0 && (reference == "" || agentIdentityIsUUID(reference)) {
+		if toolkit, ok := objectids.Param[objectids.ToolkitID](frozen.GetToolkitId()); ok && (reference == "" || agentIdentityIsUUID(reference)) {
 			frozenRefs = append(frozenRefs, reference)
-			frozenToolkits = append(frozenToolkits, frozen.GetToolkitId())
+			frozenToolkits = append(frozenToolkits, toolkit)
 		}
 	}
 	if len(targetIDs) == 0 && len(digestOnly) == 0 && len(frozenToolkits) == 0 {
 		return nil, nil
+	}
+	tenant, ok := objectids.Param[objectids.ProjectID](stored.GetTenantProjectId())
+	if !ok {
+		return nil, workeregress.ErrSecurityContextInvalid
 	}
 	binding := stored.GetAgentBindingId()
 	if !agentIdentityIsUUID(binding) {
@@ -209,14 +214,14 @@ WHERE execution_id = $1`, executionID).Scan(&contextBytes, &digest)
 	rows, err := db.Query(ctx, `
 SELECT t.target_identity, t.audience
 FROM elitea_identity.target_bindings AS t
-WHERE t.tenant_project_id = $1 AND t.id = ANY($2::uuid[])
+WHERE t.tenant_project_id = $1::uuid AND t.id = ANY($2::uuid[])
 UNION
 SELECT t.target_identity, t.audience
 FROM elitea_identity.credential_use_grants AS g
 JOIN elitea_identity.target_bindings AS t
   ON t.id = g.target_binding_id AND t.tenant_project_id = g.tenant_project_id
 WHERE $3::text <> '' AND g.tenant_project_id = $1 AND g.agent_binding_id = NULLIF($3, '')::uuid
-  AND g.toolkit_id = ANY($4::bigint[]) AND g.state = 'active'
+  AND g.toolkit_id = ANY($4::uuid[]) AND g.state = 'active'
   AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
   AND 'use' = ANY (g.capabilities)
 UNION
@@ -226,7 +231,7 @@ UNION
 -- while that reference is active and the agent binding holds an active,
 -- unexpired use grant for it: what the broker would release.
 SELECT $5::text, ''
-FROM unnest($7::text[], $8::bigint[]) AS f(reference_id, toolkit_id)
+FROM unnest($7::text[], $8::uuid[]) AS f(reference_id, toolkit_id)
 JOIN elitea_identity.credential_use_grants AS g
   ON g.tenant_project_id = $1 AND g.agent_binding_id = NULLIF($3, '')::uuid
  AND g.toolkit_id = f.toolkit_id
@@ -238,7 +243,7 @@ JOIN elitea_identity.credential_references AS r
  AND r.target_binding_id = g.target_binding_id
 WHERE $3::text <> '' AND r.state = 'active' AND r.class = 'oauth_delegated'
   AND r.provider_type = ANY($6::text[])`,
-		stored.GetTenantProjectId(), targetIDs, binding, digestOnly,
+		tenant, targetIDs, binding, digestOnly,
 		provideroauth.AtlassianAPIURL, provideroauth.AtlassianGatewayProviders(),
 		frozenRefs, frozenToolkits)
 	if err != nil {
@@ -269,7 +274,7 @@ WHERE $3::text <> '' AND r.state = 'active' AND r.class = 'oauth_delegated'
 // project's text. It reads through the pool, as WorkerEgressProjectEntries
 // does.
 func (s *WorkerEgressSources) AIDisclosureProjectSetting(ctx context.Context, projectID objectids.ProjectID) (workercontentcontrols.ProjectSetting, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return workercontentcontrols.ProjectSetting{}, err
 	}

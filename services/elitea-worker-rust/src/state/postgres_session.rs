@@ -19,6 +19,7 @@ use adk_rust::session::{
 use adk_rust::{AdkError, AdkIdentity, ErrorCategory, ErrorComponent, Event};
 use async_trait::async_trait;
 use chrono::{DateTime, TimeZone as _, Utc};
+use elitea_object_ids::ProjectId;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -335,8 +336,8 @@ fn active_seed_sql() -> &'static str {
 #[derive(Clone)]
 pub(crate) struct SessionWriterAuthority {
     tenant_id: String,
-    resource_project_id: i32,
-    projection_project_id: i32,
+    resource_project_id: ProjectId,
+    projection_project_id: ProjectId,
     capability_id: &'static str,
     definition_digest: [u8; 32],
     thread_id: String,
@@ -358,8 +359,8 @@ impl SessionWriterAuthority {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         tenant_id: String,
-        resource_project_id: i32,
-        projection_project_id: i32,
+        resource_project_id: ProjectId,
+        projection_project_id: ProjectId,
         capability_id: &'static str,
         definition_digest: [u8; 32],
         thread_id: String,
@@ -420,8 +421,8 @@ impl SessionWriterAuthority {
             || !bounded(&self.claim_id, MAX_IDENTITY_BYTES)
             || !bounded(&self.workload_session_id, MAX_IDENTITY_BYTES)
             || !bounded(&self.producer_id, MAX_IDENTITY_BYTES)
-            || self.resource_project_id <= 0
-            || self.projection_project_id <= 0
+            || !self.resource_project_id.is_valid()
+            || !self.projection_project_id.is_valid()
             || !matches!(
                 self.capability_id,
                 APPLICATION_CAPABILITY_ID | ADHOC_CAPABILITY_ID
@@ -535,8 +536,8 @@ impl fmt::Debug for PostgresSessionService {
 #[derive(Clone)]
 pub(in crate::state) struct SessionWriterKey {
     pub(in crate::state) tenant_id: String,
-    pub(in crate::state) resource_project_id: i32,
-    pub(in crate::state) projection_project_id: i32,
+    pub(in crate::state) resource_project_id: ProjectId,
+    pub(in crate::state) projection_project_id: ProjectId,
     pub(in crate::state) capability_id: &'static str,
     pub(in crate::state) session_family: &'static str,
     pub(in crate::state) definition_digest: [u8; 32],
@@ -784,8 +785,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -886,8 +887,8 @@ WHERE tenant_id = $1
         };
         sqlx::query_scalar::<_, i64>(writer_sql)
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -966,8 +967,8 @@ INSERT INTO elitea_runtime.agent_sessions (
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1043,8 +1044,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1080,8 +1081,8 @@ WHERE tenant_id = $1
             i64::try_from(fetch_limit).map_err(|_| PostgresSessionError::ResourceExhausted)?;
         let rows = sqlx::query(sqlx::AssertSqlSafe(load_events_sql()))
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -1185,8 +1186,8 @@ WHERE tenant_id = $1
             } else {
                 let stored = sqlx::query(sqlx::AssertSqlSafe(events_since_sql()))
                     .bind(&self.authority.tenant_id)
-                    .bind(self.authority.resource_project_id)
-                    .bind(self.authority.projection_project_id)
+                    .bind(self.authority.resource_project_id.as_uuid())
+                    .bind(self.authority.projection_project_id.as_uuid())
                     .bind(self.authority.capability_id)
                     .bind(SESSION_FAMILY)
                     .bind(self.authority.definition_digest.as_slice())
@@ -1286,8 +1287,8 @@ WHERE tenant_id = $1
                 ",
             )
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -1333,8 +1334,8 @@ WHERE tenant_id = $1
         let (mut state, _) = self.load_session_row(&mut transaction).await?;
         let stored = sqlx::query(sqlx::AssertSqlSafe(active_seed_sql()))
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -1440,8 +1441,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1571,8 +1572,8 @@ WHERE tenant_id = $1
       AND session_id = $10",
             )
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -1601,8 +1602,8 @@ WHERE tenant_id = $1
         );
         let (count, bytes) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(&*query))
             .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id)
-            .bind(self.authority.projection_project_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
             .bind(self.authority.capability_id)
             .bind(SESSION_FAMILY)
             .bind(self.authority.definition_digest.as_slice())
@@ -1651,8 +1652,8 @@ RETURNING next_event_ordinal - 1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1690,8 +1691,8 @@ FOR UPDATE
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1726,8 +1727,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1770,8 +1771,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
+        .bind(self.authority.resource_project_id.as_uuid())
+        .bind(self.authority.projection_project_id.as_uuid())
         .bind(self.authority.capability_id)
         .bind(SESSION_FAMILY)
         .bind(self.authority.definition_digest.as_slice())
@@ -1986,8 +1987,8 @@ RETURNING writer_claim_id
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2028,8 +2029,8 @@ INSERT INTO elitea_runtime.agent_session_events (
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2081,8 +2082,8 @@ FOR UPDATE
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2111,8 +2112,8 @@ DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2155,8 +2156,8 @@ FOR UPDATE
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2186,8 +2187,8 @@ DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2224,8 +2225,8 @@ WHERE tenant_id = $1
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())
@@ -2264,8 +2265,8 @@ WHERE tenant_id = $1
         ",
     )
     .bind(&authority.tenant_id)
-    .bind(authority.resource_project_id)
-    .bind(authority.projection_project_id)
+    .bind(authority.resource_project_id.as_uuid())
+    .bind(authority.projection_project_id.as_uuid())
     .bind(authority.capability_id)
     .bind(SESSION_FAMILY)
     .bind(authority.definition_digest.as_slice())

@@ -471,7 +471,7 @@ func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
 		&slice.ReasoningTokens); err != nil {
 		return UsageSlice{}, err
 	}
-	id := strconv.FormatInt(projectID.Int64(), 10)
+	id := projectID.String()
 	slice.Key = "project:" + id
 	// An unresolvable id renders AS the id rather than as a blank cell or an
 	// invented "(deleted)": the row's spend is real, and the id is the only

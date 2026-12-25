@@ -17,18 +17,18 @@ import { evalDimensionQueryKeys } from './useEvalDimensions';
 describe('evalDimensionQueryKeys', () => {
   it('scopes every key to the project', () => {
     expect(evalDimensionQueryKeys.all('7')).toEqual(['evalDimensions', '7']);
-    expect(evalDimensionQueryKeys.list('7', 42)).toEqual(['evalDimensions', '7', 'list', 42]);
+    expect(evalDimensionQueryKeys.list('7', '00000042-0000-4000-8001-000000000000')).toEqual(['evalDimensions', '7', 'list', '00000042-0000-4000-8001-000000000000']);
     expect(evalDimensionQueryKeys.list('7', undefined)).toEqual(['evalDimensions', '7', 'list', 'project']);
   });
 
   it('keeps the list key under the invalidation prefix', () => {
     const all = evalDimensionQueryKeys.all('7');
-    const list = evalDimensionQueryKeys.list('7', 42);
+    const list = evalDimensionQueryKeys.list('7', '00000042-0000-4000-8001-000000000000');
     expect(list.slice(0, all.length)).toEqual([...all]);
   });
 
   it('separates one agent-scoped listing from another', () => {
-    expect(evalDimensionQueryKeys.list('7', 1)).not.toEqual(evalDimensionQueryKeys.list('7', 2));
-    expect(evalDimensionQueryKeys.list('7', 1)).not.toEqual(evalDimensionQueryKeys.list('8', 1));
+    expect(evalDimensionQueryKeys.list('7', '00000001-0000-4000-8001-000000000000')).not.toEqual(evalDimensionQueryKeys.list('7', '00000002-0000-4000-8001-000000000000'));
+    expect(evalDimensionQueryKeys.list('7', '00000001-0000-4000-8001-000000000000')).not.toEqual(evalDimensionQueryKeys.list('8', '00000001-0000-4000-8001-000000000000'));
   });
 });

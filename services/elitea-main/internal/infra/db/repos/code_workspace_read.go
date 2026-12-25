@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -35,7 +34,7 @@ func (r *CodeIntentRepository) WithCodeWorkspaceRead(ctx context.Context, author
 		}
 		claim := storage.ContentClaim{ExecutionID: view.ExecutionID, Generation: view.Generation, ClaimID: view.ClaimID, FenceToken: bytes.Clone(token)}
 		access, err := r.lockAccessIdentity(ctx, tx, claim, "RUNNING", view.WorkerIdentity)
-		if err != nil || access.tenant != view.TenantID || objectids.ProjectIDFromInt64(access.project) != view.ProjectID || access.attempt != view.ClaimAttempt || access.epoch != view.LeaseEpoch || access.now.UnixMilli() >= view.ExpiresAtUnixMillis {
+		if err != nil || access.tenant != view.TenantID || access.project != view.ProjectID || access.attempt != view.ClaimAttempt || access.epoch != view.LeaseEpoch || access.now.UnixMilli() >= view.ExpiresAtUnixMillis {
 			return storage.ErrContentUnauthorized
 		}
 		var original storage.OriginalCodeVisit

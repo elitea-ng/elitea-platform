@@ -6,12 +6,12 @@ import (
 	"errors"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
 
@@ -72,7 +72,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 	configurationProjectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
-	if ctx == nil || configurationProjectID <= 0 {
+	if ctx == nil || !configurationProjectID.Valid() {
 		return nil, ErrCurrentUnsecretRejected
 	}
 	if err := ctx.Err(); err != nil {
@@ -87,7 +87,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 		ctx:         ctx,
 		vaults:      u.vaults,
 		projectOnly: u.projectOnly,
-		projectID:   objectids.ProjectIDFromInt64(int64(configurationProjectID)),
+		projectID:   configurationProjectID,
 		resolved:    make(map[string]currentSecretResolution),
 	}
 	value, err := walker.clone(data, 0)
@@ -118,7 +118,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 // ToolkitSecretCredentialID is the inventory id of a vault secret a
 // toolkit names: "<project id>:<secret name>".
 func ToolkitSecretCredentialID(projectID objectids.ProjectID, name string) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + ":" + name
+	return idforms.ToolkitSecretKey(projectID.String(), name)
 }
 
 type currentSecretResolution struct {

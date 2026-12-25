@@ -43,11 +43,11 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (int64, error) {
+		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
 			attempts.Add(1)
 			entered <- userID
 			<-release
-			return 0, nil
+			return objectids.ProjectID{}, nil
 		})
 
 	// Started together on purpose. The attempt blocks until this test releases
@@ -117,11 +117,11 @@ func TestAnotherUserTakesAnAttemptOfItsOwn(t *testing.T) {
 	// A budget of two, because the production budget is one and this test is
 	// about the KEY rather than about the budget. The case where the budget is
 	// what refuses the second user is the next test.
-	ensurer := newSeamEnsurer(t, 2, maxQueuedProvisions, func(_ context.Context, userID int64) (int64, error) {
+	ensurer := newSeamEnsurer(t, 2, maxQueuedProvisions, func(_ context.Context, userID int64) (objectids.ProjectID, error) {
 		attempts.Add(1)
 		entered <- userID
 		<-release
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	})
 
 	first := ensurer.EnsureStarted(9)
@@ -162,11 +162,11 @@ func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (int64, error) {
+		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
 			attempts.Add(1)
 			entered <- userID
 			<-release
-			return 0, nil
+			return objectids.ProjectID{}, nil
 		})
 
 	holder := ensurer.EnsureStarted(9)
@@ -233,12 +233,12 @@ func TestTheQueueIsDrainedOldestFirst(t *testing.T) {
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (int64, error) {
+		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
 			entered <- userID
 			if userID == 1 {
 				<-release
 			}
-			return 0, nil
+			return objectids.ProjectID{}, nil
 		})
 
 	// User 1 takes the slot and holds it, so the rest are enqueued in the
@@ -284,10 +284,10 @@ func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
 	release := make(chan struct{})
 
 	// One slot, one waiting place.
-	ensurer := newSeamEnsurer(t, 1, 1, func(_ context.Context, userID int64) (int64, error) {
+	ensurer := newSeamEnsurer(t, 1, 1, func(_ context.Context, userID int64) (objectids.ProjectID, error) {
 		entered <- userID
 		<-release
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	})
 
 	if ensurer.EnsureStarted(9) == nil {
@@ -331,7 +331,7 @@ func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
 // rot with no test noticing. The pool is a zero value nothing dereferences,
 // because `attempt` replaces the only method that reads it.
 func newSeamEnsurer(
-	t *testing.T, budget, queued int, attempt func(context.Context, int64) (int64, error),
+	t *testing.T, budget, queued int, attempt func(context.Context, int64) (objectids.ProjectID, error),
 ) *Ensurer {
 	t.Helper()
 	ensurer, err := NewEnsurer(&pgxpool.Pool{}, refusingProvisioner{})

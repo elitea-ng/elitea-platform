@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAutomaticActions, useWorkforcePolicyActions } from '@/features/agent-workforce';
 import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
 import type { Application } from '@/shared/api/generated/model';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * The 14-day Undo of an automatic hire, offered on its Workshop list row
@@ -20,7 +20,7 @@ export function useProbationUndo(projectId: string, rows: readonly Application[]
   const { decide } = useWorkforcePolicyActions(projectId);
   const { mutate } = decide;
   const actionByApplication = useMemo(() => {
-    const map = new Map<number, number>();
+    const map = new Map<string, number>();
     for (const action of actions.data?.rows ?? []) {
       if (action.kind === 'auto_hire' && action.status === 'applied') map.set(action.application_id, action.id);
     }
@@ -29,7 +29,7 @@ export function useProbationUndo(projectId: string, rows: readonly Application[]
 
   return useCallback(
     (application: Application) => {
-      const actionId = application.meta?.['on_probation'] === true ? actionByApplication.get(wireId(application.id)) : undefined;
+      const actionId = application.meta?.['on_probation'] === true ? actionByApplication.get(application.id) : undefined;
       if (actionId === undefined) return undefined;
       return () =>
         mutate(

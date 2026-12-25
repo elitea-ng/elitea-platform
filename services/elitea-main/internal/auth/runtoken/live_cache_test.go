@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type countingLeases struct {
@@ -26,7 +28,7 @@ func TestCachedLeasesReuseOnlyALiveAnswer(t *testing.T) {
 	inner := &countingLeases{live: true}
 	cache := NewCachedLeases(inner)
 	cache.now = func() time.Time { return now }
-	binding := Binding{ClaimID: "c", ExecutionID: "e", Generation: 1, FenceToken: make([]byte, 32), ProjectID: 7, UserID: 3, TokenID: 9}
+	binding := Binding{ClaimID: "c", ExecutionID: "e", Generation: 1, FenceToken: make([]byte, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, TokenID: 9}
 
 	for range 3 {
 		if live, err := cache.ClaimLive(ctx, binding); !live || err != nil {

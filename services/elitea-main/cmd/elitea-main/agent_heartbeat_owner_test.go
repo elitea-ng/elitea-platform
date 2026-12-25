@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -22,19 +23,19 @@ func (r heartbeatOwnerResolver) ResolvePermissions(context.Context, auth.User, s
 // run-identity check (#1868), and keeps a resolver error an error.
 func TestOwnerCanRunUsesThePipelineRunIdentityCheck(t *testing.T) {
 	ctx := context.Background()
-	if ok, err := ownerCanRun(heartbeatOwnerResolver{permissions: []string{v2pipelinetriggers.RunPermission}})(ctx, 1, 3); err != nil || !ok {
+	if ok, err := ownerCanRun(heartbeatOwnerResolver{permissions: []string{v2pipelinetriggers.RunPermission}})(ctx, objectids.ProjectIDFromTestNumber(1), 3); err != nil || !ok {
 		t.Fatalf("held = %v, %v", ok, err)
 	}
-	if ok, err := ownerCanRun(heartbeatOwnerResolver{})(ctx, 1, 3); err != nil || ok {
+	if ok, err := ownerCanRun(heartbeatOwnerResolver{})(ctx, objectids.ProjectIDFromTestNumber(1), 3); err != nil || ok {
 		t.Fatalf("not held = %v, %v", ok, err)
 	}
 	boom := errors.New("rbac down")
-	if ok, err := ownerCanRun(heartbeatOwnerResolver{err: boom})(ctx, 1, 3); !errors.Is(err, boom) || ok {
+	if ok, err := ownerCanRun(heartbeatOwnerResolver{err: boom})(ctx, objectids.ProjectIDFromTestNumber(1), 3); !errors.Is(err, boom) || ok {
 		t.Fatalf("resolver error = %v, %v", ok, err)
 	}
 	// No resolver is no decision: the act fails, it does not read as a lost
 	// permission.
-	if ok, err := ownerCanRun(nil)(ctx, 1, 3); !errors.Is(err, v2pipelinetriggers.ErrNoRunPermissionResolver) || ok {
+	if ok, err := ownerCanRun(nil)(ctx, objectids.ProjectIDFromTestNumber(1), 3); !errors.Is(err, v2pipelinetriggers.ErrNoRunPermissionResolver) || ok {
 		t.Fatalf("no resolver = %v, %v", ok, err)
 	}
 }

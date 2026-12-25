@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AgentToolkitPinRequest = zod.object({
-  project_id: zod.int().min(1),
+  project_id: zod.uuid(),
 });
 
 export type AgentToolkitPinRequest = zod.input<typeof AgentToolkitPinRequest>;

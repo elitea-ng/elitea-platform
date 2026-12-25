@@ -57,8 +57,8 @@ export const ExternalAgentIdentityDriftFinding = zod
       .describe(
         "The record the finding suspended or replaced; null for an orphan.",
       ),
-    tenant_project_id: zod.int().nullable(),
-    application_id: zod.int().nullable(),
+    tenant_project_id: zod.uuid().nullable(),
+    application_id: zod.uuid().nullable(),
     revocation_epoch: zod
       .int()
       .describe(

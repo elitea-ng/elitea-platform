@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"sync"
 	"time"
 
@@ -81,7 +82,7 @@ func (m *memStore) CreateExternalIdentity(_ context.Context, e identity.External
 	}
 	m.identities[e.ID] = e
 	return e, m.appendLocked(securityaudit.SecurityEvent{Type: securityaudit.TypeExternalIdentityChanged,
-		Time: e.UpdatedAt, TenantProjectID: e.TenantProjectID, Action: "external_identity.create"})
+		Time: e.UpdatedAt, Action: "external_identity.create"}.InProject(uuid.UUID(e.TenantProjectID)))
 }
 
 func (m *memStore) GetExternalIdentity(_ context.Context, id string) (identity.ExternalAgentIdentity, error) {
@@ -104,10 +105,10 @@ func (m *memStore) ListExternalIdentities(context.Context, identity.ExternalList
 	return out, nil
 }
 
-func (m *memStore) activeBindingsLocked(tenant int64, id string) int {
+func (m *memStore) activeBindingsLocked(tenant objectids.ProjectID, id string) int {
 	n := 0
 	for _, b := range m.bindings {
-		if b.TenantProjectID.Int64() == tenant && b.ExternalAgentIdentityID == id && b.State == identity.BindingActive {
+		if b.TenantProjectID == tenant && b.ExternalAgentIdentityID == id && b.State == identity.BindingActive {
 			n++
 		}
 	}
@@ -117,7 +118,7 @@ func (m *memStore) activeBindingsLocked(tenant int64, id string) int {
 func (m *memStore) ActiveBindingCount(_ context.Context, tenant objectids.ProjectID, id string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.activeBindingsLocked(tenant.Int64(), id), nil
+	return m.activeBindingsLocked(tenant, id), nil
 }
 
 func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, apply func(identity.ExternalAgentIdentity, int) (identity.ExternalAgentIdentity, error)) (identity.ExternalAgentIdentity, error) {
@@ -127,7 +128,7 @@ func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, appl
 	if !ok {
 		return identity.ExternalAgentIdentity{}, identity.ErrExternalIdentityNotFound
 	}
-	next, err := apply(current, m.activeBindingsLocked(current.TenantProjectID.Int64(), id))
+	next, err := apply(current, m.activeBindingsLocked(current.TenantProjectID, id))
 	if err != nil {
 		return identity.ExternalAgentIdentity{}, err
 	}
@@ -136,8 +137,8 @@ func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, appl
 	}
 	m.identities[id] = next
 	return next, m.appendLocked(securityaudit.SecurityEvent{Type: securityaudit.TypeExternalIdentityChanged,
-		Time: next.UpdatedAt, TenantProjectID: next.TenantProjectID, Action: "external_identity." + string(next.State),
-		RevocationEpoch: next.RevocationEpoch})
+		Time: next.UpdatedAt, Action: "external_identity." + string(next.State),
+		RevocationEpoch: next.RevocationEpoch}.InProject(uuid.UUID(next.TenantProjectID)))
 }
 
 // ---- SessionStore ----

@@ -111,7 +111,7 @@ func signalRefusalPresented(r *http.Request, reason string) {
 	if !anyCredentialPresented(r) {
 		return
 	}
-	signalRefusal(r, 0, reason)
+	signalRefusal(r, objectids.ProjectID{}, reason)
 }
 
 // anyCredentialPresented reports a request that carries a secret on one of

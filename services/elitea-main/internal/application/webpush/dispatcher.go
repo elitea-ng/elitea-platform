@@ -427,7 +427,7 @@ func BuildPayload(row Notification) ([]byte, string, bool) {
 		Type: row.EventType, NotificationID: row.ID, ProjectID: row.ProjectID,
 		ConversationUUID: boundedID(meta.ConversationUUID),
 	}
-	if payload.ProjectID <= 0 {
+	if !payload.ProjectID.Valid() {
 		payload.ProjectID = meta.ProjectID
 	}
 	urgency := "normal"

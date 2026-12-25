@@ -20,9 +20,8 @@ package legacyrbac_test
 //   - the standing-set call answers the same with and without an elevation.
 
 import (
-	"context"
 	"fmt"
-	"os"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,11 +35,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // elevationTestStart is the start of every elevation of this file; the
@@ -463,59 +459,9 @@ func elevationSessionID() string {
 	return strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", "")
 }
 
-// newElevationLedgerDatabase is an isolated database with 001_initial.sql and
-// the shared corpus applied.
+// newElevationLedgerDatabase is an isolated database of the converted (GUID)
+// catalogue, with the shared corpus applied.
 func newElevationLedgerDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-	databaseName := fmt.Sprintf("elitea_rbac_elevation_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s: the DROP queues behind the CREATE DATABASE calls of every
-		// package `go test ./...` runs at the same time (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
-	})
-	bootstrap, err := os.ReadFile("../db/migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

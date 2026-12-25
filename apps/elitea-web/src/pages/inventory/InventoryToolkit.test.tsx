@@ -57,7 +57,7 @@ describe('InventoryToolkit', () => {
   it('reports a toolkit it could not read, and renders no workspace', async () => {
     server.use(http.get(TOOLKIT_ROUTE, () => HttpResponse.json({ error: 'not found' }, { status: 404 })));
 
-    renderWithProviders(<InventoryToolkit projectId="7" toolkitId="9999" />);
+    renderWithProviders(<InventoryToolkit projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00009999-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('inventory-toolkit-error', undefined, { timeout: 10_000 })).toBeVisible();
     // NOT an empty workspace. The two look nothing alike to a reader and
@@ -78,7 +78,7 @@ describe('InventoryToolkit', () => {
       ),
     );
 
-    renderWithProviders(<InventoryToolkit projectId="7" toolkitId="42" />);
+    renderWithProviders(<InventoryToolkit projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('inventory-workspace', undefined, { timeout: 10_000 })).toBeVisible();
     // The name the page resolved reaches the header (issue 3922): with two
     // inventories in a project, the workspace says which one is open.
@@ -99,7 +99,7 @@ describe('InventoryToolkit', () => {
       ),
     );
 
-    renderWithProviders(<InventoryToolkit projectId="7" toolkitId="42" />);
+    renderWithProviders(<InventoryToolkit projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('inventory-workspace', undefined, { timeout: 10_000 });
     // No model configured, so ingestion is refused and the screen says so
     // rather than offering a control that would fail inside the provider.

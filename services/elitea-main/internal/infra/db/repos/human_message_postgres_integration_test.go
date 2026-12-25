@@ -8,6 +8,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -19,22 +20,22 @@ func TestHumanMessageRepoStoresAPeopleOnlyMessageOnceAndWithNoTurn(t *testing.T)
 	repo := NewHumanMessageRepo(pool)
 	ctx := context.Background()
 
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'people', 42, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	var sender int
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
     SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
@@ -42,7 +43,7 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 	}
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: 1, AuthorUserID: 42, ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: conversationUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "@Aksana can you see this?",
@@ -60,10 +61,10 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 	if err := pool.QueryRow(ctx, `
 SELECT g.author_participant_id, COALESCE(g.sent_to_id, 0), g.author_kind, cardinality(g.addressed_to),
        g.meta::text, t.content,
-       (SELECT count(*) FROM p_1.chat_message_group r WHERE r.reply_to_id = g.id)
-FROM p_1.chat_message_group g
-JOIN p_1.chat_message_items i ON i.message_group_id = g.id
-JOIN p_1.chat_messages_text t ON t.id = i.id
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group r WHERE r.reply_to_id = g.id)
+FROM p_00000000000000000000000000000001.chat_message_group g
+JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
+JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &add
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
 	var groups int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
 
@@ -109,21 +110,21 @@ func TestHumanMessageRepoIdempotencyConflicts(t *testing.T) {
 
 	conversation := func(name string) string {
 		t.Helper()
-		var id int
+		var id objectids.ConversationID
 		var uuid string
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 42, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, name).Scan(&id, &uuid); err != nil {
+RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, id); err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +134,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	secondUUID := conversation("second")
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: 1, AuthorUserID: 42, ConversationUUID: firstUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: firstUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "hello people",
@@ -145,7 +146,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	// The group is stamped as a human message to nobody in particular.
 	var cause, visibility string
 	var addressed int
-	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
 		message.QuestionID).Scan(&cause, &visibility, &addressed); err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +163,9 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 
 	// An id that already started a turn: its question has a reply group.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.id, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_message_group g WHERE g.uuid = $1::uuid`, message.QuestionID); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group g WHERE g.uuid = $1::uuid`, message.QuestionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.PostHumanMessage(ctx, message); !errors.Is(err, executionapp.ErrIdempotencyConflict) {

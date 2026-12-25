@@ -53,8 +53,8 @@ export const InboundWebhook = zod
       .describe("The webhook id; also the last part of its address."),
     name: zod.string().min(1).max(inboundWebhookNameMax),
     description: zod.string().max(inboundWebhookDescriptionMax).optional(),
-    application_id: zod.int(),
-    version_id: zod.int(),
+    application_id: zod.uuid(),
+    version_id: zod.uuid(),
     target_kind: zod.enum(["pipeline", "agent"]),
     state: zod.enum([
       "active",

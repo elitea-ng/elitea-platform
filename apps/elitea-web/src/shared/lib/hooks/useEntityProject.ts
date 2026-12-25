@@ -2,7 +2,7 @@
  * Which project a beside-chat entity (an agent or pipeline participant) lives in, and whether that is the public one.
  *
  * Project ids are per project: an entity's id means something only together with its own project
- * (`entity_meta.project_id`), which is a NUMBER in real data and may differ from the project the person has
+ * (`entity_meta.project_id`), which is a GUID and may differ from the project the person has
  * selected. Everything the editors read or write for such an entity addresses `ownProjectId`, never the selected
  * project with a foreign id (issue 3962). The public project is the server's answer (`usePublicProjectScope`),
  * compared as strings; `known` is false while that answer is in flight or when there is none, and a caller must not
@@ -23,13 +23,10 @@ export interface EntityProject {
 }
 
 /**
- * `entity_meta.project_id` as a string when it is a project id (a number or a GUID); undefined when it is missing,
- * blank or not a number.
+ * `entity_meta.project_id` when it is a project GUID; undefined when it is missing, blank or an old number.
  */
 function ownProjectIdOf(entityProjectId: ProjectId | null | undefined): string | undefined {
-  if (entityProjectId === undefined || entityProjectId === null) return undefined;
-  const id = parseObjectId(typeof entityProjectId === 'string' ? entityProjectId.trim() : entityProjectId);
-  return id === null ? undefined : String(id);
+  return parseObjectId(entityProjectId) ?? undefined;
 }
 
 /**

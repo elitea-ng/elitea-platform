@@ -418,12 +418,12 @@ func TestVirtualKeyInjectedFromHeader(t *testing.T) {
 	h := newTestHandler(fake, nil, nil)
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"m","messages":[]}`))
-	req.Header.Set(headerProjectID, "4242")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000004242")
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
 
-	if fake.lastVK != "4242" {
-		t.Errorf("virtual key = %q, want 4242", fake.lastVK)
+	if fake.lastVK != "00000000-0000-0000-0000-000000004242" {
+		t.Errorf("virtual key = %q, want 00000000-0000-0000-0000-000000004242", fake.lastVK)
 	}
 }
 
@@ -432,7 +432,7 @@ func TestIdentitySignatureRejectedWhenInvalid(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, secret)
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"m","messages":[]}`))
-	req.Header.Set(headerProjectID, "1")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000001")
 	req.Header.Set(headerSignature, "sha256=deadbeef")
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
@@ -447,9 +447,9 @@ func TestIdentitySignatureAcceptedWhenValid(t *testing.T) {
 	fake := &fakeRouter{chatResp: &schemas.BifrostChatResponse{ID: "ok"}}
 	h := newTestHandler(fake, nil, secret)
 
-	id := identity{projectID: "77"}
+	id := identity{projectID: "00000000-0000-0000-0000-000000000077"}
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"m","messages":[]}`))
-	req.Header.Set(headerProjectID, "77")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000077")
 	req.Header.Set(headerSignature, id.sign(secret))
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
@@ -457,8 +457,8 @@ func TestIdentitySignatureAcceptedWhenValid(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	if fake.lastVK != "77" {
-		t.Errorf("virtual key = %q, want 77", fake.lastVK)
+	if want := "00000000-0000-0000-0000-000000000077"; fake.lastVK != want {
+		t.Errorf("virtual key = %q, want %s", fake.lastVK, want)
 	}
 }
 

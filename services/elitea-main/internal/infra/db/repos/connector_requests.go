@@ -10,12 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -119,7 +119,7 @@ func connectorEvent(request connectorapproval.Request, action string, actorID in
 		out = append(out, "scope:platform")
 	} else {
 		for _, id := range request.ProjectIDs {
-			out = append(out, "project:"+strconv.FormatInt(id.Int64(), 10))
+			out = append(out, "project:"+id.String())
 		}
 	}
 	if typeReason := "toolkit_type:" + strings.ToLower(request.ToolkitType); auditReason(typeReason) {
@@ -134,10 +134,10 @@ func connectorEvent(request connectorapproval.Request, action string, actorID in
 		out = out[:32]
 	}
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeConnectorApproval, TenantProjectID: request.ProjectID, Action: action,
+		Type: securityaudit.TypeConnectorApproval, Action: action,
 		Reasons: out, PrincipalRef: principal, ResourceType: "connector_request",
 		ResourceID: strconv.FormatInt(request.ID, 10),
-	}
+	}.InProject(uuid.UUID(request.ProjectID))
 }
 
 // auditReason keeps only what the audit reason grammar admits.
@@ -180,7 +180,7 @@ func (s *ConnectorRequests) inTx(ctx context.Context, fn func(pgx.Tx) error) err
 // Create stores a new request in the requesting project, as a draft or (with
 // submit) submitted at once. Every named project must exist.
 func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.ProjectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error) {
-	if projectID <= 0 || requesterID <= 0 {
+	if !projectID.Valid() || requesterID <= 0 {
 		return connectorapproval.Request{}, connectorapproval.Refuse(connectorapproval.InvalidCode, "A connector request needs a project and a signed-in requester.")
 	}
 	if !draft.PlatformWide && len(draft.ProjectIDs) == 0 {
@@ -198,15 +198,15 @@ func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.Proj
 	var created connectorapproval.Request
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		if len(normalized.ProjectIDs) > 0 {
-			var missing []int64
+			var missing []objectids.ProjectID
 			rows, err := tx.Query(ctx, `
-SELECT wanted.id FROM unnest($1::bigint[]) AS wanted(id)
+SELECT wanted.id FROM unnest($1::uuid[]) AS wanted(id)
 WHERE NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = wanted.id)`, normalized.ProjectIDs)
 			if err != nil {
 				return fmt.Errorf("connector requests: check the projects: %w", err)
 			}
 			for rows.Next() {
-				var id int64
+				var id objectids.ProjectID
 				if err := rows.Scan(&id); err != nil {
 					rows.Close()
 					return err
@@ -262,7 +262,7 @@ type connectorQuerier interface {
 }
 
 func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id int64, lock bool) (connectorapproval.Request, error) {
-	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2 = 0 OR project_id = $2)`
+	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $2::uuid)`
 	if lock {
 		query += ` FOR UPDATE`
 	}
@@ -278,7 +278,7 @@ func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID obj
 
 // ConnectorRequestFilter narrows a listing.
 type ConnectorRequestFilter struct {
-	// ProjectID > 0 lists the requests a project made.
+	// A valid ProjectID lists the requests a project made.
 	ProjectID objectids.ProjectID
 	State     connectorapproval.State
 	Limit     int
@@ -291,7 +291,7 @@ type ConnectorRequestFilter struct {
 func (s *ConnectorRequests) Count(ctx context.Context, filter ConnectorRequestFilter) (int, error) {
 	var total int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM centry.connector_requests
-WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)`, filter.ProjectID, string(filter.State)).Scan(&total)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid) AND ($2 = '' OR state = $2)`, filter.ProjectID, string(filter.State)).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("connector requests: count: %w", err)
 	}
@@ -305,7 +305,7 @@ func (s *ConnectorRequests) List(ctx context.Context, filter ConnectorRequestFil
 		limit = 200
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+connectorRequestColumns+` FROM centry.connector_requests
-WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid) AND ($2 = '' OR state = $2)
 ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("connector requests: list: %w", err)
@@ -385,7 +385,7 @@ func (s *ConnectorRequests) Reject(ctx context.Context, id, approverID int64, re
 	}
 	var updated connectorapproval.Request
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		request, err := readConnectorRequest(ctx, tx, 0, id, true)
+		request, err := readConnectorRequest(ctx, tx, objectids.ProjectID{}, id, true)
 		if err != nil {
 			return err
 		}
@@ -449,7 +449,7 @@ func (s *ConnectorRequests) Approve(ctx context.Context, id, approverID int64, r
 	}
 	var outcome ConnectorApprovalOutcome
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		request, err := readConnectorRequest(ctx, tx, 0, id, true)
+		request, err := readConnectorRequest(ctx, tx, objectids.ProjectID{}, id, true)
 		if err != nil {
 			return err
 		}
@@ -641,7 +641,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 
 func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, hosts []string, approverID int64) error {
 	schema, err := tenantSchema(projectID.String())
-	if err != nil || projectID > math.MaxInt32 {
+	if err != nil {
 		return connectorapproval.Refuse(connectorapproval.InvalidCode, "A named project is not a valid project.")
 	}
 	var exists bool
@@ -651,7 +651,7 @@ func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objecti
 	if !exists {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project has no configuration store, so its egress hosts cannot be recorded.",
-			Detail:  map[string]any{"project_id": projectID.Int64()}}
+			Detail:  map[string]any{"project_id": projectID}}
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "worker_egress_setting:"+schema); err != nil {
 		return fmt.Errorf("connector requests: lock the project setting: %w", err)
@@ -693,7 +693,7 @@ RETURNING id`, schema),
 		if err := json.Unmarshal(raw, &setting); err != nil {
 			return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 				Message: "A named project's worker egress setting does not decode; re-save it first.",
-				Detail:  map[string]any{"project_id": projectID.Int64()}}
+				Detail:  map[string]any{"project_id": projectID}}
 		}
 	}
 	if setting == nil {
@@ -704,7 +704,7 @@ RETURNING id`, schema),
 	if err != nil {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project's worker egress allowlist does not decode; re-save it first.",
-			Detail:  map[string]any{"project_id": projectID.Int64()}}
+			Detail:  map[string]any{"project_id": projectID}}
 	}
 	merged, changed := mergeAllowlist(current, hosts)
 	if !changed {
@@ -713,7 +713,7 @@ RETURNING id`, schema),
 	if len(merged) > platformconfig.MaxWorkerEgressProjectEntries {
 		return &connectorapproval.Refusal{Code: connectorapproval.EgressLimitCode, Message: fmt.Sprintf(
 			"A project's worker egress allowlist would hold more than %d entries.", platformconfig.MaxWorkerEgressProjectEntries),
-			Detail: map[string]any{"project_id": projectID.Int64()}}
+			Detail: map[string]any{"project_id": projectID}}
 	}
 	before, err := readConfigurationLifecycleSnapshot(ctx, tx, schema, rowID, workerEgressLifecycleData)
 	if err != nil {

@@ -927,7 +927,7 @@ fn the_saved_bytes_are_judged_cell_by_cell_not_workbook_wide() {
 
 fn xlsx_version() -> Value {
     json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "xlsx",
         "toolkit_name": "book",
         "settings": {"bucket_name": "bucket", "selected_tools": ["read_range", "write_cells"]}

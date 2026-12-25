@@ -303,7 +303,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 	event CurrentConfigurationLifecycleEvent,
 	leaseToken string,
 ) (CurrentConfigurationLifecycleIntent, error) {
-	if !validCurrentConfigurationLifecycleIdentity(event.EventID) || event.ProjectID <= 0 ||
+	if !validCurrentConfigurationLifecycleIdentity(event.EventID) || !event.ProjectID.Valid() ||
 		!validCurrentConfigurationLifecycleIdentity(event.ConfigurationUUID) || event.Revision <= 0 ||
 		event.ActorID <= 0 || event.AttemptCount <= 0 || event.AttemptCount > MaxCurrentConfigurationLifecycleAttempts ||
 		event.LeaseToken != leaseToken || len(event.Snapshot) < 2 ||

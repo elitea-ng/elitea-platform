@@ -23,17 +23,17 @@ afterEach(() => resetGeneratedClient());
 describe('ThreadPullRequestCredential', () => {
   it('shows the current choice and says a refusal inline', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/42/${UUID}`, () =>
+      http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () =>
         HttpResponse.json({ state: 'CLOUD_IDLE', epoch: 3, pull_request_credential: { type: 'gitlab', elitea_title: 'team-gitlab', private: false } }),
       ),
-      http.get(`${BASE}/configurations/configurations/42`, () => HttpResponse.json({ items: [], total: 0, offset: 0, limit: 200 })),
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '42' })),
-      http.put(`${BASE}/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/42/${UUID}`, () => HttpResponse.json({ error: 'pull_requests_disabled' }, { status: 403 })),
+      http.get(`${BASE}/configurations/configurations/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, offset: 0, limit: 200 })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '00000042-0000-4000-8001-000000000000' })),
+      http.put(`${BASE}/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ error: 'pull_requests_disabled' }, { status: 403 })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={client}>
-        <ThreadPullRequestCredential projectId="42" conversationUuid={UUID} />
+        <ThreadPullRequestCredential projectId={'00000042-0000-4000-8001-000000000000'} conversationUuid={UUID} />
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('cloud-pr-credential-button')).toHaveTextContent('Pushes and pull requests: team-gitlab (GitLab)');

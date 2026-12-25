@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -176,7 +177,7 @@ ORDER BY 1`, mode, role)
 	return collectStrings(t, rows)
 }
 
-func projectGrantsSQL(t *testing.T, pool *pgxpool.Pool, projectID int, role string) []string {
+func projectGrantsSQL(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, role string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT override.permission
@@ -209,15 +210,16 @@ func collectStrings(t *testing.T, rows pgx.Rows) []string {
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
 
-// Fixture project ids. `publicProjectID` is what AI_PROJECT_ID is pointed at.
-const (
-	publicProjectID   = 1
-	sharedProjectID   = 2
-	personalProjectID = 3
-	supportProjectID  = 4
+// Fixture project ids, GUIDs from test numbers. `publicProjectID` is what
+// AI_PROJECT_ID is pointed at.
+var (
+	publicProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](1)
+	sharedProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](2)
+	personalProjectID = objectids.V4FromTestNumber[objectids.ProjectID](3)
+	supportProjectID  = objectids.V4FromTestNumber[objectids.ProjectID](4)
 	// wildcardNameProjectID is a SHARED project whose name matches the personal
 	// project pattern only when `_` is read as a wildcard.
-	wildcardNameProjectID = 5
+	wildcardNameProjectID = objectids.V4FromTestNumber[objectids.ProjectID](5)
 )
 
 func newRolesPool(t *testing.T) *pgxpool.Pool {
@@ -330,11 +332,37 @@ func prepareRolesFixture(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	for _, statement := range rolesFixtureStatements() {
+		statement = fixtureProjects.Replace(statement)
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
 }
+
+// projectOf is the fixture project with that number, a version 4 GUID as a
+// project of a deployment is (the security audit refuses an event of any other): the roles fixture names
+// its projects 1 to 5 (and the user-permission tests a sixth), and a project
+// that does not exist is any other number.
+func projectOf(number uint64) objectids.ProjectID {
+	return objectids.V4FromTestNumber[objectids.ProjectID](number)
+}
+
+// projectsOf is projectOf for a request body's list of projects.
+func projectsOf(numbers ...uint64) []objectids.ProjectID {
+	ids := make([]objectids.ProjectID, 0, len(numbers))
+	for _, number := range numbers {
+		ids = append(ids, projectOf(number))
+	}
+	return ids
+}
+
+// fixtureProjects puts the GUIDs of the fixture projects into a statement: the
+// statements name them as {{public}}, {{shared}}, {{personal}}, {{support}} and
+// {{wildcard}}.
+var fixtureProjects = strings.NewReplacer(
+	"{{public}}", publicProjectID.String(), "{{shared}}", sharedProjectID.String(),
+	"{{personal}}", personalProjectID.String(), "{{support}}", supportProjectID.String(),
+	"{{wildcard}}", wildcardNameProjectID.String())
 
 func rolesFixtureStatements() []string {
 	return []string{
@@ -387,33 +415,33 @@ func rolesFixtureStatements() []string {
 			WHERE role.mode = 'administration' AND role.name = 'admin'`,
 
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			(1, 'promptlib_public', 1, '{}', true),
-			(2, 'a14-shared',       1, '{}', true),
-			(3, 'project_user_9',   1, '{}', true),
-			(4, 'a14-support',      1, '{}', true),
+			('{{public}}', 'promptlib_public', 1, '{}', true),
+			('{{shared}}', 'a14-shared',       1, '{}', true),
+			('{{personal}}', 'project_user_9',   1, '{}', true),
+			('{{support}}', 'a14-support',      1, '{}', true),
 			-- A SHARED project whose name matches 'project_user_%' only if the
 			-- underscores are treated as SQL wildcards. It must be synced.
-			(5, 'projectAuserB-team', 1, '{}', true)`,
+			('{{wildcard}}', 'projectAuserB-team', 1, '{}', true)`,
 
 		// Project 5 deliberately gets NO roles: the sync has to create them.
 		`INSERT INTO public.auth_core__project_role (project_id, name)
 			SELECT project.id, role.name
 			FROM centry.project project,
 			     (VALUES ('system'), ('admin'), ('editor'), ('viewer')) AS role(name)
-			WHERE project.id <> 5`,
+			WHERE project.id <> '{{wildcard}}'`,
 
 		// Project 2 has its OWN overrides — deliberately different from central,
 		// so a handler that fell back to central would be caught.
 		`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.gamma.delete'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = 2 AND role.name = 'admin'`,
+			WHERE role.project_id = '{{shared}}' AND role.name = 'admin'`,
 		// Granted to a project role and to NO central role. The catalogue must
 		// still list it — otherwise it can never be granted centrally again.
 		`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.orphan.permission'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = 2 AND role.name = 'editor'`,
+			WHERE role.project_id = '{{shared}}' AND role.name = 'editor'`,
 		// A stale grant on the personal project, to prove the sync leaves it alone.
 		// It is on the SAME role and permission project 2's admin override uses,
 		// so a project-scoped write that forgot its `project_id` predicate would
@@ -422,7 +450,7 @@ func rolesFixtureStatements() []string {
 			SELECT role.project_id, role.id, permission
 			FROM public.auth_core__project_role role,
 			     (VALUES ('models.gamma.delete')) AS grants(permission)
-			WHERE role.project_id = 3 AND role.name IN ('viewer', 'admin')`,
+			WHERE role.project_id = '{{personal}}' AND role.name IN ('viewer', 'admin')`,
 	}
 }
 
@@ -499,7 +527,7 @@ func TestPermissionMatrixReadsAProjectsOwnOverrides(t *testing.T) {
 		t.Fatalf("matrix leaked the CENTRAL grant models.beta.edit into an overridden project")
 	}
 	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) != 1 || got[0] != "models.gamma.delete" {
-		t.Fatalf("fixture drifted: project %d admin grants = %v", sharedProjectID, got)
+		t.Fatalf("fixture drifted: project %s admin grants = %v", sharedProjectID, got)
 	}
 }
 
@@ -554,10 +582,10 @@ func TestSupportScopePrefersTheStoredProjectOverTheEnvironment(t *testing.T) {
 
 	matrix := readMatrix(t, router, "support", "default")
 	if matrix.granted(t, "models.gamma.delete", "admin") {
-		t.Fatalf("support scope read the ENVIRONMENT project %d, not the stored one", sharedProjectID)
+		t.Fatalf("support scope read the ENVIRONMENT project %s, not the stored one", sharedProjectID)
 	}
 	if !matrix.granted(t, "models.alpha.view", "viewer") {
-		t.Fatalf("support scope did not read the stored project %d", supportProjectID)
+		t.Fatalf("support scope did not read the stored project %s", supportProjectID)
 	}
 }
 
@@ -610,22 +638,26 @@ func TestSupportScopeUsesTheEnvironmentWithNoPlatformConfigTable(t *testing.T) {
 
 // storeSupportProjectID writes the key the admin Features page and the support
 // bootstrapper both write.
-func storeSupportProjectID(t *testing.T, pool *pgxpool.Pool, projectID int) {
+func storeSupportProjectID(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
+	stored, err := json.Marshal(projectID)
+	if err != nil {
+		t.Fatalf("encode the support project id: %v", err)
+	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ($1, $2, $3::text::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
 		platformconfig.SectionSupportAssistant,
 		platformconfig.KeySupportProjectID,
-		fmt.Sprint(projectID)); err != nil {
+		string(stored)); err != nil {
 		t.Fatalf("store support project id: %v", err)
 	}
 }
 
 func TestPublicScopeRefusesAProjectThatDoesNotExist(t *testing.T) {
 	_, router := newRolesEnvironment(t)
-	t.Setenv("AI_PROJECT_ID", "9999")
+	t.Setenv("AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(9999).String())
 
 	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/public/default", nil)
 	if recorder.Code != http.StatusNotFound {
@@ -830,7 +862,7 @@ func TestSavingAnInheritedMatrixMaterialisesAllOfIt(t *testing.T) {
 
 	before := readMatrix(t, router, "public", "default")
 	if got := projectGrantsSQL(t, pool, publicProjectID, "admin"); len(got) != 0 {
-		t.Fatalf("fixture project %d already has overrides: %v", publicProjectID, got)
+		t.Fatalf("fixture project %s already has overrides: %v", publicProjectID, got)
 	}
 	inheritedAdminGrants := []string{}
 	for _, row := range before.Rows {
@@ -879,7 +911,7 @@ func TestSavingAnOverriddenProjectDiffsAgainstItsOwnRows(t *testing.T) {
 		t.Fatalf("re-read still shows the revoked project override")
 	}
 	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) != 0 {
-		t.Fatalf("project %d admin overrides after revoke = %v, want none", sharedProjectID, got)
+		t.Fatalf("project %s admin overrides after revoke = %v, want none", sharedProjectID, got)
 	}
 	// The OTHER project must not have been touched — the write is keyed on
 	// project_id, and a missing predicate would edit every project at once. The

@@ -48,7 +48,7 @@ func audioBudgetRequest(t *testing.T, path string) *http.Request {
 		req := httptest.NewRequest(http.MethodPost, path,
 			strings.NewReader(`{"model":"openai/tts-1","input":"hello","voice":"alloy"}`))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set(headerProjectID, "42")
+		req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		return req
 	}
 	var buf bytes.Buffer
@@ -68,7 +68,7 @@ func audioBudgetRequest(t *testing.T, path string) *http.Request {
 	}
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	return req
 }
 

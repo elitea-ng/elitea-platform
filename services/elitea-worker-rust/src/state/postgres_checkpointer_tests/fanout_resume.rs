@@ -593,8 +593,8 @@ async fn start_process(
             database.pool.clone(),
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 DEFINITION,
                 ROOT.to_owned(),

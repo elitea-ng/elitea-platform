@@ -43,7 +43,7 @@ const ProtectedResourceMetadataPrefix = "/.well-known/oauth-protected-resource"
 // context records for an inbound MCP token.
 const CallingApplicationPrefix = "mcp_client:"
 
-var mcpEndpointPath = regexp.MustCompile(`^/app/[1-9][0-9]{0,18}/mcp(/[A-Za-z0-9._~%/-]*)?$`)
+var mcpEndpointPath = regexp.MustCompile(`^/app/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/mcp(/[A-Za-z0-9._~%/-]*)?$`)
 
 // InboundUserResolver resolves a verified inbound token to an active Elitea
 // user. An unknown or suspended user is auth.ErrPrincipalInactive; any

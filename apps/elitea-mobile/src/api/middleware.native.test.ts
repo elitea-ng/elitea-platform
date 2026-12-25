@@ -19,6 +19,7 @@ import { __resetSessionForTests, getBearerToken, getSession, setCredential, setS
 
 import { bindWorkspace } from '@/security/secureStorage';
 import { TEST_WORKSPACE } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 /**
@@ -74,7 +75,7 @@ beforeEach(async () => {
     revoke: jest.fn(async () => true),
     clientVersion: () => '0.1.0',
   });
-  setSession({ hydrated: true, serverOrigin: FIXTURE_ORIGIN, workspaceId: TEST_WORKSPACE, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: FIXTURE_ORIGIN, workspaceId: TEST_WORKSPACE, projectId: gid(1) });
   await startNativeSession(TokenResponseSchema.parse(tokenResponse(1)), clock, BASE);
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'info').mockImplementation(() => {});

@@ -138,7 +138,7 @@ describe('normaliseUserMessage', () => {
   it.each([
     { desc: 'user_name present', user: { id: 'u1', meta: { user_name: 'Alice' } }, expected: 'Alice' },
     { desc: 'no user_name, falls back to entity_meta.email', user: { id: 'u1', entity_meta: { email: 'a@x.com' } }, expected: 'a@x.com' },
-    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: '42' } }, expected: 'User 42' },
+    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: 42 } }, expected: 'User 42' },
     { desc: 'user has nothing usable', user: { id: 'u1' }, expected: 'User No Longer Available' },
     { desc: 'user not found at all', user: undefined, expected: 'User No Longer Available' },
   ])('resolves the author name: $desc', ({ user, expected }) => {
@@ -147,7 +147,7 @@ describe('normaliseUserMessage', () => {
   });
 
   /*
-   * The reload path. `GET /elitea_core/messages/prompt_lib/90106/2` answers
+   * The reload path. `GET /elitea_core/messages/prompt_lib/00090106-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000` answers
    * flat rows with no `author_participant_id`, no `users` array and no
    * `sent_to` (measured against a live stack — see the fixture in
    * `features/chat-messages/lib/convertMessagesToChatHistory.test.ts`), and

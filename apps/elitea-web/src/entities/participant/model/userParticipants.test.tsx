@@ -31,7 +31,7 @@ afterEach(() => {
 describe('useUserParticipants', () => {
   it('narrows the rows it holds by name and e-mail while the server answers', async () => {
     server.use(
-      http.get(`${BASE}/admin/users/default/7`, () =>
+      http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           rows: [
             { id: '1', email: 'alice@example.com', name: 'Alice', roles: [] },
@@ -42,7 +42,7 @@ describe('useUserParticipants', () => {
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useUserParticipants({ projectId: '7', query: 'ali' }), { wrapper });
+    const { result } = renderHook(() => useUserParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query: 'ali' }), { wrapper });
     await waitFor(() => expect(result.current.rows).toHaveLength(1));
     expect(result.current.rows.map((r) => r.name)).toEqual(['Alice']);
   });
@@ -58,7 +58,7 @@ describe('useUserParticipants', () => {
     const members = Array.from({ length: count }, (_, i) => ({ id: String(i + 1), email: `person${i + 1}@example.test`, name: i === 0 ? '' : `Person ${i + 1}`, roles: [] }));
     const asked: string[] = [];
     server.use(
-      http.get(`${BASE}/admin/users/default/7`, ({ request }) => {
+      http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const params = new URL(request.url).searchParams;
         asked.push(params.toString());
         const search = params.get('search') ?? '';
@@ -73,7 +73,7 @@ describe('useUserParticipants', () => {
   it('lists more than the server default of 20 and says when there are more people (issue 4456)', async () => {
     serveMembers(45);
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useUserParticipants({ projectId: '7' }), { wrapper });
+    const { result } = renderHook(() => useUserParticipants({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(result.current.rows).toHaveLength(45));
     expect(result.current.hasMore).toBe(false);
   });
@@ -81,7 +81,7 @@ describe('useUserParticipants', () => {
   it('finds a person beyond the first page by asking the server (issue 4456)', async () => {
     const asked = serveMembers(450);
     const { wrapper } = createWrapper();
-    const { result, rerender } = renderHook(({ query }) => useUserParticipants({ projectId: '7', query }), { wrapper, initialProps: { query: '' } });
+    const { result, rerender } = renderHook(({ query }) => useUserParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query }), { wrapper, initialProps: { query: '' } });
     await waitFor(() => expect(result.current.hasMore).toBe(true));
     expect(result.current.total).toBe(450);
     rerender({ query: 'person432@' });
@@ -92,7 +92,7 @@ describe('useUserParticipants', () => {
   it('reads every member, page by page, for "Whole team" (issue 4456)', async () => {
     serveMembers(2300);
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useUserParticipants({ projectId: '7' }), { wrapper });
+    const { result } = renderHook(() => useUserParticipants({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     const everyone = await result.current.readAll();
     expect(everyone).toHaveLength(2300);
     expect(new Set(everyone.map((row) => row.id)).size).toBe(2300);

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	conversationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -24,10 +23,10 @@ type internalChatSendTarget struct {
 // resolveInternalChatSendTarget uses the same authorized reads as the browser.
 // It never admits work and cannot fall back after a failed admission.
 func resolveInternalChatSendTarget(ctx context.Context, projectID objectids.ProjectID, conversationUUID string, participantID int64, llmSettings json.RawMessage, conversationGet, modelsGet http.HandlerFunc) (internalChatSendTarget, error) {
-	if ctx == nil || projectID <= 0 || participantID < 0 || conversationGet == nil {
+	if ctx == nil || !projectID.Valid() || participantID < 0 || conversationGet == nil {
 		return internalChatSendTarget{}, errors.New("invalid chat target request")
 	}
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10), "conversationID": conversationUUID}
+	params := map[string]string{"projectID": projectID.String(), "conversationID": conversationUUID}
 	read, err := invokeInternalHandler(ctx, http.MethodGet, url.Values{"messages_limit": {"0"}}, nil, params, conversationGet)
 	if err != nil {
 		return internalChatSendTarget{}, err

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func (f *turnFixture) askNext() turn {
 // person sees, and nothing waits for a decision.
 func (f *turnFixture) superseded(keys ...string) {
 	f.t.Helper()
-	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND NOT meta ? 'fanout_parked_v1'
   AND meta @> jsonb_build_object('is_error', TRUE, 'error', $2::text, 'error_code', 'CANCELLED')`,
 		f.response, parkSupersededMessage)
@@ -65,7 +66,7 @@ WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, f.respon
 func (f *turnFixture) turnRunning(ids turn) {
 	f.t.Helper()
 	f.turnsInOrder(ids)
-	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group answer
+	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group answer
 JOIN elitea_runtime.execution_jobs job ON job.execution_id = answer.task_id
 WHERE answer.uuid = $1::uuid AND answer.is_streaming AND job.state = 'PENDING' AND job.desired_state = 'RUNNING'`, ids.response)
 }
@@ -91,7 +92,7 @@ func TestARunThatParksOnACardANewTurnClosedEndsWithAReason(t *testing.T) {
 	f.settle(frame.Frame.Settlement, "SUCCEEDED")
 	f.turnRunning(ids)
 	// The readers of a finished run see that it stopped: not done, not waiting.
-	facts, err := readResponseFacts(t.Context(), f.pool, 1, f.response, f.execution)
+	facts, err := readResponseFacts(t.Context(), f.pool, objectids.ProjectIDFromTestNumber(1), f.response, f.execution)
 	if err != nil || !facts.Cancelled || facts.Paused {
 		t.Fatalf("facts = %+v, %v", facts, err)
 	}
@@ -111,7 +112,7 @@ func TestARunThatParksOnAClosedAndAnOpenCardWaitsForTheOpenOne(t *testing.T) {
 	if _, err := f.projectSuccess(frame); err != nil {
 		t.Fatal(err)
 	}
-	assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+	assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND meta -> 'is_error' = 'false'::jsonb
   AND jsonb_array_length(meta -> 'fanout_parked_v1' -> 'pending') = 1
   AND meta -> 'fanout_parked_v1' -> 'pending' -> 0 ->> 'interrupt_key' = $2`, f.response, open)
@@ -144,7 +145,7 @@ func TestARunWithAnOpenCardTheFrameDoesNotNameStaysParked(t *testing.T) {
 			if _, err := f.projectSuccess(f.parkedFrame(f.key)); err != nil {
 				t.Fatal(err)
 			}
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND meta -> 'is_error' = 'false'::jsonb
   AND jsonb_array_length(meta -> 'fanout_parked_v1' -> 'pending') = 1
   AND meta -> 'fanout_parked_v1' -> 'pending' -> 0 ->> 'interrupt_key' = $2`, f.response, open)
@@ -169,7 +170,7 @@ func TestAChainThatANewTurnStoppedEndsAsCancelled(t *testing.T) {
 	frame := f.parkedFrame(f.key)
 	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 		return startRunChain(t.Context(), tx, unattended.ChainStart{
-			RootExecutionID: f.execution, ProjectID: 1, OwnerUserID: interruptOwner, ConversationUUID: f.conversation,
+			RootExecutionID: f.execution, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: interruptOwner, ConversationUUID: f.conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: f.response,
 			Grant:  unattended.Grant{GrantID: f.uuid(), GoalCheck: true, Start: &unattended.CloudStart{ParticipantID: f.application}},
 			Limits: unattended.Limits{MaxContinuations: 5, Deadline: time.Hour},
@@ -224,7 +225,7 @@ func TestAWokenRunThatParksOnAClosedCardEndsItsWake(t *testing.T) {
 	f.askNext()
 	f.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes
   (root_response_id, project_id, decision_revision, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1::text || '/1', 'ADMITTED', $2)`, f.response, f.execution)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', 1, $2, 1, 'continue-interrupt/' || $1::text || '/1', 'ADMITTED', $2)`, f.response, f.execution)
 	if _, err := f.projectSuccess(f.parkedFrame(f.key)); err != nil {
 		t.Fatal(err)
 	}

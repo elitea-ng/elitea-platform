@@ -48,8 +48,8 @@ export const skillArgumentHintMax = 256;
 
 export const Skill = zod
   .object({
-    id: zod.string(),
-    project_id: zod.string(),
+    id: zod.uuid(),
+    project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string().optional(),
     type: zod.string(),
@@ -77,7 +77,7 @@ export const Skill = zod
       "The CURRENT version (see `instructions`), not always versions[0].",
     ),
     default_version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "skills.meta.default_version_id (issue 874), mirroring applications.meta.default_version_id. The version a NEW attachment proposes. Does NOT change which version an EXISTING agent attachment resolves at chat time — that stays keyed off entity_skill_mapping.skill_version_id, fixed at attach time.",

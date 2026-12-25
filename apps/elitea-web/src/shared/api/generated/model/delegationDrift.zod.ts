@@ -46,7 +46,7 @@ import { DelegationItem } from "./delegationItem.zod";
 export const DelegationDrift = zod
   .object({
     callee_version_id: zod
-      .int()
+      .uuid()
       .describe(
         "The callee version the changed set was read from; re-approving lists this version's set.",
       ),

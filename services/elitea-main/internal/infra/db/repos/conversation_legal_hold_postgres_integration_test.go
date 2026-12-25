@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/google/uuid"
@@ -34,8 +35,8 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "question", "answer")
 	seedAttachmentItem(t, repo, groups[1], "chat-attachments", "conv/held.pdf")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations
-		SET meta = '{"attachments": [{"name": "held.pdf"}]}'::jsonb WHERE id = $1::int`, numericID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations
+		SET meta = '{"attachments": [{"name": "held.pdf"}]}'::jsonb WHERE id = $1::uuid`, numericID); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := holds.CreateHold(ctx, retention.Hold{
@@ -45,23 +46,23 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := repo.ConversationHeld(ctx, "1", conversationUUID)
+	held, err := repo.ConversationHeld(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil || !held {
 		t.Fatalf("ConversationHeld = %v, %v; want true", held, err)
 	}
 
-	requireHoldConflict(t, "clear", repo.DeleteMessages(ctx, "1", conversationUUID))
-	_, err = repo.DeleteMessage(ctx, "1", groups[1], conversationAuthorID)
+	requireHoldConflict(t, "clear", repo.DeleteMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID))
+	_, err = repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groups[1], conversationAuthorID)
 	requireHoldConflict(t, "delete message", err)
-	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "1", conversationUUID))
+	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID))
 
 	var groupID, itemID int
-	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_1.chat_message_group g
-		JOIN p_1.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
+	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_00000000000000000000000000000001.chat_message_group g
+		JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 		WHERE g.uuid = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = repo.CreateCanvas(ctx, "1", map[string]any{
+	_, err = repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": groupID, "message_item_id": itemID,
 		"canvas_content_starts_at": 0, "canvas_content_ends_at": 4,
 	})
@@ -74,9 +75,11 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	err = resetCurrentAgentResponse(ctx, tx, nil, uuid.NewString(), agentexecutionapp.CurrentRegenerateTurn{
-		ProjectID: 1, ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
-		ApplicationID: 1, ApplicationVersionID: 1,
+		Kind:      agentexecutionapp.CurrentRegenerationApplication,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1),
 		QuestionID: groups[0], ResponseMessageID: groups[1],
 	})
 	_ = tx.Rollback(ctx)
@@ -90,7 +93,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 			conversations, groupsLeft, items, texts)
 	}
 	var attachmentsKept bool
-	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_1.chat_conversations WHERE id = $1::int`,
+	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		numericID).Scan(&attachmentsKept); err != nil || !attachmentsKept {
 		t.Fatalf("held conversation lost its attachment meta: %v, %v", attachmentsKept, err)
 	}
@@ -99,13 +102,13 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	if _, err := holds.ReleaseHold(ctx, stored.ID, 1, "closed"); err != nil {
 		t.Fatal(err)
 	}
-	if held, err := repo.ConversationHeld(ctx, "1", conversationUUID); err != nil || held {
+	if held, err := repo.ConversationHeld(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil || held {
 		t.Fatalf("after release ConversationHeld = %v, %v", held, err)
 	}
-	if err := repo.DeleteAttachments(ctx, "1", conversationUUID); err != nil {
+	if err := repo.DeleteAttachments(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("delete attachments after release: %v", err)
 	}
-	if err := repo.DeleteMessages(ctx, "1", conversationUUID); err != nil {
+	if err := repo.DeleteMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("clear after release: %v", err)
 	}
 }

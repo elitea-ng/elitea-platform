@@ -45,7 +45,7 @@ import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
 
 export const PublicApplicationDetail = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     version_details: ApplicationVersionDetail,

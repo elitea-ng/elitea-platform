@@ -227,7 +227,7 @@ func buildFields(base *marketplace.VersionDefinition, theirs, ours marketplace.V
 // ours is the fork's current definition: its newest draft, else its newest
 // version.
 type ourVersion struct {
-	id     int64
+	id     objectids.ApplicationVersionID
 	name   string
 	def    marketplace.VersionDefinition
 	meta   string
@@ -242,7 +242,7 @@ SELECT id, name, COALESCE(agent_type, ''), COALESCE(instructions, ''), COALESCE(
        conversation_starters::text, llm_settings::text, pipeline_settings::text, soul::text, avatar_pack::text, COALESCE(meta::text, '{}')
 FROM %s.application_versions
 WHERE application_id = $1 AND COALESCE(status, '') <> 'embedded'
-ORDER BY (COALESCE(status, '') = 'draft') DESC, id DESC LIMIT 1`, schema), applicationID).
+ORDER BY (COALESCE(status, '') = 'draft') DESC, created_at DESC, id DESC LIMIT 1`, schema), applicationID).
 		Scan(&out.id, &out.name, &out.def.AgentType, &out.def.Instructions, &out.def.WelcomeMessage,
 			&starters, &llm, &pipeline, &soul, &avatar, &out.meta)
 	if err != nil {
@@ -270,12 +270,12 @@ func rawOrNullText(text *string) json.RawMessage {
 type forkTarget struct {
 	origin  marketplace.Origin
 	listing int64
-	base    int64 // 0 when the fork has no origin version
+	base    objectids.ObjectID // zero when the fork has no origin version
 	target  marketplace.StoredVersion
 }
 
-func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema string, projectID objectids.ProjectID, appID int64, wanted string) (forkTarget, bool) {
-	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID), marketplace.OriginLookup{
+func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema string, projectID objectids.ProjectID, appID objectids.ApplicationID, wanted string) (forkTarget, bool) {
+	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, appID, marketplace.OriginLookup{
 		ProjectID: projectID, PublicProjectID: publicProjectIDOrDefault(),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -293,14 +293,14 @@ func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema
 	}
 	out := forkTarget{origin: origin}
 	out.listing, _ = strconv.ParseInt(origin.ListingID, 10, 64)
-	out.base, _ = strconv.ParseInt(origin.VersionID, 10, 64)
-	targetID, parseErr := strconv.ParseInt(wanted, 10, 64)
-	if parseErr != nil || targetID <= 0 {
+	out.base, _ = objectids.Param[objectids.ObjectID](origin.VersionID)
+	targetID, targetOK := objectids.Param[objectids.ObjectID](wanted)
+	if !targetOK {
 		if origin.LatestVer == nil {
 			hireError(w, http.StatusNotFound, "up_to_date", "The fork is on the newest version.")
 			return forkTarget{}, false
 		}
-		targetID, _ = strconv.ParseInt(origin.LatestVer.ID, 10, 64)
+		targetID, _ = objectids.Param[objectids.ObjectID](origin.LatestVer.ID)
 	}
 	target, err := marketplace.LoadVersion(ctx, h.pool, out.listing, targetID)
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -343,7 +343,7 @@ func (h *Handler) MarketplaceUpstream(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusConflict, "version_not_hireable", "This version was yanked, withdrawn or delisted. Choose another version.")
 		return
 	}
-	ours, err := loadOurs(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID))
+	ours, err := loadOurs(ctx, h.pool, schema, appID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: read the fork failed", "application_id", appID, "error", err)
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to read the upstream update.")
@@ -358,7 +358,7 @@ func (h *Handler) MarketplaceUpstream(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, review)
 }
 
-func (h *Handler) buildReview(ctx context.Context, projectID objectids.ProjectID, appID int64, fork forkTarget, ours ourVersion) (upstreamReview, error) {
+func (h *Handler) buildReview(ctx context.Context, projectID objectids.ProjectID, appID objectids.ApplicationID, fork forkTarget, ours ourVersion) (upstreamReview, error) {
 	theirsNode, err := marketplace.ParseDefinition(fork.target.Definition)
 	if err != nil {
 		return upstreamReview{}, err
@@ -371,10 +371,10 @@ func (h *Handler) buildReview(ctx context.Context, projectID objectids.ProjectID
 		Mode: "two_way", ListingID: marketplace.IDText(fork.listing), ListingName: fork.target.ListingName,
 		Theirs: toPlanVersion(targetInfo), Hireable: fork.target.Hireable(), OurVersionName: ours.name,
 		Changes: []agentrelease.Change{}, Widening: []marketplace.Widening{},
-		NeedsApproval: marketplace.NeedsApproval(registryTier(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID)), marketplace.Requirements{}),
+		NeedsApproval: marketplace.NeedsApproval(registryTier(ctx, h.pool, projectID, appID), marketplace.Requirements{}),
 	}
 	var baseDef *marketplace.VersionDefinition
-	if fork.base > 0 {
+	if fork.base.Valid() {
 		if base, err := marketplace.LoadVersion(ctx, h.pool, fork.listing, fork.base); err == nil {
 			baseNode, perr := marketplace.ParseDefinition(base.Definition)
 			if perr != nil {
@@ -412,7 +412,7 @@ type upstreamBody struct {
 	Resolutions map[string]resolutionBody `json:"resolutions"`
 }
 
-func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, appID int64) {
+func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, appID objectids.ApplicationID) {
 	ctx := r.Context()
 	userID, hasUser := importPrincipalUserID(ctx)
 	if !hasUser {
@@ -434,7 +434,7 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 	}
 	// One read of the fork's draft serves both the review and the merge, so the
 	// field statuses are computed against the draft that is merged.
-	ours, err := loadOurs(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID))
+	ours, err := loadOurs(ctx, h.pool, schema, appID)
 	if err != nil {
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to merge.")
 		return
@@ -493,7 +493,7 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	result, status, code, msg := h.writeMerge(ctx, mergeRequest{
-		Schema: schema, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(appID), Fork: fork, Ours: ours, Merged: merged,
+		Schema: schema, ProjectID: projectID, ApplicationID: appID, Fork: fork, Ours: ours, Merged: merged,
 		Resolutions: resolutions, UserID: userID.Int64(),
 	})
 	if code != "" {
@@ -537,7 +537,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	tier := registryTier(ctx, h.pool, req.ProjectID, req.ApplicationID)
 	needsApproval := marketplace.NeedsApproval(tier, marketplace.Requirements{})
-	if !needsApproval && req.Fork.base > 0 {
+	if !needsApproval && req.Fork.base.Valid() {
 		// A merge that gives an internal edge's agent more than the base did needs
 		// a person, and approving it re-approves the edge.
 		if base, err := marketplace.LoadVersion(ctx, h.pool, req.Fork.listing, req.Fork.base); err == nil {
@@ -587,24 +587,24 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		return internal()
 	}
 	// The draft follows the live skills, not copies a publish froze (#3714).
-	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, objectids.ApplicationVersionIDFromInt64(draftID)); err != nil {
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, draftID); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
-	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: objectids.ApplicationVersionIDFromInt64(draftID), Resolutions: req.Resolutions})
+	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: draftID, Resolutions: req.Resolutions})
 	if err != nil {
 		return internal()
 	}
 	result := map[string]any{
-		"application_id": marketplace.IDText(req.ApplicationID.Int64()), "draft_version_id": marketplace.IDText(draftID),
-		"version_id": marketplace.IDText(req.Fork.target.VersionID), "applied": selfApprove, "awaiting_approval": !selfApprove,
+		"application_id": req.ApplicationID.String(), "draft_version_id": draftID.String(),
+		"version_id": req.Fork.target.VersionID.String(), "applied": selfApprove, "awaiting_approval": !selfApprove,
 	}
 	if hasGovernor {
 		change, err := governor.RecordMarketplaceChangeTx(ctx, tx, agentlifecycle.NewMarketplaceChange{
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Tier: agentlifecycle.Tier(tier),
 			ProposedBy: req.UserID, NeedsChange: true, Kind: agentlifecycle.KindUpstreamMerge,
 			Summary:   fmt.Sprintf("Merge %s %s into this fork.", req.Fork.target.ListingName, req.Fork.target.Name),
-			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
+			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
 			SelfApprove: selfApprove, ApprovalReason: reason, Payload: payload,
 		})
 		if err != nil {
@@ -621,7 +621,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	if selfApprove {
 		if err := h.ApplyMarketplaceTx(ctx, tx, agentlifecycle.MarketplaceApply{
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Kind: agentlifecycle.KindUpstreamMerge,
-			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
+			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
 			Payload: payload, ActorID: req.UserID,
 		}); err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {
@@ -661,16 +661,16 @@ func freeVersionName(ctx context.Context, q relationQuerier, schema string, appl
 
 // copyVersionLinks gives the draft the tool, skill and tag links of the version
 // it was made from.
-func copyVersionLinks(ctx context.Context, q relationQuerier, schema string, from, to int64) error {
+func copyVersionLinks(ctx context.Context, q relationQuerier, schema string, from, to objectids.ApplicationVersionID) error {
 	statements := []string{
 		`INSERT INTO %[1]s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-		 SELECT $2, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
+		 SELECT $2::uuid, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
 		 FROM %[1]s.entity_tool_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`,
 		`INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		 SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
+		 SELECT $2::uuid, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
 		 FROM %[1]s.entity_skill_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`,
 		`INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id)
-		 SELECT $2, tag_id FROM %[1]s.application_version_tag_association WHERE version_id = $1`,
+		 SELECT $2::uuid, tag_id FROM %[1]s.application_version_tag_association WHERE version_id = $1`,
 	}
 	for _, statement := range statements {
 		if _, err := q.Exec(ctx, fmt.Sprintf(statement, schema), from, to); err != nil {

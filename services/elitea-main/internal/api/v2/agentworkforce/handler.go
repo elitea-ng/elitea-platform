@@ -115,7 +115,7 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 	}
 	actor := repos.WorkforceActor{UserID: id}
 	if h.holds != nil {
-		held, err := h.holds(r, strconv.FormatInt(projectID.Int64(), 10), ManagePermission)
+		held, err := h.holds(r, projectID.String(), ManagePermission)
 		if err != nil {
 			writeError(w, r, err)
 			return repos.WorkforceActor{}, false
@@ -173,11 +173,11 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	agent, err := h.store.Agent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	agent, err := h.store.Agent(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -189,7 +189,7 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), 1)
+	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, 1)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -219,10 +219,10 @@ func (h *Handler) ListScorecards(w http.ResponseWriter, r *http.Request) {
 		}
 		days = value
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
+	if !h.mayReadAgent(w, r, projectID, applicationID) {
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), days)
+	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, days)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -239,10 +239,10 @@ func (h *Handler) GetImpact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
+	if !h.mayReadAgent(w, r, projectID, applicationID) {
 		return
 	}
-	impact, err := h.store.Impact(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	impact, err := h.store.Impact(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -256,7 +256,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -276,13 +276,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			*target = value
 		}
 	}
-	if raw := query.Get("application_id"); raw != "" {
-		value, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || value <= 0 {
-			apierr.Write(w, apierr.BadRequest("application_id is not valid"))
-			return
-		}
-		filter.ApplicationID = objectids.ApplicationIDFromInt64(value)
+	// An agent that is not a GUID answers like a GUID no agent has: nothing.
+	noMatch := false
+	if id, given, ok := objectids.OptionalParam[objectids.ApplicationID](query.Get("application_id")); given {
+		filter.ApplicationID, noMatch = id, !ok
 	}
 	// kind: the ladder's proposals unless it names another (ADR-0051 decision
 	// 6: hire_listing and feedback_report, or marketplace for both).
@@ -294,7 +291,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	// The project-wide inbox is the agent manager's; the owner reads the
 	// proposals of their own agent (application_id).
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
@@ -305,15 +302,19 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !actor.Manager {
-		if filter.ApplicationID == 0 {
+		if filter.ApplicationID.IsZero() {
 			writeError(w, r, forbidden)
 			return
 		}
-		if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), filter.ApplicationID) {
+		if !h.mayReadAgent(w, r, projectID, filter.ApplicationID) {
 			return
 		}
 	}
-	rows, total, err := h.store.ListProposals(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
+	if noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []repos.WorkforceProposal{}, "total": 0})
+		return
+	}
+	rows, total, err := h.store.ListProposals(r.Context(), projectID, filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -330,14 +331,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	if agentworkforce.IsMarketplaceKind(proposal.Kind) {
 		// A hire or a report proposal is the agent manager's to read.
-		actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+		actor, ok := h.actor(w, r, projectID)
 		if !ok {
 			return
 		}
@@ -348,7 +349,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, proposal)
 		return
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), proposal.ApplicationID) {
+	if !h.mayReadAgent(w, r, projectID, proposal.ApplicationID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, proposal)
@@ -366,7 +367,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -374,16 +375,16 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.ApplicationID <= 0 || body.ApplicationID > 1<<31-1 {
+	if !body.ApplicationID.Valid() {
 		apierr.Write(w, apierr.BadRequest("application_id is required"))
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
 	proposal, err := h.store.ProposeByPerson(r.Context(), repos.NewWorkforceProposal{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: body.ApplicationID, Actor: actor,
+		ProjectID: projectID, ApplicationID: body.ApplicationID, Actor: actor,
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.Stage(body.Stage), Rationale: body.Rationale, Narrowing: body.Narrowing},
 	})
 	if err != nil {
@@ -408,11 +409,11 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) (repos.Decisi
 	if !decodeOptional(w, r, &body) {
 		return repos.Decision{}, false
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return repos.Decision{}, false
 	}
-	return repos.Decision{ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
+	return repos.Decision{ProjectID: projectID, ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
 }
 
 // Approve applies the proposal's stage.
@@ -488,11 +489,11 @@ func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(cont
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	proposal, err := do(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, actor.UserID, body.Text)
+	proposal, err := do(r.Context(), projectID, proposalID, actor.UserID, body.Text)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -518,12 +519,12 @@ func (h *Handler) DecideAppeal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
 	proposal, err := h.store.DecideAppeal(r.Context(), repos.AppealDecision{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
+		ProjectID: projectID, ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
 	})
 	if err != nil {
 		writeError(w, r, err)
@@ -545,11 +546,11 @@ func (h *Handler) Reinstate(w http.ResponseWriter, r *http.Request) {
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	agent, err := h.store.Reinstate(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), actor, body.Note)
+	agent, err := h.store.Reinstate(r.Context(), projectID, applicationID, actor, body.Note)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -566,19 +567,37 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	apierr.WriteStatus(w, http.StatusInternalServerError, "could not read or save the agent workforce")
 }
 
-func agentPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
-	projectID, ok := pathID(w, r, "projectID")
+// projectPath reads the project GUID of the address. Text that is not a GUID
+// answers like a GUID no project has.
+func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The project does not exist."))
+		return objectids.ProjectID{}, false
 	}
-	applicationID, ok := pathID(w, r, "applicationID")
-	return projectID, applicationID, ok
+	return id, true
 }
 
-func proposalPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
-	projectID, ok := pathID(w, r, "projectID")
+func agentPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, bool) {
+	// Text that is not a GUID answers like a GUID no object has: the project
+	// of an agent route is never named in the answer.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
+	}
+	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	if !ok {
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
+	}
+	return projectID, applicationID, true
+}
+
+func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+	projectID, ok := projectPath(w, r)
+	if !ok {
+		return objectids.ProjectID{}, 0, false
 	}
 	proposalID, ok := pathID(w, r, "proposalID")
 	return projectID, proposalID, ok

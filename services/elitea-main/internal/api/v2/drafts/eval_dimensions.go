@@ -21,11 +21,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -56,9 +56,11 @@ func WithAgentVersions(repo AgentVersionReader) Option {
 }
 
 type evalDimensionsDraftRequest struct {
-	ApplicationVersionID json.RawMessage `json:"application_version_id"`
-	UserDescription      string          `json:"user_description"`
-	LLMSettings          *llmSettings    `json:"llm_settings"`
+	// ApplicationVersionID is the GUID of a saved version of the agent. A number
+	// or other text fails to decode, like any malformed body.
+	ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
+	UserDescription      string                         `json:"user_description"`
+	LLMSettings          *llmSettings                   `json:"llm_settings"`
 }
 
 // EvalDimensionDraft is one proposed dimension: the authored fields of a
@@ -90,9 +92,8 @@ func (h *Handler) GenerateEvalDimensions(w http.ResponseWriter, r *http.Request)
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	rawID, err := draftID(body.ApplicationVersionID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "application_version_id must be a positive integer: save the agent first")
+	if !body.ApplicationVersionID.Valid() {
+		writeError(w, http.StatusBadRequest, "application_version_id must be the GUID of a saved agent version: save the agent first")
 		return
 	}
 	request := strings.TrimSpace(body.UserDescription)
@@ -107,8 +108,7 @@ func (h *Handler) GenerateEvalDimensions(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusServiceUnavailable, "agent version reader is not configured")
 		return
 	}
-	versionID, _ := strconv.Atoi(rawID) // draftID proved the form
-	version, err := h.agentVersions.AgentVersion(r.Context(), chi.URLParam(r, "projectID"), objectids.ApplicationVersionIDFromInt64(int64(versionID)))
+	version, err := h.agentVersions.AgentVersion(r.Context(), chi.URLParam(r, "projectID"), body.ApplicationVersionID)
 	if err != nil {
 		var failure *apierr.APIError
 		if errors.As(err, &failure) && failure.Status == http.StatusNotFound {

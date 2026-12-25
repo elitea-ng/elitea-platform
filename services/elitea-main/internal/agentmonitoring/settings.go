@@ -192,7 +192,7 @@ var ErrUnavailable = errors.New("agent monitoring: the consent or the platform s
 // is the zero Consent (nothing is read) and ErrUnavailable. A missing table is
 // the caller's error to map to "off": the zero Consent reads nothing either way.
 func (g *Gate) Open(ctx context.Context, tenantProjectID objectids.ProjectID) (Consent, PlatformSettings, error) {
-	if g == nil || tenantProjectID <= 0 {
+	if g == nil || !tenantProjectID.Valid() {
 		return Consent{}, PlatformSettings{}, &Refusal{Code: faults.MonitoringPlatformDisabled}
 	}
 	platform, err := g.settings.PlatformSettings(ctx)

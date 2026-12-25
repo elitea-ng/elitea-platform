@@ -151,7 +151,7 @@ interface Cli {
    * Pins EVERY captured context to this project (unit W4b), the same way a
    * real user's own project switch would, WITHOUT depending on
    * `auth.setup.ts`'s stored `localStorage` — that file always pins
-   * member/admin to `"Default Project"` (id "1"; see
+   * member/admin to `"Default Project"` (its GUID is in `rig.json`; see
    * `e2e/fixtures/project.ts`'s `DEFAULT_PROJECT_ID`/`DEFAULT_PROJECT_NAME`),
    * which is the ONLY project a captured context lands in otherwise. Measured
    * live: every shot in a `docs-seed.ts --project-name` run silently

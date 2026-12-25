@@ -6,7 +6,7 @@ package auditexport
 //
 // A webhook sink of format splunk_hec sends each event as one HEC event
 // object, {time, host, source, sourcetype, index?, event}, where event is
-// the elitea.audit.v1 envelope event. A body is those objects concatenated,
+// the elitea.audit.v2 envelope event. A body is those objects concatenated,
 // one per line, to the HEC event endpoint (…/services/collector/event). The
 // format brings its own body writer: it takes no framing.
 //

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -27,12 +26,14 @@ func (h *Handler) HireListingTx(ctx context.Context, tx pgx.Tx, request repos.Li
 	}
 	bindings := make([]hireBindingBody, 0, len(request.Bindings))
 	for _, binding := range request.Bindings {
-		bindings = append(bindings, hireBindingBody{
-			RequirementKey: binding.RequirementKey, ToolkitID: strconv.FormatInt(binding.ToolkitID.Int64(), 10),
-		})
+		toolkit := ""
+		if !binding.ToolkitID.IsZero() {
+			toolkit = binding.ToolkitID.String()
+		}
+		bindings = append(bindings, hireBindingBody{RequirementKey: binding.RequirementKey, ToolkitID: toolkit})
 	}
 	result, failure := h.performHire(ctx, tx, hireInput{
-		ProjectIDText: strconv.FormatInt(request.ProjectID.Int64(), 10), ListingID: request.ListingID, VersionID: request.VersionID,
+		ProjectIDText: request.ProjectID.String(), ListingID: request.ListingID, VersionID: objectids.ApplicationVersionID(request.VersionID),
 		Mode: request.Mode, Bindings: bindings, ActorID: request.ActorUserID, Automatic: true,
 	})
 	if failure != nil {
@@ -43,9 +44,9 @@ func (h *Handler) HireListingTx(ctx context.Context, tx pgx.Tx, request repos.Li
 			"project_id", request.ProjectID, "listing_id", request.ListingID, "status", failure.status)
 		return repos.ListingHireResult{}, repos.ErrListingHireRefused
 	}
-	applicationID, err := strconv.ParseInt(fmt.Sprint(result["application_id"]), 10, 64)
-	if err != nil || applicationID <= 0 {
+	applicationID, ok := objectids.Param[objectids.ApplicationID](fmt.Sprint(result["application_id"]))
+	if !ok {
 		return repos.ListingHireResult{}, fmt.Errorf("marketplace hire: the hire answered no agent id")
 	}
-	return repos.ListingHireResult{ApplicationID: objectids.ApplicationIDFromInt64(applicationID)}, nil
+	return repos.ListingHireResult{ApplicationID: applicationID}, nil
 }

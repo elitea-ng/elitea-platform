@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"google.golang.org/protobuf/proto"
@@ -19,13 +19,13 @@ func TestCurrentModelContextLimitsUseAuthorizedCatalogue(t *testing.T) {
 	models.response.Items[0].MaxOutputTokens = &output
 	service, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"model_context_limits":{"context_window_tokens":999999999,"max_output_tokens":1,"max_input_tokens":999999999}}`),
 	})
 	if err != nil {
@@ -56,7 +56,7 @@ func TestCurrentModelContextLimitsUseAuthorizedCatalogue(t *testing.T) {
 		t.Fatal("limits changed in the input contract")
 	}
 	applicationInput, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41, VersionDetails: raw,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: raw,
 		Variables: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`),
 	}, json.RawMessage(`{}`), nil, "", "")
 	if err != nil {
@@ -112,8 +112,8 @@ func ptrModelLimit(value int) *int { return &value }
 
 func TestCurrentModelContextFallbackSurvivesCatalogueNormalization(t *testing.T) {
 	catalog := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 7,
-		ProjectItems: []configurationapp.CurrentModelCatalogItem{{Name: "model", ProjectID: 7}},
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7),
+		ProjectItems: []configurationapp.CurrentModelCatalogItem{{Name: "model", ProjectID: objectids.ProjectIDFromTestNumber(7)}},
 	})
 	if len(catalog.Items) != 1 {
 		t.Fatal("catalogue fixture lost its model")
@@ -163,17 +163,17 @@ func TestCurrentModelContextLimitsPreserveExplicitInputCeiling(t *testing.T) {
 func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 	small, large, output := 262_144, 1_000_000, 32_000
 	reasoning := false
-	defaultName, defaultProject := "local-qwen", objectids.ProjectID(7)
+	defaultName, defaultProject := "local-qwen", objectids.ProjectIDFromTestNumber(7)
 	models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{
-			{Name: "local-qwen", ProjectID: 7, ContextWindow: &small, MaxOutputTokens: &output, SupportsReasoning: &reasoning},
-			{Name: "frontier-1m", ProjectID: 1, Shared: true, ContextWindow: &large, MaxOutputTokens: &output, SupportsReasoning: &reasoning},
+			{Name: "local-qwen", ProjectID: objectids.ProjectIDFromTestNumber(7), ContextWindow: &small, MaxOutputTokens: &output, SupportsReasoning: &reasoning},
+			{Name: "frontier-1m", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, ContextWindow: &large, MaxOutputTokens: &output, SupportsReasoning: &reasoning},
 		},
 		DefaultModelName: &defaultName, DefaultModelProjectID: &defaultProject,
 	}}
 	service, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -184,11 +184,11 @@ func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 		window uint32
 	}{
 		{"a blueprint's settings, stored as the file had them", `{"reasoning_effort":"high"}`, 262_144},
-		{"the settings the import pins", `{"reasoning_effort":"high","model_name":"frontier-1m","model_project_id":1}`, 1_000_000},
+		{"the settings the import pins", `{"reasoning_effort":"high","model_name":"frontier-1m","model_project_id":"00000000-0000-0000-0000-000000000001"}`, 1_000_000},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":` + test.llm + `,"tools":[]}`),
 			})
 			if err != nil {

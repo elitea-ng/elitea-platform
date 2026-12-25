@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -32,11 +33,11 @@ func TestInternalToolkitDiscoveryUsesSameHandlerAndPermission(t *testing.T) {
 				permissions.resolution.Permissions = []string{permission}
 			}
 			router := internalToolkitRouter(t, internalToolkitTool(internalAvailableTools, permission), executor, permissions)
-			response := post(t, router, "/app/7/mcp/elitea_core/toolkits", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":7,"toolkit_id":19}}}`)
+			response := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000007","toolkit_id":"00000000-0000-0000-0000-000000000019"}}}`)
 			if response.Code != http.StatusOK {
 				t.Fatalf("HTTP %d", response.Code)
 			}
-			if allowed && (source.calls != 1 || source.request != (discovery.Request{ProjectID: 7, ActorUserID: 41, ToolkitID: 19})) {
+			if allowed && (source.calls != 1 || source.request != (discovery.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 41, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})) {
 				t.Fatal("discovery scope drift")
 			}
 			if !allowed && source.calls != 0 {

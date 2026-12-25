@@ -102,7 +102,7 @@ INSERT INTO elitea_storage.objects (
     bucket_id, key, byte_length, media_type, digest_alg, digest,
     classification, scan_state, expires_at, created_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE(sqlc.narg('created_at')::timestamptz, now())
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE(sqlc.narg(created_at)::timestamptz, now())
 )
 ON CONFLICT (bucket_id, key) DO UPDATE SET
     byte_length = EXCLUDED.byte_length,
@@ -112,7 +112,7 @@ ON CONFLICT (bucket_id, key) DO UPDATE SET
     classification = EXCLUDED.classification,
     scan_state = EXCLUDED.scan_state,
     expires_at = EXCLUDED.expires_at,
-    created_at = COALESCE(sqlc.narg('created_at')::timestamptz, elitea_storage.objects.created_at),
+    created_at = COALESCE(sqlc.narg(created_at)::timestamptz, elitea_storage.objects.created_at),
     updated_at = now()
 RETURNING id, bucket_id, key, byte_length, media_type, digest_alg, digest,
     classification, scan_state, expires_at, created_at, updated_at;
@@ -132,12 +132,12 @@ SELECT id, bucket_id, key, byte_length, media_type, digest_alg, digest,
        classification, scan_state, expires_at, created_at, updated_at
 FROM elitea_storage.objects
 WHERE bucket_id = $1
-  AND (sqlc.arg('key_prefix')::text = '' OR key LIKE sqlc.arg('key_prefix')::text || '%')
+  AND (sqlc.arg(key_prefix)::text = '' OR key LIKE sqlc.arg(key_prefix)::text || '%')
 ORDER BY key;
 
 -- name: DeleteArtifactObjects :execrows
 DELETE FROM elitea_storage.objects
-WHERE bucket_id = $1 AND key = ANY(sqlc.arg('keys')::text[]);
+WHERE bucket_id = $1 AND key = ANY(sqlc.arg(keys)::text[]);
 
 -- name: SumArtifactBucketBytes :one
 SELECT COALESCE(SUM(o.byte_length), 0)::bigint
@@ -174,7 +174,7 @@ ORDER BY expires_at
 LIMIT $2;
 
 -- name: DeleteArtifactObjectRows :execrows
-DELETE FROM elitea_storage.objects WHERE id = ANY(sqlc.arg('ids')::bigint[]);
+DELETE FROM elitea_storage.objects WHERE id = ANY(sqlc.arg(ids)::bigint[]);
 
 -- name: GetArtifactBucketOwningProjectUserID :one
 -- elitea_storage.buckets has no user-identifying column of its own (S8 never
@@ -188,9 +188,9 @@ SELECT owner_id FROM centry.project WHERE id = $1;
 INSERT INTO centry.notifications (
     uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
 ) VALUES (
-    sqlc.arg('notification_uuid')::text::uuid, FALSE,
-    sqlc.arg('project_id')::integer, sqlc.arg('user_id')::integer,
-    sqlc.arg('meta')::jsonb, 'artifact_bucket_expiring', now(), now()
+    sqlc.arg(notification_uuid)::text::uuid, FALSE,
+    sqlc.arg(project_id), sqlc.arg(user_id)::integer,
+    sqlc.arg(meta)::jsonb, 'artifact_bucket_expiring', now(), now()
 ) ON CONFLICT (uuid) DO NOTHING;
 
 -- name: ListProjectBucketsForTeardown :many

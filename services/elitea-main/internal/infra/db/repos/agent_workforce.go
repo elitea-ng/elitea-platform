@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -130,13 +131,13 @@ type WorkforceProposal struct {
 	// agent yet (ApplicationID 0, empty Stage). Payload holds what the kind
 	// carries: the hire's mode, bindings hint and listing evidence, or the
 	// report's outcome, reason code and platform-filled scorecard summary.
-	ListingID        *int64         `json:"listing_id"`
-	ListingVersionID *int64         `json:"listing_version_id"`
-	Payload          map[string]any `json:"payload"`
+	ListingID        *int64              `json:"listing_id"`
+	ListingVersionID *objectids.ObjectID `json:"listing_version_id"`
+	Payload          map[string]any      `json:"payload"`
 }
 
 const workforceProposalColumns = `
-p.id, p.project_id, COALESCE(p.application_id, 0), p.kind, COALESCE(p.stage, ''), p.source, p.proposed_by_user_id,
+p.id, p.project_id, COALESCE(p.application_id, '00000000-0000-0000-0000-000000000000'::uuid), p.kind, COALESCE(p.stage, ''), p.source, p.proposed_by_user_id,
 p.proposer_application_id, p.execution_id, p.rationale, p.narrowing, p.evidence, p.evidence_digest,
 p.status, p.owner_comment, p.decided_by_user_id, p.decided_at, p.decision_note, p.applied,
 p.appeal_state, p.appeal_reason, p.appealed_by_user_id, p.appealed_at, p.appeal_decided_by_user_id,
@@ -217,7 +218,7 @@ func (s *AgentWorkforce) ListProposals(ctx context.Context, projectID objectids.
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	where := `p.project_id = $1 AND ($2::bigint = 0 OR p.application_id = $2)`
+	where := `p.project_id = $1 AND ($2::uuid IS NULL OR p.application_id = $2)`
 	kindCondition, err := kindWhere(filter.Kind)
 	if err != nil {
 		return nil, 0, err
@@ -230,7 +231,7 @@ func (s *AgentWorkforce) ListProposals(ctx context.Context, projectID objectids.
 	default:
 		where += ` AND p.status = $5`
 	}
-	args := []any{projectID, filter.ApplicationID, limit, filter.Offset}
+	args := []any{projectID, nullableID(filter.ApplicationID), limit, filter.Offset}
 	if filter.Status != "" && filter.Status != "all" {
 		args = append(args, filter.Status)
 	}
@@ -271,31 +272,31 @@ func (s *AgentWorkforce) nameProposals(ctx context.Context, projectID objectids.
 	if len(proposals) == 0 {
 		return
 	}
-	ids := make([]int64, 0, len(proposals))
+	ids := make([]objectids.ApplicationID, 0, len(proposals))
 	for _, p := range proposals {
-		if p.ApplicationID > 0 {
-			ids = append(ids, p.ApplicationID.Int64())
+		if p.ApplicationID.Valid() {
+			ids = append(ids, p.ApplicationID)
 		}
 	}
 	names := applicationNames(ctx, s.pool, projectID, ids)
 	for i := range proposals {
-		proposals[i].ApplicationName = names[proposals[i].ApplicationID.Int64()]
+		proposals[i].ApplicationName = names[proposals[i].ApplicationID]
 	}
 }
 
-func applicationNames(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, ids []int64) map[int64]string {
-	names := map[int64]string{}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func applicationNames(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, ids []objectids.ApplicationID) map[objectids.ApplicationID]string {
+	names := map[objectids.ApplicationID]string{}
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return names
 	}
-	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.applications WHERE id = ANY($1::bigint[])`, schema), ids)
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.applications WHERE id = ANY($1)`, schema), ids)
 	if err != nil {
 		return names
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		var name string
 		if rows.Scan(&id, &name) == nil {
 			names[id] = name
@@ -405,7 +406,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`
 	if err := q.QueryRow(ctx, `
 SELECT id, source FROM elitea_runtime.execution_suspensions
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL`,
-		projectID, strconv.FormatInt(applicationID.Int64(), 10)).Scan(&agent.SuspensionID, &source); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		projectID, applicationID.String()).Scan(&agent.SuspensionID, &source); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return WorkforceAgent{}, fmt.Errorf("agent workforce: read the suspension: %w", err)
 	}
 	if source != nil {
@@ -418,7 +419,7 @@ WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS N
 		return WorkforceAgent{}, err
 	}
 	agent.IsHRAgent = agent.IsWorkforceManager
-	agent.ApplicationName = applicationNames(ctx, q, projectID, []int64{applicationID.Int64()})[applicationID.Int64()]
+	agent.ApplicationName = applicationNames(ctx, q, projectID, []objectids.ApplicationID{applicationID})[applicationID]
 	return agent, nil
 }
 
@@ -445,9 +446,9 @@ func workforceRefusal(err error) error {
 func legalHold(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
 	var held bool
 	err := q.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
-               WHERE released_at IS NULL AND project_id = $1
-                 AND (scope = 'project' OR (scope = 'agent' AND agent_id = $2)))`, projectID, applicationID).Scan(&held)
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds h
+               WHERE h.released_at IS NULL AND `+holdOnProject("h", "$1::uuid::text")+`
+                 AND (h.scope = 'project' OR (h.scope = 'agent' AND `+holdOnAgent("h", "$2::uuid::text")+`)))`, projectID, applicationID).Scan(&held)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
@@ -462,7 +463,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
 // capabilities.can_review_agents: an agent that may become a workforce manager on
 // its next publish is one already.
 func anyVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, nil
 	}
@@ -534,7 +535,7 @@ func stageAllowedFor(agent WorkforceAgent, stage agentworkforce.Stage) error {
 
 type insertSource struct {
 	userID           int64
-	workforceManager int64
+	workforceManager objectids.ApplicationID
 	executionID      string
 	principalHint    string
 	// policyRule: the workforce policy's rule (source policy).
@@ -567,7 +568,7 @@ func (s *AgentWorkforce) insertProposal(ctx context.Context, tx pgx.Tx, agent Wo
 		if encodedEvidence, err = json.Marshal(evidence); err != nil {
 			return WorkforceProposal{}, fmt.Errorf("agent workforce: encode the evidence: %w", err)
 		}
-	case source.workforceManager > 0:
+	case source.workforceManager.Valid():
 		kind = agentworkforce.SourceWorkforceManager
 		execution = &source.executionID
 	}
@@ -578,7 +579,7 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals AS p
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13)
 RETURNING `+workforceProposalColumns,
 		agent.ProjectID, agent.ApplicationID, input.Stage.Kind(), string(input.Stage), kind,
-		nullablePositive(source.userID), nullablePositive(source.workforceManager), execution, input.Rationale,
+		nullablePositive(source.userID), nullableID(source.workforceManager), execution, input.Rationale,
 		string(narrowing), string(encodedEvidence), digest, rule))
 	if isUniqueViolation(err, "agent_workforce_proposals_one_open") {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.OpenProposalCode,
@@ -682,7 +683,7 @@ RETURNING `+workforceProposalColumns, decision.ProjectID, proposal.ID, decision.
 		}
 		return s.append(ctx, tx, decision.ProjectID, "agent.workforce.approved", personRef(decision.Actor.UserID),
 			proposalRef(proposal.ID), "", "stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest,
-			"agent:"+strconv.FormatInt(proposal.ApplicationID.Int64(), 10))
+			"agent:"+proposal.ApplicationID.String())
 	})
 	if err != nil {
 		return WorkforceProposal{}, err
@@ -1019,10 +1020,10 @@ func (s *AgentWorkforce) append(ctx context.Context, tx pgx.Tx, projectID object
 		reasons = []string{}
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentWorkforceChanged, TenantProjectID: projectID, Action: action,
+		Type: securityaudit.TypeAgentWorkforceChanged, Action: action,
 		Reasons: reasons, PrincipalRef: principal, ResourceType: "agent_workforce", ResourceID: resource,
 		ExecutionID: executionID, Time: time.Now().UTC(),
-	}
+	}.InProject(uuid.UUID(projectID))
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return fmt.Errorf("agent workforce: append the audit event %s: %w", action, err)
 	}
@@ -1031,7 +1032,7 @@ func (s *AgentWorkforce) append(ctx context.Context, tx pgx.Tx, projectID object
 
 // notifyOwners tells the agent's owners about a change. Best effort.
 func (s *AgentWorkforce) notifyOwners(ctx context.Context, proposal WorkforceProposal, what string) {
-	if proposal.ApplicationID <= 0 {
+	if !proposal.ApplicationID.Valid() {
 		return
 	}
 	agent, err := readWorkforceAgent(ctx, s.pool, proposal.ProjectID, proposal.ApplicationID, false)

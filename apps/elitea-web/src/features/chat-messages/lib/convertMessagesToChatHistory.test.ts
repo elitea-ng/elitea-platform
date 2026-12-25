@@ -188,7 +188,7 @@ describe('convertMessagesToChatHistory over a numbered-id payload', () => {
 });
 
 /**
- * The measured answer of `GET /api/v2/elitea_core/messages/prompt_lib/90106/2`
+ * The measured answer of `GET /api/v2/elitea_core/messages/prompt_lib/00090106-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000`
  * — a two-message conversation read back after a reload, verbatim except for
  * elided opaque values. Its shape is the whole point: `items[]` carries
  * `uid`/`role`/`metadata` and NO `author_participant_id`, no `users` array,
@@ -199,7 +199,7 @@ const RELOADED_TRANSCRIPT_ITEMS = [
   {
     id: '4',
     uid: '0f0a1c2d-0000-4000-8000-000000000004',
-    conversation_id: '2',
+    conversation_id: '00000002-0000-4000-8001-000000000000',
     role: 'assistant',
     content: 'ELITEA_OK',
     content_type: 'text',
@@ -209,7 +209,7 @@ const RELOADED_TRANSCRIPT_ITEMS = [
   {
     id: '3',
     uid: '0f0a1c2d-0000-4000-8000-000000000003',
-    conversation_id: '2',
+    conversation_id: '00000002-0000-4000-8001-000000000000',
     role: 'user',
     content: 'Reply with exactly: ELITEA_OK',
     content_type: 'text',
@@ -233,7 +233,7 @@ describe('convertMessagesToChatHistory over a reloaded transcript', () => {
   const history = convertMessagesToChatHistory(RELOADED_TRANSCRIPT_ITEMS.map(adaptRow), []);
 
   it('retains scoped persisted trace references for lazy detail loading', () => {
-    const reference = { projectId: '2', conversationId: '543', messageGroupId: 5820, steps: [{ id: 7279 }], failed: false };
+    const reference = { projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: 5820, steps: [{ id: 7279 }], failed: false };
     const rows = RELOADED_TRANSCRIPT_ITEMS.map(adaptRow).map(row => ({ ...row, persisted_trace: reference }));
     const answer = convertMessagesToChatHistory(rows, []).find(message => message.role === 'assistant');
     expect(answer?.persistedTrace).toEqual(reference);
@@ -278,7 +278,7 @@ describe('convertMessagesToChatHistory over a stored reasoning answer', () => {
     {
       id: '9',
       uid: '0f0a1c2d-0000-4000-8000-000000000009',
-      conversation_id: '3',
+      conversation_id: '00000003-0000-4000-8001-000000000000',
       role: 'assistant',
       content: 'Thinking Process:\n\n1. The user asked for the capital.\n</think>\n\nThe capital of Japan is Tokyo.',
       content_type: 'text',
@@ -313,7 +313,7 @@ describe('convertMessagesToChatHistory over a stored reasoning answer', () => {
         {
           id: '10',
           uuid: '0f0a1c2d-0000-4000-8000-000000000010',
-          conversation_id: '3',
+          conversation_id: '00000003-0000-4000-8001-000000000000',
           role: 'assistant',
           content: 'Tokyo.',
           created_at: '2026-08-29 10:00:06',

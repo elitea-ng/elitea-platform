@@ -107,7 +107,7 @@ func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 2001) }); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if report := verifyEpoch(t, pool, "5", 1); report.Break != nil || report.Checked != 2 {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000005", 1); report.Break != nil || report.Checked != 2 {
 		t.Fatalf("the chain does not verify after erasure: %+v %v", report, report.Break)
 	}
 	if _, err := UserFor(ctx, pool, s); !errors.Is(err, ErrSubjectNotFound) {
@@ -279,7 +279,11 @@ SELECT column_name FROM information_schema.columns
 	// digits (grammar.go TraceID, lower-cased), Append copies only such a
 	// value and the column's CHECK refuses anything else, so it can hold no
 	// user id or email (TestLedgerTraceIDRefusesAnythingButATraceID).
+	// project_guid, agent_guid and actor_agent_guid (shared 0433) are uuid
+	// columns, so they hold a GUID and nothing else; closed_to is text, but its
+	// CHECK allows only the canonical GUID text.
 	known := []string{
+		"actor_agent_guid", "agent_guid", "closed_to", "project_guid",
 		"actor_agent_id", "actor_surrogate", "agent_id", "author_surrogate",
 		"canonical", "category", "client_key", "conversation_id", "epoch", "event_id", "execution_id", "hash",
 		"id", "last_hash", "last_seq", "occurred_at", "partition", "partition_seq", "prev_hash", "project_id",

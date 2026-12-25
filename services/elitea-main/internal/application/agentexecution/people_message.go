@@ -124,7 +124,7 @@ func (service *CurrentApplicationStartService) PostPeopleMessage(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) (PostedMessage, error) {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() || !HumanOrigin(request.TriggerOrigin) ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() || !HumanOrigin(request.TriggerOrigin) ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, false) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||

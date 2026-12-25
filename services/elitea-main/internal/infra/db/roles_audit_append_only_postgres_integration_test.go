@@ -56,6 +56,7 @@ func TestTheAuditTablesAreAppendOnlyForTheAppRole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	now := time.Now().UTC()
 	old := now.Add(-400 * 24 * time.Hour)
@@ -193,6 +194,7 @@ func TestTheRetentionFunctionKeepsRowsNoSinkReceived(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	old := time.Now().UTC().Add(-400 * 24 * time.Hour)
 	delivered := insertAuditAsApp(t, ctx, d, old, "expired, delivered", nil, nil)
@@ -239,6 +241,7 @@ func TestTheRetentionFunctionFollowsTheSavedPolicy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	row := insertAuditAsApp(t, ctx, d, time.Now().UTC().Add(-100*24*time.Hour), "a hundred days old", nil, nil)
 	save := func(maxDays any) {
@@ -270,7 +273,9 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = E
 	}
 
 	save(90)
-	if deleted, err := batch(90); err != nil || deleted != 1 {
-		t.Errorf("a 90-day cutoff under a 90-day window: deleted %d, err %v; want the row %d", deleted, err, row)
+	// The row, and the opening event of the new chain, which the switch wrote and
+	// retireTheSwitchPartition aged.
+	if deleted, err := batch(90); err != nil || deleted != 2 {
+		t.Errorf("a 90-day cutoff under a 90-day window: deleted %d, err %v; want the row %d and the opening event", deleted, err, row)
 	}
 }

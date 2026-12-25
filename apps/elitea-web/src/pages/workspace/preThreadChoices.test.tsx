@@ -31,7 +31,7 @@ import WorkspaceSessionPage from './WorkspaceSessionPage';
 const invoke = vi.fn((command: string) => (command === 'full_auto_status' ? Promise.resolve({ allowed: true }) : Promise.reject(new Error(command))));
 
 const BASE = '/api/v2';
-const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const globals = globalThis as unknown as Record<string, unknown>;
 
 vi.setConfig({ testTimeout: testTimeout(30_000) });
@@ -54,24 +54,24 @@ function forgetKept(): void {
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/1`, () => HttpResponse.json([{ id: '42', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
     http.get(`${BASE}/elitea_core/version/prompt_lib/:project/:app/:version`, ({ params }) => HttpResponse.json({ id: Number(params['version']), name: 'base', llm_settings: { model_name: 'gpt-4o' } })),
-    http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: 42 }], total: 1 })),
-    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/42/9`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
-    http.get(`${BASE}/elitea_core/skills/prompt_lib/42`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
-    http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, () =>
-      HttpResponse.json({ rows: [{ id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
+    http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: '00000042-0000-4000-8001-000000000000' }], total: 1 })),
+    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
+    http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
+    http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
+      HttpResponse.json({ rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
     ),
-    http.get(`${BASE}/elitea_core/application/prompt_lib/42/5`, () =>
-      HttpResponse.json({ id: '5', name: 'Coder', description: '', icon: '', owner_id: '1', created_at: '2026-01-01T00:00:00Z', versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }] }),
+    http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
+      HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', description: '', icon: '', owner_id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z', versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }] }),
     ),
-    http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-    http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ id: 77, name: 'fix the build' })),
-    http.post(`${BASE}/elitea_core/participants/prompt_lib/42/77`, () => HttpResponse.json([])),
+    http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
+    http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
   );
   forgetKept();
   vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
@@ -91,7 +91,7 @@ function worktreeHost(ipc: FakeWorkspaceIpc): WorktreeIpc {
     ...fake,
     create: async (workspaceId, threadUuid, base) => {
       const entry = await fake.create(workspaceId, threadUuid, base);
-      ipc.addWorkspace({ id: entry.workspace_id, path: entry.path, name: 'app', project_id: 42, is_git: true, parent_id: workspaceId, thread_uuid: threadUuid });
+      ipc.addWorkspace({ id: entry.workspace_id, path: entry.path, name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true, parent_id: workspaceId, thread_uuid: threadUuid });
       return entry;
     },
   };
@@ -164,7 +164,7 @@ describe('the choices made before the first message carry into the thread it cre
     expect(started).toMatchObject({ plan_mode: false, bypass_approvals: true, full_auto: true });
     expect(started?.unattended).toBeUndefined();
     // "Respect project instructions" off reached the worktree's thread before its first turn.
-    expect(ipc.calls.respects).toEqual([{ workspaceId: started?.workspace_id, conversationId: '77', respect: false }]);
+    expect(ipc.calls.respects).toEqual([{ workspaceId: started?.workspace_id, conversationId: '00000077-0000-4000-8001-000000000000', respect: false }]);
     // The worktree's thread shows the mode it runs in: Full auto, not Act.
     await waitFor(() => expect(screen.getByTestId('mode-picker')).toHaveTextContent('Full auto'));
     // Full auto is never kept: nothing of it is in storage, for the folder or the worktree.
@@ -210,7 +210,7 @@ describe('the choices made before the first message carry into the thread it cre
 
   it('a new worktree thread runs its agent on the model chosen for it before the first message (#3145)', async () => {
     onTestFinished(forgetKept);
-    server.use(http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: 42 }, { name: 'gpt-5', project_id: 42 }], total: 2 })));
+    server.use(http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: '00000042-0000-4000-8001-000000000000' }, { name: 'gpt-5', project_id: '00000042-0000-4000-8001-000000000000' }], total: 2 })));
     const ipc = createFakeWorkspaceIpc({ workspaces: [FOLDER] });
     mount(ipc);
     const user = await ready();
@@ -225,7 +225,7 @@ describe('the choices made before the first message carry into the thread it cre
     await sendFirst(user, ipc, 'fix the build');
 
     expect(ipc.calls.started[0]?.workspace_id).toMatch(/^wt-/u);
-    expect(ipc.calls.started[0]?.agent_models).toEqual([{ application_id: 5, name: 'gpt-5' }]);
+    expect(ipc.calls.started[0]?.agent_models).toEqual([{ application_id: '00000005-0000-4000-8001-000000000000', name: 'gpt-5' }]);
   });
 
   it('a thread in the folder itself keeps the confirmed Full auto from its first turn on', async () => {

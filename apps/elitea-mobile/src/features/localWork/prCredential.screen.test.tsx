@@ -5,6 +5,7 @@ import { queryKeys } from '@/api/queries/keys';
 import PullRequestCredentialScreen from '@/app/(app)/pr-credential';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // The `/pr-credential` sheet (contract 1.29): the owner picks the GitHub or GitLab configuration
 // a cloud thread pushes and opens pull requests through; only the reference is sent.
@@ -18,7 +19,7 @@ jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => 9 }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const P = 7;
+const P = gid(7);
 const UUID = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
 const PUT = `/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/${P}/${UUID}`;
 const page = (titles: string[], shared: string[] = []) => ({

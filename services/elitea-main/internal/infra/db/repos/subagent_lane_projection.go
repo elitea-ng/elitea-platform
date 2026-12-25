@@ -419,11 +419,11 @@ func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID objectid
 	if !ok {
 		return nil
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}

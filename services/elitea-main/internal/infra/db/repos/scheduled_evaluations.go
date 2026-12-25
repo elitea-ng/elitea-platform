@@ -107,7 +107,7 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, error) {
 	var candidate scheduledeval.Candidate
 	var seenVersion, scoredVersion *objectids.ApplicationVersionID
-	var releaseVersion *int64
+	var releaseVersion *objectids.ApplicationVersionID
 	var seenDigest, scoredDigest []byte
 	var seenAt *time.Time
 	var release scheduledeval.Version
@@ -148,12 +148,12 @@ func (s *ScheduledEvaluations) Now(ctx context.Context) (time.Time, error) {
 // version, else `base`, else the first (the rule of cardVersionJoin).
 func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]scheduledeval.Version, error) {
 	versions := make(map[objectids.ApplicationID]scheduledeval.Version, len(applicationIDs))
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT a.id::bigint, v.id::bigint, COALESCE(v.instructions, ''),
+		SELECT a.id, v.id, COALESCE(v.instructions, ''),
 		       COALESCE(v.llm_settings ->> 'model_name', '')
 		FROM %[1]s.applications AS a
 		CROSS JOIN LATERAL (
@@ -164,7 +164,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 			         (cv.name = '`+defaultVersionName+`') DESC, cv.id
 			LIMIT 1
 		) AS v
-		WHERE a.id = ANY($1::bigint[])
+		WHERE a.id = ANY($1)
 		  AND COALESCE(a.meta->>'system', '') = ''`, schema), applicationIDs)
 	if err == nil {
 		var application objectids.ApplicationID
@@ -316,12 +316,12 @@ func (s *ScheduledEvaluations) OpenAttempts(ctx context.Context) ([]scheduledeva
 
 // AttemptRuns finds the runs of an attempt by their uuids.
 func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID objectids.ProjectID, uuids []string) ([]scheduledeval.Run, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, 0)::bigint,
+		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid),
 		       COALESCE(snapshot -> 'agent' ->> 'instructions', ''),
 		       COALESCE(snapshot -> 'agent' ->> 'model_name', ''),
 		       status IN ('created', 'running')

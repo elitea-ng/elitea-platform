@@ -11,6 +11,10 @@
 #   Deployment/elitea-sandbox-supervisor   creates and watches the sandbox pods
 #   Job/<release>-keda-cleanup             deletes the ScaledObjects at uninstall
 #   Job/<release>-security-signal-key-bootstrap  creates the signal key Secrets (#2639)
+#   Job/<release>-upgrade, -upgrade-open, -upgrade-return and
+#   CronJob/<release>-upgrade-watchdog     the fence of the upgrade to GUIDs scales
+#                                          the release's workloads (ADR-0068)
+#   (CronJob/<release>-upgrade-cleanup only reaches the databases: no token.)
 #
 # (The NATS bootstrap Job also calls the API, from one init container, through
 # a projected token it mounts itself: its pod-level automount stays false.)
@@ -75,9 +79,11 @@ for chunk in re.split(r"^---\s*$", text, flags=re.M):
     if d and m:
         docs.append((m.group(1), d))
 
-ALLOW = {"Deployment/elitea-sandbox-supervisor", "Job/elitea-keda-cleanup", "Job/elitea-security-signal-key-bootstrap"}
+ALLOW = {"Deployment/elitea-sandbox-supervisor", "Job/elitea-keda-cleanup", "Job/elitea-security-signal-key-bootstrap",
+         "Job/elitea-main-upgrade", "Job/elitea-main-upgrade-open", "Job/elitea-main-upgrade-return",
+         "CronJob/elitea-main-upgrade-watchdog"}
 # The ServiceAccounts of the allowlisted workloads keep their token too.
-ALLOW_SA = {"elitea-sandbox-supervisor", "elitea-keda-cleanup", "elitea-security-signal-key-bootstrap"}
+ALLOW_SA = {"elitea-sandbox-supervisor", "elitea-keda-cleanup", "elitea-security-signal-key-bootstrap", "elitea-main-upgrade"}
 HATCH = {"main": ("Deployment/elitea-main", "elitea-main"),
          "worker": ("Deployment/elitea-worker", "elitea-worker"),
          "llmGateway": ("Deployment/elitea-llm-gateway", "elitea-llm-gateway")}

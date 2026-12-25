@@ -71,9 +71,10 @@ func (h *Handler) MarketplaceTeamPublish(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	projectID := parseProjectID(chi.URLParam(r, "projectID"))
-	teamID, err := strconv.ParseInt(chi.URLParam(r, "teamID"), 10, 64)
-	if projectID <= 0 || err != nil || teamID <= 0 {
-		hireError(w, http.StatusBadRequest, "invalid_request", "The project and the team must be ids.")
+	teamID, teamOK := objectids.Param[objectids.AgentTeamID](chi.URLParam(r, "teamID"))
+	if !projectID.Valid() || !teamOK {
+		// An id that names nothing is an unknown one.
+		hireError(w, http.StatusNotFound, "not_found", "No such team in this project.")
 		return
 	}
 	var body teamPublishBody
@@ -88,7 +89,7 @@ func (h *Handler) MarketplaceTeamPublish(w http.ResponseWriter, r *http.Request)
 		hireError(w, http.StatusBadRequest, "invalid_request", "version_name is at most 128 characters, category 64, and tags 64.")
 		return
 	}
-	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, objectids.ProjectIDFromInt64(projectID), objectids.AgentTeamIDFromInt64(teamID))
+	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, projectID, teamID)
 	if errors.Is(err, agentteams.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "No such team in this project.")
 		return
@@ -110,10 +111,10 @@ func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body 
 	fail := func() *hireFailure {
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to publish the team.")
 	}
-	publicID, _ := strconv.ParseInt(publicProjectIDOrDefault(), 10, 64)
+	publicID, _ := objectids.Param[objectids.ProjectID](publicProjectIDOrDefault())
 	src := marketplace.TeamSource{
-		ProjectID: team.ProjectID, TeamID: objectids.AgentTeamIDFromInt64(team.ID), Name: team.Name, Description: team.Description,
-		FloorPolicy: string(team.Policy), LeadPosition: team.Lead, PublicProjectID: objectids.ProjectIDFromInt64(publicID),
+		ProjectID: team.ProjectID, TeamID: team.ID, Name: team.Name, Description: team.Description,
+		FloorPolicy: string(team.Policy), LeadPosition: team.Lead, PublicProjectID: publicID,
 	}
 	for index, member := range team.Members {
 		src.Members = append(src.Members, marketplace.TeamMemberSource{
@@ -128,7 +129,7 @@ func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body 
 	// Publishes of one team run one at a time, so two cannot take the same
 	// version number.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"elitea.marketplace_team_publish:"+strconv.FormatInt(team.ID, 10)); err != nil {
+		"elitea.marketplace_team_publish:"+team.ID.String()); err != nil {
 		slog.ErrorContext(ctx, "marketplace team publish: take the team lock failed", "team_id", team.ID, "error", err)
 		return nil, fail()
 	}
@@ -155,18 +156,20 @@ func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body 
 			snap.Tags = append(snap.Tags, tag)
 		}
 	}
-	versionID, err := marketplace.NextTeamVersionID(ctx, tx, team.ProjectID, objectids.AgentTeamIDFromInt64(team.ID))
+	versionNumber, err := marketplace.NextTeamVersionID(ctx, tx, team.ProjectID, team.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace team publish: number the version failed", "team_id", team.ID, "error", err)
 		return nil, fail()
 	}
 	versionName := body.VersionName
 	if versionName == "" {
-		versionName = "v" + strconv.FormatInt(versionID, 10)
+		versionName = "v" + strconv.FormatInt(versionNumber, 10)
 	}
+	// The version has a GUID of its own; the counter is what people see.
+	versionID := objectids.New[objectids.ObjectID]()
 	listingID, err := marketplace.RecordPublish(ctx, tx, marketplace.PublishRecord{
-		Snapshot: snap, SourceProjectID: team.ProjectID, SourceEntityID: team.ID,
-		VersionID: versionID, VersionName: versionName, ReleaseNotes: body.ReleaseNotes, PublisherID: publisher,
+		Snapshot: snap, SourceProjectID: team.ProjectID, SourceEntityID: objectids.ObjectID(team.ID),
+		VersionID: versionID, VersionNumber: versionNumber, VersionName: versionName, ReleaseNotes: body.ReleaseNotes, PublisherID: publisher,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace team publish: record the listing failed", "team_id", team.ID, "error", err)
@@ -176,7 +179,7 @@ func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body 
 		return nil, fail()
 	}
 	return map[string]any{
-		"listing_id": strconv.FormatInt(listingID, 10), "version_id": strconv.FormatInt(versionID, 10),
+		"listing_id": strconv.FormatInt(listingID, 10), "version_id": versionID.String(),
 		"version_name": versionName, "digest": hex.EncodeToString(snap.Digest[:]),
 	}, nil
 }
@@ -203,8 +206,8 @@ func (h *Handler) MarketplaceTeamHire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	listingID, listingErr := strconv.ParseInt(body.ListingID, 10, 64)
-	versionID, versionErr := strconv.ParseInt(body.VersionID, 10, 64)
-	if parseProjectID(projectIDText) <= 0 || listingErr != nil || versionErr != nil || listingID <= 0 || versionID <= 0 {
+	versionID, versionOK := objectids.Param[objectids.ObjectID](body.VersionID)
+	if !parseProjectID(projectIDText).Valid() || listingErr != nil || !versionOK || listingID <= 0 {
 		hireError(w, http.StatusBadRequest, "invalid_request", "listing_id, version_id and the project must be ids.")
 		return
 	}
@@ -213,7 +216,7 @@ func (h *Handler) MarketplaceTeamHire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.ensureListings(ctx)
-	result, failure := h.performTeamHire(ctx, projectIDText, listingID, objectids.ApplicationVersionIDFromInt64(versionID), body, userID.Int64())
+	result, failure := h.performTeamHire(ctx, projectIDText, listingID, versionID, body, userID.Int64())
 	if failure != nil {
 		writeJSON(w, failure.status, failure.body)
 		return
@@ -262,7 +265,7 @@ func memberFailure(failure *hireFailure, ref marketplace.TeamMemberRef) *hireFai
 	return &hireFailure{status: failure.status, body: out}
 }
 
-func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, listingID int64, versionID objectids.ApplicationVersionID,
+func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, listingID int64, versionID objectids.ObjectID,
 	body teamHireBody, actorID int64) (teamHireResult, *hireFailure) {
 	fail := func() *hireFailure {
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to hire the team.")
@@ -272,7 +275,7 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 		return teamHireResult{}, failHire(http.StatusBadRequest, "invalid_request", "The project id is not valid.")
 	}
 	projectID := parseProjectID(projectIDText)
-	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID.Int64())
+	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return teamHireResult{}, failHire(http.StatusNotFound, "not_found", "The listing version does not exist.")
 	}
@@ -315,10 +318,10 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 		if failure != nil {
 			return teamHireResult{}, memberFailure(failure, ref)
 		}
-		appID, _ := strconv.ParseInt(member.ApplicationID, 10, 64)
-		agentVersion, _ := strconv.ParseInt(member.VersionID, 10, 64)
+		appID, _ := objectids.Param[objectids.ApplicationID](member.ApplicationID)
+		agentVersion, _ := objectids.Param[objectids.ApplicationVersionID](member.VersionID)
 		team.Members = append(team.Members, agentteams.Member{
-			ApplicationID: objectids.ApplicationIDFromInt64(appID), ProjectID: objectids.ProjectIDFromInt64(projectID), VersionID: objectids.ApplicationVersionIDFromInt64(agentVersion), Name: ref.Name,
+			ApplicationID: appID, ProjectID: projectID, VersionID: agentVersion, Name: ref.Name,
 		})
 		if def.LeadPosition == ref.Position {
 			team.Lead = len(team.Members)
@@ -328,7 +331,7 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 	if err := team.Normalize(); err != nil {
 		return teamHireResult{}, failHire(http.StatusUnprocessableEntity, "team_invalid", err.Error())
 	}
-	teamID, err := repos.InsertTeam(ctx, tx, objectids.ProjectIDFromInt64(projectID), actorID, team)
+	teamID, err := repos.InsertTeam(ctx, tx, projectID, actorID, team)
 	if errors.Is(err, agentteams.ErrNameTaken) {
 		return teamHireResult{}, failHire(http.StatusConflict, "team_name_taken",
 			"A team named "+team.Name+" already exists in this project. Choose another name.")
@@ -338,7 +341,7 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 		return teamHireResult{}, fail()
 	}
 	if err := marketplace.RecordInstall(ctx, tx, marketplace.Install{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), EntityKind: marketplace.KindTeam, EntityID: teamID.Int64(), ListingID: listingID, VersionID: versionID.Int64(),
+		ProjectID: projectID, EntityKind: marketplace.KindTeam, EntityID: objectids.ObjectID(teamID), ListingID: listingID, VersionID: versionID,
 		Digest: version.Digest, Mode: body.Mode, ToolsOn: true, InstalledBy: actorID,
 	}); err != nil {
 		slog.ErrorContext(ctx, "marketplace team hire: record the hire failed", "error", err)
@@ -348,7 +351,7 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 		slog.ErrorContext(ctx, "marketplace team hire: commit failed", "error", err)
 		return teamHireResult{}, fail()
 	}
-	result.TeamID = strconv.FormatInt(teamID.Int64(), 10)
+	result.TeamID = teamID.String()
 	result.Name = team.Name
 	return result, nil
 }
@@ -359,7 +362,7 @@ func (h *Handler) hireTeamMember(ctx context.Context, tx pgx.Tx, schema, project
 	ref marketplace.TeamMemberRef, mode string, bindings []hireBindingBody, actorID int64) (teamHireMember, *hireFailure) {
 	member := teamHireMember{Position: ref.Position, Unbound: []string{}}
 	if mode == marketplace.ModeInstall {
-		appID, agentVersion, found, err := reusableMemberAgent(ctx, tx, schema, objectids.ProjectIDFromInt64(parseProjectID(projectIDText)), ref)
+		appID, agentVersion, found, err := reusableMemberAgent(ctx, tx, schema, parseProjectID(projectIDText), ref)
 		if err != nil {
 			slog.ErrorContext(ctx, "marketplace team hire: find a reusable agent failed", "listing_id", ref.ListingID, "error", err)
 			return member, failHire(http.StatusInternalServerError, "internal_error", "Failed to hire the team.")
@@ -373,7 +376,7 @@ func (h *Handler) hireTeamMember(ctx context.Context, tx pgx.Tx, schema, project
 		}
 	}
 	hired, failure := h.performHire(ctx, tx, hireInput{
-		ProjectIDText: projectIDText, ListingID: ref.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(ref.VersionID), Mode: mode,
+		ProjectIDText: projectIDText, ListingID: ref.ListingID, VersionID: objectids.ApplicationVersionID(ref.VersionID), Mode: mode,
 		Bindings: bindings, ActorID: actorID,
 	})
 	if failure != nil {
@@ -398,19 +401,19 @@ func (h *Handler) hireTeamMember(ctx context.Context, tx pgx.Tx, schema, project
 func reusableMemberAgent(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, ref marketplace.TeamMemberRef) (objectids.ApplicationID, objectids.ApplicationVersionID, bool, error) {
 	appID, found, err := marketplace.ReusableInstall(ctx, tx, projectID, ref.ListingID, ref.VersionID)
 	if err != nil || !found {
-		return 0, 0, false, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, err
 	}
 	var versionID objectids.ApplicationVersionID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT v.id FROM %s.application_versions v
 WHERE v.application_id = $1 AND v.name = 'base'
-ORDER BY v.id LIMIT 1`, schema), appID).Scan(&versionID)
+ORDER BY v.created_at, v.id LIMIT 1`, schema), appID).Scan(&versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The agent was deleted and the hire not yet marked dismissed.
-		return 0, 0, false, nil
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, nil
 	}
 	if err != nil {
-		return 0, 0, false, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, err
 	}
 	return appID, versionID, true, nil
 }

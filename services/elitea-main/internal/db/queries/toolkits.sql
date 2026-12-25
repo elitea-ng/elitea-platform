@@ -14,7 +14,7 @@ SELECT id,
        shared_id,
        meta
 FROM elitea_tools
-WHERE id = sqlc.arg('toolkit_id')::integer
+WHERE id = sqlc.arg(toolkit_id)
 LIMIT 1;
 
 -- The social access feature is optional. Return 0 when its override table is
@@ -46,7 +46,7 @@ SELECT toolkit.id,
        toolkit.shared_id,
        toolkit.meta
 FROM elitea_tools AS toolkit
-WHERE toolkit.id = sqlc.arg('toolkit_id')::integer
+WHERE toolkit.id = sqlc.arg(toolkit_id)
   AND NOT EXISTS (
       SELECT 1
       FROM social_folder_items AS item
@@ -54,7 +54,7 @@ WHERE toolkit.id = sqlc.arg('toolkit_id')::integer
         ON access.folder_id = item.folder_id
       WHERE item.entity IN ('toolkit', 'mcp')
         AND item.entity_id = toolkit.id
-        AND access.user_id = sqlc.arg('actor_id')::integer
+        AND access.user_id = sqlc.arg(actor_id)::integer
         AND access.access_level = 'no_access'
   )
 LIMIT 1;

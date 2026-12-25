@@ -50,7 +50,7 @@ func (e *ScheduleToolkitMissingError) Error() string {
 		return ErrCurrentIndexScheduleToolkitMissing.Error()
 	}
 	return fmt.Sprintf(
-		"Toolkit %d not found (project_id=%d, index_name='%s')",
+		"Toolkit %s not found (project_id=%s, index_name='%s')",
 		e.ToolkitID,
 		e.ProjectID,
 		e.IndexName,
@@ -75,7 +75,7 @@ func (e *ScheduleCleanupError) Error() string {
 		return ErrCurrentIndexScheduleUnavailable.Error()
 	}
 	return fmt.Sprintf(
-		"Error during index deletion (Toolkit %dproject_id=%d, index_name='%s') %s",
+		"Error during index deletion (Toolkit %s, project_id=%s, index_name='%s') %s",
 		e.ToolkitID,
 		e.ProjectID,
 		e.IndexName,

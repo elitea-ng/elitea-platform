@@ -85,10 +85,10 @@ fn bench_dense() -> Result<Option<storage::dense::DenseIndex>, String> {
 
 /// `<project-id>`: the project the index belongs to (migration 0005).
 fn project_scope(text: &str) -> Result<storage::ProjectScope, String> {
-    text.parse()
+    text.parse::<elitea_object_ids::ProjectId>()
         .ok()
         .and_then(storage::ProjectScope::new)
-        .ok_or_else(|| "<project-id> must be a positive project id".to_owned())
+        .ok_or_else(|| "<project-id> must be a project GUID".to_owned())
 }
 
 fn search(args: &[String]) -> Result<(), String> {

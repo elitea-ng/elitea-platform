@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,14 +17,21 @@ import (
 // derives from the caller's grant: the path project on the project surface,
 // the optional project_id filter on the central one (nil: every partition).
 type Query struct {
-	ProjectID     *objectids.ProjectID
-	Since, Until  *time.Time
-	Category      string
-	Type          string
-	Severities    []string
-	MinConfidence *int
-	AgentID       *objectids.ApplicationID
-	ActorRole     string
+	// NoMatch is set when a filter names an id that cannot be a GUID (a number,
+	// say): it answers like an unknown GUID, an empty list, and the store is
+	// not asked.
+	NoMatch   bool
+	ProjectID *objectids.ProjectID
+	// IncludePlatform adds the platform partition (the nil GUID) to ProjectID;
+	// with no ProjectID it narrows the read to the platform partition alone.
+	IncludePlatform bool
+	Since, Until    *time.Time
+	Category        string
+	Type            string
+	Severities      []string
+	MinConfidence   *int
+	AgentID         *objectids.ApplicationID
+	ActorRole       string
 	// TriageState is open (new or acknowledged), new, acknowledged,
 	// resolved or false_positive; empty for every state.
 	TriageState string
@@ -92,20 +101,35 @@ const confidenceRankSQL = `CASE c.d #>> '{signal,confidence}'
 const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
                   WHERE r.signal_id = s.id ORDER BY r.id DESC LIMIT 1), 'new')`
 
-const listSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, t.state
+// rowProjectSQL is the project GUID a stored row belongs to: its own column
+// after the switch, the project the switch closed its old partition to before.
+var rowProjectSQL = securitysignal.RowProjectSQL("s")
+
+// oldAgentSQL is the agent GUID of a row of the old form: the number it names, read
+// through the table that the switch wrote.
+const oldAgentSQL = `(SELECT a.agent_guid FROM elitea_runtime.security_signal_agent_guids a
+   WHERE a.agent_id = coalesce(s.agent_id, s.actor_agent_id) AND a.project_guid = %s)`
+
+// oldAgent is the agent GUID of the old row s.
+var oldAgent = strings.Replace(oldAgentSQL, "%s", securitysignal.RowProjectSQL("s"), 1)
+
+// oldAgentIs is true when the old row names the agent $8.
+var oldAgentIs = strings.Replace(oldAgentSQL, "%s", securitysignal.RowProjectSQL("s"), 1) + ` = $8`
+
+var listSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_at, s.canonical, t.state
   FROM elitea_runtime.security_signals AS s
  CROSS JOIN LATERAL (SELECT convert_from(s.canonical, 'UTF8')::jsonb AS d) AS c
  CROSS JOIN LATERAL (SELECT ` + triageStateSQL + ` AS state) AS t
  WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::bigint IS NULL OR s.project_id = $1)
+   AND (cardinality($1::text[]) = 0 OR ` + rowProjectSQL + `::text = ANY($1::text[]))
    AND ($2::timestamptz IS NULL OR s.occurred_at >= $2)
    AND ($3::timestamptz IS NULL OR s.occurred_at < $3)
    AND ($4::text = '' OR s.category = $4)
    AND ($5::text = '' OR s.signal_type = $5)
    AND (cardinality($6::text[]) = 0 OR s.severity = ANY($6::text[]))
    AND ($7::int IS NULL OR ` + confidenceRankSQL + ` >= $7)
-   AND ($8::bigint IS NULL OR s.agent_id = $8 OR s.actor_agent_id = $8)
+   AND ($8::uuid IS NULL OR s.agent_guid = $8 OR s.actor_agent_guid = $8 OR ` + oldAgentIs + `)
    AND ($9::text = '' OR coalesce(nullif(c.d #>> '{actor,role}', ''), 'subject') = $9)
    AND ($10::timestamptz IS NULL OR (s.occurred_at, s.id) < ($10, $11::bigint))
    AND ($13::text = '' OR t.state = $13
@@ -113,12 +137,12 @@ SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.can
  ORDER BY s.occurred_at DESC, s.id DESC
  LIMIT $12`
 
-const getSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, ` + triageStateSQL + `
+var getSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_at, s.canonical, ` + triageStateSQL + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid
    AND s.signal_type <> 'chain.epoch_link'
-   AND ($2::bigint IS NULL OR s.project_id = $2)`
+   AND ($2::uuid IS NULL OR ` + rowProjectSQL + ` = $2)`
 
 // List reads one page.
 func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
@@ -132,7 +156,7 @@ func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
 	if severities == nil {
 		severities = []string{}
 	}
-	rows, err := s.pool.Query(ctx, listSQL, q.ProjectID, q.Since, q.Until, q.Category, q.Type,
+	rows, err := s.pool.Query(ctx, listSQL, partitionTexts(q.ProjectID, q.IncludePlatform), q.Since, q.Until, q.Category, q.Type,
 		severities, q.MinConfidence, q.AgentID, q.ActorRole, afterTime, afterID, q.Limit, q.TriageState)
 	if err != nil {
 		return nil, fmt.Errorf("list security signals: %w", err)
@@ -170,9 +194,11 @@ func scanRecord(row pgx.CollectableRow) (Record, error) {
 // reference row, its window, and the ledger row it resolves to (its own
 // signal, or the window's summary), filtered by the caller's partition in
 // SQL. An unknown reference, an expired one and one of another partition
-// all return no row from this one statement.
-const resolveReferenceSQL = `
-SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.canonical,
+// all return no row from this one statement. A window with no summary yet has
+// no ledger row: its own project decides (RowProjectSQL answers the nil GUID
+// for an absent row, which is not a project).
+var resolveReferenceSQL = `
+SELECT t.id, t.event_id::text, ` + securitysignal.RowProjectSQL("t") + `, t.occurred_at, t.recorded_at, t.canonical,
        w.id, w.project_id, w.signal_type, w.window_start, w.window_end, w.first_seen,
        w.last_seen, w.count, w.closed_at
   FROM elitea_runtime.security_signal_references AS r
@@ -181,16 +207,17 @@ SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.can
          ON t.id = coalesce(r.signal_id, w.summary_signal_id)
         AND t.signal_type <> 'chain.epoch_link'
  WHERE r.reference = $1::uuid
-   AND ($2::bigint IS NULL OR coalesce(t.project_id, w.project_id) = $2)`
+   AND ($2::uuid IS NULL OR CASE WHEN t.id IS NULL THEN w.project_id ELSE ` + securitysignal.RowProjectSQL("t") + ` END = $2)`
 
 // ResolveReference looks a notice reference up in the caller's partition.
 func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {
 	var (
-		sigID, sigProject             *int64
+		sigID                         *int64
+		sigProject, winProject        *objectids.ProjectID
 		sigEvent                      *string
 		sigOccurred, sigRecorded      *time.Time
 		canonical                     []byte
-		winID, winProject, winCount   *int64
+		winID, winCount               *int64
 		winType                       *string
 		winStart, winEnd, first, last *time.Time
 		closedAt                      *time.Time
@@ -206,11 +233,11 @@ func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, 
 	}
 	var out ResolvedReference
 	if sigID != nil {
-		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: objectids.ProjectIDFromInt64(deref(sigProject)),
+		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: deref(sigProject),
 			OccurredAt: deref(sigOccurred), RecordedAt: deref(sigRecorded), Canonical: canonical}
 	}
 	if winID != nil {
-		w := WindowSummary{ProjectID: objectids.ProjectIDFromInt64(deref(winProject)), Type: deref(winType), WindowStart: deref(winStart).UTC(),
+		w := WindowSummary{ProjectID: deref(winProject), Type: deref(winType), WindowStart: deref(winStart).UTC(),
 			WindowEnd: deref(winEnd).UTC(), FirstSeen: deref(first).UTC(), LastSeen: deref(last).UTC(), Count: deref(winCount)}
 		if closedAt != nil {
 			at := closedAt.UTC()
@@ -238,8 +265,8 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-const reviewedSignalSQL = `
-SELECT s.id, s.event_id::text, s.project_id, coalesce(s.agent_id, s.actor_agent_id, 0),
+var reviewedSignalSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, coalesce(s.agent_guid, s.actor_agent_guid, ` + oldAgent + `, ` + securitysignal.NilGUIDSQL + `),
        (s.actor_surrogate IS NOT NULL OR s.target_surrogate IS NOT NULL)
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid
@@ -276,9 +303,10 @@ RETURNING state, reason_code, note, action, suspension_id, response_id, created_
 
 // AppendReview appends one review row.
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
-	var project, suspension, responseID *int64
-	if review.Signal.ProjectID > 0 {
-		p := review.Signal.ProjectID.Int64()
+	var suspension, responseID *int64
+	var project *objectids.ProjectID
+	if review.Signal.ProjectID.Valid() {
+		p := review.Signal.ProjectID
 		project = &p
 	}
 	if review.SuspensionID > 0 {
@@ -297,4 +325,19 @@ func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Rev
 	}
 	out.CreatedAt = created.UTC().Format(time.RFC3339Nano)
 	return out, nil
+}
+
+// partitionTexts is the partitions a central read covers, as GUID text (the
+// nil GUID is the platform). Empty means every partition: no project and no
+// include_platform. A project reads alone; with include_platform it reads
+// together with the platform; include_platform alone reads the platform only.
+func partitionTexts(project *objectids.ProjectID, includePlatform bool) []string {
+	out := []string{}
+	if project != nil {
+		out = append(out, project.String())
+	}
+	if includePlatform && (project == nil || project.Valid()) {
+		out = append(out, objectids.ProjectID{}.String())
+	}
+	return out
 }

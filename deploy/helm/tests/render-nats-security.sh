@@ -679,7 +679,7 @@ for label, d in (("scale-1", scale1), ("HA", ha)):
     check(f"{label}: it selects the NATS pods", all(pod_labels.get(k) == v for k, v in sel.items()))
     rules = {r["ports"][0]["port"]: r for r in np["ingress"]}
     names = {p["podSelector"]["matchLabels"]["app.kubernetes.io/name"] for p in rules.get(4222, {}).get("from", []) if "podSelector" in p}
-    check(f"{label}: 4222 admits exactly the seven client workloads", names == {"elitea-main", "elitea-llm-gateway", "elitea-scheduler", "nats-bootstrap", "elitea-worker-python", "elitea-deepwiki", "elitea-inventory"}, sorted(names))
+    check(f"{label}: 4222 admits exactly the eight client workloads", names == {"elitea-main", "elitea-llm-gateway", "elitea-scheduler", "nats-bootstrap", "elitea-worker-python", "elitea-deepwiki", "elitea-inventory", "elitea-upgrade"}, sorted(names))
     mon = [p.get("podSelector", {}).get("matchLabels", {}) for p in rules.get(8222, {}).get("from", [])]
     check(f"{label}: 8222 (monitoring) admits the KEDA operator only", mon == [{"app": "keda-operator"}], mon)
     if label == "HA":

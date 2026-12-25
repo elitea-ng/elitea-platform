@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -49,42 +50,42 @@ func TestPostgresGovernedEgressTargetsReadTheFrozenContext(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-egress', 'active', '100', '200')`, egressGovExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-egress', 'active', '100', '200')`, egressGovExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		egressGovBinding, bytes.Repeat([]byte{9}, 32), egressGovExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
-VALUES ($1::uuid, 7, 'jira', 'https://jira.corp.example', ''),
-       ($2::uuid, 7, 'sharepoint', 'https://contoso.sharepoint.com/sites/eng', 'https://graph.microsoft.com'),
-       ($3::uuid, 8, 'jira', 'https://foreign.example', '')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://jira.corp.example', ''),
+       ($2::uuid, '00000000-0000-0000-0000-000000000007', 'sharepoint', 'https://contoso.sharepoint.com/sites/eng', 'https://graph.microsoft.com'),
+       ($3::uuid, '00000000-0000-0000-0000-000000000008', 'jira', 'https://foreign.example', '')`,
 		egressGovJira, egressGovSharePoint, egressGovForeign)
 	exec(`
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/sharepoint', 'sharepoint', $2::uuid, 1, 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7/sharepoint', 'sharepoint', $2::uuid, 1, 'active')`,
 		egressGovReference, egressGovSharePoint)
 	exec(`INSERT INTO elitea_identity.agent_toolkit_bindings (agent_binding_id, toolkit_id, tenant_project_id, toolkit_digest)
-VALUES ($1::uuid, 23, 7, $2)`, egressGovBinding, bytes.Repeat([]byte{5}, 32))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000007', $2)`, egressGovBinding, bytes.Repeat([]byte{5}, 32))
 	exec(`
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2::uuid, 23, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000023', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '100', '200', '200')`,
 		egressGovGrant, egressGovBinding, egressGovReference, egressGovSharePoint)
 
 	stored := &runtimev1.ExecutionSecurityContextV1{
-		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7, AgentBindingId: egressGovBinding,
+		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String(), AgentBindingId: egressGovBinding,
 		CredentialReferences: []*runtimev1.GovernedCredentialReferenceV1{
 			// Frozen with its target.
-			{ToolkitId: 21, CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1497", TargetBindingId: egressGovJira},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(21).String(), CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1497", TargetBindingId: egressGovJira},
 			// Digest-only: the grant is resolved per operation.
-			{ToolkitId: 23},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(23).String()},
 			// Another tenant's target is never read.
-			{ToolkitId: 22, CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1498", TargetBindingId: egressGovForeign},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(22).String(), CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1498", TargetBindingId: egressGovForeign},
 		},
 	}
 	contextBytes, err := proto.Marshal(stored)

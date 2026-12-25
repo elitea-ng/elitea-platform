@@ -13,6 +13,7 @@
 
 #![allow(clippy::too_many_lines, reason = "scenario tests read top to bottom")]
 
+use elitea_object_ids::ProjectId;
 use elitea_vector_index::client::{
     inventory_namespace, inventory_scope, toolkit_namespace, toolkit_scope,
 };
@@ -39,7 +40,10 @@ fn space() -> pb::EmbeddingSpace {
 }
 
 async fn connect() -> (VectorClient, FakeVector) {
-    let fake = FakeVector::new(&[(TOKEN_A, 1), (TOKEN_B, 2)]);
+    let fake = FakeVector::new(&[
+        (TOKEN_A, ProjectId::from_test_number(1)),
+        (TOKEN_B, ProjectId::from_test_number(2)),
+    ]);
     let (address, _server) = fake.clone().serve().await.expect("serve");
     let client =
         VectorClient::connect_lazy(&insecure(&format!("http://{address}"))).expect("client");

@@ -166,7 +166,7 @@ VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccc
 	for via, want := range map[string]string{
 		"mcp": "by the client", "assistant": "by the assistant", "any_agent": "by the assistant,by the client", "": "4+",
 	} {
-		window := "date_from=2020-01-01T00:00:00Z&sort_by=action&sort_order=asc&via=" + via
+		window := "date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&sort_by=action&sort_order=asc&via=" + via
 		var actions []string
 		for _, row := range readSpans(t, router, window).Rows {
 			actions = append(actions, row.Action)
@@ -176,7 +176,7 @@ VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccc
 		} else if via == "" && len(actions) != 5 {
 			t.Errorf("no filter lists %d rows, want 5", len(actions))
 		}
-		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2020-01-01T00:00:00Z&via="+via)
+		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
 		wantTraces := map[string]string{"mcp": `"total":1`, "assistant": `"total":1`, "any_agent": `"total":2`, "": `"total":4`}[via]
 		if !strings.Contains(traces.Body.String(), wantTraces) {
 			t.Errorf("via=%q traces = %s, want %s", via, traces.Body.String(), wantTraces)
@@ -189,7 +189,7 @@ VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccc
 		}
 	}
 
-	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2020-01-01T00:00:00Z&via=mcp").Body.String()
+	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
 	for _, field := range []string{`"via":"mcp"`, `"mcp_client":"=Claude Code"`, `"tool":"plan_set_budget"`, `"plan_id":"plan-1"`,
 		`"approval_id":"approval-1"`, `"critical_apply":"console"`} {
 		if !strings.Contains(body, field) {

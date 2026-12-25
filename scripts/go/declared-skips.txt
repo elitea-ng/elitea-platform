@@ -34,7 +34,7 @@
 
 # ── Another job runs these with the credentials they need ────────────────────
 
-github.com/elitea-ng/elitea-platform/services/elitea-main/tests/integration	*	The `integration` job in ci-go.yml runs this package with INTEGRATION_DATABASE_URL against its own PostgreSQL service.
+github.com/elitea-ng/elitea-platform/services/elitea-main/tests/integration	*	The `integration` job in ci-go.yml runs this package with ELITEA_TEST_DATABASE_URL against its own PostgreSQL service.
 github.com/elitea-ng/elitea-platform/services/elitea-main/tests/contract	TestArtifactGrantCommitMediaTypeMismatchReturns409	RustFS (the ci-go artifact backend) rejects a presigned PUT that omits the signed Content-Type, so a mismatched object can never be stored and the commit-time 409 path is unreachable there. The test runs to completion against a backend that accepts the PUT.
 
 github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore/vault	TestOpenBaoKVv2Lifecycle	The secretstore-openbao job in ci-go.yml runs these against OpenBao dev mode with TLS. Its required flag fails a missing fixture.
@@ -94,3 +94,10 @@ github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport	T
 github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport	TestSyslogNGHasEveryEventAfterAForcedDisconnect	The audit-export-syslog job in ci-go.yml runs these against syslog-ng by digest (hosted: the disconnect test restarts the container). Its required flag fails a missing receiver.
 github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport	TestSyslogNGDeliveryMatrix	The delivery matrix (#2667) against the real syslog-ng: the audit-export-syslog job in ci-go.yml runs it with PostgreSQL and stops and starts the receiver container. Its required flag fails a missing receiver. The same syslog rows run here against the in-process RFC 5425 receiver (TestDeliveryMatrix*).
 github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport	TestSyslogNGParsesTheSentinelCEFMapping	The audit-export-syslog job in ci-go.yml runs it against syslog-ng by digest with the other TestSyslogNG tests (the Microsoft Sentinel recipe, #2398). Its required flag fails a missing receiver.
+
+# ── The second process of a kill test: its parent test starts it and kills it ──
+
+github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch	TestDigestChild	Not a test of its own: TestTheDigestStepsAreKilledInTheMiddleAndContinue runs in the same package, starts this function in a second process with the database in an environment variable and kills it. That parent runs in CI and fails when the child does not start.
+github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch	TestSwitchChild	Not a test of its own: TestSwitchIsKilledInTheMiddleAndContinues runs in the same package, starts this function in a second process with the database in an environment variable and kills it. That parent runs in CI and fails when the child does not start.
+github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch	TestRuntimeChild	Not a test of its own: TestRuntimeStepsAreKilledInTheMiddleAndContinue runs in the same package, starts this function in a second process with the database in an environment variable and kills it. That parent runs in CI and fails when the child does not start.
+github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch	TestSealChild	Not a test of its own: TestSecretsSurviveAKillInTheMiddle runs in the same package, starts this function in a second process with the database in an environment variable and kills it. That parent runs in CI and fails when the child does not start.

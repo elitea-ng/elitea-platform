@@ -170,9 +170,9 @@ describe('Participants — the header', () => {
 
 describe('Participants — a Local work thread (issue 3055)', () => {
   const rows = [
-    { id: 21, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: {} },
-    { id: 22, entity_name: 'application', entity_meta: { id: 7, name: 'Flow' }, entity_settings: { agent_type: 'pipeline' } },
-    { id: 23, entity_name: 'toolkit', entity_meta: { id: 4, name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } },
+    { id: 21, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: {} },
+    { id: 22, entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Flow' }, entity_settings: { agent_type: 'pipeline' } },
+    { id: 23, entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } },
   ];
 
   const sections = (): string[] => [...document.querySelectorAll('[data-testid^="participants-section-"]')].map((node) => node.getAttribute('data-testid') ?? '');
@@ -229,12 +229,12 @@ describe('Participants — a toolkit row with no toolkit_type (issue 3536)', () 
   }
 
   it('renders the row under Toolkits instead of throwing', () => {
-    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: 28, project_id: 19, name: 'qa5-wiki' }, entity_settings: {} }]);
+    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {} }]);
     expect(sections()).toEqual(['participants-section-Toolkits']);
   });
 
   it('renders the row under MCPs when its meta marks it as one', () => {
-    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: 28, project_id: 19, name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
+    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
     expect(sections()).toEqual(['participants-section-MCPs']);
   });
 });
@@ -248,7 +248,7 @@ describe('Participants — an MCP row\'s connection state (issue 3959)', () => {
   const MCP_ROW = {
     id: 41,
     entity_name: 'toolkit',
-    entity_meta: { id: 7, project_id: 5, name: 'Context7' },
+    entity_meta: { id: '00000007-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000', name: 'Context7' },
     entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.example.com/mcp' },
     meta: { mcp: true },
   };
@@ -292,7 +292,7 @@ describe('Participants — an MCP row\'s connection state (issue 3959)', () => {
     expect(await screen.findByText(/The Context7 mcp server is disconnected\. Reconnect it to use\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
     expect(seen.url).toBe('https://mcp.example.com/mcp');
-    expect(seen.projectId).toBe(5);
+    expect(seen.projectId).toBe('00000005-0000-4000-8001-000000000000');
   });
 
   it('shows no warning and no Log in for a connected MCP', async () => {

@@ -13,7 +13,7 @@ import { server } from '@/test/setup';
 import { renderWithRouterAndProject } from '../__tests__/testUtils';
 import { PipelineEditor, type PipelineEditorDeps, type PipelineEditorShellProps } from './PipelineEditor';
 
-const SELECTED = '3';
+const SELECTED = '00000003-0000-4000-8001-000000000000';
 let requests: string[];
 let shell: PipelineEditorShellProps | undefined;
 
@@ -31,11 +31,11 @@ beforeEach(() => {
   requests = [];
   shell = undefined;
   server.use(
-    http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+    http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })),
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])),
     http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', ({ request }) => {
       requests.push(new URL(request.url).pathname);
-      return HttpResponse.json({ id: 3, application_id: 9, name: 'latest', status: 'draft', instructions: 'nodes: []' });
+      return HttpResponse.json({ id: 3, application_id: '00000009-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'nodes: []' });
     }),
     http.get('*/elitea_core/public_application/prompt_lib/:applicationId', ({ request }) => {
       requests.push(new URL(request.url).pathname);
@@ -48,44 +48,44 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-function open(projectId: number | undefined) {
-  const meta = { id: 9, ...(projectId === undefined ? {} : { project_id: projectId }) };
+function open(projectId: string | undefined) {
+  const meta = { id: '00000009-0000-4000-8001-000000000000', ...(projectId === undefined ? {} : { project_id: projectId }) };
   return renderWithRouterAndProject(
-    <PipelineEditor pipeline={{ id: 9, entity_meta: meta, entity_settings: { version_id: 3 } }} isVisible isCreateMode={false} deps={deps()} />,
+    <PipelineEditor pipeline={{ id: '00000009-0000-4000-8001-000000000000', entity_meta: meta, entity_settings: { version_id: '00000003-0000-4000-8001-000000000000' } }} isVisible isCreateMode={false} deps={deps()} />,
     SELECTED,
   );
 }
 
 describe('PipelineEditor — the pipeline\'s own project', () => {
   it('reads a pipeline of another project in THAT project, never the selected one with its id', async () => {
-    open(5);
+    open('00000005-0000-4000-8001-000000000000');
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-    expect(requests).toEqual(['/api/v2/elitea_core/version/prompt_lib/5/9/3']);
+    expect(requests).toEqual(['/api/v2/elitea_core/version/prompt_lib/00000005-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000/00000003-0000-4000-8001-000000000000']);
     expect(shell?.isPublic).toBe(false);
   });
 
   it('reads a public pipeline through the public route and shows it read-only', async () => {
-    open(1);
+    open('00000001-0000-4000-8001-000000000000');
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-    expect(requests).toEqual(['/api/v2/elitea_core/public_application/prompt_lib/9']);
+    expect(requests).toEqual(['/api/v2/elitea_core/public_application/prompt_lib/00000009-0000-4000-8001-000000000000']);
     await waitFor(() => expect(shell?.isPublic).toBe(true));
   });
 
   it('reads a pipeline that names no project in the conversation\'s own project, as the server does', async () => {
     open(undefined);
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-    expect(requests).toEqual(['/api/v2/elitea_core/version/prompt_lib/3/9/3']);
+    expect(requests).toEqual(['/api/v2/elitea_core/version/prompt_lib/00000003-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000/00000003-0000-4000-8001-000000000000']);
   });
 
   it('shows the error of a refused public read', async () => {
     server.use(http.get('*/elitea_core/public_application/prompt_lib/:applicationId', () => HttpResponse.json({ error: 'application not found' }, { status: 404 })));
-    open(1);
+    open('00000001-0000-4000-8001-000000000000');
     await waitFor(() => expect(shell?.error).toBeTruthy());
   });
 
   it('reads nothing, and offers nothing editable, until the server has said which project is public', async () => {
     server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => new Promise(() => undefined)));
-    open(1);
+    open('00000001-0000-4000-8001-000000000000');
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(requests).toEqual([]);
     expect(shell?.isPublic).toBe(true);

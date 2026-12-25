@@ -180,10 +180,11 @@ export function decodeFrame(frame, reply = false) {
   return [header, frame.slice(8 + head)];
 }
 
+// An object id is the canonical GUID text: lower case, with dashes, and not
+// the all-zero GUID. A number or any other text is refused.
 const id = (v) => {
-  const text = String(v);
-  if (!/^[1-9][0-9]{0,9}$/.test(text) || Number(text) > 2147483647) fail("invalid_resource");
-  return text;
+  if (typeof v !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) || v === "00000000-0000-0000-0000-000000000000") fail("invalid_resource");
+  return v;
 };
 const unset = Symbol("unset");
 

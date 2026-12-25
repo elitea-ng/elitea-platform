@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const AnalyticsEstimateAgent = zod
   .object({
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     name: zod.string(),
     calls: zod.int(),
     prompt_tokens: zod.int(),

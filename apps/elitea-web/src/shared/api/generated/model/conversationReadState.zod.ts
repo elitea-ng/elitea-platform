@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ConversationReadState = zod
   .object({
-    conversation_id: zod.int().describe("The conversation's numeric id."),
+    conversation_id: zod.uuid().describe("The conversation's numeric id."),
     read_at: zod.iso
       .datetime({ offset: true })
       .describe(

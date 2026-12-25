@@ -19,9 +19,9 @@ type savedChildCaptureFixture struct {
 	fail           bool
 }
 
-func (c *savedChildCaptureFixture) CaptureFrozenSavedChildVersion(_ context.Context, _ ContentClaim, app, version uint64, full string, frozen, source json.RawMessage) error {
+func (c *savedChildCaptureFixture) CaptureFrozenSavedChildVersion(_ context.Context, _ ContentClaim, app objectids.ApplicationID, version objectids.ApplicationVersionID, full string, frozen, source json.RawMessage) error {
 	c.t.Helper()
-	if app != 31 || version != 41 || !bytes.Equal(source, c.source) || !bytes.Equal(frozen, c.frozen) || full != c.full {
+	if app != objectids.ApplicationIDFromTestNumber(31) || version != objectids.ApplicationVersionIDFromTestNumber(41) || !bytes.Equal(source, c.source) || !bytes.Equal(frozen, c.frozen) || full != c.full {
 		c.t.Fatal("capture mixed original source with frozen runtime identity")
 	}
 	c.called = true
@@ -33,15 +33,15 @@ func (c *savedChildCaptureFixture) CaptureFrozenSavedChildVersion(_ context.Cont
 func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *testing.T) {
 	source := json.RawMessage(`{"agent_type":"agent","instructions":"Original saved declaration","tools":[]}`)
 	frozen := json.RawMessage(`{"agent_type":"agent","instructions":"Original saved declaration","tools":[],"runtime_static_settings":true}`)
-	full, _ := runtimeApplicationDefinitionSHA256(17, 31, 41, frozen)
+	full, _ := runtimeApplicationDefinitionSHA256(objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozen)
 	for _, fail := range []bool{false, true} {
 		t.Run(map[bool]string{false: "captured", true: "capture refuses"}[fail], func(t *testing.T) {
 			capture := &savedChildCaptureFixture{t: t, source: source, frozen: frozen, full: full, fail: fail}
 			redeemed := false
 			service, err := NewRuntimeApplicationVersionService(agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-				return RuntimeContextAuthorization{ResourceProjectID: 17, ActorID: "11"}, nil
+				return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "11"}, nil
 			}), currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
-				return CurrentApplicationVersionRecord{ApplicationID: 31, VersionID: 41, VersionDetails: bytes.Clone(source)}, nil
+				return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: bytes.Clone(source)}, nil
 			}), currentApplicationVersionFreezerFunc(func(_ context.Context, request agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {
 				if !bytes.Equal(request.VersionDetails, source) {
 					t.Fatal("source replaced before freeze")
@@ -58,7 +58,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 				t.Fatal(err)
 			}
 			service.WithFrozenSavedChildVersionCapture(capture)
-			result, err := service.Resolve(t.Context(), ContentClaim{}, 31, 41)
+			result, err := service.Resolve(t.Context(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 			if fail {
 				if err == nil || redeemed {
 					t.Fatal("denied source redeemed credentials")
@@ -68,7 +68,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 			if err != nil || !redeemed || result.FrozenDefinitionSHA256 != full {
 				t.Fatal(result, err)
 			}
-			sourceWire, err := scope.NewSourceWire(17, 11, 31, 41, source)
+			sourceWire, err := scope.NewSourceWire(objectids.ProjectIDFromTestNumber(17), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 			if err != nil || sourceWire.SourceDefinitionSHA256 == result.FrozenDefinitionSHA256 {
 				t.Fatal("runtime fingerprint substituted for source fingerprint")
 			}
@@ -80,11 +80,11 @@ func TestSavedChildProducerDisabledKeepsExistingFrozenBytes(t *testing.T) {
 	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
-	result, err := service.Resolve(t.Context(), ContentClaim{}, 31, 41)
+	result, err := service.Resolve(t.Context(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, _ := runtimeApplicationDefinitionSHA256(17, 31, 41, frozen)
+	expected, _ := runtimeApplicationDefinitionSHA256(objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozen)
 	if !bytes.Equal(result.VersionDetails, frozen) || result.FrozenDefinitionSHA256 != expected {
 		t.Fatal("disabled capture changed old saved-version bytes")
 	}

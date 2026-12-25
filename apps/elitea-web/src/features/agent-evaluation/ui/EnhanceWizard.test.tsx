@@ -18,8 +18,8 @@ const LIFECYCLE = `${BASE}/elitea_core`;
 
 const proposal = {
   run_id: '9',
-  application_id: 42,
-  application_version_id: 7,
+  application_id: '00000042-0000-4000-8001-000000000000',
+  application_version_id: '00000007-0000-4000-8001-000000000000',
   summary: 'The agent answers vaguely.',
   analysed_rows: 2,
   missed_rows: 2,
@@ -51,7 +51,7 @@ const scorecard = {
   run: {
     id: '9',
     dataset_id: '5',
-    application_id: 42,
+    application_id: '00000042-0000-4000-8001-000000000000',
     status: 'finished',
     execution_mode: 'predict_blocking',
     progress: { done: 3, total: 3 },
@@ -122,8 +122,8 @@ function mockServer(
     }),
     http.get(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, () =>
       HttpResponse.json({
-        id: '7',
-        application_id: '42',
+        id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000042-0000-4000-8001-000000000000',
         name: 'base',
         status: options.baseStatus ?? 'draft',
         instructions: 'be helpful',
@@ -180,11 +180,11 @@ function mockServer(
         return HttpResponse.json({ error: 'try again later' }, { status: 503 });
       if (options.versionStatus !== undefined)
         return HttpResponse.json({ error: 'version create is not permitted' }, { status: options.versionStatus });
-      return HttpResponse.json({ id: '8', application_id: '42', name: 'eval-fix-9', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '00000008-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'eval-fix-9', status: 'draft' }, { status: 201 });
     }),
     http.put(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, async ({ request }) => {
       recorded.updates.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ id: '7', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
     }),
     http.put(`${LIFECYCLE}/eval_dimension/prompt_lib/:projectId/:dimensionId`, async ({ request }) => {
       recorded.dimensions.push((await request.json()) as Record<string, unknown>);
@@ -220,7 +220,7 @@ describe('EnhanceWizard', () => {
   it('walks the three proposals and saves each accepted fix through its own route', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
 
     expect(await screen.findByTestId('enhance-summary')).toHaveTextContent('The agent answers vaguely.');
@@ -245,8 +245,8 @@ describe('EnhanceWizard', () => {
       instructions: 'be helpful\nand concrete',
       agent_type: 'openai',
       llm_settings: { model_name: 'qwen' },
-      copy_skills_from_version_id: 7,
-      copy_tools_from_version_id: 7,
+      copy_skills_from_version_id: '00000007-0000-4000-8001-000000000000',
+      copy_tools_from_version_id: '00000007-0000-4000-8001-000000000000',
     });
     expect(recorded.versions[0]?.['name']).toMatch(/^eval-fix-9-[a-z0-9]+$/);
     // The dimension keeps its stored weight and scale; only rubric and target move.
@@ -270,7 +270,7 @@ describe('EnhanceWizard', () => {
   it('saves only what is still ticked', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
 
     await screen.findByTestId('enhance-summary');
@@ -290,7 +290,7 @@ describe('EnhanceWizard', () => {
   it('reports a refused instruction patch and still saves the others', async () => {
     const recorded = mockServer({ versionStatus: 403 });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -315,7 +315,7 @@ describe('EnhanceWizard', () => {
     };
     renderWithEvaluationProviders(
       <RequestPublishSlot.Provider value={renderRequestPublish}>
-        <EnhanceWithAi projectId="1" scorecard={scorecard} />
+        <EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />
       </RequestPublishSlot.Provider>,
     );
     await openWizard(user);
@@ -325,15 +325,15 @@ describe('EnhanceWizard', () => {
     await user.click(await screen.findByTestId('enhance-request-publish'));
 
     const dialog = await screen.findByTestId('request-publish-dialog');
-    expect(Number(dialog.textContent)).toBeGreaterThan(0);
-    expect(asked.at(-1)?.versionId).toBe(Number(dialog.textContent));
+    expect(dialog.textContent).toBe('00000008-0000-4000-8001-000000000000');
+    expect(asked.at(-1)?.versionId).toBe('00000008-0000-4000-8001-000000000000');
     expect(recorded.publishCalls).toEqual([]);
   });
 
   it('offers no publish step when the page supplies no change request dialog', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -354,7 +354,7 @@ describe('EnhanceWizard', () => {
       ),
     );
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     expect(await screen.findByTestId('enhance-error')).toHaveTextContent('nothing to enhance');
     expect(screen.getByTestId('enhance-next')).toBeDisabled();
@@ -364,7 +364,7 @@ describe('EnhanceWizard', () => {
   it('retries only the fixes that failed', async () => {
     const recorded = mockServer({ failFirstVersion: true });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -392,7 +392,7 @@ describe('EnhanceWizard', () => {
     const user = userEvent.setup();
     renderWithEvaluationProviders(
       <StrictMode>
-        <EnhanceWithAi projectId="1" scorecard={scorecard} />
+        <EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />
       </StrictMode>,
     );
     expect(recorded.enhanceCalls).toBe(0);
@@ -410,7 +410,7 @@ describe('EnhanceWizard', () => {
       },
     });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
@@ -425,7 +425,7 @@ describe('EnhanceWizard', () => {
       },
     });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
@@ -445,7 +445,7 @@ describe('EnhanceWizard', () => {
   it('saves the new version under the name the person typed', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await toInstructions(user);
 
     await user.type(screen.getByTestId('enhance-version-name'), '  Concise answers  ');
@@ -461,7 +461,7 @@ describe('EnhanceWizard', () => {
   it('updates the pinned version in place when it is an unreleased draft, and creates no version', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await toInstructions(user);
 
     expect(screen.getByTestId('enhance-in-place-note')).toHaveTextContent('Rewrites this version');
@@ -481,7 +481,7 @@ describe('EnhanceWizard', () => {
   it('does not offer in place for a version that is not an unreleased draft, and says why', async () => {
     const recorded = mockServer({ baseStatus: 'published' });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await toInstructions(user);
 
     expect(screen.getByRole('checkbox', { name: /in place/i })).toBeDisabled();
@@ -493,7 +493,7 @@ describe('EnhanceWizard', () => {
   it('starts at Analysis with the coverage figures and every missed result', async () => {
     mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
 
@@ -520,7 +520,7 @@ describe('EnhanceWizard', () => {
   it('names the cases behind a dimension change from the results', async () => {
     mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
@@ -532,7 +532,7 @@ describe('EnhanceWizard', () => {
     mockServer();
     const user = userEvent.setup();
     const onlyEnglish = { ...scorecard, results: scorecard.results.filter((entry) => entry.dimension_id === '4') };
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={onlyEnglish} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={onlyEnglish} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
@@ -549,7 +549,7 @@ describe('EnhanceWizard', () => {
       ),
     );
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />);
     await openWizard(user);
     expect(await screen.findByTestId('enhance-error')).toBeInTheDocument();
     expect(screen.getByTestId('enhance-figure-below')).toHaveTextContent('2');
@@ -563,7 +563,7 @@ describe('EnhanceWizard', () => {
     renderWithEvaluationProviders(
       <>
         <div id="scorecard-result-r4" tabIndex={-1} data-testid="row" />
-        <EnhanceWithAi projectId="1" scorecard={scorecard} />
+        <EnhanceWithAi projectId={'00000001-0000-4000-8001-000000000000'} scorecard={scorecard} />
       </>,
     );
     await openWizard(user);

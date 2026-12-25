@@ -1,0 +1,313 @@
+---
+title: "What the GUID upgrade does and how to read its log"
+description: "The one automatic upgrade from numeric ids to GUIDs: what the job does step by step, what it needs (database role, Kubernetes rights, container socket, disk, time), what a person must do when it stops, how to read its log and exit codes, and what happens after the swap."
+---
+
+An existing deployment moves from numeric ids to GUIDs with **one upgrade**. You run the normal upgrade of your platform (`helm upgrade`, an Argo CD sync, `compose up -d`). There is no preparation release, no maintenance window to plan by hand, no snapshot to take, no file to name and no question to answer. A fresh install needs none of it.
+
+The job is `elitea-migrate upgrade`. It lives in the same image as elitea-main (`/elitea-migrate`). On Helm and Argo CD it is the migrate hook Job. On compose it is the service `elitea-upgrade`.
+
+Read the [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-23-4486-guid-upgrade-one-automatic-step.md) first. It lists what stops working for people and systems **outside** the platform (webhook addresses, MCP addresses, SIEM receivers, SCIM, the SDK, the apps) and what each of them must do. This page is about the job.
+
+## The short version
+
+- The job converts a **copy** of each database. The original is not changed until the two names are swapped. The original is the backup.
+- Before the swap, any failed check or error puts the platform back in the old state by itself. The old servers start again on the original database. Nothing is lost.
+- After the swap, the upgrade only goes forward. A new server may already have written, so a name swap back would lose that. This is the one case with no automatic return.
+- The platform is **down** during the window, from the first server stop to the end of the open step. The window grows with the size of the database, the number of stored files and the number of vector points. The job prints an estimate before it stops anything, and a table of the real times at the end.
+- A database that is already converted, and a fresh install, take seconds. They need no administrator database role and no Kubernetes right.
+
+## Before you start
+
+Do these things before you run the upgrade. Each line says why.
+
+| What | Why | What to do |
+| --- | --- | --- |
+| **Your own backup** | The job keeps the old database for 14 days, but that is not a backup. A hand restore of it loses everything written after the swap. | Back up the database, the bucket and the vector store as you do before any upgrade. |
+| **Free disk** | The job needs about 2.5 times the size of the database during the window. It cannot read free disk through SQL, so it cannot refuse for lack of disk. A full disk can stop the database server. | Check the free disk of the database server. The bucket needs room for the old and the new file names, and the vector store needs room for a second copy of every point, until the clean-up. |
+| **Open work** | The job waits up to `upgrade.drain.runsSeconds` (600 seconds) for open runs. It then ends every run that is still open or paused, with the reason `platform_upgrade`. An open approval ends with its run. A paused run is not resumed. A cloud turn that a desktop app handed off is a run like the others. | Ask people to finish runs and take back handoffs. No probe looks at handoffs or at chats. The upgrade does not wait for a person. |
+| **Audit export** | The job waits up to 15 minutes for every audit event to reach its receiver. A dead receiver does not stop the upgrade before the window. It returns the platform after the first servers were stopped. | Repair or remove a dead receiver first. Wait until every event is delivered. |
+| **Webhooks instead of old trigger addresses** | The old pipeline trigger address `/api/v2/pipeline_trigger/<project>/<token>` answers `401` after the upgrade. Its events are lost. | Make a webhook for each trigger, give its address (`/api/v2/hooks/<GUID>`) to the calling system, and test it. Webhooks that were made with the webhook resource keep their address and secret. |
+| **Cloud identity of the upgrade service account** | The job opens the object store as elitea-main does. The cloud side binds an identity to one Kubernetes ServiceAccount. Step A1 writes, lists, reads and deletes one probe object in each bucket with this identity, so a wrong binding stops the upgrade before anything is stopped. | Bind the identity of elitea-main to the ServiceAccount `<release>-main-upgrade` too (on GKE `roles/iam.workloadIdentityUser`), or set `main.migrations.serviceAccountName`. `helm upgrade` prints the command. |
+| **Settings that hold a project number** | `ELITEA_AI_PROJECT_ID` (and its aliases), `SUPPORT_PROJECT_ID` and the project keys inside `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` are translated by the upgrade; the other entries of the sponsor groups are kept. The same block in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE` is read by elitea-main, not by the job: the server translates a number key there with the project numbers that the upgrade stored, and logs it. | Nothing before the upgrade. Set the GUIDs in the variables and in the file afterwards; the log names them. |
+| **SIEM receivers** | Events have schema `elitea.audit.v2` and security events have the data schema `urn:elitea:security-audit:v2`. The ids are GUIDs. There is no period with both versions. | Change every rule and dashboard that filters on a project or agent number. See the [audit event schema](/reference/audit-event-schema/). |
+| **Native apps** | The server of client contract 2.0 refuses an app below version 2.0.0 with `426`. | Publish the desktop app and the mobile app 2.0.0 or later to your people on the day of the upgrade. |
+| **People and systems outside the platform** | Links, MCP addresses, scripts and SCIM values hold numbers. | Send them the [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-23-4486-guid-upgrade-one-automatic-step.md) before you announce the downtime. |
+
+## What to do
+
+<Tabs>
+<Tab title="Helm">
+```bash
+helm upgrade elitea oci://ghcr.io/elitea-ng/charts/elitea \
+  --version "$VERSION" -n elitea -f values-prod.yaml --timeout 75m
+```
+
+- Set `--timeout` to a value that fits the window. The log of the first step prints one (`helm_timeout`). If the client gives up earlier, the job goes on. Run the same `helm upgrade` again: the job continues from its record.
+- **Do not use** `--atomic` or `--rollback-on-failure` with this upgrade. An old image refuses to start on the converted database, so an automatic rollback leaves the platform down.
+- Kubernetes 1.29 or later (the chart sets `kubeVersion`). The job runs `elitea-vector` as a native sidecar.
+- With `dbInit.enabled: false` (Cloud SQL, RDS, a managed server) set `upgrade.database.adminExistingSecret` and `upgrade.database.adminKey` (the key of the DSN in that Secret). The render fails only for a key without a Secret or a Secret without a key. A deployment that has already been converted, and a fresh install, need no administrator DSN, so the render accepts none. A database of an older release with no DSN stops in step A1 (exit `3`), before anything is stopped.
+- The upgrade pod is sized for the conversion (`upgrade.resources`, default 1 CPU and 1 GiB requested, 2 CPU and 2 GiB as the limit). Raise it for a very large database.
+- The network policy objects of the upgrade (the egress to the API server, and the rules that let the pod reach NATS and Qdrant) are hooks. They exist before the Job runs, also on the first upgrade from an older chart.
+- The pod uses the cloud identity of elitea-main (the annotations of `main.serviceAccount.annotations`) to reach the object store. The cloud side binds an identity to one Kubernetes ServiceAccount, so grant the same identity to the ServiceAccount `<release>-main-upgrade` as well (on GKE, `roles/iam.workloadIdentityUser`; see [Google Cloud](/deployment/gcp/)). `helm upgrade` prints the command. Set `main.migrations.serviceAccountName` to use a ServiceAccount of your own.
+- Only the upgrade Job gets the vault master key, the key ring, the signing keys and the runtime and vector client files. The return, the watchdog, the open step and the clean-up do not mount them.
+- With network policies on, set `upgrade.kubernetesApi.egress` to the addresses of the API server (`kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes`). The render fails without it. On Cilium set `upgrade.kubernetesApi.cilium: true`.
+</Tab>
+<Tab title="Argo CD">
+The Job is a `PreSync` hook, and the open step is a `PostSync` hook. The Applications of this repository set `retry.limit: 0` for the elitea chart: a failed upgrade is not tried again by Argo CD by itself, because a returned window never repeats by itself. Sync again when you have fixed the cause.
+
+- Turn **off** automated rollback for this Application.
+- A `SyncFail` hook runs `elitea-migrate upgrade return`. It puts the old servers back when the sync stopped before the swap.
+- The same values as for Helm apply: the administrator Secret, the API egress, Kubernetes 1.29.
+- There is no client timeout.
+</Tab>
+<Tab title="compose">
+```bash
+podman compose -f deploy/docker-compose.standalone-full.yml up -d
+```
+
+- `elitea-upgrade` runs first. Every writer service waits for it (`service_completed_successfully`). `elitea-upgrade-open` runs last and waits for every writer.
+- The job stops containers through the container socket (`ELITEA_CONTAINER_SOCKET`, default `/var/run/docker.sock`). With podman set `ELITEA_CONTAINER_SOCKET_HOST` to the path of the podman API socket and run `podman system service`. **The socket is root on the host.** The job lists, stops and starts containers and does nothing else. Prefer a socket proxy that allows only those three calls.
+- A container of this compose project is stopped unless it is a store, the pooler or a mock. The label `elitea.upgrade.writer` says it: `true` stops, `false` stays. Containers of an older compose file have no label, so the job also knows the names of the services that stay.
+- The admin DSN is `ELITEA_UPGRADE_ADMIN_DATABASE_URL`.
+</Tab>
+<Tab title="native">
+The job has a fence for one native layout only: the supervisor script of the repository (`deploy/native/standalone-full.mjs`), which is for CI. The script runs `elitea-upgrade` before its processes and `elitea-upgrade-open` after them. The job stops the processes that it finds in the state directory of the script (`ELITEA_UPGRADE_NATIVE_STATE_DIR`).
+
+The job has no fence for processes that another tool started. Without that variable it looks for a Kubernetes API, and then for a container socket. Run such a platform on Helm or compose for the upgrade.
+</Tab>
+</Tabs>
+
+## What the job needs
+
+| What | Why | If it is missing |
+| --- | --- | --- |
+| A database role that may `CREATE DATABASE`, is a member of the owner role, and may end other sessions (the `dbInit` role, or `pg_signal_backend`) | It makes the copies, a small state database `elitea_upgrade_<main database>`, and the throw-away databases of the probe. It sets `ALLOW_CONNECTIONS false` on the original. | The probe in step A1 refuses before anything is stopped. |
+| On Kubernetes, a Role in the release namespace: read Deployments, scale them, patch CronJobs, read and delete Jobs, read Pods, patch KEDA ScaledObjects | It stops the servers of its own release from outside and proves that none runs. The chart creates it. It holds no Secret and no ConfigMap. | The probe checks every right with a dry run and names the verb and resource that is missing. |
+| Disk: about 2.5 times the size of the database during the window | The copy is about 1x. The conversion rewrites tables, and about 2x the eight largest projects is needed at the same time, plus the log. | The job logs the size first (`disk_bytes_needed`). It stops cleanly when the copy grows past 2.5 times the original (`copy_stops_at_bytes`). Free disk cannot be read through SQL on most services, so a full disk can still stop the database server: check it yourself. |
+| The vault key ring, NATS client files for the gateway and the runtime, the bucket, elitea-vector | Stored secrets are opened before they are moved; counters, command streams, files and vector keys are moved. | An enabled component with a missing input is a refusal in step A1. A component that the old release did not have is skipped and logged. |
+
+The job never reads a secret into its log and never logs a DSN with its password.
+
+## What it does, step by step
+
+The names are the ones in the table of the window at the end of the log.
+
+| Step | What happens | If it fails |
+| --- | --- | --- |
+| A1 probes | Tests every right on throw-away objects. Checks that every input exists. Reaches each bucket with the identity of the job: it writes, lists, reads and deletes one probe object under its own prefix, so a wrong binding of a cloud identity stops here and not in the window. | Nothing was stopped. Exit `1` or `3`. |
+| A2 survey | Reads sizes and counts. Logs the estimate of the window, the `--timeout` that fits, and the disk. Refuses when the estimate is longer than `upgrade.window.maxSeconds`, and names the value to set. | Exit `1`, or `3` for a refusal. |
+| Mode | A fresh install runs the migrations on the empty database and ends. A converted database runs the ordinary migrations and ends. Anything else goes on. | |
+| B1 maintenance and open runs | Saves the replica counts, suspend values and database settings first. Turns maintenance on (callers without administration get `503`). Waits up to `upgrade.drain.runsSeconds` for open runs to end. | Returns. |
+| B2 fence, wave one | Stops every writer except elitea-main, the scheduler and the pooler. Pauses KEDA, suspends CronJobs. | Returns. |
+| B3 audit and counters | With elitea-main still up, waits until the audit outbox is delivered and every budget counter equals its ledger row. | Returns when the bound runs out. |
+| B4 fence, wave two, guard | Stops elitea-main, the scheduler and the pooler. Proves that no writer exists. Sets `ALLOW_CONNECTIONS false` on the original and ends the last sessions. A watcher proves it again every 15 seconds. | Returns. |
+| B5 copy of the databases | `CREATE DATABASE ... TEMPLATE ... STRATEGY FILE_COPY` of the main database and every other database in scope (agent state). | Returns. |
+| B6 migrations | Runs every migration of this release on the **copy**. | Returns. |
+| B6 preflight and runs | Checks every secret opens, digests, orphans, column types, the public project. Ends open runs (reason `platform_upgrade`). | Returns. A refusal here also ends with exit `6` and is marked `refused` in the record. |
+| B6 stored files and vectors | Copies every stored file to its GUID name on the storage side, and moves every vector point to the GUID keys with its vector (a toolkit index gets its project GUID, every other source is copied under its new namespace), side by side. The wiki ids come from the copy of the DeepWiki database when the service has its own. The counts of old and copied points must be equal. The pass starts after the last writer stopped, and a pass that started after it and found both names equal is the proof. The step does not wait for the upload addresses that old servers gave out (valid for 15 minutes): bytes sent to such an address after the servers stopped are not a stored file, because nobody can tell the new platform that the upload is done (it does not accept the old project number). | Returns. |
+| B6 conversion | Converts every column, JSON path and name that held a number. | Returns. |
+| B6 stored addresses | Writes the GUID into every stored address of a file that names a project by its number (`/api/v2/agent_media/<number>/...`, `/api/v2/artifacts/objects/<number>/...`, `/api/v2/artifacts/buckets/<number>`): the pack and icon of an agent or skill, the icon of a project, a toolkit, a chat message and its attachments, the revisions of the lifecycle, a Marketplace listing, the branding and the avatar of a person. It maps by the project that the address names, so the files that a published agent carries from another project are found. An address of a project that no longer exists stays as it is, and the count of such addresses is in the log (`kept (project gone)`). Audit rows keep their text, because their hash covers it. The digests of agents, releases and listings are computed after this step, over the new text. | Returns. A second run finds no number and changes nothing. |
+| B6 settings | Translates an old number in a setting (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`, the project keys of `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS`) and stores the GUID, or the whole new value, in the database. It also stores the GUID of every project number, for the settings that sit in a mounted file. | Returns. |
+| B6 verify and compare | No number is left at any listed path. Row counts. The catalog equals a fresh install. | Returns. |
+| B6 self-check | The real composition root of the new elitea-main runs against the copy, with no address of any other service and no LLM gateway, and makes four calls in process: liveness, readiness (it reads the database), a route that must refuse a request without a credential, and the list of projects for a test identity (a short-lived token of an active account that may view a project of its own, removed when the check ends). A deployment without such an account leaves the last call out. | Returns. |
+| B7 swap of the names | Re-proves the fence, records the intent, renames each original to `<name>_pre_guid` and each copy to `<name>`, then opens `<name>`. | Returns while no name has moved. After that it holds (exit `7`). |
+| B8 command streams | Purges the command streams. Every pending command belonged to a run that B6 ended. | Holds (exit `7`). |
+| *new manifests* | Helm and Argo CD apply them, compose recreates the services, native starts its processes. | |
+| B10 open | Restores every writer to the replica count of the new manifest, lifts the KEDA pause, unsuspends CronJobs, waits for ready, checks that every writer runs and is ready, puts the maintenance value back, prints the table. | Holds in maintenance (exit `7`). Run the open step again. |
+
+## How to read the log
+
+The log is JSON, one line per event. Read it from the Job or the service:
+
+<Tabs>
+<Tab title="Helm and Argo CD">
+```bash
+kubectl -n elitea logs -f job/elitea-main-upgrade      # the window: read it while it runs
+kubectl -n elitea logs job/elitea-main-upgrade-open    # the open step and the table
+```
+The Job `elitea-main-upgrade` is deleted by Helm when it succeeds (a failed one is kept), so follow it while it runs, or send the pod logs to your log store before you start. The Job `elitea-main-upgrade-open` is kept, and it prints the table of the window.
+</Tab>
+<Tab title="compose">
+```bash
+podman compose -f deploy/docker-compose.standalone-full.yml logs elitea-upgrade elitea-upgrade-open
+```
+</Tab>
+</Tabs>
+
+The lines that matter, in the order they come:
+
+| `msg` | Meaning |
+| --- | --- |
+| `estimate of the window` | The plan, before anything stops: `window`, `helm_timeout`, `disk_bytes_needed`, `copy_stops_at_bytes`, `fits_the_bound`. The rates behind it are plan values, not measurements. Compare them with the table at the end. |
+| `start a run`, `resume a run` | A new run, or an instance that continues what a dead one left. A run has an id, an epoch and a phase. |
+| `step starts` | The step (`step`) and the run (`run`). |
+| `the copy is complete` | The copy exists and took `seconds`. |
+| `database renamed` | One rename of the swap (`from`, `to`). |
+| `a setting is translated to its GUID and stored in the database...` | A variable that names an object by its number was translated. You can remove the variable. |
+| `a check or a step failed inside the window: the platform goes back to the old state` | The return starts. `cause` is `failed` or `refused`, and `err` says why. |
+| `the platform is back in the old state...` | The return ended. The exit code is `6`. |
+| `the upgrade stopped before anything was changed` | A stop in step A. Nothing was fenced. |
+| `the platform is held...` | The names are swapped and a later step failed. The exit code is `7`. |
+| `the pre step is finished: the names are swapped and the writers are still stopped...` | The pre step ended with exit `0`. The new manifests and `upgrade open` come next. |
+| `the platform is open on the converted database...` | Done. It names the old databases and the keep time. |
+
+The table at the end of the open step (and of a return) shows what each step took and its share of the window:
+
+```text
+Window table of run <run id>
+step                                       time   share outcome
+B2 fence, wave one                      <time>     <n>% ok
+...
+steps of the window together            <time>
+from the first stop to the end          <time>
+```
+
+Write these times into the announcement of the next deployment of the same size. The estimate is a plan until a deployment of your size has run once.
+
+## Exit codes
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `0` | Finished, a fresh install, or already converted. | Nothing. |
+| `1` | Failed before the window (nothing was fenced), or a part could not finish. May be tried again. | Fix the cause that the log names and run the upgrade again. |
+| `2` | The environment is wrong (a value is not valid). Not tried again. | Fix the value. |
+| `3` | Refused before anything was fenced: a person must act. Not tried again. | See [When the upgrade stops](#when-the-upgrade-stops). |
+| `6` | The window failed and the platform is **back in the old state**. A refusal found inside the window also ends here (the record keeps `refused`). Not tried again by itself. | Read `cause` and `err`, fix the cause, upgrade again. |
+| `7` | The names are swapped and a later step failed. The platform stays in maintenance and goes forward only. | Run the open step again. See [After the swap](#after-the-swap). |
+
+## When the upgrade stops
+
+A stop is a clear log line, never a question. Only data that no rule can settle without losing it needs a person:
+
+| Stop | Why | What to do |
+| --- | --- | --- |
+| A stored secret does not open | Skipping it would destroy the secret for good if the cause is a missing key ring. | Mount the key ring that sealed it. Check `SECRETS_MASTER_KEY` or the key ring file. If the secret is truly lost, delete the object that holds it. |
+| Two objects store the same GUID elsewhere | A GUID that is shared and stored cannot be rewritten without inventing data. | Run `elitea-migrate -guid-status`, settle the objects it names (`duplicates`), upgrade again. |
+| A required reference to an object that does not exist, with no rule | The list of id columns gives no rule for it. | Fix or remove the row the log names. |
+| An audit export stays behind | Delivery of audit events is a security property. A dead receiver is not skipped. | Repair or remove the receiver, wait until the export catches up, upgrade again. |
+| A table of DeepWiki or Inventory has a column of another type than the list says | The tables of the two services are converted with the main database, or with their own database when they have one. A column that is neither a number nor a GUID cannot be mapped. | Fix the column the log names, and upgrade again. |
+| A project column of the agent-state database is neither a number nor a GUID | The tables of the agent worker are converted with the main database: the session tables are cleared, the sandbox receipts are converted in place. A column of another type cannot be mapped, and the job does not guess. | Fix the column the log names, and upgrade again. |
+
+## Decided without a question
+
+- **The public project:** `ELITEA_AI_PROJECT_ID` if it is set, else the project that holds the most published copies, else the **lowest project number**. The choice and a tie are logged. A given project that has fewer twins than another is still a stop.
+- **A number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases `AI_PROJECT_ID`, `PUBLIC_PROJECT_ID`, `SHARED_PROJECT_ID`, and `SUPPORT_PROJECT_ID`): the job translates it with the mapping and stores the GUID in the database (`centry.platform_config`, section `upgrade_settings`). The new elitea-main uses that and logs the GUID. The LLM gateway has no right to read that table, so at start it asks elitea-main, which answers with the same translation; a number in the gateway setting works too, and the gateway logs that the setting can be changed or removed. If elitea-main cannot translate a number, the gateway stops with a text that says so. The web app gets the id from the server. You may set the GUID later (`platform.aiProjectId` on Helm, `ELITEA_AI_PROJECT_ID` on compose); read it from that log or with `SELECT id, name FROM centry.project ORDER BY name`. **When the setting is empty**, nothing is needed: an empty setting has always meant the first project (old number 1), so the job stores the GUID of that project as the default, and elitea-main reads it from the database and the gateway asks elitea-main. A GUID that you set always wins over the default. When there is no project number 1, nothing is stored. Two variables of one setting that disagree are a stop. A number that names no object is stored empty with a reason. In `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` (`default=<group id>,<project>=<group id>`) the keys that are project numbers are translated inside the value, every other entry is kept, and an entry whose number names no project is left out and logged. A block in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE` is read by elitea-main at start: a number key there is translated with the project numbers that the job stored (`centry.platform_config`, section `upgrade_project_numbers`), the log names the GUID that the file should hold, and a number that names no project is left out and logged. The self-check of the job starts the same server on the converted copy, so it reads that file in the same way. No other mounted file of the platform holds a project, agent or toolkit id.
+- **A new installation:** the first project ("Default Project") takes the GUID of `ELITEA_AI_PROJECT_ID` (`platform.aiProjectId` on Helm) when it holds a GUID, so you can set it before the first start. Without it the first project keeps its random GUID, and it is the public project, as it always was: the job stores its GUID as the default and the log names it. Nothing needs to be done. A value that is no GUID stops the job before anything is written, except the old number `1`, which a values file of the previous release may hold: it is translated as in an upgrade. An upgrade of an existing database never renames a project because of this setting.
+- **A reference to an object that no longer exists:** the rule the list of id columns gives for that column, counted in the log.
+- **The mapping of old numbers to GUIDs** is the table `elitea_audit.guid_number_map` in the converted database. Only the owner role can read it, and the platform role can read it to find the old name of a legacy PgVector database. The [reference](/reference/object-ids/) shows how to look up an old number. Its SHA-256 is written into the closing events of the old audit chains. Take a file from it with `elitea-migrate upgrade mapping-export > mapping.csv` (on Kubernetes, run it from a Job with the same environment as the upgrade). It is not part of the upgrade.
+
+## A job that is killed
+
+- **SIGTERM does not start a return.** It comes from a repeated `helm upgrade`, a node drain or a deadline. The job writes its record and stops. The next instance continues from the record: a complete copy stays valid because the original cannot change.
+- **A job that died and never came back.** The CronJob `elitea-main-upgrade-watchdog` runs every five minutes. When it finds an active run before the swap, with no instance that holds it and a heartbeat older than ten minutes, it puts the old servers back. After the swap it only logs and holds.
+- **Resume.** A second instance (a replacement pod, a repeated `helm upgrade`) waits for the run lock. It re-proves the fence and the database guard before it goes on.
+- `upgrade return` puts a run back by hand. It is safe at any time: it holds with exit `7` when a name has already moved.
+
+## The way back
+
+There are two cases. The point between them is the first rename of a database.
+
+| When the job fails | The way back |
+| --- | --- |
+| **Before the swap** (exit `1`, `3` or `6`) | The job returns by itself. It opens the original database again, starts the servers with their saved replica counts, lifts the KEDA pause, unsuspends the CronJobs, puts the maintenance value back and drops the copies. The old servers run again on the original data. Fix the cause that the log names and run the upgrade again. A job that died is continued by the next instance, or the watchdog returns the platform. |
+| **After the swap** (exit `7`) | There is no way back. A new server may have written, so a swap of the names back would lose that. The upgrade only goes forward: fix the cause and run the open step again. |
+
+You can still go back by hand during the keep time. This loses everything written after the swap, so do it only when you accept that. Stop the platform. Rename `<name>` to another name, then `<name>_pre_guid` to `<name>`. Set `ALLOW_CONNECTIONS true` on it. Use the old chart and the old images. Repeat this for the agent-state database and for the DeepWiki and Inventory databases when they have their own. The job does not do this, and its tests do not cover it.
+
+## After the swap
+
+From the first rename the upgrade only goes forward. If the open step fails:
+
+- The platform stays in **maintenance**. The old database is kept as `<name>_pre_guid`. The log names it. The exit code is `7`.
+- Fix the cause the log names, then run the **open step** again. It can be repeated. A repeated `helm upgrade`, Argo CD sync or `compose up -d` does not do it: its first step reads the record, sees that the open step failed, and ends with exit `7` again. On compose run `podman compose -f deploy/docker-compose.standalone-full.yml run --rm elitea-upgrade-open`. On Kubernetes create a Job from the kept Job `elitea-main-upgrade-open`: same pod template, new name, no `controller-uid` labels.
+- **Do not roll back.** `helm rollback`, `--atomic`, Argo CD auto-rollback and an old image all put an old server on the converted database. It refuses to start (an unknown migration), which is a safe stop, but the platform is down until the upgrade runs again.
+- A hand restore of `<name>_pre_guid` loses everything written since the swap.
+
+## New projects after the upgrade
+
+A project that is made after the upgrade has the same tables as a project that the upgrade converted: GUID keys, `gen_random_uuid()` defaults, the same keys, indexes, triggers and functions. The upgrade ends with one more step, `tenant-baseline`, which does two things in the converted copy.
+
+- It makes the schema `elitea_tenant_baseline`: an empty copy of the converted tables of one project. It is a template, not a project: it has no rows, it is not in any list of projects, and `elitea-migrate` does not migrate it. Do not change it by hand, and keep it in your backups (it is a normal schema in the database, so a dump and a restore carry it).
+- It replaces the database function `create_tenant_schema(text)`, which project creation calls. The new function copies the template, writes the one starting row of a new project, and records in the ledger the tenant migrations that the template already holds. A tenant migration of a later release is then applied to the new project like to every other project.
+
+A fresh install does the same at the end of its first run. The function accepts only the schema name of a project (`p_` and the 32 hexadecimal digits of its GUID); a call with an old project number fails with a message. The step builds a test project in a transaction that it rolls back, and stops the upgrade when that project differs from the converted one. Before the swap the copy of the database holds the template, so the return needs nothing extra.
+
+## What stays after the upgrade, and the clean-up
+
+For `upgrade.keepDays` (default 14) the job keeps the old database `<name>_pre_guid` with `ALLOW_CONNECTIONS false`, the old file names, the old vector points and the old counter subjects. This is your way back for a person who must restore by hand. A daily CronJob (`elitea-main-upgrade-cleanup`) then removes them. It:
+
+1. deletes the old file names, after a last equality check per project (a project without a clean comparison keeps its old names);
+2. deletes the old vector points that the upgrade copied, and removes the number keys from the points of toolkit indexes. A source in which a project has no copy keeps its old points, and the clean-up logs that. It also removes the old counter subjects;
+3. drops the copies of runs that failed (`<name>_failed_<run>`);
+4. drops `<name>_pre_guid` last, and only when every part before it passed and the live `<name>` exists.
+
+On compose it is the profile service `elitea-upgrade-cleanup`:
+
+```bash
+podman compose -f deploy/docker-compose.standalone-full.yml --profile cleanup run --rm elitea-upgrade-cleanup
+```
+
+The bucket needs room for both names until then.
+
+## What people notice
+
+Tell your people before the downtime. After the upgrade:
+
+- **The platform is down in the window.** Callers without administration get `503` while maintenance is on.
+- **Links and bookmarks that hold a number open the "Page not found" page.** This covers chat links, links in mail and tickets, and saved bookmarks. A link that is made after the upgrade holds the GUID. Nobody can translate an old link on the page: an administrator finds the new id with `elitea_audit.guid_number_map` (see [the developer reference](/reference/object-ids/)).
+- **Chats, agents, pipelines, schedules and their history are all still there.** A run that was open or paused at the start was ended. The chat says "Run ended by an upgrade", and the person can send the message again.
+- **People stay signed in on the web.** Browser sessions hold the user and no project. A project, chat or thread that a browser saved with an old number is dropped, and the person starts on a new one.
+- **MCP clients use the new address** `/app/<project GUID>/mcp` and sign in again when the client asks.
+- **Old pipeline trigger addresses answer `401`.** Webhooks keep their address.
+- **The desktop app 2.0.0 clears its local thread history and its agent sessions at the first start**, and each folder forgets its project. The person binds the project again. The threads are on the server, so the next message of a thread makes its session again. Folders, settings, sign-in, local agents, rules and hooks stay.
+- **The mobile app 2.0.0 drops its saved copy of chats, notifications and the selected project at the first start**, then loads them again. Text that waited to be sent, and drafts of a project that had only a number, are dropped.
+- **The command line and the Pi extension must be updated.** `--project` and `.elitea/project.json` take the GUID, and an old number is refused with a message.
+- **An app below 2.0.0 asks for the update.** The server answers it with `426`.
+
+## Values
+
+| Helm value | Environment variable (compose) | Default | Meaning |
+| --- | --- | --- | --- |
+| `upgrade.database.adminExistingSecret`, `upgrade.database.adminKey` | `ELITEA_UPGRADE_ADMIN_DATABASE_URL` (`PGURL` also works) | the `dbInit` Secret | The administrator DSN. Required when `dbInit` is off. |
+| `upgrade.kubernetesApi.egress`, `.ports`, `.cilium` | | none, ports 443 and 6443 | The API server, for the fence. Required with `upgrade.networkPolicy.enabled`. |
+| `upgrade.resources` | | 1 CPU, 1 GiB requested; 2 CPU, 2 GiB limit | The size of the upgrade pod. |
+| `upgrade.window.maxSeconds` | `ELITEA_UPGRADE_WINDOW_MAX_SECONDS` | `14400` | The longest window. The job refuses to start when its estimate is longer, and returns the platform when the rest of the work cannot fit. At least 600. |
+| `upgrade.drain.runsSeconds` | `ELITEA_UPGRADE_DRAIN_RUNS_SECONDS` | `600` | How long to wait for open runs before the servers stop. |
+| `upgrade.keepDays` | `ELITEA_UPGRADE_KEEP_DAYS` | `14` | Before the clean-up. |
+| `upgrade.watchdog.schedule`, `upgrade.cleanup.schedule` | | every 5 minutes, daily | The two CronJobs. |
+| | `ELITEA_CONTAINER_SOCKET_HOST` | `/var/run/docker.sock` | The host path of the container socket that compose mounts (podman: the podman API socket; `/dev/null` for a fresh install without one). |
+| | `ELITEA_CONTAINER_SOCKET` | `/var/run/docker.sock` | The container socket (compose and native). |
+
+No value turns a check off.
+
+## Rehearse before the real upgrade
+
+The job proves its own steps on every change in CI, on seeded data, from 8.0.0 and from 8.1.0, with a failing check and with a killed job. That does not give you **your** time. To get it, restore a backup of your database into a scratch cluster of the same size, with a copy of your bucket, and run the upgrade there. Write down the table at the end of the log.
+
+## What the upgrade keeps, and what it does not
+
+The upgrade changes names. It does not make content again, and no model is called.
+
+Kept, with the GUID of its project, toolkit or agent in place of the number:
+
+- Wikis of DeepWiki, with their pages, search index and sections, and knowledge graphs of Inventory, with entities, relations, sources, vectors and the saved answers of the models. This is also true when DeepWiki or Inventory keep a database of their own.
+- The vector points of wikis, graphs, agent memory, memory toolkits and toolkit indexes, with their vectors. Each point is copied under its new key (a toolkit index only gets its project GUID). The old points stay for the keep time.
+- The refresh settings of Inventory sources and the confirmations of the people who switched them on. A confirmation keeps its digests, so it stays valid.
+- The icon and the context text of every project.
+- The sandbox receipts of the code runner, and the budget counters of the gateway.
+- Stored files, under a second name that holds the project GUID.
+
+Not kept:
+
+- Agent sessions of the agent worker. They are cleared and start again from the chat history on the next turn.
+- The index of the sandbox dependency cache. It is only a cache: a run that finds no entry prepares its dependencies again and records them. The index names each bundle by an object key that holds the old project number, and every key the new server builds holds the GUID, so an old entry could only miss.
+- Rows of a project, toolkit or agent that no longer exists, and the tombstones of deleted toolkits. A tombstone names a toolkit that has no GUID.
+- The position of the Inventory refresh scan. The next scan starts again.
+- Vector points of an object that no longer exists, and memory points of a toolkit whose memory label was changed after they were written. The old platform could not find them either. They are not copied, the job counts them and logs each group, and the clean-up removes them with the other old points of the project.
+
+Not done by the upgrade:
+
+- It does not tell outside systems. The [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-23-4486-guid-upgrade-one-automatic-step.md) lists each of them. Old webhook addresses answer `401` after the swap, and their events are lost.
+- It does not delete the bundles of the code runner under their old keys in the bucket `sandbox-dependencies` (a key whose project part is a number). Nothing reads them after the swap. A person who wants the space back deletes the keys of that bucket whose second path part is all digits.
+- It does not make a backup of the object store or of the vector store: it adds GUID names, and copies of the vector points, beside the old ones and keeps both for the keep time.

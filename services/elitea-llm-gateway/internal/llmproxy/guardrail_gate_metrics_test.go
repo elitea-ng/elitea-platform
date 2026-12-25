@@ -27,7 +27,7 @@ func TestGuardrailFailOpenCountsErrorOpen(t *testing.T) {
 	h := guardHandler(t, router, adapterGuardRow(srv.URL, guardrail.FailOpen))
 	before := metrics.GuardrailOutcomes.Value(guardrail.StageInput, guardrail.OutcomeErrorOpen)
 	refusals := metrics.Refusals.Value(metrics.Other)
-	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusOK {
 		t.Fatalf("open timeout = %d %s", resp.Code, resp.Body.String())
 	}
@@ -44,7 +44,7 @@ func TestGuardrailFailClosedCountsARefusal(t *testing.T) {
 	h := guardHandler(t, &trackingRouter{}, adapterGuardRow(srv.URL, guardrail.FailClosed))
 	closed := metrics.GuardrailOutcomes.Value(guardrail.StageInput, guardrail.OutcomeErrorClosed)
 	refused := metrics.Refusals.Value("guardrail_unavailable")
-	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusServiceUnavailable {
 		t.Fatalf("closed timeout = %d", resp.Code)
 	}

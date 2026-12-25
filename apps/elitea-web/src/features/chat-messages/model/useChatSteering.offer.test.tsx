@@ -28,12 +28,12 @@ const BASE = '/api/v2';
 const EXAMPLE = getSteerChatExecutionResponseMock();
 const RESPONSE = EXAMPLE.response_message_id;
 const KEY = 'conv-offer';
-const target = { projectId: 7, messageGroupUuid: RESPONSE };
+const target = { projectId: '00000007-0000-4000-8001-000000000000', messageGroupUuid: RESPONSE };
 const row = (patch: Partial<SteeringMessage>): SteeringMessage => ({ ...EXAMPLE, ...patch });
 
 /** Two own messages that the turn did not read, and the hand-off calls (with their `question_id`). */
 function leftovers() {
-  for (const id of ['a', 'b']) useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '7', conversationKey: KEY }, id);
+  for (const id of ['a', 'b']) useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY }, id);
   const items = [row({ id: 'a', content: 'first', state: 'turn_ended', queue_order: 1 }), row({ id: 'b', content: 'second', state: 'turn_ended', queue_order: 2 })];
   const questions: string[] = [];
   server.use(

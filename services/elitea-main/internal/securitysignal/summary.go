@@ -28,7 +28,6 @@ package securitysignal
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -83,11 +82,15 @@ func summaryInput(w sweptWindow) (Input, error) {
 	if w.canonical == nil {
 		return Input{}, errNoFirstRow
 	}
-	var c Canonical
-	if err := json.Unmarshal(w.canonical, &c); err != nil {
+	c, err := DecodeCanonical(w.canonical)
+	if err != nil {
 		return Input{}, fmt.Errorf("%w: %w", errNoFirstRow, err)
 	}
-	if c.EventID != w.firstEventID || c.Signal.Type != w.signalType || c.ProjectID != w.projectID || c.Partition != w.partition {
+	// A row of the old form names its project by number: the window's own
+	// project (converted by the switch) stands for it, and the partition
+	// text must still agree. A row of the new form names the GUID.
+	if c.EventID != w.firstEventID || c.Signal.Type != w.signalType || c.Partition != w.partition ||
+		(!c.Legacy() && c.ProjectGUID != w.projectID.String()) {
 		return Input{}, errNoFirstRow
 	}
 	at, err := time.Parse(timeLayout, c.Time)
@@ -95,7 +98,7 @@ func summaryInput(w sweptWindow) (Input, error) {
 		return Input{}, fmt.Errorf("%w: %w", errNoFirstRow, err)
 	}
 	first := Entry{
-		EventID: c.EventID, Time: at, ProjectID: c.ProjectID, Actor: c.Actor, Target: c.Target,
+		EventID: c.EventID, Time: at, ProjectID: w.projectID, Actor: c.Actor, Target: c.Target,
 		Correlation: c.Correlation, ClientKeyDigest: c.ClientKeyDigest, Signal: c.Signal,
 	}
 	facts := &summaryFacts{first: first}

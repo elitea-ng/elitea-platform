@@ -42,7 +42,7 @@ WHERE response.uuid = $1::uuid
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
    WHERE mapping.conversation_id = conversation.id
-    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND (participant.entity_meta->>'id')::bigint = $2)`
+    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND participant.entity_meta->>'id' = $2::bigint::text)`
 
 // authorizeWaitCaller checks the caller on the transaction: a user
 // participant of the response's conversation, and with author the person who
@@ -75,11 +75,11 @@ func (r *ExternalWaitRepository) checkWaitPermission(ctx context.Context, tx sql
 }
 
 func validWaitSelector(selector conditionwait.Selector) bool {
-	return selector.ProjectID > 0 && selector.ActorUserID > 0 && domain.ValidResponseMessageID(selector.ResponseMessageID)
+	return selector.ProjectID.Valid() && selector.ActorUserID > 0 && domain.ValidResponseMessageID(selector.ResponseMessageID)
 }
 
 const waitDetailSelect = `
-SELECT w.wait_id::text, w.project_id, COALESCE(w.application_id, 0), w.actor_user_id, w.conversation_uuid::text,
+SELECT w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.conversation_uuid::text,
        w.root_response_id::text, w.state, w.interrupt_key IS NOT NULL, w.governed, w.toolkit_id, w.spec::text,
        w.created_at, w.wait_until, w.timeout_lowered, COALESCE(t.host, ''), COALESCE(t.sha, ''), t.last_state,
        w.last_checked_at, w.summary, COALESCE(w.resumed_by, ''), COALESCE(w.resumed_by_user_id, 0),
@@ -306,7 +306,7 @@ type pgxQuerier interface {
 
 func requestRecheck(ctx context.Context, pool pgxQuerier, projectID objectids.ProjectID, repository, sha string,
 	interval time.Duration) (int, error) {
-	if projectID <= 0 || !externalwait.ValidRepository(repository) || !externalwait.ValidSHA(sha) {
+	if !projectID.Valid() || !externalwait.ValidRepository(repository) || !externalwait.ValidSHA(sha) {
 		return 0, nil
 	}
 	var moved int
@@ -452,7 +452,7 @@ SELECT NULLIF(left(btrim(COALESCE(NULLIF(btrim(participant.entity_meta ->> 'user
                                   NULLIF(btrim(participant.entity_meta ->> 'name'), ''), '')), 128), '')
 FROM chat_participants participant
 WHERE participant.entity_name = 'user' AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
-  AND (participant.entity_meta ->> 'id')::bigint = $1
+  AND participant.entity_meta ->> 'id' = $1::bigint::text
 ORDER BY participant.id LIMIT 1`, personID).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read the person's name: %w", err)
 		}

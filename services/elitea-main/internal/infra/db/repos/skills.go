@@ -28,6 +28,22 @@ type SkillsRepo struct {
 	store storage.ObjectStore
 }
 
+// skillArgs refuses an identifier in an address that is not a GUID the way an
+// unknown GUID is refused: not found. The ids come from the path as text, and
+// a number, upper case or the nil GUID would otherwise reach the statement as
+// "invalid input syntax for type uuid" and answer 500.
+func skillArgs(skillID, versionID string) error {
+	if _, ok := objectids.Param[objectids.SkillID](skillID); !ok {
+		return apierr.NotFound("skill not found")
+	}
+	if versionID != "" {
+		if _, ok := objectids.Param[objectids.SkillVersionID](versionID); !ok {
+			return apierr.NotFound("skill version not found")
+		}
+	}
+	return nil
+}
+
 func NewSkillsRepo(pool *pgxpool.Pool) *SkillsRepo {
 	return &SkillsRepo{pool: pool}
 }
@@ -44,7 +60,7 @@ func (r *SkillsRepo) WithObjectStore(store storage.ObjectStore) *SkillsRepo {
 // skill created before this join existed (or with no base version yet)
 // still returns a row, just with a NULL version id and empty tags.
 const skillsSelectColumns = `
-	sk.id, sk.name, COALESCE(sk.description, ''), sk.owner_id, sk.created_at,
+	sk.id::text, sk.name, COALESCE(sk.description, ''), sk.owner_id, sk.created_at,
 	sv.id, COALESCE(sv.instructions, ''), sv.meta, sv.frontmatter_json,
 	COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL), '{}')`
 
@@ -57,7 +73,7 @@ func skillsFromJoin(s string) string {
 
 func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 	var sk skills.Skill
-	var ownerID int
+	var ownerID objectids.ProjectID
 	var versionID *objectids.SkillVersionID
 	var instructions string
 	var meta map[string]any
@@ -81,7 +97,7 @@ func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 		if len(meta) == 0 {
 			meta = nil
 		}
-		v := skills.SkillVersion{ID: strconv.Itoa(int((*versionID).Int64())), Name: "base", Instructions: instructions, Tags: tags, Meta: meta}
+		v := skills.SkillVersion{ID: (*versionID).String(), Name: "base", Instructions: instructions, Tags: tags, Meta: meta}
 		sk.Versions = []skills.SkillVersion{v}
 		sk.VersionDetails = &v
 	}
@@ -105,7 +121,7 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 		predicates = append(predicates, "(sk.name ILIKE "+p+" OR sk.description ILIKE "+p+")")
 	}
 	if len(params.IDs) > 0 {
-		predicates = append(predicates, "sk.id = ANY("+bind(params.IDs)+"::bigint[])")
+		predicates = append(predicates, "sk.id = ANY("+bind(params.IDs)+"::uuid[])")
 	}
 	if params.AuthorID > 0 {
 		predicates = append(predicates, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.skill_versions filtered WHERE filtered.skill_id=sk.id AND filtered.author_id=%s)", s, bind(params.AuthorID)))
@@ -185,9 +201,9 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 	if items == nil {
 		items = []skills.Skill{}
 	}
-	ids := make([]int64, 0, len(items))
+	ids := make([]objectids.SkillID, 0, len(items))
 	for _, item := range items {
-		if id, err := strconv.ParseInt(item.ID, 10, 64); err == nil {
+		if id, ok := objectids.Param[objectids.SkillID](item.ID); ok {
 			ids = append(ids, id)
 		}
 	}
@@ -251,6 +267,20 @@ func (r *SkillsRepo) AttachSkill(
 	projectID, skillID string,
 	relation skills.SkillRelation,
 ) (skills.SkillAttachment, error) {
+	// Ids that are not GUIDs name no row: the answer is the one for a GUID that
+	// no row has, never an invalid-uuid error from the statement.
+	attachedSkill, okSkill := objectids.Param[objectids.SkillID](skillID)
+	if !okSkill {
+		return skills.SkillAttachment{}, apierr.NotFound(fmt.Sprintf("Skill with id %s not found", skillID))
+	}
+	if _, ok := objectids.Param[objectids.ApplicationVersionID](relation.EntityVersionID); !ok {
+		return skills.SkillAttachment{}, apierr.NotFound(fmt.Sprintf("Agent version %s not found", relation.EntityVersionID))
+	}
+	attachedVersion, okVersion := objectids.Param[objectids.SkillVersionID](relation.SkillVersionID)
+	if !okVersion {
+		return skills.SkillAttachment{}, apierr.NotFound(fmt.Sprintf(
+			"Skill version with id %s not found for skill %s", relation.SkillVersionID, skillID))
+	}
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return skills.SkillAttachment{}, err
@@ -338,8 +368,8 @@ func (r *SkillsRepo) AttachSkill(
 	}
 
 	return skills.SkillAttachment{
-		SkillID:        objectids.SkillIDFromInt64(int64(atoiOrZero(skillID))),
-		SkillVersionID: objectids.SkillVersionIDFromInt64(int64(atoiOrZero(relation.SkillVersionID))),
+		SkillID:        attachedSkill,
+		SkillVersionID: attachedVersion,
 		SkillName:      skillName,
 		VersionName:    versionName,
 	}, nil
@@ -360,6 +390,12 @@ func (r *SkillsRepo) DetachSkill(
 	projectID, skillID string,
 	relation skills.SkillRelation,
 ) error {
+	if _, ok := objectids.Param[objectids.SkillID](skillID); !ok {
+		return apierr.NotFound(fmt.Sprintf("Skill %s is not attached to agent version %s", skillID, relation.EntityVersionID))
+	}
+	if _, ok := objectids.Param[objectids.ApplicationVersionID](relation.EntityVersionID); !ok {
+		return apierr.NotFound(fmt.Sprintf("Skill %s is not attached to agent version %s", skillID, relation.EntityVersionID))
+	}
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -443,19 +479,12 @@ func guardEntityVersion(
 	return nil
 }
 
-// atoiOrZero converts an id the handler already proved is a positive 32-bit
-// integer. The error cannot happen, and a zero would be visible in the response.
-func atoiOrZero(value string) int {
-	parsed, err := strconv.Atoi(value)
-	if err != nil {
-		return 0
-	}
-	return parsed
-}
-
 // Get returns every version and selects the configured default, then base.
 // Folder visibility applies before any instruction content is read.
 func (r *SkillsRepo) Get(ctx context.Context, projectID, skillID string) (skills.Skill, error) {
+	if err := skillArgs(skillID, ""); err != nil {
+		return skills.Skill{}, err
+	}
 	return r.getSkillWithVersions(ctx, projectID, skillID, "")
 }
 
@@ -465,6 +494,9 @@ func (r *SkillsRepo) Get(ctx context.Context, projectID, skillID string) (skills
 // (the shape every OTHER caller of it wants), so this is the one caller that
 // has to notice the miss and turn it into an error.
 func (r *SkillsRepo) GetVersion(ctx context.Context, projectID, skillID, versionID string) (skills.Skill, error) {
+	if err := skillArgs(skillID, versionID); err != nil {
+		return skills.Skill{}, err
+	}
 	sk, err := r.getSkillWithVersions(ctx, projectID, skillID, versionID)
 	if err != nil {
 		return skills.Skill{}, err
@@ -495,7 +527,7 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 	var sk skills.Skill
 	var meta map[string]any
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT sk.id, sk.name, COALESCE(sk.description, ''), sk.created_at, sk.meta FROM %s.skills sk WHERE sk.id = $1`, s)+predicate,
+		`SELECT sk.id::text, sk.name, COALESCE(sk.description, ''), sk.created_at, sk.meta FROM %s.skills sk WHERE sk.id = $1`, s)+predicate,
 		args...).Scan(&sk.ID, &sk.Name, &sk.Description, &sk.CreatedAt, &meta)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -538,8 +570,8 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 		if err != nil {
 			return skills.Skill{}, fmt.Errorf("skills: scan version: %w", err)
 		}
-		if id, parseErr := strconv.Atoi(v.ID); parseErr == nil {
-			versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(int64(id)))
+		if id, ok := objectids.Param[objectids.SkillVersionID](v.ID); ok {
+			versionIDs = append(versionIDs, id)
 		}
 		versions = append(versions, v)
 	}
@@ -552,7 +584,7 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 			return skills.Skill{}, err
 		}
 		for i := range versions {
-			if id, parseErr := strconv.Atoi(versions[i].ID); parseErr == nil {
+			if id, ok := objectids.Param[objectids.SkillVersionID](versions[i].ID); ok {
 				if entries := filesByVersion[id]; len(entries) > 0 {
 					versions[i].Files = entries
 				}
@@ -603,8 +635,8 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 	} else {
 		sk.ApplyInvocation(skills.InvocationFromFrontmatter(nil))
 	}
-	if id, err := strconv.ParseInt(sk.ID, 10, 64); err == nil {
-		states, err := skillTrustStates(ctx, r.pool, s, projectID, []int64{id})
+	if id, ok := objectids.Param[objectids.SkillID](sk.ID); ok {
+		states, err := skillTrustStates(ctx, r.pool, s, projectID, []objectids.SkillID{id})
 		if err != nil {
 			return skills.Skill{}, err
 		}
@@ -617,9 +649,9 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 
 func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	var v skills.SkillVersion
-	var id int
+	var id objectids.SkillVersionID
 	var meta map[string]any
-	var parentID *int
+	var parentID *objectids.SkillVersionID
 	var tags []string
 	var authorID *int
 	var authorEmail, authorName string
@@ -637,12 +669,12 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	if authorID != nil {
 		v.Author = &skills.SkillVersionAuthor{ID: strconv.Itoa(*authorID), Email: authorEmail, Name: authorName}
 	}
-	v.ID = strconv.Itoa(id)
+	v.ID = id.String()
 	if len(meta) > 0 {
 		v.Meta = meta
 	}
 	if parentID != nil {
-		v.ParentVersionID = strconv.Itoa(*parentID)
+		v.ParentVersionID = parentID.String()
 	}
 	v.Tags = tags
 	v.ManifestSHA256 = strings.TrimSpace(manifestSHA256)
@@ -658,7 +690,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 func (r *SkillsRepo) GetByName(ctx context.Context, projectID, name string) (skills.Skill, bool, error) {
 	s := schema(projectID)
 	var id string
-	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.skills WHERE name = $1 ORDER BY id LIMIT 1`, s), name).Scan(&id)
+	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.skills WHERE name = $1 ORDER BY created_at, id LIMIT 1`, s), name).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return skills.Skill{}, false, nil
@@ -692,7 +724,7 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 
 	var sk skills.Skill
 	err = tx.QueryRow(ctx, createSkillSQL(s),
-		skill.Name, skill.Description, ownerID.Int64(), skill.AuthorID).Scan(&sk.ID, &sk.Name, &sk.Description, &sk.CreatedAt)
+		skill.Name, skill.Description, ownerID.ID(), skill.AuthorID).Scan(&sk.ID, &sk.Name, &sk.Description, &sk.CreatedAt)
 	if err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: create: %w", err)
 	}
@@ -707,7 +739,7 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 		return skills.Skill{}, err
 	}
 
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, sk.ID); err != nil {
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::text) WHERE id = $2`, s), version.ID, sk.ID); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: create default: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -728,6 +760,9 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 }
 
 func (r *SkillsRepo) Update(ctx context.Context, projectID, skillID string, skill skills.Skill) (skills.Skill, error) {
+	if err := skillArgs(skillID, ""); err != nil {
+		return skills.Skill{}, err
+	}
 	versionID := ""
 	if skill.VersionDetails != nil {
 		versionID = skill.VersionDetails.ID
@@ -777,8 +812,8 @@ func upsertBaseSkillVersionWithSpec(
 
 	var versionID objectids.SkillVersionID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
-		VALUES ($1, 'base', $2, $3, gen_random_uuid(), '{}'::jsonb, $4, $5::jsonb, $6::jsonb, now() AT TIME ZONE 'UTC')
+		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
+		VALUES ($1, 'base', $2, $3, '{}'::jsonb, $4, $5::jsonb, $6::jsonb, now() AT TIME ZONE 'UTC')
 		ON CONFLICT (skill_id, name) DO UPDATE SET
 			instructions = EXCLUDED.instructions,
 			manifest_sha256 = COALESCE(EXCLUDED.manifest_sha256, skill_versions.manifest_sha256),
@@ -788,7 +823,7 @@ func upsertBaseSkillVersionWithSpec(
 	if err != nil {
 		return skills.SkillVersion{}, fmt.Errorf("skills: upsert version: %w", err)
 	}
-	v.ID = strconv.Itoa(int(versionID.Int64()))
+	v.ID = versionID.String()
 
 	replaced, err := replaceVersionTags(ctx, tx, schema, versionID, tags)
 	if err != nil {
@@ -868,6 +903,9 @@ func sourceVersionTags(ctx context.Context, tx pgx.Tx, schema string, versionID 
 // Version", even though the frontend's current createSkillVersion() call
 // always sends full content and never exercises this branch.
 func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID string, input skills.VersionCreateInput) (skills.Skill, error) {
+	if err := skillArgs(skillID, ""); err != nil {
+		return skills.Skill{}, err
+	}
 	if input.AuthorID <= 0 {
 		return skills.Skill{}, apierr.Unauthorized("authenticated skill author is required")
 	}
@@ -896,14 +934,14 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	tags := input.Tags
 	frontmatter := input.Frontmatter
 	runSettings := input.RunSettings
-	var parentID, filesFromID *int
+	var parentID, filesFromID *objectids.SkillVersionID
 	var sourceManifestSHA string
 	if input.SourceVersionID != "" {
-		srcParsed, parseErr := strconv.Atoi(input.SourceVersionID)
-		if parseErr != nil || srcParsed <= 0 {
-			return skills.Skill{}, apierr.BadRequest("invalid source_version_id")
+		srcParsed, srcOK := objectids.Param[objectids.SkillVersionID](input.SourceVersionID)
+		if !srcOK {
+			return skills.Skill{}, apierr.NotFound(fmt.Sprintf("source skill version %s not found for skill %s", input.SourceVersionID, skillID))
 		}
-		var srcID int
+		var srcID objectids.SkillVersionID
 		var srcInstructions, srcManifest string
 		var srcFM, srcRS map[string]any
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
@@ -939,7 +977,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		// it clones them too; with instructions (the web form sends the ones on
 		// screen) it still keeps base's package files, frontmatter and run
 		// settings, because a version holds the whole package (#4389).
-		var srcID int
+		var srcID objectids.SkillVersionID
 		var srcInstructions, srcManifest string
 		var srcFM, srcRS map[string]any
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
@@ -998,11 +1036,11 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 
 	var newID objectids.SkillVersionID
 	insertErr := tx.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %[1]s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
-		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(),
+		INSERT INTO %[1]s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
+		VALUES ($1, $2, $3, $4, $5,
 			-- the icon belongs to the version, so a new one starts with its source's (#4392: a skill without one cannot publish)
 			COALESCE((SELECT jsonb_build_object('icon_meta', src.meta->'icon_meta') FROM %[1]s.skill_versions src
-				WHERE src.id = $9::int AND src.skill_id = $1 AND jsonb_typeof(src.meta->'icon_meta') = 'object' AND COALESCE(src.meta->'icon_meta'->>'url', '') <> ''), '{}'::jsonb),
+				WHERE src.id = $9::uuid AND src.skill_id = $1 AND jsonb_typeof(src.meta->'icon_meta') = 'object' AND COALESCE(src.meta->'icon_meta'->>'url', '') <> ''), '{}'::jsonb),
 			$6, $7::jsonb, $8::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, s), skillID, input.Name, instructions, input.AuthorID, parentID, manifestArg, fmJSON, rsJSON, filesFromID).Scan(&newID)
 	if insertErr != nil {
@@ -1013,11 +1051,11 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		return skills.Skill{}, fmt.Errorf("skills: create version: insert: %w", insertErr)
 	}
 
-	if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(newID)), tags); err != nil {
+	if _, err := replaceVersionTags(ctx, tx, s, newID, tags); err != nil {
 		return skills.Skill{}, err
 	}
 	if filesFromID != nil {
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, objectids.SkillVersionIDFromInt64(int64(*filesFromID)), objectids.SkillVersionIDFromInt64(int64(newID))); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, *filesFromID, newID); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1025,12 +1063,15 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	if err := tx.Commit(ctx); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: create version: commit: %w", err)
 	}
-	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(int(newID.Int64())))
+	return r.getSkillWithVersions(ctx, projectID, skillID, newID.String())
 }
 
 // UpdateVersion writes selected version content and supplied skill metadata atomically.
 // Published and embedded versions reject content changes.
 func (r *SkillsRepo) UpdateVersion(ctx context.Context, projectID, skillID, versionID string, skill skills.Skill) (skills.Skill, error) {
+	if err := skillArgs(skillID, versionID); err != nil {
+		return skills.Skill{}, err
+	}
 	return r.updateSkill(ctx, projectID, skillID, versionID, skill)
 }
 
@@ -1126,11 +1167,11 @@ func (r *SkillsRepo) updateSkill(ctx context.Context, projectID, skillID, versio
 			}
 			return skills.Skill{}, fmt.Errorf("skills: update: write version: %w", err)
 		}
-		versionIntID, err := strconv.Atoi(versionID)
-		if err != nil {
-			return skills.Skill{}, apierr.BadRequest("invalid version ID")
+		versionGUID, ok := objectids.Param[objectids.SkillVersionID](versionID)
+		if !ok {
+			return skills.Skill{}, apierr.NotFound("skill version not found")
 		}
-		if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(versionIntID)), skill.Tags); err != nil {
+		if _, err := replaceVersionTags(ctx, tx, s, versionGUID, skill.Tags); err != nil {
 			return skills.Skill{}, err
 		}
 		// A person in this project who saves new text on a forked skill has
@@ -1180,6 +1221,9 @@ func skillDefaultVersionID(value any) string {
 // unversioned GET/PUT/DELETE contract or a fresh attachment's proposed
 // version pointing at nothing — and a published version with Conflict.
 func (r *SkillsRepo) DeleteVersion(ctx context.Context, projectID, skillID, versionID string) error {
+	if err := skillArgs(skillID, versionID); err != nil {
+		return err
+	}
 	s := schema(projectID)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1252,6 +1296,9 @@ func (r *SkillsRepo) DeleteVersion(ctx context.Context, projectID, skillID, vers
 // therefore means overwriting the one row those two things actually use,
 // not moving a flag.
 func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, versionID string) (skills.Skill, error) {
+	if err := skillArgs(skillID, versionID); err != nil {
+		return skills.Skill{}, err
+	}
 	s := schema(projectID)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1270,9 +1317,9 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		return skills.Skill{}, fmt.Errorf("skills: restore version: read skill: %w", err)
 	}
 
-	sourceID, parseErr := strconv.Atoi(versionID)
-	if parseErr != nil || sourceID <= 0 {
-		return skills.Skill{}, apierr.BadRequest("invalid version_id")
+	sourceID, sourceOK := objectids.Param[objectids.SkillVersionID](versionID)
+	if !sourceOK {
+		return skills.Skill{}, apierr.NotFound(fmt.Sprintf("skill version %s not found for skill %s", versionID, skillID))
 	}
 
 	// Lock source and base rows in deterministic ascending ID order to avoid AB-BA deadlocks.
@@ -1302,7 +1349,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 			lockRows.Close()
 			return skills.Skill{}, fmt.Errorf("skills: restore version: scan version: %w", err)
 		}
-		if rowID == objectids.SkillVersionIDFromInt64(int64(sourceID)) {
+		if rowID == sourceID {
 			foundSource = true
 			instructions = rowInstr
 			srcManifest = rowManifest
@@ -1312,7 +1359,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		}
 		if rowName == "base" {
 			foundBase = true
-			baseID = objectids.SkillVersionIDFromInt64(int64(rowID))
+			baseID = rowID
 			baseStatus = rowStatus
 		}
 	}
@@ -1355,7 +1402,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		instructions, sourceID, manifestArg, fmJSON, rsJSON, baseID); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: restore version: update base: %w", err)
 	}
-	if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(baseID)), tags); err != nil {
+	if _, err := replaceVersionTags(ctx, tx, s, baseID, tags); err != nil {
 		return skills.Skill{}, err
 	}
 	// A version a replace saved carries the old name and description (meta);
@@ -1363,14 +1410,14 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	if err := restoreSkillNameInTx(ctx, tx, s, skillID, srcMeta); err != nil {
 		return skills.Skill{}, err
 	}
-	if objectids.SkillVersionIDFromInt64(int64(sourceID)) != baseID {
-		if err := releaseVersionFilesInTx(ctx, tx, s, projectID, strconv.Itoa(int(baseID.Int64()))); err != nil {
+	if sourceID != baseID {
+		if err := releaseVersionFilesInTx(ctx, tx, s, projectID, baseID.String()); err != nil {
 			return skills.Skill{}, err
 		}
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_files WHERE skill_version_id = $1`, s), baseID); err != nil {
 			return skills.Skill{}, fmt.Errorf("skills: restore version: clear base files: %w", err)
 		}
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, objectids.SkillVersionIDFromInt64(int64(sourceID)), objectids.SkillVersionIDFromInt64(int64(baseID))); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, sourceID, baseID); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1378,7 +1425,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	if err := tx.Commit(ctx); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: restore version: commit: %w", err)
 	}
-	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(int(baseID.Int64())))
+	return r.getSkillWithVersions(ctx, projectID, skillID, baseID.String())
 }
 
 // SetDefaultVersion writes skills.meta.default_version_id, mirroring
@@ -1388,6 +1435,9 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 // column plays no part in agent_chat.sql's turn-resolution join — only what
 // a NEW attachment's picker proposes.
 func (r *SkillsRepo) SetDefaultVersion(ctx context.Context, projectID, skillID, versionID string) (skills.Skill, error) {
+	if err := skillArgs(skillID, versionID); err != nil {
+		return skills.Skill{}, err
+	}
 	s := schema(projectID)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1422,6 +1472,9 @@ func (r *SkillsRepo) SetDefaultVersion(ctx context.Context, projectID, skillID, 
 }
 
 func (r *SkillsRepo) Delete(ctx context.Context, projectID, skillID string) error {
+	if err := skillArgs(skillID, ""); err != nil {
+		return err
+	}
 	s := schema(projectID)
 
 	tx, err := r.pool.Begin(ctx)

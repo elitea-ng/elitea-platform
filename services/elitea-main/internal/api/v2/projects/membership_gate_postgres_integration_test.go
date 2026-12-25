@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -52,7 +53,7 @@ func TestCurrentProjectListGateFollowsTheCallersOwnMemberships(t *testing.T) {
 		name       string
 		userID     string
 		wantStatus int
-		wantIDs    []int32
+		wantIDs    []objectids.ProjectID
 	}{
 		{
 			// The reported case. User 9 is a member of its personal project
@@ -60,13 +61,13 @@ func TestCurrentProjectListGateFollowsTheCallersOwnMemberships(t *testing.T) {
 			name:       "personal project only",
 			userID:     "9",
 			wantStatus: http.StatusOK,
-			wantIDs:    []int32{5},
+			wantIDs:    []objectids.ProjectID{gateProject(5)},
 		},
 		{
 			name:       "two memberships list both projects",
 			userID:     "7",
 			wantStatus: http.StatusOK,
-			wantIDs:    []int32{3, 4},
+			wantIDs:    []objectids.ProjectID{gateProject(3), gateProject(4)},
 		},
 		{
 			// The gate is not weaker than it was. A user with no membership
@@ -81,7 +82,7 @@ func TestCurrentProjectListGateFollowsTheCallersOwnMemberships(t *testing.T) {
 			name:       "public project member is unaffected",
 			userID:     "5",
 			wantStatus: http.StatusOK,
-			wantIDs:    []int32{1},
+			wantIDs:    []objectids.ProjectID{gateProject(1)},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -100,7 +101,7 @@ func TestCurrentProjectListGateFollowsTheCallersOwnMemberships(t *testing.T) {
 			}
 
 			var projects []struct {
-				ID int32 `json:"id"`
+				ID objectids.ProjectID `json:"id"`
 			}
 			if err := json.Unmarshal(recorder.Body.Bytes(), &projects); err != nil {
 				t.Fatalf("decode %s: %v", recorder.Body.String(), err)
@@ -141,7 +142,7 @@ func TestCurrentProjectListGateIgnoresASuspendedMembership(t *testing.T) {
 	pool := newProjectListGatePool(t)
 	seedProjectListGateFixtures(t, pool)
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE centry.project SET suspended = true WHERE id = 5`); err != nil {
+		`UPDATE centry.project SET suspended = true WHERE id = $1`, gateProject(5)); err != nil {
 		t.Fatal(err)
 	}
 	route := newProjectListGateRoute(t, pool)
@@ -155,6 +156,9 @@ func TestCurrentProjectListGateIgnoresASuspendedMembership(t *testing.T) {
 }
 
 /* ── harness ───────────────────────────────────────────────────────────── */
+
+// gateProject is the GUID of the project the tests name by a small number.
+func gateProject(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
 
 const projectListGatePeer = "10.0.0.8:43120"
 
@@ -190,12 +194,16 @@ func newProjectListGateRoute(t *testing.T, pool *pgxpool.Pool) *handler.CurrentP
 func seedProjectListGateFixtures(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
+	// $1..$5 in the statements are the GUIDs of the projects 1..5.
+	guids := strings.NewReplacer(
+		"$1", "'"+gateProject(1).String()+"'", "$2", "'"+gateProject(2).String()+"'", "$3", "'"+gateProject(3).String()+"'",
+		"$4", "'"+gateProject(4).String()+"'", "$5", "'"+gateProject(5).String()+"'")
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			(1, 'promptlib_public', 5, '{}', true),
-			(3, 'team_alpha', 7, '{}', true),
-			(4, 'team_beta', 7, '{}', true),
-			(5, 'project_user_9', 9, '{}', true)`,
+			($1, 'promptlib_public', 5, '{}', true),
+			($3, 'team_alpha', 7, '{}', true),
+			($4, 'team_beta', 7, '{}', true),
+			($5, 'project_user_9', 9, '{}', true)`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
 			(5, 'owner@example.com', 'Owner'),
 			(7, 'two@example.com', 'Two'),
@@ -207,17 +215,17 @@ func seedProjectListGateFixtures(t *testing.T, pool *pgxpool.Pool) {
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'projects.projects.project.view' FROM public.auth_core__role WHERE mode = 'default'`,
 		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(10, 1, 'admin'),
-			(11, 3, 'editor'),
-			(12, 4, 'editor'),
-			(13, 5, 'admin')`,
+			(10, $1, 'admin'),
+			(11, $3, 'editor'),
+			(12, $4, 'editor'),
+			(13, $5, 'admin')`,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-			(1, 5, 10),
-			(3, 7, 11),
-			(4, 7, 12),
-			(5, 9, 13)`,
+			($1, 5, 10),
+			($3, 7, 11),
+			($4, 7, 12),
+			($5, 9, 13)`,
 	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
+		if _, err := pool.Exec(ctx, guids.Replace(statement)); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}

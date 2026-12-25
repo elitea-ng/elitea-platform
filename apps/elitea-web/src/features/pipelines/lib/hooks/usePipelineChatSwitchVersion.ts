@@ -34,7 +34,7 @@ import { getReplaceParticipantSettingsQueryOptions } from '@/shared/api/generate
 import type { ParticipantSettingsRequest } from '@/shared/api/generated/model';
 
 import { pipelineErrorMessage } from './pipelineErrorMessage';
-import { wireId, type ChatId, type VersionId } from '@elitea/client-core/ids';
+import { type ChatId, type VersionId } from '@elitea/client-core/ids';
 
 interface ParticipantSettingsRequestWire extends ParticipantSettingsRequest {
   readonly variables?: readonly unknown[];
@@ -46,7 +46,7 @@ export interface PipelineChatSwitchVersionInput {
   readonly conversationId: ChatId;
   readonly participantId: number;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
-  readonly versionId: VersionId | string | undefined;
+  readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;
   readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
   readonly iconMeta: unknown;
@@ -85,7 +85,7 @@ export function usePipelineChatSwitchVersion(): UsePipelineChatSwitchVersionResu
         const entitySettings = buildEntitySettings(input);
         const options = getReplaceParticipantSettingsQueryOptions(
           input.projectId,
-          wireId(input.conversationId),
+          input.conversationId,
           input.participantId,
           entitySettings as ParticipantSettingsRequestWire,
         );

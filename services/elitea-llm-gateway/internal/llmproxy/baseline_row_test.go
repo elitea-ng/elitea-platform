@@ -72,7 +72,7 @@ func TestBaselineOnlyInstallFlagsAValidProviderKeyAtHighConfidence(t *testing.T)
 		guardChatDelta(token[14:]+" and nothing else.", false),
 		guardChatDelta(strings.Repeat(" ok", 30), true))
 	h := signalGuardHandler(t, router, pub, baselineRows(t)...)
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	content, errs := sseContent(t, resp.Body.String())
 	if len(errs) != 0 || !strings.Contains(content, token) {
 		t.Fatalf("a flag-only baseline changed the answer: errors %v", errs)

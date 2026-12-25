@@ -46,7 +46,7 @@ import { ApplicationReleaseConfigurationPin } from "./applicationReleaseConfigur
 export const ApplicationReleaseToolkitPin = zod
   .object({
     index: zod.int(),
-    toolkit_id: zod.int(),
+    toolkit_id: zod.uuid(),
     type: zod.string(),
     settings_sha256: zod
       .string()

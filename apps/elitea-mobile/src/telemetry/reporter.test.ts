@@ -12,6 +12,7 @@ import {
   type SendOutcome,
   type TelemetryContext,
 } from '@/telemetry/reporter';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -383,7 +384,7 @@ describe('behind the lock', () => {
 describe('sendReport over the API client', () => {
   beforeEach(() => {
     __resetSessionForTests();
-    setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 1 });
+    setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(1) });
     setCredential({ kind: 'oauth', token: 'access-token-value' });
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'info').mockImplementation(() => {});

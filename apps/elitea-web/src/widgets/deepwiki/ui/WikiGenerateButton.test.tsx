@@ -26,7 +26,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const SETTINGS = { repository: 'acme/svc', code_toolkit: 9, toolkit_configuration_llm_model: 'gpt-5' };
 
 function Harness({ settings, hasWiki }: { readonly settings: ToolkitSettings; readonly hasWiki: boolean | undefined }) {
-  const run = useGenerationRun({ projectId: '7', toolkitId: '42', settings, hasWiki });
+  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings, hasWiki });
   return (
     <>
       <WikiGenerateButton run={run} compact={false} />
@@ -188,7 +188,7 @@ describe('a run', () => {
       configuration: { parameters: { code_toolkit: 9, repository: 'acme/svc' } },
       parameters: { query: 'GO', planner_type: 'cluster', exclude_tests: true },
     });
-    expect(createGenerationStorage('7', '42').load()?.invocationId).toBe('inv-1');
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()?.invocationId).toBe('inv-1');
     // While running: the primary is Stop, and the card has the step and the elapsed time.
     expect(await screen.findByTestId('wiki-generate-stop')).toBeInTheDocument();
     await waitFor(() => {
@@ -205,7 +205,7 @@ describe('a run', () => {
     await waitFor(() => {
       expect(probeFetches).toBe(2);
     });
-    expect(createGenerationStorage('7', '42').load()).toBeNull();
+    expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
     // The settled card stays until closed.
     await user.click(screen.getByTestId('wiki-generation-close'));
     expect(screen.queryByTestId('wiki-generation-status')).toBeNull();
@@ -269,7 +269,7 @@ describe('a run', () => {
 
   it('RESUMES a remembered run on mount, with Stop in the header and in the card', async () => {
     serveSlots();
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-stored', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-stored', startedAt: Date.now() });
     const polled = servePolls([{ status: 'InProgress', custom_events: [{ data: { message: 'still going' } }] }]);
     show(SETTINGS, true);
     await waitFor(() => {
@@ -282,7 +282,7 @@ describe('a run', () => {
   it('stops a run with the facade DELETE', async () => {
     const user = userEvent.setup();
     serveSlots();
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-stored', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-stored', startedAt: Date.now() });
     servePolls([{ status: 'InProgress' }]);
     let cancelled: string | null = null;
     server.use(

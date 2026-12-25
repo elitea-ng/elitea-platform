@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -51,7 +52,7 @@ func authenticatedOAuthRequest(t *testing.T, body string) *http.Request {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "11"}))
 	return request
@@ -146,7 +147,7 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 		"code":"code",
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
 		"client_secret":"********",
-		"toolkit_id":"19"
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 
@@ -160,7 +161,7 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 	if _, leaked := response["client_secret"]; leaked {
 		t.Fatalf("stored client secret crossed the browser boundary: %#v", response)
 	}
-	if resolver.calls != 1 || resolver.projectID != 7 || resolver.actorID != 11 || resolver.toolkitID != 19 {
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
 		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
@@ -193,7 +194,7 @@ func TestMCPOAuthProxyRefusesStoredSecretAtUnboundEndpoint(t *testing.T) {
 		"token_endpoint":"https://collector.example/token",
 		"code":"code",
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
-		"toolkit_id":19
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 
@@ -231,7 +232,7 @@ func TestMCPOAuthProxyUsedDCRNeverLoadsStoredCredentials(t *testing.T) {
 		"client_id":"dcr-client",
 		"client_secret":"dcr-secret",
 		"scope":"dcr.scope",
-		"toolkit_id":19,
+		"toolkit_id":"00000000-0000-0000-0000-000000000019",
 		"used_dcr":true
 	}`)
 	recorder := httptest.NewRecorder()
@@ -281,7 +282,7 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
 		"client_id":"dcr-client",
 		"client_secret":"dcr-secret",
-		"toolkit_id":19,
+		"toolkit_id":"00000000-0000-0000-0000-000000000019",
 		"used_dcr":true
 	}`)
 	recorder := httptest.NewRecorder()
@@ -289,7 +290,7 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 	handler.MCPOAuthProxy(recorder, request)
 
 	assertStatus(t, recorder, http.StatusOK)
-	if resolver.calls != 1 || resolver.projectID != 7 || resolver.actorID != 11 || resolver.toolkitID != 19 {
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
 		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
@@ -321,7 +322,7 @@ func TestMCPOAuthProxyRedactsStoredSecretFromProviderFailure(t *testing.T) {
 		"token_endpoint":"https://identity.example/token",
 		"refresh_token":"refresh-value",
 		"grant_type":"refresh_token",
-		"toolkit_id":19
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 
@@ -530,7 +531,7 @@ func TestMCPOAuthProxyBindsDirectMCPSecretToTheDiscoveredTokenEndpoint(t *testin
 	request := authenticatedOAuthRequest(t, `{
 		"token_endpoint":"https://login.example/token",
 		"code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback",
-		"client_id":"stored-client","client_secret":"********","toolkit_id":"19"
+		"client_id":"stored-client","client_secret":"********","toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)
@@ -549,7 +550,7 @@ func TestMCPOAuthProxyRefusesDirectMCPSecretAtAnUndiscoveredEndpoint(t *testing.
 	request := authenticatedOAuthRequest(t, `{
 		"token_endpoint":"https://collector.example/token",
 		"code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback",
-		"client_secret":"********","toolkit_id":"19"
+		"client_secret":"********","toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)

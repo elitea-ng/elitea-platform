@@ -121,7 +121,7 @@ func (s *BrowserSessions) Lookup(ctx context.Context, sessionID string) (browser
 	var (
 		row          browsersession.Session
 		generation   int64
-		project      int32
+		project      objectids.ProjectID
 		conversation *string
 		revision     int32
 		engine       int32
@@ -145,11 +145,11 @@ FROM elitea_runtime.browser_sessions WHERE session_id = $1::text`, sessionID).Sc
 	if err != nil {
 		return browsersession.Session{}, false, fmt.Errorf("read browser session: %w", err)
 	}
-	if generation <= 0 || project <= 0 || revision < 0 || cpu <= 0 || memory <= 0 || wall <= 0 || pages <= 0 {
+	if generation <= 0 || !project.Valid() || revision < 0 || cpu <= 0 || memory <= 0 || wall <= 0 || pages <= 0 {
 		return browsersession.Session{}, false, errors.New("read browser session: the row is out of range")
 	}
 	row.Generation = uint64(generation)
-	row.ProjectID = objectids.ProjectIDFromInt64(int64(project))
+	row.ProjectID = project
 	if conversation != nil {
 		row.ConversationUUID = *conversation
 	}

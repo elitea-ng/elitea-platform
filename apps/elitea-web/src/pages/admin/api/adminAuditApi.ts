@@ -45,7 +45,7 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { viewerTimeZone } from '../auditTimeZone';
 import type { AuditViaFilter } from '../auditVia';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 type AuditTabName = 'user' | 'system';
 
@@ -161,10 +161,9 @@ function numberFilter(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(value) ? value : undefined;
 }
 
-/** The project filter: digits become the number the server takes today; a GUID goes as typed. */
-function projectFilter(raw: string | undefined): number | undefined {
-  const id = parseObjectId(raw?.trim());
-  return id === null ? undefined : wireId(id);
+/** The project filter: a GUID goes as typed; anything else is left off. */
+function projectFilter(raw: string | undefined): string | undefined {
+  return parseObjectId(raw?.trim()) ?? undefined;
 }
 
 /** The filter set as the operations' query parameters; unset keys stay off the wire. */

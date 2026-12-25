@@ -66,42 +66,42 @@ One log monitor query per main signal type: every type whose default severity is
 
 | Signal type | Default severity | Log query |
 |---|---|---|
-| `access.admin_local_signin` | high | `@schema:elitea.audit.v1 @signal.type:"access.admin_local_signin"` |
-| `access.admin_membership_granted` | high, critical | `@schema:elitea.audit.v1 @signal.type:"access.admin_membership_granted"` |
-| `access.admin_role_changed` | high, critical | `@schema:elitea.audit.v1 @signal.type:"access.admin_role_changed"` |
-| `access.agent_admin_client_authorized` | medium, high | `@schema:elitea.audit.v1 @signal.type:"access.agent_admin_client_authorized"` |
-| `access.agent_admin_critical_applied` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"access.agent_admin_critical_applied"` |
-| `access.break_glass_activated` | critical (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_activated"` |
-| `access.break_glass_refused` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_refused"` |
-| `access.break_glass_review_overdue` | high, critical (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_review_overdue"` |
-| `access.escalation_refused` | high | `@schema:elitea.audit.v1 @signal.type:"access.escalation_refused"` |
-| `content.exfil_url` | high | `@schema:elitea.audit.v1 @signal.type:"content.exfil_url"` |
-| `content.guardrail_unavailable` | high | `@schema:elitea.audit.v1 @signal.type:"content.guardrail_unavailable"` |
-| `content.prompt_injection` | high | `@schema:elitea.audit.v1 @signal.type:"content.prompt_injection"` |
-| `content.secret` | high | `@schema:elitea.audit.v1 @signal.type:"content.secret"` |
-| `derived.admin_membership_spread` | high | `@schema:elitea.audit.v1 @signal.type:"derived.admin_membership_spread"` |
-| `derived.authn_burst` | high | `@schema:elitea.audit.v1 @signal.type:"derived.authn_burst"` |
-| `derived.authn_spray` | high | `@schema:elitea.audit.v1 @signal.type:"derived.authn_spray"` |
-| `derived.authz_probe` | high | `@schema:elitea.audit.v1 @signal.type:"derived.authz_probe"` |
-| `derived.egress_probe` | high | `@schema:elitea.audit.v1 @signal.type:"derived.egress_probe"` |
-| `derived.guardrail_fail_open` | high | `@schema:elitea.audit.v1 @signal.type:"derived.guardrail_fail_open"` |
-| `derived.injection_author` | high | `@schema:elitea.audit.v1 @signal.type:"derived.injection_author"` |
-| `derived.injection_source` | high | `@schema:elitea.audit.v1 @signal.type:"derived.injection_source"` |
-| `derived.repeated_prompt_attack` | high | `@schema:elitea.audit.v1 @signal.type:"derived.repeated_prompt_attack"` |
-| `derived.secret_exposure` | high | `@schema:elitea.audit.v1 @signal.type:"derived.secret_exposure"` |
-| `egress.token_invalid` | high | `@schema:elitea.audit.v1 @signal.type:"egress.token_invalid"` |
-| `platform.chain_broken` | critical (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.chain_broken"` |
-| `platform.control_disabled` | high, critical (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.control_disabled"` |
-| `platform.export_degraded` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.export_degraded"` |
-| `platform.inspection_disabled` | medium (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.inspection_disabled"` |
-| `platform.kill_switch_selftest_failed` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.kill_switch_selftest_failed"` |
-| `platform.llm_route_changed` | high, critical (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.llm_route_changed"` |
-| `platform.signal_dropped` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.signal_dropped"` |
-| `platform.sink_changed` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"platform.sink_changed"` |
-| `resource.breaker_tripped` | high | `@schema:elitea.audit.v1 @signal.type:"resource.breaker_tripped"` |
-| `resource.suspended` | high | `@schema:elitea.audit.v1 @signal.type:"resource.suspended"` |
-| `sandbox.violation` | high | `@schema:elitea.audit.v1 @signal.type:"sandbox.violation"` |
-| `tool.definition_changed` | high | `@schema:elitea.audit.v1 @signal.type:"tool.definition_changed"` |
+| `access.admin_local_signin` | high | `@schema:elitea.audit.v2 @signal.type:"access.admin_local_signin"` |
+| `access.admin_membership_granted` | high, critical | `@schema:elitea.audit.v2 @signal.type:"access.admin_membership_granted"` |
+| `access.admin_role_changed` | high, critical | `@schema:elitea.audit.v2 @signal.type:"access.admin_role_changed"` |
+| `access.agent_admin_client_authorized` | medium, high | `@schema:elitea.audit.v2 @signal.type:"access.agent_admin_client_authorized"` |
+| `access.agent_admin_critical_applied` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"access.agent_admin_critical_applied"` |
+| `access.break_glass_activated` | critical (floor) | `@schema:elitea.audit.v2 @signal.type:"access.break_glass_activated"` |
+| `access.break_glass_refused` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"access.break_glass_refused"` |
+| `access.break_glass_review_overdue` | high, critical (floor) | `@schema:elitea.audit.v2 @signal.type:"access.break_glass_review_overdue"` |
+| `access.escalation_refused` | high | `@schema:elitea.audit.v2 @signal.type:"access.escalation_refused"` |
+| `content.exfil_url` | high | `@schema:elitea.audit.v2 @signal.type:"content.exfil_url"` |
+| `content.guardrail_unavailable` | high | `@schema:elitea.audit.v2 @signal.type:"content.guardrail_unavailable"` |
+| `content.prompt_injection` | high | `@schema:elitea.audit.v2 @signal.type:"content.prompt_injection"` |
+| `content.secret` | high | `@schema:elitea.audit.v2 @signal.type:"content.secret"` |
+| `derived.admin_membership_spread` | high | `@schema:elitea.audit.v2 @signal.type:"derived.admin_membership_spread"` |
+| `derived.authn_burst` | high | `@schema:elitea.audit.v2 @signal.type:"derived.authn_burst"` |
+| `derived.authn_spray` | high | `@schema:elitea.audit.v2 @signal.type:"derived.authn_spray"` |
+| `derived.authz_probe` | high | `@schema:elitea.audit.v2 @signal.type:"derived.authz_probe"` |
+| `derived.egress_probe` | high | `@schema:elitea.audit.v2 @signal.type:"derived.egress_probe"` |
+| `derived.guardrail_fail_open` | high | `@schema:elitea.audit.v2 @signal.type:"derived.guardrail_fail_open"` |
+| `derived.injection_author` | high | `@schema:elitea.audit.v2 @signal.type:"derived.injection_author"` |
+| `derived.injection_source` | high | `@schema:elitea.audit.v2 @signal.type:"derived.injection_source"` |
+| `derived.repeated_prompt_attack` | high | `@schema:elitea.audit.v2 @signal.type:"derived.repeated_prompt_attack"` |
+| `derived.secret_exposure` | high | `@schema:elitea.audit.v2 @signal.type:"derived.secret_exposure"` |
+| `egress.token_invalid` | high | `@schema:elitea.audit.v2 @signal.type:"egress.token_invalid"` |
+| `platform.chain_broken` | critical (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.chain_broken"` |
+| `platform.control_disabled` | high, critical (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.control_disabled"` |
+| `platform.export_degraded` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.export_degraded"` |
+| `platform.inspection_disabled` | medium (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.inspection_disabled"` |
+| `platform.kill_switch_selftest_failed` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.kill_switch_selftest_failed"` |
+| `platform.llm_route_changed` | high, critical (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.llm_route_changed"` |
+| `platform.signal_dropped` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.signal_dropped"` |
+| `platform.sink_changed` | high (floor) | `@schema:elitea.audit.v2 @signal.type:"platform.sink_changed"` |
+| `resource.breaker_tripped` | high | `@schema:elitea.audit.v2 @signal.type:"resource.breaker_tripped"` |
+| `resource.suspended` | high | `@schema:elitea.audit.v2 @signal.type:"resource.suspended"` |
+| `sandbox.violation` | high | `@schema:elitea.audit.v2 @signal.type:"sandbox.violation"` |
+| `tool.definition_changed` | high | `@schema:elitea.audit.v2 @signal.type:"tool.definition_changed"` |
 
 ### Find a gap
 

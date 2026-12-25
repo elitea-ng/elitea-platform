@@ -119,7 +119,7 @@ describe('useApplicationChatConversation — create-on-mount', () => {
 
   it('does not create a conversation when restoredConversationID is set', async () => {
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 5 }),
+      initialProps: baseParams({ restoredConversationID: '00000005-0000-4000-8001-000000000000' }),
     });
 
     // Give effects a tick to run; the conversation should remain null (nothing to restore was given).
@@ -134,7 +134,7 @@ describe('useApplicationChatConversation — restore-by-id', () => {
   it('adopts restoredConversationData once it resolves, and reports success via onInfo', async () => {
     const onInfo = vi.fn();
     const restoredConversationData: ChatConversation = {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       uuid: 'uuid-42',
       chat_history: [{ id: 'm1', role: 'user' }],
       participants: [{ id: '9', entityName: 'application' }],
@@ -142,14 +142,14 @@ describe('useApplicationChatConversation — restore-by-id', () => {
     const onRestoreConversationComplete = vi.fn();
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
       initialProps: baseParams({
-        restoredConversationID: 42,
+        restoredConversationID: '00000042-0000-4000-8001-000000000000',
         restoredConversationData,
         onInfo,
         onRestoreConversationComplete,
       }),
     });
 
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(42));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000'));
     expect(result.current.activeConversation).toMatchObject({ isApplicationChat: true });
     expect(result.current.activeParticipant).toEqual({ id: '9', entityName: 'application' });
     expect(result.current.chatHistoryRef.current).toEqual([{ id: 'm1', role: 'user' }]);
@@ -160,13 +160,13 @@ describe('useApplicationChatConversation — restore-by-id', () => {
   it('calls onError and skips adopting the conversation when it has no application participant', async () => {
     const onError = vi.fn();
     const restoredConversationData: ChatConversation = {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       chat_history: [],
       participants: [{ id: '9', entityName: 'toolkit' }],
     };
     const onRestoreConversationComplete = vi.fn();
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 42, restoredConversationData, onError, onRestoreConversationComplete }),
+      initialProps: baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000', restoredConversationData, onError, onRestoreConversationComplete }),
     });
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Could not find application participant in restored chat'));
@@ -176,12 +176,12 @@ describe('useApplicationChatConversation — restore-by-id', () => {
 
   it('does nothing while isLoadingRestoredConversation is true, then restores once it flips to false', async () => {
     const restoredConversationData: ChatConversation = {
-      id: 7,
+      id: '00000007-0000-4000-8001-000000000000',
       chat_history: [],
       participants: [{ id: '1', entityName: 'application' }],
     };
     const { result, rerender } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 7, restoredConversationData, isLoadingRestoredConversation: true }),
+      initialProps: baseParams({ restoredConversationID: '00000007-0000-4000-8001-000000000000', restoredConversationData, isLoadingRestoredConversation: true }),
     });
 
     await act(async () => {
@@ -189,15 +189,15 @@ describe('useApplicationChatConversation — restore-by-id', () => {
     });
     expect(result.current.activeConversation).toBeNull();
 
-    rerender(baseParams({ restoredConversationID: 7, restoredConversationData, isLoadingRestoredConversation: false }));
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(7));
+    rerender(baseParams({ restoredConversationID: '00000007-0000-4000-8001-000000000000', restoredConversationData, isLoadingRestoredConversation: false }));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000007-0000-4000-8001-000000000000'));
   });
 
   it('calls onError("Failed to restore conversation") when isErrorRestoredConversation is true and loading has finished', async () => {
     const onError = vi.fn();
     const onRestoreConversationComplete = vi.fn();
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 7, isErrorRestoredConversation: true, onError, onRestoreConversationComplete }),
+      initialProps: baseParams({ restoredConversationID: '00000007-0000-4000-8001-000000000000', isErrorRestoredConversation: true, onError, onRestoreConversationComplete }),
     });
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Failed to restore conversation'));
@@ -208,7 +208,7 @@ describe('useApplicationChatConversation — restore-by-id', () => {
   it('does not report a restore error while still loading', async () => {
     const onError = vi.fn();
     renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 7, isErrorRestoredConversation: true, isLoadingRestoredConversation: true, onError }),
+      initialProps: baseParams({ restoredConversationID: '00000007-0000-4000-8001-000000000000', isErrorRestoredConversation: true, isLoadingRestoredConversation: true, onError }),
     });
 
     await act(async () => {
@@ -261,12 +261,12 @@ describe('useApplicationChatConversation — participant sync', () => {
 
   it('leaves the conversation untouched when it has no application-typed participant to sync', async () => {
     const restoredConversationData: ChatConversation = {
-      id: 7,
+      id: '00000007-0000-4000-8001-000000000000',
       chat_history: [],
       participants: [{ id: '1', entityName: 'toolkit' }],
     };
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 7, restoredConversationData }),
+      initialProps: baseParams({ restoredConversationID: '00000007-0000-4000-8001-000000000000', restoredConversationData }),
     });
 
     // Restore fails (no application participant) so activeConversation stays null; the sync effect
@@ -336,19 +336,19 @@ describe('useApplicationChatConversation — welcome message', () => {
 
   it('skips welcome-message injection for a restored conversation', async () => {
     const restoredConversationData: ChatConversation = {
-      id: 7,
+      id: '00000007-0000-4000-8001-000000000000',
       chat_history: [{ id: 'm1', role: 'user' }],
       participants: [{ id: '1', entityName: 'application' }],
     };
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
       initialProps: baseParams({
         applicationVersionDetails: { id: 'v-1', welcome_message: 'Hi there' },
-        restoredConversationID: 7,
+        restoredConversationID: '00000007-0000-4000-8001-000000000000',
         restoredConversationData,
       }),
     });
 
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(7));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000007-0000-4000-8001-000000000000'));
     // Only the restored message is present — no welcome message was spliced in.
     expect(result.current.activeConversation?.chat_history).toEqual([{ id: 'm1', role: 'user' }]);
   });
@@ -423,7 +423,7 @@ describe('useApplicationChatConversation — chatHistoryRef sync', () => {
 
   it('setChatHistory is a no-op when there is no active conversation yet', () => {
     const { result } = renderHook((props: UseApplicationChatConversationParams) => useApplicationChatConversation(props), {
-      initialProps: baseParams({ restoredConversationID: 5 }),
+      initialProps: baseParams({ restoredConversationID: '00000005-0000-4000-8001-000000000000' }),
     });
     expect(result.current.activeConversation).toBeNull();
 

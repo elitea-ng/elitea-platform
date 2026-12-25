@@ -59,7 +59,7 @@ type eventingRepository struct {
 }
 
 func (r eventingRepository) emit(ctx context.Context, handoff Handoff) {
-	if handoff.ProjectID <= 0 || handoff.ConversationUUID == "" {
+	if !handoff.ProjectID.Valid() || handoff.ConversationUUID == "" {
 		return
 	}
 	audience := []int64{}

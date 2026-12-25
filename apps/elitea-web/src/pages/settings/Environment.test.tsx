@@ -35,7 +35,7 @@ import { server } from '@/test/setup';
 import { Environment } from './Environment';
 
 const BASE = '/api/v2';
-const PROJECT = '1';
+const PROJECT = '00000001-0000-4000-8001-000000000000';
 
 /** The pinned `/configurations/available/` schema for this section. */
 const AVAILABLE = [

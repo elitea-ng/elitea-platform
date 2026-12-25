@@ -42,7 +42,7 @@ describe('isBoundedIndexExecutionTaskId', () => {
 
 describe('parseIndexStartConflictTaskId', () => {
   function conflictError(body: unknown, status = 409): EliteaApiError {
-    return new EliteaApiError({ kind: 'http', status, url: '/elitea_core/test_toolkit_tool/prompt_lib/7', body });
+    return new EliteaApiError({ kind: 'http', status, url: '/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000', body });
   }
 
   it('adopts the task id from the exact current-start conflict shape', () => {
@@ -77,7 +77,7 @@ describe('parseIndexStartConflictTaskId', () => {
   it('rejects a body carrying an unexpected extra field', () => {
     expect(
       parseIndexStartConflictTaskId(
-        conflictError({ error: ACTIVE_INDEX_CONFLICT_MESSAGE, task_id: 'task-1', project_id: 7 }),
+        conflictError({ error: ACTIVE_INDEX_CONFLICT_MESSAGE, task_id: 'task-1', project_id: '00000007-0000-4000-8001-000000000000' }),
       ),
     ).toBeUndefined();
   });
@@ -164,7 +164,7 @@ describe('isFrameForCurrentIndexExecution', () => {
 
 describe('parseIndexStartRefusalMessage (#2042)', () => {
   function refusal(body: unknown, status: number): EliteaApiError {
-    return new EliteaApiError({ kind: 'http', status, url: '/elitea_core/test_toolkit_tool/prompt_lib/7', body });
+    return new EliteaApiError({ kind: 'http', status, url: '/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000', body });
   }
 
   it('returns the sentence of a 422 refusal', () => {

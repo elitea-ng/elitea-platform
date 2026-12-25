@@ -44,6 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	natspkg "github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
@@ -61,8 +62,8 @@ const failureLatencyBound = signalpub.PublishTimeout / 2
 // The projects of the failure-mode handler: the rate limit holds project
 // 42 only; project 43 is never rate limited.
 const (
-	limitedProject = "42"
-	freeProject    = "43"
+	limitedProject = "00000000-0000-0000-0000-000000000042"
+	freeProject    = "00000000-0000-0000-0000-000000000043"
 )
 
 // atomicCounter is a rate-limit counter that is safe for the concurrent
@@ -91,7 +92,7 @@ func failureHandler(t *testing.T, pub *signalpub.Publisher) *Handler {
 	t.Helper()
 	rows := []policy.Row{
 		govRow(policy.TypeRateLimit, "cap", map[string]any{
-			"scope":      map[string]any{"project_ids": []any{42.0}},
+			"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}),
 		secretsRow("input", "block"),
@@ -721,7 +722,7 @@ func fixtureVerdict(t *testing.T, name string, n int, project, user int64) fixtu
 	}
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := verdictSignalSource{
-		identity: identity{projectID: fmt.Sprint(project), userID: fmt.Sprint(user), executionID: exec},
+		identity: identity{projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec},
 		route:    "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := verdictSignal(v, src)
@@ -743,7 +744,7 @@ func fixtureRefusal(t *testing.T, name string, n int, project, user int64) fixtu
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := refusalSignalSource{
 		eventID:   uuid.MustParse(fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 0xf000+n)),
-		projectID: fmt.Sprint(project), userID: fmt.Sprint(user), executionID: exec,
+		projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec,
 		route: "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := refusalSignal(v, src)

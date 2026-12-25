@@ -130,7 +130,7 @@ export interface GenerateIndexDataPayloadParams {
   values: {
     type?: string;
     toolkit_name?: string;
-    id?: string | number;
+    id?: string;
     settings?: Record<string, unknown>;
   };
   toolInputVariables: unknown;

@@ -40,7 +40,7 @@ const READY_TIMEOUT_MS = testTimeout(15_000);
 
 function detail(status: string, name: string): ApplicationDetail {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -49,7 +49,7 @@ function detail(status: string, name: string): ApplicationDetail {
     versions: [{ id: '1', name, status, agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name,
       status,
       instructions: 'Be helpful.',
@@ -92,15 +92,15 @@ beforeEach(() => {
     ),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
     // Tier low publishes directly (ADR-0040 decision 3).
     http.get('*/elitea_core/agent_registry/prompt_lib/:projectId/:applicationId', () =>
       HttpResponse.json({
-        project_id: 9,
-        application_id: 42,
+        project_id: '00000009-0000-4000-8001-000000000000',
+        application_id: '00000042-0000-4000-8001-000000000000',
         application_name: 'My Agent',
         business_owner_id: null,
         technical_owner_id: 4,
@@ -133,11 +133,11 @@ beforeEach(() => {
     ),
     http.post('*/elitea_core/publish/prompt_lib/:projectId/:versionId', () =>
       HttpResponse.json({
-        public_agent_id: '7',
-        public_version_id: '12',
+        public_agent_id: '00000007-0000-4000-8001-000000000000',
+        public_version_id: '00000012-0000-4000-8001-000000000000',
         version_name: 'v1',
-        catalog_agent_id: '31',
-        catalog_version_id: '44',
+        catalog_agent_id: '00000031-0000-4000-8001-000000000000',
+        catalog_version_id: '00000044-0000-4000-8001-000000000000',
       }),
     ),
   );
@@ -146,7 +146,7 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 async function openLifecycleMenu(): Promise<ReturnType<typeof userEvent.setup>> {
-  renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+  renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
   const user = userEvent.setup();
   await user.click(await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: READY_TIMEOUT_MS }));
   return user;
@@ -235,7 +235,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
           ...agent,
           versions: [
             ...agent.versions,
-            { id: '2', name: 'v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
+            { id: '00000002-0000-4000-8001-000000000000', name: 'v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
           ],
         },
         agent,
@@ -247,10 +247,10 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
       server.use(
         getGetApplicationVersionDetailMockHandler(async () => {
           await released;
-          return { ...agent.version_details, id: '2', name: 'v2', status: 'draft' } as ApplicationVersionDetail;
+          return { ...agent.version_details, id: '00000002-0000-4000-8001-000000000000', name: 'v2', status: 'draft' } as ApplicationVersionDetail;
         }),
       );
-      renderAgentsRoute(<EditApplication />, '/agents/all/42/2', { projectId: '9' });
+      renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
       // The agent itself has loaded (its name is in the form); only the version has not.
       await screen.findByDisplayValue('My Agent', {}, { timeout: READY_TIMEOUT_MS });

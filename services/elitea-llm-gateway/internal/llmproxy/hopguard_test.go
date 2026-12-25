@@ -46,7 +46,7 @@ func hopHandlerUnderTest(t *testing.T) (http.Handler, *trackingRouter, string) {
 func TestHopGuard_ContainsTheLoopOnFirstReEntry(t *testing.T) {
 	guarded, router, marker := hopHandlerUnderTest(t)
 
-	req := chatReqWithProject(t, "42", false)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 	req.Header.Set(hopmarker.Header, marker)
 
 	rec := httptest.NewRecorder()
@@ -79,7 +79,7 @@ func TestHopGuard_FirstPassIsUnaffected(t *testing.T) {
 	guarded, router, _ := hopHandlerUnderTest(t)
 
 	rec := httptest.NewRecorder()
-	guarded.ServeHTTP(rec, chatReqWithProject(t, "42", false))
+	guarded.ServeHTTP(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 for a request with no hop marker", rec.Code)
@@ -111,7 +111,7 @@ func TestHopGuard_ForgedMarkerDeniesOnlyTheForger(t *testing.T) {
 
 	// The forger replays a harvested marker, repeatedly.
 	for attempt := 1; attempt <= 5; attempt++ {
-		req := chatReqWithProject(t, "42", false)
+		req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 		req.Header.Set(hopmarker.Header, harvested)
 		rec := httptest.NewRecorder()
 		guarded.ServeHTTP(rec, req)
@@ -123,7 +123,7 @@ func TestHopGuard_ForgedMarkerDeniesOnlyTheForger(t *testing.T) {
 	// 1. The SAME project, with no marker, is still served.
 	router.called.Store(false)
 	rec := httptest.NewRecorder()
-	guarded.ServeHTTP(rec, chatReqWithProject(t, "42", false))
+	guarded.ServeHTTP(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Errorf("victim project after the forgery: status = %d, want 200. "+
 			"The refusal left state behind, so a harvested marker denies more than its own request.", rec.Code)
@@ -134,7 +134,7 @@ func TestHopGuard_ForgedMarkerDeniesOnlyTheForger(t *testing.T) {
 
 	// 2. A DIFFERENT project is untouched.
 	rec2 := httptest.NewRecorder()
-	guarded.ServeHTTP(rec2, chatReqWithProject(t, "43", false))
+	guarded.ServeHTTP(rec2, chatReqWithProject(t, "00000000-0000-0000-0000-000000000043", false))
 	if rec2.Code != http.StatusOK {
 		t.Errorf("bystander project: status = %d, want 200. A forged marker reached across tenants.", rec2.Code)
 	}
@@ -147,7 +147,7 @@ func TestHopGuard_ForgedMarkerDeniesOnlyTheForger(t *testing.T) {
 func TestHopGuard_ForeignMarkerIsNotOurs(t *testing.T) {
 	guarded, router, _ := hopHandlerUnderTest(t)
 
-	req := chatReqWithProject(t, "42", false)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 	req.Header.Set(hopmarker.Header, hopmarker.New([]byte("some-other-deployment")).Value())
 
 	rec := httptest.NewRecorder()
@@ -172,7 +172,7 @@ func TestHopGuard_UnarmedAdmitsEverything(t *testing.T) {
 	h := newTestHandler(router, nil, nil) // no WithHopMarker
 	guarded := h.HopGuard(http.HandlerFunc(h.Chat))
 
-	req := chatReqWithProject(t, "42", false)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 	req.Header.Set(hopmarker.Header, hopmarker.New(hopTestSecret).Value())
 
 	rec := httptest.NewRecorder()
@@ -203,7 +203,7 @@ func TestHopGuard_RunsBeforeIdentityVerification(t *testing.T) {
 	h := newTestHandler(router, nil, []byte("identity-secret"), WithHopMarker(marker))
 	guarded := h.HopGuard(http.HandlerFunc(h.Chat))
 
-	req := chatReqWithProject(t, "42", false)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 	req.Header.Set(hopmarker.Header, marker.Value())
 
 	rec := httptest.NewRecorder()
@@ -240,7 +240,7 @@ func TestHopGuard_LoopBreakerIsNotConsulted(t *testing.T) {
 	// Far more marked requests than the backstop's threshold, all at one
 	// instant, all for the same tuple.
 	for i := 0; i < testLoopThreshold*3; i++ {
-		req := chatReqWithProject(t, "42", false)
+		req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)
 		req.Header.Set(hopmarker.Header, marker.Value())
 		rec := httptest.NewRecorder()
 		guarded.ServeHTTP(rec, req)
@@ -251,7 +251,7 @@ func TestHopGuard_LoopBreakerIsNotConsulted(t *testing.T) {
 
 	// The tuple's circuit must still be closed for genuine traffic.
 	rec := httptest.NewRecorder()
-	guarded.ServeHTTP(rec, chatReqWithProject(t, "42", false))
+	guarded.ServeHTTP(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("genuine request after %d refused re-entries: status = %d, want 200. "+
 			"The hop refusal fed the amplification backstop, so a public marker can open another project's circuit.",

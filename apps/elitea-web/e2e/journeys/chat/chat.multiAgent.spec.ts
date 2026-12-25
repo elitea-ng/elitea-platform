@@ -64,7 +64,7 @@ async function seed(page: Page): Promise<Fixture> {
   const conversationId = await createConversation(page.request, uniqueName('conv'));
   for (const [index, agent] of created.entries()) {
     // The name, as the participants panel attaches an agent (`chat-participants/lib/helpers.ts`): Main keeps it as the participant's display name.
-    await addConversationParticipant(page.request, conversationId, { entity_name: 'application', entity_meta: { id: Number(agent.id), name: names[index] ?? '' } });
+    await addConversationParticipant(page.request, conversationId, { entity_name: 'application', entity_meta: { id: agent.id, name: names[index] ?? '' } });
   }
   const { participants } = await readConversationDetails(page.request, conversationId);
   const agents = created.map((agent, index) => {

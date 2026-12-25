@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const MoveInboundWebhookRequest = zod.object({
-  version_id: zod.int(),
+  version_id: zod.uuid(),
 });
 
 export type MoveInboundWebhookRequest = zod.input<

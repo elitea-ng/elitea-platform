@@ -17,7 +17,7 @@ import { paramSchemas } from '@/routes/-search/params';
 import Usage from './Usage';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 const requested: string[] = [];
 
@@ -29,7 +29,7 @@ beforeEach(() => {
     config: {
       vite_server_url: BASE,
       vite_base_uri: '/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
       allow_project_own_llms: false,
     },
   });

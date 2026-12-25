@@ -3,10 +3,10 @@ package storage
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"math"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5"
 )
 
 // The original visit owner supplies the live-claim transaction.
@@ -20,7 +20,7 @@ func NewPostgresCodeWorkspaceReceipts() *PostgresCodeWorkspaceReceipts {
 func validCodeWorkspaceKey(visit OriginalCodeVisit, key CodeWorkspaceReceiptKey) bool {
 	return key.ExecutionID != "" && len(key.ExecutionID) <= 256 && key.Generation > 0 && key.Generation <= math.MaxInt64 &&
 		key.ExecutionID == visit.ExecutionID && key.Generation == visit.OriginalGeneration && key.VisitID == visit.Reference.VisitID && key.VisitDigestSHA256 == visit.Reference.DigestSHA256 && key.ActivationID == visit.ActivationID &&
-		workspaceHex(key.VisitID, 64) && workspaceHex(key.VisitDigestSHA256, 64) && workspaceHex(key.ActivationID, 64) && workspaceHex(key.BasePreparedSHA256, 64) && workspaceHex(key.SelectionSHA256, 64) && workspaceHex(key.PolicySHA256, 64) && visit.TenantID != "" && visit.ResourceProjectID > 0 && visit.ActorID > 0
+		workspaceHex(key.VisitID, 64) && workspaceHex(key.VisitDigestSHA256, 64) && workspaceHex(key.ActivationID, 64) && workspaceHex(key.BasePreparedSHA256, 64) && workspaceHex(key.SelectionSHA256, 64) && workspaceHex(key.PolicySHA256, 64) && visit.TenantID != "" && visit.ResourceProjectID.Valid() && visit.ActorID > 0
 }
 
 func (p *PostgresCodeWorkspaceReceipts) Reserve(ctx context.Context, tx CodeTransaction, visit OriginalCodeVisit, key CodeWorkspaceReceiptKey) (string, bool, error) {
@@ -48,7 +48,8 @@ func (p *PostgresCodeWorkspaceReceipts) read(ctx context.Context, tx CodeTransac
  FROM elitea_runtime.code_workspace_snapshots WHERE execution_id=$1 AND generation=$2 AND visit_id=$3 FOR UPDATE`
 	}
 	var digest, activation, tenant, base, selection, policy string
-	var project, actor int64
+	var project objectids.ProjectID
+	var actor int64
 	var root *string
 	err := tx.QueryRow(ctx, query, key.ExecutionID, key.Generation, key.VisitID).Scan(&digest, &activation, &tenant, &project, &actor, &base, &selection, &policy, &root)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -57,7 +58,7 @@ func (p *PostgresCodeWorkspaceReceipts) read(ctx context.Context, tx CodeTransac
 	if err != nil {
 		return "", false, ErrCodeWorkspaceUnavailable
 	}
-	if digest != key.VisitDigestSHA256 || activation != key.ActivationID || tenant != visit.TenantID || objectids.ProjectIDFromInt64(project) != visit.ResourceProjectID || actor != visit.ActorID || base != key.BasePreparedSHA256 || selection != key.SelectionSHA256 || policy != key.PolicySHA256 {
+	if digest != key.VisitDigestSHA256 || activation != key.ActivationID || tenant != visit.TenantID || project != visit.ResourceProjectID || actor != visit.ActorID || base != key.BasePreparedSHA256 || selection != key.SelectionSHA256 || policy != key.PolicySHA256 {
 		return "", false, ErrContentUnauthorized
 	}
 	if root == nil {

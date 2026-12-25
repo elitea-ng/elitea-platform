@@ -27,20 +27,15 @@ package social_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestFeedbacksAnswer404ForAProjectThatDoesNotExist(t *testing.T) {
@@ -57,13 +52,13 @@ func TestFeedbacksAnswer404ForAProjectThatDoesNotExist(t *testing.T) {
 		return recorder
 	}
 
-	// The control: project 1 exists and the administrator reads it.
-	if recorder := do("/feedbacks/default/1"); recorder.Code != http.StatusOK {
+	// The control: the default project exists and the administrator reads it.
+	if recorder := do("/feedbacks/default/00000000-0000-0000-0000-000000000001"); recorder.Code != http.StatusOK {
 		t.Fatalf("existing project status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
 	// The defect: the same caller, a project id that has no row.
-	recorder := do("/feedbacks/default/999999")
+	recorder := do("/feedbacks/default/00000000-0000-0000-0000-000000999999")
 	if recorder.Code == http.StatusInternalServerError {
 		t.Fatalf("a project that does not exist answered 500: %s", recorder.Body.String())
 	}
@@ -85,7 +80,7 @@ func TestFeedbacksAnswer403ForANonMemberOfAnAbsentProject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/feedbacks/default/999999", nil)
+	request := httptest.NewRequest(http.MethodGet, "/feedbacks/default/00000000-0000-0000-0000-000000999999", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
 		auth.User{ID: fmt.Sprintf("%d", strangerID)}))
 	recorder := httptest.NewRecorder()
@@ -127,59 +122,5 @@ WHERE role.name = 'super_admin' AND role.mode = 'administration'`, userID); err 
 
 func newSocialFeedbackPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_social_fb_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := infradb.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	// The shared feedback table comes from the shared history, which this
-	// helper does not run; apply the one file the feedback routes need.
-	feedbackSQL, err := platformmigrations.Files.ReadFile("shared/0158_social_feedbacks_project.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(feedbackSQL)); err != nil {
-		t.Fatalf("apply shared feedback migration: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

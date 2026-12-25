@@ -40,7 +40,7 @@ func probeRows(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	rows, err := pool.Query(ctx, `SELECT project_id || ':' || user_id FROM memory_cleanup_probe ORDER BY 1`)
+	rows, err := pool.Query(ctx, `SELECT project_id::text || ':' || user_id FROM memory_cleanup_probe ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func memoryProbeFixture(t *testing.T, journal probeJournal) (*pgxpool.Pool, *eli
 	prepareUsersWriteFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id bigint, user_id bigint)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id bigint)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool, eliteacore.NewHandler(pool, eliteacore.WithMemoryUserJournal(journal), eliteacore.WithPermissionResolver(superAdminCaller{}))
@@ -75,14 +75,14 @@ func TestRemovingAUserFromAProjectJournalsTheirMemoryCleanupInTheSameTransaction
 	userID := memberUserID(t, readMembers(t, router), leaving)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if _, still := memberRoles(readMembers(t, router), leaving); still {
 		t.Fatalf("%s is still a member", leaving)
 	}
-	if got, want := probeRows(t, pool), []string{fmt.Sprintf("%d:%s", usersWriteProjectID, userID)}; len(got) != 1 || got[0] != want[0] {
+	if got, want := probeRows(t, pool), []string{fmt.Sprintf("%s:%s", usersWriteProjectID, userID)}; len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("journaled %v, want %v", got, want)
 	}
 }
@@ -94,7 +94,7 @@ func TestAMembershipRemovalIsRefusedAndRolledBackWhenItsMemoryCleanupCannotBeJou
 	userID := memberUserID(t, readMembers(t, router), member)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("DELETE status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -113,7 +113,7 @@ func TestAChangeOfRolesIsNotALeaveAndJournalsNothing(t *testing.T) {
 	userID := memberUserID(t, readMembers(t, router), edited)
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": userID, "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d (body %s)", recorder.Code, recorder.Body.String())

@@ -156,7 +156,7 @@ func checkFlood(t *testing.T, pool *pgxpool.Pool, first Row, out Outcome, inputs
 			t.Fatalf("folded %d: %s %s %s", k, id, w.foldedRuns[k], w.foldedConvs[k])
 		}
 	}
-	if report := verifyEpoch(t, pool, PartitionFor(7), 1); report.Break != nil || report.Checked == 0 {
+	if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(7))), 1); report.Break != nil || report.Checked == 0 {
 		t.Fatalf("chain does not verify: %+v", report)
 	}
 }
@@ -286,7 +286,7 @@ func dailyInput(userID, projectID int64) Input {
 	in := validInput()
 	in.Type, in.Disposition = fixtureDailyType, DispositionObserved
 	in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
-	in.ProjectID = objectids.ProjectIDFromInt64(projectID)
+	in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projectID))
 	return in
 }
 
@@ -309,7 +309,9 @@ func TestCoalesceOneRowPerPersonPerDay(t *testing.T) {
 	// Person 11 signs in three times on day one, with a different agent
 	// and client each time: the subject key ignores them.
 	signin(11, day.Add(8*time.Hour), nil)
-	signin(11, day.Add(13*time.Hour), func(in *Input) { in.Target = &Target{Type: "application", ID: "5"} })
+	signin(11, day.Add(13*time.Hour), func(in *Input) {
+		in.Target = &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(5).String()}
+	})
 	signin(11, day.Add(23*time.Hour+59*time.Minute), func(in *Input) { in.ClientKey = "203.0.113.7" })
 	signin(12, day.Add(9*time.Hour), nil)
 	signin(12, day.Add(10*time.Hour), nil)
@@ -359,7 +361,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	if err != nil || !ok {
 		t.Fatalf("resolve the 50th reference: %v %v", ok, err)
 	}
-	if ref.WindowID != windowID || ref.SignalID != 0 || ref.Partition != "7" {
+	if ref.WindowID != windowID || ref.SignalID != 0 || ref.Partition != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("the 50th reference resolved to %+v, want window %d", ref, windowID)
 	}
 	ref, ok, err = ResolveReference(context.Background(), pool, references[0])
@@ -504,7 +506,10 @@ func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
 // keyed is a signal whose window key is set by its agent and project.
 func keyed(projectID int64, agent string) Input {
 	in := validInput()
-	in.ProjectID = objectids.ProjectIDFromInt64(projectID)
+	in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projectID))
+	if n, err := strconv.ParseUint(agent, 10, 64); err == nil {
+		agent = objectids.ApplicationIDFromTestNumber(n).String() // an agent is a GUID after the switch
+	}
 	in.Target = &Target{Type: "application", ID: agent}
 	return in
 }
@@ -542,7 +547,7 @@ func TestCoalesceBatchWithSeveralWindowKeys(t *testing.T) {
 		t.Fatalf("a folded batch reference: %+v", ref)
 	}
 	for _, p := range []int64{7, 9} {
-		if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromInt64(p)), 1); report.Break != nil || report.Checked == 0 {
+		if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(p))), 1); report.Break != nil || report.Checked == 0 {
 			t.Fatalf("partition %d: %+v", p, report)
 		}
 	}
@@ -768,7 +773,7 @@ func TestCoalesceWithheldSignalsKeepTheNoSubjectKey(t *testing.T) {
 				t.Fatalf("two withheld persons did not share one window: %+v %+v", a, b)
 			}
 			in := c.in(41)
-			want, err := DedupKey(testKeys(), DedupFields{Type: in.Type, ProjectID: 7, Disposition: in.Disposition})
+			want, err := DedupKey(testKeys(), DedupFields{Type: in.Type, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Disposition: in.Disposition})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -805,7 +810,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	}
 	for _, id := range ids {
 		w := windowByID(t, pool, id)
-		project, _ := strconv.ParseInt(w.partition, 10, 64)
+		project := numberOfTestGUID(w.partition)
 		for _, folded := range append(append([]string{w.firstEvent}, w.foldedEvents...), w.foldedConvs...) {
 			if !slices.Contains(byProject[project], folded) {
 				t.Fatalf("window %d of partition %s carries %s of another project", id, w.partition, folded)
@@ -889,7 +894,7 @@ func TestCoalesceWithheldFoldIsLoggedAndCountedAsWithheld(t *testing.T) {
 	if _, out := mustIngest(t, pool, ing, second); !out.Coalesced || !out.Withheld {
 		t.Fatalf("the second withheld signal: %+v", out)
 	}
-	if !bytes.Contains(logs.Bytes(), []byte(`"event_id":"`+second.EventID+`","partition":"7"`)) {
+	if !bytes.Contains(logs.Bytes(), []byte(`"event_id":"`+second.EventID+`","partition":"`+testProjectOf(7).String()+`"`)) {
 		t.Fatalf("the folded withheld signal is not logged with its ids: %s", logs.String())
 	}
 	if got := ingestCounts(t, reader); got["subject_withheld/"] != 2 || got["coalesced/"] != 0 {

@@ -30,6 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -80,7 +81,7 @@ func TestExportImportRoundTripKeepsTheToolSelection(t *testing.T) {
 	var stored string
 	if err := pool.QueryRow(ctx, `
 SELECT COALESCE(selected_tools::text, '')
-FROM p_1.entity_tool_mapping
+FROM p_00000000000000000000000000000001.entity_tool_mapping
 WHERE entity_version_id <> $1`, seeded.versionID).Scan(&stored); err != nil {
 		t.Fatalf("the import wrote no tool link: %v", err)
 	}
@@ -161,10 +162,10 @@ func TestExportRefusesALostRead(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
 
-			roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_1.%s RENAME COLUMN %s TO %s`,
+			roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_00000000000000000000000000000001.%s RENAME COLUMN %s TO %s`,
 				testCase.table, testCase.column, testCase.renamed))
 			t.Cleanup(func() {
-				roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_1.%s RENAME COLUMN %s TO %s`,
+				roundTripExec(t, pool, fmt.Sprintf(`ALTER TABLE p_00000000000000000000000000000001.%s RENAME COLUMN %s TO %s`,
 					testCase.table, testCase.renamed, testCase.column))
 			})
 
@@ -189,11 +190,11 @@ func TestExportRefusesAnUnreadableRow(t *testing.T) {
 	handler := eliteacore.NewHandler(pool)
 	seeded := seedRoundTripAgent(t, pool)
 
-	roundTripExec(t, pool, `ALTER TABLE p_1.application_variables RENAME TO application_variables_store`)
+	roundTripExec(t, pool, `ALTER TABLE p_00000000000000000000000000000001.application_variables RENAME TO application_variables_store`)
 	roundTripExec(t, pool, `
-CREATE VIEW p_1.application_variables AS
+CREATE VIEW p_00000000000000000000000000000001.application_variables AS
 SELECT id, application_version_id, ARRAY[name] AS name, value
-FROM p_1.application_variables_store`)
+FROM p_00000000000000000000000000000001.application_variables_store`)
 
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusInternalServerError)
 	if _, hasApplications := document["applications"]; hasApplications {
@@ -217,10 +218,10 @@ func TestExportRefusesAReadThatStopsPartWayThrough(t *testing.T) {
 	seeded := seedRoundTripAgent(t, pool)
 
 	roundTripExec(t, pool, `
-INSERT INTO p_1.application_variables (application_version_id, name, value, created_at)
+INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ($1, 'second', 'trip', now() AT TIME ZONE 'UTC')`, seeded.versionID)
 	roundTripExec(t, pool, `
-CREATE FUNCTION p_1.trip_on(value text) RETURNS text LANGUAGE plpgsql AS $$
+CREATE FUNCTION p_00000000000000000000000000000001.trip_on(value text) RETURNS text LANGUAGE plpgsql AS $$
 BEGIN
 	IF value = 'trip' THEN
 		RAISE EXCEPTION 'the variable read stopped part way through';
@@ -228,11 +229,11 @@ BEGIN
 	RETURN value;
 END
 $$`)
-	roundTripExec(t, pool, `ALTER TABLE p_1.application_variables RENAME TO application_variables_store`)
+	roundTripExec(t, pool, `ALTER TABLE p_00000000000000000000000000000001.application_variables RENAME TO application_variables_store`)
 	roundTripExec(t, pool, `
-CREATE VIEW p_1.application_variables AS
-SELECT id, application_version_id, name, p_1.trip_on(value) AS value
-FROM p_1.application_variables_store`)
+CREATE VIEW p_00000000000000000000000000000001.application_variables AS
+SELECT id, application_version_id, name, p_00000000000000000000000000000001.trip_on(value) AS value
+FROM p_00000000000000000000000000000001.application_variables_store`)
 
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusInternalServerError)
 	if _, hasApplications := document["applications"]; hasApplications {
@@ -250,7 +251,7 @@ func TestImportRefusesABodyItCannotRead(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := importLinkRouter(eliteacore.NewHandler(pool))
 
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/1",
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001",
 		io.MultiReader(bytes.NewReader([]byte(`[{"entity":"agents",`)), failingReader{}))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -306,7 +307,7 @@ func TestImportReadsAnArrayThatStartsWithWhitespace(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import status = %d, want %d, body = %s", recorder.Code, http.StatusCreated, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 1 {
 		t.Errorf("applications rows = %d, want the imported agent", count)
 	}
 }
@@ -345,7 +346,7 @@ func TestImportReportsAnEntryItCannotRead(t *testing.T) {
 	if answer.Errors.Agents[1].Index != 1 {
 		t.Errorf("the version error index = %d, want 1", answer.Errors.Agents[1].Index)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_versions`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`); count != 0 {
 		t.Errorf("application_versions rows = %d, want 0", count)
 	}
 }
@@ -432,7 +433,7 @@ func TestImportReportsAColumnOfTheWrongType(t *testing.T) {
 			// written before its versions are, and it survives a refused
 			// version. See TestImportReportsAnEntryItCannotRead.
 			for _, table := range []string{"application_versions", "elitea_tools"} {
-				if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.`+table); count != 0 {
+				if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.`+table); count != 0 {
 					t.Errorf("%s rows = %d, want 0", table, count)
 				}
 			}
@@ -443,9 +444,9 @@ func TestImportReportsAColumnOfTheWrongType(t *testing.T) {
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
 type roundTripSeed struct {
-	applicationID int
-	versionID     int
-	toolID        int
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
+	toolID        objectids.ToolkitID
 }
 
 // seedRoundTripAgent writes one agent with one version, one toolkit, one tool
@@ -455,28 +456,28 @@ func seedRoundTripAgent(t *testing.T, pool *pgxpool.Pool) roundTripSeed {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// `applications.owner_id` is the owning PROJECT, and this row lives in p_1
+	// `applications.owner_id` is the owning PROJECT, and this row lives in p_00000000000000000000000000000001
 	// (#533). The seed wrote the caller here, which tenant/0131 now refuses
 	// with a foreign key to centry.project. The caller is the version author,
 	// which the statement below writes.
 	var seed roundTripSeed
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id)
-VALUES ('round trip agent', 'seeded', 1) RETURNING id`).Scan(&seed.applicationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
+VALUES ('round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
 VALUES ($1, 'latest', 'draft', 'openai', 'do the thing', 'hello',
-	'{"model_name": "gpt-4o"}'::jsonb, '["start here"]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+	'{"model_name": "gpt-4o"}'::jsonb, '["start here"]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, seed.applicationID, importLinkPrincipal).Scan(&seed.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, settings, owner_id, author_id, description, meta)
-VALUES ('round trip toolkit', 'github', '{"url": "https://example.invalid"}'::jsonb, 1, $1, 'seeded', '{}'::jsonb)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
+VALUES ('round trip toolkit', 'github', '{"url": "https://example.invalid"}'::jsonb, '00000000-0000-0000-0000-000000000001', $1, 'seeded', '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, importLinkPrincipal).Scan(&seed.toolID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
@@ -485,19 +486,19 @@ RETURNING id`, importLinkPrincipal).Scan(&seed.toolID); err != nil {
 		t.Fatalf("marshal the seeded selection: %v", err)
 	}
 	roundTripExec(t, pool, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
 VALUES ($1, $2, 'application', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`,
 		seed.versionID, seed.applicationID, seed.toolID, string(selection))
 	roundTripExec(t, pool, `
-INSERT INTO p_1.application_variables (application_version_id, name, value, created_at)
+INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ($1, 'first', 'value', now() AT TIME ZONE 'UTC')`, seed.versionID)
 	var tagID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.tags (name, data) VALUES ('seeded tag', '{}'::jsonb) RETURNING id`).Scan(&tagID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ('seeded tag', '{}'::jsonb) RETURNING id`).Scan(&tagID); err != nil {
 		t.Fatalf("seed tag: %v", err)
 	}
 	roundTripExec(t, pool, `
-INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
 		seed.versionID, tagID)
 	return seed
 }
@@ -514,12 +515,12 @@ func roundTripExec(t *testing.T, pool *pgxpool.Pool, statement string, args ...a
 // exportRoundTrip serves the export route and requires the status the case
 // expects. It returns the decoded document either way, because a refusal has to
 // be read as well.
-func exportRoundTrip(t *testing.T, handler *eliteacore.Handler, applicationID, wantStatus int) map[string]any {
+func exportRoundTrip(t *testing.T, handler *eliteacore.Handler, applicationID objectids.ApplicationID, wantStatus int) map[string]any {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/elitea_core/export_import/prompt_lib/{projectID}/{entityID}", handler.ExportImportGet)
 
-	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/1/%d", applicationID)
+	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%s", applicationID)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
 		auth.User{ID: strconv.Itoa(importLinkPrincipal)}))
@@ -600,7 +601,7 @@ func roundTripSelectedTools(t *testing.T, pool *pgxpool.Pool) string {
 	defer cancel()
 	var stored string
 	if err := pool.QueryRow(ctx, `
-SELECT COALESCE(selected_tools::text, '') FROM p_1.entity_tool_mapping`).Scan(&stored); err != nil {
+SELECT COALESCE(selected_tools::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping`).Scan(&stored); err != nil {
 		t.Fatalf("the import wrote no tool link: %v", err)
 	}
 	return stored
@@ -610,7 +611,7 @@ SELECT COALESCE(selected_tools::text, '') FROM p_1.entity_tool_mapping`).Scan(&s
 func roundTripRequireEmpty(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, table := range []string{"applications", "application_versions", "elitea_tools", "entity_tool_mapping"} {
-		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.`+table); count != 0 {
+		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.`+table); count != 0 {
 			t.Errorf("%s rows = %d, want 0 — a refused import must write nothing", table, count)
 		}
 	}
@@ -618,7 +619,7 @@ func roundTripRequireEmpty(t *testing.T, pool *pgxpool.Pool) {
 
 func importLinkDoRaw(t *testing.T, router chi.Router, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/1",
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001",
 		bytes.NewReader([]byte(body)))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

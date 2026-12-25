@@ -5,6 +5,8 @@
  * into the bell row, the desktop's native notice and (in English, without
  * the catalogue) the web push service worker (`entries/push-sw/pushWorker.ts`).
  */
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { t } from '@/shared/i18n';
 
 import type { FullNotificationMeta } from '../api/normalize';
@@ -49,13 +51,14 @@ function present(value: string | number | undefined): string | undefined {
  * A desktop chain opens its thread, but only inside the desktop app (only
  * that computer has the thread). Every other row with a conversation opens
  * the conversation; a desktop-only thread seen in a browser has no target.
- * The project is the row's meta project, else the row's own.
+ * The project is the row's meta project, else the row's own; a number is no project.
  */
 export function runFinishedTarget(meta: FullNotificationMeta | undefined, rowProjectId: string | undefined, inDesktopApp: boolean): RunFinishedTarget | null {
   const threadId = present(meta?.threadId);
   if (inDesktopApp && meta?.origin === 'desktop' && threadId !== undefined) return { kind: 'thread', threadId };
   const conversationUuid = present(meta?.conversationUuid);
-  const projectId = present(meta?.projectId) ?? present(rowProjectId);
-  if (conversationUuid === undefined || projectId === undefined) return null;
+  // A project number from before contract 2.0 names no project: the row has no target.
+  const projectId = parseObjectId(meta?.projectId) ?? parseObjectId(rowProjectId);
+  if (conversationUuid === undefined || projectId === null) return null;
   return { kind: 'conversation', projectId, conversationUuid };
 }

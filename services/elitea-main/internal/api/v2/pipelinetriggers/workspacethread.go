@@ -562,7 +562,7 @@ func (h *Handler) threadWritable(ctx context.Context, schema string, projectID o
 	case errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusForbidden):
 		var exists bool
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE uuid = $1::uuid)`, schema),
+			`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE id = $1::uuid)`, schema),
 			conversationUUID).Scan(&exists); err != nil {
 			return fmt.Errorf("pipelinetriggers: read the thread: %w", err)
 		}
@@ -592,7 +592,7 @@ SELECT
                        AND question.created_at > (now() AT TIME ZONE 'UTC') - $4::interval)
   FROM %[1]s.chat_message_group AS question
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = question.conversation_id
- WHERE conversation.uuid = $1::uuid
+ WHERE conversation.id = $1::uuid
    AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
 		conversationUUID, strconv.FormatInt(triggerID, 10), agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)

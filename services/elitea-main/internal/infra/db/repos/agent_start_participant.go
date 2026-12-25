@@ -3,6 +3,7 @@ package repos
 import (
 	"encoding/json"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -48,7 +49,7 @@ func withParticipantToolkits(version, participantTools json.RawMessage) (json.Ra
 				"the resolved version tools are not a JSON array")
 		}
 	}
-	attached := make(map[int64]bool, len(tools))
+	attached := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		if id, ok := participantToolkitID(tool); ok {
 			attached[id] = true
@@ -82,17 +83,21 @@ func withParticipantToolkits(version, participantTools json.RawMessage) (json.Ra
 
 // participantToolkitID is the toolkit row id of one tool entry, for a toolkit
 // (not a nested agent, whose `id` is a different table's). false for an entry
-// without one.
-func participantToolkitID(raw json.RawMessage) (int64, bool) {
+// without one. A toolkit id is a GUID, written as text; the nil GUID names no
+// toolkit.
+func participantToolkitID(raw json.RawMessage) (string, bool) {
 	var entry struct {
-		ID   *int64 `json:"id"`
+		ID   string `json:"id"`
 		Type string `json:"type"`
 	}
-	if json.Unmarshal(raw, &entry) != nil || entry.ID == nil || *entry.ID <= 0 ||
-		entry.Type == "" || entry.Type == "application" {
-		return 0, false
+	if json.Unmarshal(raw, &entry) != nil || entry.Type == "" || entry.Type == "application" {
+		return "", false
 	}
-	return *entry.ID, true
+	id, ok := objectids.Param[objectids.ToolkitID](entry.ID)
+	if !ok {
+		return "", false
+	}
+	return id.String(), true
 }
 
 // withParticipantModel applies the model a person picked for a PUBLISHED

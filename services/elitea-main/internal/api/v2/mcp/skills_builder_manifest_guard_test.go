@@ -13,9 +13,9 @@ const guardTestCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"
 func guardTestRouter(t *testing.T) (*memSkillsRepo, func(tool, args string) (bool, map[string]any), func(csID string)) {
 	t.Helper()
 	repo := newMemSkillsRepo()
-	repo.seedSkill("10", "20", "guarded", "d", "i", "draft")
-	repo.seedFile("20", "references/guide.md", []byte("v1"))
-	repo.seedFile("20", "references/other.md", []byte("other"))
+	repo.seedSkill(guidText(10), guidText(20), "guarded", "d", "i", "draft")
+	repo.seedFile(guidText(20), "references/guide.md", []byte("v1"))
+	repo.seedFile(guidText(20), "references/other.md", []byte("other"))
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		"41": {
 			"models.applications.skills.list",
@@ -26,11 +26,11 @@ func guardTestRouter(t *testing.T) (*memSkillsRepo, func(tool, args string) (boo
 	}}
 	r := newSkillTestRouterWithAudit(t, repo, NewMemoryBuilderChangesetStore(), &recordingBuilderAudit{}, perms, "41", nil, false)
 	call := func(tool, args string) (bool, map[string]any) {
-		isErr, body := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", fmt.Sprintf(guardTestCall, tool, args))))
+		isErr, body := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", fmt.Sprintf(guardTestCall, tool, args))))
 		return isErr, body
 	}
 	confirm := func(csID string) {
-		if rec := post(t, r, "/api/v2/elitea_core/builder/changesets/7/"+csID+"/confirm", `{}`); rec.Code != http.StatusOK {
+		if rec := post(t, r, "/api/v2/elitea_core/builder/changesets/"+guidText(7)+"/"+csID+"/confirm", `{}`); rec.Code != http.StatusOK {
 			t.Fatalf("confirm failed: %d %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -39,7 +39,7 @@ func guardTestRouter(t *testing.T) (*memSkillsRepo, func(tool, args string) (boo
 
 func guardTestFileContent(t *testing.T, repo *memSkillsRepo, path string) string {
 	t.Helper()
-	_, data, err := repo.GetVersionFile(context.Background(), "7", "10", "20", path)
+	_, data, err := repo.GetVersionFile(context.Background(), guidText(7), guidText(10), guidText(20), path)
 	if err != nil {
 		return "<" + err.Error() + ">"
 	}
@@ -88,7 +88,7 @@ func TestSkillFileApplyNeverOverwritesASaveMadeAfterTheCheck(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, call, confirm := guardTestRouter(t)
-			isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":10,"changes":`+tc.changes+`}`)
+			isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":`+tc.changes+`}`)
 			if isErr {
 				t.Fatalf("propose failed: %+v", prop)
 			}
@@ -97,7 +97,7 @@ func TestSkillFileApplyNeverOverwritesASaveMadeAfterTheCheck(t *testing.T) {
 				confirm(csID)
 			}
 			// Someone else saves the same file after the proposal, at the moment of the write.
-			repo.beforeWrite = func() { repo.seedFile("20", "references/guide.md", []byte("theirs")) }
+			repo.beforeWrite = func() { repo.seedFile(guidText(20), "references/guide.md", []byte("theirs")) }
 			isErr, applied := call("builder_apply", `{"changeset_id":"`+csID+`"}`)
 			if !isErr || applied["status"] != "conflict" {
 				t.Fatalf("apply must answer with the conflict: isErr=%v %+v", isErr, applied)
@@ -109,13 +109,13 @@ func TestSkillFileApplyNeverOverwritesASaveMadeAfterTheCheck(t *testing.T) {
 
 func TestSkillFileApplyChecksTheManifestOfThePreviousStep(t *testing.T) {
 	repo, call, _ := guardTestRouter(t)
-	isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":10,"changes":{"rename_files":[{"from":"references/guide.md","to":"references/guide-v2.md"}],"files":[{"path":"references/new.md","content":"new"},{"path":"references/more.md","content":"more"}]}}`)
+	isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":{"rename_files":[{"from":"references/guide.md","to":"references/guide-v2.md"}],"files":[{"path":"references/new.md","content":"new"},{"path":"references/more.md","content":"more"}]}}`)
 	if isErr {
 		t.Fatalf("propose failed: %+v", prop)
 	}
 	// A save lands between the rename and the second write.
 	repo.beforeWriteSkip = 2
-	repo.beforeWrite = func() { repo.seedFile("20", "references/theirs.md", []byte("theirs")) }
+	repo.beforeWrite = func() { repo.seedFile(guidText(20), "references/theirs.md", []byte("theirs")) }
 	isErr, applied := call("builder_apply", `{"changeset_id":"`+prop["changeset_id"].(string)+`"}`)
 	if !isErr || applied["status"] != "partial_failure" {
 		t.Fatalf("expected a partial failure: isErr=%v %+v", isErr, applied)
@@ -141,7 +141,7 @@ func TestSkillFileApplyChecksTheManifestOfThePreviousStep(t *testing.T) {
 
 func TestSkillProposalShowsAnUpsertThatReplacesAFile(t *testing.T) {
 	_, call, _ := guardTestRouter(t)
-	isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":10,"changes":{"files":[{"path":"references/guide.md","content":"changed"},{"path":"references/other.md","content":"other"},{"path":"references/fresh.md","content":"fresh"}]}}`)
+	isErr, prop := call("builder_propose", `{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":{"files":[{"path":"references/guide.md","content":"changed"},{"path":"references/other.md","content":"other"},{"path":"references/fresh.md","content":"fresh"}]}}`)
 	if isErr {
 		t.Fatalf("propose failed: %+v", prop)
 	}
@@ -193,14 +193,14 @@ func TestSkillCreatePartialFailureSaysWhatIsLeft(t *testing.T) {
 
 func TestDirectSkillFileToolsIgnoreTheApplyOnlyPrecondition(t *testing.T) {
 	repo := newMemSkillsRepo()
-	repo.seedSkill("10", "20", "direct", "d", "i", "draft")
-	repo.seedFile("20", "references/guide.md", []byte("v1"))
+	repo.seedSkill(guidText(10), guidText(20), "direct", "d", "i", "draft")
+	repo.seedFile(guidText(20), "references/guide.md", []byte("v1"))
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		"41": {"models.applications.skills.details", "models.applications.skills.update"},
 	}}
 	r := newSkillTestRouter(t, repo, NewMemoryBuilderChangesetStore(), perms, "41", nil)
-	put := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put_elitea_core_skill_file","arguments":{"skill_id":10,"path":"references/guide.md","content":"direct","expected_manifest_sha256":"not-the-manifest"}}}`
-	if res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/skills", put)); res["isError"] == true {
+	put := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put_elitea_core_skill_file","arguments":{"skill_id":"00000000-0000-0000-0000-000000000010","path":"references/guide.md","content":"direct","expected_manifest_sha256":"not-the-manifest"}}}`
+	if res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", put)); res["isError"] == true {
 		t.Fatalf("a direct call must not be refused by an apply-only argument: %+v", res)
 	}
 	if got := guardTestFileContent(t, repo, "references/guide.md"); got != "direct" {

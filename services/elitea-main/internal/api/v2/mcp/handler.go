@@ -247,7 +247,7 @@ type Handler struct {
 	pipelineDrafts      PipelineDraftStore
 	builderAudit        audit.Recorder
 	builderSessions     builderSessionTracker
-	pipelineRunHook     func(context.Context, string, int64, int64, Tool, string) map[string]any
+	pipelineRunHook     func(context.Context, string, objectids.ProjectID, int64, Tool, string) map[string]any
 	pipelineAgentLookup func(ctx context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (childAppID objectids.ApplicationID, childVerID objectids.ApplicationVersionID, alreadyLinked bool, err error)
 }
 
@@ -385,7 +385,7 @@ type AgentStartUseCase interface {
 // production implementation is `middleware.DBPersonalProjectResolver`, which
 // mirrors the legacy `projects_get_personal_project_id`.
 type PersonalProjectResolver interface {
-	PersonalProjectID(ctx context.Context, userID string) (int, error)
+	PersonalProjectID(ctx context.Context, userID string) (objectids.ProjectID, error)
 }
 
 // NewHandler builds the MCP handler.

@@ -25,7 +25,7 @@ const (
 // derived from the key and a conflict is ignored. projectID is the project the
 // notification belongs to.
 func Notify(ctx context.Context, db DB, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
-	if userID <= 0 || projectID <= 0 {
+	if userID <= 0 || !projectID.Valid() {
 		return nil
 	}
 	encoded, err := json.Marshal(meta)

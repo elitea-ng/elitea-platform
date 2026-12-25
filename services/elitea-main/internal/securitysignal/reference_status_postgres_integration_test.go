@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,14 +36,21 @@ func seedStep(t *testing.T, pool *pgxpool.Pool, project int64, run string, seq i
 	if expired {
 		expiredAt, policy = "2026-12-01T00:00:00Z", "step_content:30d"
 	}
+	// The run's head names its project: the status read joins it, for rows of
+	// both forms.
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2) ON CONFLICT (run_id) DO NOTHING`,
+		run, testProjectOf(project)); err != nil {
+		t.Fatalf("seed a run: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_media_type, inputs_object_key,
                                       content_expired_at, content_expired_policy, prev_hash, hash)
 VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         decode(repeat('ab', 32), 'hex'), 4, 4, 'application/json', $5,
         $6::timestamptz, $7, decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, project, "k/"+step.String(), expiredAt, policy); err != nil {
+		run, seq, step, testProjectOf(project), "k/"+step.String(), expiredAt, policy); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
 	return step
@@ -60,12 +68,12 @@ func TestReferenceStatusIsOneQueryPerRun(t *testing.T) {
 	// Ten signals over two runs of project 3.
 	for range 4 {
 		keys = append(keys,
-			StepKey{ProjectID: 3, RunID: "run-a", StepID: stored, Side: SideInputs},
-			StepKey{ProjectID: 3, RunID: "run-b", StepID: other, Side: SideInputs})
+			StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: stored, Side: SideInputs},
+			StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-b", StepID: other, Side: SideInputs})
 	}
 	keys = append(keys,
-		StepKey{ProjectID: 3, RunID: "run-a", StepID: expired, Side: SideInputs},
-		StepKey{ProjectID: 3, RunID: "run-a", StepID: stored, Side: SideOutputs})
+		StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: expired, Side: SideInputs},
+		StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: stored, Side: SideOutputs})
 	q := &countingQuerier{pool: pool}
 	got, err := PostgresStepStatus{DB: q}.StepContentStatuses(ctx, keys)
 	if err != nil {
@@ -75,10 +83,10 @@ func TestReferenceStatusIsOneQueryPerRun(t *testing.T) {
 		t.Fatalf("%d queries for 10 signals over 2 runs, want 2", q.queries)
 	}
 	for key, want := range map[StepKey]StepContentStatus{
-		{ProjectID: 3, RunID: "run-a", StepID: stored, Side: SideInputs}:  StepContentStored,
-		{ProjectID: 3, RunID: "run-a", StepID: stored, Side: SideOutputs}: StepContentEmpty,
-		{ProjectID: 3, RunID: "run-a", StepID: expired, Side: SideInputs}: StepContentExpired,
-		{ProjectID: 3, RunID: "run-b", StepID: other, Side: SideInputs}:   StepContentStored,
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: stored, Side: SideInputs}:  StepContentStored,
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: stored, Side: SideOutputs}: StepContentEmpty,
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: expired, Side: SideInputs}: StepContentExpired,
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-b", StepID: other, Side: SideInputs}:   StepContentStored,
 	} {
 		if got[key] != want {
 			t.Errorf("%+v = %s, want %s", key, got[key], want)
@@ -90,9 +98,9 @@ func TestReferenceStatusIsOneQueryPerRun(t *testing.T) {
 	// project or a run.
 	q = &countingQuerier{pool: pool}
 	got, err = PostgresStepStatus{DB: q}.StepContentStatuses(ctx, []StepKey{
-		{ProjectID: 3, RunID: "run-c", StepID: foreign, Side: SideInputs},
-		{ProjectID: 3, RunID: "run-a", StepID: other, Side: SideInputs},
-		{ProjectID: 3, RunID: "run-a", StepID: uuid.New(), Side: SideInputs},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-c", StepID: foreign, Side: SideInputs},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: other, Side: SideInputs},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "run-a", StepID: uuid.New(), Side: SideInputs},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +129,7 @@ func TestReferenceStatusUsesTheStepKey(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `EXPLAIN `+stepStatusSQL, "run-a", int64(3), []uuid.UUID{step})
+	rows, err := tx.Query(ctx, `EXPLAIN `+stepStatusSQL, "run-a", testProjectOf(3), []uuid.UUID{step})
 	if err != nil {
 		t.Fatal(err)
 	}

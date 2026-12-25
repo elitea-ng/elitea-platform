@@ -115,7 +115,7 @@ func (service *RuntimeMarketplaceWorkforceService) Call(ctx context.Context, cla
 		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
 		return nil, ErrContentUnauthorized
 	}
-	if run.ApplicationID <= 0 || !run.IsWorkforceManager {
+	if !run.ApplicationID.Valid() || !run.IsWorkforceManager {
 		return marketplaceWorkforceResult(agentworkforce.OutcomeNotAllowed,
 			"This agent may not use the Marketplace tools: its version does not set capabilities.can_review_agents."), nil
 	}

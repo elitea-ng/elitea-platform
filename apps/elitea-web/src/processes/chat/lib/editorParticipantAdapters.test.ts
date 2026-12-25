@@ -11,16 +11,18 @@ import {
   toToolkitParticipantSnapshot,
 } from './editorParticipantAdapters';
 
+const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 const AGENT_PARTICIPANT: Participant = {
   id: '42',
   entityName: 'application',
-  entityMeta: { id: '42', name: 'My Agent', projectId: 'proj-1' },
+  entityMeta: { id: guid(42), name: 'My Agent', projectId: guid(1) },
   entitySettings: {
-    versionId: 'v1',
+    versionId: guid(5),
     variables: [{ name: 'x', value: '1' }, { name: 'bad' }, 'not-an-object' as unknown as { name?: string }],
     llmSettings: { model_name: 'gpt' },
   },
-  meta: { id: 'meta-42', name: 'My Agent Meta' },
+  meta: { id: guid(42), name: 'My Agent Meta' },
 };
 
 describe('toAgentParticipantSnapshot', () => {
@@ -28,13 +30,13 @@ describe('toAgentParticipantSnapshot', () => {
     const snapshot = toAgentParticipantSnapshot(AGENT_PARTICIPANT);
     expect(snapshot).toEqual({
       id: '42',
-      entity_meta: { id: '42', project_id: 'proj-1' },
+      entity_meta: { id: guid(42), project_id: guid(1) },
       entity_settings: {
-        version_id: 'v1',
+        version_id: guid(5),
         variables: [{ name: 'x', value: '1' }, { name: 'bad' }, {}],
         llm_settings: { model_name: 'gpt' },
       },
-      meta: { id: 'meta-42', name: 'My Agent Meta' },
+      meta: { id: guid(42), name: 'My Agent Meta' },
     });
   });
 
@@ -63,8 +65,8 @@ describe('readAgentParticipantSnapshot', () => {
 const PIPELINE_PARTICIPANT: Participant = {
   id: '7',
   entityName: 'pipeline',
-  entityMeta: { id: '7', projectId: '1' },
-  entitySettings: { versionId: 3 },
+  entityMeta: { id: guid(7), projectId: guid(1) },
+  entitySettings: { versionId: guid(3) },
   meta: { name: 'My Pipeline' },
 };
 
@@ -72,8 +74,8 @@ describe('toPipelineParticipantSnapshot', () => {
   it('maps camelCase Participant fields to the snake_case pipeline shape', () => {
     expect(toPipelineParticipantSnapshot(PIPELINE_PARTICIPANT)).toEqual({
       id: '7',
-      entity_meta: { id: '7', project_id: '1' },
-      entity_settings: { version_id: 3 },
+      entity_meta: { id: guid(7), project_id: guid(1) },
+      entity_settings: { version_id: guid(3) },
       meta: { name: 'My Pipeline' },
       participantType: 'pipeline',
     });
@@ -94,8 +96,8 @@ describe('readPipelineParticipantSnapshot', () => {
 const TOOLKIT_PARTICIPANT: Participant = {
   id: '9',
   entityName: 'toolkit',
-  entityMeta: { id: '9', projectId: 'proj-2', name: 'My Toolkit' },
-  meta: { id: 'meta-9', mcp: true, name: 'My Toolkit Meta' },
+  entityMeta: { id: guid(9), projectId: guid(2), name: 'My Toolkit' },
+  meta: { id: guid(9), mcp: true, name: 'My Toolkit Meta' },
 };
 
 describe('toToolkitParticipantSnapshot', () => {
@@ -103,8 +105,8 @@ describe('toToolkitParticipantSnapshot', () => {
     expect(toToolkitParticipantSnapshot(TOOLKIT_PARTICIPANT)).toEqual({
       id: '9',
       isMCP: true,
-      entity_meta: { id: '9', project_id: 'proj-2', name: 'My Toolkit' },
-      meta: { id: 'meta-9', mcp: true, name: 'My Toolkit Meta' },
+      entity_meta: { id: guid(9), project_id: guid(2), name: 'My Toolkit' },
+      meta: { id: guid(9), mcp: true, name: 'My Toolkit Meta' },
     });
   });
 });
@@ -117,5 +119,10 @@ describe('readToolkitParticipantSnapshot', () => {
 
   it('returns undefined for undefined info', () => {
     expect(readToolkitParticipantSnapshot(undefined)).toBeUndefined();
+  });
+
+  it('drops an id that is an old number instead of passing it on', () => {
+    const queued = { id: '9', entity_meta: { id: 9, project_id: '1', name: 'T' }, meta: { id: '3' } };
+    expect(readToolkitParticipantSnapshot(queued)).toEqual({ id: '9', entity_meta: { name: 'T' }, meta: {} });
   });
 });

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
 
@@ -21,7 +22,7 @@ func TestIndexStartMapsSafetyRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{fmt.Errorf("submit: %w", &safety.SuspendedError{SuspensionID: 4, Scope: safety.ScopeProject, ProjectID: 7, Key: "7"}),
+		{fmt.Errorf("submit: %w", &safety.SuspendedError{SuspensionID: 4, Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7), Key: "7"}),
 			http.StatusConflict, safety.ErrorCode},
 		{fmt.Errorf("submit: %w: db down", safety.ErrStateUnavailable),
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},

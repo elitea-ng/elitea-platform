@@ -7,6 +7,7 @@
  */
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { ApiClient } from "./core/api.ts";
+import { parseObjectId } from "./core/ids.ts";
 import { asRecord, asString } from "./core/pause.ts";
 import { safeLine } from "./core/safe-text.ts";
 
@@ -27,8 +28,8 @@ export async function readCatalogue(client: ApiClient, signal?: AbortSignal): Pr
   const profile = await client.get<Record<string, unknown>>("/social/author", { signal });
   const project = asString(profile?.personal_project_id);
   // Empty while the personal project is being made.
-  if (project === null || !/^[1-9]\d*$/.test(project)) return [];
-  const answer = await client.get<Record<string, unknown>>(`/configurations/models/${project}`, {
+  if (parseObjectId(project) === null) return [];
+  const answer = await client.get<Record<string, unknown>>(`/configurations/models/${parseObjectId(project)}`, {
     params: { section: "llm", include_shared: true },
     signal,
   });

@@ -41,12 +41,13 @@
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
 const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
-const REGISTER_ENDPOINT = '/api/v2/elitea_core/register_descriptor/1';
+const REGISTER_ENDPOINT = `/api/v2/elitea_core/register_descriptor/${DEFAULT_PROJECT_ID}`;
 
 async function openServiceDescriptors(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/service-descriptors', {

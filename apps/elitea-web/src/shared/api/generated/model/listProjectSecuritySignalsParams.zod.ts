@@ -61,7 +61,7 @@ export const ListProjectSecuritySignalsParams = zod.object({
   type: zod.string().max(listProjectSecuritySignalsParamsTypeMax).optional(),
   severity: zod.array(zod.string()).optional(),
   min_confidence: zod.string().optional(),
-  agent_id: zod.int().min(1).optional(),
+  agent_id: zod.uuid().optional(),
   actor_role: zod.string().optional(),
   triage_state: zod
     .enum(["open", "new", "acknowledged", "resolved", "false_positive"])

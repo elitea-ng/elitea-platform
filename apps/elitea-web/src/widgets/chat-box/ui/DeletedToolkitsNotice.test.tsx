@@ -7,7 +7,7 @@ import { toParticipants } from './ChatBox.helpers';
 import { DeletedToolkitsNotice } from './DeletedToolkitsNotice';
 
 const toolkit = (id: number, name: string, deleted?: boolean) => ({
-  id, entity_name: 'toolkit', entity_meta: { id, project_id: 1 }, entity_settings: {}, meta: { name, ...(deleted === undefined ? {} : { toolkit_deleted: deleted }) },
+  id, entity_name: 'toolkit', entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: {}, meta: { name, ...(deleted === undefined ? {} : { toolkit_deleted: deleted }) },
 });
 
 function show(wire: readonly unknown[]) {

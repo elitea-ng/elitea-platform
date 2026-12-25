@@ -31,6 +31,8 @@ sdk-key-order = ["serde_json/preserve_order", "serde_json/float_roundtrip"]
 # Python's repr/str/json.dumps/truthiness, shared with the engines, so the
 # SDK's printed outputs stay byte for byte.
 elitea-engine-core = { path = "../engine-core" }
+# The toolkit id of a memory target (ADR-0068).
+elitea-object-ids = { path = "../object-ids" }
 # `try_join_all` for the concurrent sub-searches of `extended_search`.
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
@@ -57,6 +59,8 @@ protoc-bin-vendored = "3.3.0"
 tonic-prost-build = "0.14.6"
 
 [dev-dependencies]
+# Readable GUIDs in the tests (`from_test_number`).
+elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 # The crate's own `test-server` and `sdk-key-order` features, so a plain
 # `cargo test -p` has the fake and the SDK's key order the goldens assume.
 elitea-vector-index = { path = ".", features = ["test-server", "sdk-key-order"] }

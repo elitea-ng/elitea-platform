@@ -1,6 +1,7 @@
 package artifacts_test
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,15 +17,15 @@ import (
 func TestWorkspaceBucketIsAbsentBeforeTheAccessListInOneLookup(t *testing.T) {
 	repo := newFakeRepo()
 	for _, bucket := range []repos.NewBucketInput{
-		{ProjectID: 1, Name: "elitea-workspaces-0a1b2c3d", DisplayName: "w", BucketType: "workspace"},
-		{ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "elitea-workspaces-0a1b2c3d", DisplayName: "w", BucketType: "workspace"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local"},
 	} {
 		if _, err := repo.CreateBucket(t.Context(), bucket); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Member 7 is denied both buckets by an exception.
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"elitea-workspaces-0a1b2c3d": {}, "reports": {},
 	}); err != nil {
 		t.Fatal(err)
@@ -34,12 +35,12 @@ func TestWorkspaceBucketIsAbsentBeforeTheAccessListInOneLookup(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{http.MethodGet, "/objects/1/elitea-workspaces-0a1b2c3d", http.StatusNotFound},
-		{http.MethodGet, "/objects/1/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
-		{http.MethodHead, "/objects/1/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d", http.StatusNotFound},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
+		{http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
 		// The same exception on an ordinary bucket is a 403: the 404 above
 		// is the workspace gate, not the access list.
-		{http.MethodGet, "/objects/1/reports", http.StatusForbidden},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", http.StatusForbidden},
 	} {
 		before := repo.gateCalls
 		rr := httptest.NewRecorder()

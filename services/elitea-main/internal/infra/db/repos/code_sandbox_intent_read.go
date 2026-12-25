@@ -151,7 +151,7 @@ func (r *CodeIntentRepository) resolveRegisteredCodeSelector(ctx context.Context
 			return "", nil, code.ErrRejected
 		}
 		preparedBinding, err := runtime.ParseRustSnapshotBinding(raw)
-		if err != nil || !code.NonzeroDigest(*selected[1]) || preparedBinding.TenantID != original.Tenant || int64(preparedBinding.ProjectID) != original.Project {
+		if err != nil || !code.NonzeroDigest(*selected[1]) || preparedBinding.TenantID != original.Tenant || preparedBinding.ProjectID != original.Project {
 			return "", nil, code.ErrRejected
 		}
 		// Older two-field compiled selectors are accepted only with a no-bundle

@@ -1,18 +1,17 @@
 package tenantschema
 
 import (
-	"strconv"
-
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
-// OwnerID returns the number a PROJECT-kind `owner_id` column must hold in the
+// OwnerID returns the GUID a PROJECT-kind `owner_id` column must hold in the
 // tenant schema of projectID.
 //
 // # Why one function answers this for every tenant table
 //
-// A tenant schema is p_{project_id}. "The project that owns this row" and "the
-// project whose schema holds this row" are therefore the same number, and a
+// A tenant schema is p_ and the 32 hex digits of the project GUID. "The project that owns this row" and "the
+// project whose schema holds this row" are therefore the same GUID, and a
 // PROJECT-kind owner_id has exactly one correct value per schema. A writer that
 // puts any other number there stores a row that claims a different project than
 // the schema it lives in.
@@ -52,18 +51,17 @@ import (
 // migrations/tenant/0131 gives each one a FOREIGN KEY to centry.project(id).
 func OwnerID(projectID string) (ownership.ProjectID, error) {
 	if !Valid(projectID) {
-		return 0, ErrInvalidProjectID
+		return ownership.ProjectID{}, ErrInvalidProjectID
 	}
-	// Valid already refuses everything that is not a run of digits starting
-	// with a non-zero one, so the only failure left is a number too large for
-	// int. Report it as the same refusal rather than as a substitute value.
-	owner, err := strconv.ParseInt(projectID, 10, 64)
+	// Valid accepts only the canonical GUID text, so the parse cannot fail; the
+	// nil GUID is the one value that is still refused.
+	parsed, err := objectids.ParseProjectID(projectID)
 	if err != nil {
-		return 0, ErrInvalidProjectID
+		return ownership.ProjectID{}, ErrInvalidProjectID
 	}
-	typed, err := ownership.NewProjectID(owner)
+	typed, err := ownership.NewProjectID(parsed)
 	if err != nil {
-		return 0, ErrInvalidProjectID
+		return ownership.ProjectID{}, ErrInvalidProjectID
 	}
 	return typed, nil
 }

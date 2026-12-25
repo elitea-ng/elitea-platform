@@ -56,7 +56,16 @@ export const SecuritySignalRoute = zod
     min_severity: zod.string(),
     min_confidence: zod.string(),
     categories: zod.array(zod.string()),
-    project_ids: zod.array(zod.int()),
+    project_ids: zod
+      .array(zod.uuid())
+      .describe(
+        "The projects the route is limited to; the platform partition is `include_platform`.",
+      ),
+    include_platform: zod
+      .boolean()
+      .describe(
+        "The route also takes the signals of the platform partition (no project).",
+      ),
     include_floor_types: zod.boolean(),
     include_derived: zod.boolean(),
     recipients: SecuritySignalRouteRecipients,

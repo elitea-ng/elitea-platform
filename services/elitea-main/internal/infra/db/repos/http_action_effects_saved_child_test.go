@@ -137,12 +137,12 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = storage.FreezeHTTPChildVersion(11, 12, raw)
+	raw, err = storage.FreezeHTTPChildVersion(g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := scope.FrozenDefinitionDigest(7, 11, 12, raw)
-	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, raw)
+	full := scope.FrozenDefinitionDigest(g7Project(7), g7App(11), g7Version(12), raw)
+	srcWire, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +155,8 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
+		ResourceProjectID:   g7Project(7),
+		ProjectionProjectID: g7Project(7),
 		ActorID:             9,
 		RootInputSHA256:     rootInput,
 		Family: scope.OriginalFamily{
@@ -174,12 +174,12 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-0"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: full},
+		Selected: scope.SavedSelector{ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: full},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               "m1:item-0",
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          g7App(11),
+			VersionID:              g7Version(12),
 			FrozenDefinitionSHA256: full,
 			YAMLSHA256:             scope.Digest([]byte(childYAML)),
 			AllowedNodeIDs:         []string{"worker"},
@@ -198,8 +198,8 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
+		ResourceProjectID:   g7Project(7),
+		ProjectionProjectID: g7Project(7),
 		ActorID:             9,
 		RootInputSHA256:     rootInput,
 		Parent:              &parentRef,
@@ -207,7 +207,7 @@ nodes:
 			Kind:                   "agent_native",
 			ParentThreadID:         "m1:item-0",
 			ChildThreadID:          leafThread,
-			NodeID:                 storage.SavedApplicationCallName(11, 12),
+			NodeID:                 storage.SavedApplicationCallName(g7App(11), g7Version(12)),
 			Ordinal:                1,
 			OriginalInvocationID:   "inv-1",
 			OriginalCallID:         "call-1",
@@ -217,12 +217,12 @@ nodes:
 			CatalogSHA256:          scope.Digest([]byte("cat")),
 			AdmittedThreads:        []string{leafThread},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: full},
+		Selected: scope.SavedSelector{ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: full},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               leafThread,
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          g7App(11),
+			VersionID:              g7Version(12),
 			FrozenDefinitionSHA256: full,
 			YAMLSHA256:             scope.Digest([]byte(childYAML)),
 			AllowedNodeIDs:         []string{"send"},
@@ -234,7 +234,7 @@ nodes:
 	leafWire.Canonicalize()
 	leafRef := leafWire.Reference()
 
-	snap, err := app.FreezeSnapshot(11, 12, childYAML)
+	snap, err := app.FreezeSnapshot(g7App(11), g7Version(12), childYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ nodes:
 	}
 	rule := app.Rule{
 		ID:           5,
-		ProjectID:    7,
+		ProjectID:    g7Project(7),
 		Revision:     1,
 		Name:         "items.create",
 		Origin:       "https://api.example.com",
@@ -272,7 +272,7 @@ nodes:
 		UpdatedBy:    9,
 	}
 	rule.Normalize()
-	tpl, err := snap.Verify(11, 12, childYAML, inv)
+	tpl, err := snap.Verify(g7App(11), g7Version(12), childYAML, inv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ nodes:
 	admitted := app.Admission{
 		ExecutionID:      execID,
 		Generation:       1,
-		ProjectID:        7,
+		ProjectID:        g7Project(7),
 		ActorID:          9,
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,

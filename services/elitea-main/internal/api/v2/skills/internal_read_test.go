@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,6 +19,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
+)
+
+// The ids of these tests are test-number GUIDs: project 7, skill 77, version 901.
+var (
+	skillTestProject7   = objectids.ProjectIDFromTestNumber(7).String()
+	skillTestProject8   = objectids.ProjectIDFromTestNumber(8).String()
+	skillTestSkill77    = objectids.SkillIDFromTestNumber(77).String()
+	skillTestVersion901 = objectids.SkillVersionIDFromTestNumber(901).String()
 )
 
 type stubVerifiedFileReader struct {
@@ -36,7 +45,7 @@ func (s *stubVerifiedFileReader) GetVersionFileVerified(
 	maxBytes uint32,
 	allowBinary bool,
 ) (handler.VerifiedSkillFileSlice, error) {
-	if projectID != "7" || skillID != "77" || versionID != "901" {
+	if projectID != skillTestProject7 || skillID != skillTestSkill77 || versionID != skillTestVersion901 {
 		return handler.VerifiedSkillFileSlice{}, apierr.NotFound("skill version not found")
 	}
 	if expectedManifestSHA256 == "" || expectedManifestSHA256 != s.manifestSHA {
@@ -127,9 +136,9 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 	}
 
 	permissions := permResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
-		if projectID != "7" {
+		if projectID != skillTestProject7 {
 			// Actor in project 8 has no access in project 7, or foreign actor in project 7 denied.
-			if projectID == "8" && user.UserID == "88" {
+			if projectID == skillTestProject8 && user.UserID == "88" {
 				return auth.PermissionResolution{UserID: 88, Permissions: []string{"models.applications.skills.details"}}, nil
 			}
 			return auth.PermissionResolution{}, nil
@@ -150,9 +159,9 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		}
 		switch token {
 		case "elmrt_p7":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 7, ExecutionID: "exec-7"}, nil
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
 		case "elmrt_p8":
-			return auth.User{ID: "88", UserID: "88"}, runtoken.Binding{ProjectID: 8, ExecutionID: "exec-8"}, nil
+			return auth.User{ID: "88", UserID: "88"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-8"}, nil
 		default:
 			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
 		}
@@ -174,7 +183,7 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		t.Fatal(err)
 	}
 
-	target := "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/references/guide.md?manifest_sha256=" + manifestSHA
+	target := "/api/v2/elitea_core/skill_file_internal/prompt_lib/" + skillTestProject7 + "/" + skillTestSkill77 + "/" + skillTestVersion901 + "/references/guide.md?manifest_sha256=" + manifestSHA
 
 	doReq := func(authSetup func(*http.Request), path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -215,23 +224,23 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 	runP7 := func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p7") }
 
 	// Manifest drift returns 409 Conflict.
-	driftRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/references/guide.md?manifest_sha256="+strings.Repeat("b", 64))
+	driftRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/"+skillTestProject7+"/"+skillTestSkill77+"/"+skillTestVersion901+"/references/guide.md?manifest_sha256="+strings.Repeat("b", 64))
 	if driftRec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 on manifest drift, got %d (%s)", driftRec.Code, driftRec.Body.String())
 	}
 
 	// Path traversal refused with 400 BadRequest.
-	travRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/../secret.txt?manifest_sha256="+manifestSHA)
+	travRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/"+skillTestProject7+"/"+skillTestSkill77+"/"+skillTestVersion901+"/../secret.txt?manifest_sha256="+manifestSHA)
 	if travRec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on path traversal, got %d (%s)", travRec.Code, travRec.Body.String())
 	}
 
 	// Non-text file without allow_binary is refused (422); with allow_binary=true succeeds.
-	binDenied := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/assets/logo.png?manifest_sha256="+manifestSHA)
+	binDenied := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/"+skillTestProject7+"/"+skillTestSkill77+"/"+skillTestVersion901+"/assets/logo.png?manifest_sha256="+manifestSHA)
 	if binDenied.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422 on binary file without allow_binary, got %d", binDenied.Code)
 	}
-	binOK := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/assets/logo.png?manifest_sha256="+manifestSHA+"&allow_binary=true")
+	binOK := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/"+skillTestProject7+"/"+skillTestSkill77+"/"+skillTestVersion901+"/assets/logo.png?manifest_sha256="+manifestSHA+"&allow_binary=true")
 	if binOK.Code != http.StatusOK {
 		t.Fatalf("expected 200 with allow_binary=true, got %d: %s", binOK.Code, binOK.Body.String())
 	}

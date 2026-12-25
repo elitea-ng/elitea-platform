@@ -128,7 +128,7 @@ func runMemberAlertRequest(t *testing.T, gate BudgetChecker, pub *recordingAlert
 		WithAlertEventPublisher(pub))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "42", userID))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", userID))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 	}
@@ -169,8 +169,8 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 	for _, c := range claims {
 		if c.scope == failmode.ScopeUser {
 			memberClaims++
-			if c.scopeID != "42:7" {
-				t.Fatalf("member cooldown scope_id = %q, want %q", c.scopeID, "42:7")
+			if c.scopeID != "00000000-0000-0000-0000-000000000042:7" {
+				t.Fatalf("member cooldown scope_id = %q, want %q", c.scopeID, "00000000-0000-0000-0000-000000000042:7")
 			}
 		}
 	}
@@ -183,11 +183,11 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 		t.Fatalf("published %d soft alerts, want exactly 1", len(events))
 	}
 	// The subject token is the PROJECT id even for a member alert: it selects
-	// gateway.events.project.42.events, the channel elitea-main relays to the
-	// members of project 42.
-	if events[0].subjectToken != "42" {
+	// gateway.events.project.<project GUID>.events, the channel elitea-main relays
+	// to the members of that project.
+	if events[0].subjectToken != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("published on subject token %q, want %q — a member scope_id builds a subject nothing subscribes to",
-			events[0].subjectToken, "42")
+			events[0].subjectToken, "00000000-0000-0000-0000-000000000042")
 	}
 
 	payload := decodeSoftAlert(t, events[0].envelope)
@@ -195,14 +195,14 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 		t.Fatalf("payload.scope = %q, want %q — the event must name the member scope",
 			payload.Scope, budgetScopeUser)
 	}
-	if payload.ScopeID != "42:7" {
-		t.Fatalf("payload.scope_id = %q, want %q", payload.ScopeID, "42:7")
+	if payload.ScopeID != "00000000-0000-0000-0000-000000000042:7" {
+		t.Fatalf("payload.scope_id = %q, want %q", payload.ScopeID, "00000000-0000-0000-0000-000000000042:7")
 	}
 	if payload.UserID != 7 {
 		t.Fatalf("payload.user_id = %d, want 7", payload.UserID)
 	}
-	if payload.ProjectID != "42" {
-		t.Fatalf("payload.project_id = %q, want %q — never the member scope_id", payload.ProjectID, "42")
+	if payload.ProjectID != "00000000-0000-0000-0000-000000000042" {
+		t.Fatalf("payload.project_id = %q, want %q — never the member scope_id", payload.ProjectID, "00000000-0000-0000-0000-000000000042")
 	}
 	if payload.CostJustBilledNano != 500_000 {
 		t.Fatalf("payload.cost_just_billed_nano = %d, want 500000", payload.CostJustBilledNano)
@@ -292,7 +292,7 @@ func TestMemberSoftAlert_MalformedScopeIDOmitsUserID(t *testing.T) {
 	pub := &recordingAlertPublisher{}
 	h := newTestHandler(&trackingRouter{}, nil, nil, WithAlertEventPublisher(pub))
 
-	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, 42,
+	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, objectids.ProjectIDFromTestNumber(42),
 		budgetScopeUser, "not-a-member-key", 500_000, 1_750_000_000)
 
 	events := pub.published()
@@ -306,7 +306,7 @@ func TestMemberSoftAlert_MalformedScopeIDOmitsUserID(t *testing.T) {
 	if payload.ScopeID != "not-a-member-key" {
 		t.Fatalf("payload.scope_id = %q, want the raw key so the alert stays diagnosable", payload.ScopeID)
 	}
-	if payload.ProjectID != "42" {
-		t.Fatalf("payload.project_id = %q, want 42", payload.ProjectID)
+	if payload.ProjectID != "00000000-0000-0000-0000-000000000042" {
+		t.Fatalf("payload.project_id = %q, want %s", payload.ProjectID, "00000000-0000-0000-0000-000000000042")
 	}
 }

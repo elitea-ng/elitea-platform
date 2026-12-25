@@ -12,7 +12,7 @@ import "fmt"
 // the start of time: every answer of a fixture is unread until it is read.
 func Schema(s string) string {
 	return fmt.Sprintf(`
-CREATE TABLE IF NOT EXISTS %[1]s.chat_message_group (id serial PRIMARY KEY, conversation_id integer);
+CREATE TABLE IF NOT EXISTS %[1]s.chat_message_group (id serial PRIMARY KEY, conversation_id uuid);
 ALTER TABLE %[1]s.chat_message_group
     ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT (now() AT TIME ZONE 'UTC'),
     ADD COLUMN IF NOT EXISTS updated_at timestamp,
@@ -21,7 +21,7 @@ ALTER TABLE %[1]s.chat_message_group
     ADD COLUMN IF NOT EXISTS author_participant_id integer;
 CREATE TABLE IF NOT EXISTS %[1]s.chat_participants (id serial PRIMARY KEY, entity_name text, entity_meta jsonb);
 CREATE TABLE IF NOT EXISTS %[1]s.chat_conversation_reads (
-    conversation_id integer NOT NULL REFERENCES %[1]s.chat_conversations(id) ON DELETE CASCADE,
+    conversation_id uuid NOT NULL REFERENCES %[1]s.chat_conversations(id) ON DELETE CASCADE,
     user_id bigint NOT NULL,
     read_at timestamp NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     last_read_message_id integer,

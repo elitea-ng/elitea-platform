@@ -2,8 +2,9 @@ package repos
 
 import (
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
 func TestMixedPauseSQLPreservesBothGuardSets(t *testing.T) {

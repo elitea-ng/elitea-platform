@@ -48,7 +48,7 @@ import { AgentRiskTier } from "./agentRiskTier.zod";
 export const AgentChangeRequest = zod
   .object({
     id: zod.int(),
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     kind: zod.enum([
       "release",
       "recertification",
@@ -66,7 +66,7 @@ export const AgentChangeRequest = zod
       "published",
     ]),
     risk_tier: AgentRiskTier,
-    candidate_version_id: zod.int().nullable(),
+    candidate_version_id: zod.uuid().nullable(),
     candidate_revision_id: zod
       .int()
       .nullable()

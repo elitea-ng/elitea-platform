@@ -12,14 +12,15 @@ import (
 	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestIngestReportedRefusesTheWholeBatchAndCountsNoOutcome(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES (7, 'seven', 1) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(7), "seven")
 	reader := sdkmetric.NewManualReader()
 	ing := NewIngester(IngesterConfig{
 		Keys: testKeys(), Now: steppingClock(MaxWindow + time.Second),
@@ -28,7 +29,7 @@ func TestIngestReportedRefusesTheWholeBatchAndCountsNoOutcome(t *testing.T) {
 	good, bad := validInput(), validInput()
 	bad.Actor = InputActor{Type: "user", Role: "subject"} // a person with no user id
 	unknown := validInput()
-	unknown.ProjectID = 999_999
+	unknown.ProjectID = objectids.ProjectIDFromTestNumber(uint64(999_999))
 
 	for _, c := range []struct {
 		name   string

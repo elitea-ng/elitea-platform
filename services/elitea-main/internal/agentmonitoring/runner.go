@@ -581,7 +581,7 @@ func ContextWithBilling(ctx context.Context, b Billing) context.Context {
 // is refused by the adapter: nothing is judged on no one's account.
 func BillingFrom(ctx context.Context) (Billing, bool) {
 	b, ok := ctx.Value(billingKey{}).(Billing)
-	return b, ok && b.ProjectID > 0 && b.Actor > 0
+	return b, ok && b.ProjectID.Valid() && b.Actor > 0
 }
 
 // reachedJudge is true when the judge answered about the turn on any dimension.

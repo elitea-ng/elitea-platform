@@ -23,7 +23,7 @@ pub const MAX_DIMENSION: u32 = 65_536;
 
 /// Payload keys.
 pub mod key {
-    pub const PROJECT_ID: &str = "project_id";
+    pub const PROJECT_GUID: &str = "project_guid";
     pub const SOURCE: &str = "source";
     pub const NAMESPACE_ID: &str = "namespace_id";
     pub const GENERATION: &str = "generation";
@@ -38,49 +38,19 @@ pub mod key {
     /// Who owns a memory point: `user:<id>` or `project`. Stamped by the
     /// service from the token; no request can set, filter on or read it.
     pub const OWNER: &str = "owner";
-    /// The memory toolkit a memory point belongs to. Named by the worker
-    /// (the token binds a run, not a toolkit); stamped on every point and
-    /// narrowed by on every memory operation; never a caller's filter key.
-    pub const TOOLKIT_ID: &str = "toolkit_id";
-    /// The GUID of the point's project (ADR-0068). Stamped by the service
-    /// from what elitea-main answers for the verified project, or by the
-    /// GUID job; no request can set, filter on or read it. A tenant index, as
-    /// `project_id` is: the switch to GUIDs filters on it alone.
-    pub const PROJECT_GUID: &str = "project_guid";
-    /// The GUID of the toolkit that owns a `toolkit_index`, `inventory` or
-    /// `memory` point. Same rules as `project_guid`.
+    /// The memory toolkit a memory point belongs to, as a GUID. Named by the
+    /// worker (the token binds a run, not a toolkit); stamped on every memory
+    /// point and narrowed by on every memory operation; never a caller's
+    /// filter key.
     pub const TOOLKIT_GUID: &str = "toolkit_guid";
-    /// The GUID of the agent that owns an `agent_memory` point. Same rules as
-    /// `project_guid`.
-    pub const AGENT_GUID: &str = "agent_guid";
 }
 
-/// The tenant key: the project's number. `project_guid` is a plain keyword
-/// index for now: Qdrant's documentation does not say what two tenant indexes
-/// on one collection do to the order of storage (its source keeps a set of
-/// them for defragmentation, without saying which one wins). The switch to
-/// GUIDs (#4474) drops the number's index first and may make this one the
-/// tenant index.
-pub const TENANT_KEYS: [&str; 1] = [key::PROJECT_ID];
-
-/// The payload key of the GUID of the object that owns the points of a source,
-/// or `None` for a source whose points belong to the project alone (`DeepWiki`:
-/// a wiki is no object that moves to a GUID).
-#[must_use]
-pub const fn owner_guid_key(source: pb::Source) -> Option<&'static str> {
-    match source {
-        pb::Source::ToolkitIndex | pb::Source::Inventory | pb::Source::Memory => {
-            Some(key::TOOLKIT_GUID)
-        }
-        pb::Source::AgentMemory => Some(key::AGENT_GUID),
-        pb::Source::Deepwiki | pb::Source::Unspecified => None,
-    }
-}
+/// The tenant key: the project's GUID (ADR-0068), canonical lower-case text.
+pub const TENANT_KEYS: [&str; 1] = [key::PROJECT_GUID];
 
 /// The keyword-indexed payload keys, the tenant keys ([`TENANT_KEYS`])
 /// excluded.
-pub const KEYWORD_INDEXES: [&str; 13] = [
-    key::PROJECT_GUID,
+pub const KEYWORD_INDEXES: [&str; 10] = [
     key::SOURCE,
     key::NAMESPACE_ID,
     key::GENERATION,
@@ -90,9 +60,7 @@ pub const KEYWORD_INDEXES: [&str; 13] = [
     key::CHUNK_TYPE,
     key::ACL,
     key::OWNER,
-    key::TOOLKIT_ID,
     key::TOOLKIT_GUID,
-    key::AGENT_GUID,
 ];
 
 /// The storage format of a collection's dense vectors.
@@ -334,7 +302,7 @@ pub fn source_from_keyword(keyword: &str) -> pb::Source {
 pub fn namespace_uuid(namespace_id: &str) -> Result<Uuid, Status> {
     Uuid::parse_str(namespace_id)
         .ok()
-        .filter(|uuid| uuid.hyphenated().to_string() == namespace_id)
+        .filter(|uuid| uuid.hyphenated().to_string() == namespace_id && !uuid.is_nil())
         .ok_or_else(|| Status::invalid_argument("namespace_id must be a canonical lower-case UUID"))
 }
 
@@ -449,8 +417,8 @@ pub fn has_control_character(value: &str) -> bool {
 mod tests {
     use super::*;
 
-    const P1: ProjectId = ProjectId::from_i64(1);
-    const P2: ProjectId = ProjectId::from_i64(2);
+    const P1: ProjectId = ProjectId::from_test_number(1);
+    const P2: ProjectId = ProjectId::from_test_number(2);
 
     #[test]
     fn a_memory_points_owner_is_part_of_its_id_and_other_sources_keep_theirs() {
@@ -561,19 +529,6 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_key_follows_the_source() {
-        assert_eq!(
-            owner_guid_key(pb::Source::ToolkitIndex),
-            Some("toolkit_guid")
-        );
-        assert_eq!(owner_guid_key(pb::Source::Inventory), Some("toolkit_guid"));
-        assert_eq!(owner_guid_key(pb::Source::Memory), Some("toolkit_guid"));
-        assert_eq!(owner_guid_key(pb::Source::AgentMemory), Some("agent_guid"));
-        assert_eq!(owner_guid_key(pb::Source::Deepwiki), None);
-        assert_eq!(owner_guid_key(pb::Source::Unspecified), None);
-    }
-
-    #[test]
     fn guids_must_be_canonical_and_not_nil() {
         let ok = "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b";
         assert_eq!(guid(ok, "g").expect("valid"), ok);
@@ -594,6 +549,7 @@ mod tests {
         assert!(namespace_uuid("0B0F8C1E-6C1A-4D8E-9B1A-2F6D1C3E4A5B").is_err());
         assert!(namespace_uuid("0b0f8c1e6c1a4d8e9b1a2f6d1c3e4a5b").is_err());
         assert!(namespace_uuid("x").is_err());
+        assert!(namespace_uuid("00000000-0000-0000-0000-000000000000").is_err());
     }
 
     #[test]

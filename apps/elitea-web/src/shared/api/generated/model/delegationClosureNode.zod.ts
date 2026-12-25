@@ -45,7 +45,7 @@ import { DelegationItem } from "./delegationItem.zod";
 
 export const DelegationClosureNode = zod
   .object({
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     name: zod.string(),
     depth: zod
       .int()

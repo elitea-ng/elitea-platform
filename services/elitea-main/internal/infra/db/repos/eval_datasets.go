@@ -164,7 +164,7 @@ func (r *EvalDatasetsRepo) ListDatasets(
 		SELECT `+datasetColumns+`
 		FROM %[1]s.eval_datasets AS d
 		WHERE d.application_id IS NULL
-		   OR ($1::int IS NOT NULL AND d.application_id = $1::int)
+		   OR ($1::uuid IS NOT NULL AND d.application_id = $1::uuid)
 		ORDER BY d.name ASC, d.id ASC`, schema)
 
 	rows, err := r.pool.Query(ctx, query, filter.ApplicationID)
@@ -281,7 +281,7 @@ func (r *EvalDatasetsRepo) CreateDataset(
 	created, err := scanDataset(r.pool.QueryRow(ctx, fmt.Sprintf(`
 		WITH inserted AS (
 			INSERT INTO %[1]s.eval_datasets (name, description, application_id, is_shared)
-			VALUES ($1, NULLIF($2, ''), $3::int, $4)
+			VALUES ($1, NULLIF($2, ''), $3::uuid, $4)
 			RETURNING *
 		)
 		SELECT `+datasetColumns+` FROM inserted AS d`, schema),

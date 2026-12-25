@@ -88,7 +88,7 @@ func TestModelAllowlistRefusesAndDoesNotCallTheProvider(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = &schemas.BifrostChatResponse{ID: "should-not-reach"}
 	snap := snapshotOf(t, govRow(policy.TypeModelConfig, "openai-only", map[string]any{
-		"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"openai"}},
+		"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"openai"}},
 	}))
 	h := newTestHandler(router, nil, nil,
 		WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
@@ -96,7 +96,7 @@ func TestModelAllowlistRefusesAndDoesNotCallTheProvider(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	// The request names an anthropic model, which the row does not permit.
-	h.Messages(rec, messagesReqWithProject(t, "42"))
+	h.Messages(rec, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
@@ -114,14 +114,14 @@ func TestModelAllowlistAdmitsAPermittedModel(t *testing.T) {
 	router := &trackingRouter{}
 	router.respResp = &schemas.BifrostResponsesResponse{ID: strptr("ok")}
 	snap := snapshotOf(t, govRow(policy.TypeModelConfig, "anthropic-ok", map[string]any{
-		"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"anthropic"}},
+		"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"anthropic"}},
 	}))
 	h := newTestHandler(router, nil, nil,
 		WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
 	rec := httptest.NewRecorder()
-	h.Messages(rec, messagesReqWithProject(t, "42"))
+	h.Messages(rec, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -139,7 +139,7 @@ func TestNoPolicyMeansNoRestriction(t *testing.T) {
 	h := newTestHandler(router, nil, nil, WithBudgetGate(allowingGate(), &fakeCostEstimator{}))
 
 	rec := httptest.NewRecorder()
-	h.Messages(rec, messagesReqWithProject(t, "42"))
+	h.Messages(rec, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d with no policy wired, want 200", rec.Code)
 	}
@@ -161,7 +161,7 @@ func TestMCPAllowlistRefusesAnUnlistedServer(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = &schemas.BifrostChatResponse{ID: "should-not-reach"}
 	snap := snapshotOf(t, govRow(policy.TypeMCPAllowlist, "approved", map[string]any{
-		"scope": map[string]any{"project_ids": []any{42.0}},
+		"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"mcp":   map[string]any{"allowlist": []any{"github"}},
 	}))
 	h := newTestHandler(router, nil, nil,
@@ -169,7 +169,7 @@ func TestMCPAllowlistRefusesAnUnlistedServer(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, mcpChatReq(t, "42", "evil"))
+	h.Chat(rec, mcpChatReq(t, "00000000-0000-0000-0000-000000000042", "evil"))
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
@@ -188,7 +188,7 @@ func TestMCPAllowlistRefusesAnUnlistedServer(t *testing.T) {
 		WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 	rec2 := httptest.NewRecorder()
-	h2.Chat(rec2, mcpChatReq(t, "42", "github"))
+	h2.Chat(rec2, mcpChatReq(t, "00000000-0000-0000-0000-000000000042", "github"))
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("an allowlisted MCP server was refused: %d %s", rec2.Code, rec2.Body.String())
 	}
@@ -214,7 +214,7 @@ func TestRateLimitRefusesWithRetryAfter(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
 	snap := snapshotOf(t, govRow(policy.TypeRateLimit, "cap", map[string]any{
-		"scope":      map[string]any{"project_ids": []any{42.0}},
+		"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"rate_limit": map[string]any{"requests_per_min": 1.0},
 	}))
 	limiter := policy.NewLimiter(policy.LimiterConfig{
@@ -226,13 +226,13 @@ func TestRateLimitRefusesWithRetryAfter(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snap}, limiter, nil))
 
 	first := httptest.NewRecorder()
-	h.Chat(first, chatReqWithProject(t, "42", false))
+	h.Chat(first, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if first.Code != http.StatusOK {
 		t.Fatalf("the first request under a ceiling of 1 was refused: %d", first.Code)
 	}
 
 	second := httptest.NewRecorder()
-	h.Chat(second, chatReqWithProject(t, "42", false))
+	h.Chat(second, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if second.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429; body=%s", second.Code, second.Body.String())
 	}
@@ -250,7 +250,7 @@ func TestRateLimitOfAnotherProjectDoesNotApply(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
 	snap := snapshotOf(t, govRow(policy.TypeRateLimit, "cap", map[string]any{
-		"scope":      map[string]any{"project_ids": []any{42.0}},
+		"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"rate_limit": map[string]any{"requests_per_min": 1.0},
 	}))
 	limiter := policy.NewLimiter(policy.LimiterConfig{
@@ -263,7 +263,7 @@ func TestRateLimitOfAnotherProjectDoesNotApply(t *testing.T) {
 
 	for i := 0; i < 3; i++ {
 		rec := httptest.NewRecorder()
-		h.Chat(rec, chatReqWithProject(t, "99", false))
+		h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000099", false))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("project 99 request %d was refused by project 42's ceiling: %d", i, rec.Code)
 		}
@@ -288,7 +288,7 @@ func TestRoutingRuleRewritesTheDispatchedTarget(t *testing.T) {
 		WithRoutingPick(func(total float64) float64 { return 0 }))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
@@ -317,7 +317,7 @@ func TestRoutingCannotEscapeTheModelAllowlist(t *testing.T) {
 			},
 		}),
 		govRow(policy.TypeModelConfig, "openai-only", map[string]any{
-			"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"openai"}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"openai"}},
 		}),
 	)
 	h := newTestHandler(router, nil, nil,
@@ -326,7 +326,7 @@ func TestRoutingCannotEscapeTheModelAllowlist(t *testing.T) {
 		WithRoutingPick(func(total float64) float64 { return 0 }))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 — the routed target must be judged by the allowlist", rec.Code)
@@ -353,7 +353,7 @@ func TestRoutingRuleWithAnUnknownProviderIsIgnored(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 — the request keeps its original target", rec.Code)
 	}
@@ -375,7 +375,7 @@ func TestExcludedRatePolicyRecordsNoSpend(t *testing.T) {
 		Usage: &schemas.BifrostLLMUsage{PromptTokens: 10, CompletionTokens: 20},
 	}
 	snap := snapshotOf(t, govRow(policy.TypeCredentialPolicy, "internal", map[string]any{
-		"scope":      map[string]any{"project_ids": []any{42.0}},
+		"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"credential": map[string]any{"rate_policy": policy.RatePolicyExcluded},
 	}))
 	h := newTestHandler(router, nil, nil,
@@ -383,7 +383,7 @@ func TestExcludedRatePolicyRecordsNoSpend(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
@@ -405,7 +405,7 @@ func TestBilledRatePolicyStillBills(t *testing.T) {
 		Usage: &schemas.BifrostLLMUsage{PromptTokens: 10, CompletionTokens: 20},
 	}
 	snap := snapshotOf(t, govRow(policy.TypeCredentialPolicy, "normal", map[string]any{
-		"scope":      map[string]any{"project_ids": []any{42.0}},
+		"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"credential": map[string]any{"rate_policy": policy.RatePolicyBilled},
 	}))
 	h := newTestHandler(router, nil, nil,
@@ -413,7 +413,7 @@ func TestBilledRatePolicyStillBills(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}

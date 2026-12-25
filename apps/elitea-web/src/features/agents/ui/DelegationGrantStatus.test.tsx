@@ -11,17 +11,17 @@ import { renderWithProviders } from '../__tests__/testUtils';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
 
-const GIT: DelegationItem = { kind: 'toolkit', name: 'toolkit:12' };
-const GIT_PUSH: DelegationItem = { kind: 'tool', name: 'push', toolkit: 'toolkit:12' };
-const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:13' };
+const GIT: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000012-0000-4000-8001-000000000000' };
+const GIT_PUSH: DelegationItem = { kind: 'tool', name: 'push', toolkit: 'toolkit:00000012-0000-4000-8001-000000000000' };
+const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000013-0000-4000-8001-000000000000' };
 
 function grant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
     id: 5,
-    caller_application_id: 42,
-    callee_application_id: 7,
+    caller_application_id: '00000042-0000-4000-8001-000000000000',
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
-    callee_version_id: 100,
+    callee_version_id: '00000100-0000-4000-8001-000000000000',
     state: 'pending',
     legacy: false,
     governed: false,
@@ -39,8 +39,8 @@ function grant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
 
 function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview {
   return {
-    callee_application_id: 7,
-    callee_version_id: 100,
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
+    callee_version_id: '00000100-0000-4000-8001-000000000000',
     callee_name: 'Git specialist',
     digest: 'abc',
     items: [GIT, GIT_PUSH, DB],
@@ -57,14 +57,14 @@ function serve(body: DelegationPreview): { approvals: unknown[] } {
   server.use(getPreviewDelegationGrantMockHandler(body));
   server.use(
     getGetApplicationMockHandler({
-      id: '7',
+      id: '00000007-0000-4000-8001-000000000000',
       name: 'Git specialist',
       description: '',
       icon: '',
       owner_id: 'user-1',
       created_at: '2026-01-01T00:00:00Z',
       versions: [],
-      version_details: { id: '100', application_id: '7', name: 'base', status: 'draft', tools: [{ id: 1, tool_id: 12, name: 'Git', type: 'github' }], meta: {} },
+      version_details: { id: '00000100-0000-4000-8001-000000000000', application_id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [{ id: 1, tool_id: '00000012-0000-4000-8001-000000000000', name: 'Git', type: 'github' }], meta: {} },
     }),
   );
   server.use(
@@ -82,7 +82,7 @@ function renderStatus(value: DelegationGrant, readOnly = false, deepLink?: { rea
   return renderWithProviders(
     <DelegationGrantStatus
       projectId="proj-1"
-      applicationId={42}
+      applicationId={'00000042-0000-4000-8001-000000000000'}
       grant={value}
       readOnly={readOnly}
       autoOpen={deepLink !== undefined}
@@ -124,7 +124,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
     const dialog = await screen.findByRole('dialog', { name: 'What Git specialist will be able to use' });
     expect(await within(dialog).findByRole('checkbox', { name: 'Git' })).toBeChecked();
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 13' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -145,13 +145,13 @@ describe('DelegationGrantStatus', () => {
 
   it('re-approves a stale grant against what the callee holds now', async () => {
     const seen = serve(preview());
-    renderStatus(grant({ state: 'stale', items: [GIT, GIT_PUSH], requested_items: [GIT, GIT_PUSH], omitted: [], drift: { callee_version_id: 101, digest: 'd', added: [DB] } }));
+    renderStatus(grant({ state: 'stale', items: [GIT, GIT_PUSH], requested_items: [GIT, GIT_PUSH], omitted: [], drift: { callee_version_id: '00000101-0000-4000-8001-000000000000', digest: 'd', added: [DB] } }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/anything new is left out until it is approved again/)).toBeVisible();
-    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 13' })).toBeChecked();
+    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).toBeChecked();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Re-approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -165,7 +165,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 13' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Re-approve' })).not.toBeInTheDocument();
   });
 

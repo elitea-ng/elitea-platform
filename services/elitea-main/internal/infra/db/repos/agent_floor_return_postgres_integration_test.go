@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -138,17 +139,17 @@ func (c *floorChat) StartCurrentApplication(ctx context.Context, request agentex
 			question = request.FloorTurn.ReplyToQuestionID
 		} else if _, err := tx.Exec(ctx, `
 WITH g AS (
-  INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
   VALUES ($1::uuid, CASE WHEN $2::bigint > 0 THEN $2::integer ELSE (
-    SELECT p.id FROM p_1.chat_participants p JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+    SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
     WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '8') END,
     $3, $4, $5, $6, '{}', clock_timestamp() AT TIME ZONE 'UTC') RETURNING id)
 SELECT id FROM g`, question, c.ids[author], c.conversationID, request.TargetParticipantID, visibility, cause); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, visibility, cause, meta, is_streaming, task_id, created_at)
-SELECT $1::uuid, $2, $3, (SELECT id FROM p_1.chat_message_group WHERE uuid = $4::uuid), $5, $6, '{}', TRUE, $7, clock_timestamp() AT TIME ZONE 'UTC'`,
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, visibility, cause, meta, is_streaming, task_id, created_at)
+SELECT $1::uuid, $2, $3, (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $4::uuid), $5, $6, '{}', TRUE, $7, clock_timestamp() AT TIME ZONE 'UTC'`,
 			run.responseID, run.participant, c.conversationID, question, visibility, cause, run.executionID); err != nil {
 			return err
 		}
@@ -161,14 +162,14 @@ VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_
 			return err
 		}
 		if err := admitFloor(ctx, tx, agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ConversationUUID: c.conversation, TargetParticipantID: run.participant,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation, TargetParticipantID: run.participant,
 		}, admission, run.executionID); err != nil {
 			return err
 		}
 		if next := request.UnattendedContinuation; next != nil {
 			_, err := continueRunChain(ctx, tx, unattended.ChainContinue{
 				RootExecutionID: next.Chain.RootExecutionID, ExecutionID: run.executionID, Kind: next.Kind,
-				OwnerUserID: 8, GrantID: next.Chain.GrantID, ProjectID: 1, ConversationUUID: c.conversation,
+				OwnerUserID: 8, GrantID: next.Chain.GrantID, ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation,
 				ResponseMessageID: run.responseID,
 			})
 			return err
@@ -178,7 +179,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_
 		}
 		c.root = run.executionID
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: run.executionID, ProjectID: 1, OwnerUserID: 8, ConversationUUID: c.conversation,
+			RootExecutionID: run.executionID, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 8, ConversationUUID: c.conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: run.responseID,
 			Grant: unattended.Grant{GrantID: uuid.NewString(), ContinueStepLimit: true, GoalCheck: true,
 				Start: &unattended.CloudStart{Contract: agentexecutionapp.CloudStartContractApplication, ParticipantID: run.participant}},
@@ -201,7 +202,7 @@ func newFloorChat(t *testing.T, grant bool) *floorChat {
 		started: map[string]bool{}, answers: map[string]string{}}
 	for index, name := range []string{"Scribe", "Scout", "Third"} {
 		c.names[f.agents[index]], c.ids[name] = name, f.agents[index]
-		f.exec(`UPDATE p_1.chat_participants SET meta = json_build_object('name', $2::text) WHERE id = $1`, f.agents[index], name)
+		f.exec(`UPDATE p_00000000000000000000000000000001.chat_participants SET meta = json_build_object('name', $2::text) WHERE id = $1`, f.agents[index], name)
 	}
 	chains := NewRunChainsRepository(f.pool)
 	var err error
@@ -218,7 +219,7 @@ func (c *floorChat) ask() {
 	c.t.Helper()
 	c.question = uuid.NewString()
 	if _, err := c.StartCurrentApplication(c.t.Context(), agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID: 1, ActorUserID: 8, ConversationUUID: c.conversation, TargetParticipantID: c.ids["Scribe"],
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: c.conversation, TargetParticipantID: c.ids["Scribe"],
 		QuestionID: c.question, UserInput: "Ask Scout for one planet and repeat its answer.",
 	}); err != nil {
 		c.t.Fatal(err)
@@ -246,7 +247,7 @@ func (c *floorChat) play() {
 func (c *floorChat) hand(run floorChatRun, to, say string) {
 	c.t.Helper()
 	if err := c.floors.HandFloorInExchange(c.t.Context(), storage.HandFloorRun{
-		ProjectID: 1, ConversationUUID: c.conversation, ParticipantID: run.participant, ExecutionID: run.executionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation, ParticipantID: run.participant, ExecutionID: run.executionID,
 	}, func(view storage.FloorExchangeView) (storage.FloorHandWrite, error) {
 		result, write := storage.DecideHandFloor(view, run.participant, []int64{c.ids[to]}, say)
 		if result.Stopped != "" {
@@ -266,11 +267,11 @@ func (c *floorChat) settle(run floorChatRun, reply scriptedReply) {
 	}
 	c.exec(`
 WITH g AS (
-  UPDATE p_1.chat_message_group SET is_streaming = FALSE, meta = $2::jsonb WHERE uuid = $1::uuid RETURNING id),
+  UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = $2::jsonb WHERE uuid = $1::uuid RETURNING id),
 i AS (
-  INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
   SELECT gen_random_uuid(), 'text_message', 0, '{}', id, now() AT TIME ZONE 'UTC' FROM g RETURNING id)
-INSERT INTO p_1.chat_messages_text (id, content) SELECT id, $3 FROM i`, run.responseID, meta, reply.text)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT id, $3 FROM i`, run.responseID, meta, reply.text)
 	c.log = append(c.log, c.names[run.participant]+": "+reply.text)
 	c.answers[c.names[run.participant]] = reply.text
 	outcome := reply.outcome
@@ -359,7 +360,7 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
     client_stream_id, client_message_id, client_execution_generation, sio_event, participant_id)
 VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_continue_predict', $6)`,
 		run.executionID, "bundle-"+run.executionID, c.conversation, run.responseID, uuid.NewString(), run.participant)
-	c.exec(`DELETE FROM p_1.chat_message_items WHERE message_group_id = (SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid)`, run.responseID)
+	c.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`, run.responseID)
 	c.settle(run, reply)
 	c.play()
 }
@@ -440,7 +441,7 @@ func TestPostgresFloorReturnsAfterThePeerAskedThePerson(t *testing.T) {
 	}
 	// The waiting return holds no chain of another start open.
 	other := c.runOf(c.ids["Scribe"], uuid.NewString())
-	if pending, err := c.floors.PendingFloorTurns(t.Context(), 1, c.conversation, other); err != nil || pending {
+	if pending, err := c.floors.PendingFloorTurns(t.Context(), objectids.ProjectIDFromTestNumber(1), c.conversation, other); err != nil || pending {
 		t.Fatalf("pending = %v, %v", pending, err)
 	}
 	var paused floorChatRun
@@ -575,15 +576,15 @@ func TestPostgresFloorReturnAnswersThePersonsQuestionAgain(t *testing.T) {
 	commitAnsweredTurnForRegeneration(t, pool, "I've asked Scout.")
 	response := uuid.NewString()
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			return err
 		}
 		return insertCurrentApplicationTurn(ctx, sqlcgen.New(tx), "execution-floor-return", agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21, ApplicationID: 31, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ConversationUUID: regenCanvasConversation, QuestionID: uuid.NewString(), QuestionItemID: uuid.NewString(),
 			ResponseMessageID: response, QuestionMeta: json.RawMessage(`{}`), UserInput: turntaking.ReturnNote,
 			ReplyToQuestionID: regenCanvasQuestion,
-		}, 1)
+		}, objectids.ProjectIDFromTestNumber(1))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -592,9 +593,9 @@ func TestPostgresFloorReturnAnswersThePersonsQuestionAgain(t *testing.T) {
 	var answers int
 	if err := pool.QueryRow(ctx, `
 SELECT question.uuid::text, answer.visibility,
-       (SELECT count(*) FROM p_1.chat_message_group AS other
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group AS other
         WHERE other.reply_to_id = question.id AND other.author_participant_id = answer.author_participant_id)
-FROM p_1.chat_message_group AS answer JOIN p_1.chat_message_group AS question ON question.id = answer.reply_to_id
+FROM p_00000000000000000000000000000001.chat_message_group AS answer JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = answer.reply_to_id
 WHERE answer.uuid = $1::uuid`, response).Scan(&question, &visibility, &answers); err != nil {
 		t.Fatal(err)
 	}

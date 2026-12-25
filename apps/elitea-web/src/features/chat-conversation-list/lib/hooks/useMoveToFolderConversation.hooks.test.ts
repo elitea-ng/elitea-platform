@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('useMoveToFolderConversation', () => {
   it('onMoveToFolderConversation happy path: PUTs folder_id and moves the conversation into the target folder locally', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => HttpResponse.json({ id: 'c1', name: 'c1' })));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => HttpResponse.json({ id: 'c1', name: 'c1' })));
 
     const setFolders = vi.fn();
     const setActiveFolder = vi.fn();
@@ -39,7 +39,7 @@ describe('useMoveToFolderConversation', () => {
     const targetFolder = mkFolder({ id: 'fA', conversations: [] });
 
     const { result } = renderHook(() =>
-      useMoveToFolderConversation({ projectId: '7', setFolders, setActiveFolder, setConversations, toastError: vi.fn(), toastSuccess }),
+      useMoveToFolderConversation({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, setActiveFolder, setConversations, toastError: vi.fn(), toastSuccess }),
     );
 
     const outcome = await result.current.onMoveToFolderConversation(conv, targetFolder);
@@ -51,7 +51,7 @@ describe('useMoveToFolderConversation', () => {
   });
 
   it('error path: a failed PUT toasts the built error message and resolves {success: false}', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setFolders = vi.fn();
     const setConversations = vi.fn();
@@ -60,7 +60,7 @@ describe('useMoveToFolderConversation', () => {
     const targetFolder = mkFolder({ id: 'fA', conversations: [] });
 
     const { result } = renderHook(() =>
-      useMoveToFolderConversation({ projectId: '7', setFolders, setActiveFolder: vi.fn(), setConversations, toastError }),
+      useMoveToFolderConversation({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, setActiveFolder: vi.fn(), setConversations, toastError }),
     );
 
     const outcome = await result.current.onMoveToFolderConversation(conv, targetFolder);
@@ -73,7 +73,7 @@ describe('useMoveToFolderConversation', () => {
   it('distinctive rule: hasPlaybackConversations blocks the move with a toast and no network call', async () => {
     let hit = false;
     server.use(
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => {
         hit = true;
         return HttpResponse.json({});
       }),
@@ -86,7 +86,7 @@ describe('useMoveToFolderConversation', () => {
 
     const { result } = renderHook(() =>
       useMoveToFolderConversation({
-        projectId: '7',
+        projectId: '00000007-0000-4000-8001-000000000000',
         setFolders: vi.fn(),
         setActiveFolder: vi.fn(),
         setConversations: vi.fn(),
@@ -121,7 +121,7 @@ describe('useMoveToFolderConversation', () => {
   it('refuses a move whose playback snapshot appeared AFTER the handler was captured (stale-closure repro)', async () => {
     let hit = false;
     server.use(
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => {
         hit = true;
         return HttpResponse.json({});
       }),
@@ -135,7 +135,7 @@ describe('useMoveToFolderConversation', () => {
     const { result, rerender } = renderHook(
       ({ conversations }: { conversations: readonly ConversationWithTargetFolder[] }) =>
         useMoveToFolderConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           setFolders: vi.fn(),
           setActiveFolder: vi.fn(),
           setConversations: vi.fn(),
@@ -162,7 +162,7 @@ describe('useMoveToFolderConversation', () => {
   it('refuses a move whose playback snapshot appeared inside a folder after the handler was captured (stale-closure repro)', async () => {
     let hit = false;
     server.use(
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => {
         hit = true;
         return HttpResponse.json({});
       }),
@@ -174,7 +174,7 @@ describe('useMoveToFolderConversation', () => {
     const { result, rerender } = renderHook(
       ({ folders }: { folders: readonly FolderListItem[] }) =>
         useMoveToFolderConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           setFolders: vi.fn(),
           setActiveFolder: vi.fn(),
           setConversations: vi.fn(),
@@ -200,7 +200,7 @@ describe('useMoveToFolderConversation', () => {
     const conv = mkConv({ id: 'c1' });
 
     const { result } = renderHook(() =>
-      useMoveToFolderConversation({ projectId: '7', setFolders, setActiveFolder, setConversations, toastError: vi.fn() }),
+      useMoveToFolderConversation({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, setActiveFolder, setConversations, toastError: vi.fn() }),
     );
 
     await result.current.onMoveToNewFolderConversation(conv);
@@ -215,8 +215,8 @@ describe('useMoveToFolderConversation', () => {
 
   it('moveTargetConversationToNewFolder: POSTs the real folder, then moves the target conversation into it', async () => {
     server.use(
-      http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f-real', name: 'New folder' })),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/c1`, () => HttpResponse.json({ id: 'c1' })),
+      http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f-real', name: 'New folder' })),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/c1`, () => HttpResponse.json({ id: 'c1' })),
     );
 
     const setFolders = vi.fn();
@@ -233,7 +233,7 @@ describe('useMoveToFolderConversation', () => {
     };
 
     const { result } = renderHook(() =>
-      useMoveToFolderConversation({ projectId: '7', setFolders, setActiveFolder, setConversations, toastError: vi.fn() }),
+      useMoveToFolderConversation({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, setActiveFolder, setConversations, toastError: vi.fn() }),
     );
 
     const outcome = await result.current.moveTargetConversationToNewFolder(draft);
@@ -255,7 +255,7 @@ describe('useMoveToFolderConversation', () => {
     };
 
     const { result } = renderHook(() =>
-      useMoveToFolderConversation({ projectId: '7', setFolders: vi.fn(), setActiveFolder: vi.fn(), setConversations, toastError: vi.fn() }),
+      useMoveToFolderConversation({ projectId: '00000007-0000-4000-8001-000000000000', setFolders: vi.fn(), setActiveFolder: vi.fn(), setConversations, toastError: vi.fn() }),
     );
 
     result.current.cancelMovingTargetConversationToNewFolder(draft);

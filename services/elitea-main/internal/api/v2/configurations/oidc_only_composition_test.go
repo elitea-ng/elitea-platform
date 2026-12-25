@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -51,7 +52,7 @@ func TestCurrentConfigurationRoutesComposeOnAnOIDCOnlyDeployment(t *testing.T) {
 		},
 		"read": func() error {
 			_, err := handler.NewCurrentConfigurationReadRoute(
-				&currentConfigurationReaderStub{}, 1, oidcOnly, permissions, testTracingRule(t, true),
+				&currentConfigurationReaderStub{}, objectids.ProjectIDFromTestNumber(1), oidcOnly, permissions, testTracingRule(t, true),
 			)
 			return err
 		},
@@ -63,7 +64,7 @@ func TestCurrentConfigurationRoutesComposeOnAnOIDCOnlyDeployment(t *testing.T) {
 		},
 		"model catalogue": func() error {
 			_, err := handler.NewCurrentModelCatalogRoute(
-				&currentModelCatalogReaderStub{}, 1, oidcOnly, permissions,
+				&currentModelCatalogReaderStub{}, objectids.ProjectIDFromTestNumber(1), oidcOnly, permissions,
 			)
 			return err
 		},

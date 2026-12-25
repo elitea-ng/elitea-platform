@@ -33,15 +33,15 @@ func newFanoutSourceFixture(t *testing.T) fanoutSourceFixture {
 	t.Helper()
 	base := newOriginalCodeFixture(t)
 	version, _ := json.Marshal(map[string]any{"instructions": fanoutInstructions, "agent_type": "pipeline"})
-	wire, err := scope.NewSourceWire(7, 11, 17, 19, version)
+	wire, err := scope.NewSourceWire(g7Project(7), 11, g7App(17), g7Version(19), version)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := scope.DecodeSourceWire(wire.CanonicalBytes(), version, wire.Reference(), 7, 11)
+	source, err := scope.DecodeSourceWire(wire.CanonicalBytes(), version, wire.Reference(), g7Project(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
-	application, _ := json.Marshal(map[string]any{"id": 17, "version_id": 19, "source_definition": source.Reference})
+	application, _ := json.Marshal(map[string]any{"id": g7App(17).String(), "version_id": g7Version(19).String(), "source_definition": source.Reference})
 	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("original-public-thread"), Application: application})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestFanoutCodeChildScopeResolvesItsOwnerAndFailsClosed(t *testing.T) {
 		"last map index": {f.access, f.scopeJSON(t, func(v map[string]any) { v["ordinal"], v["item_count"] = 7, 8 }), "m1:item-two", "shout"},
 	}
 	foreign := f.access
-	foreign.project, foreign.projection = 8, 8
+	foreign.project, foreign.projection = g7Project(8), g7Project(8)
 	otherRoot := httpapp.RootGraphThread(f.access.tenant, f.access.project, f.access.projection, "another-conversation")
 	refused := map[string]visit{
 		// A scope minted for another execution names that run's root thread.

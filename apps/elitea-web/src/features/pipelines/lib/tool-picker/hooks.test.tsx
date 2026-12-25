@@ -119,7 +119,7 @@ describe('tool-picker hooks', () => {
     const onError = vi.fn();
 
     server.use(
-      http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/15`, () =>
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           id: 15,
           type: 'github',
@@ -127,7 +127,7 @@ describe('tool-picker hooks', () => {
           settings: { selected_tools: ['list_issues'] },
         }),
       ),
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/77`, () =>
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           id: 77,
           name: 'SwarmAgent',
@@ -137,7 +137,7 @@ describe('tool-picker hooks', () => {
     );
 
     const initial: PickerToolEntry[] = [
-      { type: 'application', name: 'Helper', settings: { application_id: 20, application_version_id: 1 } },
+      { type: 'application', name: 'Helper', settings: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000' } },
     ];
     const probe = mountHookWithRouter(() =>
       usePipelineToolAttachments({
@@ -150,38 +150,38 @@ describe('tool-picker hooks', () => {
     await waitFor(() => expect(probe.current()).toBeDefined());
 
     const attached = await act(async () =>
-      probe.current().attachToolkit({ id: 15, name: 'GitHub Prod', type: 'github' }),
+      probe.current().attachToolkit({ id: '00000015-0000-4000-8001-000000000000', name: 'GitHub Prod', type: 'github' }),
     );
     expect(attached?.toolkit_name).toBe('GitHubProd');
     expect(onToolsChange).toHaveBeenCalled();
 
     const blocked = await act(async () =>
-      probe.current().prepareApplicationAttachment({ id: 77, name: 'SwarmAgent' }),
+      probe.current().prepareApplicationAttachment({ id: '00000077-0000-4000-8001-000000000000', name: 'SwarmAgent' }),
     );
     expect(blocked).toBeNull();
     expect(onError).toHaveBeenCalledWith(expect.stringContaining('Swarm Mode'));
 
     act(() => {
-      probe.current().setApplicationVersion(20, { id: 2 });
+      probe.current().setApplicationVersion('00000020-0000-4000-8001-000000000000', { id: '00000002-0000-4000-8001-000000000000' });
     });
     const lastCall = onToolsChange.mock.calls.at(-1)?.[0] as PickerToolEntry[];
-    expect(lastCall.find((t) => t.settings?.application_id === 20)?.settings?.application_version_id).toBe(2);
+    expect(lastCall.find((t) => t.settings?.application_id === '00000020-0000-4000-8001-000000000000')?.settings?.application_version_id).toBe('00000002-0000-4000-8001-000000000000');
   });
 
   it('useApplyPipelineAttachments applies added/removed relations and tolerates idempotent errors', async () => {
     const calls: string[] = [];
     server.use(
-      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/10`, () => {
+      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000010-0000-4000-8001-000000000000`, () => {
         calls.push('patch-toolkit-10');
         return HttpResponse.json({ ok: true });
       }),
-      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/11`, () => {
+      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000011-0000-4000-8001-000000000000`, () => {
         calls.push('remove-toolkit-11');
         return HttpResponse.json({ error: 'No such toolkit' }, { status: 404 });
       }),
-      http.patch(`${BASE}/elitea_core/application_relation/prompt_lib/${PROJECT_ID}/55/2`, () => {
+      http.patch(`${BASE}/elitea_core/application_relation/prompt_lib/${PROJECT_ID}/00000055-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000`, () => {
         calls.push('add-app-55');
-        return HttpResponse.json({ tool_id: 901 });
+        return HttpResponse.json({ tool_id: '00000901-0000-4000-8001-000000000000' });
       }),
     );
 
@@ -193,12 +193,12 @@ describe('tool-picker hooks', () => {
 
     const outcome = await act(async () =>
       probe.current().applyAttachments({
-        applicationId: 100,
-        versionId: 1,
-        initialTools: [{ id: 11, type: 'jira', toolkit_name: 'jira' }],
+        applicationId: '00000100-0000-4000-8001-000000000000',
+        versionId: '00000001-0000-4000-8001-000000000000',
+        initialTools: [{ id: '00000011-0000-4000-8001-000000000000', type: 'jira', toolkit_name: 'jira' }],
         tools: [
-          { id: 10, type: 'github', toolkit_name: 'gh', settings: { selected_tools: ['list_issues'] } },
-          { type: 'application', name: 'SubBot', settings: { application_id: 55, application_version_id: 2 } },
+          { id: '00000010-0000-4000-8001-000000000000', type: 'github', toolkit_name: 'gh', settings: { selected_tools: ['list_issues'] } },
+          { type: 'application', name: 'SubBot', settings: { application_id: '00000055-0000-4000-8001-000000000000', application_version_id: '00000002-0000-4000-8001-000000000000' } },
         ],
       }),
     );
@@ -207,19 +207,19 @@ describe('tool-picker hooks', () => {
     expect(calls).toEqual(['patch-toolkit-10', 'add-app-55', 'remove-toolkit-11']);
     expect(onError).not.toHaveBeenCalled();
     if (outcome !== false) {
-      expect(outcome.tools.find((t) => t.name === 'SubBot')?.id).toBe(901);
+      expect(outcome.tools.find((t) => t.name === 'SubBot')?.id).toBe('00000901-0000-4000-8001-000000000000');
     }
   });
 
   it('applies an agent picked from a contract response whose ids are numeric strings (issue 4077)', async () => {
     const calls: string[] = [];
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/55`, () =>
-        HttpResponse.json({ id: '55', name: 'SubBot', version_details: { id: '2', agent_type: 'classic' } }),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000055-0000-4000-8001-000000000000`, () =>
+        HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000', name: 'SubBot', version_details: { id: '00000002-0000-4000-8001-000000000000', agent_type: 'classic' } }),
       ),
-      http.patch(`${BASE}/elitea_core/application_relation/prompt_lib/${PROJECT_ID}/55/2`, () => {
+      http.patch(`${BASE}/elitea_core/application_relation/prompt_lib/${PROJECT_ID}/00000055-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000`, () => {
         calls.push('add-app-55-v2');
-        return HttpResponse.json({ tool_id: 901 });
+        return HttpResponse.json({ tool_id: '00000901-0000-4000-8001-000000000000' });
       }),
     );
     const onError = vi.fn();
@@ -229,11 +229,11 @@ describe('tool-picker hooks', () => {
     }));
     await waitFor(() => expect(probe.current()).toBeDefined());
 
-    const prepared = await act(async () => probe.current().attach.prepareApplicationAttachment({ id: 55, name: 'SubBot' }));
-    expect(prepared?.settings).toEqual({ application_id: 55, application_version_id: 2 });
+    const prepared = await act(async () => probe.current().attach.prepareApplicationAttachment({ id: '00000055-0000-4000-8001-000000000000', name: 'SubBot' }));
+    expect(prepared?.settings).toEqual({ application_id: '00000055-0000-4000-8001-000000000000', application_version_id: '00000002-0000-4000-8001-000000000000' });
 
     const outcome = await act(async () =>
-      probe.current().apply.applyAttachments({ applicationId: 100, versionId: 1, initialTools: [], tools: [prepared as PickerToolEntry] }),
+      probe.current().apply.applyAttachments({ applicationId: '00000100-0000-4000-8001-000000000000', versionId: '00000001-0000-4000-8001-000000000000', initialTools: [], tools: [prepared as PickerToolEntry] }),
     );
     expect(onError).not.toHaveBeenCalled();
     expect(outcome).not.toBe(false);
@@ -243,7 +243,7 @@ describe('tool-picker hooks', () => {
   it('useReconcilePipelineAttachments reconciles tools against current YAML', async () => {
     const onToolsChange = vi.fn();
     const initialTools: PickerToolEntry[] = [
-      { id: 1, type: 'github', toolkit_name: 'gh', settings: { selected_tools: ['list_issues'] } },
+      { id: '00000001-0000-4000-8001-000000000000', type: 'github', toolkit_name: 'gh', settings: { selected_tools: ['list_issues'] } },
     ];
 
     mountHookWithRouter(() =>
@@ -278,10 +278,10 @@ describe('tool-picker hooks', () => {
 
     const badProjectOutcome = await act(async () =>
       badProjectProbe.current().applyAttachments({
-        applicationId: 100,
-        versionId: 1,
+        applicationId: '00000100-0000-4000-8001-000000000000',
+        versionId: '00000001-0000-4000-8001-000000000000',
         initialTools: [],
-        tools: [{ id: 10, type: 'github', toolkit_name: 'gh' }],
+        tools: [{ id: '00000010-0000-4000-8001-000000000000', type: 'github', toolkit_name: 'gh' }],
       }),
     );
     expect(badProjectOutcome).toBe(false);
@@ -293,8 +293,8 @@ describe('tool-picker hooks', () => {
 
     const missingToolkitIdOutcome = await act(async () =>
       goodProjectProbe.current().applyAttachments({
-        applicationId: 100,
-        versionId: 1,
+        applicationId: '00000100-0000-4000-8001-000000000000',
+        versionId: '00000001-0000-4000-8001-000000000000',
         initialTools: [],
         tools: [{ type: 'github', toolkit_name: 'gh' }],
       }),
@@ -303,10 +303,10 @@ describe('tool-picker hooks', () => {
 
     const invalidAppIdOutcome = await act(async () =>
       goodProjectProbe.current().applyAttachments({
-        applicationId: 100,
-        versionId: 1,
+        applicationId: '00000100-0000-4000-8001-000000000000',
+        versionId: '00000001-0000-4000-8001-000000000000',
         initialTools: [],
-        tools: [{ type: 'application', name: 'BadApp', settings: { application_id: 0, application_version_id: 1 } }],
+        tools: [{ type: 'application', name: 'BadApp', settings: { application_id: '', application_version_id: '00000001-0000-4000-8001-000000000000' } }],
       }),
     );
     expect(invalidAppIdOutcome).toBe(false);

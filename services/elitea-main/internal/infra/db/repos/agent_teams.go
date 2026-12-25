@@ -80,7 +80,7 @@ WHERE team.project_id = $1 AND ($2 = '' OR team.name ILIKE $2)`, projectID, patt
 SELECT `+agentTeamColumns+`
 FROM elitea_chat.agent_teams AS team
 WHERE team.project_id = $1 AND ($2 = '' OR team.name ILIKE $2)
-  AND (lower(team.name), team.id) > (lower($4::text), $5::bigint)
+  AND (lower(team.name), team.id) > (lower($4::text), $5::uuid)
 ORDER BY lower(team.name), team.id
 LIMIT $3`, projectID, pattern, limit, after.Name, after.ID)
 	} else {
@@ -126,15 +126,15 @@ func (s *AgentTeams) loadMembers(ctx context.Context, teams []agentteams.Stored)
 	if len(teams) == 0 {
 		return nil
 	}
-	ids := make([]int64, len(teams))
-	index := make(map[int64]int, len(teams))
+	ids := make([]objectids.AgentTeamID, len(teams))
+	index := make(map[objectids.AgentTeamID]int, len(teams))
 	for position, team := range teams {
 		ids[position] = team.ID
 		index[team.ID] = position
 	}
 	rows, err := s.pool.Query(ctx, `
 SELECT team_id, application_id, agent_project_id, version_id, name
-FROM elitea_chat.agent_team_members WHERE team_id = ANY($1::bigint[])
+FROM elitea_chat.agent_team_members WHERE team_id = ANY($1)
 ORDER BY team_id, position`, ids)
 	if err != nil {
 		return fmt.Errorf("agent teams: members: %w", err)
@@ -146,7 +146,7 @@ ORDER BY team_id, position`, ids)
 		if err := rows.Scan(&teamID, &member.ApplicationID, &member.ProjectID, &member.VersionID, &member.Name); err != nil {
 			return fmt.Errorf("agent teams: scan a member: %w", err)
 		}
-		team := &teams[index[teamID.Int64()]]
+		team := &teams[index[teamID]]
 		team.Members = append(team.Members, member)
 	}
 	return rows.Err()
@@ -175,10 +175,10 @@ func InsertTeam(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, a
 INSERT INTO elitea_chat.agent_teams (project_id, name, description, floor_policy, lead_position, created_by)
 VALUES ($1, $2, $3, $4, NULLIF($5, 0), $6) RETURNING id`,
 		projectID, team.Name, team.Description, string(team.Policy), team.Lead, actorID).Scan(&id); err != nil {
-		return 0, teamWriteError("create", err)
+		return objectids.AgentTeamID{}, teamWriteError("create", err)
 	}
 	if err := writeTeamMembers(ctx, tx, id, team.Members); err != nil {
-		return 0, teamWriteError("create", err)
+		return objectids.AgentTeamID{}, teamWriteError("create", err)
 	}
 	return id, nil
 }
@@ -246,15 +246,15 @@ func teamWriteError(verb string, err error) error {
 // lead). Only `application` participants with a stored version are members;
 // toolkits, models and people are not part of a team. The caller authorized
 // the conversation (AuthorizeChatResource) before this read.
-func (s *AgentTeams) ConversationRoster(ctx context.Context, projectID objectids.ProjectID, conversationID string) ([]agentteams.Member, int, error) {
+func (s *AgentTeams) ConversationRoster(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) ([]agentteams.Member, int, error) {
 	schema, err := tenantSchema(fmt.Sprint(projectID))
 	if err != nil {
 		return nil, 0, err
 	}
-	predicate, ok := idPredicate(conversationID)
-	if !ok {
+	if !conversationID.Valid() {
 		return nil, 0, agentteams.ErrNotFound
 	}
+	const predicate = "c.id = $1"
 	var rawFloor []byte
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.meta -> 'floor' FROM %s.chat_conversations c WHERE %s`, schema, predicate),
 		conversationID).Scan(&rawFloor)
@@ -295,7 +295,11 @@ ORDER BY mapping.id`, schema, predicate), conversationID)
 	// position maps an agent to its 1-based place in members: two participant
 	// rows can name the same agent (one stored without entity_meta.project_id,
 	// one with it), and a team holds each agent once.
-	position := map[[2]int64]int{}
+	type memberKey struct {
+		project     objectids.ProjectID
+		application objectids.ApplicationID
+	}
+	position := map[memberKey]int{}
 	lead := 0
 	leadUnpinned := false
 	for rows.Next() {
@@ -305,23 +309,23 @@ ORDER BY mapping.id`, schema, predicate), conversationID)
 			return nil, 0, fmt.Errorf("agent teams: scan the roster: %w", err)
 		}
 		isLead := floor.Policy == turntaking.PolicyLead && participantID == floor.Lead
-		applicationID, okApplication := positiveInteger(applicationText)
-		versionID, okVersion := positiveInteger(versionText)
+		applicationID, okApplication := objectids.Param[objectids.ApplicationID](applicationText)
+		versionID, okVersion := objectids.Param[objectids.ApplicationVersionID](versionText)
 		if !okApplication || !okVersion {
 			if isLead {
 				leadUnpinned = true
 			}
 			continue
 		}
-		memberProject, okProject := positiveInteger(projectText)
+		memberProject, okProject := objectids.Param[objectids.ProjectID](projectText)
 		if !okProject {
-			memberProject = projectID.Int64()
+			memberProject = projectID
 		}
-		key := [2]int64{memberProject, applicationID}
+		key := memberKey{memberProject, applicationID}
 		at, seen := position[key]
 		if !seen {
 			members = append(members, agentteams.Member{
-				ApplicationID: objectids.ApplicationIDFromInt64(applicationID), ProjectID: objectids.ProjectIDFromInt64(memberProject), VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Name: name,
+				ApplicationID: applicationID, ProjectID: memberProject, VersionID: versionID, Name: name,
 			})
 			at = len(members)
 			position[key] = at
@@ -351,14 +355,18 @@ func (s *AgentTeams) MissingMembers(ctx context.Context, projectID objectids.Pro
 	if err != nil {
 		return 0, err
 	}
-	var positions, versions, applications []int64
+	var (
+		positions    []int64
+		versions     []objectids.ApplicationVersionID
+		applications []objectids.ApplicationID
+	)
 	for index, member := range members {
 		if member.ProjectID != projectID {
 			continue
 		}
 		positions = append(positions, int64(index+1))
-		versions = append(versions, member.VersionID.Int64())
-		applications = append(applications, member.ApplicationID.Int64())
+		versions = append(versions, member.VersionID)
+		applications = append(applications, member.ApplicationID)
 	}
 	if len(positions) == 0 {
 		return 0, nil
@@ -368,7 +376,7 @@ func (s *AgentTeams) MissingMembers(ctx context.Context, projectID objectids.Pro
 	var missing *int64
 	if err := s.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT min(wanted.position)
-FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS wanted(position, version_id, application_id)
+FROM unnest($1::bigint[], $2::uuid[], $3::uuid[]) AS wanted(position, version_id, application_id)
 WHERE NOT EXISTS (
 	SELECT 1 FROM %[1]s.application_versions AS version
 	JOIN %[1]s.applications AS application ON application.id = version.application_id

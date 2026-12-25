@@ -64,7 +64,7 @@ func generateName(t *testing.T, h *conversations.Handler, body string) (int, map
 	t.Helper()
 	r := chi.NewRouter()
 	r.Post("/conversation_name/{projectID}/{conversationID}", h.GenerateName)
-	req := httptest.NewRequest(http.MethodPost, "/conversation_name/7/42", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/conversation_name/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000042", strings.NewReader(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "9", UserID: "9"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -89,7 +89,7 @@ func TestGenerateNameRenamesAConversationThatKeepsItsFirstName(t *testing.T) {
 		t.Fatalf("model calls %d", len(namer.requests))
 	}
 	request := namer.requests[0]
-	if request.ProjectID != "7" || request.UserID != "9" {
+	if request.ProjectID != "00000000-0000-0000-0000-000000000007" || request.UserID != "9" {
 		t.Fatalf("billed to %q/%q", request.ProjectID, request.UserID)
 	}
 	if !strings.Contains(request.User, "<question>\nhow do I rotate") || !strings.Contains(request.User, "<answer>\nRun the rotation job") {

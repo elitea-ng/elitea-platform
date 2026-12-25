@@ -58,7 +58,7 @@ SELECT EXISTS (
 
 // projectDeletedAtSQL is when the project of partition $1 was deleted (the
 // journal row, Main shared 0161).
-const projectDeletedAtSQL = `SELECT created_at FROM centry.project_deletions WHERE project_id = $1::bigint`
+const projectDeletedAtSQL = `SELECT created_at FROM centry.project_deletions WHERE project_id = $1::uuid`
 
 // signalBatchTail is how both batch statements end, whatever their
 // indentation.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -39,7 +40,9 @@ import (
 // that orders by it. The map is the allowlist: a key that is not here is
 // refused. `likes` orders by the output column of the like-count subquery.
 var publicApplicationsSortColumns = map[string]string{
-	"id":         "a.id",
+	// An id is a GUID and has no order of its own: the key keeps its old
+	// meaning, the order in which the agents were made.
+	"id":         "a.created_at",
 	"name":       "a.name",
 	"created_at": "a.created_at",
 	"likes":      "likes",
@@ -366,17 +369,19 @@ func (h *Handler) PublicApplications(w http.ResponseWriter, r *http.Request) {
 	} else {
 		defer rows.Close()
 		for rows.Next() {
-			var aID, vID, likes int
+			var aID objectids.ApplicationID
+			var vID objectids.ApplicationVersionID
+			var likes int
 			var name, desc, vName, agentType string
 			var metaJSON, tagsJSON []byte
 			var isLiked bool
 			if rows.Scan(&aID, &name, &desc, &vID, &vName, &agentType, &metaJSON, &tagsJSON, &likes, &isLiked) == nil {
 				items = append(items, map[string]any{
 					"project_id":   publicProjectID,
-					"id":           strconv.Itoa(aID),
+					"id":           aID.String(),
 					"name":         name,
 					"description":  desc,
-					"version_id":   strconv.Itoa(vID),
+					"version_id":   vID.String(),
 					"version_name": vName,
 					"agent_type":   agentType,
 					"meta":         decodeJSONObject(metaJSON),

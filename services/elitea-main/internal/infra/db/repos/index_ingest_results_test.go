@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func TestIndexIngestResultsRepositoryReturnsAuthoritativeDurableArtifact(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actual != verified || len(queries.artifactArgs) != 1 || queries.artifactArgs[0].ArtifactID != request.Artifact.ArtifactID || queries.artifactArgs[0].ImmutableVersion != request.Artifact.ImmutableVersion || queries.artifactArgs[0].ResourceProjectID != 42 {
+	if actual != verified || len(queries.artifactArgs) != 1 || queries.artifactArgs[0].ArtifactID != request.Artifact.ArtifactID || queries.artifactArgs[0].ImmutableVersion != request.Artifact.ImmutableVersion || queries.artifactArgs[0].ResourceProjectID != g7Project(42) {
 		t.Fatalf("durable artifact lookup lost identity: actual=%+v args=%+v", actual, queries.artifactArgs)
 	}
 
@@ -393,8 +394,8 @@ func storedIndexIngestFixture() (sqlcgen.GetExpectedIndexIngestHeaderRow, []sqlc
 	manifestDigest := runtimedomain.SHA256([]byte("manifest"))
 	header := sqlcgen.GetExpectedIndexIngestHeaderRow{
 		TenantID:                    "tenant-1",
-		ResourceProjectID:           42,
-		ProjectionProjectID:         42,
+		ResourceProjectID:           g7Project(42),
+		ProjectionProjectID:         g7Project(42),
 		CapabilityID:                executiondomain.IndexIngestCapability,
 		CommandID:                   "command-index-1",
 		ExecutionID:                 "execution-index-1",
@@ -461,8 +462,8 @@ func testIndexIngestProjection(t *testing.T) (outputapp.IndexIngestFrame, output
 	frame := outputapp.IndexIngestFrame{
 		StreamID:            fence.ExecutionID + ":1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   objectids.ProjectIDFromTestNumber(42).String(),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		WorkloadSessionID:   fence.WorkloadSessionID,
 		ProducerID:          fence.ProducerID,
 		EventID:             fence.CommandID + ":1",

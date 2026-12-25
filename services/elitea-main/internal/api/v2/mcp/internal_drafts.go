@@ -72,7 +72,7 @@ func (h *Handler) executeInternalDraft(ctx context.Context, projectID objectids.
 	// Keep token identity for the additional skill-detail permission check.
 	principal.UserID = actor
 	ctx = auth.ContextWithUser(ctx, principal)
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
+	params := map[string]string{"projectID": projectID.String()}
 	body := make(map[string]any)
 	fields := []string{"user_description", "llm_settings"}
 	var handler http.HandlerFunc

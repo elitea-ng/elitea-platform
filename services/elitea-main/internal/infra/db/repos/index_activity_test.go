@@ -125,21 +125,21 @@ func TestCurrentIndexActivityRejectsUnboundedOrUnsupportedNodeFields(t *testing.
 func TestCurrentIndexActivityMissingCurrentSchemaIsSafeNoop(t *testing.T) {
 	executor := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{false}}}}
 	projector := &postgresCurrentIndexActivityProjector{}
-	if err := projector.projectNodeEvent(t.Context(), executor, 7, currentActivityTestFrame()); err != nil {
+	if err := projector.projectNodeEvent(t.Context(), executor, g7Project(7), currentActivityTestFrame()); err != nil {
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 1 ||
-		executor.rowCalls[0].args[0] != `"p_7".chat_conversations` {
+		executor.rowCalls[0].args[0] != `"p_00000000000000000000000000000007".chat_conversations` {
 		t.Fatalf("schema preflight did not use trusted identifier: %+v", executor.rowCalls)
 	}
 	for _, table := range []string{
-		`"p_7".chat_conversations`,
-		`"p_7".chat_participants`,
-		`"p_7".chat_participant_mapping`,
-		`"p_7".chat_message_group`,
-		`"p_7".chat_message_trace_step`,
-		`"p_7".chat_message_items`,
-		`"p_7".chat_messages_text`,
+		`"p_00000000000000000000000000000007".chat_conversations`,
+		`"p_00000000000000000000000000000007".chat_participants`,
+		`"p_00000000000000000000000000000007".chat_participant_mapping`,
+		`"p_00000000000000000000000000000007".chat_message_group`,
+		`"p_00000000000000000000000000000007".chat_message_trace_step`,
+		`"p_00000000000000000000000000000007".chat_message_items`,
+		`"p_00000000000000000000000000000007".chat_messages_text`,
 	} {
 		found := false
 		for _, argument := range executor.rowCalls[0].args {
@@ -162,10 +162,10 @@ func TestCurrentIndexActivityUsesOneStatementPerEventAfterPositiveSchemaCapabili
 	}}
 	projector := &postgresCurrentIndexActivityProjector{}
 	frame := currentActivityTestFrame()
-	if err := projector.projectNodeEvent(t.Context(), executor, 7, frame); err != nil {
+	if err := projector.projectNodeEvent(t.Context(), executor, g7Project(7), frame); err != nil {
 		t.Fatal(err)
 	}
-	if err := projector.projectNodeEvent(t.Context(), executor, 7, frame); err != nil {
+	if err := projector.projectNodeEvent(t.Context(), executor, g7Project(7), frame); err != nil {
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 3 {
@@ -198,10 +198,10 @@ func TestCurrentIndexActivityUsesOneStatementPerTerminalAfterPositiveSchemaCapab
 		OccurredAt:  time.Date(2026, 7, 27, 10, 0, 1, 0, time.UTC),
 		Message:     "Successfully indexed 10 files.",
 	}
-	if err := projector.projectTerminal(t.Context(), executor, 7, terminal); err != nil {
+	if err := projector.projectTerminal(t.Context(), executor, g7Project(7), terminal); err != nil {
 		t.Fatal(err)
 	}
-	if err := projector.projectTerminal(t.Context(), executor, 7, terminal); err != nil {
+	if err := projector.projectTerminal(t.Context(), executor, g7Project(7), terminal); err != nil {
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 3 || len(executor.execCalls) != 0 {
@@ -228,12 +228,12 @@ func TestCurrentIndexActivityMissingOrCrossProjectTargetIsSafeNoop(t *testing.T)
 		{err: pgx.ErrNoRows},
 	}}
 	projector := &postgresCurrentIndexActivityProjector{}
-	if err := projector.projectNodeEvent(t.Context(), executor, 8, currentActivityTestFrame()); err != nil {
+	if err := projector.projectNodeEvent(t.Context(), executor, g7Project(8), currentActivityTestFrame()); err != nil {
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 2 ||
-		strings.Contains(executor.rowCalls[1].sql, `"p_7"`) ||
-		!strings.Contains(executor.rowCalls[1].sql, `"p_8"`) {
+		strings.Contains(executor.rowCalls[1].sql, `"p_00000000000000000000000000000007"`) ||
+		!strings.Contains(executor.rowCalls[1].sql, `"p_00000000000000000000000000000008"`) {
 		t.Fatalf("cross-project lookup escaped trusted tenant: %+v", executor.rowCalls)
 	}
 }

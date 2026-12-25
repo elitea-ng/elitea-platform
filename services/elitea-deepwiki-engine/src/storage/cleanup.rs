@@ -46,6 +46,7 @@
 
 use crate::storage::Result;
 use sqlx::postgres::PgPool;
+use sqlx::types::Uuid;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -101,7 +102,12 @@ impl Default for Pacing {
 /// Delete at most `limit` `'bm25'` rows of `table` that belong to one wiki.
 /// The `WHERE` names the primary key's leading columns, so the statement
 /// walks the index range of that wiki and nothing else.
-async fn delete_batch(pool: &PgPool, table: &str, wiki: &(i32, String), limit: i64) -> Result<u64> {
+async fn delete_batch(
+    pool: &PgPool,
+    table: &str,
+    wiki: &(Uuid, String),
+    limit: i64,
+) -> Result<u64> {
     let statement = format!(
         "DELETE FROM {table} WHERE ctid IN ( \
              SELECT ctid FROM {table} \
@@ -120,7 +126,7 @@ async fn delete_batch(pool: &PgPool, table: &str, wiki: &(i32, String), limit: i
 
 /// The wikis that have `'bm25'` statistics, from `wiki_bm25_meta`: one small
 /// listing per pass.
-async fn listed_wikis(pool: &PgPool) -> Result<Vec<(i32, String)>> {
+async fn listed_wikis(pool: &PgPool) -> Result<Vec<(Uuid, String)>> {
     Ok(sqlx::query_as(
         "SELECT DISTINCT project_id, wiki_id FROM wiki_bm25_meta \
          WHERE branch = $1 ORDER BY project_id, wiki_id",
@@ -134,14 +140,14 @@ async fn listed_wikis(pool: &PgPool) -> Result<Vec<(i32, String)>> {
 /// strays), skipping the wikis this pass already handled.
 async fn stray_wiki(
     pool: &PgPool,
-    handled: &HashSet<(i32, String)>,
-) -> Result<Option<(i32, String)>> {
+    handled: &HashSet<(Uuid, String)>,
+) -> Result<Option<(Uuid, String)>> {
     for table in &TABLES[..3] {
         let statement = format!(
             "SELECT DISTINCT project_id, wiki_id FROM {table} WHERE branch = $1 LIMIT {}",
             handled.len() + 1
         );
-        let found: Vec<(i32, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement))
+        let found: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement))
             .bind(DEAD_BRANCH)
             .fetch_all(pool)
             .await?;
@@ -190,7 +196,7 @@ impl PassReport {
 }
 
 /// One wiki's rows, table after table (postings first), in bounded batches.
-async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Result<u64> {
+async fn clean_wiki(pool: &PgPool, wiki: &(Uuid, String), pacing: &Pacing) -> Result<u64> {
     let mut total = 0;
     for table in TABLES {
         let mut table_total = 0_u64;
@@ -205,7 +211,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
             if batches.is_multiple_of(LOG_EVERY_BATCHES) {
                 tracing::info!(
                     table,
-                    project_id = wiki.0,
+                    project_id = %wiki.0,
                     wiki_id = %wiki.1,
                     removed = table_total,
                     "removing the dead bm25 branch"
@@ -218,7 +224,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
         if table_total > 0 {
             tracing::info!(
                 table,
-                project_id = wiki.0,
+                project_id = %wiki.0,
                 wiki_id = %wiki.1,
                 removed = table_total,
                 "removed the dead bm25 branch rows"
@@ -238,7 +244,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
 /// failure stay deleted.
 pub async fn run_pass_report(pool: &PgPool, pacing: &Pacing) -> Result<PassReport> {
     let mut removed = 0;
-    let mut handled: HashSet<(i32, String)> = HashSet::new();
+    let mut handled: HashSet<(Uuid, String)> = HashSet::new();
     for wiki in listed_wikis(pool).await? {
         removed += clean_wiki(pool, &wiki, pacing).await?;
         handled.insert(wiki);

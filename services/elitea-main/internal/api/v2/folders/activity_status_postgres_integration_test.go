@@ -16,12 +16,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 type activityRow struct {
-	ID       int `json:"id"`
+	ID       objectids.ConversationID `json:"id"`
 	Activity *struct {
 		State string `json:"state"`
 		Since string `json:"since"`
@@ -48,7 +49,7 @@ func readActivityListing(t *testing.T, pool *pgxpool.Pool, userID string) activi
 	h := handler.NewHandler(&mockFolderRepo{}).WithPool(pool)
 	router := chi.NewRouter()
 	router.Route("/api/v2/projects/{projectID}/folders", func(r chi.Router) { r.Mount("/", h.Routes()) })
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/1/folders/?grouped=true", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/"+pinnedProjectPath+"/folders/?grouped=true", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: userID}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -65,15 +66,15 @@ func readActivityListing(t *testing.T, pool *pgxpool.Pool, userID string) activi
 func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_participants (id, entity_name, entity_meta)
-		VALUES (1, 'user', '{"id": 7}'), (2, 'application', '{"id": 41}') ON CONFLICT DO NOTHING`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+		VALUES (1, 'user', '{"id": 7}'), (2, 'application', '{"id": "00000000-0000-0000-0000-000000000041"}') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	running := seedPinnedListingConversation(t, pool, "autotest_running", true)
 	paused := seedPinnedListingConversation(t, pool, "autotest_paused", true)
 	done := seedPinnedListingConversation(t, pool, "autotest_done", true)
 	for _, statement := range []struct {
-		conversation int
+		conversation objectids.ConversationID
 		author       int
 		streaming    bool
 		meta         string
@@ -82,24 +83,24 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 		{paused, 2, false, `{"authorization_requests": [{}]}`},
 		{done, 2, false, `{}`},
 	} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_message_group (conversation_id, author_participant_id, is_streaming, meta, created_at)
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, author_participant_id, is_streaming, meta, created_at)
 			VALUES ($1, $2, $3, $4::jsonb, clock_timestamp() AT TIME ZONE 'UTC')`,
 			statement.conversation, statement.author, statement.streaming, statement.meta); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A file rode a message of the finished conversation only (issue 3748).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_message_items (message_group_id, item_type)
-		SELECT id, 'attachment_message' FROM p_1.chat_message_group WHERE conversation_id = $1 LIMIT 1`, done); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (message_group_id, item_type, order_index, created_at)
+		SELECT id, 'attachment_message', 0, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 LIMIT 1`, done); err != nil {
 		t.Fatal(err)
 	}
 	// User 7 read the finished conversation.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_conversation_reads (conversation_id, user_id) VALUES ($1, 7)`, done); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversation_reads (conversation_id, user_id) VALUES ($1, 7)`, done); err != nil {
 		t.Fatal(err)
 	}
 
 	listing := readActivityListing(t, pool, "7")
-	rows := map[int]activityRow{}
+	rows := map[objectids.ConversationID]activityRow{}
 	needsYou := 0
 	for _, group := range listing.DateGroups {
 		needsYou += group.NeedsYou
@@ -112,10 +113,10 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	}
 	for id, row := range rows {
 		if row.HasAttachments != (id == done) {
-			t.Errorf("conversation %d has_attachments = %v, want %v", id, row.HasAttachments, id == done)
+			t.Errorf("conversation %s has_attachments = %v, want %v", id, row.HasAttachments, id == done)
 		}
 	}
-	want := map[int]struct {
+	want := map[objectids.ConversationID]struct {
 		state  string
 		unread bool
 	}{running: {"running", false}, paused: {"needs_you", true}, done: {"idle", false}}
@@ -123,7 +124,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 		row, ok := rows[id]
 		if !ok || row.Activity == nil || row.Activity.State != expected.state || row.Unread != expected.unread ||
 			row.Activity.Since == "" || row.LastActivityAt == "" {
-			t.Fatalf("row %d = %+v, want state %s, unread %v", id, row, expected.state, expected.unread)
+			t.Fatalf("row %s = %+v, want state %s, unread %v", id, row, expected.state, expected.unread)
 		}
 	}
 
@@ -131,14 +132,14 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	for _, group := range readActivityListing(t, pool, "8").DateGroups {
 		for _, row := range group.Conversations {
 			if row.ID == done && !row.Unread {
-				t.Fatalf("user 8's row %d = %+v, want unread", done, row)
+				t.Fatalf("user 8's row %s = %+v, want unread", done, row)
 			}
 		}
 	}
 
 	// A pinned paused conversation counts in the pinned section.
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at)
-		VALUES ('conversation', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, paused); err != nil {
+		VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, paused); err != nil {
 		t.Fatal(err)
 	}
 	pinned := readActivityListing(t, pool, "7").Pinned

@@ -19,9 +19,13 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 const wikiHistoryUser int64 = 4242
+
+// wikiSchema is the tenant schema of the default test project.
+var wikiSchema = g7Schema(uint64(postgresIntegrationTenant))
 
 func newWikiHistoryRepo(t *testing.T) *ProviderChatRepo {
 	t.Helper()
@@ -35,10 +39,10 @@ func newWikiHistoryRepo(t *testing.T) *ProviderChatRepo {
 func wikiQuestion(chatKey, invocation, text string) providerchat.Question {
 	return providerchat.Question{
 		Source:       providerchat.DeepWikiSource,
-		ProjectID:    objectids.ProjectID(postgresIntegrationTenant),
+		ProjectID:    objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
 		UserID:       wikiHistoryUser,
 		ChatKey:      chatKey,
-		ToolkitID:    77,
+		ToolkitID:    objectids.ToolkitIDFromTestNumber(77),
 		ToolkitName:  "Wikis",
 		Capability:   "ask",
 		Question:     text,
@@ -49,7 +53,7 @@ func wikiQuestion(chatKey, invocation, text string) providerchat.Question {
 func wikiAnswer(invocation, text string, isError bool) providerchat.Answer {
 	return providerchat.Answer{
 		Source:       providerchat.DeepWikiSource,
-		ProjectID:    objectids.ProjectID(postgresIntegrationTenant),
+		ProjectID:    objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
 		UserID:       wikiHistoryUser,
 		InvocationID: invocation,
 		Content:      text,
@@ -63,15 +67,15 @@ func transcript(t *testing.T, repo *ProviderChatRepo, chatKey string) []string {
 	t.Helper()
 	rows, err := repo.pool.Query(context.Background(), fmt.Sprintf(`
 SELECT p.entity_name, mt.content
-FROM p_%d.chat_conversations c
-JOIN p_%d.chat_message_group mg ON mg.conversation_id = c.id
-JOIN p_%d.chat_participants p ON p.id = mg.author_participant_id
-JOIN p_%d.chat_message_items mi ON mi.message_group_id = mg.id
-JOIN p_%d.chat_messages_text mt ON mt.id = mi.id
+FROM %s.chat_conversations c
+JOIN %s.chat_message_group mg ON mg.conversation_id = c.id
+JOIN %s.chat_participants p ON p.id = mg.author_participant_id
+JOIN %s.chat_message_items mi ON mi.message_group_id = mg.id
+JOIN %s.chat_messages_text mt ON mt.id = mi.id
 WHERE c.meta->>'wiki_chat_key' = $1
 ORDER BY mg.id`,
-		postgresIntegrationTenant, postgresIntegrationTenant, postgresIntegrationTenant,
-		postgresIntegrationTenant, postgresIntegrationTenant), chatKey)
+		wikiSchema, wikiSchema, wikiSchema,
+		wikiSchema, wikiSchema), chatKey)
 	if err != nil {
 		t.Fatalf("read transcript: %v", err)
 	}
@@ -95,8 +99,8 @@ func countConversations(t *testing.T, repo *ProviderChatRepo, chatKey string) in
 	t.Helper()
 	var count int
 	if err := repo.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT count(*) FROM p_%d.chat_conversations WHERE meta->>'wiki_chat_key' = $1`,
-		postgresIntegrationTenant), chatKey).Scan(&count); err != nil {
+		`SELECT count(*) FROM %s.chat_conversations WHERE meta->>'wiki_chat_key' = $1`,
+		wikiSchema), chatKey).Scan(&count); err != nil {
 		t.Fatalf("count conversations: %v", err)
 	}
 	return count
@@ -270,8 +274,8 @@ SELECT c.meta->>'is_hidden', c.source,
        c.meta->'single_participant'->>'entity_name',
        c.meta->'single_participant'->'entity_meta'->>'id',
        c.name
-FROM p_%d.chat_conversations c WHERE c.meta->>'wiki_chat_key' = $1`,
-		postgresIntegrationTenant), "chat-f").
+FROM %s.chat_conversations c WHERE c.meta->>'wiki_chat_key' = $1`,
+		wikiSchema), "chat-f").
 		Scan(&hidden, &source, &entityName, &entityID, &name); err != nil {
 		t.Fatalf("read conversation: %v", err)
 	}
@@ -281,8 +285,8 @@ FROM p_%d.chat_conversations c WHERE c.meta->>'wiki_chat_key' = $1`,
 	if source != providerchat.DeepWikiSource {
 		t.Errorf("source = %q, want %q", source, providerchat.DeepWikiSource)
 	}
-	if entityName != providerchat.ParticipantEntity || entityID != "77" {
-		t.Errorf("single_participant = %q/%q, want %q/77", entityName, entityID, providerchat.ParticipantEntity)
+	if entityName != providerchat.ParticipantEntity || entityID != objectids.ToolkitIDFromTestNumber(77).String() {
+		t.Errorf("single_participant = %q/%q, want %q/%s", entityName, entityID, providerchat.ParticipantEntity, objectids.ToolkitIDFromTestNumber(77))
 	}
 	if name != "a question" {
 		t.Errorf("name = %q, want the question that opened it", name)
@@ -342,10 +346,10 @@ func TestAFailedRunIsRecordedAsAnErrorTurn(t *testing.T) {
 	var isError bool
 	if err := repo.pool.QueryRow(context.Background(), fmt.Sprintf(`
 SELECT (mg.meta->>'is_error')::boolean
-FROM p_%d.chat_conversations c
-JOIN p_%d.chat_message_group mg ON mg.conversation_id = c.id
+FROM %s.chat_conversations c
+JOIN %s.chat_message_group mg ON mg.conversation_id = c.id
 WHERE c.meta->>'wiki_chat_key' = $1 AND mg.reply_to_id IS NOT NULL`,
-		postgresIntegrationTenant, postgresIntegrationTenant), "chat-h").Scan(&isError); err != nil {
+		wikiSchema, wikiSchema), "chat-h").Scan(&isError); err != nil {
 		t.Fatalf("read answer meta: %v", err)
 	}
 	if !isError {
@@ -358,7 +362,7 @@ WHERE c.meta->>'wiki_chat_key' = $1 AND mg.reply_to_id IS NOT NULL`,
 func inventoryQuestion(chatKey, invocation string, toolkit int64) providerchat.Question {
 	question := wikiQuestion(chatKey, invocation, "Which services call billing?")
 	question.Source = providerchat.InventorySource
-	question.ToolkitID = objectids.ToolkitID(toolkit)
+	question.ToolkitID = objectids.ToolkitIDFromTestNumber(uint64(toolkit))
 	question.ToolkitName = "inventory_search"
 	question.Capability = ""
 	question.Model = "gpt-5"
@@ -371,9 +375,9 @@ func conversationsFor(t *testing.T, repo *ProviderChatRepo, source, chatKey stri
 	t.Helper()
 	rows, err := repo.pool.Query(context.Background(), fmt.Sprintf(`
 SELECT c.meta->'single_participant'->'entity_meta'->>'id'
-FROM p_%d.chat_conversations c
+FROM %s.chat_conversations c
 WHERE c.source = $1 AND c.meta->>'chat_key' = $2 AND c.meta->>'is_hidden' = 'true'
-ORDER BY c.id`, postgresIntegrationTenant), source, chatKey)
+ORDER BY c.meta->'single_participant'->'entity_meta'->>'id'`, wikiSchema), source, chatKey)
 	if err != nil {
 		t.Fatalf("read conversations: %v", err)
 	}
@@ -395,14 +399,9 @@ func TestAnInventoryTurnIsFiledUnderItsSourceWithItsResult(t *testing.T) {
 	repo := newWikiHistoryRepo(t)
 	ctx := context.Background()
 	// The facade only knows the path's tool family; the label is the row's.
-	// This private database has no toolkit table (the platform migrations
-	// own it), so the test creates the two columns the lookup reads.
-	if _, err := repo.pool.Exec(ctx, fmt.Sprintf(`
-CREATE TABLE p_%[1]d.elitea_tools (id bigint PRIMARY KEY, name varchar(128) NOT NULL);
-INSERT INTO p_%[1]d.elitea_tools (id, name) VALUES (91, 'Payments graph')`,
-		postgresIntegrationTenant)); err != nil {
-		t.Fatalf("seed the toolkit: %v", err)
-	}
+	// The label comes from the toolkit row, so the test files a real toolkit.
+	toolkit := dbtest.On(repo.pool).SeedToolkit(t, objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
+		dbtest.ToolkitSeed{ID: objectids.ToolkitIDFromTestNumber(91), Name: "Payments graph"})
 	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-a", "inv-i1", 91)); err != nil {
 		t.Fatalf("record question: %v", err)
 	}
@@ -413,15 +412,15 @@ INSERT INTO p_%[1]d.elitea_tools (id, name) VALUES (91, 'Payments graph')`,
 		t.Fatalf("record answer: written=%v err=%v", written, err)
 	}
 
-	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-a"); fmt.Sprint(got) != "[91]" {
-		t.Fatalf("conversations = %v, want one filed under toolkit 91", got)
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-a"); fmt.Sprint(got) != fmt.Sprintf("[%s]", toolkit) {
+		t.Fatalf("conversations = %v, want one filed under toolkit %s", got, toolkit)
 	}
 	var model, tokens, citation string
 	if err := repo.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT q.meta->>'llm_model', a.meta->'result'->>'tokens_in', a.meta->'result'->'citations'->0->>'entity_id'
-FROM p_%d.chat_message_group q
-JOIN p_%d.chat_message_group a ON a.reply_to_id = q.id
-WHERE q.task_id = $1`, postgresIntegrationTenant, postgresIntegrationTenant), "inv-i1").
+FROM %s.chat_message_group q
+JOIN %s.chat_message_group a ON a.reply_to_id = q.id
+WHERE q.task_id = $1`, wikiSchema, wikiSchema), "inv-i1").
 		Scan(&model, &tokens, &citation); err != nil {
 		t.Fatalf("read turn meta: %v", err)
 	}
@@ -430,8 +429,8 @@ WHERE q.task_id = $1`, postgresIntegrationTenant, postgresIntegrationTenant), "i
 	}
 	var label string
 	if err := repo.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT meta->'single_participant'->'entity_meta'->>'name' FROM p_%d.chat_conversations
-WHERE source = 'inventory' AND meta->>'chat_key' = 'ask-a'`, postgresIntegrationTenant)).Scan(&label); err != nil {
+SELECT meta->'single_participant'->'entity_meta'->>'name' FROM %s.chat_conversations
+WHERE source = 'inventory' AND meta->>'chat_key' = 'ask-a'`, wikiSchema)).Scan(&label); err != nil {
 		t.Fatalf("read the conversation: %v", err)
 	}
 	if label != "Payments graph" {
@@ -451,7 +450,7 @@ func TestAKeyFromAnotherToolkitOrSourceIsNeverAppendedTo(t *testing.T) {
 	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-b", "inv-i3", 92)); err != nil {
 		t.Fatalf("record question: %v", err)
 	}
-	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-b"); fmt.Sprint(got) != "[91 92]" {
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-b"); fmt.Sprint(got) != fmt.Sprintf("[%s %s]", objectids.ToolkitIDFromTestNumber(91), objectids.ToolkitIDFromTestNumber(92)) {
 		t.Fatalf("conversations = %v, want one per toolkit", got)
 	}
 

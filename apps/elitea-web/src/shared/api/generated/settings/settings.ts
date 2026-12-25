@@ -3271,6 +3271,228 @@ export function useCreateRunCapOverride<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type getNewAgentRunCapsResponse200 = {
+  data: AgentRunCaps;
+  status: 200;
+};
+
+export type getNewAgentRunCapsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getNewAgentRunCapsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getNewAgentRunCapsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getNewAgentRunCapsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getNewAgentRunCapsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getNewAgentRunCapsResponseSuccess =
+  getNewAgentRunCapsResponse200 & {
+    headers: Headers;
+  };
+export type getNewAgentRunCapsResponseError = (
+  | getNewAgentRunCapsResponse400
+  | getNewAgentRunCapsResponse401
+  | getNewAgentRunCapsResponse403
+  | getNewAgentRunCapsResponse500
+  | getNewAgentRunCapsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getNewAgentRunCapsResponse =
+  getNewAgentRunCapsResponseSuccess | getNewAgentRunCapsResponseError;
+
+export const getGetNewAgentRunCapsUrl = (projectId: string) => {
+  return `/elitea_core/run_caps/prompt_lib/${projectId}`;
+};
+
+/**
+ * Client contract 2.0. getAgentRunCaps for an agent that has no id yet: the answer is the tier of a new agent (low), the tier an imported agent is checked against. Same body, same permission (`models.applications.application.details` in the project).
+ * @summary Read the platform run caps of the tier of an agent not saved yet
+ */
+export const getNewAgentRunCaps = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getNewAgentRunCapsResponse> => {
+  return eliteaFetch<getNewAgentRunCapsResponse>(
+    getGetNewAgentRunCapsUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetNewAgentRunCapsQueryKey = (projectId: string) => {
+  return [`/elitea_core/run_caps/prompt_lib/${projectId}`] as const;
+};
+
+export const getGetNewAgentRunCapsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetNewAgentRunCapsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getNewAgentRunCaps>>
+  > = ({ signal }) =>
+    getNewAgentRunCaps(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetNewAgentRunCapsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getNewAgentRunCaps>>
+>;
+export type GetNewAgentRunCapsQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetNewAgentRunCaps<
+  TData = Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+          TError,
+          Awaited<ReturnType<typeof getNewAgentRunCaps>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetNewAgentRunCaps<
+  TData = Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+          TError,
+          Awaited<ReturnType<typeof getNewAgentRunCaps>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetNewAgentRunCaps<
+  TData = Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the platform run caps of the tier of an agent not saved yet
+ */
+
+export function useGetNewAgentRunCaps<
+  TData = Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNewAgentRunCaps>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetNewAgentRunCapsQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type getAgentRunCapsResponse200 = {
   data: AgentRunCaps;
   status: 200;
@@ -3319,18 +3541,18 @@ export type getAgentRunCapsResponse =
 
 export const getGetAgentRunCapsUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/run_caps/prompt_lib/${projectId}/${applicationId}`;
 };
 
 /**
- * ADR-0041 decision 3, issue 3137. The agent's risk tier and the platform's caps at it, which the agent editor shows beside the author's own meta.run_caps: a version save and an import refuse an author cap above these (RUN_CAP_ABOVE_TIER). A cap of 0 is no cap. application_id 0 answers the tier of a new agent (low), the tier an imported agent is checked against. Requires `models.applications.application.details` in the project. NOTE(W2): internal/api/v2/runcaps/tier.go (`TierCapsHandler.Read`).
+ * ADR-0041 decision 3, issue 3137. The agent's risk tier and the platform's caps at it, which the agent editor shows beside the author's own meta.run_caps: a version save and an import refuse an author cap above these (RUN_CAP_ABOVE_TIER). A cap of 0 is no cap. An agent not saved yet has no id: getNewAgentRunCaps answers the tier of a new agent (low), the tier an imported agent is checked against. Requires `models.applications.application.details` in the project. NOTE(W2): internal/api/v2/runcaps/tier.go (`TierCapsHandler.Read`).
  * @summary Read the platform run caps of an agent's risk tier
  */
 export const getAgentRunCaps = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentRunCapsResponse> => {
   return eliteaFetch<getAgentRunCapsResponse>(
@@ -3344,7 +3566,7 @@ export const getAgentRunCaps = async (
 
 export const getGetAgentRunCapsQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     `/elitea_core/run_caps/prompt_lib/${projectId}/${applicationId}`,
@@ -3356,7 +3578,7 @@ export const getGetAgentRunCapsQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3406,7 +3628,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3434,7 +3656,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3462,7 +3684,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3486,7 +3708,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5663,7 +5885,7 @@ export type patchEntitySettingsResponse =
 
 export const getPatchEntitySettingsUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
 ) => {
   return `/elitea_core/entity_settings/prompt_lib/${projectId}/${conversationId}`;
 };
@@ -5676,7 +5898,7 @@ export const getPatchEntitySettingsUrl = (
  */
 export const patchEntitySettings = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<patchEntitySettingsResponse> => {
@@ -5717,7 +5939,7 @@ export const patchEntitySettings = async (
 
 export const getPatchEntitySettingsQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest?: BatchEntitySettingsRequest,
 ) => {
   return [
@@ -5732,7 +5954,7 @@ export const getPatchEntitySettingsQueryOptions = <
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5790,7 +6012,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options: {
     query: Partial<
@@ -5819,7 +6041,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5848,7 +6070,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5873,7 +6095,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5942,7 +6164,7 @@ export type replaceParticipantSettingsResponse =
 
 export const getReplaceParticipantSettingsUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
 ) => {
   return `/elitea_core/entity_settings/prompt_lib/${projectId}/${conversationId}/${participantId}`;
@@ -5957,7 +6179,7 @@ export const getReplaceParticipantSettingsUrl = (
  */
 export const replaceParticipantSettings = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -5999,7 +6221,7 @@ export const replaceParticipantSettings = async (
 
 export const getReplaceParticipantSettingsQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest?: ParticipantSettingsRequest,
 ) => {
@@ -6015,7 +6237,7 @@ export const getReplaceParticipantSettingsQueryOptions = <
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6080,7 +6302,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options: {
@@ -6110,7 +6332,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6140,7 +6362,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6166,7 +6388,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {

@@ -9,6 +9,7 @@
 //! untouched, with a breaker; a refusal: the run FAILED with the gateway's
 //! code; the call cap), and that an unchanged document never calls a model.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -395,7 +396,7 @@ pub(super) async fn search(host: &ClaimIndexToolHost, arguments: Value) -> Value
     }]));
     host.call(IndexToolCall {
         tool: IndexToolName::SearchIndex,
-        toolkit_id: 41,
+        toolkit_id: ToolkitId::from_test_number(41),
         catalog: &catalog,
         doctype: "document",
         arguments: &arguments,

@@ -25,7 +25,7 @@ fn mobile_body(name: &str) -> Value {
 /// Pi's `signIns()` (extensions/pi-elitea/src/decide.ts).
 fn pi_body() -> Value {
     json!({
-        "project_id": 7,
+        "project_id": "254d24d7-d582-43db-8eba-218657890e39",
         "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
         "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
         "thread_id": "thread-1",

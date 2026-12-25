@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -268,10 +269,10 @@ func (s *AgentIdentityBindings) ListBindings(ctx context.Context, filter agentid
 	rows, err := s.pool.Query(ctx, `
 SELECT `+agentIdentityBindingSelectColumnList+`
 FROM elitea_identity.agent_identity_bindings
-WHERE ($1::bigint = 0 OR tenant_project_id = $1)
+WHERE ($1::uuid IS NULL OR tenant_project_id = $1)
   AND ($2::text = '' OR state = $2)
 ORDER BY created_at DESC, id DESC
-LIMIT $3 OFFSET $4`, filter.TenantProjectID, string(filter.State), limit, offset)
+LIMIT $3 OFFSET $4`, nullableID(filter.TenantProjectID), string(filter.State), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list agent identity bindings: %w", err)
 	}
@@ -445,7 +446,6 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 	return securityaudit.SecurityEvent{
 		Type:             securityaudit.TypeBindingChanged,
 		Time:             b.UpdatedAt,
-		TenantProjectID:  b.TenantProjectID,
 		Action:           action,
 		Reasons:          reasons,
 		PrincipalRef:     auditUserRef(b.LastTransitionBy),
@@ -454,7 +454,7 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 		ResourceID:       b.ID,
 		PolicyRevisionID: b.PolicyRevisionID,
 		RevocationEpoch:  b.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(b.TenantProjectID))
 }
 
 func bindingVerb(state agentidentity.BindingState) string {

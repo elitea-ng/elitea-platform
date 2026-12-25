@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 )
@@ -46,7 +47,7 @@ var signalTime = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 func hostRefused() *runtimev1.EgressSignalV1 {
 	return &runtimev1.EgressSignalV1{
 		EventId: uuid.NewString(), Type: runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED,
-		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-1", ProjectId: 7,
+		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-1", ProjectId: "00000000-0000-0000-0000-000000000007",
 		Count: 3, FirstSeenUnixMs: signalTime.UnixMilli(), LastSeenUnixMs: signalTime.Add(time.Second).UnixMilli(),
 	}
 }
@@ -73,7 +74,7 @@ func TestReportSignalsMapsEachEntry(t *testing.T) {
 		t.Fatalf("%v %v", response, err)
 	}
 	got := sink.batches[0]
-	if got[0].Type != refusalsignal.HostRefused || got[0].ExecutionID != "exec-1" || got[0].ProjectID != 7 ||
+	if got[0].Type != refusalsignal.HostRefused || got[0].ExecutionID != "exec-1" || got[0].ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		got[0].Host != "evil.example" || got[0].Port != 443 || got[0].ClientKey != "" || got[0].Count != 3 ||
 		!got[0].FirstSeen.Equal(signalTime) || !got[0].LastSeen.Equal(signalTime.Add(time.Second)) {
 		t.Fatalf("host refused: %+v", got[0])
@@ -81,7 +82,7 @@ func TestReportSignalsMapsEachEntry(t *testing.T) {
 	if got[1].Type != refusalsignal.VolumeLimit || got[1].Reason != "run-byte-limit" {
 		t.Fatalf("volume limit: %+v", got[1])
 	}
-	if got[2].Type != refusalsignal.TokenInvalid || got[2].ExecutionID != "" || got[2].ProjectID != 0 || got[2].ClientKey != "203.0.113.9" {
+	if got[2].Type != refusalsignal.TokenInvalid || got[2].ExecutionID != "" || got[2].ProjectID != (objectids.ProjectID{}) || got[2].ClientKey != "203.0.113.9" {
 		t.Fatalf("token invalid: %+v", got[2])
 	}
 }
@@ -112,10 +113,10 @@ func TestReportSignalsRefusesMalformedEntriesOneByOne(t *testing.T) {
 		"no type":             func(s *runtimev1.EgressSignalV1) { s.Type = 0 },
 		"no count":            func(s *runtimev1.EgressSignalV1) { s.Count = 0 },
 		"a window backwards":  func(s *runtimev1.EgressSignalV1) { s.LastSeenUnixMs = s.FirstSeenUnixMs - 1 },
-		"a run without a key": func(s *runtimev1.EgressSignalV1) { s.ExecutionId, s.ProjectId = "", 0 },
+		"a run without a key": func(s *runtimev1.EgressSignalV1) { s.ExecutionId, s.ProjectId = "", "" },
 		"a run and a key":     func(s *runtimev1.EgressSignalV1) { s.ClientKey = "203.0.113.9" },
 		"a run and no project": func(s *runtimev1.EgressSignalV1) {
-			s.ProjectId = 0
+			s.ProjectId = ""
 		},
 		"a port past 65535": func(s *runtimev1.EgressSignalV1) { s.Port = 70000 },
 	}
@@ -126,7 +127,7 @@ func TestReportSignalsRefusesMalformedEntriesOneByOne(t *testing.T) {
 		entries = append(entries, entry)
 	}
 	tokenWithRun := tokenInvalid()
-	tokenWithRun.ExecutionId, tokenWithRun.ProjectId = "exec-1", 7
+	tokenWithRun.ExecutionId, tokenWithRun.ProjectId = "exec-1", "00000000-0000-0000-0000-000000000007"
 	wideKey := tokenInvalid()
 	wideKey.ClientKey = "2001:db8::/48"
 	entries = append(entries, tokenWithRun, wideKey)

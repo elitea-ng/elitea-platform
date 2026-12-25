@@ -75,10 +75,10 @@ func TestActiveIndexTargetGuardUsesDurableNonterminalIdentity(t *testing.T) {
 	guard := sql[start : start+end]
 	for _, fragment := range []string{
 		"j.tenant_id = sqlc.arg(tenant_id)::text",
-		"j.resource_project_id = sqlc.arg(resource_project_id)::integer",
-		"j.projection_project_id = sqlc.arg(projection_project_id)::integer",
+		"j.resource_project_id = sqlc.arg(resource_project_id)",
+		"j.projection_project_id = sqlc.arg(projection_project_id)",
 		"i.capability_id = j.capability_id",
-		"i.toolkit_id = sqlc.arg(toolkit_id)::integer",
+		"i.toolkit_id = sqlc.arg(toolkit_id)",
 		"i.index_name = sqlc.arg(index_name)::text",
 		"j.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')",
 		"LIMIT 2",

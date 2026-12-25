@@ -18,13 +18,13 @@
 //! Every saved and deleted id goes to the turn's [`Recorder`], for the
 //! commit's `local_work` report.
 
+use elitea_object_ids::ProjectId;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use elitea_agent_runtime::host::{
     HostError, HostErrorCode, MemoryEntry, MemoryRecall, MemoryStore,
 };
-use elitea_object_ids::ProjectId;
 use reqwest::Method;
 use serde_json::{Value, json};
 

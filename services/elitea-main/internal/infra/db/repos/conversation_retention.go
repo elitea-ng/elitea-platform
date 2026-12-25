@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -39,18 +38,18 @@ const conversationActivitySQL = `COALESCE(
 // agent (application participant) of it. An agent is keyed by its OWN
 // project, which may differ from the conversation's for a public agent; a
 // participant row without a project id is the conversation's project's.
-const conversationHeldSQL = `EXISTS (
+var conversationHeldSQL = `EXISTS (
 	SELECT 1 FROM elitea_runtime.legal_holds h
 	 WHERE h.released_at IS NULL
-	   AND (   (h.scope = 'project' AND h.project_id = $1)
+	   AND (   (h.scope = 'project' AND ` + holdOnProject("h", "$1::uuid::text") + `)
 	        OR (h.scope = 'user' AND h.user_id = c.author_id)
 	        OR (h.scope = 'agent' AND EXISTS (
 	               SELECT 1 FROM %[1]s.chat_participant_mapping m
 	                 JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 	                WHERE m.conversation_id = c.id
 	                  AND p.entity_name = 'application'
-	                  AND p.entity_meta->>'id' = h.agent_id::text
-	                  AND COALESCE(p.entity_meta->>'project_id', $1::text) = h.project_id::text))))`
+	                  AND ` + holdOnAgent("h", "p.entity_meta->>'id'") + `
+	                  AND ` + holdOnProject("h", "COALESCE(p.entity_meta->>'project_id', $1::uuid::text)") + `))))`
 
 // holdQuerier is the read a hold check needs: a pool for a route that writes
 // in one statement, the caller's transaction otherwise.
@@ -79,13 +78,13 @@ func legalHoldsPresent(ctx context.Context, q holdQuerier) (bool, error) {
 
 // conversationHeld reports whether an active legal hold covers the
 // conversation.
-func conversationHeld(ctx context.Context, tx holdQuerier, projectID string, id int64) (bool, error) {
+func conversationHeld(ctx context.Context, tx holdQuerier, projectID string, id objectids.ConversationID) (bool, error) {
 	present, err := legalHoldsPresent(ctx, tx)
 	if err != nil || !present {
 		return false, err
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return false, nil // not a tenant id: no hold can name it
 	}
 	var held bool
@@ -100,12 +99,17 @@ func conversationHeld(ctx context.Context, tx holdQuerier, projectID string, id 
 }
 
 // conversationHeldByUUID is conversationHeld for a conversation addressed by
-// its uuid; a conversation that does not exist is not held.
+// the text of its GUID; text that is not one names no conversation, which is
+// not held.
 func conversationHeldByUUID(ctx context.Context, q holdQuerier, projectID objectids.ProjectID, conversationUUID string) (bool, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
-	var id int64
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema(project)),
-		conversationUUID).Scan(&id)
+	project := projectID.String()
+	wanted, ok := objectids.Param[objectids.ConversationID](conversationUUID)
+	if !ok {
+		return false, nil
+	}
+	var id objectids.ConversationID
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1`, schema(project)),
+		wanted).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -117,7 +121,7 @@ func conversationHeldByUUID(ctx context.Context, q holdQuerier, projectID object
 
 // refuseIfHeld answers legalHoldRefusal when an active hold covers the
 // conversation, nil otherwise.
-func refuseIfHeld(ctx context.Context, q holdQuerier, projectID string, id int64) error {
+func refuseIfHeld(ctx context.Context, q holdQuerier, projectID string, id objectids.ConversationID) error {
 	held, err := conversationHeld(ctx, q, projectID, id)
 	if err != nil {
 		return err
@@ -129,7 +133,7 @@ func refuseIfHeld(ctx context.Context, q holdQuerier, projectID string, id int64
 }
 
 // ConversationHeld reports whether an active legal hold covers the
-// conversation (numeric id or uuid). The conversation-wide attachment delete
+// conversation (by its GUID). The conversation-wide attachment delete
 // asks before it removes any bytes, because it removes them before the row
 // write that would otherwise refuse.
 func (r *ConversationsRepo) ConversationHeld(ctx context.Context, projectID, conversationID string) (bool, error) {
@@ -137,13 +141,13 @@ func (r *ConversationsRepo) ConversationHeld(ctx context.Context, projectID, con
 	if err != nil {
 		return false, err
 	}
-	return conversationHeld(ctx, r.pool, projectID, id.Int64())
+	return conversationHeld(ctx, r.pool, projectID, id)
 }
 
 // RetentionTenantProjects lists the projects whose tenant schema carries the
 // chat tables, in id order. The name match is the one every
 // other catalogue scan uses.
-func (r *ConversationsRepo) RetentionTenantProjects(ctx context.Context) ([]int64, error) {
+func (r *ConversationsRepo) RetentionTenantProjects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+tenantschema.SQLProjectID("namespace.nspname")+` AS project_id
 		  FROM pg_class AS relation
@@ -155,14 +159,14 @@ func (r *ConversationsRepo) RetentionTenantProjects(ctx context.Context) ([]int6
 	if err != nil {
 		return nil, fmt.Errorf("conversation retention: list tenants: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 // ExpiredConversations returns up to limit conversations of the project whose
 // last activity is before cutoff and that no active legal hold covers, oldest
 // first.
 func (r *ConversationsRepo) ExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) ([]retentionapp.Candidate, error) {
-	s := schema(strconv.FormatInt(projectID.Int64(), 10))
+	s := schema(projectID.String())
 	activity := fmt.Sprintf(conversationActivitySQL, s)
 	held := fmt.Sprintf(conversationHeldSQL, s)
 
@@ -192,7 +196,7 @@ func (r *ConversationsRepo) ExpiredConversations(ctx context.Context, projectID 
 // activity is before cutoff and that an active legal hold keeps. It reads
 // the whole tenant, so the sweep asks once per project per pass.
 func (r *ConversationsRepo) HeldExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error) {
-	s := schema(strconv.FormatInt(projectID.Int64(), 10))
+	s := schema(projectID.String())
 	var heldCount int64
 	if err := r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT count(*) FROM (
@@ -224,7 +228,7 @@ func retentionOutcome(ctx context.Context, tx pgx.Tx, project string, conversati
 	if !expired {
 		return retentionapp.Active, nil
 	}
-	held, err := conversationHeld(ctx, tx, project, conversationID.Int64())
+	held, err := conversationHeld(ctx, tx, project, conversationID)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +243,7 @@ func retentionOutcome(ctx context.Context, tx pgx.Tx, project string, conversati
 // not held, and journals its stored attachments in the same transaction.
 // It returns the outcome and the number of attachment objects journalled.
 func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID, cutoff time.Time) (retentionapp.Outcome, int, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	s := schema(project)
 
 	tx, err := r.pool.Begin(ctx)
@@ -258,7 +262,7 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 	// Runs and answers before the conversation (see beginAnswerDelete). When
 	// the checks below keep the conversation, the rollback also undoes the
 	// cancellation, so no run stops for a conversation that stays.
-	if err := beginAnswerDelete(ctx, tx, project, "conversation_id", []int64{conversationID.Int64()}); err != nil {
+	if err := beginAnswerDelete(ctx, tx, project, "conversation_id", []objectids.ConversationID{conversationID}); err != nil {
 		return "", 0, err
 	}
 
@@ -266,7 +270,7 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 	// SKIP LOCKED leaves a row someone else holds to them. The age is read by
 	// the next statement, not this one: it must see a message committed just
 	// before the lock. After the lock no message can be added.
-	var locked int64
+	var locked objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		SELECT c.id FROM %s.chat_conversations c WHERE c.id = $1 FOR UPDATE OF c SKIP LOCKED`, s),
 		conversationID).Scan(&locked)

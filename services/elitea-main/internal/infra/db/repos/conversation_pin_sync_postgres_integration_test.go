@@ -18,12 +18,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -37,7 +37,7 @@ type pinSyncPage struct {
 	Total      int              `json:"total"`
 	Rows       []map[string]any `json:"rows"`
 	Tombstones []struct {
-		ID     int64  `json:"id"`
+		ID     string `json:"id"`
 		Reason string `json:"reason"`
 	} `json:"tombstones"`
 	NextCursor string `json:"next_cursor"`
@@ -54,7 +54,7 @@ func pinSyncList(t *testing.T, pool *pgxpool.Pool, caller, cursor string, delta 
 	handler := conversations.NewHandler(NewConversationsRepo(pool)).WithPool(pool)
 	router := chi.NewRouter()
 	router.Get("/{projectID}", handler.List)
-	request := httptest.NewRequest(http.MethodGet, "/1?"+query.Encode(), nil)
+	request := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001?"+query.Encode(), nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -68,9 +68,9 @@ func pinSyncList(t *testing.T, pool *pgxpool.Pool, caller, cursor string, delta 
 	return page
 }
 
-func pinSyncRow(page pinSyncPage, id int64) map[string]any {
+func pinSyncRow(page pinSyncPage, id string) map[string]any {
 	for _, row := range page.Rows {
-		if n, _ := row["id"].(float64); int64(n) == id {
+		if got, _ := row["id"].(string); got == id {
 			return row
 		}
 	}
@@ -90,16 +90,16 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 
 	// User 7's private conversation, and a public one user 8 authored.
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "hello")
-	private, _ := strconv.ParseInt(numericID, 10, 64)
-	var public int64
-	if err := pool.QueryRow(ctx, `INSERT INTO p_1.chat_conversations (uuid, name, author_id, is_private, source, created_at)
+	private := numericID
+	var public string
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
 		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 	// Both rows settled well before the devices sync, so a full sync passes
 	// them and its cursor stands after them.
-	backdate(t, pool, "p_1.chat_conversations", private, time.Minute)
-	backdate(t, pool, "p_1.chat_conversations", public, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", public, time.Minute)
 
 	// Device B (user 7) and user 9 (a member who is no participant of the
 	// private conversation) each finish a full sync.
@@ -113,12 +113,12 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 		t.Fatalf("nothing changed, but the delta re-delivered the row: %+v", quiet.Rows)
 	}
 	var updatedBefore time.Time
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(updated_at, created_at) FROM p_1.chat_conversations WHERE id = $1`, private).Scan(&updatedBefore); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(updated_at, created_at) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, private).Scan(&updatedBefore); err != nil {
 		t.Fatal(err)
 	}
 
 	// Device A (or the web rail) pins it.
-	if err := pins.Pin(asUser("7"), "1", "conversation", numericID); err != nil {
+	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("Pin: %v", err)
 	}
 	page := pinSyncList(t, pool, "7", deviceB, true)
@@ -157,7 +157,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	deviceB = settled.NextCursor
 
 	// Unpin on device A: device B sees the row again, unpinned.
-	if err := pins.Unpin(asUser("7"), "1", "conversation", numericID); err != nil {
+	if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("Unpin: %v", err)
 	}
 	if r := pinSyncRow(pinSyncList(t, pool, "7", deviceB, true), private); r == nil || r["is_pinned"] != false {
@@ -168,7 +168,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	// so it re-delivers nothing.
 	time.Sleep(changesync.SettleWindow + time.Second)
 	afterUnpin := pinSyncList(t, pool, "7", deviceB, true).NextCursor
-	if err := pins.Unpin(asUser("7"), "1", "conversation", numericID); err != nil {
+	if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("repeated Unpin: %v", err)
 	}
 	if r := pinSyncRow(pinSyncList(t, pool, "7", afterUnpin, true), private); r != nil {
@@ -178,7 +178,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	// The pin is the project's shared pin (the web rail's semantics): a pin
 	// user 8 sets on the public conversation reaches user 9's delta too,
 	// without saying who pinned it.
-	if err := pins.Pin(asUser("8"), "1", "conversation", strconv.FormatInt(public, 10)); err != nil {
+	if err := pins.Pin(asUser("8"), "00000000-0000-0000-0000-000000000001", "conversation", public); err != nil {
 		t.Fatalf("Pin public: %v", err)
 	}
 	shared := pinSyncRow(pinSyncList(t, pool, "9", other, true), public)
@@ -193,17 +193,17 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 
 	// A caller who cannot see a conversation cannot pin it either (404, and
 	// nothing is stamped).
-	backdate(t, pool, "p_1.chat_conversations", private, 30*time.Second)
-	before := syncAt(t, pool, "p_1.chat_conversations", private)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, 30*time.Second)
+	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private)
 	// The refusal must be the access rule's 404, not any error: a 500 from
 	// the upsert, a 403 before the predicate runs, or a failing authority
 	// load would all leave the old `err == nil` check green.
-	refused := pins.Pin(asUser("9"), "1", "conversation", numericID)
+	refused := pins.Pin(asUser("9"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 	var refusal *apierr.APIError
 	if !errors.As(refused, &refusal) || refusal.Status != http.StatusNotFound {
 		t.Fatalf("user 9 pinning a private conversation it cannot see = %v, want the 404 access refusal", refused)
 	}
-	if after := syncAt(t, pool, "p_1.chat_conversations", private); !after.Equal(before) {
+	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private); !after.Equal(before) {
 		t.Fatalf("a refused pin stamped the conversation: %v -> %v", before, after)
 	}
 }
@@ -218,14 +218,14 @@ func TestDeletingAPinnedConversationIsOneDeletedTombstone(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "bye")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
-	if err := pins.Pin(asUser("7"), "1", "conversation", numericID); err != nil {
+	id := numericID
+	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatal(err)
 	}
-	backdate(t, pool, "p_1.chat_conversations", id, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", id, time.Minute)
 	cursor := pinSyncList(t, pool, "7", "", true).NextCursor
 
-	if _, err := repo.Delete(asUser("7"), "1", conversationUUID); err != nil {
+	if _, err := repo.Delete(asUser("7"), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	page := pinSyncList(t, pool, "7", cursor, true)
@@ -233,11 +233,11 @@ func TestDeletingAPinnedConversationIsOneDeletedTombstone(t *testing.T) {
 		t.Fatalf("the deleted conversation came back as a row: %+v", page.Rows)
 	}
 	if len(page.Tombstones) != 1 || page.Tombstones[0].ID != id || page.Tombstones[0].Reason != "deleted" {
-		t.Fatalf("tombstones = %+v, want one `deleted` for %d", page.Tombstones, id)
+		t.Fatalf("tombstones = %+v, want one `deleted` for %s", page.Tombstones, id)
 	}
 	var left int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.social_pins
-		WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1`, id).Scan(&left); err != nil {
+		WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1::uuid`, id).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 0 {
@@ -260,7 +260,7 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "racing")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
+	id := numericID
 	ctx := context.Background()
 
 	deleting, err := pool.Begin(ctx)
@@ -274,11 +274,11 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`SELECT set_config('elitea.sync_cascade', 'conversation', true)`,
-		`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_message_items WHERE message_group_id IN (SELECT id FROM p_1.chat_message_group WHERE conversation_id = $1)`,
-		`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_selected_conversations WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_conversations WHERE id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`,
 	} {
 		args := []any{id}
 		if !strings.Contains(statement, "$1") {
@@ -290,7 +290,9 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 	}
 
 	pinned := make(chan error, 1)
-	go func() { pinned <- pins.Pin(asUser("7"), "1", "conversation", numericID) }()
+	go func() {
+		pinned <- pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+	}()
 
 	// Wait until Pin is blocked on a lock the deleting transaction holds.
 	deadline := time.Now().Add(4 * time.Second)
@@ -314,7 +316,7 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationID(id)); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "00000000-0000-0000-0000-000000000001", objectids.ConversationID(uuid.MustParse(id))); err != nil {
 		t.Fatal(err)
 	}
 	if err := deleting.Commit(ctx); err != nil {
@@ -324,7 +326,7 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.social_pins
-		WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1`, id).Scan(&left); err != nil {
+		WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1::uuid`, id).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 0 {

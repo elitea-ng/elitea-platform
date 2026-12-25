@@ -333,8 +333,8 @@ export default function table(ctx) {
           ELITEA_INDEX_TYPES_ENABLED: "true",
           ELITEA_APPLICATION_SKILLS_ENABLED: "true",
           ELITEA_CONFIGURATIONS_ENABLED: "true",
-          // The public project is `e2e-public` (99), the same project VITE_PUBLIC_PROJECT_ID names (#3962).
-          ELITEA_AI_PROJECT_ID: "99",
+          // The public project is `e2e-public`, the fixed GUID the seed creates, the same project VITE_PUBLIC_PROJECT_ID names (#3962).
+          ELITEA_AI_PROJECT_ID: "00000000-0000-4000-8000-000000000099",
           SECRETS_MASTER_KEY: env.SECRETS_MASTER_KEY ?? "",
           // The two names resolve to loopback here (hostAliases), which the egress guard classes as private
           // like Docker's ranges (libs/go/egresslib/addrcheck/classify.go), so 127.0.0.0/8 is named too.
@@ -405,7 +405,7 @@ export default function table(ctx) {
           VITE_BASE_URI: "/app/",
           VITE_SOCKET_SERVER: "",
           VITE_SOCKET_PATH: "/socket.io",
-          VITE_PUBLIC_PROJECT_ID: "99",
+          VITE_PUBLIC_PROJECT_ID: "00000000-0000-4000-8000-000000000099",
           ELITEA_WEB_CONFIG_JS: path.join(web, "html", "config.js"),
         },
         setup: 'mkdir -p html/docs tmp/body tmp/proxy tmp/fastcgi tmp/uwsgi tmp/scgi',

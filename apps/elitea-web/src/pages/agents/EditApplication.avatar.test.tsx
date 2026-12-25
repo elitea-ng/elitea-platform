@@ -23,7 +23,7 @@ import { testTimeout } from '@/test/timeouts';
 
 installCodeMirrorTestPolyfills();
 
-const media = (hex: string, ext: string) => `/api/v2/agent_media/9/${hex.repeat(32)}.${ext}`;
+const media = (hex: string, ext: string) => `/api/v2/agent_media/00000009-0000-4000-8001-000000000000/${hex.repeat(32)}.${ext}`;
 const STILL = media('ab', 'png');
 const THINKING = media('cd', 'webp');
 const SPEAKING = media('ef', 'webm');
@@ -31,7 +31,7 @@ const STATES = ['idle', 'thinking', 'speaking', 'working', 'waiting', 'success',
 
 function detail(avatarPack: AgentAvatarPackV1 | null) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -40,7 +40,7 @@ function detail(avatarPack: AgentAvatarPackV1 | null) {
     versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Be helpful.',
@@ -59,9 +59,9 @@ function captureVersionSave(sink: Record<string, unknown>[]): void {
   server.use(
     http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
       sink.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
     }),
-    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
   );
 }
 
@@ -74,9 +74,9 @@ function serveModels(imageModels: readonly { name: string; display_name: string 
   server.use(
     http.get('*/configurations/models/:projectId', ({ request }) =>
       new URL(request.url).searchParams.get('section') === 'image_generation'
-        ? HttpResponse.json({ items: imageModels.map((model) => ({ ...model, project_id: '9' })), total: imageModels.length })
+        ? HttpResponse.json({ items: imageModels.map((model) => ({ ...model, project_id: '00000009-0000-4000-8001-000000000000' })), total: imageModels.length })
         : HttpResponse.json({
-            items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+            items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
             default_model_name: 'gpt-4o',
           }),
     ),
@@ -96,7 +96,7 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 async function openAvatarTab(): Promise<ReturnType<typeof userEvent.setup>> {
-  renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+  renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
   const user = userEvent.setup();
   await user.click(await screen.findByTestId('edit-application-tab-avatar', {}, { timeout: testTimeout(5_000) }));
   await screen.findByTestId('edit-application-avatar-panel');
@@ -148,7 +148,7 @@ describe('EditApplication — the Avatar tab', () => {
     expect(video.getAttribute('src')).toBe(SPEAKING);
     expect(video.getAttribute('poster')).toBe(STILL);
     expect(video.muted).toBe(true);
-    expect(uploads).toEqual(['9']);
+    expect(uploads).toEqual(['00000009-0000-4000-8001-000000000000']);
 
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeEnabled());
     await user.click(screen.getByTestId('agent-save-button'));

@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -35,7 +36,7 @@ func plantedKeyVerdict(t *testing.T, c *clock, run string, labels []string) secu
 		V: 1, EventID: uuid.NewString(), Type: m.Type, Disposition: m.Disposition,
 		Confidence: guardrailoutcome.ConfidenceFromLabels(labels),
 		Detector:   map[string]string{"component": guardrailoutcome.SignalComponent, "name": m.Detector, "type": guardrailoutcome.DetectorTypeSecrets},
-		Labels:     labels, ProjectID: 7, ExecutionID: run, ApplicationID: secretAgent, Stage: "output",
+		Labels:     labels, ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: run, ApplicationID: secretAgent, Stage: "output",
 		Time: c.Now(), Origin: guardrailoutcome.OriginServer,
 	}
 	return decodeGateway(t, s)
@@ -56,8 +57,8 @@ func TestAPlantedValidKeyInThreeAnswersOfOneAgentFiresOnABaselineOnlyInstall(t *
 	}
 	sig := got[0].Canonical
 	if sig.Signal.Count != 3 || sig.Target == nil || sig.Target.ID != fmt.Sprint(secretAgent) ||
-		sig.Signal.Severity != securitysignal.SeverityHigh || got[0].ProjectID != 7 {
-		t.Fatalf("derived %+v in project %d", sig, got[0].ProjectID)
+		sig.Signal.Severity != securitysignal.SeverityHigh || got[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("derived %+v in project %s", sig, got[0].ProjectID)
 	}
 	// The raw signals stayed high confidence: the validated class.
 	var raw int

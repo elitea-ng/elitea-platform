@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -47,10 +46,10 @@ func newPostgresChatTraceStepReader(pool *pgxpool.Pool) chatTraceStepReader {
 }
 
 func (r *postgresChatTraceStepReader) ReadTraceSteps(ctx context.Context, projectID objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error) {
-	if r == nil || r.pool == nil || projectID <= 0 {
+	if r == nil || r.pool == nil || !projectID.Valid() {
 		return nil, errors.New("trace reader unavailable")
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -196,8 +195,8 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	if e.traces == nil {
 		return internalApplicationExecution{}, errors.New("trace step reader is unavailable")
 	}
-	conversationID, ok := integerArg(args["conversation_id"])
-	if !ok || conversationID <= 0 {
+	conversationID, ok := objectids.Param[objectids.ConversationID](scalarArgument(args["conversation_id"]))
+	if !ok {
 		return internalNotificationBadRequest("invalid conversation_id")
 	}
 
@@ -207,8 +206,8 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	visibilityQuery := url.Values{}
 	visibilityQuery.Set("messages_limit", "0")
 	visibilityRes, err := invokeInternalHandler(ctx, http.MethodGet, visibilityQuery, nil, map[string]string{
-		"projectID":      strconv.FormatInt(projectID.Int64(), 10),
-		"conversationID": strconv.FormatInt(conversationID, 10),
+		"projectID":      projectID.String(),
+		"conversationID": conversationID.String(),
 	}, e.conversations.Get)
 	if err != nil {
 		return internalApplicationExecution{}, err
@@ -218,7 +217,7 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	}
 
 	query := chatTraceStepQuery{
-		ConversationID: objectids.ConversationIDFromInt64(conversationID),
+		ConversationID: conversationID,
 		Limit:          maxChatTraceSteps,
 	}
 	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {

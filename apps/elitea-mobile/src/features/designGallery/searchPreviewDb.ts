@@ -6,6 +6,7 @@ import { searchConversations, type SearchHit } from '@/db/search';
 import { Db } from '@/db/sql';
 import { SAMPLE_CHATS, SAMPLE_PROJECT_ID, sampleChatRow } from '@/features/designGallery/fixtures';
 import { log } from '@/lib/log';
+import { sampleId } from '@/features/designGallery/sampleIds';
 
 /**
  * Development builds only: the Chats preview's search runs the REAL offline search on the
@@ -36,8 +37,8 @@ async function open(now: number) {
         await upsertMessageRow(
           tx,
           SAMPLE_PROJECT_ID,
-          chat.id,
-          { id: String(chat.id * 100 + i + 1), uid: `preview-${chat.id}-${i}`, conversation_id: String(chat.id), role: 'assistant', content, created_at: row.updated_at },
+          sampleId(chat.id),
+          { id: String(chat.id * 100 + i + 1), uid: `preview-${chat.id}-${i}`, conversation_id: sampleId(chat.id), role: 'assistant', content, created_at: row.updated_at },
           1,
         );
       }

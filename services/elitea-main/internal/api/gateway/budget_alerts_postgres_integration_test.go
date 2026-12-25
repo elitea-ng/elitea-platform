@@ -13,82 +13,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func newAlertPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_alerts_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open isolated database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The REAL migration corpus, applied to an EMPTY database. A seeded or
-	// dump-loaded database would already hold gateway.governance_config and
-	// would hide a migration that never creates or seeds anything.
-	gatewaySQL, err := infradb.GatewayMigrationSQL()
-	if err != nil {
-		t.Fatalf("load gateway migrations: %v", err)
-	}
-	if _, err := pool.Exec(ctx, gatewaySQL); err != nil {
-		t.Fatalf("apply gateway migrations: %v", err)
-	}
-	return pool
+	// The converted (GUID) catalog, cloned from the shared template.
+	return dbtest.New(t).Pool
 }
 
 func alertDo(t *testing.T, pool *pgxpool.Pool, method, body string) *httptest.ResponseRecorder {
@@ -281,13 +222,13 @@ func TestTheGlobalThresholdReachesAProjectWithoutItsOwn(t *testing.T) {
 	// A project that authored a limit but no threshold.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, enabled, soft_alert_pct)
-VALUES (901, 100, false, true, NULL)`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000901', 100, false, true, NULL)`); err != nil {
 		t.Fatalf("a project budget with no authored threshold could not be stored: %v", err)
 	}
 	// ...and one that did author one.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, enabled, soft_alert_pct)
-VALUES (902, 100, false, true, 95)`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000902', 100, false, true, 95)`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -302,7 +243,7 @@ VALUES (902, 100, false, true, 95)`); err != nil {
 		WHERE pb.project_id = $1`
 
 	var inherited int
-	if err := pool.QueryRow(ctx, resolve, 901).Scan(&inherited); err != nil {
+	if err := pool.QueryRow(ctx, resolve, objectids.ProjectIDFromTestNumber(901)).Scan(&inherited); err != nil {
 		t.Fatal(err)
 	}
 	if inherited != 65 {
@@ -313,7 +254,7 @@ VALUES (902, 100, false, true, 95)`); err != nil {
 	// global default. Without this, a resolver that ignored the column entirely
 	// would pass the test above.
 	var authored int
-	if err := pool.QueryRow(ctx, resolve, 902).Scan(&authored); err != nil {
+	if err := pool.QueryRow(ctx, resolve, objectids.ProjectIDFromTestNumber(902)).Scan(&authored); err != nil {
 		t.Fatal(err)
 	}
 	if authored != 95 {

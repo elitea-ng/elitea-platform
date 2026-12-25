@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"reflect"
 	"sort"
@@ -59,7 +60,7 @@ const (
 
 // toolkitReuse is one reused toolkit, as the pre-check read it.
 type toolkitReuse struct {
-	id          int
+	id          objectids.ToolkitID
 	name        string
 	toolkitType string
 	// connected is whether the row holds a credential of its own.
@@ -76,7 +77,7 @@ type toolkitReuseRefusal struct {
 
 // toolkitMatch is an existing toolkit that has the type and name of a file's.
 type toolkitMatch struct {
-	id          int
+	id          objectids.ToolkitID
 	name        string
 	toolkitType string
 	createdAt   time.Time
@@ -325,8 +326,9 @@ func (h *Handler) toolkitReuseChoices(
 		if !mayAttach {
 			return refuse(toolkitReuseForbidden, "Using an existing toolkit needs the permission to edit toolkits.")
 		}
-		id, err := strconv.Atoi(strings.TrimSpace(wantedText))
-		if err != nil || id <= 0 {
+		// A text that is not a GUID names no toolkit of this project.
+		id, known := objectids.Param[objectids.ToolkitID](strings.TrimSpace(wantedText))
+		if !known {
 			return refuse(toolkitReuseUnavailable, "That toolkit does not exist in this project.")
 		}
 		toolkitType, _ := entry["type"].(string)
@@ -334,6 +336,7 @@ func (h *Handler) toolkitReuseChoices(
 			toolkitType = "custom"
 		}
 		name, _ := entry["name"].(string)
+		var err error
 		if !accessRead {
 			if access, err = foldervisibility.Resolve(ctx, h.pool, s); err != nil {
 				return nil, nil, fmt.Errorf("toolkit reuse: folder visibility: %w", err)

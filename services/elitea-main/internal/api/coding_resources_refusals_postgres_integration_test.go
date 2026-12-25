@@ -20,13 +20,13 @@ func TestTheTokensOfTheOtherResourcesOpenNoRoute(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		})
 	})
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (7, 'project_7', 1, '{}', true)`)
-	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, 7, 'admin')`)
-	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (7, $1, 700)`, f.person)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', 1, '{}', true)`)
+	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, '00000000-0000-0000-0000-000000000007', 'admin')`)
+	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, 700)`, f.person)
 
 	for name, resource := range map[string]string{
-		"project MCP of the project": adminMCPOrigin + "/app/7/mcp",
-		"project MCP of another":     adminMCPOrigin + "/app/8/mcp",
+		"project MCP of the project": adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000007/mcp",
+		"project MCP of another":     adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000008/mcp",
 		"model endpoint":             adminMCPOrigin + "/llm",
 	} {
 		token, _ := f.session(adminMCPSession{
@@ -34,9 +34,9 @@ func TestTheTokensOfTheOtherResourcesOpenNoRoute(t *testing.T) {
 			accessExpires: 15 * time.Minute, sessionEnds: 30 * 24 * time.Hour,
 		})
 		for _, target := range []struct{ method, path string }{
-			{http.MethodPost, "/app/7/mcp"},
-			{http.MethodPost, "/app/8/mcp"},
-			{http.MethodPost, "/app/7/mcp/tools"},
+			{http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp"},
+			{http.MethodPost, "/app/00000000-0000-0000-0000-000000000008/mcp"},
+			{http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/tools"},
 			{http.MethodGet, "/llm/v1/models"},
 			{http.MethodPost, "/llm/v1/chat/completions"},
 			{http.MethodPost, "/llm/v1/messages"},
@@ -44,8 +44,8 @@ func TestTheTokensOfTheOtherResourcesOpenNoRoute(t *testing.T) {
 			{http.MethodGet, "/api/v2/social/author"},
 			{http.MethodGet, "/api/v2/auth/native/devices"},
 			{http.MethodGet, "/api/v2/admin/console"},
-			{http.MethodGet, "/api/v2/projects/project/default/7"},
-			{http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=7"},
+			{http.MethodGet, "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000007"},
+			{http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007"},
 			{http.MethodGet, "/api/v2/billing/summary"},
 		} {
 			for _, header := range []string{"Authorization", "X-API-Key"} {

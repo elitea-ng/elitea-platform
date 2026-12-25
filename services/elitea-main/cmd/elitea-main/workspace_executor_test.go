@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
@@ -82,10 +83,10 @@ func TestHandoffLiveEventsPublishTheStateWithItsAudience(t *testing.T) {
 		t.Fatal("no bus must publish nothing")
 	}
 	bus := &capturedBus{}
-	newHandoffLiveEvents(bus).HandoffChanged(context.Background(), 7, []int64{11}, workspacehandoff.StateEvent{
+	newHandoffLiveEvents(bus).HandoffChanged(context.Background(), objectids.ProjectIDFromTestNumber(7), []int64{11}, workspacehandoff.StateEvent{
 		ConversationUUID: "0b9c6f4e-9a7f-4d4e-8f0e-1d2c3b4a5f60", State: workspacestore.StateCloudRunning, Epoch: 2, ReclaimPending: true,
 	})
-	if bus.channel != "project:7:workspace" || bus.eventType != workspacehandoff.EventType {
+	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":workspace" || bus.eventType != workspacehandoff.EventType {
 		t.Fatalf("published on %q as %q", bus.channel, bus.eventType)
 	}
 	var fields map[string]any
@@ -105,9 +106,9 @@ func TestInterruptLiveEventsPublishOnTheAudienceFamily(t *testing.T) {
 		t.Fatal("no bus must publish nothing")
 	}
 	bus := &capturedBus{}
-	newInterruptLiveEvents(bus).PublishInterruptEvent(context.Background(), 7, "agent_hitl_resolved",
+	newInterruptLiveEvents(bus).PublishInterruptEvent(context.Background(), objectids.ProjectIDFromTestNumber(7), "agent_hitl_resolved",
 		map[string]any{"conversation_id": "c-1", "root_response_id": "r-1", "audience": []int64{11}})
-	if bus.channel != "project:7:conversations" || bus.eventType != "agent_hitl_resolved" ||
+	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":conversations" || bus.eventType != "agent_hitl_resolved" ||
 		string(bus.payload) != `{"audience":[11],"conversation_id":"c-1","root_response_id":"r-1"}` {
 		t.Fatalf("published %q %q %s", bus.channel, bus.eventType, bus.payload)
 	}

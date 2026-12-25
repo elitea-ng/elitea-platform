@@ -36,7 +36,7 @@ func (s *handFakeStore) SkipLocalFloorHands(_ context.Context, _ objectids.Proje
 }
 
 func handRequest() HandRequest {
-	return HandRequest{ProjectID: 1, ActorUserID: 7, Credential: Credential{TokenID: "t"},
+	return HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, Credential: Credential{TokenID: "t"},
 		ExecutionID: strings.Repeat("a", 32), ParticipantIDs: []int64{2}, Message: " over to you "}
 }
 
@@ -78,7 +78,7 @@ func TestHandsCountTheLongerConsults(t *testing.T) {
 
 func TestHandsRefuseBeforeTheStore(t *testing.T) {
 	cases := map[string]func(*HandRequest){
-		"no project":     func(r *HandRequest) { r.ProjectID = 0 },
+		"no project":     func(r *HandRequest) { r.ProjectID = objectids.ProjectID{} },
 		"no token":       func(r *HandRequest) { r.Credential.TokenID = "" },
 		"bad execution":  func(r *HandRequest) { r.ExecutionID = "x" },
 		"no agent":       func(r *HandRequest) { r.ParticipantIDs = nil },
@@ -115,24 +115,24 @@ func TestHandsSkipValidates(t *testing.T) {
 	hands, _ := NewHands(store, commitFakePolicy{allowed: true})
 	question := "6a1e4f9e-8d0c-4c3b-b1a2-3f4e5d6c7b8a"
 	hand := "5d6f0c1e-4c2a-4c1b-9a51-0c2d1d6b2a29"
-	if got, err := hands.Skip(context.Background(), 1, 7, question, []string{hand}, SkipSkippedByPerson); err != nil || len(got) != 1 {
+	if got, err := hands.Skip(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, question, []string{hand}, SkipSkippedByPerson); err != nil || len(got) != 1 {
 		t.Fatalf("skip = %v, %v", got, err)
 	}
 	for name, call := range map[string]func() error{
 		"bad code": func() error {
-			_, err := hands.Skip(context.Background(), 1, 7, question, []string{hand}, SkipSuperseded)
+			_, err := hands.Skip(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, question, []string{hand}, SkipSuperseded)
 			return err
 		},
 		"duplicate": func() error {
-			_, err := hands.Skip(context.Background(), 1, 7, question, []string{hand, hand}, SkipStoppedByPerson)
+			_, err := hands.Skip(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, question, []string{hand, hand}, SkipStoppedByPerson)
 			return err
 		},
 		"none": func() error {
-			_, err := hands.Skip(context.Background(), 1, 7, question, nil, SkipStoppedByPerson)
+			_, err := hands.Skip(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, question, nil, SkipStoppedByPerson)
 			return err
 		},
 		"bad question": func() error {
-			_, err := hands.Skip(context.Background(), 1, 7, "x", []string{hand}, SkipStoppedByPerson)
+			_, err := hands.Skip(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "x", []string{hand}, SkipStoppedByPerson)
 			return err
 		},
 	} {

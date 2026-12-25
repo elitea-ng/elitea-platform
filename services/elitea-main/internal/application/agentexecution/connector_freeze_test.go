@@ -3,9 +3,9 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -54,7 +54,7 @@ func connectorFreezer(t *testing.T, mode platformconfig.CatalogueMode) *CurrentA
 	t.Helper()
 	service, err := NewCurrentApplicationToolSnapshotService(
 		settingsByURLResolver{}, &currentAgentNameResolverStub{result: "toolkit"},
-		currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +73,8 @@ func connectorFreezer(t *testing.T, mode platformconfig.CatalogueMode) *CurrentA
 
 func freezeTools(t *testing.T, service *CurrentApplicationToolSnapshotService, request CurrentApplicationVersionFreezeRequest, tools string) []any {
 	t.Helper()
-	request.ProjectID, request.ActorUserID = 7, 11
-	request.VersionDetails = json.RawMessage(`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":` + tools + `}`)
+	request.ProjectID, request.ActorUserID = objectids.ProjectIDFromTestNumber(7), 11
+	request.VersionDetails = json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},"tools":` + tools + `}`)
 	result, err := service.FreezeCurrentApplicationVersion(context.Background(), request)
 	if err != nil {
 		t.Fatalf("freeze failed: %v", err)
@@ -96,8 +96,8 @@ func frozenTypes(tools []any) map[string]map[string]any {
 }
 
 const mcpAndJiraTools = `[
-  {"id":1,"type":"mcp","name":"Approved","settings":{"url":"` + approvedMCPURL + `"}},
-  {"id":2,"type":"jira","name":"Jira","settings":{"base_url":"https://jira.example"}}
+  {"id":"00000000-0000-0000-0000-000000000001","type":"mcp","name":"Approved","settings":{"url":"` + approvedMCPURL + `"}},
+  {"id":"00000000-0000-0000-0000-000000000002","type":"jira","name":"Jira","settings":{"base_url":"https://jira.example"}}
 ]`
 
 // #1537 review item 3: on an open platform, a governed run is held to
@@ -151,7 +151,7 @@ func TestFreezeJudgesTheResolvedMCPURL(t *testing.T) {
 
 	// A stale raw URL (the approved A) resolved to another server B: dropped.
 	stale := frozenTypes(freezeTools(t, service, CurrentApplicationVersionFreezeRequest{}, `[
-  {"id":1,"type":"mcp","name":"Stale","settings":{"url":"`+approvedMCPURL+`","url_ref":"https://unapproved.example/mcp"}}
+  {"id":"00000000-0000-0000-0000-000000000001","type":"mcp","name":"Stale","settings":{"url":"`+approvedMCPURL+`","url_ref":"https://unapproved.example/mcp"}}
 ]`))
 	if _, kept := stale["mcp"]; kept {
 		t.Fatal("a toolkit whose resolved URL is unapproved was kept on its stale raw URL")
@@ -159,7 +159,7 @@ func TestFreezeJudgesTheResolvedMCPURL(t *testing.T) {
 
 	// A URL present only after resolution: judged on it and pinned.
 	resolved := frozenTypes(freezeTools(t, service, CurrentApplicationVersionFreezeRequest{}, `[
-  {"id":1,"type":"mcp","name":"Resolved","settings":{"url_ref":"`+approvedMCPURL+`"}}
+  {"id":"00000000-0000-0000-0000-000000000001","type":"mcp","name":"Resolved","settings":{"url_ref":"`+approvedMCPURL+`"}}
 ]`))
 	settings, kept := resolved["mcp"]
 	if !kept {

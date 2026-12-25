@@ -138,14 +138,14 @@ CREATE TABLE public.auth_core__user_role (
 
 CREATE TABLE public.auth_core__project_role (
     id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     name text NOT NULL,
     UNIQUE (project_id, name)
 );
 
 CREATE TABLE public.auth_core__project_role_permission (
     id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     role_id integer
         REFERENCES public.auth_core__project_role (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
@@ -155,7 +155,7 @@ CREATE TABLE public.auth_core__project_role_permission (
 
 CREATE TABLE public.auth_core__project_user_role (
     id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     user_id integer
         REFERENCES public.auth_core__user (id)
         ON UPDATE CASCADE ON DELETE CASCADE,

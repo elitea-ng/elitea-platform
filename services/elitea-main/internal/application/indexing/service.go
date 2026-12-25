@@ -53,7 +53,7 @@ func (s *StartService) StartIndexData(ctx context.Context, request StartRequest)
 	if err := ctx.Err(); err != nil {
 		return StartOutcome{}, err
 	}
-	if err := request.Validate(); err != nil || request.ToolkitID > math.MaxInt32 {
+	if err := request.Validate(); err != nil {
 		return StartOutcome{}, ErrInvalidIndexStart
 	}
 
@@ -91,9 +91,7 @@ func (s *StartService) StartScheduledIndexData(
 ) (StartOutcome, error) {
 	if s == nil || s.admissions == nil || ctx == nil ||
 		request.Validate() != nil ||
-		request.ProjectID > math.MaxInt32 ||
-		request.AttributionActorUserID > math.MaxInt32 ||
-		request.ToolkitID > math.MaxInt32 {
+		request.AttributionActorUserID > math.MaxInt32 {
 		return StartOutcome{}, ErrInvalidIndexStart
 	}
 	if err := ctx.Err(); err != nil {

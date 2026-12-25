@@ -258,7 +258,7 @@ func (s *CurrentCRUDService) Get(ctx context.Context, projectID objectids.Projec
 }
 
 func (s *CurrentCRUDService) Create(ctx context.Context, input CurrentConfigurationCreate) (CurrentConfiguration, error) {
-	if ctx == nil || input.ProjectID <= 0 {
+	if ctx == nil || !input.ProjectID.Valid() {
 		return CurrentConfiguration{}, ErrInvalidCurrentConfigurationRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -293,7 +293,7 @@ func (s *CurrentCRUDService) Delete(ctx context.Context, projectID objectids.Pro
 }
 
 func normalizeCurrentConfigurationListRequest(request CurrentConfigurationListRequest) (CurrentConfigurationListRequest, error) {
-	if request.ProjectID <= 0 || (request.IncludeShared && request.PublicProjectID <= 0) {
+	if !request.ProjectID.Valid() || (request.IncludeShared && !request.PublicProjectID.Valid()) {
 		return CurrentConfigurationListRequest{}, ErrInvalidCurrentConfigurationRequest
 	}
 	if err := validateCurrentConfigurationFilters(request.Types); err != nil {
@@ -368,7 +368,7 @@ func normalizeCurrentConfigurationSortOrder(sortOrder string) string {
 }
 
 func validateCurrentConfigurationIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
-	if ctx == nil || projectID <= 0 || configurationID <= 0 {
+	if ctx == nil || !projectID.Valid() || configurationID <= 0 {
 		return ErrInvalidCurrentConfigurationRequest
 	}
 	return ctx.Err()

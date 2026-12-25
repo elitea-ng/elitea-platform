@@ -39,7 +39,7 @@ function renderPage(): void {
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={createTestSocketClient()}>
-          <PreferencesFormContent projectId="1" />
+          <PreferencesFormContent projectId={'00000001-0000-4000-8001-000000000000'} />
         </SocketClientContext.Provider>
       </QueryClientProvider>
     </ThemeProvider>,

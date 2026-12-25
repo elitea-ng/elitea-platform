@@ -7,6 +7,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -63,7 +64,7 @@ SET desired_state = 'CANCELLED', cancel_reason = 'cap_reached' WHERE execution_i
 
 	const planted = "planted-reason-6c0d"
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 41},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(41)},
 		Reason: planted, ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
@@ -111,7 +112,7 @@ SET desired_state = 'CANCELLED', cancel_reason = 'cap_reached' WHERE execution_i
 func TestSuspendedPresentation_ARetirementCancelIsNotASuspension(t *testing.T) {
 	_, pool := newSuspensionRepo(t)
 	seedAgentRun(t, pool, "retire-notice-a", 1, 42)
-	statement, args, ok := suspensionCancelSQL(safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 42}, cancelUntyped)
+	statement, args, ok := suspensionCancelSQL(safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(42)}, cancelUntyped)
 	if !ok {
 		t.Fatal("no statement")
 	}

@@ -23,10 +23,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,26 +35,15 @@ import (
 )
 
 const (
-	activatePath   = "/api/v2/elitea_core/register_descriptor/17/activate?provider_name=deepwiki"
-	deactivatePath = "/api/v2/elitea_core/register_descriptor/17/deactivate?provider_name=deepwiki"
+	activatePath   = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/activate?provider_name=deepwiki"
+	deactivatePath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/deactivate?provider_name=deepwiki"
 )
 
-// overlayPool is admissionPool with 0109 on top — the migration that gives this
+// overlayPool is the pool with 0109 applied: the migration that gives this
 // deployment an overlay issuer at all.
 func overlayPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := admissionPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	sql, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "..", "migrations", "shared", "0109_provider_policy_overlay.sql"))
-	if err != nil {
-		t.Fatalf("read 0109: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatalf("apply 0109: %v", err)
-	}
-	return pool
+	return providerHubPool(t)
 }
 
 // activationRouter mounts all five verbs the way internal/api/router.go does,
@@ -235,7 +221,7 @@ func TestActivationRefusalsCarryTheirOwnStatusCodes(t *testing.T) {
 			// answering 200 would send the operator away believing they had
 			// turned something on.
 			name:   "a provider nobody registered",
-			target: "/api/v2/elitea_core/register_descriptor/17/activate?provider_name=nowhere",
+			target: "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/activate?provider_name=nowhere",
 			body:   activationBody(digest, "reviewed", `{}`),
 			want:   http.StatusNotFound,
 		},

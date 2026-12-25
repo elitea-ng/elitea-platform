@@ -24,7 +24,7 @@ import type {
   CreatedConversation,
   ListAgentTeamsParams,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type TeamId } from '@elitea/client-core/ids';
+import { type AgentId, type TeamId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -42,12 +42,12 @@ export async function saveAgentTeam(projectId: string, team: AgentTeamWrite): Pr
 
 /* manifest: agentTeams.update */
 export async function replaceAgentTeam(projectId: string, teamId: TeamId, team: AgentTeamWrite): Promise<AgentTeam> {
-  return bodyOf<AgentTeam>(await updateAgentTeam(projectId, wireId(teamId), team));
+  return bodyOf<AgentTeam>(await updateAgentTeam(projectId, teamId, team));
 }
 
 /* manifest: agentTeams.delete */
 export async function removeAgentTeam(projectId: string, teamId: TeamId): Promise<void> {
-  await deleteAgentTeam(projectId, wireId(teamId));
+  await deleteAgentTeam(projectId, teamId);
 }
 
 /* manifest: agentTeams.fromConversation */
@@ -57,10 +57,10 @@ export async function saveConversationAsTeam(projectId: string, conversationId: 
 
 /* manifest: agentTeams.start */
 export async function startTeamConversation(projectId: string, teamId: TeamId, body: AgentTeamStart): Promise<CreatedConversation> {
-  return bodyOf<CreatedConversation>(await startAgentTeamConversation(projectId, wireId(teamId), body));
+  return bodyOf<CreatedConversation>(await startAgentTeamConversation(projectId, teamId, body));
 }
 
 /* manifest: applications.getApplication */
 export async function fetchAgentVersions(projectId: string, applicationId: AgentId): Promise<ApplicationDetail> {
-  return bodyOf<ApplicationDetail>(await getApplication(projectId, wireId(applicationId)));
+  return bodyOf<ApplicationDetail>(await getApplication(projectId, applicationId));
 }

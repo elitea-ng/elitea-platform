@@ -105,7 +105,7 @@ type evidencePermission struct{ permissions auth.PermissionResolver }
 func (p evidencePermission) MayReadRunEvidence(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := p.permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-		auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+		auth.PermissionModeDefault, projectID.String())
 	if err != nil {
 		return false, err
 	}

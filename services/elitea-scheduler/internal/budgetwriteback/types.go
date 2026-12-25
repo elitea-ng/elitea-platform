@@ -65,13 +65,13 @@ type BudgetDelta struct {
 	EventID string `json:"event_id"`
 
 	// Scope ∈ {project, team, customer, global}. ScopeID is the id within the
-	// scope (numeric project id, uuid, etc.). Together with PeriodStart they key
+	// scope (the GUID of a project, a user number, "<project GUID>:<user number>" for a member, etc.). Together with PeriodStart they key
 	// the accumulator row.
 	Scope   string `json:"scope"`
 	ScopeID string `json:"scope_id"`
 
 	// ProjectID is the owning project (accumulator project_id, NOT NULL). For
-	// scope="project" it equals ScopeID as an int.
+	// scope="project" it equals ScopeID. It is a canonical GUID in JSON.
 	ProjectID objectids.ProjectID `json:"project_id"`
 	// OrgID is the optional owning org (accumulator org_id, nullable).
 	OrgID *int `json:"org_id,omitempty"`
@@ -190,9 +190,9 @@ func (d BudgetDelta) validate() error {
 	case d.ScopeID == "":
 		return errors.New("empty scope_id")
 	case !d.ProjectID.Valid():
-		// project_id is NOT NULL on the accumulator; a non-positive value is a
-		// sentinel/bug, never a real project.
-		return fmt.Errorf("non-positive project_id %d", d.ProjectID)
+		// project_id is NOT NULL on the accumulator; a missing or nil-GUID
+		// value is a sentinel/bug, never a real project.
+		return errors.New("missing project_id")
 	case d.PeriodStart <= 0:
 		return fmt.Errorf("non-positive period_start %d", d.PeriodStart)
 	case d.PeriodEnd <= d.PeriodStart:

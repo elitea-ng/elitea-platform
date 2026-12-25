@@ -1192,13 +1192,13 @@ it('forwards REST authorization to TestTools callback and retries the same named
   const client = createTestSocketClient();
   const onMcpAuthRequired = vi.fn();
   const bodies: Record<string, unknown>[] = [];
-  server.use(http.post(`${BASE}/elitea_core/test_tool/prompt_lib/7/9`, async ({ request }) => {
+  server.use(http.post(`${BASE}/elitea_core/test_tool/prompt_lib/00000007-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, async ({ request }) => {
     bodies.push(await request.json() as Record<string, unknown>);
     return bodies.length === 1
-      ? HttpResponse.json({ reason: 'authorization_required', task_id: 'task-9', authorization_required: { toolkit_id: 9, toolkit_type: 'mcp', toolkit_name: 'Docs', server_url: 'https://mcp.example/tools', resource_metadata: {} } }, { status: 409 })
+      ? HttpResponse.json({ reason: 'authorization_required', task_id: 'task-9', authorization_required: { toolkit_id: '00000009-0000-4000-8001-000000000000', toolkit_type: 'mcp', toolkit_name: 'Docs', server_url: 'https://mcp.example/tools', resource_metadata: {} } }, { status: 409 })
       : HttpResponse.json({ ok: true, result: 'done' });
   }));
-  const { box } = renderToolkitChat(baseParams({ toolkitId: '9', onMcpAuthRequired }), client, '7');
+  const { box } = renderToolkitChat(baseParams({ toolkitId: '00000009-0000-4000-8001-000000000000', onMcpAuthRequired }), client, '00000007-0000-4000-8001-000000000000');
   await waitFor(() => expect(box.current).toBeDefined());
   act(() => box.current?.handleRunTool());
   await waitFor(() => expect(onMcpAuthRequired).toHaveBeenCalledOnce());

@@ -9,7 +9,8 @@
 //! assembler (`ELITEA_TEST_DATABASE_URL`).
 
 use super::scoped_tests::{
-    BatchConnector, Saved, reference, root_yaml, saved_version, text, tool_call_response,
+    BatchConnector, Saved, application_guid, reference, root_yaml, saved_version, test_number,
+    text, tool_call_response, version_guid,
 };
 use super::*;
 use crate::protocol::output::RuntimeFailureKind;
@@ -23,7 +24,7 @@ const BATCH_URL: &str = "https://mcp.example.invalid/v1/mcp";
 const UNUSED_URL: &str = "https://unused.mcp.example.invalid/mcp";
 
 fn mcp_toolkit_at(id: u64, name: &str, url: &str) -> Value {
-    json!({"id": id, "type": "mcp", "toolkit_name": name,
+    json!({"id": ToolkitId::from_test_number(u128::from(id)), "type": "mcp", "toolkit_name": name,
         "settings": {"url": url, "headers": null,
             "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
             "selected_tools": ["get_issues", "echo", "reverse"], "enable_caching": true,
@@ -106,12 +107,12 @@ impl ContextRoutes for SavedVersions {
             .map_err(|_| unavailable())?
             .push(call.route.clone());
         let value = if call.route == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017",
                 "token":"stub"})
         } else if call.route == "artifacts/list" {
             json!({
                 "schema_version": "elitea.runtime.artifact-list.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "docs",
                 "files": [{
                     "name": "ok.txt",
@@ -124,7 +125,7 @@ impl ContextRoutes for SavedVersions {
         } else if call.route == "attachments/docs/ok.txt" {
             json!({
                 "schema_version": "elitea.runtime.attachment-object.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "docs",
                 "name": "ok.txt",
                 "media_type": "text/plain",
@@ -139,7 +140,7 @@ impl ContextRoutes for SavedVersions {
                 .push((call.route.clone(), body));
             json!({
                 "schema_version": "elitea.runtime.agent-memory-remember.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "entry_id": "55",
                 "status": "pending"
             })
@@ -151,22 +152,22 @@ impl ContextRoutes for SavedVersions {
                 .push((call.route.clone(), body));
             json!({
                 "schema_version": "elitea.runtime.agent-memory-recall.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "entries": []
             })
         } else {
             let parts = call.route.split('/').collect::<Vec<_>>();
             let identity = parts
                 .get(1)
-                .and_then(|value| value.parse::<u64>().ok())
-                .zip(parts.get(3).and_then(|value| value.parse::<u64>().ok()))
+                .and_then(|value| test_number(value))
+                .zip(parts.get(3).and_then(|value| test_number(value)))
                 .filter(|_| {
                     parts.len() == 4 && parts[0] == "applications" && parts[2] == "versions"
                 })
                 .ok_or_else(unavailable)?;
             let details = self.versions.get(&identity).ok_or_else(unavailable)?;
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
-                "application_id":identity.0,"version_id":identity.1,"version_details":details,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
+                "application_id":application_guid(identity.0),"version_id":version_guid(identity.1),"version_details":details,
                 "frozen_definition_sha256":format!("{:02x}", identity.0).repeat(32)})
         };
         runtime_response(&value)
@@ -431,9 +432,9 @@ fn assert_refused_with_notice_from(
         .unwrap_or_else(|| panic!("no delegation notice: {}", describe(error)));
     let node = graph_path.rsplit('/').next().unwrap_or_default();
     assert_eq!(notice.event, "delegation_refused", "{}", describe(error));
-    let mut edge = json!({"callee_name": node, "kind": "pipeline_node", "callee_id": 3});
+    let mut edge = json!({"callee_name": node, "kind": "pipeline_node", "callee_id": ApplicationId::from_test_number(3)});
     if let Some(caller) = caller {
-        edge["caller_id"] = json!(caller);
+        edge["caller_id"] = json!(ApplicationId::from_test_number(u128::from(caller)));
     }
     assert_eq!(
         notice.value,
@@ -506,7 +507,7 @@ async fn the_reported_root_agent_pipeline_tool_mcp_shape_completes() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("relayed p1"),
@@ -607,7 +608,7 @@ async fn descendant_refused_at_its_hop(mut root_tools: Vec<Value>) {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("p1 was refused"),
@@ -666,9 +667,9 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
     // The ad hoc reference shape, the only one that names a project.
     let foreign = json!({"id":null,"type":"application","name":"worker","toolkit_name":"worker",
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
-        "settings":{"application_id":3,"application_version_id":4,
+        "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id": "00000000-0000-0000-0000-000000000004",
             "variables":[],"selected_tools":[]},
-        "project_id":99,"participant_id":7,"agent_type":"agent"});
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":"agent"});
     let request = root_request(&root_yaml("worker"), vec![mcp_toolkit(), foreign]);
     let Err(error) = fixture.assembler.assemble(enforcing(&request)).await else {
         panic!("a foreign-project saved Agent must not run");
@@ -682,7 +683,7 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
             .lock()
             .expect("routes")
             .iter()
-            .any(|route| route.starts_with("applications/3/")),
+            .any(|route| route.starts_with("applications/00000000-0000-0000-0000-000000000003/")),
         "the foreign version is never read"
     );
 }
@@ -748,7 +749,7 @@ async fn the_delegation_depth_cap_is_unchanged() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("too deep"),
@@ -784,7 +785,12 @@ async fn the_delegation_depth_cap_is_unchanged() {
 /// the pipeline ceiling is ever taken from it again.
 #[test]
 fn an_already_allowed_child_keeps_its_effective_grant_digest() {
-    const GOLDEN: &str = "5523de3c6dbfd1fc0031ae0536be3e77a181c338e5edf0a440fa355e1077901c";
+    // SHA-256 over the canonical grant set: one toolkit keyed
+    // `toolkit:00000000-0000-0000-0000-000000000092` (before the GUID move the
+    // key was `toolkit:92`, which gave `5523de3c...`), the tools echo,
+    // get_issues and reverse, no credential, no data classes, and the one host
+    // `mcp.example.invalid`.
+    const GOLDEN: &str = "21e5bcc2b200eee256b92154597d98f073288787078636d83c90be671a79ebda";
     let root = [mcp_toolkit(), mcp_toolkit_at(93, "unused", UNUSED_URL)];
     let policy = Arc::new(enforcing_policy(4));
     let full = DelegationScope::root(Arc::clone(&policy), GrantSet::from_tools(&root));
@@ -848,7 +854,8 @@ async fn an_uncalled_pipeline_tool_with_a_refused_agent_node_does_not_fail_its_a
     let outcome = completed(&fixture, &request).await;
     assert!(outcome.says("no tool needed"), "{outcome:?}");
     assert!(
-        offered_tools(&fixture.captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&fixture.captured, 0)
+            .contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "P2 is still offered, as its refusal"
     );
 }
@@ -861,7 +868,7 @@ async fn a_called_pipeline_tool_with_a_refused_agent_node_answers_the_refusal() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p2-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"go"}),
             )),
             text("p2 was refused"),
@@ -904,10 +911,6 @@ async fn map_outcome(
 ) {
     let db = crate::state::postgres_session_tests::IsolatedPostgres::create(url).await;
     crate::state::postgres_session_tests::install_schema(&db.pool).await;
-    sqlx::raw_sql(super::restart_pg_tests::CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let clients = runtime_clients(versions, outcomes);
     let assembler = PipelineNativeAgentAssembler::postgres(
@@ -1068,8 +1071,8 @@ fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
     let set = GrantSet::from_tools(&[batch_with(tools)]);
     let grant = DelegationGrant::new(41, set.digest(), set).expect("an approved grant");
     let edge = EdgeKey {
-        caller: ROOT_ID,
-        callee,
+        caller: ApplicationId::from_test_number(u128::from(ROOT_ID)),
+        callee: ApplicationId::from_test_number(u128::from(callee)),
         kind: EdgeKind::PipelineChild,
     };
     (edge, grant)
@@ -1079,7 +1082,10 @@ fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
 fn granted(mode: NarrowingMode, grants: Vec<(EdgeKey, DelegationGrant)>) -> DelegationPolicy {
     DelegationPolicy::new(DEFAULT_DEPTH, mode, [])
         .expect("policy")
-        .with_grants(ROOT_ID, grants)
+        .with_grants(
+            Some(ApplicationId::from_test_number(u128::from(ROOT_ID))),
+            grants,
+        )
         .expect("grants")
 }
 
@@ -1088,11 +1094,11 @@ fn principal() -> PrincipalBound {
     PrincipalBound::new(
         [
             PrincipalToolkit {
-                id: 92,
+                id: ToolkitId::from_test_number(92),
                 tools: None,
             },
             PrincipalToolkit {
-                id: 93,
+                id: ToolkitId::from_test_number(93),
                 tools: None,
             },
         ],
@@ -1165,7 +1171,10 @@ async fn with_only_pending_grants_pipeline_root_refusals_name_the_root_caller() 
     );
     let policy = granted(NarrowingMode::Enforce, Vec::new());
     assert!(policy.grants_enforced());
-    assert_eq!(policy.root_application_id(), ROOT_ID);
+    assert_eq!(
+        policy.root_application_id(),
+        Some(ApplicationId::from_test_number(u128::from(ROOT_ID)))
+    );
     let Err(agent_error) = agent_fixture
         .assembler
         .assemble(under(&agent_request, policy.clone()))
@@ -1396,7 +1405,7 @@ fn delegated(scope: &DelegationScope, callee: &[Value]) -> (Result<String, Strin
     let mut tools = callee.to_vec();
     let outcome = scope
         .delegate_edge(
-            Some(3),
+            Some(ApplicationId::from_test_number(3)),
             &mut tools,
             &std::collections::BTreeSet::new(),
             &elitea_agent_runtime::egress::PublicPolicy::Open,
@@ -1543,13 +1552,13 @@ fn a_pipeline_roots_own_credentials_stay_within_the_principal() {
 #[test]
 fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolkits() {
     let artifact_kit = json!({
-        "id": 50,
+        "id": ToolkitId::from_test_number(50),
         "type": "artifact",
         "toolkit_name": "docs_kit",
         "settings": {"bucket": "docs", "selected_tools": ["list_files", "read_file"]}
     });
     let memory_kit = json!({
-        "id": 51,
+        "id": ToolkitId::from_test_number(51),
         "type": "memory",
         "toolkit_name": "notes_mem",
         "settings": {"namespace": "notes", "selected_tools": ["manage_memory", "search_memory"]}
@@ -1557,11 +1566,11 @@ fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolk
     let principal_with_both = PrincipalBound::new(
         [
             PrincipalToolkit {
-                id: 50,
+                id: ToolkitId::from_test_number(50),
                 tools: None,
             },
             PrincipalToolkit {
-                id: 51,
+                id: ToolkitId::from_test_number(51),
                 tools: None,
             },
         ],
@@ -1626,7 +1635,7 @@ fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolk
 #[tokio::test(flavor = "current_thread")]
 async fn fu353_nested_saved_pipeline_runs_pinned_artifact_toolkit_node() {
     let artifact_kit = json!({
-        "id": 50,
+        "id": ToolkitId::from_test_number(50),
         "type": "artifact",
         "toolkit_name": "docs_kit",
         "settings": {"bucket": "docs", "selected_tools": ["list_files"]}
@@ -1791,8 +1800,14 @@ async fn fu353_nested_agent_memory_binds_target_scoped_tools_and_excludes_builde
     let calls = fix.memory_calls.lock().expect("memory calls").clone();
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].0, "agent-memory/remember");
-    assert_eq!(calls[0].1["target_application_id"], 3);
-    assert_eq!(calls[0].1["target_version_id"], 4);
+    assert_eq!(
+        calls[0].1["target_application_id"],
+        ApplicationId::from_test_number(3).to_string()
+    );
+    assert_eq!(
+        calls[0].1["target_version_id"],
+        ApplicationVersionId::from_test_number(4).to_string()
+    );
 
     // `write: "off"` binds `recall` only.
     let ro_versions = BTreeMap::from([(
@@ -1856,7 +1871,7 @@ impl McpConnector for ShadowConnector {
 
 fn shadow_mcp_kit(toolkit_name: &str, tool_name: &str) -> Value {
     json!({
-        "id": 92,
+        "id": ToolkitId::from_test_number(92),
         "type": "mcp",
         "toolkit_name": toolkit_name,
         "settings": {
@@ -1954,7 +1969,7 @@ async fn fu353_adhoc_ordinary_root_lends_attachments_to_nested_agent() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "call-nested-1",
-                "elitea_agent_3_v_4",
+                "elitea_agent_51a94c5a8a50dbba37972889",
                 &json!({"task": "check files"}),
             )),
             text("nested done"),
@@ -2039,8 +2054,14 @@ async fn fu353_nested_attachment_read_taints_subsequent_remember_write() {
     let calls = fix.memory_calls.lock().expect("memory calls").clone();
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].0, "agent-memory/remember");
-    assert_eq!(calls[0].1["target_application_id"], 3);
-    assert_eq!(calls[0].1["target_version_id"], 4);
+    assert_eq!(
+        calls[0].1["target_application_id"],
+        ApplicationId::from_test_number(3).to_string()
+    );
+    assert_eq!(
+        calls[0].1["target_version_id"],
+        ApplicationVersionId::from_test_number(4).to_string()
+    );
     assert_eq!(
         calls[0].1["from_tool_output"], true,
         "read_attachment must record untrusted-read taint before remember"

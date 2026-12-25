@@ -68,7 +68,7 @@ const e2eSeedScript = "../../../../apps/elitea-web/scripts/e2e-stack.sh"
 //     project 1 alone missed that, and the standalone check failed with
 //     "insufficient permissions" — measured, on the first run of this change.
 const (
-	projectOneGrantMarker      = "SELECT 1, r.id, p.permission"
+	projectOneGrantMarker      = "SELECT :'default_project'::uuid, r.id, p.permission"
 	personalProjectGrantMarker = "SELECT r.project_id, r.id, p.permission"
 )
 

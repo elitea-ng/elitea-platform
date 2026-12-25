@@ -123,7 +123,7 @@ func configurationAdmissionSnapshot(
 	data map[string]any,
 	authorID *int,
 ) (configurationapp.CurrentConfigurationLifecycleSnapshot, bool) {
-	if id <= 0 || id > math.MaxInt32 || projectID <= 0 || projectID > math.MaxInt32 {
+	if id <= 0 || id > math.MaxInt32 || !projectID.Valid() {
 		return configurationapp.CurrentConfigurationLifecycleSnapshot{}, false
 	}
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{

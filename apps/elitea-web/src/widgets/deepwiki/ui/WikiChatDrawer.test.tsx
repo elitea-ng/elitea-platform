@@ -26,8 +26,8 @@ import type { WikiChatTarget } from '../api/wikiChatApi';
 const BASE = 'http://elitea.test/api/v2';
 
 const TARGET: WikiChatTarget = {
-  projectId: 7,
-  toolkitId: 42,
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   toolkitName: 'wiki',
   toolkitType: 'deepwiki',
   settings: { toolkit_configuration_llm_model: 'gpt-5' },
@@ -327,13 +327,13 @@ describe('the drawer', () => {
   it('reopens in the capability the last ANSWER used, not the toggle', async () => {
     // The toggle records an intention; the answer records what happened.
     window.localStorage.setItem(
-      'el.deepwiki.chat.7.42',
+      'el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000',
       JSON.stringify([
         { role: 'user', content: 'q' },
         { role: 'assistant', content: 'a', capability: 'research' },
       ]),
     );
-    window.localStorage.setItem('el.deepwiki.chat.capability.7.42', 'ask');
+    window.localStorage.setItem('el.deepwiki.chat.capability.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'ask');
 
     open();
     await waitFor(() =>
@@ -347,7 +347,7 @@ describe('the drawer', () => {
   it('clears the conversation on request', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(
-      'el.deepwiki.chat.7.42',
+      'el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000',
       JSON.stringify([{ role: 'user', content: 'an old question' }]),
     );
 
@@ -440,13 +440,13 @@ describe('the drawer restores a conversation from the server', () => {
     expect(query.get('mine')).toBe('true');
     expect(query.get('source')).toBe('deepwiki');
     expect(query.get('entity_name')).toBe('toolkit');
-    expect(query.get('entity_meta_id')).toBe('42');
+    expect(query.get('entity_meta_id')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('renders the stored turns of the conversation this browser is holding', async () => {
     // The key the drawer will mint for this wiki, so the stored conversation
     // is the one it resumes.
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory([{ id: '11', name: 'earlier', chatKey: 'chat-key-1' }], {
       11: [group('Where do the pages live?'), group('In wiki_pages/.', { reply: true })],
     });
@@ -477,14 +477,14 @@ describe('the drawer restores a conversation from the server', () => {
     // And it keeps the adopted key, so the next question CONTINUES that
     // conversation rather than opening a third.
     await waitFor(() =>
-      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.7.42')).toBe(
+      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000')).toBe(
         'minted-elsewhere',
       ),
     );
   });
 
   it('does not resume a conversation this browser does not hold the key to', async () => {
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory([{ id: '11', name: 'somebody else’s chat', chatKey: 'chat-key-other' }], {
       11: [group('a question from another conversation')],
     });
@@ -500,7 +500,7 @@ describe('the drawer restores a conversation from the server', () => {
   // THE MIGRATION, both halves. Nothing is deleted before it is replaced.
   it('keeps a local conversation on screen while the server has none', async () => {
     window.localStorage.setItem(
-      'el.deepwiki.chat.7.42',
+      'el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000',
       JSON.stringify([{ role: 'user', content: 'asked before the server kept history' }]),
     );
     serveHistory([]);
@@ -509,15 +509,15 @@ describe('the drawer restores a conversation from the server', () => {
     await waitFor(() => expect(historyQueries).toHaveLength(1));
 
     expect(screen.getByText('asked before the server kept history')).toBeVisible();
-    expect(window.localStorage.getItem('el.deepwiki.chat.7.42')).not.toBeNull();
+    expect(window.localStorage.getItem('el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000')).not.toBeNull();
   });
 
   it('retires the local conversation once the server has one', async () => {
     window.localStorage.setItem(
-      'el.deepwiki.chat.7.42',
+      'el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000',
       JSON.stringify([{ role: 'user', content: 'asked before the server kept history' }]),
     );
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory([{ id: '11', name: 'stored', chatKey: 'chat-key-1' }], {
       11: [group('asked after'), group('answered after', { reply: true })],
     });
@@ -526,14 +526,14 @@ describe('the drawer restores a conversation from the server', () => {
 
     expect(await screen.findByText('answered after')).toBeVisible();
     expect(screen.queryByText('asked before the server kept history')).toBeNull();
-    await waitFor(() => expect(window.localStorage.getItem('el.deepwiki.chat.7.42')).toBeNull());
+    await waitFor(() => expect(window.localStorage.getItem('el.deepwiki.chat.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000')).toBeNull());
   });
 
   // "Clear" is now "start a new conversation": the previous one stays stored
   // and readable, and the next question opens a fresh one.
   it('starts a new conversation rather than erasing the stored one', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory([{ id: '11', name: 'stored', chatKey: 'chat-key-1' }], {
       11: [group('an earlier question')],
     });
@@ -545,7 +545,7 @@ describe('the drawer restores a conversation from the server', () => {
 
     expect(screen.queryByText('an earlier question')).toBeNull();
     await waitFor(() =>
-      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.7.42')).not.toBe(
+      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000')).not.toBe(
         'chat-key-1',
       ),
     );
@@ -572,7 +572,7 @@ describe('the drawer restores a conversation from the server', () => {
 
     await waitFor(() => expect(headers).toHaveLength(1));
     expect(headers[0]!.get('X-Elitea-Wiki-Chat')).toBeTruthy();
-    expect(headers[0]!.get('X-Elitea-Wiki-Toolkit')).toBe('42');
+    expect(headers[0]!.get('X-Elitea-Wiki-Toolkit')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
 });
@@ -583,7 +583,7 @@ describe('the drawer restores a conversation from the server', () => {
 describe('the drawer’s session list (#873)', () => {
   it('lists every stored session and resumes the one the reader picks', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory(
       [
         { id: '11', name: 'current session', chatKey: 'chat-key-1' },
@@ -608,13 +608,13 @@ describe('the drawer’s session list (#873)', () => {
     // The browser now files the NEXT question into the resumed session, not
     // the one it had open before switching.
     await waitFor(() =>
-      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.7.42')).toBe('chat-key-2'),
+      expect(window.localStorage.getItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000')).toBe('chat-key-2'),
     );
   });
 
   it('deletes a session through the ordinary conversation route', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     const deletes: string[] = [];
     serveHistory(
       [
@@ -648,7 +648,7 @@ describe('the drawer’s session list (#873)', () => {
 
   it('starts a fresh conversation when the deleted session is the one open', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem('el.deepwiki.chat.conversation.7.42', 'chat-key-1');
+    window.localStorage.setItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000', 'chat-key-1');
     serveHistory([{ id: '11', name: 'current session', chatKey: 'chat-key-1' }], {
       11: [group('the open question')],
     });

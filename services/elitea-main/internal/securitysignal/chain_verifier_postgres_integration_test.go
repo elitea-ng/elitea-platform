@@ -8,11 +8,11 @@ package securitysignal
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -40,7 +40,7 @@ func chainBreakSignals(t *testing.T, pool *pgxpool.Pool, labels ...string) int {
 	var n int
 	if err := pool.QueryRow(context.Background(), `
 SELECT count(*) FROM elitea_runtime.security_signals
- WHERE signal_type = 'platform.chain_broken' AND partition = '0'
+ WHERE signal_type = 'platform.chain_broken' AND partition = '00000000-0000-0000-0000-000000000000'
    AND (SELECT bool_and(position(l IN convert_from(canonical, 'UTF8')) > 0) FROM unnest($1::text[]) AS l)`,
 		labels).Scan(&n); err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestAChangedLedgerRowRaisesChainBrokenWithinOnePass(t *testing.T) {
 			t.Fatalf("pass at hour %d after the change: %s, want one break raised", hour, p)
 		}
 	}
-	labels := []string{"chain:signal_ledger", "partition:9", "epoch:1", fmt.Sprintf("sequence:%d", victim.PartitionSeq)}
+	labels := []string{"chain:signal_ledger", "partition:" + part("9"), "epoch:1", fmt.Sprintf("sequence:%d", victim.PartitionSeq)}
 	if n := chainBreakSignals(t, pool, labels...); n == 0 {
 		t.Fatalf("no platform.chain_broken with %v", labels)
 	}
@@ -119,6 +119,16 @@ SELECT count(*) FROM elitea_runtime.security_signals
 // them in the durable store, as the relay does.
 func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) {
 	t.Helper()
+	appendSecurityAuditOn(t, pool, n, func(e securityaudit.SecurityEvent) securityaudit.SecurityEvent {
+		e.TenantProjectID = tenant
+		return e
+	})
+}
+
+// appendSecurityAuditOn is appendSecurityAudit with the chain of the event set
+// by place: a number, or InProject(guid) for a chain that starts at the switch.
+func appendSecurityAuditOn(t *testing.T, pool *pgxpool.Pool, n int, place func(securityaudit.SecurityEvent) securityaudit.SecurityEvent) {
+	t.Helper()
 	ctx := context.Background()
 	appender, err := securityaudit.NewPostgresAppender("elitea-main/integration")
 	if err != nil {
@@ -128,7 +138,7 @@ func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) 
 		// The fields of securityaudit's own sample event, without an id and
 		// a time: the appender gives them.
 		event := securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDecision, Source: "elitea-main/integration", TenantProjectID: objectids.ProjectIDFromInt64(tenant),
+			Type: securityaudit.TypeDecision, Source: "elitea-main/integration",
 			Action: "credential.use", Effect: securityaudit.EffectDeny, Reasons: []string{"grant.missing"},
 			PrincipalRef: "user:7", ActorChain: []string{"agent:binding-1", "user:7"},
 			ActorFidelity: securityaudit.FidelityConfiguredAct, CallingApplicationID: "client-abc",
@@ -139,6 +149,7 @@ func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) 
 			AuthorizationEpoch: 4, RevocationEpoch: 2, Arrangement: securityaudit.ArrangementC,
 			CorrelationID: "trace-1",
 		}
+		event = place(event)
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return appender.Append(ctx, tx, event) }); err != nil {
 			t.Fatalf("append security audit event: %v", err)
 		}
@@ -178,6 +189,81 @@ ALTER TABLE elitea_identity.security_audit_events ENABLE TRIGGER security_audit_
 	}
 	if n := chainBreakSignals(t, pool, "chain:security_audit", "partition:5", "sequence:4", "reason:verify_failed"); n == 0 {
 		t.Fatal("no platform.chain_broken for the changed security audit row")
+	}
+}
+
+// ADR-0068: the partitions the scheduled verifier lists after the switch
+// include the GUID chains. A pass must verify them, and a change in one raises
+// chain_broken; it must not fail for the form of the key.
+func TestTheVerifierWalksGUIDPartitionsOfTheSecurityAudit(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	project := uuid.MustParse("7f1d3a52-2b6e-4c1a-9a58-0d3c5f6b7e21")
+	appendSecurityAuditOn(t, pool, 5, func(e securityaudit.SecurityEvent) securityaudit.SecurityEvent { return e.InProject(project) })
+	for _, p := range everyHour(t, pool) {
+		if p.Broken != 0 || p.Errors != 0 {
+			t.Fatalf("intact GUID chain: %s", p)
+		}
+	}
+	tamper := pgx.Identifier{"elitea_identity", "security_audit_events"}.Sanitize()
+	for _, statement := range []string{
+		`ALTER TABLE ` + tamper + ` DISABLE TRIGGER security_audit_events_append_only`,
+		`UPDATE ` + tamper + ` SET event = jsonb_set(event, '{data,effect}', '"allow"') WHERE partition_key = '` + project.String() + `' AND partition_seq = 3`,
+		`ALTER TABLE ` + tamper + ` ENABLE TRIGGER security_audit_events_append_only`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for hour, p := range everyHour(t, pool) {
+		if p.Broken != 1 || p.Raised != 1 {
+			t.Fatalf("pass at hour %d after the change: %s, want one break raised", hour, p)
+		}
+	}
+}
+
+// ADR-0068: the audit trail has two partitions after the switch, and the
+// verifier lists both and walks the new chain from its own head.
+func TestTheVerifierListsAndWalksTheChainTheAuditTrailIsClosedTo(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	const nilGUID = "00000000-0000-0000-0000-000000000000"
+	for i := range 2 {
+		if _, err := pool.Exec(ctx, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', $1)`, fmt.Sprintf("POST /old/%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The catalogue is the converted one: the switch closed chain '0' to the nil
+	// GUID chain (its closing event, the opening event of the new chain) and the
+	// rows above went to the new chain.
+	var ids []int64
+	for i := range 3 {
+		var id int64
+		if err := pool.QueryRow(ctx, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', $1) RETURNING id`, fmt.Sprintf("POST /new/%d", i)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	parts, err := auditTrailPartitions(pool)(ctx)
+	if err != nil || len(parts) != 2 || parts[0] != "0" || parts[1] != nilGUID {
+		t.Fatalf("partitions %v, %v", parts, err)
+	}
+	for _, p := range everyHour(t, pool) {
+		if p.Broken != 0 {
+			t.Fatalf("intact chains: %s", p)
+		}
+	}
+	for _, statement := range []string{
+		`ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`,
+		fmt.Sprintf(`UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = %d`, ids[2]),
+		`ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := passAt(t, pool, time.Date(2026, 12, 9, 3, 0, 0, 0, time.UTC)); p.Broken != 1 {
+		t.Fatalf("pass after the change in the new chain: %s", p)
 	}
 }
 
@@ -271,7 +357,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	appendAt(t, pool, 9, 1, time.Now().UTC())
-	hour := chainSliceOf(ChainSignalLedger, "9")
+	hour := chainSliceOf(ChainSignalLedger, part("9"))
 	inSlice := time.Date(2026, 12, 9, hour, 5, 0, 0, time.UTC)
 	if p := passAt(t, pool, inSlice); p.Full == 0 {
 		t.Fatalf("pass in the slice hour: %s, want a full check", p)
@@ -281,7 +367,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 	if err != nil || !present {
 		t.Fatalf("LastFull: present %v err %v", present, err)
 	}
-	if at := last["9"]; !at.Equal(inSlice) {
+	if at := last[part("9")]; !at.Equal(inSlice) {
 		t.Fatalf("recorded %s, want the pass start %s", at, inSlice)
 	}
 	// Later the same day: the partition is not due.
@@ -290,12 +376,12 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 		t.Fatalf("later pass: %s %v", p, err)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(inSlice) {
+	if at := last[part("9")]; !at.Equal(inSlice) {
 		t.Fatalf("a pass outside the slice changed the record to %s", at)
 	}
 	// An old record (a missed slice hour) makes it due on the next pass.
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_chain_verifications
- SET verified_at = verified_at - interval '2 days' WHERE chain = 'signal_ledger' AND partition_key = '9'`); err != nil {
+ SET verified_at = verified_at - interval '2 days' WHERE chain = 'signal_ledger' AND partition_key = $1`, part("9")); err != nil {
 		t.Fatal(err)
 	}
 	catchUp := inSlice.Add(3 * time.Hour)
@@ -303,15 +389,15 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 		t.Fatalf("pass after a missed slice hour: %s, want the full check made up", p)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(catchUp) {
+	if at := last[part("9")]; !at.Equal(catchUp) {
 		t.Fatalf("made-up check recorded at %s, want %s", at, catchUp)
 	}
 	// Seeding keeps an existing record.
-	if err := state.Seed(ctx, ChainSignalLedger, "9", inSlice.AddDate(0, 0, -5)); err != nil {
+	if err := state.Seed(ctx, ChainSignalLedger, part("9"), inSlice.AddDate(0, 0, -5)); err != nil {
 		t.Fatal(err)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(catchUp) {
+	if at := last[part("9")]; !at.Equal(catchUp) {
 		t.Fatalf("a seed overwrote the record: %s", at)
 	}
 }

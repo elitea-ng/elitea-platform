@@ -9,7 +9,7 @@ import (
 )
 
 type currentAuthorsRepositoryStub struct {
-	list  func(context.Context, int32) ([]CurrentAuthor, error)
+	list  func(context.Context, objectids.ProjectID) ([]CurrentAuthor, error)
 	calls int
 }
 
@@ -18,7 +18,7 @@ func (stub *currentAuthorsRepositoryStub) ListCurrentProjectAuthors(ctx context.
 	if stub.list == nil {
 		return nil, nil
 	}
-	return stub.list(ctx, int32(projectID.Int64()))
+	return stub.list(ctx, projectID)
 }
 
 func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T) {
@@ -27,9 +27,9 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 	lastLogin := time.Date(2026, time.July, 27, 8, 9, 10, 0, time.UTC)
 	email := "member@example.test"
 	repository := &currentAuthorsRepositoryStub{
-		list: func(ctx context.Context, projectID int32) ([]CurrentAuthor, error) {
-			if ctx == nil || projectID != 7 {
-				t.Fatalf("repository input context=%v project=%d", ctx, projectID)
+		list: func(ctx context.Context, projectID objectids.ProjectID) ([]CurrentAuthor, error) {
+			if ctx == nil || projectID != objectids.ProjectIDFromTestNumber(7) {
+				t.Fatalf("repository input context=%v project=%s", ctx, projectID)
 			}
 			return []CurrentAuthor{{
 				ID:        41,
@@ -44,7 +44,7 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 		t.Fatal(err)
 	}
 
-	authors, err := service.ListCurrentProjectAuthors(context.Background(), 7)
+	authors, err := service.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || len(authors) != 1 || authors[0].ID != 41 ||
 		authors[0].Email == nil || *authors[0].Email != email ||
 		authors[0].LastLogin == nil || !authors[0].LastLogin.Equal(lastLogin) ||
@@ -52,10 +52,10 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 		t.Fatalf("authors=%+v error=%v", authors, err)
 	}
 
-	repository.list = func(context.Context, int32) ([]CurrentAuthor, error) {
+	repository.list = func(context.Context, objectids.ProjectID) ([]CurrentAuthor, error) {
 		return nil, nil
 	}
-	authors, err = service.ListCurrentProjectAuthors(context.Background(), 7)
+	authors, err = service.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || authors == nil || len(authors) != 0 {
 		t.Fatalf("empty authors=%#v error=%v", authors, err)
 	}
@@ -72,14 +72,14 @@ func TestCurrentAuthorsServiceValidatesBeforeRepositoryAndPreservesCancellation(
 	for _, test := range []struct {
 		name      string
 		ctx       context.Context
-		projectID int32
+		projectID uint64
 		want      error
 	}{
 		{name: "nil context", projectID: 7, want: ErrInvalidCurrentAuthorsRequest},
 		{name: "invalid project", ctx: context.Background(), want: ErrInvalidCurrentAuthorsRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, gotErr := service.ListCurrentProjectAuthors(test.ctx, objectids.ProjectIDFromInt64(int64(test.projectID))); !errors.Is(gotErr, test.want) {
+			if _, gotErr := service.ListCurrentProjectAuthors(test.ctx, objectids.ProjectIDFromTestNumber(test.projectID)); !errors.Is(gotErr, test.want) {
 				t.Fatalf("error=%v want=%v", gotErr, test.want)
 			}
 		})
@@ -87,7 +87,7 @@ func TestCurrentAuthorsServiceValidatesBeforeRepositoryAndPreservesCancellation(
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, gotErr := service.ListCurrentProjectAuthors(ctx, 7); !errors.Is(gotErr, context.Canceled) {
+	if _, gotErr := service.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(7)); !errors.Is(gotErr, context.Canceled) {
 		t.Fatalf("cancelled error=%v", gotErr)
 	}
 	if repository.calls != 0 {

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -55,13 +56,13 @@ func TestCurrentIndexScheduleDeleteRoutePreservesContract(t *testing.T) {
 		allowCurrentSchedulePermission,
 	)
 	request := currentScheduleDeleteRequest(
-		"/api/v2/elitea_core/index_schedule/prompt_lib/7/9/docs?user_id=-1",
+		"/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs?user_id=-1",
 	)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || deleter.calls != 1 ||
-		deleter.request.ProjectID != 7 || deleter.request.ActorUserID != 11 ||
-		deleter.request.ToolkitID != 9 ||
+		deleter.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || deleter.request.ActorUserID != 11 ||
+		deleter.request.ToolkitID != objectids.ToolkitIDFromTestNumber(9) ||
 		deleter.request.IndexMetaID != "docs" ||
 		deleter.request.TargetUserID == nil ||
 		*deleter.request.TargetUserID != "-1" {
@@ -118,7 +119,7 @@ func TestCurrentIndexScheduleDeleteRouteAppliesRBACBeforeApplication(t *testing.
 			route.ServeHTTP(
 				response,
 				currentScheduleDeleteRequest(
-					"/api/v2/elitea_core/index_schedule/prompt_lib/7/9/docs",
+					"/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs",
 				),
 			)
 			if response.Code != test.want ||

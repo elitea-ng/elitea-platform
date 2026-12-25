@@ -10,6 +10,7 @@ use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{TimeZone, Utc};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use serde_json::{Value, json};
@@ -178,7 +179,7 @@ fn llm_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab_org",
             "toolkit_name": "release_repository",
             "settings": {
@@ -214,7 +215,7 @@ fn toolkit_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab_org",
             "toolkit_name": "release_repository",
             "settings": {
@@ -250,7 +251,7 @@ fn mcp_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": "release intelligence",
             "settings": {
@@ -312,7 +313,7 @@ fn colliding_llm_mcp_pipeline_request() -> super::request::AgentExecutionRequest
         "tools".to_owned(),
         json!([
             {
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -325,7 +326,7 @@ fn colliding_llm_mcp_pipeline_request() -> super::request::AgentExecutionRequest
                 }
             },
             {
-                "id": 93,
+                "id": "00000000-0000-0000-0000-000000000093",
                 "type": "mcp",
                 "toolkit_name": "audit intelligence",
                 "settings": {
@@ -378,12 +379,12 @@ fn agent_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 44,
+            "id": "00000000-0000-0000-0000-000000000044",
             "type": "application",
             "name": "release-agent",
             "description": "Summarizes one release.",
             "author_id": 11,
-            "settings": {"application_id": 3, "application_version_id": 4},
+            "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
             "meta": {},
             "created_at": "2026-08-21T10:00:00Z",
             "toolkit_name": "release-agent",
@@ -492,7 +493,7 @@ fn sensitive_pipeline_child_runtime() -> (PipelineChildRuntime, CapturedModelReq
             "meta": {},
             "variables": [],
             "tools": [{
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -528,7 +529,7 @@ fn direct_agent_pipeline_runtime() -> PipelineChildRuntime {
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -560,7 +561,7 @@ fn sensitive_direct_agent_pipeline_runtime_with(
             "meta": {},
             "variables": [],
             "tools": [{
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -578,7 +579,7 @@ fn sensitive_direct_agent_pipeline_runtime_with(
             }],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -617,14 +618,14 @@ fn pipeline_runtime_cycles_with_capture(
             let mut cycle = [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.application-version.v1",
-                    "project_id": 17,
-                    "application_id": 3,
-                    "version_id": 4,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
+                    "application_id": "00000000-0000-0000-0000-000000000003",
+                    "version_id": "00000000-0000-0000-0000-000000000004",
                     "version_details": version_details
                 })),
             ];
@@ -693,7 +694,7 @@ fn recursive_pipeline_runtime_with_capture(
             [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 application_runtime_response(
@@ -707,7 +708,7 @@ fn recursive_pipeline_runtime_with_capture(
                         "tools": [saved_application_tool(32, 42, "name-resolver")],
                         "llm_settings": {
                             "model_name": "orchestrator-model",
-                            "model_project_id": 23,
+                            "model_project_id": "00000000-0000-0000-0000-000000000023",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -724,7 +725,7 @@ fn recursive_pipeline_runtime_with_capture(
                         "meta": {},
                         "variables": [],
                         "tools": [{
-                            "id": 92,
+                            "id": "00000000-0000-0000-0000-000000000092",
                             "type": "mcp",
                             "toolkit_name": "release intelligence",
                             "settings": {
@@ -742,7 +743,7 @@ fn recursive_pipeline_runtime_with_capture(
                         }],
                         "llm_settings": {
                             "model_name": "resolver-model",
-                            "model_project_id": 24,
+                            "model_project_id": "00000000-0000-0000-0000-000000000024",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -827,7 +828,7 @@ fn mixed_guardrail_pipeline_runtime_with_capture() -> (PipelineChildRuntime, Cap
             [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 application_runtime_response(
@@ -844,7 +845,7 @@ fn mixed_guardrail_pipeline_runtime_with_capture() -> (PipelineChildRuntime, Cap
                         ],
                         "llm_settings": {
                             "model_name": "mixed-orchestrator-model",
-                            "model_project_id": 23,
+                            "model_project_id": "00000000-0000-0000-0000-000000000023",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -928,7 +929,7 @@ fn mixed_guardrail_child_version(
         "meta": {},
         "variables": [],
         "tools": [{
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": toolkit_name,
             "settings": {
@@ -946,7 +947,7 @@ fn mixed_guardrail_child_version(
         }],
         "llm_settings": {
             "model_name": model_name,
-            "model_project_id": 24,
+            "model_project_id": "00000000-0000-0000-0000-000000000024",
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -956,15 +957,15 @@ fn mixed_guardrail_child_version(
 }
 
 fn application_runtime_response(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     version_details: &Value,
 ) -> RuntimeReply {
     runtime_response(&json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
-        "application_id": application_id,
-        "version_id": version_id,
+        "project_id": "00000000-0000-0000-0000-000000000017",
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
         "version_details": version_details
     }))
 }
@@ -1122,25 +1123,25 @@ fn pipeline_application_authorization_resume_request(
     resume
 }
 
-fn saved_application_tool(application_id: u64, version_id: u64, alias: &str) -> Value {
-    saved_application_tool_with_id(45, application_id, version_id, alias)
+fn saved_application_tool(application_number: u128, version_number: u128, alias: &str) -> Value {
+    saved_application_tool_with_id(45, application_number, version_number, alias)
 }
 
 fn saved_application_tool_with_id(
-    id: u64,
-    application_id: u64,
-    version_id: u64,
+    toolkit_number: u128,
+    application_number: u128,
+    version_number: u128,
     alias: &str,
 ) -> Value {
     json!({
-        "id": id,
+        "id": ToolkitId::from_test_number(toolkit_number),
         "type": "application",
         "name": alias,
         "description": "Resolve one release name.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number)
         },
         "meta": {},
         "created_at": "2026-08-21T10:00:00Z",
@@ -1161,7 +1162,7 @@ fn model_response_for(model: &'static str, response: Response<Body>) -> TestMode
 
 fn pipeline_parallel_saved_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first release\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve second release\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first release\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve second release\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -1171,7 +1172,7 @@ fn pipeline_parallel_saved_agent_call_response() -> Response<Body> {
 
 fn pipeline_mixed_saved_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_sensitive_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve sensitive evidence\\\"}\"}},{\"index\":1,\"id\":\"call_auth_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_33_v_43\",\"arguments\":\"{\\\"task\\\":\\\"Resolve authorized evidence\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_sensitive_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve sensitive evidence\\\"}\"}},{\"index\":1,\"id\":\"call_auth_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_9ab319ba14f3ad33742e9bd7\",\"arguments\":\"{\\\"task\\\":\\\"Resolve authorized evidence\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -1700,7 +1701,7 @@ fn agent_node_scope_requires_one_exact_allowed_saved_application_or_pipeline() {
         .and_then(Value::as_array_mut)
         .expect("saved participant list");
     let mut duplicate = tools[0].clone();
-    duplicate["id"] = json!(45);
+    duplicate["id"] = json!("00000000-0000-0000-0000-000000000045");
     duplicate["name"] = json!("release-agent-copy");
     duplicate["toolkit_name"] = json!("release-agent-copy");
     tools.push(duplicate);
@@ -1804,7 +1805,10 @@ async fn direct_saved_agent_node_streams_one_exact_pipeline_hierarchy() {
     assert_eq!(calls.load(Ordering::Acquire), 2);
     assert_eq!(
         paths.lock().expect("runtime paths").as_slice(),
-        ["elitea-client-token", "applications/3/versions/4"]
+        [
+            "elitea-client-token",
+            "applications/00000000-0000-0000-0000-000000000003/versions/00000000-0000-0000-0000-000000000004"
+        ]
     );
 }
 
@@ -1967,7 +1971,7 @@ async fn pipeline_agent_variable_call_resumes_clarification() {
             "agent_type":"agent", "instructions":"Audience={{audience}}",
             "variables":[{"name":"audience","value":"users"}],
             "meta":{"internal_tools":["ask_user"]}, "tools":[],
-            "llm_settings":{"model_name":"child-model","model_project_id":23,
+            "llm_settings":{"model_name":"child-model","model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens":2048,"openai_compatible":true}
         }),
         vec![
@@ -2587,7 +2591,10 @@ async fn saved_pipeline_participant_loads_exact_version_and_runs_as_child_subgra
     assert_eq!(calls.load(Ordering::Acquire), 2);
     assert_eq!(
         paths.lock().expect("runtime paths").as_slice(),
-        ["applications/3/versions/4", "elitea-client-token"]
+        [
+            "applications/00000000-0000-0000-0000-000000000003/versions/00000000-0000-0000-0000-000000000004",
+            "elitea-client-token"
+        ]
     );
     assert!(
         checkpointer
@@ -2731,7 +2738,7 @@ async fn saved_pipeline_sensitive_llm_keeps_call_identity_and_wrapper_hierarchy(
     .with_tool_policy(sensitive_pipeline_mcp_policy());
     let mut request = agent_pipeline_request("release-agent", "pipeline");
     request.payload.invoked_skills = vec![
-        json!({"skill_id":10,"id":"skill:10:version:2","revision":super::instruction_authority::content_digest("Parent pipeline only."),"scope":"project:17","name":"parent-skill","instructions":"Parent pipeline only."}),
+        json!({"skill_id": "00000000-0000-0000-0000-000000000010","id":"skill:10:version:2","revision":super::instruction_authority::content_digest("Parent pipeline only."),"scope":"project:17","name":"parent-skill","instructions":"Parent pipeline only."}),
     ];
     let private_thread = private_pipeline_session_id(&request);
     let invocation = assembler
@@ -2874,7 +2881,7 @@ async fn pipeline_llm_node_binds_same_named_tools_to_exact_toolkit_implementatio
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_response(&json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": "ephemeral-pipeline-token"
     }));
     let ((platform, model_facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
@@ -3484,7 +3491,7 @@ async fn pipeline_instruction_pause_proof(instructions: bool) {
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };
@@ -3523,7 +3530,7 @@ async fn pipeline_instruction_pause_proof(instructions: bool) {
         Arc::new(ModelFacade::from_gateway(gateway)),
     );
     let mut request = ask_user_llm_pipeline_request();
-    let snapshot = |content: &str| json!({"skill_id":1,"id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content});
+    let snapshot = |content: &str| json!({"skill_id": "00000000-0000-0000-0000-000000000001","id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content});
     if instructions {
         request.payload.invoked_skills = vec![snapshot("Original pipeline instruction.")];
     }
@@ -3825,7 +3832,7 @@ fn delegated_authorization_llm_assembler(
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };
@@ -4083,7 +4090,7 @@ fn sensitive_llm_node_assembler() -> (
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };
@@ -5095,7 +5102,7 @@ fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
         version.insert(
             "tools".to_owned(),
             json!([{
-                "id": 91, "type": "gitlab_org", "toolkit_name": "release_repository",
+                "id": "00000000-0000-0000-0000-000000000091", "type": "gitlab_org", "toolkit_name": "release_repository",
                 "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"
             }]),
         );
@@ -5533,7 +5540,7 @@ fn a_toolkit_node_calling_an_index_tool_on_a_catalog_toolkit_asks_for_the_claim_
     }]);
     let gitlab_toolkit = |indexes: Option<&Value>| {
         let mut toolkit = json!({
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab",
             "toolkit_name": "release_repository",
             "settings": {

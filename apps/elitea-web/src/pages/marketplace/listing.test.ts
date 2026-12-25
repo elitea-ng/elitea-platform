@@ -16,7 +16,7 @@ function row(overrides: Partial<MarketplaceListingSummary> = {}): MarketplaceLis
     tags: ['github'],
     publisher: { id: '3', name: 'Dana Owner' },
     tier: 'medium',
-    current_version: { id: '311', name: 'v2.3', published_at: '2026-10-30T09:00:00Z' },
+    current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v2.3', published_at: '2026-10-30T09:00:00Z' },
     hires: 120,
     rating_avg: null,
     rating_count: 0,
@@ -69,7 +69,7 @@ describe('listingCard', () => {
       likes: 31,
       isLiked: false,
       version: 'v2.3',
-      versionId: '311',
+      versionId: '00000311-0000-4000-8001-000000000000',
       tier: 'medium',
       requiredTypes: ['github'],
       hiredVersion: undefined,
@@ -88,7 +88,7 @@ describe('listingCard', () => {
         kind: 'skill',
         state: 'delisted',
         category: '',
-        hired: [{ application_id: '9', mode: 'install', version_id: '311', version_name: 'v2.3' }],
+        hired: [{ application_id: '00000009-0000-4000-8001-000000000000', mode: 'install', version_id: '00000311-0000-4000-8001-000000000000', version_name: 'v2.3' }],
       }),
     );
     expect(card.kind).toBe('skills');

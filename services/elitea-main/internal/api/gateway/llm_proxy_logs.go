@@ -120,7 +120,7 @@ const listLogsSQL = `
 	       COALESCE(client_session, '')
 	  FROM gateway.llm_request_logs
 	 WHERE occurred_at >= now() - $1::interval
-	   AND ($2::bigint IS NULL OR project_id = $2::bigint)
+	   AND ($2::uuid IS NULL OR project_id = $2::uuid)
 	   AND ($3::text = '' OR model = $3::text)
 	   AND ($4::boolean = false OR status >= 400)
 	   AND ($5::bigint IS NULL OR id < $5::bigint)
@@ -139,7 +139,7 @@ const logSummarySQL = `
 	       COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms), 0)
 	  FROM gateway.llm_request_logs
 	 WHERE occurred_at >= now() - $1::interval
-	   AND ($2::bigint IS NULL OR project_id = $2::bigint)
+	   AND ($2::uuid IS NULL OR project_id = $2::uuid)
 	   AND ($3::text = '' OR model = $3::text)
 	   AND ($4::boolean = false OR status >= 400)`
 
@@ -234,9 +234,10 @@ func emptyLogBody(window, reason string) map[string]any {
 //
 // An unrecognised window falls back rather than refusing, like the catalogue's:
 // the window is a display choice and a mistyped one must not hide the log. A
-// malformed project id or cursor IS refused, because both are addressing rather
-// than display — silently ignoring them would show the operator a different
-// deployment's traffic than the one they asked for.
+// malformed cursor IS refused, because it is addressing rather than display. A
+// project id that is not a GUID is an unknown project: the log is empty. Silently
+// ignoring either would show the operator a different deployment's traffic than
+// the one they asked for.
 func parseLogFilters(r *http.Request) (logFilters, string) {
 	query := r.URL.Query()
 	window, interval := resolveWindow(query.Get("window"))
@@ -249,10 +250,10 @@ func parseLogFilters(r *http.Request) (logFilters, string) {
 	}
 
 	if raw := strings.TrimSpace(query.Get("project_id")); raw != "" {
-		parsed, err := objectids.ParseProjectID(raw)
-		if err != nil || parsed <= 0 {
-			return logFilters{}, "project_id must be a positive integer"
-		}
+		// A value that is not a GUID is an unknown GUID (ADR-0068): it reads as
+		// the zero id, which names no project, so the log is empty, as it is for
+		// a project that has no requests. It is never a wider log.
+		parsed, _ := objectids.Param[objectids.ProjectID](raw)
 		filters.projectID = &parsed
 	}
 	if raw := strings.TrimSpace(query.Get("cursor")); raw != "" {

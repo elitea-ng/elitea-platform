@@ -323,7 +323,7 @@ func (h *Handler) GetEntitlementUser(w http.ResponseWriter, r *http.Request) {
 // `platform:<mode>`, `project:<id>` or `agent:<project id>/<agent id>`.
 func scopeKey(g entitlements.Grant) string {
 	if g.ScopeType == entitlements.ScopeAgent {
-		return g.ScopeType + ":" + strconv.FormatInt(g.ProjectID.Int64(), 10) + "/" + g.ScopeID
+		return g.ScopeType + ":" + g.ProjectID.String() + "/" + g.ScopeID
 	}
 	return g.ScopeType + ":" + g.ScopeID
 }
@@ -337,7 +337,7 @@ func scopeLabel(g entitlements.Grant) string {
 	case entitlements.ScopeProject:
 		return "project " + name
 	case entitlements.ScopeAgent:
-		return "agent " + name + " (project " + strconv.FormatInt(g.ProjectID.Int64(), 10) + ")"
+		return "agent " + name + " (project " + g.ProjectID.String() + ")"
 	}
 	return name
 }
@@ -389,7 +389,7 @@ func entitlementUserResource(user entitlements.UserEntitlements) map[string]any 
 			"scopeActive": g.ScopeActive, "role": g.Role, "capability": g.Capability,
 			"permissions": permissions, "grantedVia": g.GrantedVia,
 		}
-		if g.ProjectID > 0 {
+		if g.ProjectID.Valid() {
 			grant["projectId"] = g.ProjectID
 		}
 		grants = append(grants, grant)
@@ -477,7 +477,7 @@ func entitlementGroupResource(group entitlements.Group) map[string]any {
 		"scopeActive": group.ScopeActive, "role": group.Role,
 		"capabilities": group.Capabilities, "permissions": group.Permissions,
 	}
-	if group.ProjectID > 0 {
+	if group.ProjectID.Valid() {
 		extension["projectId"] = group.ProjectID
 	}
 	return map[string]any{

@@ -1851,3 +1851,21 @@ in a release note.**
   hid most of it), and left as accepted debt: wiring 20+ unrelated knobs
   into values.yaml was out of scope for the storage-migration work that
   surfaced this. WARN does not fail CI.
+
+## 2026-12-23: ids of projects and other moved objects are GUIDs (ADR-0068, #4477)
+
+- A project id is the canonical GUID text everywhere the gateway holds it: the
+  `X-Elitea-Project-Id` header, the budget `scope_id` (`<project GUID>` for a
+  project, `<project GUID>:<user number>` for a member), the counter subjects,
+  the rate-limit bucket keys, the request log and the policy scopes
+  (`scope.project_ids`, `scope.agent_ids`, `scope.team_ids` are lists of GUID
+  strings). The user id stays a number.
+- Reading is strict. Upper case, no dashes, an old number and the all-zero GUID
+  name no object. A policy row whose scope lists such an id is rejected instead
+  of being read as a wider scope.
+- A request with no usable project is not billed and is not capped, as before.
+  The "no project" value is the zero value of the type, never a number.
+- `ELITEA_AI_PROJECT_ID` is read strictly at start (see `config.PublicProjectIDFromEnv`).
+- The credential grant and the scope token are version 2 (16 GUID bytes for the
+  project), see `internal/credentialgrant`.
+

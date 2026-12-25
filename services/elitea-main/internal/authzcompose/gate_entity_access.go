@@ -32,7 +32,7 @@ func (g *EntityAccessGate) Evaluate(ctx context.Context, r OperationRequest) (Ga
 	if r.Subject.UserID <= 0 {
 		return GateResult{Reasons: []ReasonCode{ReasonSubjectMissing}}, nil
 	}
-	if r.Agent.ApplicationID <= 0 || r.Context.TenantProjectID <= 0 {
+	if !r.Agent.ApplicationID.Valid() || !r.Context.TenantProjectID.Valid() {
 		return GateResult{Reasons: []ReasonCode{ReasonAgentMissing}}, nil
 	}
 	ok, err := g.access.AgentAccessible(ctx, r.Subject.UserID, r.Context.TenantProjectID, r.Agent.ApplicationID)

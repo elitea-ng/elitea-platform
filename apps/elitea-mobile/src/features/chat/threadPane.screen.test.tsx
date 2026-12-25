@@ -5,6 +5,7 @@ import { ThreadView } from '@/features/chat/ThreadView';
 import { clearLiveTurns } from '@/features/chat/turnController';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // Issue #15: the same thread drawn as the detail column beside the Chats list (regular width).
 // Its title and actions go in the column's own bar, never in the navigation bar, which is the
@@ -25,7 +26,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }));
 
-const P = 90107;
+const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
@@ -40,10 +41,10 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
+      id: gid(3),
       uuid: UUID,
       project_id: String(P),
       name: 'Q3 planning',
@@ -53,7 +54,7 @@ beforeEach(() => {
       message_groups: [],
     },
   });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/configurations/models/${P}`, {
     status: 200,
     body: { total: 1, items: [{ name: MODEL, display_name: MODEL, project_id: P, shared: false, default: true }], default_model_name: MODEL, default_model_project_id: P },
@@ -71,7 +72,7 @@ async function renderThread(chrome: 'stack' | 'pane') {
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return render(
     <QueryClientProvider client={queries}>
-      <ThreadView id="3" chrome={chrome} />
+      <ThreadView id={gid(3)} chrome={chrome} />
     </QueryClientProvider>,
   );
 }

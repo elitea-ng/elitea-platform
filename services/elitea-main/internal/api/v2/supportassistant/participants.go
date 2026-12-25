@@ -7,9 +7,9 @@ package supportassistant
 //
 //	JOIN chat_participants AS author_participant
 //	  ON  ... entity_name = 'user'
-//	  AND (entity_meta ->> 'id')::bigint = <caller>
+//	  AND entity_meta ->> 'id' = <caller>
 //	JOIN application_versions AS application_version
-//	  ON  application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
+//	  ON  application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
 //
 // So a support conversation needs a `user` participant FOR THE CALLER, and its
 // agent mapping needs an `entity_settings.version_id`. This package wrote
@@ -84,8 +84,8 @@ func (h *Handler) ensureTurnParticipants(
 	settings platformconfig.SupportAssistant,
 	conversationID objectids.ConversationID, userID int64,
 ) (int64, error) {
-	projectKey := strconv.FormatInt(settings.ProjectID.Int64(), 10)
-	conversationKey := strconv.FormatInt(conversationID.Int64(), 10)
+	projectKey := settings.ProjectID.String()
+	conversationKey := conversationID.String()
 
 	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, settings.ProjectID, userID); err != nil {
 		return 0, err
@@ -105,7 +105,7 @@ func (h *Handler) resolveAnsweringVersion(
 	if h.chat == nil {
 		return agentVersion{}, errChatStoreUnavailable
 	}
-	if objectids.ProjectIDFromInt64(settings.AgentProject()) != settings.ProjectID {
+	if settings.AgentProject() != settings.ProjectID {
 		return agentVersion{}, errAgentProjectNotSupportProject
 	}
 	return h.store.agentVersionOf(ctx, settings.ProjectID, settings.AgentID)
@@ -138,7 +138,7 @@ func (h *Handler) ensureUserParticipant(
 		"entity_name": userEntityName,
 		"entity_meta": map[string]any{
 			"id":         userID,
-			"project_id": projectID.Int64(),
+			"project_id": projectID,
 		},
 	})
 }
@@ -162,7 +162,7 @@ func (h *Handler) attachAgentParticipant(
 	if h.chat == nil {
 		return 0, errChatStoreUnavailable
 	}
-	projectKey := strconv.FormatInt(settings.ProjectID.Int64(), 10)
+	projectKey := settings.ProjectID.String()
 	wanted := agentEntitySettings(version)
 
 	participantID, current, found, err := h.findAgentParticipant(
@@ -174,8 +174,8 @@ func (h *Handler) attachAgentParticipant(
 		if err := h.chat.AddParticipant(ctx, projectKey, conversationKey, map[string]any{
 			"entity_name": applicationEntityName,
 			"entity_meta": map[string]any{
-				"id":         settings.AgentID.Int64(),
-				"project_id": settings.ProjectID.Int64(),
+				"id":         settings.AgentID,
+				"project_id": settings.ProjectID,
 			},
 			"entity_settings": wanted,
 		}); err != nil {
@@ -210,15 +210,15 @@ func (h *Handler) attachAgentParticipant(
 // agentEntitySettings is the document the turn resolver reads off the agent's
 // mapping row, in the shape the chat surface writes:
 //
-//	{"icon_meta":{},"variables":[],"agent_type":"openai","version_id":"1"}
+//	{"icon_meta":{},"variables":[],"agent_type":"openai","version_id":"<version GUID>"}
 //
 // `version_id` is a STRING because that is what the chat surface stores and
-// what the resolver's `(entity_settings ->> 'version_id')::integer` reads back
+// what the resolver's `(entity_settings ->> 'version_id')::uuid` reads back
 // either way. One spelling across both surfaces keeps a transcript readable by
 // whichever one opens it.
 func agentEntitySettings(version agentVersion) map[string]any {
 	return map[string]any{
-		"version_id": strconv.FormatInt(version.ID, 10),
+		"version_id": version.ID.String(),
 		"agent_type": version.AgentType,
 		"variables":  []any{},
 		"icon_meta":  map[string]any{},
@@ -304,18 +304,29 @@ func (h *Handler) findAgentParticipant(
 		if participant.EntityName != applicationEntityName {
 			continue
 		}
-		if objectids.ApplicationIDFromInt64(metaInt(participant.EntityMeta, "id")) != agentID {
+		if id, ok := metaObjectID[objectids.ApplicationID](participant.EntityMeta, "id"); !ok || id != agentID {
 			continue
 		}
 		// A participant written before an operator set `agent_project_id`
 		// carries no project. It still identifies the same agent in the same
 		// project, so an ABSENT project matches; a DIFFERENT one does not.
-		if project, present := metaIntPresent(participant.EntityMeta, "project_id"); present && objectids.ProjectIDFromInt64(project) != agentProjectID {
+		if project, present := metaObjectID[objectids.ProjectID](participant.EntityMeta, "project_id"); present && project != agentProjectID {
 			continue
 		}
 		return int64(participant.ID), participant.EntitySettings, true, nil
 	}
 	return 0, nil, false, nil
+}
+
+// metaObjectID reads an object id (a project, an agent) out of a participant's
+// entity_meta. It is written as the GUID text; anything else (an old number, a
+// null) is absent, so such a participant never matches an agent.
+func metaObjectID[T ~[16]byte](meta map[string]any, key string) (T, bool) {
+	text, ok := meta[key].(string)
+	if !ok {
+		return T{}, false
+	}
+	return objectids.Param[T](text)
 }
 
 func metaInt(meta map[string]any, key string) int64 {

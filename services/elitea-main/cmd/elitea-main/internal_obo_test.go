@@ -119,7 +119,7 @@ func TestInternalOBOAtBootSignerWiresIntoEliteaClientTokenService(t *testing.T) 
 	}
 	svc, err := storage.NewEliteaClientTokenService(
 		bootRuntimeAuthorizer{auth: storage.RuntimeContextAuthorization{
-			ResourceProjectID: 7,
+			ResourceProjectID: objectids.ProjectIDFromTestNumber(7),
 			ActorID:           "41",
 			Initiator:         "user",
 			LeaseExpiresAt:    time.Now().UTC().Add(5 * time.Minute),
@@ -146,7 +146,7 @@ func TestInternalOBOAtBootSignerWiresIntoEliteaClientTokenService(t *testing.T) 
 	if err != nil {
 		t.Fatalf("minted boot token verify failed: %v", err)
 	}
-	if claims.ActorUserID != 41 || claims.ProjectID != 7 || claims.Ctx != "exec-boot-1" || claims.Epoch != 2 {
+	if claims.ActorUserID != 41 || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.Ctx != "exec-boot-1" || claims.Epoch != 2 {
 		t.Fatalf("unexpected minted claims: %+v", claims)
 	}
 	if !claims.AllowsOperation(v2mcp.OBOOpBuild) || !claims.AllowsOperation(v2mcp.OBOOpRead) || !claims.AllowsOperation(v2mcp.OBOOpRun) {

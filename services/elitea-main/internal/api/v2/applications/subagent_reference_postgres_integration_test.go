@@ -27,9 +27,9 @@ package applications_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -42,46 +42,47 @@ import (
 func attachSubAgent(
 	t *testing.T,
 	pool *pgxpool.Pool,
-	parentApplicationID, parentVersionID, childApplicationID, childVersionID int64,
+	parentApplicationID objectids.ApplicationID, parentVersionID objectids.ApplicationVersionID, childApplicationID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID,
 	name string,
-) int64 {
+) objectids.ToolkitID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	settings := `{"application_id":` + strconv.FormatInt(childApplicationID, 10) +
-		`,"application_version_id":` + strconv.FormatInt(childVersionID, 10) + `}`
-	var toolID int64
+	settings := `{"application_id":"` + childApplicationID.String() +
+		`","application_version_id":"` + childVersionID.String() + `"}`
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES (gen_random_uuid(), $1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 		RETURNING id`, name, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, parentVersionID, toolID, parentApplicationID); err != nil {
 		t.Fatalf("seed the sub-agent mapping: %v", err)
 	}
 	return toolID
 }
 
-// seedChildAgent creates a second agent in p_1 to stand as the sub-agent.
-func seedChildAgent(t *testing.T, pool *pgxpool.Pool, name string) (int64, int64) {
+// seedChildAgent creates a second agent in p_00000000000000000000000000000001 to stand as the sub-agent.
+func seedChildAgent(t *testing.T, pool *pgxpool.Pool, name string) (objectids.ApplicationID, objectids.ApplicationVersionID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var applicationID, versionID int64
+	var applicationID objectids.ApplicationID
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ($1, 'the sub-agent', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&applicationID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'the sub-agent', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&applicationID); err != nil {
 		t.Fatalf("seed the child application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions
-			(application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES ($1, 'base', 'draft', 7, 'openai', 'Answer the caller.', now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.application_versions
+			(id, application_id, name, status, author_id, agent_type, instructions, created_at)
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, 'openai', 'Answer the caller.', now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed the child version: %v", err)
 	}
@@ -115,21 +116,21 @@ func TestVersionPatchStampsTheProjectOnEverySubAgentTool(t *testing.T) {
 	}
 	// The project the child lives in. Compared as a number, because that is what
 	// the schema declares and what the SDK indexes.
-	projectID, ok := tool["project_id"].(float64)
+	projectID, ok := tool["project_id"].(string)
 	if !ok {
 		t.Fatalf("the sub-agent tool carries no project_id: %v", tool)
 	}
-	if int(projectID) != 1 {
-		t.Errorf("expected project_id 1, got %v", tool["project_id"])
+	if projectID != homeProjectText {
+		t.Errorf("expected the home project, got %v", tool["project_id"])
 	}
 	// …and it still names the child pair, which is the other half of what the
 	// runtime needs to reach the agent.
 	settings, _ := tool["settings"].(map[string]any)
-	if settings["application_id"] != float64(childApplicationID) {
-		t.Errorf("expected settings.application_id %d, got %v", childApplicationID, settings["application_id"])
+	if settings["application_id"] != childApplicationID.String() {
+		t.Errorf("expected settings.application_id %s, got %v", childApplicationID, settings["application_id"])
 	}
-	if settings["application_version_id"] != float64(childVersionID) {
-		t.Errorf("expected settings.application_version_id %d, got %v",
+	if settings["application_version_id"] != childVersionID.String() {
+		t.Errorf("expected settings.application_version_id %s, got %v",
 			childVersionID, settings["application_version_id"])
 	}
 }
@@ -148,24 +149,24 @@ func TestDeletingAnAgentDetachesItFromEveryParentThatUsedIt(t *testing.T) {
 	// A second toolkit on the same parent, which this delete must NOT touch: a
 	// cleanup that removed every mapping of the version would pass an assertion
 	// that only counted the sub-agent away.
-	var otherToolID int64
+	var otherToolID objectids.ToolkitID
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := fixture.pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES (gen_random_uuid(), 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&otherToolID); err != nil {
 		t.Fatalf("seed the unrelated toolkit: %v", err)
 	}
 	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`,
 		fixture.versionID, otherToolID, fixture.applicationID); err != nil {
 		t.Fatalf("seed the unrelated attachment: %v", err)
 	}
 
 	request := httptest.NewRequest(http.MethodDelete,
-		"/application/prompt_lib/1/"+strconv.FormatInt(childApplicationID, 10), nil)
+		"/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+childApplicationID.String(), nil)
 	recorder := httptest.NewRecorder()
 	fixture.router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNoContent {
@@ -174,7 +175,7 @@ func TestDeletingAnAgentDetachesItFromEveryParentThatUsedIt(t *testing.T) {
 
 	var mappings int
 	if err := fixture.pool.QueryRow(ctx, `
-		SELECT count(*) FROM p_1.entity_tool_mapping
+		SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping
 		WHERE entity_version_id = $1 AND tool_id = $2`, fixture.versionID, toolID).Scan(&mappings); err != nil {
 		t.Fatalf("read the parent's mappings: %v", err)
 	}
@@ -186,7 +187,7 @@ func TestDeletingAnAgentDetachesItFromEveryParentThatUsedIt(t *testing.T) {
 	// the union read the resolver makes.
 	var toolRows int
 	if err := fixture.pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_1.elitea_tools WHERE id = $1`, toolID).Scan(&toolRows); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolID).Scan(&toolRows); err != nil {
 		t.Fatalf("read the sub-agent tool row: %v", err)
 	}
 	if toolRows != 0 {
@@ -196,7 +197,7 @@ func TestDeletingAnAgentDetachesItFromEveryParentThatUsedIt(t *testing.T) {
 	// The unrelated toolkit is untouched.
 	var otherMappings int
 	if err := fixture.pool.QueryRow(ctx, `
-		SELECT count(*) FROM p_1.entity_tool_mapping
+		SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping
 		WHERE entity_version_id = $1 AND tool_id = $2`,
 		fixture.versionID, otherToolID).Scan(&otherMappings); err != nil {
 		t.Fatalf("read the unrelated attachment: %v", err)

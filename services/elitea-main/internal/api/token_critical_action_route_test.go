@@ -244,9 +244,9 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 		{http.MethodDelete, "/api/v2/admin/gateway/governance/id1", adminaccess.GovernanceRowPattern, adminaccess.OutcomeGuardrail},
 		{http.MethodPut, "/api/v2/admin/gateway/providers/7", adminaccess.GlobalProviderUpdatePattern, adminaccess.OutcomeRoute},
 		{http.MethodPut, "/api/v2/admin/retention/policies/conversation", adminaccess.RetentionPolicyPattern, adminaccess.OutcomeShorten},
-		{http.MethodPut, "/api/v2/admin/retention/policies/conversation/projects/1",
+		{http.MethodPut, "/api/v2/admin/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
 			adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeShorten},
-		{http.MethodDelete, "/api/v2/admin/retention/policies/conversation/projects/1",
+		{http.MethodDelete, "/api/v2/admin/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
 			adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeShorten},
 	} {
 		reached, holdsCaller := false, false

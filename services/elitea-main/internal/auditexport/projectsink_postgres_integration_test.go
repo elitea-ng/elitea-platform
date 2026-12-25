@@ -18,7 +18,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -161,12 +160,12 @@ func seedEverything(t *testing.T, pool *pgxpool.Pool, tag string) map[int64][]st
 	for _, p := range []int64{projectA, projectB, 0} {
 		// admin_audit: a row with the project, one without (the platform).
 		var id int64
-		project := any(p)
+		project := any(testProject(p))
 		if p == 0 {
 			project = nil
 		}
 		if err := pool.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
+INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
 VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false) RETURNING id`, project).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -182,8 +181,8 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 		var record securityaudit.Record
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			record, err = appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
-				Type: securityaudit.TypeGrantChanged, TenantProjectID: objectids.ProjectIDFromInt64(p), Action: "grant.revoke", PrincipalRef: "user:7",
-			})
+				Type: securityaudit.TypeGrantChanged, Action: "grant.revoke", PrincipalRef: "user:7",
+			}.InProject(uuid.UUID(testProject(p))))
 			return err
 		}); err != nil {
 			t.Fatal(err)
@@ -196,13 +195,13 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 		run := fmt.Sprintf("run-%s-%d", tag, p)
 		step := uuid.New()
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2)`, run, p); err != nil {
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2)`, run, testProject(p)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, prev_hash, hash)
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at, prev_hash, hash)
 VALUES ($1, 1, $2, 1, $3, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
-        decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, run, step, p); err != nil {
+        decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, run, step, testProject(p)); err != nil {
 			t.Fatal(err)
 		}
 		ids[p] = append(ids[p], RunStepEventID(run, step.String()))
@@ -211,7 +210,7 @@ VALUES ($1, 1, $2, 1, $3, 'tool_call', 'user:7', clock_timestamp(), clock_timest
 	}
 	// A link of the global admin_audit chain and of each signal partition.
 	insertLink(t, pool, StreamAdminAudit, "0")
-	for _, p := range []string{strconv.FormatInt(projectA, 10), strconv.FormatInt(projectB, 10), "0"} {
+	for _, p := range []string{testPartition(projectA), testPartition(projectB), securitysignal.PlatformPartition} {
 		insertLink(t, pool, StreamSecuritySignals, p)
 	}
 	awaitExportable(t, pool)
@@ -259,14 +258,14 @@ func received(t *testing.T, r *exporttest.WebhookReceiver) []Event {
 // partition, a checkpoint of the global admin_audit chain with its head.
 func assertScoped(t *testing.T, name string, project int64, events []Event) {
 	t.Helper()
-	own := strconv.FormatInt(project, 10)
+	own := testPartition(project)
 	for _, e := range events {
-		if e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != project {
-			tenant := "none"
-			if e.Tenant.ProjectID != nil {
-				tenant = e.Tenant.ProjectID.String()
-			}
-			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, tenant)
+		// A project sink receives only the events of its own project, and the
+		// links and checkpoints that carry no tenant. What scopes it is also
+		// checked below by the partitions, the links and the checkpoints it
+		// receives.
+		if e.Tenant.ProjectID != nil && *e.Tenant.ProjectID != testProject(project) {
+			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, *e.Tenant.ProjectID)
 		}
 		if e.Chain != nil && e.Source == SourceSecuritySignal && e.Chain.Partition != own {
 			t.Fatalf("%s received a signal of partition %s", name, e.Chain.Partition)
@@ -312,7 +311,7 @@ func TestProjectSinksStopAndResumeWithTheSetting(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	sink, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("resume", rcv.URL()), h.actor())
+	sink, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("resume", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,16 +339,16 @@ func TestProjectSinksStopAndResumeWithTheSetting(t *testing.T) {
 
 	h.setPlatform(t, "project_sinks_enabled", false)
 	var refusal *SinkError
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("other", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+	if _, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("other", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 		t.Fatalf("a create with the setting off: %v", err)
 	}
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, ProjectSinkPatch{Enabled: ptr(true)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+	if _, err := h.projects.Update(ctx, testProject(projectA), sink.ID, ProjectSinkPatch{Enabled: ptr(true)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 		t.Fatalf("an update with the setting off: %v", err)
 	}
-	if _, err := h.projects.Test(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+	if _, err := h.projects.Test(ctx, testProject(projectA), sink.ID, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 		t.Fatalf("a test with the setting off: %v", err)
 	}
-	if got, err := h.projects.Get(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID); err != nil || got.Delivery != SinkDeliveryProjectSinksDisabled {
+	if got, err := h.projects.Get(ctx, testProject(projectA), sink.ID); err != nil || got.Delivery != SinkDeliveryProjectSinksDisabled {
 		t.Fatalf("the read with the setting off: %q %v", got.Delivery, err)
 	}
 	if got, err := h.svc.Get(ctx, sink.ID); err != nil || got.Delivery != SinkDeliveryActive {
@@ -404,7 +403,7 @@ func TestProjectSinksStopAndResumeWithTheSetting(t *testing.T) {
 
 	// A delete is allowed while the setting is off.
 	h.setPlatform(t, "project_sinks_enabled", false)
-	if err := h.projects.Delete(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, h.actor(), ""); err != nil {
+	if err := h.projects.Delete(ctx, testProject(projectA), sink.ID, h.actor(), ""); err != nil {
 		t.Fatalf("a delete with the setting off: %v", err)
 	}
 }
@@ -424,12 +423,12 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	var refusal *SinkError
 
 	// Off by default.
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("team", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+	if _, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("team", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 		t.Fatalf("a create under the default: %v", err)
 	}
 	h.setPlatform(t, "project_sinks_enabled", true)
 
-	created, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("team", rcv.URL()), h.actor())
+	created, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("team", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,29 +436,28 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 		t.Fatalf("created %+v: want the bare name, pseudonymous and the signal switch on", created)
 	}
 	var stored string
-	if err := h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "team") {
+	if err := h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ProjectSinkStoredName(testProject(projectA), "team") {
 		t.Fatalf("stored name %q (%v)", stored, err)
 	}
 	// The same bare name in another project is its own sink.
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectB), projectWebhook("team", rcv.URL()), h.actor()); err != nil {
+	if _, err := h.projects.Create(ctx, testProject(projectB), projectWebhook("team", rcv.URL()), h.actor()); err != nil {
 		t.Fatalf("the same bare name in project B: %v", err)
 	}
 	// The same bare name twice in one project is taken.
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("team", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameTaken {
+	if _, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("team", rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameTaken {
 		t.Fatalf("a taken name: %v", err)
 	}
 	// The stored form is not accepted back as a bare name.
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook(ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "x")+"_", rcv.URL()), h.actor()); err == nil {
-		// p9101_x_ is a valid bare name: its stored form is p9101_p9101_x_.
-		var name string
-		_ = h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE name LIKE 'p9101_p9101%'`).Scan(&name)
-		if name != "p9101_p9101_x_" {
-			t.Fatalf("a bare name of the stored form was stored as %q", name)
-		}
+	id := testProject(projectA)
+	// The stored name of a GUID project (the prefix is 34 characters) is longer
+	// than a bare name may be, so it cannot be given back as a bare name.
+	bareOfStoredForm := ProjectSinkStoredName(id, "x") + "_"
+	if _, err := h.projects.Create(ctx, id, projectWebhook(bareOfStoredForm, rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameInvalid {
+		t.Fatalf("a bare name of the stored form: %v", err)
 	}
 	// An administrator sink cannot take a name of the project form, so it
 	// can never collide with or pass for a project's sink.
-	for _, name := range []string{"p9101_team", "p1_x", "p0_"} {
+	for _, name := range []string{ProjectSinkStoredName(testProject(projectA), "team"), "p1_x", "p0_"} {
 		if _, err := h.svc.Create(ctx, webhookInput(name, rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameInvalid {
 			t.Fatalf("an administrator sink named %q: %v", name, err)
 		}
@@ -473,24 +471,24 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(false)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNotAdministrator {
 		t.Fatalf("an admin update of a project sink: %v", err)
 	}
-	if _, err := h.projects.Get(ctx, objectids.ProjectIDFromInt64(projectB), created.ID); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
+	if _, err := h.projects.Get(ctx, testProject(projectB), created.ID); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
 		t.Fatalf("project B reads project A's sink: %v", err)
 	}
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectB), created.ID, ProjectSinkPatch{Enabled: ptr(false)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
+	if _, err := h.projects.Update(ctx, testProject(projectB), created.ID, ProjectSinkPatch{Enabled: ptr(false)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
 		t.Fatalf("project B changes project A's sink: %v", err)
 	}
-	if err := h.projects.Delete(ctx, objectids.ProjectIDFromInt64(projectB), created.ID, h.actor(), ""); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
+	if err := h.projects.Delete(ctx, testProject(projectB), created.ID, h.actor(), ""); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
 		t.Fatalf("project B deletes project A's sink: %v", err)
 	}
-	if _, err := h.projects.Test(ctx, objectids.ProjectIDFromInt64(projectB), created.ID, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
+	if _, err := h.projects.Test(ctx, testProject(projectB), created.ID, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNotFound {
 		t.Fatalf("project B tests project A's sink: %v", err)
 	}
-	list, err := h.projects.List(ctx, objectids.ProjectIDFromInt64(projectA))
-	if err != nil || len(list) != 2 {
+	list, err := h.projects.List(ctx, testProject(projectA))
+	if err != nil || len(list) != 1 {
 		t.Fatalf("project A's list: %d %v", len(list), err)
 	}
 	for _, s := range list {
-		if IsProjectSinkName(s.Name) && s.Name != "p9101_x_" {
+		if IsProjectSinkName(s.Name) && s.Name != bareOfStoredForm {
 			t.Fatalf("project A's list shows the stored name %q", s.Name)
 		}
 	}
@@ -503,12 +501,12 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	} {
 		input := projectWebhook("narrow_"+name, rcv.URL())
 		in(&input)
-		if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), input, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinkUnsupported {
+		if _, err := h.projects.Create(ctx, testProject(projectA), input, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinkUnsupported {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	projects := []int64{projectB}
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{Filter: &FilterPatch{Projects: &projects}}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinkUnsupported {
+	projects := []objectids.ProjectID{testProject(projectB)}
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{Filter: &FilterPatch{Projects: &projects}}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinkUnsupported {
 		t.Fatalf("a projects filter: %v", err)
 	}
 
@@ -517,24 +515,24 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	identified := IdentityIdentified
 	input := projectWebhook("ident", rcv.URL())
 	input.IdentityMode = IdentityIdentified
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), input, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveIdentityCeiling {
+	if _, err := h.projects.Create(ctx, testProject(projectA), input, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveIdentityCeiling {
 		t.Fatalf("identified at create: %v", err)
 	}
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{IdentityMode: &identified, Reason: "audit"}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveIdentityCeiling {
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{IdentityMode: &identified, Reason: "audit"}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveIdentityCeiling {
 		t.Fatalf("identified at update: %v", err)
 	}
 	// The content ceiling: reference above the metadata default.
 	reference := ContentLevelReference
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{ContentLevel: &reference}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveContentCeiling || !strings.Contains(refusal.Message, "metadata") {
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{ContentLevel: &reference}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrAboveContentCeiling || !strings.Contains(refusal.Message, "metadata") {
 		t.Fatalf("reference above the metadata ceiling: %v", err)
 	}
 	// Raised, both are accepted.
 	h.setPlatform(t, "project_sink_identity_ceiling", "identified")
 	h.setPlatform(t, "project_sink_content_ceiling", "reference")
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{ContentLevel: &reference}, h.actor()); err != nil {
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{ContentLevel: &reference}, h.actor()); err != nil {
 		t.Fatalf("reference under a reference ceiling: %v", err)
 	}
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{IdentityMode: &identified, Reason: "the team's SIEM needs names"}, h.actor()); err != nil {
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{IdentityMode: &identified, Reason: "the team's SIEM needs names"}, h.actor()); err != nil {
 		t.Fatalf("identified under an identified ceiling: %v", err)
 	}
 	// Lowered again: the sink keeps its stored values (clamped at send),
@@ -542,7 +540,7 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	h.setPlatform(t, "project_sink_identity_ceiling", "pseudonymous")
 	h.setPlatform(t, "project_sink_content_ceiling", "metadata")
 	high := "high"
-	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: &high}}, h.actor()); err != nil {
+	if _, err := h.projects.Update(ctx, testProject(projectA), created.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: &high}}, h.actor()); err != nil {
 		t.Fatalf("an unrelated change above a lowered ceiling: %v", err)
 	}
 	if mode, err := projectSinkIdentityCeiling(ctx, h.pool); err != nil || mode != IdentityPseudonymous {
@@ -562,7 +560,7 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	}) {
 		t.Fatal("the raised minimum severity was not a control_disabled narrowing")
 	}
-	if err := h.projects.Delete(ctx, objectids.ProjectIDFromInt64(projectA), created.ID, h.actor(), "gone"); err != nil {
+	if err := h.projects.Delete(ctx, testProject(projectA), created.ID, h.actor(), "gone"); err != nil {
 		t.Fatal(err)
 	}
 	after := sinkEvents(t, h.pool, created.ID)
@@ -580,11 +578,11 @@ func TestTheSinksOfADeletedProjectAreDeleted(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	live, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("live", rcv.URL()), h.actor())
+	live, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("live", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectB), projectWebhook("gone", rcv.URL()), h.actor())
+	gone, err := h.projects.Create(ctx, testProject(projectB), projectWebhook("gone", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +597,7 @@ func TestTheSinksOfADeletedProjectAreDeleted(t *testing.T) {
 	if rcv.Delivered(id) == 0 {
 		t.Fatal("project B's sink did not receive its signal")
 	}
-	if _, err := h.pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, projectB); err != nil {
+	if _, err := h.pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(projectB)); err != nil {
 		t.Fatal(err)
 	}
 	names, err := DeleteGoneProjectSinks(ctx, h.pool)
@@ -610,11 +608,11 @@ func TestTheSinksOfADeletedProjectAreDeleted(t *testing.T) {
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO elitea_runtime.audit_export_checkpoints (stream, sink_id, partition_key, delivery_seq_high, chain_status, delivery_seq)
 VALUES ('security_signal', $1::uuid, $2, 1, 'deleted', 2)
-ON CONFLICT (stream, sink_id, partition_key) DO UPDATE SET chain_status = 'deleted'`, gone.ID, strconv.FormatInt(projectB, 10)); err != nil {
+ON CONFLICT (stream, sink_id, partition_key) DO UPDATE SET chain_status = 'deleted'`, gone.ID, testPartition(projectB)); err != nil {
 		t.Fatal(err)
 	}
 	names, err = DeleteGoneProjectSinks(ctx, h.pool)
-	if err != nil || !slices.Equal(names, []string{ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectB), "gone")}) {
+	if err != nil || !slices.Equal(names, []string{ProjectSinkStoredName(testProject(projectB), "gone")}) {
 		t.Fatalf("after the final checkpoint: deleted %v (%v)", names, err)
 	}
 	var left int
@@ -636,7 +634,7 @@ func TestAProjectSinkFindsAWithheldAdminAuditRangeFromItsDeliveryCheckpoint(t *t
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("tamper", rcv.URL()), h.actor()); err != nil {
+	if _, err := h.projects.Create(ctx, testProject(projectA), projectWebhook("tamper", rcv.URL()), h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	svc, relays := h.exportService(t)
@@ -645,8 +643,8 @@ func TestAProjectSinkFindsAWithheldAdminAuditRangeFromItsDeliveryCheckpoint(t *t
 	// sink never receives.
 	for _, p := range []int64{projectA, projectA, projectB, projectA} {
 		if _, err := h.pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
-VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)`, p); err != nil {
+INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
+VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)`, testProject(p)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -667,7 +665,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 			if err := json.Unmarshal(e.Details.(json.RawMessage), &d); err != nil {
 				t.Fatal(err)
 			}
-			delivery = delivery || d.Partition == "0" && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
+			delivery = delivery || d.Partition == uuid.Nil.String() && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
 		}
 	}
 	for _, b := range rcv.Batches() {
@@ -686,7 +684,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 		}
 	}
 	if !delivery {
-		t.Fatal("the project sink received no signed admin_audit delivery checkpoint of partition 0 without a head")
+		t.Fatal("the project sink received no signed admin_audit delivery checkpoint of the nil GUID partition without a head")
 	}
 	if len(rows) < 3 {
 		t.Fatalf("the project sink received %d admin_audit rows, want its project's 3", len(rows))

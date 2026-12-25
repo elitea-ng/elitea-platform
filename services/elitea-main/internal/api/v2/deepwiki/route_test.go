@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
@@ -255,22 +256,22 @@ func TestEachFacadePathMapsToItsProviderPath(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{http.MethodGet, "/api/v2/deepwiki/slots/7", "", "/slots"},
+		{http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", "", "/slots"},
 		{
 			http.MethodPost,
-			"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+			"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 			`{"configuration":{"parameters":{"code_toolkit":42}}}`,
 			"/tools/Wikis/generate_wiki/invoke",
 		},
 		{
 			http.MethodGet,
-			"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc",
+			"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc",
 			"",
 			"/tools/Wikis/generate_wiki/invocations/abc",
 		},
 		{
 			http.MethodDelete,
-			"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc",
+			"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc",
 			"",
 			"/tools/Wikis/generate_wiki/invocations/abc",
 		},
@@ -306,7 +307,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	log, cfg := provider(t)
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
 	authtest.SignIn(request, "11")
 	// A caller trying to be someone else, in every field of the scheme.
 	request.Header.Set(llmproxy.HeaderProjectID, "999")
@@ -321,7 +322,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	}
 	arrived := (*log)[0].header
 
-	if got := arrived.Get(llmproxy.HeaderProjectID); got != "7" {
+	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
@@ -336,7 +337,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	// compared to a recorded constant, so a change to the scheme on either
 	// side shows up as a mismatch.
 	mac := hmac.New(sha256.New, []byte(identitySecret))
-	mac.Write([]byte("v1\n7\n11\n"))
+	mac.Write([]byte("v1\n" + objectids.ProjectIDFromTestNumber(7).String() + "\n11\n"))
 	want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	if got := arrived.Get(llmproxy.HeaderSignature); got != want {
 		t.Fatalf("signature %q, want %q", got, want)
@@ -349,7 +350,7 @@ func TestTheCallersCredentialsDoNotReachTheProvider(t *testing.T) {
 	log, cfg := provider(t)
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
 	// The caller's bearer authenticates it; the cookie rides along.
 	authtest.BearerToken(request, "11", "11")
 	request.Header.Set("Cookie", "elitea_session=secret")
@@ -386,26 +387,26 @@ func TestReadingIsNotGenerating(t *testing.T) {
 	reader := route(t, cfg, deepwiki.ReadPermission)
 
 	if response := call(t, reader, http.MethodGet,
-		"/api/v2/deepwiki/slots/7", ""); response.Code != http.StatusOK {
+		"/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", ""); response.Code != http.StatusOK {
 		t.Fatalf("a viewer could not see capacity: %d %s",
 			response.Code, response.Body.String())
 	}
 	if response := call(t, reader, http.MethodGet,
-		"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc", ""); response.Code != http.StatusOK {
+		"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc", ""); response.Code != http.StatusOK {
 		t.Fatalf("a viewer could not follow a generation: %d", response.Code)
 	}
 
 	forwarded := len(*log)
 
 	if response := call(t, reader, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke", `{}`); response.Code != http.StatusForbidden {
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke", `{}`); response.Code != http.StatusForbidden {
 		t.Fatalf("the read grant started a generation: %d", response.Code)
 	}
 	// Cancelling another member's run is a mutation of shared state, not an
 	// observation of it, so it is grouped with generate and not with the poll
 	// it shares a path with.
 	if response := call(t, reader, http.MethodDelete,
-		"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc", ""); response.Code != http.StatusForbidden {
+		"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc", ""); response.Code != http.StatusForbidden {
 		t.Fatalf("the read grant cancelled a generation: %d", response.Code)
 	}
 
@@ -420,12 +421,12 @@ func TestAGeneratorMayStartAndCancel(t *testing.T) {
 	generator := route(t, cfg, deepwiki.ReadPermission, deepwiki.GeneratePermission)
 
 	if response := call(t, generator, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42}}}`); response.Code != http.StatusOK {
 		t.Fatalf("start refused: %d %s", response.Code, response.Body.String())
 	}
 	if response := call(t, generator, http.MethodDelete,
-		"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc", ""); response.Code != http.StatusNoContent {
+		"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("cancel refused: %d", response.Code)
 	}
 	if len(*log) != 2 {
@@ -439,7 +440,7 @@ func TestAnUnauthenticatedCallerIsRefusedBeforeTheHop(t *testing.T) {
 	log, cfg := provider(t)
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
@@ -451,13 +452,13 @@ func TestAnUnauthenticatedCallerIsRefusedBeforeTheHop(t *testing.T) {
 	}
 }
 
-// A project id that is not a positive decimal is rejected before it reaches
+// A project id that is not a lower-case GUID is rejected before it reaches
 // either the permission resolver or the provider.
-func TestANonNumericProjectIsRefusedBeforeTheHop(t *testing.T) {
+func TestAMalformedProjectIdIsRefusedBeforeTheHop(t *testing.T) {
 	log, cfg := provider(t)
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
-	for _, projectID := range []string{"abc", "0", "-1", "7;drop", "01"} {
+	for _, projectID := range []string{"abc", "0", "-1", "7;drop", "01", "7", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		response := call(t, handler, http.MethodGet,
 			"/api/v2/deepwiki/slots/"+projectID, "")
 		if response.Code == http.StatusOK {
@@ -522,7 +523,7 @@ func TestAURLProviderTargetIsRefusedAtComposition(t *testing.T) {
 // half-happened must not take the process down, and the zero value is exactly
 // what the router's spec-conformance walk registers.
 func TestAZeroRouteRefusesInsteadOfPanicking(t *testing.T) {
-	response := call(t, &deepwiki.Route{}, http.MethodGet, "/api/v2/deepwiki/slots/7", "")
+	response := call(t, &deepwiki.Route{}, http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", "")
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503", response.Code)
 	}
@@ -531,7 +532,7 @@ func TestAZeroRouteRefusesInsteadOfPanicking(t *testing.T) {
 	}
 
 	var absent *deepwiki.Route
-	response = call(t, absent, http.MethodGet, "/api/v2/deepwiki/slots/7", "")
+	response = call(t, absent, http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", "")
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("nil route: status %d, want 503", response.Code)
 	}
@@ -546,7 +547,7 @@ func TestAnUnreachableProviderIsAReadable503(t *testing.T) {
 	cfg.Target = "127.0.0.1:1"
 
 	handler := route(t, cfg, deepwiki.ReadPermission)
-	response := call(t, handler, http.MethodGet, "/api/v2/deepwiki/slots/7", "")
+	response := call(t, handler, http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", "")
 
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503: %s", response.Code, response.Body.String())

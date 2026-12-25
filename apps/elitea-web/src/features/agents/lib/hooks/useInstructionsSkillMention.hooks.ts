@@ -13,7 +13,7 @@ import {
 import { useInstructionsTildaCommand } from './useInstructionsTildaCommand.hooks';
 import type { CommittedMention } from './useInstructionsSlashCommand.hooks';
 import type { FileReaderInputHandle } from './useInstructionsMention.hooks';
-import { wireId, type VersionId, hasId } from '@elitea/client-core/ids';
+import { hasId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -90,8 +90,8 @@ export function useInstructionsSkillMention({
   const inputContentRef = useRef('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  const appVersionId = hasId(versionId) ? wireId(versionId) : undefined;
-  const query = useListApplicationSkills(projectId ?? '', appVersionId ?? 0, {
+  const appVersionId = hasId(versionId) ? versionId : undefined;
+  const query = useListApplicationSkills(projectId ?? '', appVersionId ?? '', {
     query: { enabled: projectId !== undefined && appVersionId !== undefined },
   });
   // R-A6 (#132): the envelope + body shape is decided in one place, not

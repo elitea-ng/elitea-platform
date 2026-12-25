@@ -28,7 +28,7 @@ func (f *fakeForgeHandoff) SetForgeCredential(_ context.Context, request handoff
 
 func (f *fakeForgeHandoff) ForgeCredentialsAvailable() bool { return f.available }
 
-const pullRequestCredentialURL = "/api/v2/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/1/" + conversation
+const pullRequestCredentialURL = "/api/v2/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/00000000-0000-0000-0000-000000000001/" + conversation
 
 func TestPullRequestCredentialIsSetAndClearedByTheOwnerFromAnyClient(t *testing.T) {
 	handoff := &fakeForgeHandoff{available: true}
@@ -90,7 +90,7 @@ func TestPolicyAndStateCarryThePullRequestFields(t *testing.T) {
 	}}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if answer := decode(t, response); answer["pull_requests"] != true || answer["pull_request_approval"] != true ||
 		answer["pull_request_credentials"] != true {
 		t.Fatalf("policy = %v", answer)
@@ -104,7 +104,7 @@ func TestPolicyAndStateCarryThePullRequestFields(t *testing.T) {
 	// A deployment without the Configurations runtime cannot store one.
 	plain := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response = serve(t, plain.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if answer := decode(t, response); answer["pull_request_credentials"] != false || answer["pull_requests"] != false {
 		t.Fatalf("plain policy = %v", answer)
 	}

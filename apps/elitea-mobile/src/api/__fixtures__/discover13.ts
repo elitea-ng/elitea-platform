@@ -1,14 +1,20 @@
 /**
  * Client contract 1.3 Discover shapes, CAPTURED 2026-10-07 from the mobile-wave
  * stack (elitea-platform client contract 1.3, the same document as the v4.7.0
- * pin) as Alice (user 8). The public project is 1; Alice's personal project is
- * 90501. The bodies are verbatim; only the variable names are ours. For the
+ * pin) as Alice (user 8). The public project and Alice's personal project are
+ * GUIDs from the contract's examples (contract 2.0). The bodies are verbatim, except for those ids; only the variable names are ours. For the
  * capture the Travel Planner's published version was given an icon (as the
  * admin, through upload_icon) and two tags (rows in the public tenant's tags
  * table), so that both shapes are real.
  */
 
-export const DISCOVER_CAPTURE = { publicProjectId: 1, projectId: 90501 } as const;
+export const DISCOVER_CAPTURE = { publicProjectId: OTHER_PROJECT, projectId: PROJECT } as const;
+
+import { AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, PROJECT, THIRD_PROJECT, VERSION } from '@/test/ids';
+
+const SOURCE_PROJECT_B = 'a5d409dc-e3ff-4e37-a40d-b39455c0483f';
+const SOURCE_VERSION_A = '817a37ed-30b3-4e33-b9d2-2b5c41c1bb42';
+const SOURCE_VERSION_B = '8078922a-60ef-4925-b5e8-0252076f043e';
 
 /** listPublicApplications `limit=20&offset=0`. */
 export const publicList = {
@@ -16,7 +22,7 @@ export const publicList = {
     {
       "agent_type": "openai",
       "description": "Elitea Travel Planner: a public agent anyone can find in Discover.",
-      "id": "2",
+      "id": AGENT,
       "is_liked": false,
       "likes": 0,
       "meta": {
@@ -27,12 +33,12 @@ export const publicList = {
           "width": 64
         },
         "published_by": 10,
-        "source_project_id": 90502,
-        "source_version_id": "2",
+        "source_project_id": THIRD_PROJECT,
+        "source_version_id": SOURCE_VERSION_A,
         "step_limit": 25
       },
       "name": "Elitea Travel Planner",
-      "project_id": "1",
+      "project_id": OTHER_PROJECT,
       "tags": [
         {
           "id": 2,
@@ -43,26 +49,26 @@ export const publicList = {
           "name": "travel"
         }
       ],
-      "version_id": "2",
+      "version_id": VERSION,
       "version_name": "v1"
     },
     {
       "agent_type": "openai",
       "description": "Elitea Concierge: a public agent anyone can find in Discover.",
-      "id": "1",
+      "id": OTHER_AGENT,
       "is_liked": false,
       "likes": 0,
       "meta": {
         "category": "Other",
         "published_by": 8,
-        "source_project_id": 90504,
-        "source_version_id": "6",
+        "source_project_id": SOURCE_PROJECT_B,
+        "source_version_id": SOURCE_VERSION_B,
         "step_limit": 25
       },
       "name": "Elitea Concierge",
-      "project_id": "1",
+      "project_id": OTHER_PROJECT,
       "tags": [],
-      "version_id": "1",
+      "version_id": OTHER_VERSION,
       "version_name": "v1"
     }
   ],
@@ -75,7 +81,7 @@ export const publicPage2 = {
     {
       "agent_type": "openai",
       "description": "Elitea Travel Planner: a public agent anyone can find in Discover.",
-      "id": "2",
+      "id": AGENT,
       "is_liked": false,
       "likes": 0,
       "meta": {
@@ -86,12 +92,12 @@ export const publicPage2 = {
           "width": 64
         },
         "published_by": 10,
-        "source_project_id": 90502,
-        "source_version_id": "2",
+        "source_project_id": THIRD_PROJECT,
+        "source_version_id": SOURCE_VERSION_A,
         "step_limit": 25
       },
       "name": "Elitea Travel Planner",
-      "project_id": "1",
+      "project_id": OTHER_PROJECT,
       "tags": [
         {
           "id": 2,
@@ -102,7 +108,7 @@ export const publicPage2 = {
           "name": "travel"
         }
       ],
-      "version_id": "2",
+      "version_id": VERSION,
       "version_name": "v1"
     }
   ],
@@ -125,22 +131,22 @@ export const publicBadParam = {
 /** getPublicApplication `2/v1`. */
 export const publicDetail = {
   "description": "Elitea Travel Planner: a public agent anyone can find in Discover.",
-  "id": "2",
+  "id": AGENT,
   "name": "Elitea Travel Planner",
   "version_details": {
     "agent_type": "openai",
-    "application_id": "2",
+    "application_id": AGENT,
     "author_id": "10",
     "conversation_starters": [
       "What can you do?",
       "Give me three ideas"
     ],
-    "id": "2",
+    "id": VERSION,
     "instructions": "You are a concise, cheerful assistant for anyone who finds you in Discover. Greet the user, ask one clarifying question when the request is ambiguous, then answer in at most five short bullet points. Never invent facts; say so when you do not know. Keep a friendly, professional tone.",
     "llm_settings": {
       "max_tokens": 1024,
       "model_name": "vllm/E2E-MOCK-MODEL",
-      "model_project_id": 1,
+      "model_project_id": OTHER_PROJECT,
       "temperature": 0.2
     },
     "meta": {
@@ -151,8 +157,8 @@ export const publicDetail = {
         "width": 64
       },
       "published_by": 10,
-      "source_project_id": 90502,
-      "source_version_id": "2",
+      "source_project_id": THIRD_PROJECT,
+      "source_version_id": SOURCE_VERSION_A,
       "step_limit": 25
     },
     "name": "v1",
@@ -169,9 +175,9 @@ export const publicDetailMissing = { "error": "application not found" };
 
 /** createConversation in Alice's project, no participants yet (step 1 of starting a chat). */
 export const createdConversation = {
-  "id": "9",
+  "id": "71bc5f54-db98-44c6-bdd0-a71fa3015f21",
   "uuid": "71bc5f54-db98-44c6-bdd0-a71fa3015f21",
-  "project_id": "90501",
+  "project_id": PROJECT,
   "name": "Elitea Travel Planner",
   "created_at": "2026-10-07T03:57:25.376984Z",
   "updated_at": "2026-10-07T03:57:25.376984Z",
@@ -221,12 +227,12 @@ export const addedPublicAgent = [
     "id": 4,
     "entity_name": "application",
     "entity_meta": {
-      "id": 2,
+      "id": AGENT,
       "name": "Elitea Travel Planner",
-      "project_id": 1
+      "project_id": OTHER_PROJECT
     },
     "entity_settings": {
-      "version_id": 2
+      "version_id": VERSION
     },
     "meta": {
       "name": "Elitea Travel Planner",

@@ -24,7 +24,7 @@ async function generateWith(existingContent: string, onApply: (content: string) 
   configureGeneratedClient({ baseUrl: BASE });
   let sent: Record<string, unknown> = {};
   server.use(
-    http.post(`${BASE}/elitea_core/generate_project_context_draft/prompt_lib/1`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/generate_project_context_draft/prompt_lib/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
       sent = (await request.json()) as Record<string, unknown>;
       return HttpResponse.json({ project_background: 'refined' });
     }),
@@ -34,7 +34,7 @@ async function generateWith(existingContent: string, onApply: (content: string) 
     <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
-        <GenerateProjectContextModal open onClose={() => {}} projectId="1" existingContent={existingContent} onApply={onApply} />
+        <GenerateProjectContextModal open onClose={() => {}} projectId={'00000001-0000-4000-8001-000000000000'} existingContent={existingContent} onApply={onApply} />
       </QueryClientProvider>
     </ThemeProvider>,
   );

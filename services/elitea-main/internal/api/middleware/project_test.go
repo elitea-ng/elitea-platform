@@ -8,18 +8,20 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // fakeResolver is a stub PersonalProjectResolver for middleware tests.
 type fakeResolver struct {
-	id     int
+	id     objectids.ProjectID
 	err    error
 	called bool
 	gotUID string
 }
 
-func (f *fakeResolver) PersonalProjectID(_ context.Context, userID string) (int, error) {
+func (f *fakeResolver) PersonalProjectID(_ context.Context, userID string) (objectids.ProjectID, error) {
 	f.called = true
 	f.gotUID = userID
 	return f.id, f.err
@@ -54,20 +56,20 @@ func withTokenProvenance(req *http.Request, user auth.User) *http.Request {
 // from its name. The name is admitted because the caller is a member of the
 // project it names, and for no other reason.
 func TestProject_SystemProjectUserName(t *testing.T) {
-	resolver := &fakeResolver{id: 999} // must NOT be consulted for system names
-	queries := &fakeMemberQuerier{allow: map[int32]bool{7: true}}
+	resolver := &fakeResolver{id: pid(999)} // must NOT be consulted for system names
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{pid(7): true}}
 	var seen ProjectContext
 	var invoked bool
 
 	mw := Project(ProjectConfig{
 		Resolver:        resolver,
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      NewProjectMembershipWith(queries),
 	})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: ":system:project:7:", AuthType: "token"}
+	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: systemProjectUserName(pid(7)), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -81,27 +83,27 @@ func TestProject_SystemProjectUserName(t *testing.T) {
 	if resolver.called {
 		t.Error("resolver must not be called for an admitted system project-user name")
 	}
-	if seen.ProjectID != 7 {
-		t.Errorf("expected project id 7, got %d", seen.ProjectID)
+	if seen.ProjectID != pid(7) {
+		t.Errorf("expected project id 7, got %s", seen.ProjectID)
 	}
-	if seen.PublicProjectID != 1 {
-		t.Errorf("expected public project id 1, got %d", seen.PublicProjectID)
+	if seen.PublicProjectID != pid(1) {
+		t.Errorf("expected public project id 1, got %s", seen.PublicProjectID)
 	}
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if queries.calls[0].UserID != 42 || queries.calls[0].ProjectID != 7 {
-		t.Errorf("membership asked for user %d project %d, want user 42 project 7",
+	if queries.calls[0].UserID != 42 || queries.calls[0].ProjectID != pid(7) {
+		t.Errorf("membership asked for user %d project %s, want user 42 project 7",
 			queries.calls[0].UserID, queries.calls[0].ProjectID)
 	}
 }
 
 func TestProject_PersonalProjectFallback(t *testing.T) {
-	resolver := &fakeResolver{id: 55}
+	resolver := &fakeResolver{id: pid(55)}
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 3})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(3)})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
@@ -119,20 +121,20 @@ func TestProject_PersonalProjectFallback(t *testing.T) {
 	if resolver.gotUID != "42" {
 		t.Errorf("resolver got uid %q, want 42", resolver.gotUID)
 	}
-	if seen.ProjectID != 55 {
-		t.Errorf("expected project id 55, got %d", seen.ProjectID)
+	if seen.ProjectID != pid(55) {
+		t.Errorf("expected project id 55, got %s", seen.ProjectID)
 	}
-	if seen.PublicProjectID != 3 {
-		t.Errorf("expected public project id 3, got %d", seen.PublicProjectID)
+	if seen.PublicProjectID != pid(3) {
+		t.Errorf("expected public project id 3, got %s", seen.PublicProjectID)
 	}
 }
 
 func TestProject_NoUser_PassesThrough(t *testing.T) {
-	resolver := &fakeResolver{id: 1}
+	resolver := &fakeResolver{id: pid(1)}
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1)})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
@@ -151,11 +153,11 @@ func TestProject_NoUser_PassesThrough(t *testing.T) {
 }
 
 func TestProject_UnresolvableProject_Returns400(t *testing.T) {
-	resolver := &fakeResolver{id: 0} // cannot resolve
+	resolver := &fakeResolver{} // cannot resolve
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1)})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
@@ -181,7 +183,7 @@ func TestProject_ResolverError_Returns400(t *testing.T) {
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1)})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
@@ -206,7 +208,7 @@ func TestProject_NilResolver_NonSystemUser_Returns400(t *testing.T) {
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: nil, PublicProjectID: 1})
+	mw := Project(ProjectConfig{Resolver: nil, PublicProjectID: pid(1)})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
@@ -228,16 +230,16 @@ func TestProject_NilMembership_SystemUserName_IsNotBilled(t *testing.T) {
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: nil, PublicProjectID: 1, Membership: nil})
+	mw := Project(ProjectConfig{Resolver: nil, PublicProjectID: pid(1), Membership: nil})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", Name: ":system:project:12:"}
+	user := auth.User{ID: "42", UserID: "42", Name: systemProjectUserName(pid(12))}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	if seen.ProjectID == 12 {
+	if seen.ProjectID == pid(12) {
 		t.Fatal("the named project was billed with no membership checker composed")
 	}
 	if rec.Code != http.StatusBadRequest {
@@ -253,33 +255,33 @@ func TestProject_NilMembership_SystemUserName_IsNotBilled(t *testing.T) {
 // half of criterion 4: when a resolver is composed, the caller's own project is
 // the answer. The named project is still never the answer.
 func TestProject_NilMembership_SystemUserName_FallsBackToPersonal(t *testing.T) {
-	resolver := &fakeResolver{id: 55}
+	resolver := &fakeResolver{id: pid(55)}
 	var seen ProjectContext
 	var invoked bool
 
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1, Membership: nil})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1), Membership: nil})
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", Name: ":system:project:12:"}
+	user := auth.User{ID: "42", UserID: "42", Name: systemProjectUserName(pid(12))}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	if seen.ProjectID == 12 {
+	if seen.ProjectID == pid(12) {
 		t.Fatal("the named project was billed with no membership checker composed")
 	}
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d; body = %s", rec.Code, rec.Body.String())
 	}
-	if seen.ProjectID != 55 {
-		t.Errorf("billed project = %d, want the caller's own project 55", seen.ProjectID)
+	if seen.ProjectID != pid(55) {
+		t.Errorf("billed project = %s, want the caller's own project 55", seen.ProjectID)
 	}
 }
 
 func TestProject_PublicProjectIDFromEnv(t *testing.T) {
-	t.Setenv("AI_PROJECT_ID", "88")
-	resolver := &fakeResolver{id: 5}
+	t.Setenv("AI_PROJECT_ID", pid(88).String())
+	resolver := &fakeResolver{id: pid(5)}
 	var seen ProjectContext
 	var invoked bool
 
@@ -293,14 +295,17 @@ func TestProject_PublicProjectIDFromEnv(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	if seen.PublicProjectID != 88 {
-		t.Errorf("expected public project id 88 from env, got %d", seen.PublicProjectID)
+	if seen.PublicProjectID != pid(88) {
+		t.Errorf("expected public project id 88 from env, got %s", seen.PublicProjectID)
 	}
 }
 
-func TestProject_PublicProjectIDDefault(t *testing.T) {
-	t.Setenv("AI_PROJECT_ID", "")
-	resolver := &fakeResolver{id: 5}
+// With no setting there is no public project. There is no default number.
+func TestProject_PublicProjectIDUnsetIsNone(t *testing.T) {
+	for _, name := range append([]string{publicproject.Canonical}, publicproject.Deprecated...) {
+		t.Setenv(name, "")
+	}
+	resolver := &fakeResolver{id: pid(5)}
 	var seen ProjectContext
 	var invoked bool
 
@@ -313,8 +318,8 @@ func TestProject_PublicProjectIDDefault(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	if seen.PublicProjectID != defaultPublicProjectID {
-		t.Errorf("expected default public project id %d, got %d", defaultPublicProjectID, seen.PublicProjectID)
+	if seen.PublicProjectID.Valid() {
+		t.Errorf("expected no public project, got %s", seen.PublicProjectID)
 	}
 }
 
@@ -324,23 +329,24 @@ func TestProjectIDFromUserName(t *testing.T) {
 	cases := []struct {
 		name   string
 		input  string
-		wantID int
+		wantID objectids.ProjectID
 		wantOK bool
 	}{
-		{"valid system name", ":system:project:42:", 42, true},
-		{"valid large id", ":system:project:100000:", 100000, true},
-		{"non-system name", "Alice", 0, false},
-		{"empty", "", 0, false},
-		{"prefix but no id", ":system:project::", 0, false},
-		{"prefix wrong field non-numeric", ":system:project:abc:", 0, false},
-		{"zero id rejected", ":system:project:0:", 0, false},
-		{"negative id rejected", ":system:project:-3:", 0, false},
+		{"valid system name", systemProjectUserName(pid(42)), pid(42), true},
+		{"valid large id", systemProjectUserName(pid(100000)), pid(100000), true},
+		{"non-system name", "Alice", objectids.ProjectID{}, false},
+		{"empty", "", objectids.ProjectID{}, false},
+		{"prefix but no id", ":system:project::", objectids.ProjectID{}, false},
+		{"prefix wrong field non-numeric", ":system:project:abc:", objectids.ProjectID{}, false},
+		{"an old number is not a project", ":system:project:42:", objectids.ProjectID{}, false},
+		{"the nil GUID is not a project", systemProjectUserName(objectids.ProjectID{}), objectids.ProjectID{}, false},
+		{"upper case is not the canonical text", ":system:project:0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10:", objectids.ProjectID{}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			id, ok := projectIDFromUserName(tc.input)
 			if ok != tc.wantOK || id != tc.wantID {
-				t.Errorf("projectIDFromUserName(%q) = (%d,%v), want (%d,%v)",
+				t.Errorf("projectIDFromUserName(%q) = (%s,%v), want (%s,%v)",
 					tc.input, id, ok, tc.wantID, tc.wantOK)
 			}
 		})
@@ -348,17 +354,17 @@ func TestProjectIDFromUserName(t *testing.T) {
 }
 
 func TestResolveProjectID_AdmittedSystemNameShortCircuits(t *testing.T) {
-	resolver := &fakeResolver{id: 1}
+	resolver := &fakeResolver{id: pid(1)}
 	cfg := ProjectConfig{
 		Resolver:   resolver,
-		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[int32]bool{5: true}}),
+		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{pid(5): true}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: ":system:project:5:"})
+	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if id != 5 {
-		t.Errorf("expected 5, got %d", id)
+	if id != pid(5) {
+		t.Errorf("expected 5, got %s", id)
 	}
 	if resolver.called {
 		t.Error("resolver must not be consulted for an admitted system name")
@@ -366,20 +372,20 @@ func TestResolveProjectID_AdmittedSystemNameShortCircuits(t *testing.T) {
 }
 
 func TestResolveProjectID_RefusedSystemNameFallsBack(t *testing.T) {
-	resolver := &fakeResolver{id: 1}
+	resolver := &fakeResolver{id: pid(1)}
 	cfg := ProjectConfig{
 		Resolver:   resolver,
-		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[int32]bool{}}),
+		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: ":system:project:5:"})
+	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if id == 5 {
+	if id == pid(5) {
 		t.Fatal("a non-member kept the project its name asked for")
 	}
-	if id != 1 {
-		t.Errorf("expected the caller's own project 1, got %d", id)
+	if id != pid(1) {
+		t.Errorf("expected the caller's own project 1, got %s", id)
 	}
 	if !resolver.called {
 		t.Error("resolver must be consulted after a refused system name")
@@ -391,18 +397,18 @@ func TestResolveProjectID_NilResolverNonSystem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if id != 0 {
-		t.Errorf("expected 0 with nil resolver, got %d", id)
+	if id.Valid() {
+		t.Errorf("expected no project with nil resolver, got %s", id)
 	}
 }
 
 func TestContextWithProject_RoundTrip(t *testing.T) {
-	ctx := ContextWithProject(context.Background(), ProjectContext{ProjectID: 3, PublicProjectID: 1})
+	ctx := ContextWithProject(context.Background(), ProjectContext{ProjectID: pid(3), PublicProjectID: pid(1)})
 	pc, ok := ProjectFromContext(ctx)
 	if !ok {
 		t.Fatal("expected project context present")
 	}
-	if pc.ProjectID != 3 || pc.PublicProjectID != 1 {
+	if pc.ProjectID != pid(3) || pc.PublicProjectID != pid(1) {
 		t.Errorf("round-trip mismatch: %+v", pc)
 	}
 }
@@ -413,29 +419,45 @@ func TestProjectFromContext_Absent(t *testing.T) {
 	}
 }
 
-func TestPublicProjectIDFromEnv(t *testing.T) {
+func TestPublicProjectID(t *testing.T) {
+	clear := func(t *testing.T) {
+		t.Helper()
+		for _, name := range append([]string{publicproject.Canonical}, publicproject.Deprecated...) {
+			t.Setenv(name, "")
+		}
+	}
 	t.Run("valid", func(t *testing.T) {
+		clear(t)
+		t.Setenv("AI_PROJECT_ID", pid(7).String())
+		if got := PublicProjectID(); got != pid(7) {
+			t.Errorf("got %s, want %s", got, pid(7))
+		}
+	})
+	t.Run("an old number is no project", func(t *testing.T) {
+		clear(t)
 		t.Setenv("AI_PROJECT_ID", "7")
-		if got := publicProjectIDFromEnv(); got != 7 {
-			t.Errorf("got %d, want 7", got)
+		if got := PublicProjectID(); got.Valid() {
+			t.Errorf("got %s, want none", got)
 		}
 	})
-	t.Run("invalid falls back to default", func(t *testing.T) {
-		t.Setenv("AI_PROJECT_ID", "not-a-number")
-		if got := publicProjectIDFromEnv(); got != defaultPublicProjectID {
-			t.Errorf("got %d, want %d", got, defaultPublicProjectID)
+	t.Run("invalid is none", func(t *testing.T) {
+		clear(t)
+		t.Setenv("AI_PROJECT_ID", "not-a-guid")
+		if got := PublicProjectID(); got.Valid() {
+			t.Errorf("got %s, want none", got)
 		}
 	})
-	t.Run("zero falls back to default", func(t *testing.T) {
-		t.Setenv("AI_PROJECT_ID", "0")
-		if got := publicProjectIDFromEnv(); got != defaultPublicProjectID {
-			t.Errorf("got %d, want %d", got, defaultPublicProjectID)
+	t.Run("the nil GUID is none", func(t *testing.T) {
+		clear(t)
+		t.Setenv("AI_PROJECT_ID", "00000000-0000-0000-0000-000000000000")
+		if got := PublicProjectID(); got.Valid() {
+			t.Errorf("got %s, want none", got)
 		}
 	})
-	t.Run("unset falls back to default", func(t *testing.T) {
-		t.Setenv("AI_PROJECT_ID", "")
-		if got := publicProjectIDFromEnv(); got != defaultPublicProjectID {
-			t.Errorf("got %d, want %d", got, defaultPublicProjectID)
+	t.Run("unset is none", func(t *testing.T) {
+		clear(t)
+		if got := PublicProjectID(); got.Valid() {
+			t.Errorf("got %s, want none", got)
 		}
 	})
 }

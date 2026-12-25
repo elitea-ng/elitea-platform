@@ -5,6 +5,7 @@ import { memoriesList } from '@/api/__fixtures__/settings13';
 import MemoryScreen from '@/app/(app)/memory';
 import { MemoryError, memoriesOf } from '@/api/queries/memories';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -33,7 +34,7 @@ const api = jest.requireMock<{ deleteMemory: jest.Mock; clearMemories: jest.Mock
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 90503 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(90503) });
   mockRows = memoriesOf(memoriesList);
   mockContract = '1.3';
   mockError = null;
@@ -49,7 +50,7 @@ it('lists the memories with their tags', async () => {
 it('deletes one through its row action (the same path as the swipe)', async () => {
   const view = await render(<MemoryScreen />);
   await fireEvent(screen.getByLabelText(/^I prefer answers in British English./), 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(api.deleteMemory).toHaveBeenCalledWith(90503, '1');
+  expect(api.deleteMemory).toHaveBeenCalledWith(gid(90503), '1');
   expect(mockForget).toHaveBeenCalledWith(['1']);
   await view.rerender(<MemoryScreen />);
   expect(screen.queryByTestId('memory-1')).toBeNull();
@@ -61,7 +62,7 @@ it('the Delete action sits on the element a screen reader focuses', async () => 
   expect(row.props.accessible).toBe(true);
   expect(row.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Delete' }]);
   await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(api.deleteMemory).toHaveBeenCalledWith(90503, '2');
+  expect(api.deleteMemory).toHaveBeenCalledWith(gid(90503), '2');
 });
 
 it('each memory has a visible Delete button, its own element, on the same path as the swipe (S9)', async () => {
@@ -69,7 +70,7 @@ it('each memory has a visible Delete button, its own element, on the same path a
   const button = screen.getByRole('button', { name: 'Delete memory: My team ships on Thursdays.' });
   for (let node = button.parent; node; node = node.parent) expect(node.props.accessible).not.toBe(true);
   await fireEvent.press(button);
-  expect(api.deleteMemory).toHaveBeenCalledWith(90503, '2');
+  expect(api.deleteMemory).toHaveBeenCalledWith(gid(90503), '2');
   expect(screen.queryByText(/Swipe left/)).toBeNull();
 });
 
@@ -81,7 +82,7 @@ it('clears all only after the confirmation', async () => {
   const buttons = alert.mock.calls[0][2]!;
   buttons.find((b) => b.text === 'Clear all')!.onPress!();
   await new Promise<void>((resolve) => setImmediate(() => resolve()));
-  expect(api.clearMemories).toHaveBeenCalledWith(90503);
+  expect(api.clearMemories).toHaveBeenCalledWith(gid(90503));
   expect(mockForget).toHaveBeenCalledWith('all');
 });
 
@@ -89,8 +90,8 @@ it('clears all only after the confirmation', async () => {
 // another workspace confirmed on top of it). Its "Clear all" must not send the
 // old screen's project id to whichever workspace is active by then.
 it.each([
-  ['another workspace', { serverOrigin: 'https://other.example.com', workspaceId: 'bbbbbbbbbbbb', projectId: 90503 }],
-  ['another project', { projectId: 12 }],
+  ['another workspace', { serverOrigin: 'https://other.example.com', workspaceId: 'bbbbbbbbbbbb', projectId: gid(90503) }],
+  ['another project', { projectId: gid(12) }],
 ])('a confirmation answered after a switch to %s clears nothing', async (_, next) => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   await render(<MemoryScreen />);

@@ -95,7 +95,8 @@ type currentNotificationEventsHandler struct {
 func (handler *currentNotificationEventsHandler) serve(writer http.ResponseWriter, request *http.Request) {
 	projectID, ok := currentNotificationProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
-		http.Error(writer, "invalid notification project", http.StatusBadRequest)
+		// Not a GUID: answered as a project the caller is not in.
+		http.Error(writer, "forbidden", http.StatusForbidden)
 		return
 	}
 	principal, ok := auth.RuntimePrincipalFromContext(request.Context())
@@ -259,17 +260,15 @@ func currentNotificationHasPermission(permissions []string) bool {
 	return false
 }
 
+// currentNotificationProjectID reads the project of the address. Text that is
+// not a project GUID (a number, upper case, the nil GUID) is "not a project",
+// which the gate answers as for a GUID nobody has.
 func currentNotificationProjectID(value string) (string, bool) {
-	if value == "" {
+	projectID, ok := objectids.Param[objectids.ProjectID](value)
+	if !ok {
 		return "", false
 	}
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return "", false
-		}
-	}
-	projectID, err := objectids.ParseProjectID(value)
-	return value, err == nil && projectID.Valid()
+	return projectID.String(), true
 }
 
 func currentNotificationCursor(request *http.Request) (int64, bool, error) {
@@ -293,16 +292,16 @@ func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 }
 
 type currentNotificationPayload struct {
-	ID        int32               `json:"id"`
-	UUID      string              `json:"uuid"`
-	IsSeen    bool                `json:"is_seen"`
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Scope     string              `json:"scope"`
-	UserID    int32               `json:"user_id"`
-	Meta      json.RawMessage     `json:"meta"`
-	CreatedAt string              `json:"created_at"`
-	UpdatedAt *string             `json:"updated_at"`
-	EventType string              `json:"event_type"`
+	ID        int32                `json:"id"`
+	UUID      string               `json:"uuid"`
+	IsSeen    bool                 `json:"is_seen"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Scope     string               `json:"scope"`
+	UserID    int32                `json:"user_id"`
+	Meta      json.RawMessage      `json:"meta"`
+	CreatedAt string               `json:"created_at"`
+	UpdatedAt *string              `json:"updated_at"`
+	EventType string               `json:"event_type"`
 }
 
 func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) error {

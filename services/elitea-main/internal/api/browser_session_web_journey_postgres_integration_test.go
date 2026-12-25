@@ -24,20 +24,18 @@ package api
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // webPostSignInRequests is the burst elitea-web sends once /app/ loads after
@@ -46,15 +44,15 @@ import (
 // this test's RouterConfig registers are listed: an unregistered path answers
 // 404 before any authentication runs and would assert nothing.
 var webPostSignInRequests = []string{
-	"/api/v2/projects/project/default/99",
+	"/api/v2/projects/project/default/00000000-0000-0000-0000-000000000099",
 	"/api/v2/support_assistant/config/",
 	"/api/v2/elitea_core/platform_settings/prompt_lib",
 	"/api/v2/social/author",
 	"/api/v2/elitea_core/runtime_capabilities",
-	"/api/v2/auth/permissions/prompt_lib/1",
-	"/api/v2/notifications/notifications/prompt_lib/1?only_new=true&limit=1&offset=0",
-	"/api/v2/configurations/models/1?include_shared=true",
-	"/api/v2/elitea_core/toolkits/prompt_lib/1",
+	"/api/v2/auth/permissions/prompt_lib/00000000-0000-0000-0000-000000000001",
+	"/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001?only_new=true&limit=1&offset=0",
+	"/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?include_shared=true",
+	"/api/v2/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001",
 	"/api/v2/auth/token/",
 }
 
@@ -189,27 +187,11 @@ func newBrowserSessionJourneyPool(t *testing.T) *pgxpool.Pool {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	initial, err := os.ReadFile("../infra/db/migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared migrations: %v", err)
-	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES (3, 'admin@centry.user', 'Admin')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the session's account: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
 	}
 	return pool
 }

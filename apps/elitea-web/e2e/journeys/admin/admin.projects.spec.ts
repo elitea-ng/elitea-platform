@@ -23,6 +23,7 @@
  */
 import { test as adminTest, expect, type Locator } from '@playwright/test';
 
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -31,6 +32,8 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 
 /** Seeded by `scripts/e2e-stack.sh seed` — see its "admin projects fixture" block. */
 const SEEDED_TEAM_ACTIVE = 'e2e-team-active';
+/** Its GUID: the seed gives the project that was number 90001 `testGuid(90001)`. */
+const TEAM_ACTIVE_ID = testGuid(90001);
 const SEEDED_TEAM_SUSPENDED = 'e2e-team-suspended';
 const SEEDED_PERSONAL = 'project_user_90001';
 const SEEDED_OWNER_NAME = 'E2E Project Owner';
@@ -269,19 +272,19 @@ adminTest('J31f: the activity drawer reads the audit trail scoped to one project
   // read rather than written down: the seed's global-admin persona is one of
   // those holders and a constant would count it or not by accident.
   const members = page.waitForResponse(
-    (r) => r.url().includes('/admin/users/administration/90001') && r.request().method() === 'GET',
+    (r) => r.url().includes(`/admin/users/administration/${TEAM_ACTIVE_ID}`) && r.request().method() === 'GET',
   );
   await row.getByRole('button', { name: 'Project activity' }).click();
 
   const traceResponse = await traceListing;
   expect(traceResponse.status(), 'the audit read must be authorised server-side').toBe(200);
-  expect(traceResponse.url()).toContain('project_id=90001');
+  expect(traceResponse.url()).toContain(`project_id=${TEAM_ACTIVE_ID}`);
 
   const activityResponse = await activity;
   expect(activityResponse.status(), 'per-user activity must be authorised server-side').toBe(200);
-  expect(activityResponse.url()).toContain('project_id=90001');
+  expect(activityResponse.url()).toContain(`project_id=${TEAM_ACTIVE_ID}`);
 
-  await expect(page.getByText(`${SEEDED_TEAM_ACTIVE} (ID: 90001)`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`${SEEDED_TEAM_ACTIVE} (ID: ${TEAM_ACTIVE_ID})`)).toBeVisible({ timeout: 15_000 });
 
   // The strip itself holds only unlabelled squares — the "N / M active" caption
   // is its sibling — so the count is asserted on the caption and the membership

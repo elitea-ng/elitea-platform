@@ -18,7 +18,7 @@ function figures(tokens: number, cost: number) {
 
 function analytics(overrides: Record<string, unknown> = {}) {
   return {
-    run_id: '9', application_id: 42, application_version_id: 9, status: 'finished', created_by: 1,
+    run_id: '9', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: 1,
     created_at: '2026-11-02T00:00:00Z', available: true,
     totals: figures(1000, 0.5), agent: figures(800, 0.4), judge: figures(200, 0.1),
     ...overrides,
@@ -27,7 +27,7 @@ function analytics(overrides: Record<string, unknown> = {}) {
 
 function run(id: string, overrides: Partial<EvalRun> = {}): EvalRun {
   return {
-    id, dataset_id: '5', application_id: 42, status: 'finished', execution_mode: 'predict_blocking',
+    id, dataset_id: '5', application_id: '00000042-0000-4000-8001-000000000000', status: 'finished', execution_mode: 'predict_blocking',
     progress: { done: 2, total: 2 }, headline_score: 75, created_at: `2026-11-0${id}T00:00:00Z`, ...overrides,
   };
 }
@@ -72,7 +72,7 @@ describe('RunInsights', () => {
     mockHistory();
     const current = run('2');
     renderWithEvaluationProviders(
-      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(current, [row('2', 'a', 80, 1000), row('2', 'b', 70, 5000, true)])} />,
+      <RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(current, [row('2', 'a', 80, 1000), row('2', 'b', 70, 5000, true)])} />,
     );
 
     expect(await screen.findByTestId('run-consumption-agent')).toHaveTextContent('800 tokens');
@@ -87,7 +87,7 @@ describe('RunInsights', () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json(analytics())));
     mockHistory();
     renderWithEvaluationProviders(
-      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 1000), row('2', 'b', 70, 1000)])} />,
+      <RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 1000), row('2', 'b', 70, 1000)])} />,
     );
 
     // 75 against 50, and the dimension average moved from 50 to 75.
@@ -107,7 +107,7 @@ describe('RunInsights', () => {
   it('says there is no earlier run instead of comparing with nothing', async () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json(analytics())));
     mockHistory({ previous: false });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 1000)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 1000)])} />);
     expect(await screen.findByTestId('run-comparison-none')).toBeInTheDocument();
   });
 
@@ -115,7 +115,7 @@ describe('RunInsights', () => {
   it('names a missing analytics permission and still shows latency', async () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
     mockHistory({ previous: false });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 400)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 400)])} />);
     expect(await screen.findByTestId('run-consumption-gap')).toHaveTextContent('analytics permission');
     expect(screen.getByTestId('run-efficiency-p50')).toHaveTextContent('400 ms');
     expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent('not priced');
@@ -123,9 +123,9 @@ describe('RunInsights', () => {
 
   it('says a run from before attribution has no figures rather than showing zero', async () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
-      HttpResponse.json({ run_id: '2', application_id: 42, application_version_id: 9, status: 'finished', created_by: 1, created_at: '2026-11-02T00:00:00Z', available: false, unavailable_reason: 'before_attribution' })));
+      HttpResponse.json({ run_id: '2', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: 1, created_at: '2026-11-02T00:00:00Z', available: false, unavailable_reason: 'before_attribution' })));
     mockHistory({ previous: false });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80)])} />);
     expect(await screen.findByTestId('run-consumption-gap')).toHaveTextContent('before consumption was recorded');
     expect(screen.queryByTestId('run-consumption-total')).toBeNull();
     // No latency was recorded for this run either.
@@ -133,7 +133,7 @@ describe('RunInsights', () => {
   });
 
   it('shows nothing while the run is still active', () => {
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2', { status: 'running' }), [])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2', { status: 'running' }), [])} />);
     expect(screen.queryByTestId('run-insights')).toBeNull();
   });
 
@@ -142,7 +142,7 @@ describe('RunInsights', () => {
     mockHistory();
     // The reference ran cases a and b at 2 s and 3 s. This run took 22 s and 30 s, and case b timed out.
     renderWithEvaluationProviders(
-      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 22_000), row('2', 'b', 70, 30_000, true)])} />,
+      <RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 22_000), row('2', 'b', 70, 30_000, true)])} />,
     );
 
     await waitFor(() => expect(screen.getByTestId('run-comparison-slower')).toHaveTextContent('Slower than reference'));
@@ -155,7 +155,7 @@ describe('RunInsights', () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json(analytics())));
     mockHistory();
     const cases = ['x', 'y', 'z'].map((id) => row('2', id, 70, 40_000));
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), cases)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), cases)} />);
 
     expect(await screen.findByTestId('run-comparison-too-few')).toHaveTextContent('Only 0 of 3 cases match the reference');
     expect(screen.getByTestId('run-comparison-verdict-p50')).toHaveTextContent('Not comparable');
@@ -179,7 +179,7 @@ describe('RunInsights', () => {
       limit_reached: 'cost',
       snapshot: { limits: { token_limit_per_case: 300, token_limit_per_run: 1000, cost_limit_per_run: 0.002, on_run_limit: 'report' } },
     });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100), row('2', 'b', 70, 100)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100), row('2', 'b', 70, 100)])} />);
 
     await waitFor(() => expect(screen.getByTestId('run-limit-verdict-tokensPerCase')).toHaveTextContent('Over limit'));
     expect(screen.getByTestId('run-limit-tokensPerCase')).toHaveTextContent('1 of 2 cases over');
@@ -206,7 +206,7 @@ describe('RunInsights', () => {
         }))),
     );
     mockHistory({ previous: false });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'b', 70, 5000, true)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'b', 70, 5000, true)])} />);
 
     expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent(`Settled: ${formatCost(0.3)} billed`);
     expect(screen.getByTestId('run-consumption-total')).toHaveTextContent(`${formatCost(0.5)} estimated`);
@@ -229,7 +229,7 @@ describe('RunInsights', () => {
     );
     mockHistory({ previous: false });
     const limited = run('2', { limit_reached: 'cost', snapshot: { limits: { cost_limit_per_run: 0.002, on_run_limit: 'stop' } } });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100)])} />);
 
     expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Settling: 1 of 4 calls billed');
     expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent('Settling');
@@ -245,7 +245,7 @@ describe('RunInsights', () => {
         HttpResponse.json(analytics({ settlement: unknown, agent_settlement: unknown, judge_settlement: settled(0) }))),
     );
     mockHistory({ previous: false });
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 100)])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 100)])} />);
 
     expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Unknown: the request log does not have every model call');
     expect(screen.getByTestId('run-consumption-total-billed')).not.toHaveTextContent('$');

@@ -23,7 +23,7 @@ const PAT: CredentialInventoryCredential = {
   credential_id: '501',
   name: 'ci token',
   owner_id: 4,
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   scope: 'project 12',
   state: 'active',
   created_at: '2026-01-01T00:00:00Z',
@@ -41,7 +41,7 @@ const SECRET: CredentialInventoryCredential = {
   credential_id: '12:aha_token',
   name: 'aha_token',
   owner_id: null,
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   scope: 'project secret',
   state: 'active',
   created_at: null,
@@ -49,7 +49,7 @@ const SECRET: CredentialInventoryCredential = {
   last_used_at: null,
   first_seen_at: null,
   flagged_at: null,
-  agents: [{ project_id: 12, application_id: 31, name: 'Refund assistant' }],
+  agents: [{ project_id: '00000012-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', name: 'Refund assistant' }],
   stale: false,
   revocable: false,
 };
@@ -76,7 +76,7 @@ beforeEach(() => {
       return HttpResponse.json({
         kind: 'pat',
         credential_id: '501',
-        project_id: 12,
+        project_id: '00000012-0000-4000-8001-000000000000',
         owner_id: 4,
         revoked_at: '2026-10-29T09:00:00Z',
       });
@@ -98,7 +98,7 @@ describe('AdminCredentialInventory', () => {
     const secret = screen.getByTestId('credential-inventory-row-toolkit_secret-12:aha_token');
     expect(within(secret).getByRole('link', { name: 'Refund assistant' })).toHaveAttribute(
       'href',
-      '/12/agents/all/31',
+      '/00000012-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000',
     );
     expect(secret).toHaveTextContent('Flag only');
     expect(screen.queryByTestId('credential-inventory-revoke-toolkit_secret-12:aha_token')).not.toBeInTheDocument();
@@ -113,8 +113,8 @@ describe('AdminCredentialInventory', () => {
     await waitFor(() => expect(queries.length).toBeGreaterThan(1));
     expect(queries.at(-1)?.get('project_id')).toBeNull();
     await user.clear(screen.getByTestId('credential-inventory-filter-project'));
-    await user.type(screen.getByTestId('credential-inventory-filter-project'), '12');
-    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('12'));
+    await user.type(screen.getByTestId('credential-inventory-filter-project'), '00000012-0000-4000-8001-000000000000');
+    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('00000012-0000-4000-8001-000000000000'));
     expect(queries.at(-1)?.get('limit')).toBe('100');
   });
 

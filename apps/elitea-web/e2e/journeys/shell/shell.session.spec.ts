@@ -17,6 +17,7 @@ import { test, expect } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Journey 3: Session expiry → re-auth popup → retry
@@ -115,7 +116,7 @@ test('J3: session expiry triggers re-auth popup and retries original request', a
  * `widgets/app-shell/lib/selectedProjectPersistence.ts`'s `el.project.*`
  * writes. If any of those regress, this test fails.
  */
-const SWITCH_TARGET_ID = '9901';
+const SWITCH_TARGET_ID = testGuid(9901);
 const SWITCH_TARGET_NAME = 'autotest_switch-shell';
 
 test('J7: project switch from the sidebar', async ({ page }) => {
@@ -140,7 +141,7 @@ test('J7: project switch from the sidebar', async ({ page }) => {
     serverProjectCount = body.length;
     await route.fulfill({
       response,
-      json: [...body, { ...body[0], id: Number(SWITCH_TARGET_ID), name: SWITCH_TARGET_NAME }],
+      json: [...body, { ...body[0], id: SWITCH_TARGET_ID, name: SWITCH_TARGET_NAME }],
     });
   });
 

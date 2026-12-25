@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -87,7 +88,7 @@ func view(g domain.Grant) Grant {
 	if out.Permissions == nil {
 		out.Permissions = []string{}
 	}
-	if g.ProjectID > 0 {
+	if g.ProjectID.Valid() {
 		project := g.ProjectID
 		out.ProjectID = &project
 	}
@@ -98,16 +99,11 @@ func view(g domain.Grant) Grant {
 	return out
 }
 
-// positiveUserID and positiveProjectID read a filter of the export: a decimal
-// number above zero. The project one goes through the id type of the object.
+// positiveUserID reads the user filter of the export: a decimal number above
+// zero.
 func positiveUserID(raw string) (int64, bool) {
 	value, err := strconv.ParseInt(raw, 10, 64)
 	return value, err == nil && value > 0
-}
-
-func positiveProjectID(raw string) (int64, bool) {
-	id, err := objectids.ParseProjectID(raw)
-	return id.Int64(), err == nil && id.Valid()
 }
 
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
@@ -134,19 +130,17 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var filter repos.EntitlementFilter
-	for _, field := range []struct {
-		name  string
-		parse func(string) (int64, bool)
-		set   func(int64)
-	}{{"user_id", positiveUserID, func(v int64) { filter.UserID = v }}, {"project_id", positiveProjectID, func(v int64) { filter.ProjectID = objectids.ProjectIDFromInt64(v) }}} {
-		if raw := query.Get(field.name); raw != "" {
-			value, ok := field.parse(raw)
-			if !ok {
-				apierr.WriteStatus(w, http.StatusBadRequest, field.name+" is a positive id")
-				return
-			}
-			field.set(value)
+	if raw := query.Get("user_id"); raw != "" {
+		value, ok := positiveUserID(raw)
+		if !ok {
+			apierr.WriteStatus(w, http.StatusBadRequest, "user_id is a positive id")
+			return
 		}
+		filter.UserID = value
+	}
+	if raw := query.Get("project_id"); raw != "" {
+		// A number or other text answers as a GUID that names no project.
+		filter.ProjectID = pathproject.Of(raw)
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
 	record := func(rows int) error {

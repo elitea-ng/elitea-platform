@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -19,9 +20,9 @@ func TestReferenceKeyIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, _ := json.Marshal(sealedRequirement{TenantProjectID: 3, SubjectUserID: 4, ExpiresAt: time.Now().Add(time.Minute).UnixMilli()})
+	plain, _ := json.Marshal(sealedRequirement{TenantProjectID: objectids.ProjectIDFromTestNumber(3), SubjectUserID: 4, ExpiresAt: time.Now().Add(time.Minute).UnixMilli()})
 	old := ReferencePrefix + base64.RawURLEncoding.EncodeToString(vaultsealtest.LegacyEnvelope(raw, ReferenceLabel, plain, []byte(ReferenceLabel)))
-	if _, err := refs.Open(old, 3, 4); err != nil {
+	if _, err := refs.Open(old, objectids.ProjectIDFromTestNumber(3), 4); err != nil {
 		t.Fatalf("legacy reference: %v", err)
 	}
 	foreign, _ := NewReferences(vaultsealtest.ForeignRing(raw, "k2"), time.Hour)
@@ -29,7 +30,7 @@ func TestReferenceKeyIDs(t *testing.T) {
 	if _, err := refs.aead.Open(sealed, []byte(ReferenceLabel)); !errors.Is(err, vaultkey.ErrUnknownKeyID) {
 		t.Fatalf("unknown key id: %v", err)
 	}
-	if _, err := refs.Open(ReferencePrefix+base64.RawURLEncoding.EncodeToString(sealed), 3, 4); !errors.Is(err, ErrReferenceInvalid) {
+	if _, err := refs.Open(ReferencePrefix+base64.RawURLEncoding.EncodeToString(sealed), objectids.ProjectIDFromTestNumber(3), 4); !errors.Is(err, ErrReferenceInvalid) {
 		t.Fatalf("unknown key id through Open: %v", err)
 	}
 }

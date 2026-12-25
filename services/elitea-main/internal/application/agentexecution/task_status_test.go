@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type currentAgentTaskStatusStoreStub struct {
@@ -137,18 +139,12 @@ func TestCurrentAgentTaskStatusServiceValidatesBeforeReadingAndKeepsNotFoundDist
 		},
 		"no actor": {
 			request: CurrentAgentTaskStatusRequest{
-				ProjectID: 7, ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
 			wantErr: ErrInvalidCurrentAgentTaskStatus,
 		},
 		"malformed response id": {
 			request: CurrentAgentTaskStatusRequest{
-				ProjectID: 7, ActorUserID: 11, ResponseMessageID: "10000000"},
-			wantErr: ErrInvalidCurrentAgentTaskStatus,
-		},
-		"project above int32": {
-			request: CurrentAgentTaskStatusRequest{
-				ProjectID: 1 << 40, ActorUserID: 11,
-				ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000"},
 			wantErr: ErrInvalidCurrentAgentTaskStatus,
 		},
 		"not found stays not found": {
@@ -202,7 +198,7 @@ func newCurrentAgentTaskStatusService(
 
 func validCurrentAgentTaskStatusRequest() CurrentAgentTaskStatusRequest {
 	return CurrentAgentTaskStatusRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000061",
 	}
 }

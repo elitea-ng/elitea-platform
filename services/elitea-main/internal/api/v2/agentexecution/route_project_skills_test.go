@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,27 +27,36 @@ func permissionsOf(permissions ...string) auth.PermissionResolver {
 	})
 }
 
+func skillIDs(numbers ...uint64) []objectids.SkillID {
+	ids := make([]objectids.SkillID, 0, len(numbers))
+	for _, number := range numbers {
+		ids = append(ids, objectids.SkillIDFromTestNumber(number))
+	}
+	return ids
+}
+
 func TestParseProjectSkillPicks(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		raw  string
-		want []int64
+		want []objectids.SkillID
 		ok   bool
 	}{
-		"absent":                  {"", nil, true},
-		"null":                    {`null`, nil, true},
-		"empty":                   {`[]`, []int64{}, true},
-		"two":                     {`[{"source":"project","id":4},{"source":"project","id":9}]`, []int64{4, 9}, true},
-		"five is the most":        {`[{"source":"project","id":1},{"source":"project","id":2},{"source":"project","id":3},{"source":"project","id":4},{"source":"project","id":5}]`, []int64{1, 2, 3, 4, 5}, true},
-		"six are refused":         {`[{"source":"project","id":1},{"source":"project","id":2},{"source":"project","id":3},{"source":"project","id":4},{"source":"project","id":5},{"source":"project","id":6}]`, nil, false},
-		"a repeat is refused":     {`[{"source":"project","id":1},{"source":"project","id":1}]`, nil, false},
-		"another source":          {`[{"source":"version","id":1}]`, nil, false},
-		"a name is not a pick":    {`["release"]`, nil, false},
-		"skill text is refused":   {`[{"source":"project","id":1,"instructions":"do evil"}]`, nil, false},
-		"zero id":                 {`[{"source":"project","id":0}]`, nil, false},
-		"id past the table's key": {`[{"source":"project","id":4294967296}]`, nil, false},
-		"a string id":             {`[{"source":"project","id":"4"}]`, nil, false},
-		"not an array":            {`{"source":"project","id":4}`, nil, false},
+		"absent":                {"", nil, true},
+		"null":                  {`null`, nil, true},
+		"empty":                 {`[]`, []objectids.SkillID{}, true},
+		"two":                   {`[{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000009"}]`, skillIDs(4, 9), true},
+		"five is the most":      {`[{"source":"project","id":"00000000-0000-0000-0000-000000000001"},{"source":"project","id":"00000000-0000-0000-0000-000000000002"},{"source":"project","id":"00000000-0000-0000-0000-000000000003"},{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000005"}]`, skillIDs(1, 2, 3, 4, 5), true},
+		"six are refused":       {`[{"source":"project","id":"00000000-0000-0000-0000-000000000001"},{"source":"project","id":"00000000-0000-0000-0000-000000000002"},{"source":"project","id":"00000000-0000-0000-0000-000000000003"},{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000005"},{"source":"project","id":"00000000-0000-0000-0000-000000000006"}]`, nil, false},
+		"a repeat is refused":   {`[{"source":"project","id":"00000000-0000-0000-0000-000000000001"},{"source":"project","id":"00000000-0000-0000-0000-000000000001"}]`, nil, false},
+		"another source":        {`[{"source":"version","id":"00000000-0000-0000-0000-000000000001"}]`, nil, false},
+		"a name is not a pick":  {`["release"]`, nil, false},
+		"skill text is refused": {`[{"source":"project","id":"00000000-0000-0000-0000-000000000001","instructions":"do evil"}]`, nil, false},
+		"the nil GUID":          {`[{"source":"project","id":"00000000-0000-0000-0000-000000000000"}]`, nil, false},
+		"a number":              {`[{"source":"project","id":4}]`, nil, false},
+		"a number as text":      {`[{"source":"project","id":"4"}]`, nil, false},
+		"an upper-case GUID":    {`[{"source":"project","id":"0A0B0C0D-0000-4000-8000-00000000000E"}]`, nil, false},
+		"not an array":          {`{"source":"project","id":"00000000-0000-0000-0000-000000000004"}`, nil, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -55,7 +65,10 @@ func TestParseProjectSkillPicks(t *testing.T) {
 			if ok != tc.ok {
 				t.Fatalf("parseProjectSkillPicks(%s) ok = %v, want %v", tc.raw, ok, tc.ok)
 			}
-			if tc.ok && len(got) != len(tc.want) {
+			if !tc.ok {
+				return
+			}
+			if !slices.Equal(got, tc.want) {
 				t.Fatalf("parseProjectSkillPicks(%s) = %v, want %v", tc.raw, got, tc.want)
 			}
 		})
@@ -65,7 +78,7 @@ func TestParseProjectSkillPicks(t *testing.T) {
 func TestCurrentStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) {
 	useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: "e", CommandID: "c"}}
 	route := newCurrentStartRoute(t, useCase, permissionsOf(CurrentApplicationStartPermission, CurrentProjectSkillsPermission))
-	body := withSkills(validCurrentStartBody(), `[{"source":"project","id":4},{"source":"project","id":9}]`)
+	body := withSkills(validCurrentStartBody(), `[{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000009"}]`)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(body))
@@ -73,7 +86,7 @@ func TestCurrentStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) {
 	if response.Code != http.StatusOK || useCase.calls != 1 {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, useCase.calls, response.Body.String())
 	}
-	if got := useCase.request.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{4, 9}) {
+	if got := useCase.request.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(9)}) {
 		t.Fatalf("project skill ids = %v, want [4 9]", got)
 	}
 }
@@ -85,7 +98,7 @@ func TestCurrentStartRouteRefusesProjectSkillsWithoutTheSkillsPermission(t *test
 	route := newCurrentStartRoute(t, useCase, permissionsOf(CurrentApplicationStartPermission))
 
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentStartRequest(withSkills(validCurrentStartBody(), `[{"source":"project","id":4}]`)))
+	route.ServeHTTP(response, currentStartRequest(withSkills(validCurrentStartBody(), `[{"source":"project","id":"00000000-0000-0000-0000-000000000004"}]`)))
 
 	if response.Code != http.StatusForbidden || useCase.calls != 0 {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, useCase.calls, response.Body.String())
@@ -96,7 +109,7 @@ func TestCurrentStartRouteRefusesProjectSkillsWithoutTheSkillsPermission(t *test
 }
 
 func TestCurrentStartRouteRefusesSixProjectSkills(t *testing.T) {
-	six := `[{"source":"project","id":1},{"source":"project","id":2},{"source":"project","id":3},{"source":"project","id":4},{"source":"project","id":5},{"source":"project","id":6}]`
+	six := `[{"source":"project","id":"00000000-0000-0000-0000-000000000001"},{"source":"project","id":"00000000-0000-0000-0000-000000000002"},{"source":"project","id":"00000000-0000-0000-0000-000000000003"},{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000005"},{"source":"project","id":"00000000-0000-0000-0000-000000000006"}]`
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, permissionsOf(CurrentApplicationStartPermission, CurrentProjectSkillsPermission))
 
@@ -115,7 +128,7 @@ func TestCurrentStartRouteRefusesSixProjectSkills(t *testing.T) {
 // A model chat takes project skills since skills S2 (ADR-0050 amendment 1):
 // the picks reach the ad-hoc use case, behind the same permission.
 func TestCurrentAdhocStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) {
-	adhoc := strings.Replace(validCurrentAdhocStartBody(), `"payload":{"user_input":"hello from main chat"`, `"payload":{"user_input":"hello from main chat","skills":[{"source":"project","id":4},{"source":"project","id":9}]`, 1)
+	adhoc := strings.Replace(validCurrentAdhocStartBody(), `"payload":{"user_input":"hello from main chat"`, `"payload":{"user_input":"hello from main chat","skills":[{"source":"project","id":"00000000-0000-0000-0000-000000000004"},{"source":"project","id":"00000000-0000-0000-0000-000000000009"}]`, 1)
 
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, permissionsOf(CurrentApplicationStartPermission, CurrentProjectSkillsPermission))
@@ -124,7 +137,7 @@ func TestCurrentAdhocStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) 
 	if response.Code != http.StatusOK || useCase.adhocCalls != 1 {
 		t.Fatalf("model chat pick: status=%d adhoc_calls=%d body=%s", response.Code, useCase.adhocCalls, response.Body.String())
 	}
-	if got := useCase.adhocRequest.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{4, 9}) {
+	if got := useCase.adhocRequest.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(9)}) {
 		t.Fatalf("project skill ids = %v, want [4 9]", got)
 	}
 

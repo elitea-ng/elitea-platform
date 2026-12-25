@@ -16,6 +16,7 @@ use elitea_inventory_engine::extract::{Model, Tuning};
 use elitea_inventory_engine::ingest::source::Source;
 use elitea_inventory_engine::ingest::{self, ModelOptions, RunOptions};
 use elitea_inventory_engine::store::{self, GraphKey, checkpoints, delete, sources};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_repo_ingest::IngestSettings;
 use elitea_repo_ingest::artifact::ArtifactCaps;
 use elitea_repo_ingest::egress::EgressPolicy;
@@ -237,7 +238,11 @@ impl Fixture {
             pool,
             root,
             port,
-            key: GraphKey::new(1, 10).expect("key"),
+            key: GraphKey::new(
+                ProjectId::from_test_number(1),
+                ToolkitId::from_test_number(10),
+            )
+            .expect("key"),
         })
     }
 
@@ -514,13 +519,17 @@ async fn expired_checkpoints_are_deleted() {
     let Some(pool) = common::database("ckpt_expiry").await else {
         return;
     };
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     for (name, age_days) in [("old", 15), ("new", 1)] {
         sqlx::query(
             "INSERT INTO inventory_graph.extraction_checkpoints
                  (project_id, application_id, source_name, document_key, version, model_key,
                   prompt_version, extraction, extraction_at, written_at)
-             VALUES (1, 10, 'repo', $1, 'h', 'm', '1', '{}'::jsonb,
+             VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010', 'repo', $1, 'h', 'm', '1', '{}'::jsonb,
                      now() - make_interval(days => $2), now() - make_interval(days => $2))",
         )
         .bind(name)
@@ -645,15 +654,21 @@ async fn a_deleted_toolkit_takes_no_checkpoint() {
         return;
     };
     let scope = checkpoints::Scope {
-        key: GraphKey::new(1, 10).expect("key"),
+        key: GraphKey::new(
+            ProjectId::from_test_number(1),
+            ToolkitId::from_test_number(10),
+        )
+        .expect("key"),
         source_name: "repo".to_owned(),
         model_key: "m".to_owned(),
         prompt_version: "1".to_owned(),
         rebuild: false,
     };
-    sqlx::query(
-        "INSERT INTO inventory_graph.deleted_toolkits (project_id, application_id) VALUES (1, 10)",
-    )
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO inventory_graph.deleted_toolkits (project_id, application_id) VALUES ('{}', '{}')",
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10)
+    )))
     .execute(&pool)
     .await
     .expect("tombstone");
@@ -666,7 +681,11 @@ async fn a_deleted_toolkit_takes_no_checkpoint() {
     assert_eq!(rows(&pool, "extraction_checkpoints").await, 0);
     // Another graph is not fenced.
     let other = checkpoints::Scope {
-        key: GraphKey::new(1, 11).expect("key"),
+        key: GraphKey::new(
+            ProjectId::from_test_number(1),
+            ToolkitId::from_test_number(11),
+        )
+        .expect("key"),
         ..scope
     };
     checkpoints::put_extraction(&pool, &other, "docs/a.md", "h", &json!({}))

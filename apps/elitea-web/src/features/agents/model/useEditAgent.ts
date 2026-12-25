@@ -32,14 +32,14 @@ export interface EditAgentParticipantSettings {
 
 export interface EditAgentParticipant {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
   readonly entity_settings?: EditAgentParticipantSettings;
 }
 
 export interface SavedAgentData {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly version_details?: {
-    readonly id?: string | number;
+    readonly id?: string;
     readonly variables?: readonly AgentVariable[];
     readonly llm_settings?: unknown;
   };

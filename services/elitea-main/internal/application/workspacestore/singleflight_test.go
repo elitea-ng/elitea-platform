@@ -18,10 +18,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
+var flightProject = objectids.ProjectIDFromTestNumber(7)
+
 const (
-	flightProject = int64(7)
-	flightThread  = "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
-	flightOwner   = int64(11)
+	flightThread = "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+	flightOwner  = int64(11)
 )
 
 // flightRepo is the publish half of the repository. The other methods are
@@ -85,7 +86,7 @@ func flightService(t *testing.T, repo *flightRepo) (*workspacestore.Service, wor
 	content := []byte("segment")
 	sum := sha256.Sum256(content)
 	sha := hex.EncodeToString(sum[:])
-	ref, err := storage.NewObjectRef(fmt.Sprint(flightProject), storage.WorkspaceBucketName, workspacestore.ObjectKey(flightThread, sha))
+	ref, err := storage.NewObjectRef(flightProject.String(), storage.WorkspaceBucketName, workspacestore.ObjectKey(flightThread, sha))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func flightService(t *testing.T, repo *flightRepo) (*workspacestore.Service, wor
 		t.Fatal(err)
 	}
 	return service, workspacestore.PublishRequest{
-		Thread: workspacestore.Thread{ProjectID: objectids.ProjectIDFromInt64(flightProject), ConversationUUID: flightThread},
+		Thread: workspacestore.Thread{ProjectID: flightProject, ConversationUUID: flightThread},
 		Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: flightOwner},
 		Epoch:  1, Kind: workspacestore.KindCompact, SHA256: sha, Bytes: int64(len(content)),
 		Prerequisites: []string{}, ObjectFormat: workspacestore.ObjectFormatSHA1,

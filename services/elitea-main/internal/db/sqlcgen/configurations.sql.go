@@ -8,13 +8,14 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countCurrentConfigurations = `-- name: CountCurrentConfigurations :one
 SELECT count(*)
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND (COALESCE(cardinality($2::integer[]), 0) = 0 OR id = ANY($2::integer[]))
   AND (COALESCE(cardinality($3::text[]), 0) = 0 OR type = ANY($3::text[]))
   AND (COALESCE(cardinality($4::text[]), 0) = 0 OR section = ANY($4::text[]))
@@ -35,12 +36,12 @@ WHERE project_id = $1::integer
 `
 
 type CountCurrentConfigurationsParams struct {
-	ProjectID  int32    `db:"project_id" json:"project_id"`
-	Ids        []int32  `db:"ids" json:"ids"`
-	Types      []string `db:"types" json:"types"`
-	Sections   []string `db:"sections" json:"sections"`
-	LabelQuery string   `db:"label_query" json:"label_query"`
-	ViewerID   int32    `db:"viewer_id" json:"viewer_id"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Ids        []int32             `db:"ids" json:"ids"`
+	Types      []string            `db:"types" json:"types"`
+	Sections   []string            `db:"sections" json:"sections"`
+	LabelQuery string              `db:"label_query" json:"label_query"`
+	ViewerID   int32               `db:"viewer_id" json:"viewer_id"`
 }
 
 func (q *Queries) CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error) {
@@ -60,7 +61,7 @@ func (q *Queries) CountCurrentConfigurations(ctx context.Context, arg CountCurre
 const countCurrentSharedConfigurations = `-- name: CountCurrentSharedConfigurations :one
 SELECT count(*)
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND shared = true
   AND (COALESCE(cardinality($2::integer[]), 0) = 0 OR id = ANY($2::integer[]))
   AND (COALESCE(cardinality($3::text[]), 0) = 0 OR type = ANY($3::text[]))
@@ -68,10 +69,10 @@ WHERE project_id = $1::integer
 `
 
 type CountCurrentSharedConfigurationsParams struct {
-	ProjectID int32    `db:"project_id" json:"project_id"`
-	Ids       []int32  `db:"ids" json:"ids"`
-	Types     []string `db:"types" json:"types"`
-	Sections  []string `db:"sections" json:"sections"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	Ids       []int32             `db:"ids" json:"ids"`
+	Types     []string            `db:"types" json:"types"`
+	Sections  []string            `db:"sections" json:"sections"`
 }
 
 func (q *Queries) CountCurrentSharedConfigurations(ctx context.Context, arg CountCurrentSharedConfigurationsParams) (int64, error) {
@@ -89,13 +90,13 @@ func (q *Queries) CountCurrentSharedConfigurations(ctx context.Context, arg Coun
 const deleteCurrentConfiguration = `-- name: DeleteCurrentConfiguration :one
 DELETE FROM configuration
 WHERE id = $1::integer
-  AND project_id = $2::integer
+  AND project_id = $2
 RETURNING id
 `
 
 type DeleteCurrentConfigurationParams struct {
-	ConfigurationID int32 `db:"configuration_id" json:"configuration_id"`
-	ProjectID       int32 `db:"project_id" json:"project_id"`
+	ConfigurationID int32               `db:"configuration_id" json:"configuration_id"`
+	ProjectID       objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 func (q *Queries) DeleteCurrentConfiguration(ctx context.Context, arg DeleteCurrentConfigurationParams) (int32, error) {
@@ -113,24 +114,24 @@ SELECT uuid::text AS configuration_uuid,
        data,
        shared
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND elitea_title = $2::text
   AND (NOT $3::boolean OR shared = true)
 LIMIT 1
 `
 
 type FindCurrentConfigurationByEliteaTitleParams struct {
-	ProjectID   int32  `db:"project_id" json:"project_id"`
-	EliteaTitle string `db:"elitea_title" json:"elitea_title"`
-	SharedOnly  bool   `db:"shared_only" json:"shared_only"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	EliteaTitle string              `db:"elitea_title" json:"elitea_title"`
+	SharedOnly  bool                `db:"shared_only" json:"shared_only"`
 }
 
 type FindCurrentConfigurationByEliteaTitleRow struct {
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	Type              string `db:"type" json:"type"`
-	Data              []byte `db:"data" json:"data"`
-	Shared            bool   `db:"shared" json:"shared"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Type              string              `db:"type" json:"type"`
+	Data              []byte              `db:"data" json:"data"`
+	Shared            bool                `db:"shared" json:"shared"`
 }
 
 // These unqualified names are intentional. Every query is executed inside a
@@ -157,7 +158,7 @@ SELECT uuid::text AS configuration_uuid,
        data,
        shared
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND type = $2::text
   AND (NOT $3::boolean OR shared = true)
 ORDER BY id
@@ -165,17 +166,17 @@ LIMIT 1
 `
 
 type FindCurrentConfigurationByTypeParams struct {
-	ProjectID  int32  `db:"project_id" json:"project_id"`
-	Type       string `db:"type" json:"type"`
-	SharedOnly bool   `db:"shared_only" json:"shared_only"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Type       string              `db:"type" json:"type"`
+	SharedOnly bool                `db:"shared_only" json:"shared_only"`
 }
 
 type FindCurrentConfigurationByTypeRow struct {
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	Type              string `db:"type" json:"type"`
-	Data              []byte `db:"data" json:"data"`
-	Shared            bool   `db:"shared" json:"shared"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Type              string              `db:"type" json:"type"`
+	Data              []byte              `db:"data" json:"data"`
+	Shared            bool                `db:"shared" json:"shared"`
 }
 
 // The web search and host-intelligence toolkits (#1238) resolve a provider's
@@ -203,7 +204,7 @@ SELECT uuid::text AS configuration_uuid,
        data,
        shared
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND type = 'embedding_model'
   AND section = 'embedding'
   AND status_ok = true
@@ -214,18 +215,18 @@ LIMIT 2
 `
 
 type FindCurrentEmbeddingConfigurationsParams struct {
-	ProjectID  int32  `db:"project_id" json:"project_id"`
-	ModelName  string `db:"model_name" json:"model_name"`
-	SharedOnly bool   `db:"shared_only" json:"shared_only"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	ModelName  string              `db:"model_name" json:"model_name"`
+	SharedOnly bool                `db:"shared_only" json:"shared_only"`
 }
 
 type FindCurrentEmbeddingConfigurationsRow struct {
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	Type              string `db:"type" json:"type"`
-	Section           string `db:"section" json:"section"`
-	Data              []byte `db:"data" json:"data"`
-	Shared            bool   `db:"shared" json:"shared"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Shared            bool                `db:"shared" json:"shared"`
 }
 
 // The current Configurations -> LiteLLM model projection keys embedding
@@ -279,38 +280,38 @@ SELECT configuration.id,
            SELECT 1
            FROM centry.social_pins
            WHERE social_pins.entity = 'configuration'
-             AND social_pins.project_id = $1::integer
-             AND social_pins.entity_id = configuration.id
+             AND social_pins.project_id = $1
+             AND social_pins.entity_id = configuration.uuid
        ) AS is_pinned
 FROM configuration
 WHERE configuration.id = $2::integer
-  AND configuration.project_id = $1::integer
+  AND configuration.project_id = $1
 LIMIT 1
 `
 
 type GetCurrentConfigurationParams struct {
-	ProjectID       int32 `db:"project_id" json:"project_id"`
-	ConfigurationID int32 `db:"configuration_id" json:"configuration_id"`
+	ProjectID       *objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConfigurationID int32                `db:"configuration_id" json:"configuration_id"`
 }
 
 type GetCurrentConfigurationRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) GetCurrentConfiguration(ctx context.Context, arg GetCurrentConfigurationParams) (GetCurrentConfigurationRow, error) {
@@ -347,7 +348,7 @@ FROM (
              + octet_length(section)
              + COALESCE(octet_length(label), 0) AS projected_bytes
     FROM configuration
-    WHERE project_id = $1::integer
+    WHERE project_id = $1
       AND section = $2::text
       AND status_ok = true
       AND (NOT $3::boolean OR shared = true)
@@ -357,10 +358,10 @@ FROM (
 `
 
 type GetCurrentModelCatalogBoundsParams struct {
-	ProjectID  int32  `db:"project_id" json:"project_id"`
-	Section    string `db:"section" json:"section"`
-	SharedOnly bool   `db:"shared_only" json:"shared_only"`
-	LimitRows  int32  `db:"limit_rows" json:"limit_rows"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Section    string              `db:"section" json:"section"`
+	SharedOnly bool                `db:"shared_only" json:"shared_only"`
+	LimitRows  int32               `db:"limit_rows" json:"limit_rows"`
 }
 
 type GetCurrentModelCatalogBoundsRow struct {
@@ -389,7 +390,7 @@ INSERT INTO configuration (
     status_ok, status_logs, source, author_id, created_at
 ) VALUES (
     $1::text::uuid,
-    $2::integer,
+    $2,
     $3::text,
     $4::text,
     $5::text,
@@ -423,39 +424,39 @@ RETURNING id,
 `
 
 type InsertCurrentConfigurationParams struct {
-	ConfigurationUuid string  `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32   `db:"project_id" json:"project_id"`
-	Label             *string `db:"label" json:"label"`
-	EliteaTitle       string  `db:"elitea_title" json:"elitea_title"`
-	ConfigurationType string  `db:"configuration_type" json:"configuration_type"`
-	Section           string  `db:"section" json:"section"`
-	Data              []byte  `db:"data" json:"data"`
-	Meta              []byte  `db:"meta" json:"meta"`
-	Shared            bool    `db:"shared" json:"shared"`
-	StatusOk          bool    `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string `db:"status_logs" json:"status_logs"`
-	Source            string  `db:"source" json:"source"`
-	AuthorID          *int32  `db:"author_id" json:"author_id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	ConfigurationType string              `db:"configuration_type" json:"configuration_type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 }
 
 type InsertCurrentConfigurationRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) InsertCurrentConfiguration(ctx context.Context, arg InsertCurrentConfigurationParams) (InsertCurrentConfigurationRow, error) {
@@ -505,7 +506,7 @@ SELECT elitea_title,
        shared,
        project_id
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND (
       (
           COALESCE(cardinality($2::text[]), 0) > 0
@@ -522,20 +523,20 @@ LIMIT $5::integer
 `
 
 type ListCurrentConfigurationOptionCandidatesParams struct {
-	ProjectID  int32    `db:"project_id" json:"project_id"`
-	Types      []string `db:"types" json:"types"`
-	Sections   []string `db:"sections" json:"sections"`
-	SharedOnly bool     `db:"shared_only" json:"shared_only"`
-	LimitRows  int32    `db:"limit_rows" json:"limit_rows"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Types      []string            `db:"types" json:"types"`
+	Sections   []string            `db:"sections" json:"sections"`
+	SharedOnly bool                `db:"shared_only" json:"shared_only"`
+	LimitRows  int32               `db:"limit_rows" json:"limit_rows"`
 }
 
 type ListCurrentConfigurationOptionCandidatesRow struct {
-	EliteaTitle string  `db:"elitea_title" json:"elitea_title"`
-	Label       *string `db:"label" json:"label"`
-	Type        string  `db:"type" json:"type"`
-	Section     string  `db:"section" json:"section"`
-	Shared      bool    `db:"shared" json:"shared"`
-	ProjectID   int32   `db:"project_id" json:"project_id"`
+	EliteaTitle string              `db:"elitea_title" json:"elitea_title"`
+	Label       *string             `db:"label" json:"label"`
+	Type        string              `db:"type" json:"type"`
+	Section     string              `db:"section" json:"section"`
+	Shared      bool                `db:"shared" json:"shared"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 // This deliberately projects only the six fields exposed by nested
@@ -577,16 +578,16 @@ func (q *Queries) ListCurrentConfigurationOptionCandidates(ctx context.Context, 
 const listCurrentConfigurationTypes = `-- name: ListCurrentConfigurationTypes :many
 SELECT DISTINCT type
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND ($2::text = '' OR section = $2::text)
 ORDER BY type ASC
 LIMIT $3::integer
 `
 
 type ListCurrentConfigurationTypesParams struct {
-	ProjectID int32  `db:"project_id" json:"project_id"`
-	Section   string `db:"section" json:"section"`
-	LimitRows int32  `db:"limit_rows" json:"limit_rows"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	Section   string              `db:"section" json:"section"`
+	LimitRows int32               `db:"limit_rows" json:"limit_rows"`
 }
 
 // Empty section intentionally disables the section predicate for the exact
@@ -632,9 +633,9 @@ SELECT configuration.id,
 FROM configuration
 LEFT JOIN centry.social_pins
   ON social_pins.entity = 'configuration'
- AND social_pins.project_id = $1::integer
- AND social_pins.entity_id = configuration.id
-WHERE configuration.project_id = $1::integer
+ AND social_pins.project_id = $1
+ AND social_pins.entity_id = configuration.uuid
+WHERE configuration.project_id = $1
   AND (COALESCE(cardinality($2::integer[]), 0) = 0 OR configuration.id = ANY($2::integer[]))
   AND (COALESCE(cardinality($3::text[]), 0) = 0 OR configuration.type = ANY($3::text[]))
   AND (COALESCE(cardinality($4::text[]), 0) = 0 OR configuration.section = ANY($4::text[]))
@@ -688,36 +689,36 @@ OFFSET $9::integer
 `
 
 type ListCurrentConfigurationsParams struct {
-	ProjectID  int32    `db:"project_id" json:"project_id"`
-	Ids        []int32  `db:"ids" json:"ids"`
-	Types      []string `db:"types" json:"types"`
-	Sections   []string `db:"sections" json:"sections"`
-	LabelQuery string   `db:"label_query" json:"label_query"`
-	ViewerID   int32    `db:"viewer_id" json:"viewer_id"`
-	SortOrder  string   `db:"sort_order" json:"sort_order"`
-	SortBy     string   `db:"sort_by" json:"sort_by"`
-	OffsetRows int32    `db:"offset_rows" json:"offset_rows"`
-	LimitRows  int32    `db:"limit_rows" json:"limit_rows"`
+	ProjectID  *objectids.ProjectID `db:"project_id" json:"project_id"`
+	Ids        []int32              `db:"ids" json:"ids"`
+	Types      []string             `db:"types" json:"types"`
+	Sections   []string             `db:"sections" json:"sections"`
+	LabelQuery string               `db:"label_query" json:"label_query"`
+	ViewerID   int32                `db:"viewer_id" json:"viewer_id"`
+	SortOrder  string               `db:"sort_order" json:"sort_order"`
+	SortBy     string               `db:"sort_by" json:"sort_by"`
+	OffsetRows int32                `db:"offset_rows" json:"offset_rows"`
+	LimitRows  int32                `db:"limit_rows" json:"limit_rows"`
 }
 
 type ListCurrentConfigurationsRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) ListCurrentConfigurations(ctx context.Context, arg ListCurrentConfigurationsParams) ([]ListCurrentConfigurationsRow, error) {
@@ -778,7 +779,7 @@ SELECT id,
        data,
        shared
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND section = $2::text
   AND status_ok = true
   AND (NOT $3::boolean OR shared = true)
@@ -787,20 +788,20 @@ LIMIT $4::integer
 `
 
 type ListCurrentModelConfigurationsParams struct {
-	ProjectID  int32  `db:"project_id" json:"project_id"`
-	Section    string `db:"section" json:"section"`
-	SharedOnly bool   `db:"shared_only" json:"shared_only"`
-	LimitRows  int32  `db:"limit_rows" json:"limit_rows"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Section    string              `db:"section" json:"section"`
+	SharedOnly bool                `db:"shared_only" json:"shared_only"`
+	LimitRows  int32               `db:"limit_rows" json:"limit_rows"`
 }
 
 type ListCurrentModelConfigurationsRow struct {
-	ID          int32   `db:"id" json:"id"`
-	ProjectID   int32   `db:"project_id" json:"project_id"`
-	Label       *string `db:"label" json:"label"`
-	EliteaTitle string  `db:"elitea_title" json:"elitea_title"`
-	Section     string  `db:"section" json:"section"`
-	Data        []byte  `db:"data" json:"data"`
-	Shared      bool    `db:"shared" json:"shared"`
+	ID          int32               `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label       *string             `db:"label" json:"label"`
+	EliteaTitle string              `db:"elitea_title" json:"elitea_title"`
+	Section     string              `db:"section" json:"section"`
+	Data        []byte              `db:"data" json:"data"`
+	Shared      bool                `db:"shared" json:"shared"`
 }
 
 func (q *Queries) ListCurrentModelConfigurations(ctx context.Context, arg ListCurrentModelConfigurationsParams) ([]ListCurrentModelConfigurationsRow, error) {
@@ -855,7 +856,7 @@ SELECT id,
        updated_at,
        false AS is_pinned
 FROM configuration
-WHERE project_id = $1::integer
+WHERE project_id = $1
   AND shared = true
   AND (COALESCE(cardinality($2::integer[]), 0) = 0 OR id = ANY($2::integer[]))
   AND (COALESCE(cardinality($3::text[]), 0) = 0 OR type = ANY($3::text[]))
@@ -899,34 +900,34 @@ OFFSET $7::integer
 `
 
 type ListCurrentSharedConfigurationsParams struct {
-	ProjectID  int32    `db:"project_id" json:"project_id"`
-	Ids        []int32  `db:"ids" json:"ids"`
-	Types      []string `db:"types" json:"types"`
-	Sections   []string `db:"sections" json:"sections"`
-	SortOrder  string   `db:"sort_order" json:"sort_order"`
-	SortBy     string   `db:"sort_by" json:"sort_by"`
-	OffsetRows int32    `db:"offset_rows" json:"offset_rows"`
-	LimitRows  int32    `db:"limit_rows" json:"limit_rows"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	Ids        []int32             `db:"ids" json:"ids"`
+	Types      []string            `db:"types" json:"types"`
+	Sections   []string            `db:"sections" json:"sections"`
+	SortOrder  string              `db:"sort_order" json:"sort_order"`
+	SortBy     string              `db:"sort_by" json:"sort_by"`
+	OffsetRows int32               `db:"offset_rows" json:"offset_rows"`
+	LimitRows  int32               `db:"limit_rows" json:"limit_rows"`
 }
 
 type ListCurrentSharedConfigurationsRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) ListCurrentSharedConfigurations(ctx context.Context, arg ListCurrentSharedConfigurationsParams) ([]ListCurrentSharedConfigurationsRow, error) {
@@ -987,7 +988,7 @@ SET label = $1::text,
     status_logs = $7::text,
     updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = $8::integer
-  AND project_id = $9::integer
+  AND project_id = $9
 RETURNING id,
           uuid::text AS configuration_uuid,
           project_id,
@@ -1008,35 +1009,35 @@ RETURNING id,
 `
 
 type ReplaceCurrentConfigurationParams struct {
-	Label           *string `db:"label" json:"label"`
-	EliteaTitle     string  `db:"elitea_title" json:"elitea_title"`
-	Data            []byte  `db:"data" json:"data"`
-	Meta            []byte  `db:"meta" json:"meta"`
-	Shared          bool    `db:"shared" json:"shared"`
-	StatusOk        bool    `db:"status_ok" json:"status_ok"`
-	StatusLogs      *string `db:"status_logs" json:"status_logs"`
-	ConfigurationID int32   `db:"configuration_id" json:"configuration_id"`
-	ProjectID       int32   `db:"project_id" json:"project_id"`
+	Label           *string             `db:"label" json:"label"`
+	EliteaTitle     string              `db:"elitea_title" json:"elitea_title"`
+	Data            []byte              `db:"data" json:"data"`
+	Meta            []byte              `db:"meta" json:"meta"`
+	Shared          bool                `db:"shared" json:"shared"`
+	StatusOk        bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs      *string             `db:"status_logs" json:"status_logs"`
+	ConfigurationID int32               `db:"configuration_id" json:"configuration_id"`
+	ProjectID       objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 type ReplaceCurrentConfigurationRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) ReplaceCurrentConfiguration(ctx context.Context, arg ReplaceCurrentConfigurationParams) (ReplaceCurrentConfigurationRow, error) {

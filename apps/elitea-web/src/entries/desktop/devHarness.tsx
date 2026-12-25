@@ -43,7 +43,7 @@ import { createFakeCompactionIpc } from '@/shared/desktop/compactionSettings.fak
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { AppIpcProvider, DesktopFrame, useActivityFeed, useDesktopLayout } from '@/widgets/desktop-shell';
-import { FOLDERS, guardrailNoticeReads, HarnessChat, installApiStub, Placeholder, setGuardrailNotices } from './devHarnessData';
+import { FOLDERS, guardrailNoticeReads, guid, HarnessChat, installApiStub, Placeholder, setGuardrailNotices } from './devHarnessData';
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
 import { harnessTelemetry } from './devHarnessTelemetry';
@@ -59,23 +59,23 @@ export function mountDesktopHarness(container: HTMLElement): void {
   (globalThis as { elitea_ui_config?: unknown }).elitea_ui_config = {
     vite_server_url: window.location.origin,
     vite_base_uri: '/',
-    vite_public_project_id: '1',
+    vite_public_project_id: guid(1),
   };
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  useSelectedProjectStore.getState().setProject({ id: '42', name: 'Platform team' });
+  useSelectedProjectStore.getState().setProject({ id: '00000042-0000-4000-8001-000000000000', name: 'Platform team' });
   installApiStub();
   // Client error reporting under the desktop policy; `__harness.telemetry` records what left (`&telemetry=errors` opts in).
   const { record: telemetry, setLevel: setTelemetryLevel } = harnessTelemetry(params);
 
   if (params.has('threads')) {
-    recordThread('w1', { id: '71', title: 'fix CI on the gateway', updatedAt: 1 });
-    recordThread('w1', { id: '72', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '73', title: 'rename the config keys', updatedAt: 3 });
-    recordThread('w1', { id: '74', title: 'bump the chart version', updatedAt: 4 });
+    recordThread('w1', { id: guid(71), title: 'fix CI on the gateway', updatedAt: 1 });
+    recordThread('w1', { id: guid(72), title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: guid(73), title: 'rename the config keys', updatedAt: 3 });
+    recordThread('w1', { id: guid(74), title: 'bump the chart version', updatedAt: 4 });
   }
   const ipc = createFakeWorkspaceIpc({
     workspaces: params.has('empty') ? [] : FOLDERS,
-    nextOpen: { id: 'w3', path: '/Users/me/code/new-thing', name: 'new-thing', project_id: 42, is_git: true },
+    nextOpen: { id: 'w3', path: '/Users/me/code/new-thing', name: 'new-thing', project_id: '00000042-0000-4000-8001-000000000000', is_git: true },
     files: [
       { path: 'README.md', kind: 'file' },
       { path: 'src', kind: 'dir' },
@@ -131,8 +131,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     component: () => (
       <DesktopFrame
         permissions={permissions}
-        projects={[{ id: 1, name: 'Public', suspended: false }, { id: 42, name: 'Platform team', suspended: false }]}
-        selectedProjectId="42"
+        projects={[{ id: '00000001-0000-4000-8001-000000000000', name: 'Public', suspended: false }, { id: '00000042-0000-4000-8001-000000000000', name: 'Platform team', suspended: false }]}
+        selectedProjectId="00000042-0000-4000-8001-000000000000"
         onSelectProject={() => undefined}
       >
         <Outlet />
@@ -162,10 +162,10 @@ export function mountDesktopHarness(container: HTMLElement): void {
   if (params.has('threads')) {
     // Thread 72 reopens with a turn recorded on "this computer" (thread_history).
     const at = (seq: number) => ({ turn_id: 'recorded-1', seq });
-    ipc.setHistory('w1', '72', [
+    ipc.setHistory('w1', guid(72), [
       {
         turn_id: 'recorded-1',
-        conversation_id: '72',
+        conversation_id: guid(72),
         conversation_uuid: null,
         prompt: 'Give me a quick overview of @README.md',
         mentions: ['README.md'],
@@ -177,7 +177,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
           { ...at(2), kind: 'tool_result', payload: { call_id: 'c1', ok: true, summary: '# Elitea platform', truncated: false } },
           { ...at(3), kind: 'text_delta', payload: { text: 'The repository is a **Go monorepo** with the desktop app in `apps/elitea-desktop`.' } },
           { ...at(4), kind: 'status', payload: { phase: 'done' } },
-          { ...at(5), kind: 'done', payload: { committed: true, conversation_id: '72', message_ids: [], changed_files: 1 } },
+          { ...at(5), kind: 'done', payload: { committed: true, conversation_id: guid(72), message_ids: [], changed_files: 1 } },
         ],
         changes: [{ path: 'docs/notes.md', status: 'added', added: 2, removed: 0, diff: '@@ -0,0 +1,2 @@\n+# Notes\n+Overview.' }],
         events_truncated: false,
@@ -209,7 +209,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
     /** The host summarized a thread in the background while it was idle. */
-    compactIdle: (workspaceId = 'w1', conversationId = '71') =>
+    compactIdle: (workspaceId = 'w1', conversationId = guid(71)) =>
       compaction.compact({ workspace_id: workspaceId, conversation_id: conversationId, reason: 'idle', before_tokens: 120_000, after_tokens: 24_000 }),
     feed: useActivityFeed,
     /** The cloud copy stops on an approval (`&cloud`, after a message was sent); `cards: 2` is a pause only the chat can answer. */
@@ -218,7 +218,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
       const digest = `sha256:${'a'.repeat(64)}`;
       const card = (n: number) => ({ type: 'hitl', interrupt_id: `int-${String(n)}`, call_digest: digest, guardrail_type: 'sensitive_tool', node_name: 'sensitive_tool_guard', message: 'Deleting a file requires approval.', available_actions: ['approve', 'reject'], routes: {}, tool_call_id: `call-${String(n)}`, tool_name: 'delete_file', toolkit_name: 'artifacts', toolkit_type: 'artifact', action_label: 'Delete file', tool_args: { path: 'report.pdf' } });
       const list = Array.from({ length: cards }, (_, i) => card(i + 1));
-      const meta = { thread_id: 'thread-root', chat_project_id: 42, message: 'Deleting a file requires approval.', hitl_interrupt: list[0], hitl_interrupts: list, node_name: 'sensitive_tool_guard', available_actions: ['approve', 'reject'], routes: {}, edit_state_key: null };
+      const meta = { thread_id: 'thread-root', chat_project_id: '00000042-0000-4000-8001-000000000000', message: 'Deleting a file requires approval.', hitl_interrupt: list[0], hitl_interrupts: list, node_name: 'sensitive_tool_guard', available_actions: ['approve', 'reject'], routes: {}, edit_state_key: null };
       const frame = (payload: Record<string, unknown>): string => JSON.stringify({ message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44', question_id: null, ...payload });
       streams.emit('execution.node_event', frame({ type: 'agent_start' }));
       streams.emit('execution.node_event', frame({ type: 'agent_hitl_interrupt', content: 'Deleting a file requires approval.', response_metadata: meta }));
@@ -240,7 +240,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
       ipc.emit({ turn_id: id, seq: 1, kind: 'status', payload: { phase: 'running' } });
       ipc.emit({ turn_id: id, seq: 2, kind: 'error', payload });
       ipc.emit({ turn_id: id, seq: 3, kind: 'status', payload: { phase: 'error' } });
-      ipc.emit({ turn_id: id, seq: 4, kind: 'done', payload: { committed: false, conversation_id: '77', message_ids: [], changed_files: 0 } });
+      ipc.emit({ turn_id: id, seq: 4, kind: 'done', payload: { committed: false, conversation_id: guid(77), message_ids: [], changed_files: 0 } });
     },
     /** A reply streaming from the cloud copy of a thread (`&cloud`): `stage` 'running' stops mid-answer, 'done' finishes it. */
     async playCloudReply(stage: 'running' | 'done' = 'done') {
@@ -277,11 +277,11 @@ export function mountDesktopHarness(container: HTMLElement): void {
         if (end === 'approval') ipc.emit({ turn_id: turnId, seq: 2, kind: 'approval_request', payload: { request_id: `r-${turnId}`, tool: 'run_command', title: 'Run cargo test', detail: '', reason: '', can_remember: false } });
         if (end === 'done') ipc.emit({ turn_id: turnId, seq: 2, kind: 'done', payload: { committed: true, conversation_id: conversationId, message_ids: [], changed_files: 0 } });
       };
-      await router.navigate({ to: '/workspaces/$workspaceId', params: { workspaceId: 'w1' }, search: { conversation: '74' } });
-      play('act-71', '71', 'running');
-      play('act-72', '72', 'approval');
-      play('act-73', '73', 'done');
-      play('act-74', '74', 'done');
+      await router.navigate({ to: '/workspaces/$workspaceId', params: { workspaceId: 'w1' }, search: { conversation: guid(74) } });
+      play('act-71', guid(71), 'running');
+      play('act-72', guid(72), 'approval');
+      play('act-73', guid(73), 'done');
+      play('act-74', guid(74), 'done');
     },
     playTurn(stage: 'running' | 'approval' | 'done' = 'done') {
       const id = turnId();
@@ -301,7 +301,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
       if (stage === 'approval') return;
       ipc.emit({ ...at(7), kind: 'tool_result', payload: { call_id: 'c2', ok: true, summary: 'test result: ok. 42 passed', truncated: false } });
       ipc.emit({ ...at(8), kind: 'text_delta', payload: { text: '\n\nAll 42 worker tests pass. I added docs/overview.md and tidied main.rs.' } });
-      ipc.emit({ ...at(9), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: ['m1'], changed_files: 2 } });
+      ipc.emit({ ...at(9), kind: 'done', payload: { committed: true, conversation_id: guid(77), message_ids: ['m1'], changed_files: 2 } });
       ipc.emit({ ...at(10), kind: 'status', payload: { phase: 'done' } });
     },
   };

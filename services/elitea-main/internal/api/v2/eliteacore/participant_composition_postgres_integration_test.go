@@ -18,20 +18,24 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-type composedVersion struct{ app, version int64 }
+type composedVersion struct {
+	app     objectids.ApplicationID
+	version objectids.ApplicationVersionID
+}
 
 func seedComposedVersion(t *testing.T, pool *pgxpool.Pool, name string) composedVersion {
 	t.Helper()
 	var saved composedVersion
 	if err := pool.QueryRow(context.Background(), `
-WITH app AS (INSERT INTO p_1.applications (name, description, owner_id) VALUES ($1, 'seeded', 1) RETURNING id)
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-SELECT id, 'latest', 'draft', 1, 'work', 'agent' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
+WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+SELECT id, 'latest', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
 		t.Fatalf("seed %s: %v", name, err)
 	}
 	return saved
@@ -42,11 +46,11 @@ func attachForTest(t *testing.T, pool *pgxpool.Pool, parent, child composedVersi
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 WITH tool AS (
-  INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-  VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::bigint, 'application_version_id', $3::bigint), '{}'::jsonb, 1, 1, now())
+  INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+  VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text), '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
   RETURNING id)
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
-SELECT $4, 'agent', tool.id, $5, now() FROM tool`, name, child.app, child.version, parent.version, parent.app); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+SELECT $4, 'agent', tool.id, $5, now() AT TIME ZONE 'UTC' FROM tool`, name, child.app, child.version, parent.version, parent.app); err != nil {
 		t.Fatalf("attach %s: %v", name, err)
 	}
 }
@@ -54,8 +58,8 @@ SELECT $4, 'agent', tool.id, $5, now() FROM tool`, name, child.app, child.versio
 func participantBody(version composedVersion) map[string]any {
 	return map[string]any{
 		"entity_name":     "application",
-		"entity_meta":     map[string]any{"id": float64(version.app), "name": "agent", "project_id": float64(1)},
-		"entity_settings": map[string]any{"version_id": float64(version.version)},
+		"entity_meta":     map[string]any{"id": version.app.String(), "name": "agent", "project_id": projectOf(1).String()},
+		"entity_settings": map[string]any{"version_id": version.version.String()},
 	}
 }
 
@@ -82,24 +86,24 @@ func TestAddingAParticipantWhoseCompositionBreaksABoundIsRefused(t *testing.T) {
 		attachForTest(t, pool, chain[i], chain[i+1], fmt.Sprintf("Tier %d", i+2))
 	}
 	top, middle, leaf := chain[0], chain[1], chain[len(chain)-1]
-	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(top)}); err != nil {
+	if _, err := repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{participantBody(top)}); err != nil {
 		t.Fatalf("six agent levels must be addable: %v", err)
 	}
 	// Seven levels: refused, nothing mapped.
 	root := seedComposedVersion(t, pool, "Root")
 	attachForTest(t, pool, root, top, "Tier 1")
-	_, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(root)})
+	_, err := repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{participantBody(root)})
 	expectCompositionRefusal(t, err)
 	// A cycle: refused.
 	attachForTest(t, pool, leaf, top, "Top")
-	_, err = repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(middle)})
+	_, err = repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{participantBody(middle)})
 	expectCompositionRefusal(t, err)
 	if !strings.Contains(err.Error(), "circular") {
 		t.Fatalf("the refusal says circular: %v", err)
 	}
 	var mapped int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_participant_mapping m JOIN p_1.chat_participants p ON p.id = m.participant_id
-		JOIN p_1.chat_conversations c ON c.id = m.conversation_id WHERE c.uuid::text = $1 AND p.entity_name = 'application'`, conversation).Scan(&mapped); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
+		JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = m.conversation_id WHERE c.id::text = $1 AND p.entity_name = 'application'`, conversation).Scan(&mapped); err != nil {
 		t.Fatal(err)
 	}
 	if mapped != 1 {
@@ -116,7 +120,7 @@ func TestSwitchingAParticipantToAVersionThatClosesACycleIsRefused(t *testing.T) 
 	parent := seedComposedVersion(t, pool, "Parent")
 	child := seedComposedVersion(t, pool, "Child")
 	attachForTest(t, pool, parent, child, "Child")
-	ids, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(child)})
+	ids, err := repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{participantBody(child)})
 	if err != nil {
 		t.Fatalf("add: %v", err)
 	}
@@ -124,25 +128,25 @@ func TestSwitchingAParticipantToAVersionThatClosesACycleIsRefused(t *testing.T) 
 	// version: running it closes a cycle. (Reaching ANOTHER version of the same
 	// agent is not a cycle: cycles are per version.)
 	var cyclic composedVersion
-	if err := pool.QueryRow(ctx, `INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-		VALUES ($1, 'v2', 'draft', 1, 'work', 'agent') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+		VALUES ($1, 'v2', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
 		t.Fatal(err)
 	}
 	helper := seedComposedVersion(t, pool, "Helper")
 	attachForTest(t, pool, cyclic, helper, "Helper")
 	attachForTest(t, pool, helper, cyclic, "Child")
 	participant := strconv.Itoa(ids[0])
-	err = repo.UpdateEntitySettings(ctx, "1", conversation, participant, map[string]any{"version_id": float64(cyclic.version)})
+	err = repo.UpdateEntitySettings(ctx, projectOf(1).String(), conversation, participant, map[string]any{"version_id": cyclic.version.String()})
 	expectCompositionRefusal(t, err)
-	var stored float64
-	if err := pool.QueryRow(ctx, `SELECT (m.entity_settings->>'version_id')::float FROM p_1.chat_participant_mapping m WHERE m.participant_id = $1`, ids[0]).Scan(&stored); err != nil {
+	var stored string
+	if err := pool.QueryRow(ctx, `SELECT m.entity_settings->>'version_id' FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.participant_id = $1`, ids[0]).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	if int64(stored) != child.version {
+	if stored != child.version.String() {
 		t.Fatalf("a refused switch left version %v", stored)
 	}
 	// Switching back to a valid version is accepted.
-	if err := repo.UpdateEntitySettings(ctx, "1", conversation, participant, map[string]any{"version_id": float64(child.version)}); err != nil {
+	if err := repo.UpdateEntitySettings(ctx, projectOf(1).String(), conversation, participant, map[string]any{"version_id": child.version.String()}); err != nil {
 		t.Fatalf("a valid switch: %v", err)
 	}
 }
@@ -151,8 +155,8 @@ func seedCompositionConversation(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var conversation string
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'composition', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING uuid::text`).Scan(&conversation); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'composition', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&conversation); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	return conversation
@@ -180,21 +184,22 @@ func TestTheParticipantReadFlagsAnAgentThatRunsOnlyWhenSelected(t *testing.T) {
 		attachForTest(t, pool, chain[i], chain[i+1], fmt.Sprintf("Child%d", i+1))
 	}
 	top := chain[0]
-	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(top), participantBody(middle), participantBody(leaf)}); err != nil {
+	if _, err := repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{participantBody(top), participantBody(middle), participantBody(leaf)}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	participants, err := repo.ListParticipants(ctx, "1", conversation)
+	participants, err := repo.ListParticipants(ctx, projectOf(1).String(), conversation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[float64][2]any{
-		float64(top.app):    {applicationcomposition.MaxAgentTiers, true},
-		float64(middle.app): {2, true},
-		float64(leaf.app):   {1, false},
+	want := map[string][2]any{
+		top.app.String():    {applicationcomposition.MaxAgentTiers, true},
+		middle.app.String(): {2, true},
+		leaf.app.String():   {1, false},
 	}
 	seen := 0
 	for _, participant := range participants {
-		expected, ok := want[participant.EntityMeta["id"].(float64)]
+		id, _ := participant.EntityMeta["id"].(string)
+		expected, ok := want[id]
 		if participant.EntityName != "application" || !ok {
 			continue
 		}
@@ -229,7 +234,7 @@ func TestTheParticipantReadJudgesParticipantsTogetherAndOnlyInTheirOwnProject(t 
 	// 12 hops each below the chat model: two fit together, the third does not.
 	first, second, third := wide("First"), wide("Second"), wide("Third")
 	small := seedComposedVersion(t, pool, "Small")
-	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{
+	if _, err := repo.AddParticipants(ctx, projectOf(1).String(), conversation, []map[string]any{
 		participantBody(first), participantBody(second), participantBody(third), participantBody(small),
 	}); err != nil {
 		t.Fatalf("add: %v", err)
@@ -238,15 +243,15 @@ func TestTheParticipantReadJudgesParticipantsTogetherAndOnlyInTheirOwnProject(t 
 	// as the catalogue project is not provisioned in this harness.
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
-  VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::int, 'project_id', 999), '{"name": "Catalogue"}'::json)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+  VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'project_id', $4::text), '{"name": "Catalogue"}'::json)
   RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT c.id, participant.id, jsonb_build_object('version_id', $2::int), now()
-FROM participant, p_1.chat_conversations c WHERE c.uuid::text = $3`, first.app, first.version, conversation); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+SELECT c.id, participant.id, jsonb_build_object('version_id', $2::text), now() AT TIME ZONE 'UTC'
+FROM participant, p_00000000000000000000000000000001.chat_conversations c WHERE c.id::text = $3`, first.app, first.version, conversation, projectOf(999).String()); err != nil {
 		t.Fatal(err)
 	}
-	participants, err := repo.ListParticipants(ctx, "1", conversation)
+	participants, err := repo.ListParticipants(ctx, projectOf(1).String(), conversation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,14 +261,14 @@ FROM participant, p_1.chat_conversations c WHERE c.uuid::text = $3`, first.app, 
 			continue
 		}
 		name, _ := participant.Meta["name"].(string)
-		if participant.EntityMeta["project_id"] == float64(999) {
+		if participant.EntityMeta["project_id"] == projectOf(999).String() {
 			name = "Catalogue"
 		}
 		tiers[name+fmt.Sprint(participant.EntityMeta["id"])] = participant.Meta["agent_subtree_tiers"]
 	}
 	// The read serves each agent's CURRENT application name (#2096), so the
 	// participants are keyed by the names the fixtures gave their applications.
-	key := func(name string, version composedVersion) string { return name + fmt.Sprint(float64(version.app)) }
+	key := func(name string, version composedVersion) string { return name + version.app.String() }
 	want := map[string]any{
 		key("First", first): 2, key("Second", second): 2, key("Third", third): applicationcomposition.MaxAgentTiers,
 		key("Small", small): 1, key("Catalogue", first): nil,

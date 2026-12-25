@@ -19,7 +19,7 @@ func TestCurrentConfigurationRenameReferenceEffectRewritesOnlyCredentialReferenc
 		"different":{"elitea_title":"another","private":true}
 	}`)
 	repository := newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-		ToolkitID: 9,
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		Version:   "version-1",
 		Settings:  settings,
 	})
@@ -33,7 +33,7 @@ func TestCurrentConfigurationRenameReferenceEffectRewritesOnlyCredentialReferenc
 		t.Fatalf("successful CAS count = %d", repository.successfulCAS)
 	}
 
-	document := currentConfigurationRenameDecodeForTest(t, repository.rows[9].Settings)
+	document := currentConfigurationRenameDecodeForTest(t, repository.rows[objectids.ToolkitIDFromTestNumber(9)].Settings)
 	direct := document["direct"].(map[string]any)
 	if direct["elitea_title"] != "after" || direct["private"] != false ||
 		direct["number"] != json.Number("9007199254740993") {
@@ -59,7 +59,7 @@ func TestCurrentConfigurationRenameReferenceEffectRewritesOnlyCredentialReferenc
 
 func TestCurrentConfigurationRenameReferenceEffectReloadsAfterConflictWithoutLosingConcurrentEdit(t *testing.T) {
 	repository := newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-		ToolkitID: 9,
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		Version:   "version-1",
 		Settings:  json.RawMessage(`{"credential":{"elitea_title":"before","private":false}}`),
 	})
@@ -77,7 +77,7 @@ func TestCurrentConfigurationRenameReferenceEffectReloadsAfterConflictWithoutLos
 	if repository.casCalls != 2 || repository.getCalls != 1 || repository.successfulCAS != 1 {
 		t.Fatalf("calls: CAS=%d get=%d successful=%d", repository.casCalls, repository.getCalls, repository.successfulCAS)
 	}
-	document := currentConfigurationRenameDecodeForTest(t, repository.rows[9].Settings)
+	document := currentConfigurationRenameDecodeForTest(t, repository.rows[objectids.ToolkitIDFromTestNumber(9)].Settings)
 	if document["concurrent"] != "preserved" ||
 		document["credential"].(map[string]any)["elitea_title"] != "after" {
 		t.Fatalf("stored settings = %#v", document)
@@ -86,7 +86,7 @@ func TestCurrentConfigurationRenameReferenceEffectReloadsAfterConflictWithoutLos
 
 func TestCurrentConfigurationRenameReferenceEffectStopsAfterBoundedConflicts(t *testing.T) {
 	repository := newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-		ToolkitID: 9,
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		Version:   "version-1",
 		Settings:  json.RawMessage(`{"credential":{"elitea_title":"before","private":false}}`),
 	})
@@ -109,13 +109,13 @@ func TestCurrentConfigurationRenameReferenceEffectStopsAfterBoundedConflicts(t *
 
 func TestCurrentConfigurationRenameReferenceEffectTreatsConcurrentDeleteAsSuccess(t *testing.T) {
 	repository := newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-		ToolkitID: 9,
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		Version:   "version-1",
 		Settings:  json.RawMessage(`{"credential":{"elitea_title":"before","private":false}}`),
 	})
 	repository.conflictsRemaining = 1
 	repository.onConflict = func(record CurrentConfigurationRenameToolkit) CurrentConfigurationRenameToolkit {
-		delete(repository.rows, int32(record.ToolkitID.Int64()))
+		delete(repository.rows, record.ToolkitID)
 		return record
 	}
 	effect := currentConfigurationRenameReferenceEffectForTest(t, repository)
@@ -138,14 +138,14 @@ func TestCurrentConfigurationRenameReferenceEffectEnforcesRowByteDepthAndDocumen
 			name: "rows",
 			repository: &currentConfigurationRenameRepositoryStub{
 				listed: make([]CurrentConfigurationRenameToolkit, MaxCurrentConfigurationRenameToolkits+1),
-				rows:   map[int32]CurrentConfigurationRenameToolkit{},
+				rows:   map[objectids.ToolkitID]CurrentConfigurationRenameToolkit{},
 			},
 			want: ErrCurrentConfigurationLifecycleInternalLimit,
 		},
 		{
 			name: "settings bytes",
 			repository: newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-				ToolkitID: 9,
+				ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				Version:   "version-1",
 				Settings:  json.RawMessage(strings.Repeat(" ", MaxCurrentConfigurationRenameSettingsBytes+1)),
 			}),
@@ -154,7 +154,7 @@ func TestCurrentConfigurationRenameReferenceEffectEnforcesRowByteDepthAndDocumen
 		{
 			name: "malformed document",
 			repository: newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-				ToolkitID: 9,
+				ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				Version:   "version-1",
 				Settings:  json.RawMessage(`{"broken":`),
 			}),
@@ -163,7 +163,7 @@ func TestCurrentConfigurationRenameReferenceEffectEnforcesRowByteDepthAndDocumen
 		{
 			name: "depth",
 			repository: newCurrentConfigurationRenameRepositoryStub(CurrentConfigurationRenameToolkit{
-				ToolkitID: 9,
+				ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				Version:   "version-1",
 				Settings:  currentConfigurationRenameDeepDocumentForTest(t),
 			}),
@@ -235,7 +235,7 @@ func currentConfigurationRenameTestEffect() CurrentConfigurationRenameEffect {
 		EffectID:          "event-1:dependents:rename",
 		EventID:           "event-1",
 		Revision:          4,
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ConfigurationUUID: "configuration-uuid",
 		Type:              "github",
 		BeforeTitle:       "before",
@@ -269,7 +269,7 @@ func currentConfigurationRenameDeepDocumentForTest(t *testing.T) json.RawMessage
 
 type currentConfigurationRenameRepositoryStub struct {
 	listed             []CurrentConfigurationRenameToolkit
-	rows               map[int32]CurrentConfigurationRenameToolkit
+	rows               map[objectids.ToolkitID]CurrentConfigurationRenameToolkit
 	listErr            error
 	getErr             error
 	casErr             error
@@ -284,11 +284,11 @@ type currentConfigurationRenameRepositoryStub struct {
 func newCurrentConfigurationRenameRepositoryStub(
 	records ...CurrentConfigurationRenameToolkit,
 ) *currentConfigurationRenameRepositoryStub {
-	rows := make(map[int32]CurrentConfigurationRenameToolkit, len(records))
+	rows := make(map[objectids.ToolkitID]CurrentConfigurationRenameToolkit, len(records))
 	listed := make([]CurrentConfigurationRenameToolkit, len(records))
 	for index, record := range records {
 		listed[index] = cloneCurrentConfigurationRenameToolkit(record)
-		rows[int32(record.ToolkitID.Int64())] = cloneCurrentConfigurationRenameToolkit(record)
+		rows[record.ToolkitID] = cloneCurrentConfigurationRenameToolkit(record)
 	}
 	return &currentConfigurationRenameRepositoryStub{listed: listed, rows: rows}
 }
@@ -319,7 +319,7 @@ func (s *currentConfigurationRenameRepositoryStub) GetCurrentConfigurationRename
 	toolkitID objectids.ToolkitID,
 ) (CurrentConfigurationRenameToolkit, bool, error) {
 	s.getCalls++
-	record, found := s.rows[int32(toolkitID.Int64())]
+	record, found := s.rows[toolkitID]
 	return cloneCurrentConfigurationRenameToolkit(record), found, s.getErr
 }
 
@@ -331,13 +331,13 @@ func (s *currentConfigurationRenameRepositoryStub) CompareAndSwapCurrentConfigur
 	if s.casErr != nil {
 		return false, s.casErr
 	}
-	record, found := s.rows[int32(update.ToolkitID.Int64())]
+	record, found := s.rows[update.ToolkitID]
 	if s.conflictsRemaining > 0 {
 		s.conflictsRemaining--
 		if s.onConflict != nil && found {
 			record = s.onConflict(record)
-			if _, stillPresent := s.rows[int32(update.ToolkitID.Int64())]; stillPresent {
-				s.rows[int32(update.ToolkitID.Int64())] = cloneCurrentConfigurationRenameToolkit(record)
+			if _, stillPresent := s.rows[update.ToolkitID]; stillPresent {
+				s.rows[update.ToolkitID] = cloneCurrentConfigurationRenameToolkit(record)
 			}
 		}
 		return false, nil
@@ -347,7 +347,7 @@ func (s *currentConfigurationRenameRepositoryStub) CompareAndSwapCurrentConfigur
 	}
 	record.Version += "-next"
 	record.Settings = append(json.RawMessage(nil), update.Settings...)
-	s.rows[int32(update.ToolkitID.Int64())] = record
+	s.rows[update.ToolkitID] = record
 	for index := range s.listed {
 		if s.listed[index].ToolkitID == update.ToolkitID {
 			s.listed[index] = cloneCurrentConfigurationRenameToolkit(record)

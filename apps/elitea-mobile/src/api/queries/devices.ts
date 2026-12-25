@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
-import { objectIdSchema } from '@/api/ids';
+import { OBJECT_ID_PATTERN, objectIdSchema } from '@/api/ids';
 
 /**
  * The caller's signed-in devices (listNativeDevices, revokeNativeDevice; ADR-0025 decision 4):
@@ -28,13 +28,15 @@ export interface NativeDevice {
   billing: string | null;
 }
 
+const PROJECT_MCP_PATH = new RegExp(`^/app/${OBJECT_ID_PATTERN}/mcp$`);
+
 /** The endpoint an `mcp` sign-in is for, in words, from the address the server names. */
 export function endpointOf(resource: string | null | undefined): string | null {
   if (!resource) return null;
   const path = (/^[a-z][a-z0-9+.-]*:\/\/[^/]*(\/[^?#]*)?/i.exec(resource)?.[1] ?? resource).replace(/\/+$/, '');
   if (path === '/mcp/admin') return 'Administration';
   if (path === '/llm') return 'Model endpoint';
-  if (/^\/app\/[1-9][0-9]*\/mcp$/.test(path)) return 'Project MCP server';
+  if (PROJECT_MCP_PATH.test(path)) return 'Project MCP server';
   return 'Other endpoint';
 }
 

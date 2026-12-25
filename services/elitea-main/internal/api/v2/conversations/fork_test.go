@@ -41,7 +41,7 @@ func TestCreate_DropsAClientForkMarker(t *testing.T) {
 }
 
 func TestPreserveForkedFrom(t *testing.T) {
-	marker := map[string]any{"conversation_id": float64(5)}
+	marker := map[string]any{"conversation_id": "00000000-0000-0000-0000-000000000005"}
 	for name, tc := range map[string]struct {
 		current, update, want map[string]any
 	}{

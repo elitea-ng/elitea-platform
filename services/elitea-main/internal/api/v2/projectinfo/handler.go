@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -67,7 +66,7 @@ func (repository *CurrentProjectInfoRepository) GetCurrentProjectInfo(
 	projectID objectids.ProjectID,
 ) (CurrentProjectInfo, error) {
 	if repository == nil || repository.pool == nil || repository.tenants == nil ||
-		ctx == nil || projectID <= 0 {
+		ctx == nil || !projectID.Valid() {
 		return CurrentProjectInfo{}, ErrInvalidCurrentProjectInfoRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -75,7 +74,7 @@ func (repository *CurrentProjectInfoRepository) GetCurrentProjectInfo(
 	}
 
 	result := CurrentProjectInfo{IconMeta: json.RawMessage(`null`)}
-	systemUserEmail := fmt.Sprintf("system_user_%d@centry.user", projectID)
+	systemUserEmail := fmt.Sprintf("system_user_%s@centry.user", projectID)
 	membershipCtx, cancelMembership := context.WithTimeout(
 		ctx,
 		CurrentProjectInfoTimeout,
@@ -107,7 +106,7 @@ WHERE assignment.project_id = $1
 	defer cancelConfiguration()
 	err := repository.tenants.WithinTx(
 		configurationCtx,
-		tenant.Project{ID: int64(projectID)},
+		tenant.Project{ID: projectID},
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(ctx context.Context, tx pgx.Tx) error {
 			var iconMeta []byte
@@ -121,7 +120,7 @@ SELECT COALESCE((
     LIMIT 1
 ), 'null'::jsonb)`,
 				projectID,
-				fmt.Sprintf("project_icon_%d", projectID),
+				fmt.Sprintf("project_icon_%s", projectID),
 			).Scan(&iconMeta); err != nil {
 				return fmt.Errorf("get current project icon: %w", err)
 			}
@@ -193,7 +192,7 @@ func (handler *currentProjectInfoHandler) get(
 		return
 	}
 
-	result, err := handler.reader.GetCurrentProjectInfo(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
+	result, err := handler.reader.GetCurrentProjectInfo(request.Context(), projectID)
 	if err != nil {
 		writeCurrentProjectInfoFailure(writer)
 		return
@@ -209,20 +208,14 @@ func currentProjectInfoProjectID(request *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(int64(projectID), 10), true
+	return projectID.String(), true
 }
 
-func currentProjectInfoID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0
+// currentProjectInfoID reads the project of the address. A number, upper
+// case, an empty text and the nil GUID are "not a project", which answers like
+// a GUID nobody has.
+func currentProjectInfoID(value string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func writeCurrentProjectInfoFailure(writer http.ResponseWriter) {

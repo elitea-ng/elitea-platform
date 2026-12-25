@@ -22,7 +22,7 @@ import { resetAgentTestConversationsForTests } from '../lib/useAgentTestConversa
 import { AgentTestChat } from './AgentTestChat';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const IDENTITY = { projectId: '9', applicationId: '42', agentName: 'My Agent', versionId: '7', agentType: 'openai', userId: '6' };
+const IDENTITY = { projectId: '00000009-0000-4000-8001-000000000000', applicationId: '00000042-0000-4000-8001-000000000000', agentName: 'My Agent', versionId: '00000007-0000-4000-8001-000000000000', agentType: 'openai', userId: '6' };
 const USER = { id: '6', name: 'Test user', avatar: '' };
 const UUID = '00000000-0000-4000-8000-000000000abc';
 let streams: TestEventSourceRegistry;
@@ -34,10 +34,10 @@ const created = {
   name: 'My Agent',
   source: 'editor_test',
   is_private: true,
-  meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '6', project_id: '9', application_id: '42', application_version_id: '7' } },
+  meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '6', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
   participants: [
     { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
-    { id: '901', entity_name: 'application', entity_meta: { id: '42', project_id: '9' }, entity_settings: { version_id: '7', agent_type: 'openai' } },
+    { id: '901', entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai' } },
   ],
 };
 
@@ -58,7 +58,7 @@ function installRoutes(pending: Promise<void>, createStatus = 200): Routes {
         ? HttpResponse.json(created)
         : HttpResponse.json({ error: 'Agent has an attachment that cannot run here.' }, { status: createStatus });
     }),
-    http.post('*/elitea_core/messages/prompt_lib/9/:uuid', async ({ request }) => {
+    http.post('*/elitea_core/messages/prompt_lib/00000009-0000-4000-8001-000000000000/:uuid', async ({ request }) => {
       admitted.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({
         task_id: `run-${String(admitted.length)}`,
@@ -69,14 +69,14 @@ function installRoutes(pending: Promise<void>, createStatus = 200): Routes {
     http.put('*/elitea_core/entity_settings/prompt_lib/:projectId/:conversationId/:participantId', async ({ request }) =>
       HttpResponse.json({ entity_settings: await request.json() }),
     ),
-    http.get('*/elitea_core/application/prompt_lib/9/42', () =>
-      HttpResponse.json({ id: '42', name: 'My Agent', versions: [{ id: '7', name: 'base' }], version_details: { id: '7', agent_type: 'openai' } }),
+    http.get('*/elitea_core/application/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', () =>
+      HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', name: 'My Agent', versions: [{ id: '00000007-0000-4000-8001-000000000000', name: 'base' }], version_details: { id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai' } }),
     ),
-    http.get('*/elitea_core/message_traces/prompt_lib/9/:conversationId', () =>
+    http.get('*/elitea_core/message_traces/prompt_lib/00000009-0000-4000-8001-000000000000/:conversationId', () =>
       HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false }),
     ),
     http.get('*/configurations/models/:projectId', () =>
-      HttpResponse.json({ items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }], default_model_name: 'gpt-4o' }),
+      HttpResponse.json({ items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }], default_model_name: 'gpt-4o' }),
     ),
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
   );
@@ -117,7 +117,7 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     const user = userEvent.setup();
     const create = held();
     const routes = installRoutes(create.pending);
-    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/42', { projectId: '9' });
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const input = await screen.findByTestId('chat-message-input');
 
     await user.click(input);
@@ -143,7 +143,7 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     const user = userEvent.setup();
     const create = held();
     const routes = installRoutes(create.pending);
-    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/42', { projectId: '9' });
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const input = await screen.findByTestId('chat-message-input');
 
     await user.click(input);
@@ -165,7 +165,7 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     const user = userEvent.setup();
     const create = held();
     const routes = installRoutes(create.pending, 400);
-    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/42', { projectId: '9' });
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const input = await screen.findByTestId('chat-message-input');
 
     await user.click(input);
@@ -186,7 +186,7 @@ describe('issue 3506: the saved version has Attachments off', () => {
     const create = held();
     create.release();
     installRoutes(create.pending);
-    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled={false} />, '/agents/latest/42', { projectId: '9' });
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled={false} />, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const input = await screen.findByTestId('chat-message-input');
     await user.click(input);
 
@@ -202,7 +202,7 @@ describe('issue 3506: the saved version has Attachments off', () => {
     const create = held();
     create.release();
     installRoutes(create.pending);
-    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/42', { projectId: '9' });
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTestId('chat-message-input'));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'attach files' })).toBeEnabled());

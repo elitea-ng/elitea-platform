@@ -103,14 +103,14 @@ describe('useChatBoxInvite', () => {
     expect(added).toEqual([]);
     expect(result.current.menu?.count).toBe(2);
 
-    act(() => result.current.wrapCreated(created)({ id: 77 }));
+    act(() => result.current.wrapCreated(created)({ id: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(() => expect(added).toHaveLength(1));
-    expect(added[0]?.path).toMatch(/\/elitea_core\/participants\/prompt_lib\/team-9\/77$/);
+    expect(added[0]?.path).toMatch(/\/elitea_core\/participants\/prompt_lib\/team-9\/00000077-0000-4000-8001-000000000000$/);
     expect(added[0]?.body).toEqual([
       { entity_name: 'user', entity_meta: { id: 'u-2' }, entity_settings: {} },
       { entity_name: 'user', entity_meta: { id: 'u-3' }, entity_settings: {} },
     ]);
-    expect(created).toHaveBeenCalledWith({ id: 77 });
+    expect(created).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000' });
     // No longer waiting, but still invited: they are in the chat now.
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
   });
@@ -137,7 +137,7 @@ describe('useChatBoxInvite', () => {
     expect(selectedIds(result)).toEqual(['u-3', 'u-4']);
     expect(result.current.menu?.count).toBe(2);
 
-    act(() => result.current.wrapCreated(vi.fn())({ id: 77 }));
+    act(() => result.current.wrapCreated(vi.fn())({ id: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(() => expect(added).toHaveLength(1));
     expect(added[0]?.body).toEqual([
       { entity_name: 'user', entity_meta: { id: 'u-3' }, entity_settings: {} },
@@ -147,12 +147,12 @@ describe('useChatBoxInvite', () => {
 
   it('attaches straight away to a conversation that exists but has no message yet', async () => {
     const added = serve();
-    const { result } = renderInvite({ conversationId: '55' });
+    const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000' });
     await waitFor(() => expect(result.current.menu).toBeDefined());
 
     act(() => result.current.picker.onAddUsers(PICKED));
     await waitFor(() => expect(added).toHaveLength(1));
-    expect(added[0]?.path).toMatch(/\/team-9\/55$/);
+    expect(added[0]?.path).toMatch(/\/team-9\/00000055-0000-4000-8001-000000000000$/);
   });
 
   it('does not call the add when nobody is waiting', async () => {
@@ -161,7 +161,7 @@ describe('useChatBoxInvite', () => {
     const { result } = renderInvite();
     await waitFor(() => expect(result.current.menu).toBeDefined());
 
-    act(() => result.current.wrapCreated(created)({ id: 77 }));
+    act(() => result.current.wrapCreated(created)({ id: '00000077-0000-4000-8001-000000000000' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
     expect(added).toEqual([]);
     expect(created).toHaveBeenCalledTimes(1);
@@ -174,9 +174,9 @@ describe('useChatBoxInvite', () => {
     await waitFor(() => expect(result.current.menu).toBeDefined());
 
     act(() => result.current.picker.onAddUsers(PICKED));
-    act(() => result.current.wrapCreated(created)({ id: 77 }));
+    act(() => result.current.wrapCreated(created)({ id: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(() => expect(result.current.picker.error).toMatch(/Could not add Ada, Bo to this chat/));
-    expect(created).toHaveBeenCalledWith({ id: 77 });
+    expect(created).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('does not carry people picked in one project into another project\'s chat', async () => {
@@ -205,10 +205,10 @@ describe('useChatBoxInvite', () => {
     // The send shows the question first and only then announces the conversation it created.
     rerender({ projectId: 'team-9', conversationId: undefined, hasMessages: true, isAgentsPage: false, editorTest: undefined });
     expect(result.current.menu).toBeUndefined();
-    act(() => result.current.wrapCreated(created)({ id: 77 }));
+    act(() => result.current.wrapCreated(created)({ id: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(() => expect(added).toHaveLength(1));
-    expect(added[0]?.path).toMatch(/\/team-9\/77$/);
-    expect(created).toHaveBeenCalledWith({ id: 77 });
+    expect(added[0]?.path).toMatch(/\/team-9\/00000077-0000-4000-8001-000000000000$/);
+    expect(created).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('does not attach waiting people when the invite is not open to this chat at creation', async () => {
@@ -217,7 +217,7 @@ describe('useChatBoxInvite', () => {
     await waitFor(() => expect(result.current.menu).toBeDefined());
     act(() => result.current.picker.onAddUsers(PICKED));
     rerender({ projectId: 'team-9', conversationId: undefined, hasMessages: true, isAgentsPage: false, editorTest: {} });
-    act(() => result.current.wrapCreated(vi.fn())({ id: 77 }));
+    act(() => result.current.wrapCreated(vi.fn())({ id: '00000077-0000-4000-8001-000000000000' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
     expect(added).toEqual([]);
   });
@@ -227,9 +227,9 @@ describe('useChatBoxInvite', () => {
     const participants = [
       { id: 10, entity_name: 'user', entity_meta: { id: 'me' } },
       { id: 11, entity_name: 'user', entity_meta: { id: 'u-1' }, meta: { user_name: 'Ida' } },
-      { id: 12, entity_name: 'application', entity_meta: { id: 5 } },
+      { id: 12, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
     ];
-    const { result } = renderInvite({ conversationId: '55', participants });
+    const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000', participants });
     await waitFor(() => expect(result.current.menu).toBeDefined());
     expect(selectedIds(result)).toEqual([]);
     await waitFor(() => expect(result.current.picker.participants.map((row) => String((row['entity_meta'] as { id: string }).id))).toEqual(['u-1']));
@@ -241,13 +241,13 @@ describe('useChatBoxInvite', () => {
   it('removes a person it just added, by the participant row the add answered, without waiting for a refetch (issue 3910)', async () => {
     const removed: string[] = [];
     serve({ removed });
-    const { result } = renderInvite({ conversationId: '55' });
+    const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000' });
     await waitFor(() => expect(result.current.menu).toBeDefined());
     act(() => result.current.picker.onAddUsers(PICKED));
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
     // Reopened: Ada unchecked.
     act(() => result.current.picker.onAddUsers([PICKED[1] as { id: string }]));
-    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/55/100']));
+    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/00000055-0000-4000-8001-000000000000/100']));
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-3']));
     expect(result.current.picker.error).toBeUndefined();
   });
@@ -257,14 +257,14 @@ describe('useChatBoxInvite', () => {
     const { result, rerender } = renderInvite();
     await waitFor(() => expect(result.current.menu).toBeDefined());
     act(() => result.current.picker.onAddUsers(PICKED));
-    act(() => result.current.wrapCreated(vi.fn())({ id: 77 }));
-    rerender({ projectId: 'team-9', conversationId: 77, hasMessages: false, isAgentsPage: false, editorTest: undefined });
+    act(() => result.current.wrapCreated(vi.fn())({ id: '00000077-0000-4000-8001-000000000000' }));
+    rerender({ projectId: 'team-9', conversationId: '00000077-0000-4000-8001-000000000000', hasMessages: false, isAgentsPage: false, editorTest: undefined });
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
   });
 
   it('names both who was not added and who was not removed when one save fails both ways', async () => {
     serve({ removeFails: true });
-    const { result } = renderInvite({ conversationId: '55' });
+    const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000' });
     await waitFor(() => expect(result.current.menu).toBeDefined());
     act(() => result.current.picker.onAddUsers([PICKED[0] as { id: string; name: string }]));
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-2']));

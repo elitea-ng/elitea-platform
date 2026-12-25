@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -96,17 +95,17 @@ func (r *Resolver) WorkerContentControls(ctx context.Context, command *runtimev1
 	// A snapshot is always a saved preamble: the cache of this replica may
 	// not have seen the save yet.
 	settings.Stored = true
-	projectID, _ := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
+	projectID, _ := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
 	var project ProjectSetting
-	if projectID > 0 {
-		project, err = r.projects.AIDisclosureProjectSetting(ctx, objectids.ProjectIDFromInt64(projectID))
+	if projectID.Valid() {
+		project, err = r.projects.AIDisclosureProjectSetting(ctx, projectID)
 		if err != nil {
 			return nil, fmt.Errorf("worker content controls: read the project setting: %w", err)
 		}
 	}
 	tier := agentlifecycle.TierLow
 	if needsTier(settings) {
-		tier, err = r.rootTier(ctx, raw, objectids.ProjectIDFromInt64(projectID))
+		tier, err = r.rootTier(ctx, raw, projectID)
 		if err != nil {
 			return nil, err
 		}
@@ -196,11 +195,11 @@ func (r *Resolver) input(ctx context.Context, command *runtimev1.WorkerCommandV1
 // rootTier reads the risk tier of the run's root agent, as the approval
 // policy does: an ad hoc conversation is low.
 func (r *Resolver) rootTier(ctx context.Context, raw []byte, projectID objectids.ProjectID) (agentlifecycle.Tier, error) {
-	if len(raw) == 0 || projectID <= 0 {
+	if len(raw) == 0 || !projectID.Valid() {
 		return agentlifecycle.TierLow, nil
 	}
 	applicationID := workerdelegation.ApplicationID(raw)
-	if applicationID <= 0 {
+	if !applicationID.Valid() {
 		return agentlifecycle.TierLow, nil
 	}
 	return workerapprovalpolicy.ReadTier(ctx, r.tiers, projectID, applicationID)

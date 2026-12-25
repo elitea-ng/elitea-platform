@@ -5,9 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -55,7 +55,7 @@ func (r *ToolkitExecuteReadResultsRepository) ProjectToolkitExecuteRead(
 	cancellationWon := false
 	err = r.projects.WithinProjectTx(
 		ctx,
-		objectids.ProjectIDFromInt64(projectID),
+		projectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			existing, err := loadExistingOutput(ctx, tx, record)
@@ -161,18 +161,18 @@ func (r *ToolkitExecuteReadResultsRepository) ProjectToolkitExecuteRead(
 
 func toolkitExecuteReadOutputRecord(
 	frame outputapp.ToolkitExecuteReadFrame,
-) (outputRecord, int64, error) {
+) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidToolkitExecuteReadOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidToolkitExecuteReadOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidToolkitExecuteReadOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidToolkitExecuteReadOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeToolkitExecuteReadResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,

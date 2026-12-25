@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const SkillVersionExport = zod
   .object({
     id: zod
-      .int()
+      .uuid()
       .describe(
         "The source `skill_versions.id`. It is a NUMBER and not a string: the export writes the raw column value (internal/api/v2/eliteacore/export_import.go:580-583). The import ignores it and uses the id of the row it writes.\n",
       ),

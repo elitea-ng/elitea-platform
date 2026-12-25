@@ -43,7 +43,7 @@ func (stub *governedRefusalProjectStoreStub) WithinProjectTx(_ context.Context, 
 func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 	questionID := int32(41)
 	request := agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: 2, ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
 		ResponseMessageID: "10000000-0000-4000-8000-000000001485",
 		Code:              "credential_grant_missing", Reason: "access revoked",
 	}
@@ -79,7 +79,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 			if err != nil || settled != test.wantSettled {
 				t.Fatalf("settled=%v err=%v", settled, err)
 			}
-			if executor.cancelParams.ProjectID != 2 || executor.cancelParams.ActorUserID != 7 {
+			if executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != 7 {
 				t.Fatalf("cancel params=%+v", executor.cancelParams)
 			}
 			if (executor.refusalCalls == 1) != test.wantProject {

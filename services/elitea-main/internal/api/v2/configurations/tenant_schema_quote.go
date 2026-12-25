@@ -7,8 +7,8 @@ import (
 )
 
 // tenantSchema returns the project's tenant schema as a quoted PostgreSQL
-// identifier, ready to interpolate with %s, and answers 400 when projectID is
-// not a plain decimal project id.
+// identifier, ready to interpolate with %s, and answers 404 when projectID is
+// not a project GUID (a malformed id answers like a GUID nobody has).
 //
 // A query cannot bind a schema name as a parameter, so the name goes into the
 // statement text and must be quoted with SQL rules. %q quotes with GO rules:
@@ -19,7 +19,7 @@ import (
 func tenantSchema(w http.ResponseWriter, projectID string) (string, bool) {
 	quoted, err := tenantschema.Quote(projectID)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return "", false
 	}
 	return quoted, true

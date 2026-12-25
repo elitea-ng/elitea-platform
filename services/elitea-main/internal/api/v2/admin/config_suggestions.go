@@ -163,7 +163,7 @@ func (h *Handler) projectSuggestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.pool.Query(r.Context(),
-		`SELECT id, name FROM centry.project ORDER BY id LIMIT $1`, maxSuggestionValues)
+		`SELECT id, name FROM centry.project ORDER BY name, id LIMIT $1`, maxSuggestionValues)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"error": "could not read the project list",

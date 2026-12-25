@@ -109,7 +109,7 @@ func DeviceSignalType(toolkit, outcomeKind string) (string, bool) {
 // signal contract: one per refused step, in step order. None for a commit
 // below the contract, with no person, no project or no run.
 func DeriveDeviceSignals(commit localturn.DeviceCommit) []Input {
-	if commit.SignalContract < localturn.SignalContractOutcomeKinds || commit.ProjectID <= 0 ||
+	if commit.SignalContract < localturn.SignalContractOutcomeKinds || !commit.ProjectID.Valid() ||
 		commit.ActorUserID <= 0 || commit.ExecutionID == "" {
 		return nil
 	}

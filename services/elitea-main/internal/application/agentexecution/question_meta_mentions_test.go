@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
 
@@ -37,9 +38,9 @@ func TestCurrentQuestionMetaCarriesMentions(t *testing.T) {
 
 func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 		InternalTools:  json.RawMessage(`[]`),
 	}}
@@ -74,7 +75,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 func TestCurrentAdhocStartStoresMentionsOnTheQuestion(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7,"max_tokens":1024}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
 		ConversationMeta:    json.RawMessage(`{}`),

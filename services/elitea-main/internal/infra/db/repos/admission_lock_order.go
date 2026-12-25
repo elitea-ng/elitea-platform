@@ -41,7 +41,7 @@ func existingAnswer(admission agentexecutionapp.Admission) string {
 // It decides nothing. The checks of the admission run after the conversation
 // lock and read the rows again.
 func lockEarlierAnswers(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, answer string) error {
-	earlier := `response.uuid = $2::uuid AND $3::bigint > 0`
+	earlier := `response.uuid = $2::uuid AND $3::uuid IS NOT NULL`
 	if answer == "" {
 		// Driven by the open-card index (project_id, conversation_id).
 		earlier = `$2::text = '' AND (response.uuid IN (
@@ -55,7 +55,7 @@ FROM chat_message_group AS response
 JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = response.task_id AND job.projection_project_id = $3
-WHERE conversation.uuid = $1::uuid AND job.state IN `+nonTerminalJobStates+` AND `+earlier+`
+WHERE conversation.id = $1::uuid AND job.state IN `+nonTerminalJobStates+` AND `+earlier+`
 ORDER BY job.execution_id
 FOR NO KEY UPDATE OF job`, conversationUUID, answer, projectID); err != nil {
 		return fmt.Errorf("lock the runs of earlier answers: %w", err)
@@ -64,7 +64,7 @@ FOR NO KEY UPDATE OF job`, conversationUUID, answer, projectID); err != nil {
 SELECT response.id
 FROM chat_message_group AS response
 JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
-WHERE conversation.uuid = $1::uuid AND `+earlier+`
+WHERE conversation.id = $1::uuid AND `+earlier+`
 ORDER BY response.id DESC
 FOR UPDATE OF response`, conversationUUID, answer, projectID); err != nil {
 		return fmt.Errorf("lock earlier answers: %w", err)

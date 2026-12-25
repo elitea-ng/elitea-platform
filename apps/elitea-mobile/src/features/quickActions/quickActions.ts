@@ -69,7 +69,7 @@ export function buildQuickActions(input: QuickActionInput): EliteaAction[] {
       params: { href: '/notifications', workspace },
     },
   ];
-  const project = isObjectId(input.projectId) ? String(input.projectId) : null;
+  const project = isObjectId(input.projectId) ? input.projectId : null;
   if (!input.allowTitles || !titlesCanBeCleared() || project === null) return actions;
   for (const chat of input.recent) {
     if (actions.length >= 2 + MAX_RECENT_CHATS) break;
@@ -97,7 +97,7 @@ export function actionBelongsTo(action: QuickActions.Action, workspaceId: string
   const href = action.params?.href;
   if (typeof href === 'string' && href.startsWith('/c/')) {
     const project = action.params?.project;
-    return projectId !== null && typeof project === 'string' && project === String(projectId);
+    return projectId !== null && typeof project === 'string' && project === projectId;
   }
   return true;
 }

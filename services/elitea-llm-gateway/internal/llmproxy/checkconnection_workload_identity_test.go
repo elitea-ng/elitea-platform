@@ -45,7 +45,7 @@ func (f *fakeProbeTokens) minted() int {
 	return len(f.audiences) + f.accesses
 }
 
-const probePublicProject = "1"
+const probePublicProject = "00000000-0000-0000-0000-000000000001"
 
 func wiProbeHandler(enabled bool, tokens *fakeProbeTokens) *Handler {
 	h := newCheckConnectionHandler(fakeEgressPolicy{allow: true})

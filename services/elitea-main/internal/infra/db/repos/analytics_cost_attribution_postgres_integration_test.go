@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 )
 
@@ -38,7 +39,7 @@ func costAttributionRouter(pool *pgxpool.Pool, now time.Time) chi.Router {
 
 func costAttributionEstimate(t *testing.T, router chi.Router, now time.Time) map[string]any {
 	t.Helper()
-	target := fmt.Sprintf("/analytics_costs/prompt_lib/%d?date_from=%s&date_to=%s",
+	target := fmt.Sprintf("/analytics_costs/prompt_lib/%s?date_from=%s&date_to=%s",
 		agentAnalyticsProject,
 		now.Add(-time.Hour).Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339))
 	recorder := httptest.NewRecorder()
@@ -109,8 +110,8 @@ func TestCostEstimateAttributesSpendToTheAgent(t *testing.T) {
 	byAgent := costAttributionRows(t, estimate, "by_agent")
 	require.Len(t, byAgent, 1)
 	row := byAgent[0]
-	if row["application_id"] != "501" {
-		t.Fatalf("application_id = %v, want 501", row["application_id"])
+	if row["application_id"] != "00000000-0000-0000-0000-000000000501" {
+		t.Fatalf("application_id = %v, want 00000000-0000-0000-0000-000000000501", row["application_id"])
 	}
 	if row["name"] != "Support Bot" {
 		t.Fatalf("name = %v, want the resolved agent name", row["name"])
@@ -222,7 +223,7 @@ func TestCostEstimateExcludesToolCallsWithoutAnExecutionID(t *testing.T) {
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
 		ProjectID: agentAnalyticsProject, Source: ToolCallSourceExplicitRun, SourceRef: "exec-explicit-1",
-		ToolkitID: 9, ToolkitType: "github", ToolName: "list_issues",
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(200 * time.Millisecond),
 		ActorUserID: 1, ExecutionID: "exec-explicit-1",
 	})

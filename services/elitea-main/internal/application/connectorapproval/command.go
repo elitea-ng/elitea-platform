@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -88,8 +87,9 @@ func (c *CommandGate) Admit(ctx context.Context, command *runtimev1.WorkerComman
 	if c == nil || c.gate == nil || command == nil {
 		return nil
 	}
-	projectID, _ := strconv.ParseInt(strings.TrimSpace(command.GetResourceProjectId()), 10, 64)
-	view, err := c.gate.ForProject(ctx, objectids.ProjectIDFromInt64(projectID), command.GetSecurityContextRef() != nil)
+	// A command whose project is not a GUID names no project: the zero id.
+	projectID, _ := objectids.Param[objectids.ProjectID](strings.TrimSpace(command.GetResourceProjectId()))
+	view, err := c.gate.ForProject(ctx, projectID, command.GetSecurityContextRef() != nil)
 	if err != nil {
 		return err
 	}

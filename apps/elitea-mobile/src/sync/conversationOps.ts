@@ -143,7 +143,7 @@ export function overlayOf(ops: readonly Pick<ConversationOp, 'conversationId' | 
  * Applies queued state to list rows: deleted rows leave, renamed, (un)pinned and (un)archived
  * rows change. Each list then keeps the rows that belong to it (`is_archived`).
  */
-export function applyOverlay<T extends { id: number; name?: string | null; is_pinned?: boolean; is_archived?: boolean }>(
+export function applyOverlay<T extends { id: ObjectId; name?: string | null; is_pinned?: boolean; is_archived?: boolean }>(
   rows: readonly T[],
   overlay: ReadonlyMap<ObjectId, ConversationOverlay>,
 ): T[] {

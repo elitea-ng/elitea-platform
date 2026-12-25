@@ -14,6 +14,7 @@ package conversations_test
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,7 +75,7 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 	foreign := uuid.NewString()
 
 	serve := func(sink accesssignal.Sink) (*httptest.ResponseRecorder, []string) {
-		req := httptest.NewRequest(http.MethodGet, "/1/conversations/"+foreign, nil)
+		req := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/conversations/"+foreign, nil)
 		ctx := chatActor("9") // a member (admin) of project 1
 		if sink != nil {
 			ctx = accesssignal.WithSink(ctx, sink)
@@ -106,14 +107,14 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 		t.Fatalf("candidates = %+v, want one", sink.got)
 	}
 	c := sink.got[0]
-	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != 1 || c.UserID != 9 ||
+	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != objectids.ProjectIDFromTestNumber(1) || c.UserID != 9 ||
 		c.EntityKind != accesssignal.EntityConversation || c.EntityID != foreign || c.Reason != "foreign_entity" {
 		t.Fatalf("candidate %+v", c)
 	}
 
 	// A numeric id names no conversation across projects: no candidate.
 	numeric := &candidateSink{}
-	req := httptest.NewRequest(http.MethodGet, "/1/conversations/424242", nil)
+	req := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/conversations/424242", nil)
 	router.ServeHTTP(httptest.NewRecorder(), req.WithContext(accesssignal.WithSink(chatActor("9"), numeric)))
 	if len(numeric.got) != 0 {
 		t.Fatalf("a numeric id raised %+v", numeric.got)

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
@@ -136,13 +137,13 @@ func serviceFixture(t *testing.T) (*Service, *callJournalFixture, *privateConten
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := domain.Admission{Job: domain.Job{TenantID: "tenant", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: "original-runtime", ProjectID: 7, ActorID: 11, MaxCalls: 32, MaxTotalBytes: 1048576}, ClaimID: "current-claim", Generation: 1, LeaseEpoch: 1, WorkloadIdentity: "spiffe://elitea/worker/one", FenceToken: []byte{1}}
+	a := domain.Admission{Job: domain.Job{TenantID: "tenant", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: "original-runtime", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, MaxCalls: 32, MaxTotalBytes: 1048576}, ClaimID: "current-claim", Generation: 1, LeaseEpoch: 1, WorkloadIdentity: "spiffe://elitea/worker/one", FenceToken: []byte{1}}
 	return s, j, c, o, a
 }
 func callFrame(operation string) []byte {
 	resource := `{"kind":"current_user"}`
 	if operation == "toolkit_call" {
-		resource = `{"kind":"toolkit","id":"17","revision":"` + fmt.Sprintf("%064x", 1) + `","tool":"echo"}`
+		resource = `{"kind":"toolkit","id":"00000000-0000-0000-0000-000000000017","revision":"` + fmt.Sprintf("%064x", 1) + `","tool":"echo"}`
 	}
 	header := []byte(`{"revision":1,"sequence":1,"operation":"` + operation + `","resource":` + resource + `,"arguments":{}}`)
 	frame := make([]byte, 8+len(header))

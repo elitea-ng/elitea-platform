@@ -13,87 +13,44 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
 	sealTestSecret     = "sk-test-0123456789abcdefghijklmnopqrstuvwx"
 	sealTestUndeclared = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
-	sealTestBootstrap  = "../../internal/infra/db/migrations/001_initial.sql"
 )
 
-const sealTestSeed = `
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES (1, 'seal-test', 1, TRUE, FALSE), (2, 'seal-test-2', 1, TRUE, FALSE)
-    ON CONFLICT (id) DO NOTHING;
-SELECT create_tenant_schema('p_2');`
+var (
+	// sealProject1 is the default project of the converted catalog, sealProject2
+	// a second one; sealSchema1 and sealSchema2 are their tenant schemas.
+	sealProject1 = dbtest.DefaultProject
+	sealProject2 = objectids.ProjectIDFromTestNumber(2)
+	sealSchema1  = "p_" + strings.ReplaceAll(sealProject1.String(), "-", "")
+	sealSchema2  = "p_" + strings.ReplaceAll(sealProject2.String(), "-", "")
+)
 
+// newSealTestPool returns a private converted database with two projects.
 func newSealTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL service-integration test")
-	}
-	bootstrap, err := os.ReadFile(sealTestBootstrap)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := dbtest.BuildContext(context.Background())
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer adminPool.Close()
-	template, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap) + sealTestSeed,
-	})
-	if err != nil {
-		t.Fatalf("build the template: %v", err)
-	}
-	name := fmt.Sprintf("elitea_plaintext_seal_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, template, name); err != nil {
-		t.Fatalf("create the database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, stop := context.WithTimeout(context.Background(), 120*time.Second)
-		defer stop()
-		drop, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer drop.Close()
-		_, _ = drop.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
-	})
-	return pool
+	database := dbtest.New(t)
+	database.CreateProject(t, sealProject2, "seal-test-2")
+	return database.Pool
 }
 
 func readSealTestRow(t *testing.T, pool *pgxpool.Pool, id int) map[string]any {
 	t.Helper()
 	var raw string
-	if err := pool.QueryRow(context.Background(), `SELECT data::text FROM p_1.configuration WHERE id = $1`, id).Scan(&raw); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT data::text FROM `+sealSchema1+`.configuration WHERE id = $1`, id).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var data map[string]any
@@ -131,8 +88,8 @@ func TestStartupSealMovesDeclaredSecretsOnceAndLeavesTheRest(t *testing.T) {
 	defer cancel()
 	insert := func(title, section string, data map[string]any) {
 		encoded, _ := json.Marshal(data)
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.configuration (project_id, elitea_title, type, section, data, created_at) VALUES (1, $1, 'open_ai', $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
-			title, section, string(encoded)); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO `+sealSchema1+`.configuration (project_id, elitea_title, type, section, data, created_at) VALUES ($4, $1, 'open_ai', $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
+			title, section, string(encoded), sealProject1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,7 +121,7 @@ func TestStartupSealMovesDeclaredSecretsOnceAndLeavesTheRest(t *testing.T) {
 	if first["custom_token"] != sealTestUndeclared {
 		t.Fatal("the undeclared credential field was moved or changed")
 	}
-	if got, err := v2secrets.NewHandler(pool).ResolveSecretValue(ctx, "1", reference); err != nil || got != sealTestSecret {
+	if got, err := v2secrets.NewHandler(pool).ResolveSecretValue(ctx, sealProject1.String(), reference); err != nil || got != sealTestSecret {
 		t.Fatalf("the vault holds %q (%v), want the original value", got, err)
 	}
 	if data := readSealTestRow(t, pool, 2); data["api_key"] != "{{secret.00000000000000000000000000000001}}" {
@@ -195,7 +152,7 @@ func TestStartupSealMovesDeclaredSecretsOnceAndLeavesTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(counts) != 1 || counts[0].ProjectID != 1 || counts[0].Rows != 1 {
+	if len(counts) != 1 || counts[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || counts[0].Rows != 1 {
 		t.Fatalf("posture counts = %+v, want project 1 with the one row that has an undeclared field", counts)
 	}
 
@@ -221,28 +178,28 @@ func TestStartupSealSkipsARowItCannotSealAndContinues(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	for _, statement := range []string{
-		`CREATE FUNCTION p_1.refuse_poison() RETURNS trigger LANGUAGE plpgsql AS $$
+		`CREATE FUNCTION ` + sealSchema1 + `.refuse_poison() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN
 				IF NEW.elitea_title = 'poison' THEN RAISE EXCEPTION 'refused'; END IF;
 				RETURN NEW;
 			END $$`,
-		`CREATE TRIGGER refuse_poison BEFORE UPDATE ON p_1.configuration FOR EACH ROW EXECUTE FUNCTION p_1.refuse_poison()`,
+		`CREATE TRIGGER refuse_poison BEFORE UPDATE ON ` + sealSchema1 + `.configuration FOR EACH ROW EXECUTE FUNCTION ` + sealSchema1 + `.refuse_poison()`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
-	insert := func(project int, title string) {
+	insert := func(project objectids.ProjectID, title string) {
 		encoded, _ := json.Marshal(map[string]any{"api_key": sealTestSecret})
-		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration (project_id, elitea_title, type, section, data, created_at)
-			VALUES ($1, $2, 'open_ai', 'ai_credentials', $3::jsonb, now() AT TIME ZONE 'UTC')`, project),
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.configuration (project_id, elitea_title, type, section, data, created_at)
+			VALUES ($1, $2, 'open_ai', 'ai_credentials', $3::jsonb, now() AT TIME ZONE 'UTC')`, "p_"+strings.ReplaceAll(project.String(), "-", "")),
 			project, title, string(encoded)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	insert(1, "poison")
-	insert(1, "after")
-	insert(2, "other-project")
+	insert(sealProject1, "poison")
+	insert(sealProject1, "after")
+	insert(sealProject2, "other-project")
 	env := func(name string) (string, bool) {
 		if name == v2secrets.AllowUnwrappedEnvVar {
 			return "true", true
@@ -258,11 +215,11 @@ func TestStartupSealSkipsARowItCannotSealAndContinues(t *testing.T) {
 		t.Fatalf("the row after the failing one was not sealed: %v", data["api_key"])
 	}
 	var raw string
-	if err := pool.QueryRow(ctx, `SELECT data::text FROM p_2.configuration`).Scan(&raw); err != nil || !regexp.MustCompile(`\{\{secret\.[0-9a-f]{32}\}\}`).MatchString(raw) {
+	if err := pool.QueryRow(ctx, `SELECT data::text FROM `+sealSchema2+`.configuration`).Scan(&raw); err != nil || !regexp.MustCompile(`\{\{secret\.[0-9a-f]{32}\}\}`).MatchString(raw) {
 		t.Fatalf("the project after the failing one was not sealed: %s (%v)", raw, err)
 	}
 	counts, err := plaintextPostureSource(pool)(ctx)
-	if err != nil || len(counts) != 1 || counts[0].ProjectID != 1 || counts[0].Rows != 1 {
+	if err != nil || len(counts) != 1 || counts[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || counts[0].Rows != 1 {
 		t.Fatalf("posture counts = %+v, %v; want only the unsealed row of project 1", counts, err)
 	}
 }

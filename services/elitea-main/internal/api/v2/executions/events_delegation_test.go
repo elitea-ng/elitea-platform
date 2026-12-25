@@ -15,24 +15,30 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+type delegationAsk struct {
+	project objectids.ProjectID
+	user    int64
+	caller  objectids.ApplicationID
+}
+
 type reviewerStub struct {
 	review  delegationnotice.Review
-	asked   [][3]int64
+	asked   []delegationAsk
 	askedBy int
 }
 
-func (r *reviewerStub) DelegationReview(_ context.Context, projectID objectids.ProjectID, userID int64, callerID int64) (delegationnotice.Review, error) {
+func (r *reviewerStub) DelegationReview(_ context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (delegationnotice.Review, error) {
 	r.askedBy++
-	r.asked = append(r.asked, [3]int64{projectID.Int64(), userID, callerID})
+	r.asked = append(r.asked, delegationAsk{projectID, userID, callerID})
 	return r.review, nil
 }
 
-const delegationFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","response_metadata":{"delegation_v1":{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":2,"callee_id":1,"callee_name":"Agent1","kind":"agent_tool"},"missing":[{"kind":"toolkit","name":"Git"}]}}}`
+const delegationFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","response_metadata":{"delegation_v1":{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":"00000000-0000-0000-0000-000000000002","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},"missing":[{"kind":"toolkit","name":"Git"}]}}}`
 
 func delegationRequest() *http.Request {
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "11")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000011")
 	routeContext.URLParams.Add("executionID", "execution-1")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	return request.WithContext(auth.ContextWithAuthenticatedUser(
@@ -100,7 +106,7 @@ func TestEventHandlerStampsTheViewersReviewOnADelegationNotice(t *testing.T) {
 				}
 			}
 			// Asked once for the calling agent, as the viewer, in the project.
-			if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 2} {
+			if len(reviewer.asked) != 1 || reviewer.asked[0] != (delegationAsk{objectids.ProjectIDFromTestNumber(11), 7, objectids.ApplicationIDFromTestNumber(2)}) {
 				t.Fatalf("asked = %v", reviewer.asked)
 			}
 			if strings.Contains(response.Body.String(), `"type":"agent_tool_end","response_metadata":{"delegation_v1"`) {
@@ -131,7 +137,7 @@ func TestEventHandlerServesADelegationNoticeUnstampedWithoutAReviewer(t *testing
 // with can_review and the calling pipeline's name BEFORE execution.failed.
 func TestEventHandlerStreamsAssemblyPipelineNodeRefusalBeforeExecutionFailed(t *testing.T) {
 	const (
-		agentNodeFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","execution_generation":"g1","response_metadata":{"delegation_v1":{"id":"pipeline_node:delegate","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":174,"callee_id":171,"callee_name":"delegate","kind":"pipeline_node"},"missing":[{"kind":"toolkit","name":"c1mockmcp"}]}}}`
+		agentNodeFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","execution_generation":"g1","response_metadata":{"delegation_v1":{"id":"pipeline_node:delegate","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":"00000000-0000-0000-0000-000000000174","callee_id":"00000000-0000-0000-0000-000000000171","callee_name":"delegate","kind":"pipeline_node"},"missing":[{"kind":"toolkit","name":"c1mockmcp"}]}}}`
 		failedFrame    = `{"code":"AUTHORIZATION_FAILED","safe_message":"Execution authorization failed.","retryable":false}`
 	)
 	repository := &eventRepositoryStub{events: map[uint64][]DurableEvent{
@@ -177,7 +183,7 @@ func TestEventHandlerStreamsAssemblyPipelineNodeRefusalBeforeExecutionFailed(t *
 	if edge["caller_name"] != "P0r refusal" || edge["kind"] != "pipeline_node" {
 		t.Fatalf("edge = %+v, want caller_name='P0r refusal' and kind='pipeline_node'", edge)
 	}
-	if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 174} {
+	if len(reviewer.asked) != 1 || reviewer.asked[0] != (delegationAsk{objectids.ProjectIDFromTestNumber(11), 7, objectids.ApplicationIDFromTestNumber(174)}) {
 		t.Fatalf("asked = %v, want [[11 7 174]]", reviewer.asked)
 	}
 }

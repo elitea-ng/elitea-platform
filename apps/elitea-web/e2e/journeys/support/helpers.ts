@@ -10,9 +10,9 @@
  *     `key`, not its `path` — this section's keys and paths are the same
  *     string, unlike `branding`'s nested `extra_ui_config.…` paths.
  *
- *     NUMERIC FIELDS REFUSE `null` WITH 400
- *     (`validateFieldValue`: `case "integer", "number":` requires a JSON
- *     number). Send `0` to clear one — never omit it and never send `null`.
+ *     THE ID FIELDS ARE GUID TEXT (`validateFieldValue`: `case "string"` with
+ *     the format `guid`). Send empty text to clear one: a number and `null`
+ *     are refused with 400.
  *
  *  2. Read a support conversation back
  *     (`GET /support_assistant/conversation/{uuid}`,
@@ -40,9 +40,10 @@ const CONFIG_SECTION_URL = `${API_BASE}/admin/plugin_config_values/administratio
 /** Every key `config_schemas.go`'s `supportAssistantSection` declares. */
 export interface SupportAssistantValues {
   readonly support_assistant_enabled: boolean;
-  readonly support_project_id: number;
-  readonly support_agent_project_id: number;
-  readonly support_agent_id: number;
+  /** A GUID, or empty text for "not chosen". */
+  readonly support_project_id: string;
+  readonly support_agent_project_id: string;
+  readonly support_agent_id: string;
   readonly support_welcome_message: string;
   readonly support_assistant_name: string;
   readonly support_placeholder: string;
@@ -67,17 +68,17 @@ export async function putSupportAssistantValues(
 }
 
 /**
- * Turn the assistant OFF, and clear its numeric fields.
+ * Turn the assistant OFF, and clear its id fields.
  *
- * `0`, never `null` — the section's own validator refuses a `null` on an
- * `integer` field with 400 (see the file header).
+ * Empty text, never `null` or `0`: the section's own validator refuses both
+ * with 400 (see the file header).
  */
 export async function disableSupportAssistant(api: APIRequestContext): Promise<void> {
   await putSupportAssistantValues(api, {
     support_assistant_enabled: false,
-    support_project_id: 0,
-    support_agent_project_id: 0,
-    support_agent_id: 0,
+    support_project_id: '',
+    support_agent_project_id: '',
+    support_agent_id: '',
     support_welcome_message: 'Hello! How can I help you today?',
     support_assistant_name: 'ELITEA Support',
     support_placeholder: 'Type a message...',
@@ -95,8 +96,8 @@ export interface EnableSupportAssistantOptions {
    * Pointing `support_agent_project_id` at a project the agent does not
    * live in makes the facade refuse with 503, by design.
    */
-  readonly projectId: number;
-  readonly agentId: number;
+  readonly projectId: string;
+  readonly agentId: string;
   readonly name: string;
   readonly welcomeMessage: string;
   readonly placeholder: string;

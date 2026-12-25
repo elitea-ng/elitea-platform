@@ -1,0 +1,701 @@
+{
+  "$comment": "Rules for contract-2.mjs (ADR-0068, story #4473). The record: projects, chats, agents and pipelines, toolkits and MCP toolkits, skills, agent teams and the versions of agents and skills move to GUIDs; rows that point to them move their reference and keep their own number; messages, folders, datasets, runs, configurations, buckets, notifications, listings, releases, tags and outbound webhooks stay; users stay. A name decides first, a context (a pointer, for a name used for more than one thing) decides before the name. Kinds only name the objects in the generated example values.",
+  "names": {
+    "project_id": "project",
+    "application_id": "agent",
+    "agent_id": "agent",
+    "agent_version_id": "version",
+    "app_version_id": "version",
+    "application_version_id": "version",
+    "version_id": "version",
+    "skill_id": "skill",
+    "skill_version_id": "version",
+    "toolkit_id": "toolkit",
+    "tool_id": "toolkit",
+    "team_id": "team",
+    "entity_id": "entity",
+    "conversation_id": "conversation",
+    "public_agent_id": "agent",
+    "public_skill_id": "skill",
+    "public_version_id": "version",
+    "current_entity_id": "entity",
+    "entity_version_id": "version",
+    "neighbor_above_id": "entity",
+    "neighbor_below_id": "entity",
+    "caller_id": "agent",
+    "callee_id": "agent",
+    "pinned_id": "entity",
+    "item_id": "entity",
+    "source_conversation_id": "conversation",
+    "shared_id": "agent",
+    "shared_owner_id": "project",
+    "parent_entity_id": "entity",
+    "entity_meta_id": "entity",
+    "listing_version_id": "version"
+  },
+  "patterns": [
+    {
+      "match": "(^|_)project_id$",
+      "kind": "project",
+      "why": "a project, whatever its role"
+    },
+    {
+      "match": "(^|_)application_id$",
+      "kind": "agent"
+    },
+    {
+      "match": "(^|_)agent_id$",
+      "kind": "agent"
+    },
+    {
+      "match": "(^|_)version_id$",
+      "kind": "version"
+    },
+    {
+      "match": "_skill_id$",
+      "kind": "skill"
+    },
+    {
+      "match": "_toolkit_id$",
+      "kind": "toolkit"
+    }
+  ],
+  "stay": {
+    "names": [
+      "user_id",
+      "author_id",
+      "actor_id",
+      "approver_id",
+      "reviewer_id",
+      "owner_user_id",
+      "business_owner_id",
+      "technical_owner_id",
+      "participant_id",
+      "message_group_id",
+      "response_message_group_id",
+      "message_id",
+      "last_read_message_id",
+      "reply_to_id",
+      "sent_to_id",
+      "response_id",
+      "dataset_id",
+      "eval_run_id",
+      "run_id",
+      "last_run_id",
+      "step_id",
+      "turn_id",
+      "row_id",
+      "link_id",
+      "suspension_id",
+      "proposal_id",
+      "workforce_proposal_id",
+      "change_request_id",
+      "attestation_id",
+      "grant_id",
+      "gate_id",
+      "hold_id",
+      "action_id",
+      "notify_route_id",
+      "route_id",
+      "release_id",
+      "certified_release_id",
+      "listing_id",
+      "config_id",
+      "configuration_id",
+      "folder_id",
+      "tag_id",
+      "pin_id",
+      "notification_id",
+      "group_id",
+      "entry_id",
+      "candidate_revision_id",
+      "from_revision_id",
+      "to_revision_id"
+    ],
+    "patterns": [
+      "(^|_)user_id$",
+      "(^|_)participant_id$",
+      "(^|_)release_id$",
+      "(^|_)revision_id$"
+    ]
+  },
+  "ids": {
+    "AccessPostureCheck": "stay",
+    "AccessPostureCredential": "stay",
+    "AccessPosturePerson": "stay",
+    "AccessReviewElevation": "stay",
+    "AccessReviewRoleChange": "stay",
+    "AccessReviewToken": "stay",
+    "AccessRoleComparedItem": "stay",
+    "AdminAuthUserRow": "stay",
+    "AdminConsoleArea": "stay",
+    "AdminConsoleElevation": "stay",
+    "AdminConsoleItem": "stay",
+    "AdminConsoleItemAccess": "stay",
+    "AdministrationAccessReviewExportEntry": "stay",
+    "AdministrationAccessToken": "stay",
+    "AdministrationCentralOverrideEntry": "stay",
+    "AdministrationElevationHistoryEntry": "stay",
+    "AdministrationRoleGrant": "stay",
+    "AgentAttestation": "stay",
+    "AgentAutomaticAction": "stay",
+    "AgentChangeRequest": "stay",
+    "AgentChangeRequestGate": "stay",
+    "AgentHeartbeatEntry": "stay",
+    "AgentIdentityBinding": "stay",
+    "AgentMemoryEntry": "stay",
+    "AgentPlan": "stay",
+    "AgentProposal": "stay",
+    "AgentTeam": "team",
+    "AgentWorkforceProposal": "stay",
+    "AgentWorkforceRule": "stay",
+    "Application": "agent",
+    "ApplicationCreatedResponse": "agent",
+    "ApplicationDetail": "agent",
+    "ApplicationExport": "agent",
+    "ApplicationRelease": "stay",
+    "ApplicationUpdatedResponse": "agent",
+    "ApplicationVersionDetail": "version",
+    "ApplicationVersionExport": "version",
+    "ApplicationVersionSummary": "version",
+    "AttachmentMessageItem": "stay",
+    "AttachmentMessageItemDetails": "stay",
+    "AuditExportChainLink": "stay",
+    "AuditExportSink": "stay",
+    "AuditHeatmapSeries": "stay",
+    "AuditSpan": "stay",
+    "Author": "stay",
+    "AuthorDetail": "stay",
+    "BrandPack": "stay",
+    "ChatProjectSkillPick": "skill",
+    "ChatTemplate": "stay",
+    "ConfigurationModelItem": "stay",
+    "ConfigurationRow": "stay",
+    "ConnectorRequest": "stay",
+    "ConversationArchivedBy": "stay",
+    "ConversationDetail": "conversation",
+    "ConversationExport": "conversation",
+    "ConversationExportMessage": "stay",
+    "ConversationMessage": "stay",
+    "ConversationParticipant": "stay",
+    "ConversationSkillPin": "stay",
+    "ConversationSummary": "conversation",
+    "CreatedConversation": "conversation",
+    "CreateFeedbackResponse": "stay",
+    "CredentialGovernanceChange": "stay",
+    "CredentialGovernanceCheck": "stay",
+    "CredentialReference": "stay",
+    "CredentialUseGrant": "stay",
+    "DbActionRule": "stay",
+    "DelegationGrant": "stay",
+    "DelegationNotice": "stay",
+    "Elevation": "stay",
+    "ElevationPerson": "stay",
+    "ElevationProvisionalGrant": "stay",
+    "ElevationRevert": "stay",
+    "ElevationRevertHandled": "stay",
+    "ElevationReviewChange": "stay",
+    "EntityFolder": "stay",
+    "EvalDataset": "stay",
+    "EvalDatasetCase": "stay",
+    "EvalHumanScore": "stay",
+    "EvalRun": "stay",
+    "EvalRunResult": "stay",
+    "EvalSuite": "stay",
+    "ExecutionSuspension": "stay",
+    "ExternalAgentIdentity": "stay",
+    "ExternalAgentIdentityDriftFinding": "stay",
+    "FeedbackItem": "stay",
+    "ForkAgentResult": "agent",
+    "ForkApplicationInput": "agent",
+    "GlobalUserInviteResult": "stay",
+    "GoalCheckCondition": "stay",
+    "HttpActionRule": "stay",
+    "ImportedAgent": "agent",
+    "ImportedSkill": "skill",
+    "ImportedToolkit": "toolkit",
+    "InboundWebhook": "stay",
+    "LegalHold": "stay",
+    "ManagedRoleBinding": "stay",
+    "Mandate": "stay",
+    "MarketplaceFeedbackActionResult": "stay",
+    "MarketplaceFeedbackItem": "stay",
+    "MarketplaceFeedbackSaved": "stay",
+    "MarketplaceListingSummary": "stay",
+    "MarketplacePlanVersion": "version",
+    "MarketplacePublisher": "stay",
+    "MarketplaceReviewVersion": "version",
+    "MarketplaceVersion": "version",
+    "MarketplaceVersionRef": "version",
+    "MemoryEntry": "stay",
+    "MessageTraceStep": "stay",
+    "MicrosoftApp": "stay",
+    "MicrosoftAppCheck": "stay",
+    "MicrosoftAppOffer": "stay",
+    "ModerationRequestRow": "stay",
+    "ModeRoleAssignment": "stay",
+    "ModeRoleAssignResult": "stay",
+    "MonitoringRunFigures": "stay",
+    "MonitoringTurnFigure": "stay",
+    "MonitoringTurnReading": "stay",
+    "NativeDevice": "stay",
+    "Notification": "stay",
+    "PersonalAccessToken": "stay",
+    "PlatformRoutine": "stay",
+    "PredictToolCall": "stay",
+    "ProjectAuditExportSink": "stay",
+    "ProjectContext": "stay",
+    "ProjectGroup": "stay",
+    "ProjectQuota": "stay",
+    "ProjectWithGroups": "project",
+    "ProvisionalMember": "stay",
+    "PublicApplicationDetail": "agent",
+    "PublicApplicationSummary": "agent",
+    "PublicApplicationTag": "stay",
+    "PublicSkillDetail": "skill",
+    "PublicSkillListItem": "skill",
+    "PublicSkillVersion": "version",
+    "PushSubscriptionSaved": "stay",
+    "ReleaseGate": "stay",
+    "ResolvedApplicationTool": "entity",
+    "Role": "stay",
+    "RunBriefCondition": "stay",
+    "RunCapOverride": "stay",
+    "SealedCredential": "stay",
+    "SealedCredentialBoundUser": "stay",
+    "SearchOption": "stay",
+    "SecuritySignalActor": "stay",
+    "SecuritySignalPostureEntry": "stay",
+    "SecuritySignalResponse": "stay",
+    "SecuritySignalRoute": "stay",
+    "SecuritySignalTarget": "stay",
+    "Skill": "skill",
+    "SkillExport": "skill",
+    "SkillNameMatch": "skill",
+    "SkillPackageFile": "stay",
+    "SkillVersion": "version",
+    "SkillVersionExport": "version",
+    "SocialAuthorProfile": "stay",
+    "SocialAuthorSummary": "stay",
+    "SocialTrendingAuthor": "stay",
+    "SteeringMessage": "stay",
+    "StoredConnectionCheckRow": "stay",
+    "SuggestedResource": "entity",
+    "SupportAssistantUser": "stay",
+    "SupportConversation": "conversation",
+    "SyncTombstone": "stay",
+    "Tag": "stay",
+    "TeamImportCreated": "team",
+    "ToolkitExport": "toolkit",
+    "ToolkitImportMatch": "toolkit",
+    "ToolkitInstance": "toolkit",
+    "ToolkitTool": "toolkit",
+    "UpdatedConversation": "conversation",
+    "UserInviteResult": "stay",
+    "UserRecord": "stay",
+    "UserRolesUpdateRequest": "stay",
+    "VersionRevision": "stay",
+    "VersionTag": "stay",
+    "VersionToolRef": "stay",
+    "Webhook": "stay",
+    "WebhookDelivery": "stay",
+    "WebhookWithSecret": "stay"
+  },
+  "contexts": [
+    {
+      "name": "item_id",
+      "pointer": "^#/paths/~1admin~1",
+      "decision": "stay",
+      "why": "an item of the administration console"
+    },
+    {
+      "name": "agent_id",
+      "pointer": "^#/components/schemas/(SubAgentLane|SubAgentLaneChild|PredictChildMessage|ClientFrameAgentSubAgent)/",
+      "decision": "stay",
+      "why": "the id of a sub-agent inside one run, not a stored agent"
+    },
+    {
+      "name": "parent_agent_id",
+      "pointer": "^#/components/schemas/(SubAgentLane|SubAgentLaneChild)/",
+      "decision": "stay",
+      "why": "the id of a sub-agent inside one run"
+    },
+    {
+      "name": "ephemeral_agent_id",
+      "pointer": ".",
+      "decision": "stay",
+      "why": "an agent that exists for one run only"
+    },
+    {
+      "name": "entity_id",
+      "pointer": "^#/components/schemas/(CanvasPresence|ModerationRequestRow|ElevationReviewChange|AuditSpan)/",
+      "decision": "stay",
+      "why": "a canvas, a catalogue key or an audited object of any kind: a GUID, or a number as text"
+    },
+    {
+      "name": "entity_id",
+      "pointer": "^#/paths/~1admin~1moderation_status",
+      "decision": "stay",
+      "why": "a catalogue key"
+    },
+    {
+      "pointer": "^#/components/schemas/ConversationParticipant/properties/entity_meta/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "a user participant (a number) or an agent, pipeline or toolkit (a GUID): a textFix writes the one-of"
+    },
+    {
+      "pointer": "^#/components/schemas/ConversationParticipantCreate/properties/entity_meta/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "a user participant (a number) or an agent, pipeline or toolkit (a GUID): a textFix writes the one-of"
+    },
+    {
+      "pointer": "^#/components/schemas/Notification/properties/meta/properties/(sender|actor)/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "a user"
+    },
+    {
+      "pointer": "^#/components/schemas/AgentMemoryList/properties/people/items/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "a user"
+    },
+    {
+      "pointer": "^#/components/schemas/AgentWorkforceImpact/properties/teams/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "team",
+      "why": "an agent team"
+    },
+    {
+      "pointer": "^#/components/schemas/AgentWorkforceImpact/properties/suspension/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "the suspension row"
+    },
+    {
+      "pointer": "^#/components/schemas/AgentDefinition/properties/tools/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "toolkit",
+      "why": "a toolkit of the project"
+    },
+    {
+      "pointer": "^#/components/schemas/AgentDefinition/properties/skills/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "skill",
+      "why": "a skill of the project"
+    },
+    {
+      "pointer": "^#/components/schemas/ApplicationUpdateRequest/properties/version/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "version"
+    },
+    {
+      "pointer": "^#/components/schemas/ApplicationRelationList/properties/items/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "entity",
+      "why": "a skill or a toolkit, by the `type` next to it"
+    },
+    {
+      "pointer": "^#/components/schemas/ApplicationRelationList/properties/replacement_versions/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "version"
+    },
+    {
+      "pointer": "^#/components/schemas/RecommendationsResponse/properties/applications/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "agent"
+    },
+    {
+      "pointer": "^#/components/schemas/(ForkAgentResult|ImportedAgent)/properties/versions/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "version"
+    },
+    {
+      "pointer": "^#/components/schemas/GroupsListResponse/properties/items/items/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "an identity group"
+    },
+    {
+      "pointer": "^#/components/schemas/PublicSkillDetail/properties/version_details/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "version"
+    },
+    {
+      "pointer": "^#/components/schemas/SkillForkPayload/properties/skills/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "skill"
+    },
+    {
+      "pointer": "^#/components/schemas/SkillForkPayload/properties/skills/items/properties/versions/items/properties/id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "version"
+    },
+    {
+      "pointer": "^#/components/schemas/AdminAuthUsersActionRequest/properties/users/items/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "a user"
+    },
+    {
+      "pointer": "^#/components/schemas/EvalRunSnapshot/properties/cases/items/properties/id$",
+      "decision": "stay",
+      "name": "id",
+      "why": "an evaluation case"
+    },
+    {
+      "pointer": "^#/components/schemas/(Application|ApplicationDetail|ApplicationCreatedResponse|ApplicationUpdatedResponse|ApplicationExport|ForkApplicationInput|ForkAgentResult|ImportedAgent|SkillExport|PublicSkillListItem|PublicSkillDetail|SkillForkPayload)/properties/(skills/items/properties/)?owner_id$",
+      "decision": "guid",
+      "name": "owner_id",
+      "kind": "project",
+      "why": "the owner of an agent or a skill is its project (collection_owner.go)"
+    },
+    {
+      "pointer": ".",
+      "decision": "stay",
+      "name": "owner_id",
+      "why": "a user: the owner of a token, a credential or a project, or a person in a filter"
+    },
+    {
+      "pointer": "^#/paths/~1elitea_core~1agent_teams~1",
+      "decision": "guid",
+      "name": "after_id",
+      "kind": "team",
+      "why": "the keyset cursor is the id of the last team"
+    },
+    {
+      "pointer": "^#/components/parameters/ConnectorRequestId/",
+      "decision": "stay",
+      "name": "request_id",
+      "why": "a connector request row"
+    },
+    {
+      "pointer": "^#/paths/~1elitea_core~1(application|export_import)~1prompt_lib~1\\{project_id\\}~1\\{id\\}/",
+      "decision": "guid",
+      "name": "id",
+      "kind": "agent",
+      "why": "the agent"
+    },
+    {
+      "pointer": "^#/paths/~1(admin|projects~1\\{project_id\\})~1",
+      "decision": "stay",
+      "name": "id",
+      "why": "a row of an administration object, a grant, a binding or a reference"
+    },
+    {
+      "pointer": "^#/paths/~1configurations~1revalidate",
+      "decision": "stay",
+      "name": "id",
+      "why": "a configuration row"
+    },
+    {
+      "name": "ids",
+      "pointer": "^#/components/schemas/(NotificationBulkDeleteRequest|UserRolesUpdateRequest)/",
+      "decision": "stay",
+      "why": "notifications and users"
+    },
+    {
+      "pointer": "^#/components/schemas/(ChatTemplateParticipant|ChatTemplateWrite)/properties/(participants/items/properties/)?id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "entity",
+      "why": "a participant of a template: an agent, pipeline, toolkit, MCP or skill, by the `kind` next to it"
+    },
+    {
+      "pointer": "^#/paths/~1elitea_core~1chat_templates~1",
+      "decision": "stay",
+      "name": "template_id",
+      "why": "a chat template is the project's own row, with its number"
+    }
+  ],
+  "textFixes": [
+    {
+      "why": "the projects a sink admits events of are project GUIDs",
+      "from": "        projects:\n          type: array\n          items: { type: integer, format: int64 }\n        types:\n",
+      "to": "        projects:\n          type: array\n          items: { type: string, format: uuid }\n        types:\n"
+    },
+    {
+      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
+      "from": "            id:\n              type: integer\n              description: The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.\n",
+      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.\n"
+    },
+    {
+      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
+      "from": "            id:\n              type: integer\n              description: The user, application, pipeline or toolkit id.\n",
+      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.\n"
+    },
+    {
+      "why": "SecuritySignalTarget.id is a GUID for an agent and an opaque surrogate for a person: a plain string, not a uuid format",
+      "from": "id: { type: string, description: 'The agent id, or a subject surrogate for a person.' }",
+      "to": "id: { type: string, description: 'The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format).' }"
+    },
+    {
+      "why": "the example of SecuritySignalTarget is an agent",
+      "from": "        type: application\n        id: '31'\n",
+      "to": "        type: application\n        id: '{{guid:agent:31}}'\n"
+    },
+    {
+      "why": "the stored definition in the ApplicationReleaseDetail example is the agent of application_id",
+      "from": "        definition:\n          id: 118\n",
+      "to": "        definition:\n          id: \"66c32f2a-cf41-4b52-9e60-419965a1015e\"\n"
+    },
+    {
+      "why": "the toolkit of that definition is the toolkit_id of the pin below it",
+      "from": "tools: [{ id: 55, type: github, name: GitHub }]",
+      "to": "tools: [{ id: \"f68a0eec-df38-4c0e-b654-a1063fdf815c\", type: github, name: GitHub }]"
+    },
+    {
+      "why": "a uuid string has no length to bound (conversation_uuid)",
+      "from": "          format: uuid\n          maxLength: 36\n          description: Optional. When set, it must be the conversation of the response.",
+      "to": "          format: uuid\n          description: Optional. When set, it must be the conversation of the response."
+    },
+    {
+      "why": "a uuid string has no length to bound (message_id)",
+      "from": "          format: uuid\n          maxLength: 36\n          description: The agent response that ended with CAP_REACHED.",
+      "to": "          format: uuid\n          description: The agent response that ended with CAP_REACHED."
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): toolkit_ref of a platform_mcp server",
+      "from": "        toolkit_id:\n          type: string\n          format: uuid\n          description: >-\n            The saved toolkit, or 0 for a `platform_mcp` server (client\n            contract 1.16), whose `ref` is derived with the server's type.\n",
+      "to": "        toolkit_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: >-\n            The saved toolkit, or null for a `platform_mcp` server (client\n            contract 1.16), which is no saved toolkit; its `ref` is derived\n            with the server's type.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): notification project and scope",
+      "from": "          format: uuid\n          description: >-\n            The project the notification is about, or 0 for a platform\n            notification that no project owns, such as a personal access\n            token about to expire or a security signal for a central auditor\n            (ADR-0058 E11.5a, issue 2485). The database stores no project for\n            such a row; the wire keeps a required integer so a client before\n            1.75 still reads it. Read `scope` to tell the two apart.\n",
+      "to": "          format: uuid\n          nullable: true\n          description: >-\n            The project the notification is about, or null for a platform\n            notification that no project owns, such as a personal access\n            token about to expire or a security signal for a central auditor\n            (ADR-0058 E11.5a, issue 2485). The database stores no project for\n            such a row. Read `scope` to tell the two apart.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): notification scope text",
+      "from": "            when the notification names a project (`project_id` > 0),\n            `platform` when it names none (`project_id` 0). The server always\n            sends it. Parse it leniently: a later contract may add a value,\n            and a client treats a value it does not know, or a missing\n            member (a server before 1.75), by `project_id` alone (0 is\n            platform).\n",
+      "to": "            when the notification names a project (`project_id` is a GUID),\n            `platform` when it names none (`project_id` is null). The server\n            always sends it. Parse it leniently: a later contract may add a\n            value, and a client treats a value it does not know, or a missing\n            member (a server before 1.75), by `project_id` alone (null is\n            platform).\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): proposal application_id",
+      "from": "        application_id:\n          type: string\n          format: uuid\n          description: The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).\n",
+      "to": "        application_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): permission trimming item",
+      "from": "        project_id: { type: string, format: uuid, description: 0 for a platform egress entry. }\n        application_id: { type: string, format: uuid, description: 0 for an egress entry. }\n",
+      "to": "        project_id: { type: string, format: uuid, nullable: true, description: The project of the entry; null for a platform egress entry. }\n        application_id: { type: string, format: uuid, nullable: true, description: The agent of the entry; null for an egress entry (it belongs to no agent). }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): security signal project",
+      "from": "        project_id:\n          type: string\n          format: uuid\n          description: The project that owns the signal; 0 is the platform partition.\n",
+      "to": "        project_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: The project that owns the signal; null is the platform partition.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): security signal summary project",
+      "from": "        signal_id: { type: string, format: uuid }\n        project_id: { type: string, format: uuid, description: 0 is the platform partition. }\n",
+      "to": "        signal_id: { type: string, format: uuid }\n        project_id: { type: string, format: uuid, nullable: true, description: The project that owns the signal; null is the platform partition. }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): coalescing window project",
+      "from": "      properties:\n        project_id: { type: string, format: uuid, description: 0 is the platform partition. }\n",
+      "to": "      properties:\n        project_id: { type: string, format: uuid, nullable: true, description: The project of the folded signals; null is the platform partition. }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): top projects",
+      "from": "          description: At most 10 projects by signal count; project 0 is the platform partition.\n          items:\n            type: object\n            required: [project_id, count]\n            properties:\n              project_id: { type: string, format: uuid }\n",
+      "to": "          description: At most 10 projects by signal count; a null project_id is the platform partition.\n          items:\n            type: object\n            required: [project_id, count]\n            properties:\n              project_id: { type: string, format: uuid, nullable: true }\n"
+    },
+    {
+      "why": "a list that held the platform partition as 0: separate include_platform (write)",
+      "from": "          items: { type: string, format: uuid }\n          description: The projects the route is limited to (0 is the platform partition); empty is every one.\n",
+      "to": "          items: { type: string, format: uuid }\n          description: The projects the route is limited to. The platform partition is not in this list; see `include_platform`. With an empty list and `include_platform` false the route takes every project and the platform partition.\n        include_platform:\n          type: boolean\n          description: The route also takes the signals of the platform partition (no project). Absent is false. With an empty `project_ids` and true, the route takes only the platform partition.\n"
+    },
+    {
+      "why": "include_platform (read)",
+      "from": "        project_ids:\n          type: array\n          items: { type: string, format: uuid }\n        include_floor_types: { type: boolean }\n",
+      "to": "        project_ids:\n          type: array\n          items: { type: string, format: uuid }\n          description: The projects the route is limited to; the platform partition is `include_platform`.\n        include_platform: { type: boolean, description: The route also takes the signals of the platform partition (no project). }\n        include_floor_types: { type: boolean }\n"
+    },
+    {
+      "why": "include_platform required on read",
+      "from": "categories, project_ids,\n        include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,",
+      "to": "categories, project_ids,\n        include_platform, include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,"
+    },
+    {
+      "why": "route example",
+      "from": "        project_ids: []\n        include_floor_types: true\n",
+      "to": "        project_ids: []\n        include_platform: false\n        include_floor_types: true\n"
+    },
+    {
+      "why": "routes list example",
+      "from": "            project_ids: []\n            include_floor_types: true\n",
+      "to": "            project_ids: []\n            include_platform: false\n            include_floor_types: true\n"
+    },
+    {
+      "why": "list signals filter",
+      "from": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals; 0 is the platform partition.\n          schema: { type: string, format: uuid }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalCategory'\n",
+      "to": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals. The platform partition is include_platform.\n          schema: { type: string, format: uuid }\n        - name: include_platform\n          in: query\n          required: false\n          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.\n          schema: { type: boolean }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalCategory'\n"
+    },
+    {
+      "why": "aggregate signals filter",
+      "from": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals; 0 is the platform partition.\n          schema: { type: string, format: uuid }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalBucket'\n",
+      "to": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals. The platform partition is include_platform.\n          schema: { type: string, format: uuid }\n        - name: include_platform\n          in: query\n          required: false\n          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.\n          schema: { type: boolean }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalBucket'\n"
+    },
+    {
+      "why": "token project text",
+      "from": "            other shape — a JSON string, a float, a boolean, zero, a negative\n            number, a value the integer column cannot hold — is refused rather\n",
+      "to": "            other shape — a number, a boolean, a string that is not a GUID —\n            is refused rather\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): personal project",
+      "from": "        personal_project_id: { type: string, format: uuid }\n",
+      "to": "        personal_project_id: { type: string, format: uuid, nullable: true, description: 'The caller''s personal project; null until it is provisioned (the web app then goes to onboarding).' }\n"
+    },
+    {
+      "why": "remote toolkit result toolkit id",
+      "from": "        task_id: { type: string }\n        toolkit_id: { type: string, format: uuid }\n        toolkit_type: { type: string }\n",
+      "to": "        task_id: { type: string }\n        toolkit_id: { type: string, format: uuid, nullable: true, description: The toolkit the call named; null for a platform MCP server. }\n        toolkit_type: { type: string }\n"
+    },
+    {
+      "why": "platform_mcp text in resolve",
+      "from": "`toolkit_ref` whose `toolkit_id` is 0, so its tools run through\n        executeRemoteToolkitTool too (an older server sends no ref).",
+      "to": "`toolkit_ref` whose `toolkit_id` is null, so its tools run through\n        executePlatformMcpTool (an older server sends no ref)."
+    },
+    {
+      "why": "platform mcp paragraph",
+      "from": "        PLATFORM MCP SERVERS (client contract 1.16). `toolkit_id` 0 with a\n        `platform_mcp` tool's `toolkit_ref` runs one tool of that internal\n        builder (`mcp_elitea_internal_*`). The same checks apply:",
+      "to": "        PLATFORM MCP SERVERS (client contract 1.16). A `platform_mcp` tool\n        has no saved toolkit, so it runs through executePlatformMcpTool\n        (the same body, with no `toolkit_id` in the path), which runs one tool of\n        that internal builder (`mcp_elitea_internal_*`). The same checks apply:"
+    },
+    {
+      "why": "toolkit path parameter and the platform mcp path",
+      "from": "  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: toolkit_id\n        in: path\n        required: true\n        schema: { type: string, format: uuid }\n        description: >-\n          The saved toolkit (a `remote_toolkit` tool's\n          `toolkit_ref.toolkit_id`), or a project MCP server toolkit; 0 for a\n          `platform_mcp` server (client contract 1.16).\n",
+      "to": "  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n    post:\n      operationId: executePlatformMcpTool\n      summary: Run one tool of a platform MCP server on the server\n      description: |\n        Client contract 2.0. The call executeRemoteToolkitTool makes for a\n        `platform_mcp` tool of a resolved agent version (its `toolkit_ref.toolkit_id`\n        is null). A platform MCP server is no saved toolkit, so no toolkit id is\n        in the path; the body names the server by the `toolkit_ref` of the\n        version, exactly as for a saved toolkit. Who may call, the turn, the\n        checks, the rate, the idempotency and the audit are those of\n        executeRemoteToolkitTool (see its PLATFORM MCP SERVERS paragraph). No\n        worker runs, so there is no `task_id`.\n      tags: [toolkits, client]\n      parameters:\n        - $ref: '#/components/parameters/XClientVersion'\n        - name: Idempotency-Key\n          in: header\n          required: true\n          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' }\n          description: One key per intended call, repeated on every retry; a retry never runs the tool twice.\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/RemoteToolkitCallRequest'\n      responses:\n        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }\n        '200':\n          description: \"The run reached the tool (`ok` true with `result`), or `ok` false with `status: tool_error`.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '400':\n          description: \"A malformed body, no valid `Idempotency-Key`, or an `mcp_authorization_reference` (refused here).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '401': { $ref: '#/components/responses/401' }\n        '403':\n          description: \"No `models.applications.tool.execute`, a session caller, local work turned off, `tool_not_in_agent`, `tool_blocked` or `toolkit_ref_mismatch`.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '404':\n          description: \"The turn is not owned by this caller in this project (`local_turn_not_found`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '409':\n          description: \"A sensitive tool needs a confirmation (`confirmation_required`), the turn is committed, the run is still going (`remote_toolkit_in_progress`) or the Idempotency-Key belongs to another input (`idempotency_conflict`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '410':\n          description: \"The turn passed its deadline (`local_turn_expired`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '413':\n          description: \"The body is larger than 1 MiB.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '415':\n          description: \"Content-Type is not application/json.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '422':\n          description: \"An unknown tool (`reason: unknown_tool`, naming the server tools), MCP exposure switched off (`reason: unsupported_toolkit`), or an unresolvable version.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '429':\n          description: \"Too many calls from this caller (`rate_limited`); retry after Retry-After.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '500': { $ref: '#/components/responses/500' }\n        '501':\n          description: \"No platform MCP dispatch or no shared store in this deployment (`remote_toolkit_unavailable`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '503':\n          description: \"The turn or the version could not be read right now (`remote_toolkit_unavailable_now`); retry.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '504':\n          description: \"The bounded wait passed (`remote_toolkit_timeout`); replay with the same Idempotency-Key and body.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n\n  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: toolkit_id\n        in: path\n        required: true\n        schema: { type: string, format: uuid }\n        description: >-\n          The saved toolkit (a `remote_toolkit` tool's\n          `toolkit_ref.toolkit_id`), or a project MCP server toolkit. A\n          `platform_mcp` server is no saved toolkit: its tools run through\n          executePlatformMcpTool.\n"
+    },
+    {
+      "why": "run caps path param and the path of a new agent",
+      "from": "  /elitea_core/run_caps/prompt_lib/{project_id}/{application_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: application_id\n        in: path\n        required: true\n        description: The agent; 0 is an agent not saved yet, whose tier is low.\n",
+      "to": "  /elitea_core/run_caps/prompt_lib/{project_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n    get:\n      operationId: getNewAgentRunCaps\n      summary: Read the platform run caps of the tier of an agent not saved yet\n      description: >\n        Client contract 2.0. getAgentRunCaps for an agent that has no id yet:\n        the answer is the tier of a new agent (low), the tier an imported\n        agent is checked against. Same body, same permission\n        (`models.applications.application.details` in the project).\n      tags: [settings]\n      responses:\n        '200':\n          description: The tier and its caps\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/AgentRunCaps' }\n              example:\n                tier: low\n                caps:\n                  max_tool_calls: 200\n                  max_model_turns: 50\n                  max_records_read: 100000\n                  max_spend: 5\n        '400':\n          description: A malformed project id\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n        '401': { $ref: '#/components/responses/401' }\n        '403': { $ref: '#/components/responses/403' }\n        '500':\n          description: The platform run caps could not be read\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n        '503':\n          description: No database in this composition\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n  /elitea_core/run_caps/prompt_lib/{project_id}/{application_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: application_id\n        in: path\n        required: true\n        description: The saved agent. An agent not saved yet has no id; ask getNewAgentRunCaps.\n"
+    },
+    {
+      "why": "run caps description",
+      "from": "        application_id 0 answers the tier of a new agent (low), the tier an\n        imported agent is checked against. Requires",
+      "to": "        An agent not saved yet has no id: getNewAgentRunCaps answers the tier\n        of a new agent (low), the tier an imported agent is checked against.\n        Requires"
+    },
+    {
+      "why": "the id of an option is a GUID for an agent, pipeline, skill or toolkit and the number of a configuration row for a credential (the rows are the row JSON of each table)",
+      "from": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id: { type: integer }\n",
+      "to": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id:\n          oneOf:\n            - { type: string, format: uuid }\n            - { type: integer, format: int64 }\n          description: The GUID of an agent, pipeline, skill or toolkit; the number of a credential (a configuration row).\n"
+    },
+    {
+      "why": "the overall bucket sums every version and has no version: its version_id is null (a GUID field has no 0)",
+      "from": "        version_id: { type: string, format: uuid, description: '`0` for every version together.' }\n",
+      "to": "        version_id: { type: string, format: uuid, nullable: true, description: 'The listing version of the bucket; null on the overall bucket, which sums every version.' }\n"
+    }
+  ]
+}

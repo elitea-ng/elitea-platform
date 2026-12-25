@@ -16,7 +16,7 @@ export interface RememberedParticipant {
 }
 
 interface LoadedChat {
-  readonly id?: string | number | undefined;
+  readonly id?: string | undefined;
   readonly uuid?: string | undefined;
 }
 

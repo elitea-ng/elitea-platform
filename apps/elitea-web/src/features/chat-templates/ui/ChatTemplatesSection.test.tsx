@@ -23,7 +23,7 @@ function template(id: number, name: string, isDefault = false) {
     id,
     name,
     is_default: isDefault,
-    participants: [{ kind: 'agent', id: 11, project_id: 7, name: 'Triage' }],
+    participants: [{ kind: 'agent', id: '0000000b-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000', name: 'Triage' }],
     created_at: '2026-12-22T10:00:00Z',
     updated_at: '2026-12-22T10:00:00Z',
   };

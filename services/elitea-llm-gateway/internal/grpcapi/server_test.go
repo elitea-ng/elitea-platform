@@ -94,11 +94,11 @@ func TestChatStreamsTheHandlerResponseWithIdentity(t *testing.T) {
 	client := dialTestClient(t, srv, pki.clientTLS(t, "elitea-main"))
 
 	ctx := metadata.AppendToOutgoingContext(testContext(t),
-		"x-elitea-project-id", "7", "x-elitea-user-id", "u1", "x-elitea-identity-signature", "sha256=abc")
+		"x-elitea-project-id", "00000000-0000-0000-0000-000000000007", "x-elitea-user-id", "u1", "x-elitea-identity-signature", "sha256=abc")
 	h := head(http.MethodPost, "/llm/v1/chat/completions",
 		"Content-Type", "application/json",
 		// A project id in the head is NOT identity: it must be dropped.
-		"X-Elitea-Project-Id", "999",
+		"X-Elitea-Project-Id", "00000000-0000-0000-0000-000000000999",
 		"Connection", "keep-alive",
 		"X-Elitea-Llm-Hop", "marker")
 	h.RawQuery = "a=1"
@@ -122,7 +122,7 @@ func TestChatStreamsTheHandlerResponseWithIdentity(t *testing.T) {
 	if seenBody != `{"model":"m","stream":true}` {
 		t.Fatalf("handler body = %q", seenBody)
 	}
-	if seen.Get("X-Elitea-Project-Id") != "7" || seen.Get("X-Elitea-User-Id") != "u1" ||
+	if seen.Get("X-Elitea-Project-Id") != "00000000-0000-0000-0000-000000000007" || seen.Get("X-Elitea-User-Id") != "u1" ||
 		seen.Get("X-Elitea-Identity-Signature") != "sha256=abc" {
 		t.Fatalf("identity headers = %v; they must come from metadata, and only from it", seen)
 	}
@@ -291,12 +291,12 @@ func TestSignatureIsVerifiedByTheGatewayHandler(t *testing.T) {
 
 	call := func(sig string) int32 {
 		signed := http.Header{}
-		llmproxy.SignIdentityHeaders(signed, secret, "5", "u", "", "")
+		llmproxy.SignIdentityHeaders(signed, secret, "00000000-0000-0000-0000-000000000005", "u", "", "")
 		if sig == "" {
 			sig = signed.Get("X-Elitea-Identity-Signature")
 		}
 		ctx := metadata.AppendToOutgoingContext(testContext(t),
-			"x-elitea-project-id", "5", "x-elitea-user-id", "u", "x-elitea-identity-signature", sig)
+			"x-elitea-project-id", "00000000-0000-0000-0000-000000000005", "x-elitea-user-id", "u", "x-elitea-identity-signature", sig)
 		resp, err := client.ListModels(ctx, &gatewayv1.ListModelsRequest{Request: &gatewayv1.HttpRequest{
 			Head: head(http.MethodGet, "/llm/v1/models"),
 		}})

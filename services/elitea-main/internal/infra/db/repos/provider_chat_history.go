@@ -38,7 +38,6 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -83,12 +82,12 @@ func NewProviderChatRepo(pool *pgxpool.Pool) (*ProviderChatRepo, error) {
 // renders as an empty chat it cannot explain. Either the turn is there or the
 // conversation was never opened.
 func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question providerchat.Question) error {
-	schema, err := tenantschema.QuoteInt(question.ProjectID.Int64())
+	schema, err := tenantschema.Quote(question.ProjectID.String())
 	if err != nil {
-		return fmt.Errorf("provider chat history: project %d: %w", question.ProjectID, err)
+		return fmt.Errorf("provider chat history: project %s: %w", question.ProjectID, err)
 	}
 	if question.Source == "" || question.ChatKey == "" || question.InvocationID == "" ||
-		question.UserID <= 0 || question.ToolkitID <= 0 {
+		question.UserID <= 0 || !question.ToolkitID.Valid() {
 		return errors.New("provider chat history: a source, a conversation key, a toolkit, an invocation and a caller are required")
 	}
 
@@ -187,9 +186,9 @@ RETURNING id`, schema),
 // advisory lock is what makes "look, then insert" atomic. A plain
 // `WHERE NOT EXISTS` would let two simultaneous polls both find nothing.
 func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat.Answer) (bool, error) {
-	schema, err := tenantschema.QuoteInt(answer.ProjectID.Int64())
+	schema, err := tenantschema.Quote(answer.ProjectID.String())
 	if err != nil {
-		return false, fmt.Errorf("provider chat history: project %d: %w", answer.ProjectID, err)
+		return false, fmt.Errorf("provider chat history: project %s: %w", answer.ProjectID, err)
 	}
 	if answer.Source == "" || answer.InvocationID == "" || answer.UserID <= 0 {
 		return false, errors.New("provider chat history: a source, an invocation and a caller are required")
@@ -297,7 +296,7 @@ RETURNING id`, schema),
 // `?entity_name=toolkit&entity_meta_id={id}` select this toolkit's chats.
 func (r *ProviderChatRepo) resolveConversation(
 	ctx context.Context, transaction pgx.Tx, schema string, question providerchat.Question,
-) (int64, error) {
+) (objectids.ConversationID, error) {
 	var conversationID objectids.ConversationID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_conversations
@@ -305,12 +304,12 @@ WHERE source = $1 AND author_id = $2 AND meta->>$3 = $4
   AND meta->'single_participant'->'entity_meta'->>'id' = $5
 ORDER BY id
 LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(question.Source),
-		question.ChatKey, strconv.FormatInt(question.ToolkitID.Int64(), 10)).Scan(&conversationID)
+		question.ChatKey, question.ToolkitID.String()).Scan(&conversationID)
 	if err == nil {
-		return conversationID.Int64(), nil
+		return conversationID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("provider chat history: resolve conversation: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: resolve conversation: %w", err)
 	}
 
 	meta, err := json.Marshal(map[string]any{
@@ -327,17 +326,17 @@ LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(q
 		},
 	})
 	if err != nil {
-		return 0, fmt.Errorf("provider chat history: encode conversation meta: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: encode conversation meta: %w", err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
 		conversationTitle(question.Question), question.UserID, string(meta), question.Source,
 	).Scan(&conversationID); err != nil {
-		return 0, fmt.Errorf("provider chat history: create conversation: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: create conversation: %w", err)
 	}
-	return conversationID.Int64(), nil
+	return conversationID, nil
 }
 
 // toolkitName is the toolkit row's own name, which is what the conversation

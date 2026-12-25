@@ -106,6 +106,9 @@ func newMTLSPair(t *testing.T) mtlsPair {
 			"GATEWAY_GRPC_CLIENTS=dns:elitea-main",
 			// The credential service client is required at start-up (#2974).
 			"GATEWAY_CREDENTIAL_TLS_CA_FILE=" + filepath.Join(dir, "ca.crt"),
+			// A GUID names the public project, so the start does not wait for an
+			// elitea-main that these tests do not run (an empty setting asks it).
+			"ELITEA_AI_PROJECT_ID=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
 			"GATEWAY_CREDENTIAL_TLS_CERT_FILE=" + filepath.Join(dir, "tls.crt"),
 			"GATEWAY_CREDENTIAL_TLS_KEY_FILE=" + filepath.Join(dir, "tls.key"),
 		},
@@ -193,11 +196,11 @@ func listModels(t *testing.T, addr string, clientTLS *tls.Config) int32 {
 	}
 	defer func() { _ = conn.Close() }()
 	signed := http.Header{}
-	llmproxy.SignIdentityHeaders(signed, []byte(signalKeysIdentitySecret), "5", "u", "", "")
+	llmproxy.SignIdentityHeaders(signed, []byte(signalKeysIdentitySecret), "00000000-0000-0000-0000-000000000005", "u", "", "")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	ctx = metadata.AppendToOutgoingContext(ctx,
-		"x-elitea-project-id", "5", "x-elitea-user-id", "u",
+		"x-elitea-project-id", "00000000-0000-0000-0000-000000000005", "x-elitea-user-id", "u",
 		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"))
 	resp, err := gatewayv1.NewGatewayServiceClient(conn).ListModels(ctx, &gatewayv1.ListModelsRequest{Request: &gatewayv1.HttpRequest{
 		Head: &gatewayv1.HttpRequestHead{Method: http.MethodGet, Path: "/llm/v1/models"},

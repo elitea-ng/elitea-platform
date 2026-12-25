@@ -63,7 +63,7 @@ function base(
   return {
     messages: [message],
     setChatHistory: () => {},
-    projectId: 7,
+    projectId: '00000007-0000-4000-8001-000000000000',
     conversationUuid: generation,
     continueExecution,
     isStreaming: false,
@@ -102,7 +102,7 @@ describe("static Continue controls", () => {
     };
     rerender({
       ...params,
-      restoredRun: { run, projectId: 7, conversationUuid: "other" },
+      restoredRun: { run, projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: "other" },
     });
     expect(result.current.pause).toBeUndefined();
     expect(calls).toBe(0);

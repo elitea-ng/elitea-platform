@@ -24,8 +24,8 @@ const invalidToolkitNamesSQL = `ARRAY(
     JOIN chat_participants AS p
       ON p.id = m.participant_id AND p.entity_name = 'toolkit'
     LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
-    WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-       OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+    WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
+       OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
        OR t.type = 'application'
     ORDER BY p.id
     LIMIT 3
@@ -61,17 +61,17 @@ const diagnoseCurrentApplicationTurnSQL = `
 WITH conversation AS (
     SELECT c.id, c.meta
     FROM chat_conversations AS c
-    WHERE c.uuid = $1::uuid
+    WHERE c.id = $1::uuid
 ),
 target AS (
     SELECT p.id AS participant_id,
            p.entity_name,
-           CASE WHEN p.entity_meta ->> 'project_id' ~ '^[0-9]+$'
-                THEN (p.entity_meta ->> 'project_id')::bigint END AS project_id,
-           CASE WHEN p.entity_meta ->> 'id' ~ '^[0-9]+$'
-                THEN (p.entity_meta ->> 'id')::bigint END AS application_id,
-           CASE WHEN m.entity_settings ->> 'version_id' ~ '^[0-9]+$'
-                THEN (m.entity_settings ->> 'version_id')::bigint END AS version_id
+           CASE WHEN p.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                THEN (p.entity_meta ->> 'project_id')::uuid END AS project_id,
+           CASE WHEN p.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                THEN (p.entity_meta ->> 'id')::uuid END AS application_id,
+           CASE WHEN m.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                THEN (m.entity_settings ->> 'version_id')::uuid END AS version_id
     FROM conversation AS c
     JOIN chat_participant_mapping AS m
       ON m.conversation_id = c.id AND m.participant_id = $3::integer
@@ -95,12 +95,12 @@ SELECT CASE
         THEN 'participant_not_agent'
     WHEN EXISTS (
         SELECT 1 FROM target
-        WHERE project_id IS DISTINCT FROM $4::bigint
-          AND project_id IS DISTINCT FROM $5::bigint
+        WHERE project_id IS DISTINCT FROM $4::uuid
+          AND project_id IS DISTINCT FROM $5::uuid
     ) THEN 'foreign_project'
     WHEN EXISTS (
         SELECT 1 FROM target
-        WHERE project_id = $4::bigint
+        WHERE project_id = $4::uuid
           AND NOT EXISTS (
               SELECT 1 FROM application_versions AS v
               WHERE v.id = target.version_id AND v.application_id = target.application_id
@@ -147,8 +147,8 @@ SELECT CASE
         JOIN chat_participants AS p
           ON p.id = m.participant_id AND p.entity_name = 'toolkit'
         LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
-        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
+           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
            OR t.type = 'application'
     ) THEN 'toolkit_invalid'
     WHEN EXISTS (
@@ -181,7 +181,7 @@ SELECT CASE
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
                 AND ctx.context_data ->> 'user_id' = $2::bigint::text
-                AND ctx.context_data ->> 'project_id' = ($4::integer)::text
+                AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
     ) THEN 'context_message'
@@ -212,7 +212,7 @@ func currentApplicationTurnRefusal(
 		err := tx.QueryRow(
 			ctx, diagnoseCurrentApplicationTurnSQL,
 			conversationUUID, actorUserID, targetParticipantID,
-			int64(projectID), int64(catalogueProjectID), questionID,
+			projectID, catalogueProjectID, questionID,
 			authorableInternalToolNames(),
 		).Scan(&code, &toolkits)
 		return code, toolkits, err
@@ -223,7 +223,7 @@ const diagnoseCurrentAdhocTurnSQL = `
 WITH conversation AS (
     SELECT c.id, c.meta
     FROM chat_conversations AS c
-    WHERE c.uuid = $1::uuid
+    WHERE c.id = $1::uuid
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM conversation)
@@ -288,8 +288,8 @@ SELECT CASE
         JOIN chat_participants AS p
           ON p.id = m.participant_id AND p.entity_name = 'toolkit'
         LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
-        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
+           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
            OR t.type = 'application'
     ) THEN 'toolkit_invalid'
     WHEN EXISTS (
@@ -301,7 +301,7 @@ SELECT CASE
         LEFT JOIN application_versions AS v
           ON v.application_id::text = p.entity_meta ->> 'id'
          AND v.id::text = m.entity_settings ->> 'version_id'
-        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
            OR COALESCE(p.meta ->> 'name', '') = ''
            OR v.id IS NULL
            OR jsonb_typeof(COALESCE(v.meta::jsonb -> 'internal_tools', '[]'::jsonb)) <> 'array'
@@ -345,7 +345,7 @@ SELECT CASE
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
                 AND ctx.context_data ->> 'user_id' = $2::bigint::text
-                AND ctx.context_data ->> 'project_id' = ($4::integer)::text
+                AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
     ) THEN 'context_message'
@@ -403,10 +403,10 @@ SELECT CASE
         JOIN chat_participants AS rp ON rp.id = r.author_participant_id
         WHERE rp.entity_name = 'application'
           AND (
-              CASE WHEN COALESCE(rp.entity_meta ->> 'project_id', '') ~ '^[0-9]+$'
-                   THEN (rp.entity_meta ->> 'project_id')::bigint
+              CASE WHEN COALESCE(rp.entity_meta ->> 'project_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                   THEN (rp.entity_meta ->> 'project_id')::uuid
               END
-          ) IS DISTINCT FROM $3::bigint
+          ) IS DISTINCT FROM $3::uuid
     ) THEN 'foreign_project'
     WHEN EXISTS (
         SELECT 1

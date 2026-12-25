@@ -153,7 +153,7 @@ interface TrimmingRowProps {
 function TrimmingRow({ item, showAgent, removingKey, onRemove, removeDisabled, href }: TrimmingRowProps): ReactNode {
   return (
     <TableRow data-testid={`permission-trimming-row-${item.kind}-${item.key}`}>
-      {showAgent && <TableCell>{item.project_id === 0 ? '—' : item.project_id}</TableCell>}
+      {showAgent && <TableCell>{item.project_id ?? '—'}</TableCell>}
       {showAgent && (
         <TableCell>
           <AgentCell item={item} href={href} />
@@ -179,7 +179,7 @@ function AgentCell({
   readonly item: PermissionTrimmingItem;
   readonly href: string | undefined;
 }): ReactNode {
-  if (item.application_id === 0) return '—';
+  if (item.application_id === null) return '—';
   const name = item.application_name ?? `#${item.application_id}`;
   return href === undefined ? name : <a href={href}>{name}</a>;
 }

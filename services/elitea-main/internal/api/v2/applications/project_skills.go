@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -53,7 +52,7 @@ func (h *Handler) latestProjectSkills(ctx context.Context, projectID, applicatio
 	var on bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT COALESCE(meta -> $2 = 'true'::jsonb, false) FROM %s.application_versions
-		  WHERE application_id = $1 ORDER BY id DESC LIMIT 1`, schema),
+		  WHERE application_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 		applicationID, projectskills.MetaKey).Scan(&on)
 	return err == nil && on
 }
@@ -68,15 +67,16 @@ func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, 
 	if on {
 		value = "on"
 	}
-	project, _ := strconv.ParseInt(projectID, 10, 64)
-	version, _ := strconv.ParseInt(versionID, 10, 64)
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	version, _ := objectids.Param[objectids.ApplicationVersionID](versionID)
+	// The audit row names the version by its GUID, in EntityGUID.
 	event := audit.Event{
 		Timestamp: time.Now().UTC(), UserID: audit.ID(actorID), EventType: audit.EventTypeAPI,
 		Action:     "Turned " + value + " \"Use project skills\" in an agent version",
-		EntityType: "application_version", EntityID: audit.ID(version),
+		EntityType: "application_version", EntityGUID: audit.GUID(version),
 	}
-	if project > 0 {
-		event.ProjectID = audit.ID(objectids.ProjectIDFromInt64(project))
+	if projectOK {
+		event.ProjectID = &project
 	}
 	h.audit.Record(ctx, event)
 }

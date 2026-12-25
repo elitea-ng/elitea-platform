@@ -34,7 +34,7 @@ import {
   getProjectSecuritySignal,
   listProjectSecuritySignals,
 } from '@/shared/api/generated/settings/settings';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export type { SecuritySignalDetail, SecuritySignalSummary };
 
@@ -53,8 +53,10 @@ export interface SecuritySignalFilters {
   /** One severity, or '' for all. */
   readonly severity: string;
   readonly minConfidence: string;
-  /** A project id as typed; `0` is the platform. Ignored when the page has a fixed project. */
+  /** A project id (a GUID) as typed. Ignored when the page has a fixed project. */
   readonly project: string;
+  /** `include` also reads the platform partition (alone, when no project is typed); '' leaves it to the project filter. Ignored when the page has a fixed project. */
+  readonly platform: string;
   readonly agent: string;
   readonly actorRole: string;
   readonly triage: string;
@@ -68,6 +70,7 @@ export const NO_SECURITY_SIGNAL_FILTERS: SecuritySignalFilters = {
   severity: '',
   minConfidence: '',
   project: '',
+  platform: '',
   agent: '',
   actorRole: '',
   triage: '',
@@ -81,19 +84,16 @@ function dayStart(day: string, days: number): Date {
   return at;
 }
 
-/** A typed id: a whole number of `min` or above, or undefined when the field is empty or not one. */
-function wireId(raw: string, min: number): number | undefined {
-  const trimmed = raw.trim();
-  if (!/^\d{1,15}$/.test(trimmed)) return undefined;
-  const value = Number(trimmed);
-  return value >= min ? value : undefined;
+/** A typed id: a GUID, or undefined when the field is empty or not one. */
+function typedId(raw: string): string | undefined {
+  return parseObjectId(raw.trim()) ?? undefined;
 }
 
 /** The id fields that hold something that is not an id: the list is then not read (never an unfiltered list under a filter). */
 export function invalidIdFields(filters: SecuritySignalFilters, central: boolean): ('project' | 'agent')[] {
   const bad: ('project' | 'agent')[] = [];
-  if (central && filters.project.trim() !== '' && wireId(filters.project, 0) === undefined) bad.push('project');
-  if (filters.agent.trim() !== '' && wireId(filters.agent, 1) === undefined) bad.push('agent');
+  if (central && filters.project.trim() !== '' && typedId(filters.project) === undefined) bad.push('project');
+  if (filters.agent.trim() !== '' && typedId(filters.agent) === undefined) bad.push('agent');
   return bad;
 }
 
@@ -124,8 +124,9 @@ function securitySignalParams(
     type: text(filters.type),
     severity: filters.severity === '' ? undefined : [filters.severity],
     min_confidence: text(filters.minConfidence),
-    project_id: central ? wireId(filters.project, 0) : undefined,
-    agent_id: wireId(filters.agent, 1),
+    project_id: central ? typedId(filters.project) : undefined,
+    include_platform: central && filters.platform !== '' ? true : undefined,
+    agent_id: typedId(filters.agent),
     actor_role: text(filters.actorRole),
     triage_state: text(filters.triage) as ListSecuritySignalsParams['triage_state'],
     cursor,

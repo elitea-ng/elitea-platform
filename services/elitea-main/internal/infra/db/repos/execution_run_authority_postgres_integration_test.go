@@ -3,6 +3,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -42,12 +43,12 @@ func TestPostgresAdmissionBindsTheRunAuthority(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1', 'active', '100', '200')`, authorityExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1', 'active', '100', '200')`, authorityExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		authorityBinding, bytes.Repeat([]byte{9}, 32), authorityExternal, revision.ID)
 
 	run := func(t *testing.T, executionID, actor string) securitycontext.Context {
@@ -59,7 +60,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(ctx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: 7, actorID: actor, applicationVersionID: 4, admittedAt: now,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: actor, applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: now,
 			})
 			return err
 		})
@@ -85,7 +86,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
 			id, kind, authorityBinding, subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
 	}
 
@@ -118,7 +119,7 @@ VALUES (gen_random_uuid(), $1, 5, 'https://login.example', 'tid-1', 'oid-1', 'ap
 INSERT INTO elitea_identity.delegations
     (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id, consent_recorded_at, expires_at,
      state, revocation_epoch, browser_session_digest)
-VALUES ($1::uuid, 7, 'https://login.example', 'tid-1', 'oid-1', $2::uuid, $3, $4, 'active', 2, $5)`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'https://login.example', 'tid-1', 'oid-1', $2::uuid, $3, $4, 'active', 2, $5)`,
 		authorityDelegation, authorityBinding, now, now.Add(time.Hour), digest)
 	if got := run(t, "authority-delegation", "5"); got.DelegationID != authorityDelegation || got.DelegationEpoch != 2 || got.MandateID != "" {
 		t.Fatalf("user run with a delegation: %+v", got)

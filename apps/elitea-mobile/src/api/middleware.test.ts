@@ -11,6 +11,7 @@ import {
   setCredential,
   setSession,
 } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 const fakeStore = jest.requireMock<import('@/test/fakeSecureStore').FakeSecureStore>('expo-secure-store');
@@ -39,13 +40,13 @@ function recordingFetch(respond: (seen: Seen) => Response | Promise<Response>) {
 }
 
 function signIn(token = 'pat-secret') {
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(1) });
   setCredential({ kind: 'pat', token });
 }
 
 const listProjects = (client: ReturnType<typeof createApiClient>) =>
   client.GET('/projects/project/default/{public_project_id}', {
-    params: { path: { public_project_id: 1 } },
+    params: { path: { public_project_id: gid(1) } },
   });
 
 beforeEach(() => {
@@ -64,7 +65,7 @@ describe('guarded fetch: headers and origin guard', () => {
 
     await expect(unwrap(listProjects(client))).resolves.toEqual([]);
 
-    expect(seen[0].url).toBe(`${ORIGIN}/api/v2/projects/project/default/1`);
+    expect(seen[0].url).toBe(`${ORIGIN}/api/v2/projects/project/default/${gid(1)}`);
     expect(seen[0].headers.get('Authorization')).toBe('Bearer pat-secret');
     expect(seen[0].headers.get(CLIENT_VERSION_HEADER)).toBe(getClientVersion());
     expect(seen[0].headers.get('Accept')).toBe('application/json');

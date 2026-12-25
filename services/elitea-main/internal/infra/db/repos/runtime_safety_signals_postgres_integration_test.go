@@ -113,7 +113,7 @@ WHERE table_schema = 'elitea_runtime' AND table_name LIKE 'security_signal%'`)
 // marker (the ledger keeps their digest only).
 func approvalEntryFor(interrupt, path, phase, outcome, action string, actor int64) approvalEntry {
 	return approvalEntry{
-		ProjectID: 1, ExecutionID: "exec-2377", ResponseMessageID: "resp-" + safetyMarker,
+		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ExecutionID: "exec-2377", ResponseMessageID: "resp-" + safetyMarker,
 		InterruptID: interrupt + "-" + safetyMarker, Path: path, Phase: phase, Outcome: outcome, Action: action,
 		ActorUserID: actor, TriggerOrigin: "manual",
 		Call: approvalCall{
@@ -158,7 +158,7 @@ func TestPostgresApprovalRejectionGivesOneSignal(t *testing.T) {
 		t.Fatalf("signals = %+v, want one (the rejection, once)", signals)
 	}
 	s := signals[0]
-	if s.ProjectID != 1 || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
+	if s.ProjectGUID != objectids.V4FromTestNumber[objectids.ProjectID](1).String() || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
 		t.Fatalf("signal = %+v", s)
 	}
 	if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == "42" || s.Actor.Role != "subject" {
@@ -270,7 +270,7 @@ func assertOneCapSignal(t *testing.T, pool *pgxpool.Pool, executionID, cap, stop
 	}
 	s := signals[0]
 	if label(s, securitysignal.LabelCap) != cap || label(s, securitysignal.LabelStop) != stop ||
-		s.Signal.Disposition != securitysignal.DispositionBlocked || s.ProjectID != 1 {
+		s.Signal.Disposition != securitysignal.DispositionBlocked || s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("%s: signal = %+v", executionID, s)
 	}
 }
@@ -310,7 +310,7 @@ func TestPostgresSpendCapGivesOneSignalPerRun(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 UPDATE elitea_runtime.execution_jobs SET run_caps = '{"max_spend": 0.01}'::jsonb WHERE execution_id = 'sig-spend';
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, operation, cost_usd, execution_id)
-VALUES (1, 'search', 'web', 'tool', 0.02, 'sig-spend')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 'search', 'web', 'tool', 0.02, 'sig-spend')`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -330,7 +330,7 @@ func TestPostgresWorkerCapGivesOneSignal(t *testing.T) {
 	response := h.newResponse()
 	h.bindToConversation(response)
 	executionID := h.executions[response]
-	record := outputRecord{ExecutionID: executionID, Generation: 1, ResourceProjectID: 1, ProjectionProjectID: 1}
+	record := outputRecord{ExecutionID: executionID, Generation: 1, ResourceProjectID: objectids.ProjectIDFromTestNumber(1), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1)}
 	for range 2 {
 		if _, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
 			return "", presentWorkerCapReached(t.Context(), tx, record, "max_tool_calls")
@@ -383,7 +383,7 @@ func TestPostgresBreakerTripGivesOneSignalPerRule(t *testing.T) {
 		{Rule: breaker.RuleRunsPerHour, Unit: breaker.UnitRuns, Observed: 301, Threshold: 300, WindowSeconds: 3600},
 	}
 	for i, trip := range trips {
-		trip.Key = breaker.AgentKey{ProjectID: 1, ApplicationID: objectids.ApplicationID(int64(41 + i))}
+		trip.Key = breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(int64(41 + i)))}
 		trip.Tier, trip.ResumeRequires = agentlifecycle.TierLow, safety.ResumeAnyAdmin
 		if _, err := store.Trip(t.Context(), trip); err != nil {
 			t.Fatalf("%s: %v", trip.Rule, err)
@@ -408,7 +408,7 @@ func TestPostgresBreakerTripGivesOneSignalPerRule(t *testing.T) {
 		if !ok || label(s, securitysignal.LabelObserved) != numbers[0] || label(s, securitysignal.LabelThreshold) != numbers[1] {
 			t.Errorf("signal %d labels %v", i, s.Signal.Labels)
 		}
-		if s.ProjectID != 1 || s.Target == nil || s.Target.Type != "application" || s.Signal.Severity != securitysignal.SeverityHigh {
+		if s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() || s.Target == nil || s.Target.Type != "application" || s.Signal.Severity != securitysignal.SeverityHigh {
 			t.Errorf("signal %d = %+v", i, s)
 		}
 	}
@@ -431,7 +431,7 @@ func TestPostgresBreakerSignalFailureKeepsTheTrip(t *testing.T) {
 	installRuntimeSafetyIngester(t, securitysignal.NewIngester(securitysignal.IngesterConfig{}))
 	store := newBreakerTestStore(t, pool)
 	created, err := store.Trip(t.Context(), breaker.Trip{
-		Key: breaker.AgentKey{ProjectID: 1, ApplicationID: 31}, Tier: agentlifecycle.TierLow, ResumeRequires: safety.ResumeAnyAdmin,
+		Key: breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, Tier: agentlifecycle.TierLow, ResumeRequires: safety.ResumeAnyAdmin,
 		Rule: breaker.RuleRunsPerHour, Unit: breaker.UnitRuns, Observed: 301, Threshold: 300, WindowSeconds: 3600,
 	})
 	if err != nil || created.ID == 0 {
@@ -456,13 +456,13 @@ func TestPostgresSuspensionStartAndEndGiveOneSignalEach(t *testing.T) {
 		target  safety.Target
 		source  safety.Source
 		actor   int64
-		project int64
+		project uint64
 	}{
 		{safety.Target{Scope: safety.ScopePlatform}, safety.SourceManual, 7, 0},
-		{safety.Target{Scope: safety.ScopeProject, ProjectID: 2}, safety.SourceManual, 7, 2},
-		{safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 51}, safety.SourceBreaker, 0, 1},
-		{safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 52}, safety.SourceCertification, 0, 1},
-		{safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 53}, safety.SourceDismissal, 7, 1},
+		{safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(2)}, safety.SourceManual, 7, 2},
+		{safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(51)}, safety.SourceBreaker, 0, 1},
+		{safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(52)}, safety.SourceCertification, 0, 1},
+		{safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(53)}, safety.SourceDismissal, 7, 1},
 		{safety.Target{Scope: safety.ScopeAgent}, safety.SourceSelfTest, 0, 0},
 		{safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}, safety.SourceManual, 7, 0},
 	}
@@ -495,7 +495,7 @@ func TestPostgresSuspensionStartAndEndGiveOneSignalEach(t *testing.T) {
 		start, end := signals[2*i], signals[2*i+1]
 		for phase, s := range map[string]securitysignal.Canonical{"start": start, "end": end} {
 			if label(s, securitysignal.LabelPhase) != phase || label(s, securitysignal.LabelScope) != string(c.target.Scope) ||
-				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectID.Int64() != c.project {
+				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectGUID != objectids.ProjectIDFromTestNumber(c.project).String() {
 				t.Errorf("case %d %s: %+v", i, phase, s)
 			}
 		}
@@ -524,7 +524,7 @@ func TestPostgresSuspensionSignalFailureKeepsTheSuspension(t *testing.T) {
 	repo, pool := newSuspensionRepo(t)
 	t.Cleanup(safety.InstallSignalHook(failingSafetyHook{}))
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 2}, Reason: "x", ActorID: 7,
+		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(2)}, Reason: "x", ActorID: 7,
 		Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
@@ -545,14 +545,14 @@ func TestPostgresOtherResumeWritersSignalTheEnd(t *testing.T) {
 	repo, pool := newSuspensionRepo(t)
 	installRuntimeSafetySignals(t, pool)
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 61}, Reason: "x", ActorID: 7,
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(61)}, Reason: "x", ActorID: 7,
 		Source: safety.SourceDismissal, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		ids, err := resumeDismissalSuspension(t.Context(), tx, WorkforceAgent{ProjectID: 1, ApplicationID: 61}, 9, "reinstated")
+		ids, err := resumeDismissalSuspension(t.Context(), tx, WorkforceAgent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(61)}, 9, "reinstated")
 		if err == nil && len(ids) != 1 {
 			err = fmt.Errorf("resumed %v", ids)
 		}
@@ -566,7 +566,7 @@ func TestPostgresOtherResumeWritersSignalTheEnd(t *testing.T) {
 			ends = append(ends, s)
 		}
 	}
-	if len(ends) != 1 || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectID != 1 {
+	if len(ends) != 1 || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("end signals = %+v (suspension %d)", ends, created.ID)
 	}
 }

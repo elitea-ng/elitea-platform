@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"reflect"
 	"strings"
@@ -225,10 +226,10 @@ func TestRetireNoAuthorityValidationUsesSeparateBoundedIndexedScans(t *testing.T
 func TestRetireNoAuthorityValidationConsumesCancellationCapacityFirst(t *testing.T) {
 	executor := &scriptedExecutor{
 		rowsResults: []*scriptedRows{
-			{rows: []scriptedRow{{values: []any{"outbox-cancel", "execution-cancel", int64(1), int64(1), "CANCELLED"}}}},
-			{rows: []scriptedRow{{values: []any{"outbox-deadline", "execution-deadline", int64(1), int64(1), "RUNNING"}}}},
+			{rows: []scriptedRow{{values: []any{"outbox-cancel", "execution-cancel", int64(1), objectids.ProjectIDFromTestNumber(1), "CANCELLED"}}}},
+			{rows: []scriptedRow{{values: []any{"outbox-deadline", "execution-deadline", int64(1), objectids.ProjectIDFromTestNumber(1), "RUNNING"}}}},
 		},
-		rowResults: []scriptedRow{{values: []any{int64(1), "", ""}}, {values: []any{int64(1), "", ""}}},
+		rowResults: []scriptedRow{{values: []any{objectids.ProjectIDFromTestNumber(1), "", ""}}, {values: []any{objectids.ProjectIDFromTestNumber(1), "", ""}}},
 	}
 	repository, err := newCommandOutboxRepository(&scriptedStore{scriptedExecutor: executor}, "runtime:commands")
 	if err != nil {

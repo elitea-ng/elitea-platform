@@ -52,7 +52,6 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -382,8 +381,10 @@ func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 	if !h.toolkitTypePolicyReady(w) {
 		return
 	}
-	projectID, ok := toolkitTypeProjectID(w, r)
+	projectID, ok := toolkitTypeProjectID(r)
 	if !ok {
+		// Not a project GUID: it names no project, as a GUID nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project"})
 		return
 	}
 
@@ -395,7 +396,7 @@ func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 
 	saved, err := h.toolkitTypePolicy.SaveGrant(r.Context(), toolkitcatalogue.Grant{
 		ToolkitType:  chi.URLParam(r, "type"),
-		ProjectID:    objectids.ProjectIDFromInt64(projectID),
+		ProjectID:    projectID,
 		Availability: toolkitcatalogue.Availability(strings.TrimSpace(body.Availability)),
 		Reason:       body.Reason,
 		GrantedBy:    requestActor(r),
@@ -424,11 +425,13 @@ func (h *Handler) ToolkitTypeGrantDelete(w http.ResponseWriter, r *http.Request)
 	if !h.toolkitTypePolicyReady(w) {
 		return
 	}
-	projectID, ok := toolkitTypeProjectID(w, r)
+	projectID, ok := toolkitTypeProjectID(r)
 	if !ok {
+		// The answer for a project grant nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project grant"})
 		return
 	}
-	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), objectids.ProjectIDFromInt64(projectID))
+	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), projectID)
 	if errors.Is(err, toolkitcatalogue.ErrPolicyNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project grant"})
 		return
@@ -513,14 +516,10 @@ func (h *Handler) ToolkitTypeBulk(w http.ResponseWriter, r *http.Request) {
 
 /* ── shared helpers ─────────────────────────────────────────────────────── */
 
-// toolkitTypeProjectID reads and validates the path parameter.
-func toolkitTypeProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	projectID, err := strconv.ParseInt(strings.TrimSpace(chi.URLParam(r, "projectID")), 10, 64)
-	if err != nil || projectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return 0, false
-	}
-	return projectID, true
+// toolkitTypeProjectID reads the path parameter. A number, upper case or the nil
+// GUID is not a project GUID, so ok is false.
+func toolkitTypeProjectID(r *http.Request) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](strings.TrimSpace(chi.URLParam(r, "projectID")))
 }
 
 // requestActor names who decided.

@@ -8,16 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkittypes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+var (
+	project     = objectids.ProjectIDFromTestNumber(7)
+	projectText = project.String()
+	typesPath   = "/api/v2/elitea_core/toolkit_types/prompt_lib/" + projectText
+)
+
 type currentToolkitTypesReaderStub struct {
 	rows              []string
 	err               error
-	projectID         int32
+	projectID         objectids.ProjectID
 	filterMCP         bool
 	filterApplication bool
 	calls             int
@@ -25,7 +32,7 @@ type currentToolkitTypesReaderStub struct {
 
 func (stub *currentToolkitTypesReaderStub) ListCurrentToolkitTypes(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	filterMCP bool,
 	filterApplication bool,
 ) ([]string, error) {
@@ -105,7 +112,7 @@ func TestCurrentToolkitTypesRoutePreservesIndependentFiltersAndExactDTO(t *testi
 			permissions := currentToolkitTypesPermissionResolverFunc(
 				func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 					permissionCalls++
-					if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+					if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != projectText {
 						t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 					}
 					return auth.PermissionResolution{
@@ -119,7 +126,7 @@ func TestCurrentToolkitTypesRoutePreservesIndependentFiltersAndExactDTO(t *testi
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentToolkitTypesRequest(
 				http.MethodGet,
-				"/api/v2/elitea_core/toolkit_types/prompt_lib/007"+test.query,
+				typesPath+test.query,
 				true,
 				"10.0.0.8:43120",
 			))
@@ -133,10 +140,10 @@ func TestCurrentToolkitTypesRoutePreservesIndependentFiltersAndExactDTO(t *testi
 					response.Body.String(),
 				)
 			}
-			if reader.projectID != 7 || reader.filterMCP != test.wantMCP ||
+			if reader.projectID != project || reader.filterMCP != test.wantMCP ||
 				reader.filterApplication != test.wantApplication {
 				t.Fatalf(
-					"reader project=%d mcp=%t application=%t",
+					"reader project=%s mcp=%t application=%t",
 					reader.projectID,
 					reader.filterMCP,
 					reader.filterApplication,
@@ -162,14 +169,14 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 		{
 			name:       "missing authentication",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+			path:       typesPath,
 			remoteAddr: "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "forged X-Auth-* identity without a session",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+			path:       typesPath,
 			remoteAddr: "192.0.2.9:443",
 			allowed:    true,
 			wantStatus: http.StatusUnauthorized,
@@ -177,13 +184,13 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 		{
 			name:       "permission denied",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+			path:       typesPath,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			wantStatus: http.StatusForbidden,
 		},
 		{
-			name:       "invalid project",
+			name:       "invalid project: text",
 			method:     http.MethodGet,
 			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/not-an-id",
 			remoteAddr: "10.0.0.8:43120",
@@ -192,9 +199,45 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 			wantStatus: http.StatusForbidden,
 		},
 		{
+			name:       "invalid project: number",
+			method:     http.MethodGet,
+			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+			remoteAddr: "10.0.0.8:43120",
+			auth:       true,
+			allowed:    true,
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "invalid project: number with zeros",
+			method:     http.MethodGet,
+			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/007",
+			remoteAddr: "10.0.0.8:43120",
+			auth:       true,
+			allowed:    true,
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "invalid project: upper case",
+			method:     http.MethodGet,
+			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/0000000A-0000-4000-8000-00000000000B",
+			remoteAddr: "10.0.0.8:43120",
+			auth:       true,
+			allowed:    true,
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "invalid project: nil GUID",
+			method:     http.MethodGet,
+			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000000",
+			remoteAddr: "10.0.0.8:43120",
+			auth:       true,
+			allowed:    true,
+			wantStatus: http.StatusForbidden,
+		},
+		{
 			name:       "post is not exposed",
 			method:     http.MethodPost,
-			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+			path:       typesPath,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -203,7 +246,7 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 		{
 			name:       "extra path is not exposed",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/toolkit_types/prompt_lib/7/extra",
+			path:       typesPath + "/extra",
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -259,7 +302,7 @@ func TestCurrentToolkitTypesRoutePreservesEmptyRowsAndSafeGenericFailure(t *test
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentToolkitTypesRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+		typesPath,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -272,7 +315,7 @@ func TestCurrentToolkitTypesRoutePreservesEmptyRowsAndSafeGenericFailure(t *test
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentToolkitTypesRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/toolkit_types/prompt_lib/7",
+		typesPath,
 		true,
 		"10.0.0.8:43120",
 	))

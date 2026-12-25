@@ -69,7 +69,7 @@ export const ApplicationReleaseRefusal = zod
       .optional()
       .describe("Set for release_toolkit_drifted."),
     toolkit_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("Set for release_toolkit_drifted when one toolkit drifted."),
   })

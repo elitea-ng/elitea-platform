@@ -50,7 +50,7 @@ export const TracingStatusResponse = zod
         'Mirrors libs/go/observability\'s own kill switch (OTEL_SDK_DISABLED != "true").\n',
       ),
     project_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe("Echoed back on the prompt_lib (project-scoped) read."),
     config: zod

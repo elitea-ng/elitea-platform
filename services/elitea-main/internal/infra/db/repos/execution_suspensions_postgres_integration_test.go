@@ -7,6 +7,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,10 +22,7 @@ func newSuspensionRepo(t *testing.T) (*ExecutionSuspensionRepository, *pgxpool.P
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(),
-		`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`); err != nil {
-		t.Fatalf("seed project 2: %v", err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(2))
 	return repo, pool
 }
 
@@ -32,7 +30,13 @@ func newSuspensionRepo(t *testing.T) (*ExecutionSuspensionRepository, *pgxpool.P
 // and its binding with the application id admission records since 0194.
 func seedAgentRun(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, applicationID int64) {
 	t.Helper()
-	seedExecutionJob(t, pool, executionID, "agent.execute.application.v1", "RUNNING", "RUNNING", projectID)
+	seedAgentRunFor(t, pool, executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)), applicationID)
+}
+
+// seedAgentRunFor is seedAgentRun for a project given as an id.
+func seedAgentRunFor(t *testing.T, pool *pgxpool.Pool, executionID string, project objectids.ProjectID, applicationID int64) {
+	t.Helper()
+	seedExecutionJobFor(t, pool, executionID, "agent.execute.application.v1", "RUNNING", "RUNNING", project)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,
@@ -48,7 +52,7 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
     client_stream_id, client_message_id, client_execution_generation, sio_event,
     application_id
 ) VALUES ($1, 1, 'agent.execute.application.v1', 'bundle-' || $1, 'request',
-          'stream-' || $1, 'message-' || $1, 'g1', 'chat_predict', $2)`, executionID, applicationID); err != nil {
+          'stream-' || $1, 'message-' || $1, 'g1', 'chat_predict', $2)`, executionID, objectids.ApplicationIDFromTestNumber(uint64(applicationID))); err != nil {
 		t.Fatalf("seed agent binding: %v", err)
 	}
 }
@@ -72,7 +76,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 	seedExecutionJob(t, pool, "susp-agent-done", "agent.execute.application.v1", "SUCCEEDED", "RUNNING", 1)
 
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 31},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Reason: "loops", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
@@ -92,7 +96,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 
 	var already *safety.AlreadySuspendedError
 	if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 31},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Reason: "again", ActorID: 8, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}); !errors.As(err, &already) || already.Existing.ID != created.ID {
 		t.Fatalf("err = %v, want the existing suspension", err)
@@ -105,7 +109,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 	seedExecutionJob(t, pool, "susp-p2-tool", "toolkit.call_tool.v1", "PENDING", "RUNNING", 2)
 
 	project, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 1},
+		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
 		Reason: "incident", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeGovernanceRole,
 	})
 	if err != nil {
@@ -145,7 +149,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: 9}); !errors.Is(err, safety.ErrNotActive) {
 		t.Fatalf("second resume: %v", err)
 	}
-	listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: 1, Limit: 10})
+	listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Limit: 10})
 	if err != nil || len(listed) != 1 || listed[0].ID != project.ID {
 		t.Fatalf("project listing = %+v, %v", listed, err)
 	}
@@ -173,29 +177,32 @@ VALUES ('toolkit_type', 'Git Hub', 'x', 1)`); err == nil {
 	}
 }
 
-// An id past the integer column is refused by the database, never narrowed:
-// int32(1<<32 + 1) is project 1, and the old cast suspended it.
-func TestExecutionSuspensions_OutOfRangeProjectIsRefusedNotNarrowed(t *testing.T) {
+// A project id is a 128-bit GUID (ADR-0068), never narrowed to a number: a
+// suspension of a project whose GUID ends in the digits 4294967297 suspends that
+// project and no other. (When projects were integers, int32(1<<32 + 1) was
+// project 1, and the old cast suspended it; the database now refuses nothing
+// here, and the invariant is that project 1 is untouched.)
+func TestExecutionSuspensions_ALargeProjectNumberDoesNotSuspendProjectOne(t *testing.T) {
 	repo, pool := newSuspensionRepo(t)
 	seedExecutionJob(t, pool, "susp-narrow", "index.ingest.v1", "RUNNING", "RUNNING", 1)
+	large := objectids.ProjectIDFromTestNumber(1<<32 + 1)
 	for _, target := range []safety.Target{
-		{Scope: safety.ScopeProject, ProjectID: 1<<32 + 1},
-		{Scope: safety.ScopeAgent, ProjectID: 1<<32 + 1, ApplicationID: 31},
+		{Scope: safety.ScopeProject, ProjectID: large},
+		{Scope: safety.ScopeAgent, ProjectID: large, ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 	} {
 		if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 			Target: target, Reason: "x", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
-		}); err == nil {
-			t.Fatalf("%+v: an out-of-range project was stored", target)
+		}); err != nil {
+			t.Fatalf("%+v: %v", target, err)
 		}
 	}
 	if got := desiredState(t, pool, "susp-narrow"); got != "RUNNING" {
-		t.Fatalf("project 1's run was cancelled by an out-of-range id: %s", got)
+		t.Fatalf("project 1's run was cancelled by another project's suspension: %s", got)
 	}
-	active, err := repo.LoadActiveSuspensions(t.Context())
-	if err != nil || len(active) != 0 {
-		t.Fatalf("active = %+v, %v", active, err)
+	if listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil || len(listed) != 0 {
+		t.Fatalf("list of project 1 = %+v, %v", listed, err)
 	}
-	if listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: 1<<32 + 1}); err != nil || len(listed) != 0 {
-		t.Fatalf("list of an out-of-range project = %+v, %v", listed, err)
+	if listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: large}); err != nil || len(listed) != 2 {
+		t.Fatalf("list of the large project = %+v, %v", listed, err)
 	}
 }

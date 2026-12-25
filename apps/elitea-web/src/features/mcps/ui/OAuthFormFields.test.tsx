@@ -105,7 +105,7 @@ describe('OAuthFormFields', () => {
 
   describe('Client Secret "Create new secret" shortcut (A13, ELITEA-0725)', () => {
     it('offers the saved-secret picker with a "Create new secret" entry that opens the secrets settings page', async () => {
-      writePersistedProject({ id: 'proj-1', name: 'Acme' });
+      writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Acme' });
       server.use(
         http.get(PERMISSIONS_PATH, () =>
           HttpResponse.json([

@@ -40,7 +40,7 @@ func TestTraceAndCostGrantsResolveForAProjectMember(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	member := auth.User{ID: "1", UserID: "1"}
 
-	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestTraceAndCostGrantsResolveForAProjectMember(t *testing.T) {
 		t.Fatalf("apply 0063: %v", err)
 	}
 
-	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestTraceAndCostGrantsGiveANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "3", UserID: "3"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "3", UserID: "3"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

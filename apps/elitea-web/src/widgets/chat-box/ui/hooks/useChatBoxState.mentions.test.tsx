@@ -27,7 +27,7 @@ function useMainMentions(participants: readonly unknown[], waitingPeople?: reado
   return useChatBoxState({
     activeParticipant: undefined, participants: toParticipants(participants), userId: '2',
     conversationStarters: [], isAgentsPage: false, chatInput: { current: null },
-    projectId: '1', activeParticipantVersions: undefined, waitingPeople,
+    projectId: '00000001-0000-4000-8001-000000000000', activeParticipantVersions: undefined, waitingPeople,
   });
 }
 

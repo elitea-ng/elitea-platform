@@ -17,6 +17,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
@@ -53,7 +55,7 @@ func TestEveryFailedUnlockGivesOneSignalInItsPartition(t *testing.T) {
 	for _, test := range []struct {
 		name, token, password string
 		reason                string // "" = no signal
-		project               int64
+		project               uint64
 	}{
 		{name: "wrong password", token: locked, password: "wrong horse", reason: sharedchat.SignalReasonPasswordInvalid, project: 7},
 		{name: "a link without a password", token: open, password: "anything", reason: sharedchat.SignalReasonPasswordInvalid, project: 7},
@@ -78,7 +80,7 @@ func TestEveryFailedUnlockGivesOneSignalInItsPartition(t *testing.T) {
 			}
 			r := got[0]
 			if r.Kind != accesssignal.KindAuthnFailed || r.Reason != test.reason || r.Plane != sharedchat.SignalPlane ||
-				r.ProjectID.Int64() != test.project || r.ClientKey != unlockClientKey || r.UserID != 0 {
+				r.ProjectID != objectids.ProjectIDFromTestNumber(test.project) || r.ClientKey != unlockClientKey || r.UserID != 0 {
 				t.Fatalf("signal = %+v, want %s in project %d", r, test.reason, test.project)
 			}
 		})
@@ -113,7 +115,7 @@ func TestTheEleventhUnlockAttemptGivesOneThrottledSignal(t *testing.T) {
 	}
 	last := got[10]
 	if last.Kind != accesssignal.KindAuthnThrottled || last.Stage != sharedchat.SignalStage ||
-		last.Plane != sharedchat.SignalPlane || last.ProjectID != 0 || last.ClientKey != unlockClientKey {
+		last.Plane != sharedchat.SignalPlane || !last.ProjectID.IsZero() || last.ClientKey != unlockClientKey {
 		t.Fatalf("the budget refusal gave %+v, want one throttled signal in the platform partition", last)
 	}
 }

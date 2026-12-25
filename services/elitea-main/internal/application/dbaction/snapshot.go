@@ -71,7 +71,7 @@ func FreezeSnapshot(
 	ruleNames []string,
 	loader RuleLoader,
 ) (*FrozenSnapshot, error) {
-	if ctx == nil || projectID <= 0 || actorID <= 0 || applicationID <= 0 || versionID <= 0 {
+	if ctx == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() {
 		return nil, ErrInvalid
 	}
 	if len(ruleNames) == 0 {
@@ -100,8 +100,8 @@ func FreezeSnapshot(
 	snapshot := &FrozenSnapshot{
 		SchemaVersion: SnapshotSchema,
 		ProjectID:     projectID,
-		ApplicationID: strconv.FormatInt(applicationID.Int64(), 10),
-		VersionID:     strconv.FormatInt(versionID.Int64(), 10),
+		ApplicationID: applicationID.String(),
+		VersionID:     versionID.String(),
 		Rules:         make([]FrozenRule, 0, len(unique)),
 	}
 	for _, name := range unique {
@@ -126,7 +126,7 @@ func FrozenRuleBindingDigest(snapshot FrozenSnapshot, rule FrozenRule) string {
 	parts := []string{
 		snapshot.ApplicationID,
 		snapshot.VersionID,
-		strconv.FormatInt(snapshot.ProjectID.Int64(), 10),
+		snapshot.ProjectID.String(),
 		rule.Name,
 		strconv.FormatInt(rule.RuleID, 10),
 		strconv.FormatInt(rule.Revision, 10),
@@ -147,8 +147,8 @@ func FrozenRuleBindingDigest(snapshot FrozenSnapshot, rule FrozenRule) string {
 func (s FrozenSnapshot) Verify(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
 	if s.SchemaVersion != SnapshotSchema ||
 		s.ProjectID != projectID ||
-		s.ApplicationID != strconv.FormatInt(applicationID.Int64(), 10) ||
-		s.VersionID != strconv.FormatInt(versionID.Int64(), 10) ||
+		s.ApplicationID != applicationID.String() ||
+		s.VersionID != versionID.String() ||
 		len(s.Rules) == 0 || len(s.Rules) > MaxRulesPerProject {
 		return ErrPolicyDenied
 	}
@@ -168,7 +168,7 @@ func (s FrozenSnapshot) Verify(projectID objectids.ProjectID, applicationID obje
 // policy-bearing field of a FrozenRule, re-validates it, and proves
 // rule.PolicyDigest matches the canonical PolicyDigest of those exact fields.
 func validFrozenRulePolicy(projectID objectids.ProjectID, rule FrozenRule) bool {
-	if rule.RuleID <= 0 || projectID <= 0 || rule.Revision <= 0 || rule.ConfigurationID <= 0 ||
+	if rule.RuleID <= 0 || !projectID.Valid() || rule.Revision <= 0 || rule.ConfigurationID <= 0 ||
 		rule.SQLConfiguration == nil || !validHexDigest(rule.PolicyDigest) {
 		return false
 	}

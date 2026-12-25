@@ -71,7 +71,7 @@ type AdmitResult struct {
 // Toolkit is the toolkit configuration that polls: its type and its GitHub
 // source (claim mode: the credential resolved for the actor).
 type Toolkit struct {
-	ID     int64
+	ID     objectids.ToolkitID
 	Type   string
 	Source githubci.Source
 }

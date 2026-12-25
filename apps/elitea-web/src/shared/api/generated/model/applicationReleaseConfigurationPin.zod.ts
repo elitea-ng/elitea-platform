@@ -51,7 +51,7 @@ export const ApplicationReleaseConfigurationPin = zod
     private: zod.boolean(),
     credential_reference_id: zod.string().optional(),
     configuration_uuid: zod.string().optional(),
-    project_id: zod.int().optional(),
+    project_id: zod.uuid().optional(),
     data_sha256: zod.string().optional(),
   })
   .describe(

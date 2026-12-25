@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import standaloneFull, { overlaysOf, rewrite } from "../../deploy/native/standalone-full.mjs";
 import { validate } from "../e2e/native-stack.mjs";
-import { check, composeDeps, envKeys, main, mergeCompose, nameMap, sameValue, wildcardBinds } from "./check-native-stack-parity.mjs";
+import { check, checkUpgradeOrder, checkUpgradeServesMain, composeDeps, envKeys, goKeepList, main, mergeCompose, nameMap, sameValue, wildcardBinds } from "./check-native-stack-parity.mjs";
 
 const compose = () => ({
   services: {
@@ -95,7 +95,7 @@ test("the repository's e2e-standalone table matches its compose file", async () 
   assert.equal(await main({ out: (l) => out.push(l), err: (l) => err.push(l) }), 0, err.join("\n"));
   assert.match(out.join("\n"), /e2e-standalone\.mjs matches deploy\/docker-compose\.e2e-standalone\.yml: 13 service/);
   // The standalone-full table: the base and the Rust agent overlay merged, then each optional overlay.
-  assert.match(out.join("\n"), /standalone-full\.mjs matches deploy\/docker-compose\.standalone-full\.yml \+ deploy\/docker-compose\.standalone-rust-agent\.yml: 34 service/);
+  assert.match(out.join("\n"), /standalone-full\.mjs matches deploy\/docker-compose\.standalone-full\.yml \+ deploy\/docker-compose\.standalone-rust-agent\.yml: 36 service/);
   assert.match(out.join("\n"), /STANDALONE_OVERLAY=deploy\/docker-compose\.native-conformance\.yml matches/);
   assert.match(out.join("\n"), /STANDALONE_OVERLAY=deploy\/docker-compose\.handoff-live\.yml matches/);
 });
@@ -123,7 +123,7 @@ test("a service absent natively needs a reason, drops its edges, and cannot go s
 
 test("the standalone-full table refuses what it has no native counterpart for", () => {
   const ctx = (env) => ({ repo: process.cwd(), state: "/s", data: (s) => `/s/data/${s}`, short: (t) => `/tmp/ns-test/${t}`, bin: "/b", env });
-  assert.equal(standaloneFull(ctx({})).services.length, 34);
+  assert.equal(standaloneFull(ctx({})).services.length, 36);
   // The supervisor accepts it, and every rendered file renders from the repository's sources (each rewrite
   // throws when its source stopped containing what it rewrites).
   validate(standaloneFull(ctx({})).services);
@@ -215,4 +215,111 @@ test("the rustfs endpoint rewrite is mechanical, and only that one", () => {
   assert.ok(sameValue("http://rustfs:9000", "http://127.0.0.1:9000"));
   assert.ok(!sameValue("http://rustfs:9000", "http://127.0.0.2:9000"));
   assert.ok(!sameValue("http://qdrant:6333", "http://127.0.0.1:6333"));
+});
+
+// ── the order and the labels of the upgrade ───────────────────────────────────────────────────────────────
+const W = "elitea.upgrade.writer";
+const done = { condition: "service_completed_successfully" };
+const upgradeCompose = () => ({
+  services: {
+    pg: { restart: "unless-stopped", labels: { [W]: "false" }, healthcheck: { test: ["CMD", "true"] } },
+    up: { restart: "no", command: ["upgrade"], labels: { [W]: "false" }, depends_on: { pg: { condition: "service_healthy" } } },
+    "up-open": { restart: "no", command: ["upgrade", "open"], labels: { [W]: "false" }, depends_on: { up: done, api: { condition: "service_healthy" }, bg: { condition: "service_started" } } },
+    "x-migrate": { restart: "no", depends_on: { up: done } },
+    api: { restart: "unless-stopped", labels: { [W]: "true" }, healthcheck: { test: ["CMD", "true"] }, depends_on: { up: done, "x-migrate": done } },
+    bg: { restart: "unless-stopped", labels: [`${W}=true`], depends_on: { up: done } },
+  },
+});
+const upgradeErrors = (c, keep = ["pg", "up", "up-open"]) => checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep }).join("\n");
+
+test("the upgrade order and labels: a compose file that has them passes", () => {
+  assert.equal(upgradeErrors(upgradeCompose()), "");
+});
+
+test("a long-running service with no writer label fails, naming it", () => {
+  const c = upgradeCompose();
+  delete c.services.api.labels;
+  assert.match(upgradeErrors(c), /api: a long-running service must carry the label elitea\.upgrade\.writer/);
+  c.services.api.labels = { [W]: "yes" };
+  assert.match(upgradeErrors(c), /api: elitea\.upgrade\.writer must be "true" or "false"/);
+});
+
+test("a writer, or a migrate one-shot, that does not wait for the job fails", () => {
+  const c = upgradeCompose();
+  delete c.services.api.depends_on.up;
+  assert.match(upgradeErrors(c), /api: must depend on up with service_completed_successfully/);
+  const d = upgradeCompose();
+  d.services["x-migrate"].depends_on = { pg: { condition: "service_healthy" } };
+  assert.match(upgradeErrors(d), /x-migrate: must depend on up with service_completed_successfully/);
+  const e = upgradeCompose();
+  e.services.bg.depends_on = { up: { condition: "service_started" } };
+  assert.match(upgradeErrors(e), /bg: must depend on up/);
+});
+
+test("the post step must wait for every writer, healthy where the writer has a health check", () => {
+  const c = upgradeCompose();
+  delete c.services["up-open"].depends_on.bg;
+  assert.match(upgradeErrors(c), /up-open: must wait for the writer bg \(service_started\), not nothing/);
+  const d = upgradeCompose();
+  d.services["up-open"].depends_on.api = { condition: "service_started" };
+  assert.match(upgradeErrors(d), /up-open: must wait for the writer api \(service_healthy\), not service_started/);
+  const e = upgradeCompose();
+  delete e.services["up-open"].depends_on.up;
+  assert.match(upgradeErrors(e), /up-open: must depend on up with service_completed_successfully/);
+});
+
+test("the job and its post step must exist, be one-shots, and run the right command", () => {
+  const c = upgradeCompose();
+  c.services.up.restart = "unless-stopped";
+  c.services["up-open"].command = ["upgrade"];
+  const got = upgradeErrors(c);
+  assert.match(got, /up: must be a one-shot/);
+  assert.match(got, /up-open: its command must be \["upgrade","open"\]/);
+  const d = upgradeCompose();
+  delete d.services["up-open"];
+  assert.match(upgradeErrors(d), /up-open: the compose file has no such service/);
+});
+
+test("the services labelled false are the services the Go fence keeps, both ways", () => {
+  assert.match(upgradeErrors(upgradeCompose(), ["pg", "up", "up-open", "extra"]), /extra: in composeKeep of the Go fence, but the compose file does not label it/);
+  assert.match(upgradeErrors(upgradeCompose(), ["pg", "up"]), /up-open: labelled elitea\.upgrade\.writer: "false", but not in composeKeep/);
+  assert.deepEqual(goKeepList('var composeKeep = []string{\n\t"a", "b-c",\n\t"d",\n}\n'), ["a", "b-c", "d"]);
+  assert.deepEqual(goKeepList("nothing here"), []);
+});
+
+test("the clean-up must hold the store settings of the job, or its step fails on every run", () => {
+  const c = upgradeCompose();
+  c.services.up.environment = { STORAGE_BACKEND: "s3", S3_ENDPOINT_URL: "http://s3", DATABASE_URL: "x" };
+  c.services["up-cleanup"] = { restart: "no", profiles: ["cleanup"], labels: { [W]: "false" }, environment: { DATABASE_URL: "x" } };
+  const errors = checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep: ["pg", "up", "up-open", "up-cleanup"] }).join("\n");
+  assert.match(errors, /up-cleanup: lacks STORAGE_BACKEND/);
+  assert.match(errors, /up-cleanup: lacks S3_ENDPOINT_URL/);
+  assert.doesNotMatch(errors, /lacks DATABASE_URL/);
+  c.services["up-cleanup"].environment = { DATABASE_URL: "x", STORAGE_BACKEND: "s3", S3_ENDPOINT_URL: "http://s3" };
+  assert.equal(checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep: ["pg", "up", "up-open", "up-cleanup"] }).join("\n"), "");
+});
+
+// The upgrade job's self-check starts elitea-main: the job must have what the main service has.
+const servesMain = (up, mainSvc = {}) =>
+  checkUpgradeServesMain({
+    compose: { services: { up: { environment: {}, ...up }, main: { environment: { A: "1", DATABASE_URL: "pooler" }, volumes: ["./a:/a:ro"], depends_on: { rm: { condition: "service_completed_successfully" }, pb: { condition: "service_healthy" } }, ...mainSvc } } },
+    job: "up",
+    main: "main",
+    allowed: { env: { DATABASE_URL: "direct" }, volumes: {}, dependsOn: { pb: "the pooler" } },
+  }).join("\n");
+
+test("the upgrade job serving the main service passes when it has the environment, the files and the order", () => {
+  assert.equal(servesMain({ environment: { A: "1", DATABASE_URL: "direct" }, volumes: ["./a:/a:ro"], depends_on: { rm: { condition: "service_completed_successfully" } } }), "");
+});
+
+test("a variable, a volume or a dependency of the main service that the job lacks is named", () => {
+  const e = servesMain({ environment: { DATABASE_URL: "direct" }, volumes: [], depends_on: {} });
+  assert.match(e, /lacks the variable A of main/);
+  assert.match(e, /lacks the volume \.\/a:\/a of main/);
+  assert.match(e, /does not wait for rm/);
+});
+
+test("a value that differs is named, and a listed difference that is gone is too", () => {
+  assert.match(servesMain({ environment: { A: "2", DATABASE_URL: "direct" }, volumes: ["./a:/a"], depends_on: { rm: { condition: "service_completed_successfully" } } }), /A is "2", in main "1"/);
+  assert.match(servesMain({ environment: { A: "1" }, volumes: ["./a:/a"], depends_on: { rm: { condition: "service_completed_successfully" } } }, { environment: { A: "1" } }), /lists the variable DATABASE_URL, which main no longer sets/);
 });

@@ -68,13 +68,13 @@ func TestPlatformListenerServesVectorIntrospectionOnlyWhenAllowlisted(t *testing
 	expires := time.Now().Add(time.Hour)
 	dependencies := runtimecomposition.PlatformVectorIntrospection{
 		Validator: introspectionValidator{
-			"deepwiki-bearer":  {UserID: "5", TokenID: "1", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(7))), TokenProjectActive: ptrTo(true)},
-			"inventory-bearer": {UserID: "5", TokenID: "2", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(9))), TokenProjectActive: ptrTo(true)},
-			"a-pat":            {UserID: "5", TokenID: "3", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(7))), TokenProjectActive: ptrTo(true)},
+			"deepwiki-bearer":  {UserID: "5", TokenID: "1", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
+			"inventory-bearer": {UserID: "5", TokenID: "2", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(9)), TokenProjectActive: ptrTo(true)},
+			"a-pat":            {UserID: "5", TokenID: "3", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
 		},
 		CallbackFacts: introspectionFacts{
-			1: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},
-			2: {UserID: 5, ProjectID: 9, ExpiresAt: expires, Provider: "inventory"},
+			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			2: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(9), ExpiresAt: expires, Provider: "inventory"},
 		},
 	}
 
@@ -101,11 +101,11 @@ func TestPlatformListenerServesVectorIntrospectionOnlyWhenAllowlisted(t *testing
 	}
 
 	for token, want := range map[string]struct {
-		project int64
+		project string
 		source  vectorv1.Source
 	}{
-		"deepwiki-bearer":  {7, vectorv1.Source_SOURCE_DEEPWIKI},
-		"inventory-bearer": {9, vectorv1.Source_SOURCE_INVENTORY},
+		"deepwiki-bearer":  {objectids.ProjectIDFromTestNumber(7).String(), vectorv1.Source_SOURCE_DEEPWIKI},
+		"inventory-bearer": {objectids.ProjectIDFromTestNumber(9).String(), vectorv1.Source_SOURCE_INVENTORY},
 	} {
 		response, err := registrar.impl.IntrospectToken(peerWithDNS("elitea-vector"), &vectorv1.IntrospectTokenRequest{Token: token})
 		if err != nil {

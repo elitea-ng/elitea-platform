@@ -1162,7 +1162,7 @@ mod tests {
         );
 
         let spec = SkillScriptSpec {
-            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(7),
+            skill_version_id: elitea_object_ids::SkillVersionId::from_test_number(7),
             manifest_sha256: "c".repeat(64),
             script_path: "scripts/run.py".into(),
             args: vec![],

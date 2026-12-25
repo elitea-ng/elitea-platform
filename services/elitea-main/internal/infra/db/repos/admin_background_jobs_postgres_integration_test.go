@@ -36,6 +36,16 @@ func seedExecutionJob(
 	executionID, capabilityID, state, desiredState string, projectID int64,
 ) {
 	t.Helper()
+	seedExecutionJobFor(t, pool, executionID, capabilityID, state, desiredState, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+}
+
+// seedExecutionJobFor is seedExecutionJob for a project given as an id (the
+// tests that audit use auditedProject).
+func seedExecutionJobFor(
+	t *testing.T, pool *pgxpool.Pool,
+	executionID, capabilityID, state, desiredState string, project objectids.ProjectID,
+) {
+	t.Helper()
 	bundleID := "bundle-" + executionID
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.input_bundles (
@@ -43,7 +53,7 @@ INSERT INTO elitea_runtime.input_bundles (
     manifest_digest, manifest_size, manifest_bytes, created_by
 ) VALUES ($1, '1', 'application/x-protobuf', $2,
           sha256('m'::bytea), 1, '\x00'::bytea, 'test')
-ON CONFLICT (input_bundle_id) DO NOTHING`, bundleID, projectID); err != nil {
+ON CONFLICT (input_bundle_id) DO NOTHING`, bundleID, project); err != nil {
 		t.Fatalf("seed input bundle: %v", err)
 	}
 	// The eight configuration columns stay NULL. `execution_jobs_capability_payload`
@@ -59,8 +69,8 @@ INSERT INTO elitea_runtime.execution_jobs (
 ) VALUES (
     $1, 1, 'cmd-' || $1, $7, $2, $2, '42', 'user:42', $3,
     '1', $4, sha256('r'::bytea), 'scope', 'key-' || $1, $5, $6, now()
-)`, executionID, projectID, capabilityID, bundleID, state, desiredState,
-		strconv.FormatInt(projectID, 10)); err != nil {
+)`, executionID, project, capabilityID, bundleID, state, desiredState,
+		project.String()); err != nil {
 		t.Fatalf("seed execution job: %v", err)
 	}
 }
@@ -224,9 +234,9 @@ func TestAdminBackgroundJobs_FiltersByKindStatusAndProject(t *testing.T) {
 	}
 
 	// The project filter must also EXCLUDE the rows that have no project at
-	// all — a scheduled occurrence belongs to none, and `project_id = 1` is
+	// all — a scheduled occurrence belongs to none, and `project_id = '00000000-0000-0000-0000-000000000001'` is
 	// not true of NULL.
-	projectID := objectids.ProjectID(1)
+	projectID := objectids.ProjectIDFromTestNumber(1)
 	byProject, err := repo.ListBackgroundJobs(t.Context(), BackgroundJobFilter{
 		ProjectID: &projectID, Limit: 100,
 	})
@@ -234,7 +244,7 @@ func TestAdminBackgroundJobs_FiltersByKindStatusAndProject(t *testing.T) {
 		t.Fatalf("ListBackgroundJobs: %v", err)
 	}
 	for _, row := range byProject.Rows {
-		if row.ProjectID == nil || *row.ProjectID != 1 {
+		if row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 			t.Fatalf("the project filter let %+v through", row)
 		}
 	}
@@ -326,13 +336,13 @@ func TestAdminBackgroundJobs_IncludesEveryProjectsEvaluationRuns(t *testing.T) {
 
 	var datasetID int64
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO p_1.eval_datasets (name, description)
+INSERT INTO p_00000000000000000000000000000001.eval_datasets (name, description)
 VALUES ('admin tasks fixture', '') RETURNING id`).Scan(&datasetID); err != nil {
 		t.Fatalf("seed eval dataset: %v", err)
 	}
 	var runID int64
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO p_1.eval_runs (dataset_id, status, created_by)
+INSERT INTO p_00000000000000000000000000000001.eval_runs (dataset_id, status, created_by)
 VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
 		t.Fatalf("seed eval run: %v", err)
 	}
@@ -352,7 +362,7 @@ VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
 	}
 	// The project HAS to travel with the row: a run id is unique only inside
 	// its own schema, so the cancel route cannot find it without this.
-	if row.ProjectID == nil || *row.ProjectID != 1 {
+	if row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Errorf("project = %v, want 1", row.ProjectID)
 	}
 	if !row.Cancellable {

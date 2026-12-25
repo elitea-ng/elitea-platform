@@ -29,12 +29,12 @@ func (stub *currentRegenerationExecutorStub) ResolveCurrentRegeneration(
 
 type currentRegenerationProjectStoreStub struct {
 	executor  *currentRegenerationExecutorStub
-	projectID int64
+	projectID objectids.ProjectID
 	options   pgx.TxOptions
 }
 
 func (stub *currentRegenerationProjectStoreStub) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	stub.projectID = projectID.Int64()
+	stub.projectID = projectID
 	stub.options = options
 	return fn(stub.executor)
 }
@@ -51,27 +51,27 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 	executor := &currentRegenerationExecutorStub{
 		scriptedExecutor: &scriptedExecutor{},
 		row: sqlcgen.ResolveCurrentRegenerationRow{
-			ConversationUuid: conversationUUID,
-			QuestionID:       questionID, TargetParticipantID: 21,
+			ConversationID: objectids.ConversationID(conversationUUID.Bytes),
+			QuestionID:     questionID, TargetParticipantID: 21,
 			ResponseIsStreaming: true,
 			RegenerationKind:    "application", UserInput: "regenerate this",
 		},
 	}
 	projects := &currentRegenerationProjectStoreStub{executor: executor}
-	repository, err := newCurrentAgentStartRepository(projects, 1)
+	repository, err := newCurrentAgentStartRepository(projects, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 		ResponseMessageID: "40000000-0000-4000-8000-000000000031",
 	})
 	if !errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing) {
 		t.Fatalf("error=%v", err)
 	}
-	if projects.projectID != 1 || projects.options.AccessMode != pgx.ReadOnly ||
-		executor.params.ActorUserID != 11 || executor.params.ProjectID != 1 {
+	if projects.projectID != objectids.ProjectIDFromTestNumber(1) || projects.options.AccessMode != pgx.ReadOnly ||
+		executor.params.ActorUserID != 11 || executor.params.ProjectID != objectids.PG(objectids.ProjectIDFromTestNumber(1)) {
 		t.Fatalf("project=%d options=%+v params=%+v", projects.projectID, projects.options, executor.params)
 	}
 }
@@ -86,13 +86,13 @@ type localWorkRegenerationExecutorStub struct {
 	executedBy string
 	notNewest  bool
 	asked      pgtype.UUID
-	project    int64
+	project    objectids.ProjectID
 }
 
 var _ localWorkThreadQuerier = (*localWorkRegenerationExecutorStub)(nil)
 
 func (stub *localWorkRegenerationExecutorStub) LocalWorkThreadFence(_ context.Context, projectID objectids.ProjectID, conversation pgtype.UUID) (bool, string, error) {
-	stub.asked, stub.project = conversation, projectID.Int64()
+	stub.asked, stub.project = conversation, projectID
 	return stub.localWork, stub.cloudState, nil
 }
 
@@ -124,18 +124,18 @@ func TestCurrentAgentRegenerationRefusesALocalWorkThread(t *testing.T) {
 			currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 				scriptedExecutor: &scriptedExecutor{},
 				row: sqlcgen.ResolveCurrentRegenerationRow{
-					ConversationUuid: conversationUUID, QuestionID: questionID, TargetParticipantID: 21,
+					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
 					RegenerationKind: "application", UserInput: "regenerate this",
 				},
 			},
 			localWork: localWork,
 		}
-		repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, 1)
+		repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-			ProjectID: 1, ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000032",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000032",
 		})
 		if executor.asked != conversationUUID {
 			t.Fatalf("localWork=%v: probed %v, want the response's conversation", localWork, executor.asked)
@@ -156,12 +156,12 @@ func TestCurrentAgentContinuationRefusesALocalWorkThread(t *testing.T) {
 		currentRegenerationExecutorStub: &currentRegenerationExecutorStub{scriptedExecutor: &scriptedExecutor{}},
 		localWork:                       true,
 	}
-	repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, 1)
+	repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-		ProjectID: 1, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000033",
 		ResponseMessageID: "40000000-0000-4000-8000-000000000033",
 		Kind:              agentexecutionapp.CurrentContinuationHITL,
@@ -197,24 +197,24 @@ func TestCurrentAgentRegenerationInAHandedOffThread(t *testing.T) {
 			currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 				scriptedExecutor: &scriptedExecutor{},
 				row: sqlcgen.ResolveCurrentRegenerationRow{
-					ConversationUuid: conversationUUID, QuestionID: questionID, TargetParticipantID: 21,
+					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
 					RegenerationKind: "application", UserInput: "regenerate this",
 				},
 			},
 			localWork: true, cloudState: "CLOUD_IDLE", executedBy: tc.executedBy, notNewest: tc.notNewest,
 		}
-		repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, 1)
+		repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
 		repository.WithCloudExecutor(true)
 		_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-			ProjectID: 7, ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000034",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000034",
 		})
 		if !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
 			t.Fatalf("%s: err=%v, want %v", tc.name, err, tc.want)
 		}
-		if executor.project != 7 {
+		if executor.project != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("%s: the fence read project %d, want the request's", tc.name, executor.project)
 		}
 	}
@@ -226,13 +226,13 @@ func TestCurrentAgentContinuationInAHandedOffThreadPassesTheFence(t *testing.T) 
 		currentRegenerationExecutorStub: &currentRegenerationExecutorStub{scriptedExecutor: &scriptedExecutor{}},
 		localWork:                       true, cloudState: "CLOUD_IDLE",
 	}
-	repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, 1)
+	repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	repository.WithCloudExecutor(true)
 	_, err = repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-		ProjectID: 1, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000035",
 		ResponseMessageID: "40000000-0000-4000-8000-000000000035",
 		Kind:              agentexecutionapp.CurrentContinuationHITL,
@@ -259,14 +259,14 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 	paths := map[string]func(*CurrentAgentStartRepository) error{
 		"application": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentApplication(t.Context(), agentexecutionapp.CurrentApplicationStartRequest{
-				ProjectID: 1, ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
 				QuestionID: "30000000-0000-4000-8000-000000000036", UserInput: "go on",
 			})
 			return err
 		},
 		"adhoc": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentAdhoc(t.Context(), agentexecutionapp.CurrentAdhocStartRequest{
-				ProjectID: 1, ActorUserID: 11, ConversationUUID: conversation,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation,
 				QuestionID: "30000000-0000-4000-8000-000000000037", UserInput: "go on",
 				LLMSettings: []byte(`{}`),
 			})
@@ -274,13 +274,13 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 		},
 		"regeneration": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-				ProjectID: 1, ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000036",
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000036",
 			})
 			return err
 		},
 		"continuation": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-				ProjectID: 1, ActorUserID: 11, ConversationUUID: conversation,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation,
 				ResponseMessageID: "40000000-0000-4000-8000-000000000036", Kind: agentexecutionapp.CurrentContinuationHITL,
 			})
 			return err
@@ -307,13 +307,13 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 				currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 					scriptedExecutor: &scriptedExecutor{},
 					row: sqlcgen.ResolveCurrentRegenerationRow{
-						ConversationUuid: conversationUUID, QuestionID: questionID, TargetParticipantID: 21,
+						ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
 						RegenerationKind: "application", UserInput: "regenerate this",
 					},
 				},
 				localWork: true, cloudState: tc.state, executedBy: "cloud_executor",
 			}
-			repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, 1)
+			repository, err := newCurrentAgentStartRepository(localWorkProjectStoreStub{executor: executor}, objectids.ProjectIDFromTestNumber(1))
 			if err != nil {
 				t.Fatal(err)
 			}

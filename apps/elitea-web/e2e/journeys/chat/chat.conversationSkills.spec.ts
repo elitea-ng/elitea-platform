@@ -34,7 +34,7 @@ test('a skill is pinned to a conversation, shown apart from the participants, an
     },
   });
   expect(created.status()).toBe(201);
-  const skillId = Number((await created.json()).id);
+  const skillId = String((await created.json()).id);
   const conversationId = await createConversation(request, `${AUTOTEST_PREFIX}convskills-${Date.now()}`);
   const pinsPath = `${API_BASE}/elitea_core/conversation_skills/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}`;
 

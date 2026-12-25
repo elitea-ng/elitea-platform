@@ -3,6 +3,8 @@ package eliteacore
 import (
 	"context"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // PublishValidationTokenFor mints the approval token the publish route accepts
@@ -16,7 +18,7 @@ import (
 //
 // This file is compiled into the package only when its tests run, so nothing
 // that ships can call it.
-func (h *Handler) PublishValidationTokenFor(ctx context.Context, schema, versionID string) string {
+func (h *Handler) PublishValidationTokenFor(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) string {
 	return issuePublishValidationToken(versionID,
 		h.publishTokenContentHash(ctx, schema, versionID),
 		time.Now().Add(publishValidationTokenTTL))

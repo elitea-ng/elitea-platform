@@ -64,15 +64,15 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 		}
 		defer func() { _ = conn.Close(context.Background()) }()
 		for _, id := range ids {
-			_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))}.Sanitize()+" WITH (FORCE)")
-			_, _ = conn.Exec(cleanupCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{legacypgvector.RoleName(objectids.ProjectIDFromInt64(id))}.Sanitize())
+			_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{legacypgvector.DatabaseName(id)}.Sanitize()+" WITH (FORCE)")
+			_, _ = conn.Exec(cleanupCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{legacypgvector.RoleName(id)}.Sanitize())
 		}
 		_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{platformName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, id := range ids {
-		role := pgx.Identifier{legacypgvector.RoleName(objectids.ProjectIDFromInt64(id))}.Sanitize()
+		role := pgx.Identifier{legacypgvector.RoleName(id)}.Sanitize()
 		mustExec(admin, "CREATE ROLE "+role)
-		mustExec(admin, "CREATE DATABASE "+pgx.Identifier{legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))}.Sanitize()+" OWNER "+role)
+		mustExec(admin, "CREATE DATABASE "+pgx.Identifier{legacypgvector.DatabaseName(id)}.Sanitize()+" OWNER "+role)
 	}
 
 	parsed, err := url.Parse(root)
@@ -86,11 +86,22 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = platform.Close(context.Background()) }()
+	// The platform database after the upgrade: projects are GUIDs, and the
+	// table of old numbers tells which project had which legacy number. The
+	// orphan number has no row there: nothing ever owned it.
 	mustExec(platform, `CREATE SCHEMA centry`)
-	mustExec(platform, `CREATE TABLE centry.project (id integer PRIMARY KEY)`)
-	mustExec(platform, `CREATE TABLE centry.project_deletions (project_id integer PRIMARY KEY, completed_at timestamptz)`)
-	mustExec(platform, `INSERT INTO centry.project (id) VALUES ($1)`, live)
-	mustExec(platform, `INSERT INTO centry.project_deletions (project_id, completed_at) VALUES ($1, NULL), ($2, now())`, pending, finished)
+	mustExec(platform, `CREATE SCHEMA elitea_audit`)
+	mustExec(platform, `CREATE TABLE centry.project (id uuid PRIMARY KEY)`)
+	mustExec(platform, `CREATE TABLE centry.project_deletions (project_id uuid PRIMARY KEY, completed_at timestamptz)`)
+	mustExec(platform, `CREATE TABLE elitea_audit.guid_number_map (kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL)`)
+	liveProject := objectids.V4FromTestNumber[objectids.ProjectID](2)
+	pendingProject := objectids.V4FromTestNumber[objectids.ProjectID](3)
+	finishedProject := objectids.V4FromTestNumber[objectids.ProjectID](4)
+	mustExec(platform, `INSERT INTO centry.project (id) VALUES ($1)`, liveProject)
+	mustExec(platform, `INSERT INTO centry.project_deletions (project_id, completed_at) VALUES ($1, NULL), ($2, now())`, pendingProject, finishedProject)
+	mustExec(platform, `INSERT INTO elitea_audit.guid_number_map (kind, old_project_number, old_number, guid) VALUES
+		('project', $1, $1, $4), ('project', $2, $2, $5), ('project', $3, $3, $6)`,
+		live, pending, finished, liveProject, pendingProject, finishedProject)
 
 	env := map[string]string{legacyPgvectorAdminURLEnv: root, "DATABASE_URL": platformURL}
 	lookup := func(key string) (string, bool) { value, ok := env[key]; return value, ok }
@@ -103,7 +114,7 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 	present := func(id int64) bool {
 		var exists bool
 		if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`,
-			legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))).Scan(&exists); err != nil {
+			legacypgvector.DatabaseName(id)).Scan(&exists); err != nil {
 			t.Fatal(err)
 		}
 		return exists
@@ -111,16 +122,16 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 
 	// Dry run: the two orphans are listed, nothing is dropped.
 	code, stdout, stderr := run()
-	if code != legacyOrphansExitOK || !strings.Contains(stdout, "4 project id(s) with a legacy database or role, 2 orphaned") {
+	if code != legacyOrphansExitOK || !strings.Contains(stdout, "4 legacy project number(s) with a database or role, 2 orphaned") {
 		t.Fatalf("dry run: code %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	for _, id := range []int64{orphan, finished} {
-		if !strings.Contains(stdout, "project "+strconv.FormatInt(id, 10)+":") {
+		if !strings.Contains(stdout, "legacy project number "+strconv.FormatInt(id, 10)+":") {
 			t.Fatalf("dry run does not list orphan %d:\n%s", id, stdout)
 		}
 	}
 	for _, id := range []int64{live, pending} {
-		if strings.Contains(stdout, "project "+strconv.FormatInt(id, 10)+":") {
+		if strings.Contains(stdout, "legacy project number "+strconv.FormatInt(id, 10)+":") {
 			t.Fatalf("dry run lists owned id %d:\n%s", id, stdout)
 		}
 	}
@@ -155,7 +166,7 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 	}
 	var roles int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM pg_roles WHERE rolname = ANY($1)`,
-		[]string{legacypgvector.RoleName(objectids.ProjectIDFromInt64(orphan)), legacypgvector.RoleName(objectids.ProjectIDFromInt64(finished))}).Scan(&roles); err != nil || roles != 0 {
+		[]string{legacypgvector.RoleName(orphan), legacypgvector.RoleName(finished)}).Scan(&roles); err != nil || roles != 0 {
 		t.Fatalf("orphan roles left: %d (%v)", roles, err)
 	}
 

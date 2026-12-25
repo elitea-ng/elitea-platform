@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fanoutFixture } from '../__tests__/fanoutFixtures';
+import { delegatedAuthToolkitCard, DELEGATED_AUTH_TOOLKIT_ID, fanoutFixture } from '../__tests__/fanoutFixtures';
 import { cardToInterrupt, readInterruptCard } from './fanoutFrames';
 import { applyInterruptList, buildDecisionRequest, dropLedgerCardFromMessage, holdsLedgerWork, newDecisionRequestId, readInterruptList, rememberResolvedKey } from './interruptLedger';
 import type { ChatMessage } from './convertMessagesToChatHistory';
@@ -104,9 +104,13 @@ describe('applyInterruptList (fanout-interrupt-list)', () => {
 
 describe('a delegated sign-in card (FU-250)', () => {
   it('carries the frozen toolkit only when the card names it', () => {
-    const bound = readInterruptCard(fanoutFixture<Record<string, unknown>>('fanout-interrupt-card-v1.delegated-auth-toolkit'));
+    const bound = readInterruptCard(delegatedAuthToolkitCard());
     const older = readInterruptCard(fanoutFixture<Record<string, unknown>>('fanout-interrupt-card-v1.delegated-auth'));
-    expect(bound && cardToInterrupt(bound).toolkit_id).toBe(17);
+    expect(bound && cardToInterrupt(bound).toolkit_id).toBe(DELEGATED_AUTH_TOOLKIT_ID);
     expect(older && cardToInterrupt(older).toolkit_id).toBeUndefined();
+    // An old number names no toolkit: such a card stays skip-only.
+    const raw = delegatedAuthToolkitCard();
+    const numbered = readInterruptCard({ ...raw, display: { ...(raw['display'] as Record<string, unknown>), toolkit_id: 17 } });
+    expect(numbered && cardToInterrupt(numbered).toolkit_id).toBeUndefined();
   });
 });

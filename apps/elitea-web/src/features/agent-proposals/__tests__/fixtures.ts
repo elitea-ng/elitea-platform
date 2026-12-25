@@ -3,8 +3,8 @@ import type { AgentProposal } from '@/shared/api/generated/model';
 export function proposalFixture(overrides: Partial<AgentProposal> = {}): AgentProposal {
   return {
     id: 5,
-    project_id: 1,
-    proposer_application_id: 41,
+    project_id: '00000001-0000-4000-8001-000000000000',
+    proposer_application_id: '00000041-0000-4000-8001-000000000000',
     proposer_name: 'Mira',
     proposed_for_user_id: 4,
     execution_id: 'exec-1',

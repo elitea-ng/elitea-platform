@@ -58,6 +58,7 @@ grpc | platform | /elitea.security.v1.SecuritySignalService/Report | write | wor
 # project may use; it writes nothing.
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveProviderCredentials | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveGuardrailSecret | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
+grpc | platform | /elitea.gateway.v1.ProviderCredentialService/GetPublicProject | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 # The GUIDs of one project and of the toolkit or agent that owns a namespace
 # (ADR-0068): SELECTs only, no name, setting or secret in the answer.

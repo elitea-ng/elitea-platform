@@ -253,7 +253,7 @@ func (d *Decider) GateNames() []string {
 // a deny whatever the gates answer.
 func inputReasons(r OperationRequest) []ReasonCode {
 	var reasons []ReasonCode
-	if r.Context.TenantProjectID <= 0 {
+	if !r.Context.TenantProjectID.Valid() {
 		reasons = append(reasons, ReasonTenantMissing)
 	}
 	if r.Agent.BindingID == "" {
@@ -274,7 +274,7 @@ func inputReasons(r OperationRequest) []ReasonCode {
 	if r.Action.OperationID == "" {
 		reasons = append(reasons, ReasonOperationMissing)
 	}
-	if r.Resource.ToolkitID <= 0 || r.Resource.CredentialReferenceID == "" || r.Resource.TargetBindingID == "" {
+	if !r.Resource.ToolkitID.Valid() || r.Resource.CredentialReferenceID == "" || r.Resource.TargetBindingID == "" {
 		reasons = append(reasons, ReasonResourceMissing)
 	}
 	return reasons

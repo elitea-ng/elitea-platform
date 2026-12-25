@@ -66,7 +66,7 @@ import { useSelectedProjectId } from './useSelectedProjectId';
 
 /** Not exported: no current caller needs these two apart from `UseLoadToolkitsResult` below. */
 interface ToolkitTag {
-  readonly id: string | number;
+  readonly id: number;
   readonly name: string;
   readonly data: { readonly type: string };
 }
@@ -102,7 +102,7 @@ export interface UseLoadToolkitsResult {
 /** Unique-by-`id`, name-sorted tags flattened out of the current page's rows — the baseline's own `tagList` in `useLoadToolkitData` (built from the SAME per-page `toolkitData?.rows`, not a separate full-catalogue fetch). */
 function collectRowTags(rows: readonly LoadedToolkit[] | undefined): readonly ToolkitTag[] {
   const allTags = (rows ?? []).flatMap((toolkit) => toolkit.tags ?? []);
-  const seenIds = new Set<string | number>();
+  const seenIds = new Set<number>();
   const uniqueTags: ToolkitTag[] = [];
   for (const tag of allTags) {
     if (tag.id && !seenIds.has(tag.id)) {

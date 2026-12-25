@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const platformURL = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/3/0"
+const platformURL = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000003/platform_mcp"
 
 type fakePlatform struct {
 	mu     sync.Mutex
@@ -140,12 +141,12 @@ func TestRemoteToolkitCallPlatformMCP(t *testing.T) {
 			if len(platform.calls) != tc.wantCalls || runs.calls != 0 {
 				t.Fatalf("platform calls %d (want %d), worker runs %d", len(platform.calls), tc.wantCalls, runs.calls)
 			}
-			if authorizer.request.ToolkitID != 0 || authorizer.request.ToolkitRef != remoteRef {
+			if !authorizer.request.ToolkitID.IsZero() || authorizer.request.ToolkitRef != remoteRef {
 				t.Fatalf("authorization = %+v", authorizer.request)
 			}
 			if tc.wantCalls == 1 {
 				call := platform.calls[0]
-				if call.ProjectID != 3 || call.ToolkitType != "mcp_elitea_internal_applications" ||
+				if call.ProjectID != objectids.ProjectIDFromTestNumber(3) || call.ToolkitType != "mcp_elitea_internal_applications" ||
 					call.ToolName != "get_elitea_core_applications" || string(call.Arguments) != `{"limit":5}` ||
 					platform.users[0] != "7" {
 					t.Fatalf("platform call = %+v as %v", call, platform.users)

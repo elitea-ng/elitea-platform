@@ -1,4 +1,5 @@
 import { isOAuthRedirect, rewriteSystemPath } from '@/linking/nativeIntent';
+import { gid } from '@/test/ids';
 
 describe('rewriteSystemPath', () => {
   const callback = 'ai.elitea.app:/oauth/callback?code=abc&state=xyz&iss=https%3A%2F%2Fai.example.com';
@@ -28,15 +29,17 @@ describe('rewriteSystemPath: Marketplace links', () => {
   });
 
   it('opens an agent sheet for a listing link and for the old shared ?agentId= link', () => {
-    expect(rewriteSystemPath('/marketplace/agents/42', false)).toBe('/discover/42');
-    expect(rewriteSystemPath('elitea://marketplace/agents/42', false)).toBe('/discover/42');
-    expect(rewriteSystemPath('/elitea-catalog?tab=agents&agentId=7', false)).toBe('/discover/7');
-    expect(rewriteSystemPath('/agents-hub?agentId=7', false)).toBe('/discover/7');
+    expect(rewriteSystemPath(`/marketplace/agents/${gid(42)}`, false)).toBe(`/discover/${gid(42)}`);
+    expect(rewriteSystemPath(`elitea://marketplace/agents/${gid(42)}`, false)).toBe(`/discover/${gid(42)}`);
+    expect(rewriteSystemPath(`/elitea-catalog?tab=agents&agentId=${gid(7)}`, false)).toBe(`/discover/${gid(7)}`);
+    expect(rewriteSystemPath(`/agents-hub?agentId=${gid(7)}`, false)).toBe(`/discover/${gid(7)}`);
   });
 
-  it('opens the tab, never a route that does not exist, for a skill or an id that is not a number', () => {
+  it('opens the tab, never a route that does not exist, for a skill, an old number or an id that is not a GUID', () => {
     expect(rewriteSystemPath('/marketplace/skills/9', false)).toBe('/discover');
     expect(rewriteSystemPath('/marketplace/agents/not-a-number', false)).toBe('/discover');
+    expect(rewriteSystemPath('/marketplace/agents/42', false)).toBe('/discover');
+    expect(rewriteSystemPath('/agents-hub?agentId=7', false)).toBe('/discover');
     expect(rewriteSystemPath('/elitea-catalog?tab=skills', false)).toBe('/discover');
     expect(rewriteSystemPath('/agents-hub', false)).toBe('/discover');
   });

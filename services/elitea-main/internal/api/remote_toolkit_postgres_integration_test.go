@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
@@ -26,7 +27,7 @@ import (
 type remoteGateTurns struct{}
 
 func (remoteGateTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
-	return localturn.LiveTurn{ExecutionID: executionID, ApplicationID: 11, VersionID: 12}, nil
+	return localturn.LiveTurn{ExecutionID: executionID, ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}, nil
 }
 
 type remoteGateLedger struct{}
@@ -83,16 +84,16 @@ func TestAViewerReachesTheRemoteToolkitCallOnACleanDatabase(t *testing.T) {
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]d, 'remote-viewer@test.local', 'Remote viewer')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'viewer')
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, %[1]d, id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'viewer'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]d, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'
 ON CONFLICT DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 'remote-viewer-pat', %[1]d, 'desktop');`, remoteToolkitViewerID)); err != nil {
 		t.Fatalf("seed the viewer: %v", err)
 	}
 	var overrides int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__project_role_permission WHERE project_id = 1`).Scan(&overrides); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__project_role_permission WHERE project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&overrides); err != nil {
 		t.Fatal(err)
 	}
 	if overrides != 0 {
@@ -110,7 +111,7 @@ INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 're
 			t.Fatal(err)
 		}
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"execution_id":"0123456789abcdef0123456789abcdef",`+
-			`"application_id":11,"version_id":12,"toolkit_ref":"tkr1_00112233445566778899aabbccddeeff",`+
+			`"application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012","toolkit_ref":"tkr1_00112233445566778899aabbccddeeff",`+
 			`"tool_name":"read_file","arguments":{}}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Idempotency-Key", "gate-test")
@@ -121,15 +122,15 @@ INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 're
 
 	token := remoteToolkitTokenValidator{tokenID: fmt.Sprint(remoteToolkitViewerID), authType: "token"}
 	runs := &recordingToolRuns{}
-	if status, body := serve(token, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/1/61"); status != http.StatusOK || runs.calls != 1 {
+	if status, body := serve(token, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000061"); status != http.StatusOK || runs.calls != 1 {
 		t.Fatalf("a viewer's token call answered %d (use case calls %d). Body: %s", status, runs.calls, body)
 	}
 	runs = &recordingToolRuns{}
-	if status, body := serve(token, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/2/61"); status != http.StatusForbidden || runs.calls != 0 {
+	if status, body := serve(token, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000061"); status != http.StatusForbidden || runs.calls != 0 {
 		t.Fatalf("a project the caller is not a member of answered %d (calls %d). Body: %s", status, runs.calls, body)
 	}
 	runs = &recordingToolRuns{}
-	if status, body := serve(remoteToolkitTokenValidator{}, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/1/61"); status != http.StatusForbidden ||
+	if status, body := serve(remoteToolkitTokenValidator{}, runs, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000061"); status != http.StatusForbidden ||
 		!strings.Contains(body, "remote_toolkit_requires_token") || runs.calls != 0 {
 		t.Fatalf("a non-token principal answered %d (calls %d). Body: %s", status, runs.calls, body)
 	}
@@ -138,7 +139,7 @@ INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 're
 type remoteGatePlatformAuthorizer struct{}
 
 func (remoteGatePlatformAuthorizer) AuthorizeRemoteTool(_ context.Context, request storage.RemoteToolAuthorization) (storage.RemoteToolGrant, error) {
-	if request.ToolkitID != 0 {
+	if request.ToolkitID.Valid() {
 		return storage.RemoteToolGrant{}, storage.ErrRemoteToolNotInAgent
 	}
 	return storage.RemoteToolGrant{ToolkitType: "mcp_elitea_internal_applications", ToolkitName: "Elitea Applications", PlatformMCP: true}, nil
@@ -174,10 +175,10 @@ func TestAPlatformMCPToolRunsAsTheCallerOnACleanDatabase(t *testing.T) {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]d, 'platform-%[2]s@test.local', 'Platform %[2]s')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, '%[2]s')
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', '%[2]s')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, %[1]d, id FROM public.auth_core__project_role WHERE project_id = 1 AND name = '%[2]s'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]d, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = '%[2]s'
 ON CONFLICT DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 'platform-%[2]s-pat', %[1]d, 'desktop')
 ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
@@ -200,8 +201,8 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/1/0",
-			strings.NewReader(`{"execution_id":"0123456789abcdef0123456789abcdef","application_id":11,"version_id":12,`+
+		request := httptest.NewRequest(http.MethodPost, strings.Replace(desktopopsapi.RemotePlatformPath, "{projectID}", "00000000-0000-0000-0000-000000000001", 1),
+			strings.NewReader(`{"execution_id":"0123456789abcdef0123456789abcdef","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012",`+
 				`"toolkit_ref":"tkr1_00112233445566778899aabbccddeeff","tool_name":"`+tool+`","arguments":`+arguments+`}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Idempotency-Key", fmt.Sprintf("platform-%d-%s", userID, tool))

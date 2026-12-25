@@ -31,7 +31,7 @@ describe('useCardLike', () => {
     );
 
     const { result } = renderHook(() =>
-      useCardLike({ applicationId: '42', projectId: 'pub-1', initialLiked: false, initialCount: 3 }),
+      useCardLike({ applicationId: '00000042-0000-4000-8001-000000000000', projectId: 'pub-1', initialLiked: false, initialCount: 3 }),
     );
 
     expect(result.current.isLiked).toBe(false);
@@ -43,7 +43,7 @@ describe('useCardLike', () => {
 
     expect(result.current.isLiked).toBe(true);
     expect(result.current.likeCount).toBe(4);
-    expect(requestedUrl).toContain('/social/like/prompt_lib/pub-1/application/42');
+    expect(requestedUrl).toContain('/social/like/prompt_lib/pub-1/application/00000042-0000-4000-8001-000000000000');
   });
 
   it('DELETEs the like endpoint and decrements the count when already liked', async () => {
@@ -57,7 +57,7 @@ describe('useCardLike', () => {
     );
 
     const { result } = renderHook(() =>
-      useCardLike({ applicationId: '43', projectId: 'pub-1', initialLiked: true, initialCount: 5 }),
+      useCardLike({ applicationId: '00000043-0000-4000-8001-000000000000', projectId: 'pub-1', initialLiked: true, initialCount: 5 }),
     );
 
     await act(async () => {
@@ -82,7 +82,7 @@ describe('useCardLike', () => {
     );
 
     const { result } = renderHook(() =>
-      useCardLike({ applicationId: '44', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
+      useCardLike({ applicationId: '00000044-0000-4000-8001-000000000000', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
     );
 
     await act(async () => {
@@ -102,7 +102,7 @@ describe('useCardLike', () => {
 
     const { result } = renderHook(() =>
       useCardLike({
-        applicationId: '45',
+        applicationId: '00000045-0000-4000-8001-000000000000',
         projectId: 'pub-1',
         initialLiked: true,
         initialCount: 1,
@@ -114,6 +114,6 @@ describe('useCardLike', () => {
       await result.current.toggleLike();
     });
 
-    expect(calls).toEqual([['45', false, 0]]);
+    expect(calls).toEqual([['00000045-0000-4000-8001-000000000000', false, 0]]);
   });
 });

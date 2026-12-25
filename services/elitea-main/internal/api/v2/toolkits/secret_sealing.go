@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -474,8 +473,8 @@ func (h *Handler) writeToolkitWithSecrets(
 	if !ok || h.pool == nil || h.secretSealer == nil {
 		return nil, errToolkitSecretStoreUnavailable
 	}
-	projectNumber, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || projectNumber <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil, fmt.Errorf("invalid project")
 	}
 	tx, err := h.pool.Begin(ctx)
@@ -487,7 +486,7 @@ func (h *Handler) writeToolkitWithSecrets(
 	if err != nil {
 		return nil, err
 	}
-	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(projectNumber), mutations); err != nil {
+	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
 		return nil, fmt.Errorf("%w: %w", errToolkitSecretStoreUnavailable, err)
 	}
 	if err := tx.Commit(ctx); err != nil {

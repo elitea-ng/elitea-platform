@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -64,6 +66,10 @@ func newNativePool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
+	// The server runs on the converted catalog: project ids are GUIDs.
+	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 
@@ -87,7 +93,7 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 	}
 	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&liveAnchor)
 	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&idleAnchor)
-	exec(`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, 7)`, idleAnchor)
+	exec(`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, idleAnchor, objectids.ProjectIDFromTestNumber(7))
 
 	day := 24 * time.Hour
 	const idle = 30 * 24 * 3600

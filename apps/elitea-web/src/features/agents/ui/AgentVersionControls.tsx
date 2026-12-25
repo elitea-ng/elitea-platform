@@ -13,7 +13,7 @@ import { CompareVersionsButton } from './compare-versions/CompareVersionsButton'
 import { DeleteVersionDialog } from './DeleteVersionDialog';
 import { SaveNewVersionButton } from './SaveNewVersionButton';
 import { SetDefaultVersionDialog } from './SetDefaultVersionDialog';
-import { wireId, type VersionId } from '@elitea/client-core/ids';
+import { type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's version bar: the version dropdown plus "Save As
@@ -174,7 +174,7 @@ export function AgentVersionControls({
           permission. */}
       <CompareVersionsButton
         projectId={projectId}
-        applicationId={wireId(applicationId)}
+        applicationId={applicationId}
         versions={commands.visibleVersions}
         activeVersionId={activeVersionId}
       />

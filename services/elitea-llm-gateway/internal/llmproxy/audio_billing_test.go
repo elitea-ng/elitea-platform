@@ -378,7 +378,7 @@ func TestChat_DoesNotTouchTheAudioCounters(t *testing.T) {
 	h := newBudgetHandler(router, gate, 1_500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -414,7 +414,7 @@ func TestChat_FallbackTokenPriceDoesNotLogAsAudio(t *testing.T) {
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, calc))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}

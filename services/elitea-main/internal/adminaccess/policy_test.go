@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -129,18 +130,19 @@ func TestAssignmentNeedsEveryPermissionOfTheRole(t *testing.T) {
 }
 
 func TestWidenedFindsAGainInOneProjectThatAnotherProjectHides(t *testing.T) {
-	before := map[int64]Set{1: SetOf("x", "y"), 2: SetOf("y")}
-	after := map[int64]Set{1: SetOf("x", "y"), 2: SetOf("x", "y")}
+	p1, p2, p3 := objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), objectids.ProjectIDFromTestNumber(3)
+	before := map[objectids.ProjectID]Set{p1: SetOf("x", "y"), p2: SetOf("y")}
+	after := map[objectids.ProjectID]Set{p1: SetOf("x", "y"), p2: SetOf("x", "y")}
 	gain, widened := Widened(before, after)
-	if !widened || gain.ProjectID != 2 || !reflect.DeepEqual(gain.Permissions, []string{"x"}) {
+	if !widened || gain.ProjectID != p2 || !reflect.DeepEqual(gain.Permissions, []string{"x"}) {
 		t.Fatalf("gain = %+v widened=%v, want project 2 gaining x", gain, widened)
 	}
 	// A new membership is a gain too.
-	if _, widened := Widened(before, map[int64]Set{1: before[1], 2: before[2], 3: SetOf("z")}); !widened {
+	if _, widened := Widened(before, map[objectids.ProjectID]Set{p1: before[p1], p2: before[p2], p3: SetOf("z")}); !widened {
 		t.Fatal("a new project membership was not measured")
 	}
 	// Losing permissions is not.
-	if _, widened := Widened(before, map[int64]Set{1: SetOf("x")}); widened {
+	if _, widened := Widened(before, map[objectids.ProjectID]Set{p1: SetOf("x")}); widened {
 		t.Fatal("a revocation was measured as a gain")
 	}
 }
@@ -238,5 +240,18 @@ func TestOnlyASuperAdminAddsTheReidentifyPermission(t *testing.T) {
 	}
 	if SeededOnly(SecuritySignalsReidentify) {
 		t.Fatalf("%s is seeded_only; a super_admin could not add it to a custom role", SecuritySignalsReidentify)
+	}
+}
+
+// A gain in two projects is reported for the first one in GUID order, whatever
+// the order the map is read in.
+func TestWidenedNamesTheFirstProjectInGUIDOrder(t *testing.T) {
+	p1, p2 := objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)
+	before := map[objectids.ProjectID]Set{p1: SetOf("y"), p2: SetOf("y")}
+	after := map[objectids.ProjectID]Set{p1: SetOf("x", "y"), p2: SetOf("x", "y")}
+	for range 20 {
+		if gain, widened := Widened(before, after); !widened || gain.ProjectID != p1 {
+			t.Fatalf("gain = %+v, want project %s", gain, p1)
+		}
 	}
 }

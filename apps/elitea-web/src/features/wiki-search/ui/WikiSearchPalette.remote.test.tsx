@@ -55,11 +55,11 @@ function show(over: Partial<WikiSearchPaletteProps> = {}) {
   const props: WikiSearchPaletteProps = {
     open: true,
     onClose: vi.fn(),
-    source: { projectId: '7', wikiId: WIKI, versionKey: 'v1', pages: PAGES },
+    source: { projectId: '00000007-0000-4000-8001-000000000000', wikiId: WIKI, versionKey: 'v1', pages: PAGES },
     scopeTitle: null,
     onOpenResult: vi.fn(),
     onAsk: vi.fn(),
-    remote: { target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: true },
+    remote: { target: { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: true },
     onOpenSymbol: vi.fn(),
     ...over,
   };
@@ -147,7 +147,7 @@ describe('WikiSearchPalette server hits', () => {
 
   it('asks no symbol search where symbols cannot be opened', async () => {
     const user = userEvent.setup();
-    show({ remote: { target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: false } });
+    show({ remote: { target: { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: false } });
     await user.type(await screen.findByTestId('wiki-search-input'), 'rollout');
     await screen.findByTestId('wiki-search-server-result', {}, { timeout: 3000 });
     expect(invokes).toEqual(['wikis_query/search_wiki']);

@@ -48,16 +48,16 @@ afterEach(() => {
 
 describe('Pipelines Filters tab', () => {
   it('offers the Filters tab with the project tag chips', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('side-panel-tab-filters')).toContainElement(await screen.findByTestId('entity-list-filters'));
     expect(await screen.findByTestId('tags-panel-chip-alpha')).toBeInTheDocument();
   });
 
   it('shows Trending Authors on the public feed tabs', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('Trending Authors')).toBeInTheDocument();
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
@@ -65,9 +65,9 @@ describe('Pipelines Filters tab', () => {
   });
 
   it('marks a clicked chip as selected', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     const user = userEvent.setup();
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '1' });
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('tags-panel-chip-alpha'));
     await waitFor(() => expect(screen.getByTestId('tags-panel-chip-alpha')).toHaveAttribute('aria-pressed', 'true'));
@@ -76,15 +76,15 @@ describe('Pipelines Filters tab', () => {
 
 describe('Pipelines folders panel', () => {
   it('is in the Filters tab of a private project\'s All tab, with its own folder list', async () => {
-    setConfig('1');
-    server.use(http.get('/api/v2/elitea_core/entity_folders/prompt_lib/2/pipeline', () => HttpResponse.json({ items: [] })));
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '2' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    server.use(http.get('/api/v2/elitea_core/entity_folders/prompt_lib/00000002-0000-4000-8001-000000000000/pipeline', () => HttpResponse.json({ items: [] })));
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '00000002-0000-4000-8001-000000000000' });
     expect(await screen.findByTestId('entity-folder-panel')).toBeInTheDocument();
   });
 
   it('is absent in the public project, which has no folders', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByTestId('entity-list-filters');
     expect(screen.queryByTestId('entity-folder-panel')).not.toBeInTheDocument();
   });

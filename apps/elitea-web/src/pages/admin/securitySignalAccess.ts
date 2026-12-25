@@ -19,6 +19,7 @@ import { t } from '@/shared/i18n';
 
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /** The drawer's console action ids (`internal/adminaccess/console_actions.go`). */
 export const SIGNAL_ACTION = {
@@ -115,7 +116,10 @@ export function signalAgentId(signal: {
   readonly target?: { readonly type?: string | undefined; readonly id?: string | undefined } | null | undefined;
 }): string | undefined {
   const target = signal.target;
-  if (target?.type === 'application' && target.id !== undefined && /^[1-9]\d{0,17}$/.test(target.id)) return target.id;
-  if (signal.actor.type === 'agent' && /^[1-9]\d{0,17}$/.test(signal.actor.id)) return signal.actor.id;
+  if (target?.type === 'application') {
+    const application = parseObjectId(target.id);
+    if (application !== null) return application;
+  }
+  if (signal.actor.type === 'agent') return parseObjectId(signal.actor.id) ?? undefined;
   return undefined;
 }

@@ -162,7 +162,7 @@ func TestGuardrailStreamBlockEndsWithTheGuardrailError(t *testing.T) {
 	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
 	h := guardHandler(t, router, secretsRow("output", "block"))
 
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	content, errs := sseContent(t, resp.Body.String())
 	if len(errs) != 1 || errs[0] != guardrailCodeBlocked {
 		t.Fatalf("stream errors = %v, want one %s; body=%s", errs, guardrailCodeBlocked, resp.Body.String())
@@ -182,7 +182,7 @@ func TestGuardrailStreamMaskNeverSendsTheRawSecret(t *testing.T) {
 	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
 	h := guardHandler(t, router, secretsRow("output", "mask"))
 
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	content, errs := sseContent(t, resp.Body.String())
 	if len(errs) != 0 {
 		t.Fatalf("stream errors = %v", errs)
@@ -206,7 +206,7 @@ func TestGuardrailStreamMaskReleasesHeldTextWithoutAFinishChunk(t *testing.T) {
 	router.streamChan = newChunkChan(guardChatDelta("short answer "+guardTestSecret[:20], false), guardChatDelta(guardTestSecret[20:], false))
 	h := guardHandler(t, router, secretsRow("output", "mask"))
 
-	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	resp, _ := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	content, _ := sseContent(t, resp.Body.String())
 	if content != "short answer "+guardrail.MaskMarker("github-token") {
 		t.Fatalf("content = %q", content)
@@ -241,7 +241,7 @@ func TestGuardrailResponsesStreamMasksDeltasAndDoneEvents(t *testing.T) {
 
 	body := `{"model":"openai/gpt-4o","input":"hi","stream":true}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/responses", strings.NewReader(body))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	resp, verdicts := serveLogged(t, h.Responses, req)
 	if strings.Contains(resp.Body.String(), guardTestSecret[:8]) || strings.Contains(resp.Body.String(), guardTestSecret[12:24]) {
 		t.Fatalf("the client received raw secret text: %s", resp.Body.String())
@@ -258,7 +258,7 @@ func TestGuardrailAnthropicStreamMasks(t *testing.T) {
 	router.streamChan = newChunkChan(guardResponsesDelta(parts[0]), guardResponsesDelta(parts[1]), guardResponsesDelta(parts[2]))
 	h := guardHandler(t, router, secretsRow("output", "mask"))
 
-	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "42"))
+	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 	if strings.Contains(resp.Body.String(), guardTestSecret[:8]) || strings.Contains(resp.Body.String(), guardTestSecret[12:24]) {
 		t.Fatalf("the client received raw secret text: %s", resp.Body.String())
 	}
@@ -273,7 +273,7 @@ func TestGuardrailAnthropicStreamBlock(t *testing.T) {
 	router.streamChan = newChunkChan(guardResponsesDelta(parts[0]), guardResponsesDelta(parts[1]), guardResponsesDelta(parts[2]))
 	h := guardHandler(t, router, secretsRow("output", "block"))
 
-	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "42"))
+	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 	if !strings.Contains(resp.Body.String(), "event: error") || !strings.Contains(resp.Body.String(), guardrailCodeBlocked) {
 		t.Fatalf("no guardrail error event: %s", resp.Body.String())
 	}
@@ -290,7 +290,7 @@ func TestGuardrailUnaryOutputMaskAndInputBlock(t *testing.T) {
 		}},
 	}}}
 	h := guardHandler(t, router, secretsRow("output", "mask"))
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusOK || strings.Contains(resp.Body.String(), "ghp_") ||
 		!strings.Contains(resp.Body.String(), guardrail.MaskMarker("github-token")) {
 		t.Fatalf("unary answer not masked: %d %s", resp.Code, resp.Body.String())
@@ -301,7 +301,7 @@ func TestGuardrailUnaryOutputMaskAndInputBlock(t *testing.T) {
 	h2 := guardHandler(t, router2, secretsRow("input", "block"))
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"use ` + guardTestSecret + `"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	resp2, verdicts2 := serveLogged(t, h2.Chat, req)
 	if resp2.Code != http.StatusBadRequest || !strings.Contains(resp2.Body.String(), guardrailCodeBlocked) {
 		t.Fatalf("input block = %d %s", resp2.Code, resp2.Body.String())
@@ -319,7 +319,7 @@ func TestGuardrailInputMaskReachesTheProviderMasked(t *testing.T) {
 		WithGovernancePolicy(fixedPolicy{snapshotOf(t, secretsRow("input", "mask"))}, nil, nil))
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"use ` + guardTestSecret + `"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	h.Chat(rec, req)
 	router.mu.Lock()
@@ -339,7 +339,7 @@ func TestGuardrailEmbeddingsSkipOutputAndUnflaggedInputRows(t *testing.T) {
 	h := guardHandler(t, router, secretsRow("input", "block"), secretsRow("output", "block"))
 	body := `{"model":"openai/text-embedding-3-small","input":"` + guardTestSecret + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(body))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	resp, verdicts := serveLogged(t, h.Embeddings, req)
 	if resp.Code != http.StatusOK || len(verdicts) != 0 {
 		t.Fatalf("a row without apply_to_embeddings ran on embeddings: %d %+v", resp.Code, verdicts)
@@ -351,7 +351,7 @@ func TestGuardrailEmbeddingsSkipOutputAndUnflaggedInputRows(t *testing.T) {
 	})
 	h2 := guardHandler(t, &trackingRouter{}, optIn)
 	req2 := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(body))
-	req2.Header.Set(headerProjectID, "42")
+	req2.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	resp2, _ := serveLogged(t, h2.Embeddings, req2)
 	if resp2.Code != http.StatusBadRequest {
 		t.Fatalf("an apply_to_embeddings row did not run: %d %s", resp2.Code, resp2.Body.String())
@@ -385,7 +385,7 @@ func TestGuardrailAdapterTimeoutClosedRefuses(t *testing.T) {
 	srv := slowClassifier(t)
 	router := &trackingRouter{}
 	h := guardHandler(t, router, adapterGuardRow(srv.URL, guardrail.FailClosed))
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), guardrailCodeUnavailable) {
 		t.Fatalf("closed timeout = %d %s", resp.Code, resp.Body.String())
 	}
@@ -402,7 +402,7 @@ func TestGuardrailAdapterTimeoutOpenProceedsAndFlags(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
 	h := guardHandler(t, router, adapterGuardRow(srv.URL, guardrail.FailOpen))
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusOK || !router.called.Load() {
 		t.Fatalf("open timeout did not proceed: %d %s", resp.Code, resp.Body.String())
 	}
@@ -503,13 +503,13 @@ func TestGuardrailRefusalBodyNamesKindStageAndReferenceOnly(t *testing.T) {
 			var resp *httptest.ResponseRecorder
 			switch tc.writer {
 			case "unary":
-				resp, _ = serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+				resp, _ = serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 			case "openai_stream":
 				router.streamChan = streamChunks()
-				resp, _ = serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+				resp, _ = serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 			case "anthropic_stream":
 				router.streamChan = anthropicChunks()
-				resp, _ = serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "42"))
+				resp, _ = serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 			}
 			body := resp.Body.String()
 			for _, marker := range []string{refusalRowMarker, refusalDetectorMarker, refusalLabelMarker, refusalScoreMarker} {
@@ -559,7 +559,7 @@ func TestGuardrailRefusalReferenceIsTheSignalsNoticeReference(t *testing.T) {
 			stage = "output"
 			parts := splitAnswer()
 			router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
-			req = chatReqWithProject(t, "42", true)
+			req = chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true)
 		}
 		h := signalGuardHandler(t, router, pub, secretsRow(stage, "block"))
 		resp, _ := serveLogged(t, h.Chat, req)

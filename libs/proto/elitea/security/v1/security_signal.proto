@@ -41,11 +41,12 @@ message ReportedSignalV1 {
   // When the event happened, Unix milliseconds: no older than one hour and
   // no more than five minutes ahead of Main's clock.
   int64 occurred_at_unix_ms = 4;
-  // The project whose control fired, when the reporter's control belongs to
-  // one; 0 for none (the platform partition). A reporter names only the
+  // The project whose control fired (an object id, see "Object ids" in
+  // elitea/runtime/v1/common.proto), when the reporter's control belongs to
+  // one; empty for none (the platform partition). A reporter names only the
   // project of its own call, never one taken from unverified caller input.
   // Main refuses a project that does not exist.
-  int64 project_id = 5;
+  string project_id = 21;
   // The person the signal is about, as a numeric user id; 0 for none. Main
   // replaces it with the person's surrogate and never stores the id.
   int64 actor_user_id = 6;
@@ -63,6 +64,7 @@ message ReportedSignalV1 {
   // not after occurred_at_unix_ms and within the same one-hour bound.
   int64 first_seen_unix_ms = 10;
   reserved 11 to 20;
+  reserved 5;
 }
 
 message ReportRequestV1 {

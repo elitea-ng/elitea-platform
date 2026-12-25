@@ -138,6 +138,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -310,11 +311,11 @@ func queueFilters(params queueParams) (where string, args []any) {
 		add(`m.entity_id = %[1]s`, params.entityID)
 	}
 	if params.projectID != "" {
-		// A non-numeric project_id filters to NOTHING rather than being dropped:
+		// A project_id that is no GUID filters to NOTHING rather than being dropped:
 		// silently ignoring an unparseable filter returns the whole queue to a
 		// caller who asked for one project's slice of it.
-		id, err := strconv.Atoi(params.projectID)
-		if err != nil {
+		id, ok := objectids.Param[objectids.ProjectID](params.projectID)
+		if !ok {
 			return " WHERE FALSE", nil
 		}
 		add(`m.project_id = %[1]s`, id)
@@ -463,7 +464,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 	// e-mail is a second channel that never fails the decision (ADR-0024 WP7).
 	h.mailDecision(r.Context(), row)
 	if h.events != nil && row != nil {
-		h.events.Emit(r.Context(), strconv.FormatInt(row.ProjectID.Int64(), 10), "moderation.request.decided", map[string]any{
+		h.events.Emit(r.Context(), row.ProjectID.String(), "moderation.request.decided", map[string]any{
 			"request_id": row.ID,
 			"issue_type": row.IssueType,
 			"status":     row.Status,
@@ -883,7 +884,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, notifications, err := h.deleteOwnRequests(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), entityID, userID)
+	rows, notifications, err := h.deleteOwnRequests(r.Context(), projectID, entityID, userID)
 	if err != nil {
 		writeModerationError(w, http.StatusInternalServerError, "failed to delete the app request")
 		return
@@ -960,9 +961,10 @@ func isEmptyMeta(raw json.RawMessage) bool {
 	return trimmed == "" || trimmed == "null" || trimmed == "{}"
 }
 
-func pathProjectID(r *http.Request) (int, bool) {
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	return projectID, err == nil && projectID > 0
+// pathProjectID reads the project of the address. Text that is not a GUID is
+// the project nobody has, so a number answers as a GUID with no project.
+func pathProjectID(r *http.Request) (objectids.ProjectID, bool) {
+	return pathproject.Of(chi.URLParam(r, "projectID")), true
 }
 
 // requesterID resolves the authenticated author.

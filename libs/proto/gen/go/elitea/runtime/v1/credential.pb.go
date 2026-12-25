@@ -80,7 +80,7 @@ type BoundToolInvocationV1 struct {
 	// the same id with any other field changed is refused.
 	InvocationId string `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
 	ToolCallId   string `protobuf:"bytes,2,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
-	ToolkitId    int64  `protobuf:"varint,3,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId    string `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// Canonical operation id, for example "jira.issue.read".
 	OperationId string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	// Canonical resource, for example "jira:project/KEY".
@@ -136,11 +136,11 @@ func (x *BoundToolInvocationV1) GetToolCallId() string {
 	return ""
 }
 
-func (x *BoundToolInvocationV1) GetToolkitId() int64 {
+func (x *BoundToolInvocationV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *BoundToolInvocationV1) GetOperationId() string {
@@ -343,17 +343,17 @@ var File_elitea_runtime_v1_credential_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_credential_proto_rawDesc = "" +
 	"\n" +
-	"\"elitea/runtime/v1/credential.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\"\xc9\x02\n" +
+	"\"elitea/runtime/v1/credential.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\"\xcf\x02\n" +
 	"\x15BoundToolInvocationV1\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12 \n" +
 	"\ftool_call_id\x18\x02 \x01(\tR\n" +
 	"toolCallId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x03 \x01(\x03R\ttoolkitId\x12!\n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitId\x12!\n" +
 	"\foperation_id\x18\x04 \x01(\tR\voperationId\x12!\n" +
 	"\fresource_ref\x18\x05 \x01(\tR\vresourceRef\x12F\n" +
 	"\x10arguments_digest\x18\x06 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\x0fargumentsDigest\x126\n" +
-	"\x17credential_reference_id\x18\a \x01(\tR\x15credentialReferenceIdJ\x04\b\b\x10\x10\"\xb1\x03\n" +
+	"\x17credential_reference_id\x18\a \x01(\tR\x15credentialReferenceIdJ\x04\b\b\x10\x10J\x04\b\x03\x10\x04\"\xb1\x03\n" +
 	"\x14CredentialEnvelopeV1\x12#\n" +
 	"\rredemption_id\x18\x01 \x01(\tR\fredemptionId\x12?\n" +
 	"\x04kind\x18\x02 \x01(\x0e2+.elitea.runtime.v1.CredentialEnvelopeKindV1R\x04kind\x12Q\n" +

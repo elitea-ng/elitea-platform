@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +55,7 @@ func (r *LocalChildTurnsRepo) PrepareChildConversation(
 	if r == nil || r.pool == nil {
 		return localturn.ChildConversation{}, localturn.ErrUnavailable
 	}
-	project := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	project := request.ProjectID.String()
 	schema, err := tenantSchema(project)
 	if err != nil {
 		return localturn.ChildConversation{}, localturn.ErrInvalid
@@ -73,7 +72,7 @@ func (r *LocalChildTurnsRepo) PrepareChildConversation(
 
 	var existing localturn.ChildConversation
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT conversation.uuid::text,
+SELECT conversation.id::text,
        COALESCE(conversation.meta ->> 'input_sha256', ''),
        COALESCE(conversation.meta ->> 'child_execution_id', ''),
        COALESCE(conversation.meta ->> 'child_response_message_id', ''),
@@ -132,9 +131,9 @@ func (r *LocalChildTurnsRepo) createChildConversation(
 	var conversationID objectids.ConversationID
 	created := localturn.ChildConversation{Created: true, InputSHA256: request.InputSHA256}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema),
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema),
 		childConversationName(request.Name), request.ActorUserID, string(meta), localturn.ChildConversationSource,
 	).Scan(&conversationID, &created.ConversationUUID); err != nil {
 		return localturn.ChildConversation{}, fmt.Errorf("local child turn: create conversation: %w", err)
@@ -222,14 +221,14 @@ func (r *LocalChildTurnsRepo) RecordChildStart(ctx context.Context, projectID ob
 	if r == nil || r.pool == nil {
 		return localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return localturn.ErrInvalid
 	}
 	if _, err := r.pool.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_conversations
    SET meta = meta || jsonb_build_object('child_execution_id', $2::text, 'child_response_message_id', $3::uuid::text)
- WHERE uuid = $1::uuid AND source = $4`, schema),
+ WHERE id = $1::uuid AND source = $4`, schema),
 		conversationUUID, executionID, responseMessageID, localturn.ChildConversationSource); err != nil {
 		return fmt.Errorf("local child turn: record start: %w", err)
 	}
@@ -244,7 +243,7 @@ func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, proj
 	if r == nil || r.pool == nil || conversationUUID == "" {
 		return
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return
 	}
@@ -263,7 +262,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 	if r == nil || r.pool == nil {
 		return localturn.ChildTurnState{}, localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return localturn.ChildTurnState{}, localturn.ErrInvalid
 	}
@@ -273,7 +272,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 	var responseID, executionID, failure, text *string
 	var interrupt []byte
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT conversation.uuid::text,
+SELECT conversation.id::text,
        conversation.meta ->> 'child_response_message_id',
        response.id,
        response.task_id,

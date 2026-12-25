@@ -53,7 +53,7 @@ interface IncomingMessageGroupSync extends MessageGroupWire {
 
 /** The active conversation state this hook merges an incoming message_group into. */
 interface ChatConversationForSync {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly chat_history?: readonly ChatMessage[];
   readonly participants?: readonly MessageParticipantWire[];
   readonly isNamingPending?: boolean;

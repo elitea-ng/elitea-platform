@@ -68,8 +68,8 @@ export interface SecuritySignalView {
   confidence: string | null;
   category: string;
   time: string;
-  /** 0 is the platform partition. */
-  projectId: ObjectId;
+  /** null is the platform partition. */
+  projectId: ObjectId | null;
   /** subject, affected, or what a later server sends. */
   actorRole: string;
   /** server, client or client_attested. */
@@ -158,7 +158,7 @@ export async function fetchSecuritySignal(link: SignalLink, client: ApiClient = 
 /** One read, never retried: a refusal or a missing signal shows its state once. */
 export function useSecuritySignal(link: SignalLink | null, enabled: boolean) {
   return useQuery({
-    queryKey: ['security-signal', link?.signalId ?? '', link?.scope.kind ?? '', link?.scope.kind === 'project' ? link.scope.projectId : 0] as const,
+    queryKey: ['security-signal', link?.signalId ?? '', link?.scope.kind ?? '', link?.scope.kind === 'project' ? link.scope.projectId : null] as const,
     enabled: enabled && link !== null,
     retry: false,
     refetchOnWindowFocus: false,

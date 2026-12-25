@@ -228,7 +228,7 @@ type Store interface {
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 	// Projects lists the projects whose tenant schema holds
 	// agent_heartbeat_settings.
-	Projects(ctx context.Context) ([]int64, error)
+	Projects(ctx context.Context) ([]objectids.ProjectID, error)
 	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
 	// DueAgents lists the enabled agents whose next wake is at or before
 	// now, oldest first, at most limit.
@@ -358,7 +358,7 @@ func (s *Service) Scan(ctx context.Context) (PassResult, error) {
 			result.Truncated = true
 			break
 		}
-		agents, err := s.cfg.Store.DueAgents(ctx, objectids.ProjectIDFromInt64(projectID), now, budget+1)
+		agents, err := s.cfg.Store.DueAgents(ctx, projectID, now, budget+1)
 		if err != nil {
 			s.cfg.Logger.Error("heartbeat: list the due agents", "project_id", projectID, "err", err)
 			continue
@@ -368,7 +368,7 @@ func (s *Service) Scan(ctx context.Context) (PassResult, error) {
 		}
 		projectOn := true
 		if len(agents) > 0 {
-			if projectOn, err = s.cfg.Store.ProjectEnabled(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+			if projectOn, err = s.cfg.Store.ProjectEnabled(ctx, projectID); err != nil {
 				s.cfg.Logger.Error("heartbeat: read the project switch", "project_id", projectID, "err", err)
 				continue
 			}
@@ -700,7 +700,7 @@ func (s *Service) mandate(ctx context.Context, agent Agent, release Release) (se
 	}
 	target := runmandate.Target{
 		Origin: OriginAgentHeartbeat, TenantProjectID: agent.ProjectID,
-		ResourceID: fmt.Sprintf("%d", agent.ApplicationID), ApplicationVersionID: release.VersionID,
+		ResourceID: agent.ApplicationID.String(), ApplicationVersionID: release.VersionID,
 	}
 	authority, err := s.cfg.Mandates.Admit(ctx, agent.MandateID, target)
 	if err == nil && authority.SubjectUserID != agent.OwnerUserID {

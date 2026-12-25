@@ -89,7 +89,7 @@ export interface AgentToolAssociation {
 
 /** One entry of `AgentPipelineVersionSelector`'s version dropdown — ported field subset of the baseline's `applicationData.versions[]` entry (`AgentPipelineVersionSelector.jsx:62-71`). */
 export interface AgentPipelineVersionOption {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly created_at?: string | undefined;
   readonly status?: string | undefined;

@@ -49,6 +49,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	applicationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
@@ -156,7 +157,7 @@ func TestImportKeepsTheDataOfATagTheProjectAlreadyHas(t *testing.T) {
 	pool := newImportLinkPool(t)
 	seedVariableStoreProject(t, pool)
 	roundTripExec(t, pool,
-		`INSERT INTO p_1.tags (name, data) VALUES ('release', '{"colour":"green"}'::jsonb)`)
+		`INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ('release', '{"colour":"green"}'::jsonb)`)
 
 	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool)), importTagsBody())
 	if recorder.Code != http.StatusCreated {
@@ -168,8 +169,8 @@ func TestImportKeepsTheDataOfATagTheProjectAlreadyHas(t *testing.T) {
 		"release":  `{"colour":"green"}`,
 		"internal": `null`,
 	})
-	if count := importLinkCount(t, pool, `SELECT COUNT(*) FROM p_1.tags WHERE name = 'release'`); count != 1 {
-		t.Errorf("p_1.tags holds %d rows named 'release', want the one shared row", count)
+	if count := importLinkCount(t, pool, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.tags WHERE name = 'release'`); count != 1 {
+		t.Errorf("p_00000000000000000000000000000001.tags holds %d rows named 'release', want the one shared row", count)
 	}
 }
 
@@ -209,18 +210,18 @@ func importTagsBody() []map[string]any {
 
 // assertStoredTags reads the association and the tag rows — the store the
 // editor writes, the export reads and the publish validation counts.
-func assertStoredTags(t *testing.T, pool *pgxpool.Pool, versionID int, want map[string]string) {
+func assertStoredTags(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, want map[string]string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rows, err := pool.Query(ctx, `
 SELECT tag.name, COALESCE(tag.data::text, 'null')
-FROM p_1.application_version_tag_association AS association
-JOIN p_1.tags AS tag ON tag.id = association.tag_id
+FROM p_00000000000000000000000000000001.application_version_tag_association AS association
+JOIN p_00000000000000000000000000000001.tags AS tag ON tag.id = association.tag_id
 WHERE association.version_id = $1
 ORDER BY tag.name`, versionID)
 	if err != nil {
-		t.Fatalf("read p_1.application_version_tag_association: %v", err)
+		t.Fatalf("read p_00000000000000000000000000000001.application_version_tag_association: %v", err)
 	}
 	defer rows.Close()
 	got := map[string]string{}
@@ -240,14 +241,14 @@ ORDER BY tag.name`, versionID)
 // assertGetVersionTags reads the version-detail GET the agent editor reloads
 // through — the read #345 repaired, and the one a user sees the tag control
 // filled from.
-func assertGetVersionTags(t *testing.T, pool *pgxpool.Pool, applicationID, versionID int, want map[string]string) {
+func assertGetVersionTags(t *testing.T, pool *pgxpool.Pool, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, want map[string]string) {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		applicationsapi.NewHandler(nil, pool).GetVersion)
 
 	request := httptest.NewRequest(http.MethodGet,
-		versionPath("/version/prompt_lib/1", applicationID, versionID), nil)
+		versionPath("/version/prompt_lib/00000000-0000-0000-0000-000000000001", applicationID, versionID), nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

@@ -23,7 +23,7 @@ function mock(agent = workforceAgent({ scorecard: scorecard() }), proposals = [w
         conversations: 3,
         conversations_led: 1,
         teams: [],
-        nested_by: [{ application_id: 30, name: 'Router' }],
+        nested_by: [{ application_id: '00000030-0000-4000-8001-000000000000', name: 'Router' }],
         schedules: 1,
         triggers: 0,
         published_versions: 2,
@@ -41,13 +41,13 @@ afterEach(() => resetGeneratedClient());
 
 describe('WorkforcePanel', () => {
   it('asks to save the agent first', () => {
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={undefined} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={undefined} />);
     expect(screen.getByTestId('agent-workforce-unsaved')).toBeInTheDocument();
   });
 
   it('shows the state, the scorecard and the proposals', async () => {
     mock();
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-workforce-state')).toHaveTextContent('Active');
     expect(screen.getByTestId('agent-workforce-scorecard')).toHaveTextContent('25%');
     expect(await screen.findByTestId('agent-workforce-proposal-7')).toHaveTextContent('reviewer agent');
@@ -57,7 +57,7 @@ describe('WorkforcePanel', () => {
     mock(workforceAgent({ scorecard: scorecard() }), [
       workforceProposal({ source: 'policy', policy_rule: 'unused', proposer_application_id: null, execution_id: null }),
     ]);
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-workforce-proposal-7')).toHaveTextContent('workforce policy (rule unused)');
   });
 
@@ -74,7 +74,7 @@ describe('WorkforcePanel', () => {
         return HttpResponse.json({ code: 'workforce_forbidden' }, { status: 403 });
       }),
     );
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-workforce-state')).toHaveTextContent('Active');
     expect(screen.queryByTestId('agent-workforce-scorecard')).toBeNull();
     expect(screen.queryByTestId('agent-workforce-no-scorecard')).toBeNull();
@@ -91,7 +91,7 @@ describe('WorkforcePanel', () => {
         return HttpResponse.json(workforceProposal({ status: 'approved' }));
       }),
     );
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-approve-7'));
     expect(await screen.findByTestId('agent-workforce-impact-nested')).toHaveTextContent('Router');
     await userEvent.click(screen.getByTestId('agent-workforce-confirm-nested'));
@@ -101,11 +101,11 @@ describe('WorkforcePanel', () => {
 
   it('badges an automatically hired agent on probation, until a manager keeps it', async () => {
     mock(workforceAgent({ auto_hired_at: '2026-11-10T00:00:00Z', probation_until: '2026-11-24T00:00:00Z' }), []);
-    const first = renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    const first = renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByText(/On probation until/)).toBeInTheDocument();
     first.unmount();
     mock(workforceAgent({ auto_hired_at: '2026-11-10T00:00:00Z', probation_until: '2026-11-24T00:00:00Z', probation_reviewed_at: '2026-11-12T00:00:00Z' }), []);
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('agent-workforce-state');
     expect(screen.queryByText(/On probation until/)).toBeNull();
   });
@@ -119,7 +119,7 @@ describe('WorkforcePanel', () => {
         return HttpResponse.json(workforceAgent());
       }),
     );
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-workforce-state')).toHaveTextContent('Retired');
     await userEvent.click(screen.getByTestId('agent-workforce-reinstate'));
     await waitFor(() => expect(called).toBe(true));
@@ -132,7 +132,7 @@ describe('WorkforcePanel', () => {
         HttpResponse.json({ error: 'workforce_guard_refused', code: 'workforce_guard_refused', message: 'A critical-tier agent is exempt.' }, { status: 403 }),
       ),
     );
-    renderWithQueryAndTheme(<WorkforcePanel projectId="1" applicationId={41} />);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-propose'));
     await userEvent.type(screen.getByTestId('agent-workforce-propose-rationale'), 'Unused for months');
     await userEvent.click(screen.getByRole('button', { name: 'Propose' }));

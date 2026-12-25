@@ -49,7 +49,7 @@ export const marketplaceTeamDetailLeadPositionMax = 16;
 export const MarketplaceTeamDetail = zod
   .object({
     version_id: zod
-      .string()
+      .uuid()
       .describe("The team listing version these members belong to."),
     floor_policy: zod.string().describe("`addressed` or `lead`."),
     lead_position: zod

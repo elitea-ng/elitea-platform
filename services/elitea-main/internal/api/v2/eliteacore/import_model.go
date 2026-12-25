@@ -2,12 +2,9 @@ package eliteacore
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
-	"strconv"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -65,17 +62,17 @@ func (h *Handler) importModelResolverFor(ctx context.Context, projectID string) 
 	if h.importModels == nil {
 		return importModelResolver{}
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || project <= 0 {
+	project, known := objectids.Param[objectids.ProjectID](projectID)
+	if !known {
 		return importModelResolver{}
 	}
-	public, err := strconv.ParseInt(publicProjectIDOrDefault(), 10, 32)
-	if err != nil || public <= 0 {
+	public, known := objectids.Param[objectids.ProjectID](publicProjectIDOrDefault())
+	if !known {
 		return importModelResolver{}
 	}
 	catalog, err := h.importModels.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(project)),
-		PublicProjectID: objectids.ProjectIDFromInt64(int64(public)), IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: project,
+		PublicProjectID: public, IncludeShared: true,
 	})
 	if err != nil {
 		// The run resolves the model again; an import is not refused because
@@ -84,42 +81,17 @@ func (h *Handler) importModelResolverFor(ctx context.Context, projectID string) 
 			"project_id", projectID, "error", err)
 		return importModelResolver{}
 	}
-	return importModelResolver{catalog: catalog, projectID: objectids.ProjectIDFromInt64(int64(int32(project))), ready: true}
+	return importModelResolver{catalog: catalog, projectID: project, ready: true}
 }
 
-// importedModelProjectID reads `model_project_id` as an export writes it (a
-// decimal string) or as the editor does (a number).
+// importedModelProjectID reads `model_project_id` as an export writes it: the
+// project's GUID as text. A number or any other text names no project.
 func importedModelProjectID(value any) (objectids.ProjectID, bool) {
-	var parsed int64
-	switch typed := value.(type) {
-	case string:
-		number, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	case json.Number:
-		number, err := typed.Int64()
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	case float64:
-		if typed != math.Trunc(typed) {
-			return 0, false
-		}
-		parsed = int64(typed)
-	case int:
-		parsed = int64(typed)
-	case int64:
-		parsed = typed
-	default:
-		return 0, false
+	text, isText := value.(string)
+	if !isText {
+		return objectids.ProjectID{}, false
 	}
-	if parsed <= 0 || parsed > math.MaxInt32 {
-		return 0, false
-	}
-	return objectids.ProjectIDFromInt64(parsed), true
+	return objectids.Param[objectids.ProjectID](strings.TrimSpace(text))
 }
 
 // find is the catalogue item the settings name: the exact (name, project)
@@ -176,7 +148,7 @@ func (r importModelResolver) resolve(settings map[string]any) *importModelResolu
 	settings["model_name"] = item.Name
 	settings["model_project_id"] = item.ProjectID
 	resolution := &importModelResolution{
-		Name: item.Name, ProjectID: objectids.ProjectIDFromInt64(int64(item.ProjectID)), Defaulted: defaulted, Requested: requested,
+		Name: item.Name, ProjectID: item.ProjectID, Defaulted: defaulted, Requested: requested,
 	}
 	if item.ContextWindow != nil && !item.ContextWindowFallback {
 		window := *item.ContextWindow

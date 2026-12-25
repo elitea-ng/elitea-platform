@@ -38,7 +38,7 @@ export function shareScopeOf(model: Pick<PlatformModel, 'share_scope'>): ShareSc
 }
 
 /** One row's granted project ids, as a plain array the form can hold. */
-export function sharedWithOf(model: Pick<PlatformModel, 'shared_with'>): readonly number[] {
+export function sharedWithOf(model: Pick<PlatformModel, 'shared_with'>): readonly string[] {
   return (model.shared_with ?? []).filter((id) => idOrNone(id) !== undefined);
 }
 

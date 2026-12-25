@@ -68,7 +68,7 @@ type RoleMissingError struct {
 }
 
 func (e RoleMissingError) Error() string {
-	return fmt.Sprintf("scimdirectory: project %d has no role %q", e.ProjectID, e.RoleName)
+	return fmt.Sprintf("scimdirectory: project %s has no role %q", e.ProjectID, e.RoleName)
 }
 
 // UnknownMemberError reports a member value that names no account.
@@ -91,7 +91,7 @@ type UnknownProjectError struct {
 }
 
 func (e UnknownProjectError) Error() string {
-	return fmt.Sprintf("scimdirectory: no project %d", e.ProjectID)
+	return fmt.Sprintf("scimdirectory: no project %s", e.ProjectID)
 }
 
 // Group is one binding as SCIM sees it: the resource, plus the two authored
@@ -128,7 +128,7 @@ type GroupMember struct {
 }
 
 const groupColumns = `binding.id, binding.display_name, binding.external_id,
-	COALESCE(binding.project_id, 0), binding.role_name, binding.mode, COALESCE(project.name, ''),
+	COALESCE(binding.project_id, '00000000-0000-0000-0000-000000000000'::uuid), binding.role_name, binding.mode, COALESCE(project.name, ''),
 	binding.created_at, binding.updated_at`
 
 const groupSource = `elitea_auth.scim_group_bindings AS binding
@@ -270,7 +270,7 @@ func (spec BindingSpec) normalised() (BindingSpec, error) {
 		return spec, errors.New("scimdirectory: displayName is required")
 	case spec.RoleName == "":
 		return spec, errors.New("scimdirectory: a role name is required")
-	case spec.Mode == BindingModeAdministration && spec.ProjectID != 0:
+	case spec.Mode == BindingModeAdministration && !spec.ProjectID.IsZero():
 		return spec, errors.New("scimdirectory: an administration binding names no project")
 	case spec.Mode != BindingModeProject && spec.Mode != BindingModeAdministration:
 		return spec, fmt.Errorf("scimdirectory: unknown binding mode %q", spec.Mode)
@@ -324,7 +324,7 @@ func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, chec
 		}
 		err := write.tx.QueryRow(ctx,
 			`INSERT INTO elitea_auth.scim_group_bindings (display_name, mode, project_id, role_name)
-			 VALUES ($1, $2, NULLIF($3, 0), $4) RETURNING id`,
+			 VALUES ($1, $2, NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $4) RETURNING id`,
 			spec.DisplayName, spec.Mode, spec.ProjectID, spec.RoleName).Scan(&id)
 		if isUniqueViolation(err) {
 			return ErrConflict
@@ -405,7 +405,7 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 
 		if _, err := tx.Exec(ctx,
 			`UPDATE elitea_auth.scim_group_bindings
-			    SET display_name = $2, mode = $3, project_id = NULLIF($4, 0), role_name = $5,
+			    SET display_name = $2, mode = $3, project_id = NULLIF($4::uuid, '00000000-0000-0000-0000-000000000000'::uuid), role_name = $5,
 			        updated_at = now()
 			  WHERE id = $1`,
 			id, spec.DisplayName, spec.Mode, spec.ProjectID, spec.RoleName); isUniqueViolation(err) {
@@ -1032,7 +1032,7 @@ func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, mem
 		}
 	}
 	if s.memoryUsers != nil && len(left) > 0 {
-		if _, err := s.memoryUsers.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(int64(binding.ProjectID)), left...); err != nil {
+		if _, err := s.memoryUsers.EnqueueMemoryUsers(ctx, tx, binding.ProjectID, left...); err != nil {
 			return err
 		}
 	}
@@ -1081,7 +1081,7 @@ func resolveRoleID(ctx context.Context, db queryRower, projectID objectids.Proje
 func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 	var binding Group
 	err := tx.QueryRow(ctx,
-		`SELECT id, display_name, external_id, COALESCE(project_id, 0), role_name, mode, created_at, updated_at
+		`SELECT id, display_name, external_id, COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, mode, created_at, updated_at
 		   FROM elitea_auth.scim_group_bindings WHERE id = $1 FOR UPDATE`, id).
 		Scan(&binding.ID, &binding.DisplayName, &binding.ExternalID,
 			&binding.ProjectID, &binding.RoleName, &binding.Mode, &binding.CreatedAt, &binding.UpdatedAt)

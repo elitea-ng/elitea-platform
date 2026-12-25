@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 	queries := &currentConfigurationLifecycleQueriesStub{
 		claimRows: []sqlcgen.ClaimConfigurationLifecycleEventsRow{{
 			EventID:           "11111111-1111-4111-8111-111111111111",
-			ResourceProjectID: 7,
+			ResourceProjectID: objectids.PG(g7Project(7)),
 			ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 			Revision:          3,
 			Operation:         string(configurationapp.CurrentConfigurationUpdated),
@@ -47,7 +48,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 		t.Fatalf("events=%#v", events)
 	}
 	event := events[0]
-	if event.EventID != queries.claimRows[0].EventID || event.ProjectID != 7 ||
+	if event.EventID != queries.claimRows[0].EventID || event.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		event.ConfigurationUUID != queries.claimRows[0].ConfigurationUuid || event.Revision != 3 ||
 		event.Operation != configurationapp.CurrentConfigurationUpdated || event.ActorID != 42 ||
 		event.AttemptCount != 2 || event.LeaseToken != "lease.batch-1" ||
@@ -227,9 +228,9 @@ func TestCurrentConfigurationLifecycleSQLContainsOrderingAndLeaseFences(t *testi
 		"candidate.lease_expires_at <= authority_clock.observed_at",
 		"attempt_count = outbox.attempt_count + 1",
 		"outbox.state = 'PROCESSING'",
-		"outbox.lease_owner = sqlc.arg('lease_token')::text",
+		"outbox.lease_owner = sqlc.arg(lease_token)::text",
 		"outbox.lease_expires_at > authority_clock.observed_at",
-		"sqlc.arg('retry_delay_millis')::bigint * interval '1 millisecond'",
+		"sqlc.arg(retry_delay_millis)::bigint * interval '1 millisecond'",
 	}
 	for _, fragment := range fragments {
 		if !strings.Contains(source, fragment) {
@@ -243,7 +244,7 @@ func currentConfigurationLifecycleClaimRowForTest(
 ) sqlcgen.ClaimConfigurationLifecycleEventsRow {
 	return sqlcgen.ClaimConfigurationLifecycleEventsRow{
 		EventID:           eventID,
-		ResourceProjectID: 7,
+		ResourceProjectID: objectids.PG(g7Project(7)),
 		ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 		Revision:          1,
 		Operation:         string(configurationapp.CurrentConfigurationCreated),

@@ -318,7 +318,7 @@ pub(super) fn tavily_settings(uuid: &str, extra: &Value) -> Value {
         "tavily_configuration": {
             "api_key": "tvly-fixture",
             "configuration_uuid": uuid,
-            "configuration_project_id": 7,
+            "configuration_project_id": "00000000-0000-0000-0000-000000000007",
             "configuration_type": "tavily",
         }
     });

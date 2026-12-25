@@ -127,3 +127,15 @@ func TestACallerWithNoSignedInUserIsRefused(t *testing.T) {
 		t.Fatalf("status %d, proposed %v: an anonymous caller reached the service", recorder.Code, service.proposed)
 	}
 }
+
+// A would-deny row with no toolkit leaves the field out: a 16-byte GUID is
+// never "empty" to omitempty, so only omitzero drops the nil GUID.
+func TestWouldDenyOmitsTheNilToolkitGUID(t *testing.T) {
+	raw, err := json.Marshal(WouldDeny{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "toolkit_id") {
+		t.Fatalf("nil toolkit GUID was written: %s", raw)
+	}
+}

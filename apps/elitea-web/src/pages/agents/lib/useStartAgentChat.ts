@@ -13,7 +13,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { applicationParticipant } from '@/shared/lib/editorTestConversation';
 import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** `ChatBox` truncates a conversation name to 50 characters; match it so the sidebar entry reads the same everywhere. */
 const MAX_CONVERSATION_NAME = 50;
@@ -75,7 +75,7 @@ function runVersionOf(detail: ApplicationDetail): { readonly versionId: string; 
   const versions = detail.versions;
   const versionId = defaultRunVersionId(versions, versions.find((version) => version.is_default === true)?.id);
   if (versionId === undefined) return undefined;
-  const agentType = versions.find((version) => wireId(version.id) === versionId)?.agent_type ?? 'openai';
+  const agentType = versions.find((version) => version.id === versionId)?.agent_type ?? 'openai';
   return { versionId: String(versionId), agentType };
 }
 
@@ -103,7 +103,7 @@ export function useStartAgentChat(projectId: string | undefined) {
       setStartingId(applicationId);
       setError(undefined);
       try {
-        const detail = unwrapBody(await getApplication(projectId, wireId(applicationId))) as ApplicationDetail;
+        const detail = unwrapBody(await getApplication(projectId, applicationId)) as ApplicationDetail;
         const run = runVersionOf(detail);
         if (run === undefined) {
           setError(t('pages.agents.list.chatNoVersion', 'This agent has no saved version to chat with.'));

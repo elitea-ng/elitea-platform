@@ -11,7 +11,7 @@ import { encodeSafePathSegment } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { IDEMPOTENT_RELATION_ERRORS } from './toolPicker.constants';
 import type { PickerToolEntry } from './toolPicker.types';
-import { type AgentId, type ToolkitId, type VersionId, hasId, idOrNone, wireId } from '@elitea/client-core/ids';
+import { type AgentId, hasId, idOrNone, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 const MISSING_TOOLKIT_ERROR = 'No such toolkit';
 
@@ -109,7 +109,7 @@ async function patchApplicationRelation(params: {
   if (!safeProject || !hasId(childAppId) || !hasId(childVersionId)) {
     throw new Error('Invalid project, application, or version identifier for application relation');
   }
-  const response = await updateApplicationRelation(safeProject, wireId(childAppId), wireId(childVersionId), {
+  const response = await updateApplicationRelation(safeProject, childAppId, childVersionId, {
     application_id: params.applicationId,
     version_id: params.versionId,
     has_relation: params.hasRelation,

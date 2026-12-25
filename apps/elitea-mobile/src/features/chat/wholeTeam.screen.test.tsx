@@ -7,6 +7,7 @@ import { candidatesPage } from '@/api/__fixtures__/chat11';
 import { ParticipantsSheet } from '@/features/chat/ParticipantsSheet';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -14,10 +15,10 @@ jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 // #3964: "Whole team (N)" on top of Add people, a snapshot added in batches of 100.
-const P = 7;
+const P = gid(7);
 const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
-const CANDIDATES = '/elitea_core/participant_candidates/prompt_lib/7/3';
-const ADD = '/elitea_core/participants/prompt_lib/7/3';
+const CANDIDATES = `/elitea_core/participant_candidates/prompt_lib/${gid(7)}/${gid(3)}`;
+const ADD = `/elitea_core/participants/prompt_lib/${gid(7)}/${gid(3)}`;
 const person = (id: number, here = false) => ({ user_id: id, name: `Person ${id}`, already_participant: here });
 
 let queries: QueryClient;
@@ -25,9 +26,9 @@ let server: FakeServer;
 let onChanged: jest.Mock;
 const withQueries = (ui: ReactElement) => <QueryClientProvider client={queries}>{ui}</QueryClientProvider>;
 const sheet = () => (
-  <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={[me] as never[]} selfUserId={5} offline={false} onChanged={onChanged} />
+  <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={gid(3)} participants={[me] as never[]} selfUserId={5} offline={false} onChanged={onChanged} />
 );
-const adds = () => server.requests.filter((r) => r.method === 'POST' && r.url.pathname.endsWith('/participants/prompt_lib/7/3'));
+const adds = () => server.requests.filter((r) => r.method === 'POST' && r.url.pathname.endsWith(`/participants/prompt_lib/${gid(7)}/${gid(3)}`));
 
 /** Presses the confirmation's button of the given name, as a person would. */
 async function confirmWith(button: string) {

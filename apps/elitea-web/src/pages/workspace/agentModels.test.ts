@@ -11,8 +11,8 @@ import type { TurnModel } from '@/shared/desktop/turnModel';
 import { agentModelsOf, keptModels, turnModelRecords, useAgentModelStore } from './agentModels';
 import type { ThreadAgent } from './useEnsureConversation';
 
-const CODER: ThreadAgent = { participantId: 11, applicationId: 5, name: 'Coder', versionId: 9, cloud: false };
-const REVIEWER: ThreadAgent = { participantId: 12, applicationId: 6, name: 'Reviewer', versionId: 10, cloud: false };
+const CODER: ThreadAgent = { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false };
+const REVIEWER: ThreadAgent = { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: false };
 const chosen = (name: string, extra: Partial<TurnModel> = {}): TurnModel => ({ name, chosen: true, pinned: false, ...extra });
 const own = (name: string): TurnModel => ({ name, chosen: false, pinned: false });
 
@@ -27,15 +27,15 @@ describe('keptModels', () => {
         { participantId: 11 },
       ],
       [CODER, REVIEWER],
-      6,
+      '00000006-0000-4000-8001-000000000000',
     );
-    expect([...kept]).toEqual([[5, { name: 'gpt-5', reasoning_effort: 'off' }]]);
+    expect([...kept]).toEqual([[CODER.applicationId, { name: 'gpt-5', reasoning_effort: 'off' }]]);
   });
 
   it('reads a turn without an agent (a thread-wide choice from before) as the lead’s, or the single agent’s', () => {
-    expect([...keptModels([{ model: chosen('gpt-5') }], [CODER, REVIEWER], 6)]).toEqual([[6, { name: 'gpt-5' }]]);
-    expect([...keptModels([{ model: chosen('gpt-5') }], [CODER], 5)]).toEqual([[5, { name: 'gpt-5' }]]);
-    expect([...keptModels([{ model: chosen('gpt-5') }], [], 0)]).toEqual([]);
+    expect([...keptModels([{ model: chosen('gpt-5') }], [CODER, REVIEWER], '00000006-0000-4000-8001-000000000000')]).toEqual([[REVIEWER.applicationId, { name: 'gpt-5' }]]);
+    expect([...keptModels([{ model: chosen('gpt-5') }], [CODER], '00000005-0000-4000-8001-000000000000')]).toEqual([[CODER.applicationId, { name: 'gpt-5' }]]);
+    expect([...keptModels([{ model: chosen('gpt-5') }], [], '')]).toEqual([]);
   });
 
   it('takes the recorded turns not shown live, then this visit’s, oldest first', () => {
@@ -51,42 +51,42 @@ describe('keptModels', () => {
 describe('agentModelsOf', () => {
   it('shows a choice made here over the kept one, none for the agent’s own model, and sends only the choices made here', () => {
     const { result } = renderHook(() => useAgentModelStore());
-    const kept = new Map([[6, { name: 'mini' }]]);
-    act(() => agentModelsOf(result.current, kept).choose(5, { name: 'gpt-5', reasoning_effort: 'high' }, 'agent-model'));
+    const kept = new Map([[REVIEWER.applicationId, { name: 'mini' }]]);
+    act(() => agentModelsOf(result.current, kept).choose('00000005-0000-4000-8001-000000000000', { name: 'gpt-5', reasoning_effort: 'high' }, 'agent-model'));
     let models = agentModelsOf(result.current, kept);
-    expect(models.overrideOf(5)).toEqual({ name: 'gpt-5', reasoning_effort: 'high' });
-    expect(models.overrideOf(6)).toEqual({ name: 'mini' });
+    expect(models.overrideOf('00000005-0000-4000-8001-000000000000')).toEqual({ name: 'gpt-5', reasoning_effort: 'high' });
+    expect(models.overrideOf('00000006-0000-4000-8001-000000000000')).toEqual({ name: 'mini' });
     // The kept one is the host's: it applies it (and re-checks it) without the UI sending it again.
-    expect(models.entries()).toEqual([{ application_id: 5, name: 'gpt-5', reasoning_effort: 'high' }]);
+    expect(models.entries()).toEqual([{ application_id: '00000005-0000-4000-8001-000000000000', name: 'gpt-5', reasoning_effort: 'high' }]);
 
     // Back to the agent's own model: no badge, and the host is told so (it then keeps no choice).
-    act(() => models.choose(6, { name: 'agent-6-model' }, 'agent-6-model'));
+    act(() => models.choose('00000006-0000-4000-8001-000000000000', { name: 'agent-6-model' }, 'agent-6-model'));
     models = agentModelsOf(result.current, kept);
-    expect(models.overrideOf(6)).toBeUndefined();
-    expect(models.entries()).toContainEqual({ application_id: 6, name: 'agent-6-model' });
+    expect(models.overrideOf('00000006-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(models.entries()).toContainEqual({ application_id: '00000006-0000-4000-8001-000000000000', name: 'agent-6-model' });
 
     // A start refused `model_unavailable` drops what was chosen here; the kept choices stay the host's.
     act(() => models.dropPending());
     models = agentModelsOf(result.current, kept);
-    expect(models.overrideOf(5)).toBeUndefined();
-    expect(models.overrideOf(6)).toEqual({ name: 'mini' });
+    expect(models.overrideOf('00000005-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(models.overrideOf('00000006-0000-4000-8001-000000000000')).toEqual({ name: 'mini' });
     expect(models.entries()).toEqual([]);
   });
 
   it('hands the choices made here to a new worktree’s thread, which starts from them (#3144)', () => {
     const { result: folder } = renderHook(() => useAgentModelStore());
-    act(() => agentModelsOf(folder.current, new Map()).choose(5, { name: 'gpt-5' }, 'agent-model'));
+    act(() => agentModelsOf(folder.current, new Map()).choose('00000005-0000-4000-8001-000000000000', { name: 'gpt-5' }, 'agent-model'));
     const handed = agentModelsOf(folder.current, new Map()).handed();
     const { result: worktree } = renderHook(() => useAgentModelStore(handed));
     const models = agentModelsOf(worktree.current, new Map());
-    expect(models.overrideOf(5)).toEqual({ name: 'gpt-5' });
-    expect(models.entries()).toEqual([{ application_id: 5, name: 'gpt-5' }]);
+    expect(models.overrideOf('00000005-0000-4000-8001-000000000000')).toEqual({ name: 'gpt-5' });
+    expect(models.entries()).toEqual([{ application_id: '00000005-0000-4000-8001-000000000000', name: 'gpt-5' }]);
   });
 
   it('says which agent’s model menu to open, once', () => {
     const { result } = renderHook(() => useAgentModelStore());
-    act(() => agentModelsOf(result.current, new Map()).edit(5));
-    expect(agentModelsOf(result.current, new Map()).editing).toBe(5);
+    act(() => agentModelsOf(result.current, new Map()).edit('00000005-0000-4000-8001-000000000000'));
+    expect(agentModelsOf(result.current, new Map()).editing).toBe(CODER.applicationId);
     act(() => agentModelsOf(result.current, new Map()).edit(null));
     expect(agentModelsOf(result.current, new Map()).editing).toBeNull();
   });

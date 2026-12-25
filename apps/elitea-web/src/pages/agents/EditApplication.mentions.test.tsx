@@ -23,7 +23,7 @@ import { testTimeout } from '@/test/timeouts';
 installCodeMirrorTestPolyfills();
 
 const DETAIL = {
-  id: '42',
+  id: '00000042-0000-4000-8001-000000000000',
   name: 'Orchestrator',
   description: 'Delegates work',
   icon: '',
@@ -32,15 +32,15 @@ const DETAIL = {
   versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
   version_details: {
     id: '1',
-    application_id: '42',
+    application_id: '00000042-0000-4000-8001-000000000000',
     name: 'base',
     status: 'draft',
     instructions: '',
     conversation_starters: [],
     tools: [
-      { id: 11, tool_id: 5, type: 'application', name: 'Planner agent', config: { application_id: 3, application_version_id: 4 } },
-      { id: 12, tool_id: 6, type: 'application', name: 'Summarizer pipeline', config: { application_id: 7, application_version_id: 8 } },
-      { id: 13, tool_id: 9, type: 'github', name: 'Github', selected_tools: ['create_issue'] },
+      { id: 11, tool_id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'Planner agent', config: { application_id: '00000003-0000-4000-8001-000000000000', application_version_id: '00000004-0000-4000-8001-000000000000' } },
+      { id: 12, tool_id: '00000006-0000-4000-8001-000000000000', type: 'application', name: 'Summarizer pipeline', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000008-0000-4000-8001-000000000000' } },
+      { id: 13, tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', name: 'Github', selected_tools: ['create_issue'] },
     ],
   },
 };
@@ -65,11 +65,11 @@ beforeEach(() => {
     getGetApplicationMockHandler(DETAIL),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
-    http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Driver', avatar: '' })),
+    http.get('*/social/author*', () => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', name: 'Driver', avatar: '' })),
   );
 });
 
@@ -77,7 +77,7 @@ afterEach(() => resetGeneratedClient());
 
 describe('EditApplication — Instructions mentions (issue 3423)', () => {
   it('lists the attached agent, pipeline and toolkit on "/"', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await user.click(await instructionsEditor(user));
@@ -97,7 +97,7 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
         items: [
           {
             id: 'skill-1',
-            project_id: '9',
+            project_id: '00000009-0000-4000-8001-000000000000',
             name: 'Summarizer skill',
             description: 'Summarizes text',
             type: 'skill',
@@ -112,7 +112,7 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
         total_pages: 1,
       }),
     );
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await user.click(await instructionsEditor(user));
@@ -128,7 +128,7 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
   // Issue 3577: a saved agent opens its Instructions in Preview, with the
   // stored text rendered and no editor until Edit mode is chosen.
   it('opens a saved agent\'s Instructions in Preview (issue 3577)', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     const preview = await screen.findByTestId('agent-instructions-preview', {}, { timeout: testTimeout(5_000) });

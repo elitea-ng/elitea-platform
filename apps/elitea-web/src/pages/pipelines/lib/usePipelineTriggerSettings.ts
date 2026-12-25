@@ -10,7 +10,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import type { PipelineSchedule, PipelineScheduleUpdate } from '@/shared/api/generated/model';
 import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
-import { wireId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The data half of the pipeline's schedule card — the client for issue 193
@@ -58,14 +58,11 @@ export interface PipelineTriggerSettingsInput {
   readonly versionId: VersionId | undefined;
 }
 
-function numericProjectId(projectId: string | undefined): number | undefined {
-  if (projectId === undefined || projectId === '') return undefined;
-  const parsed = parseObjectId(projectId);
-  return parsed === null ? undefined : wireId(parsed);
-}
+/** The project of a link or a form, or nothing when it is not a GUID. */
+const guidOrNone = (value: unknown): string | undefined => parseObjectId(value) ?? undefined;
 
 export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput): PipelineTriggerSettings {
-  const projectId = numericProjectId(input.projectId);
+  const projectId = guidOrNone(input.projectId);
   const versionId = input.versionId;
   const enabled = projectId !== undefined && versionId !== undefined;
   const queryClient = useQueryClient();
@@ -74,13 +71,13 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [isBusy, setIsBusy] = useState(false);
 
-  const scheduleQuery = useGetPipelineSchedule(projectId ?? 0, wireId(versionId ?? 0), {
+  const scheduleQuery = useGetPipelineSchedule(projectId ?? '', versionId ?? '', {
     query: { enabled },
   });
 
   const refresh = useCallback(async (): Promise<void> => {
     if (projectId === undefined || versionId === undefined) return;
-    await queryClient.invalidateQueries({ queryKey: getGetPipelineScheduleQueryKey(projectId, wireId(versionId)) });
+    await queryClient.invalidateQueries({ queryKey: getGetPipelineScheduleQueryKey(projectId, versionId) });
   }, [queryClient, projectId, versionId]);
 
   // One wrapper for every write. It is what keeps "a failed write must leave a
@@ -109,7 +106,7 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   const saveScheduleAction = useCallback(
     (cron: string, active: boolean, timezone: string, approval?: PipelineScheduleUpdate['on_approval_required']) =>
       run(async () => {
-        await savePipelineSchedule(projectId ?? 0, wireId(versionId ?? 0), {
+        await savePipelineSchedule(projectId ?? '', versionId ?? '', {
           cron,
           active,
           timezone,
@@ -122,7 +119,7 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   const removeSchedule = useCallback(
     () =>
       run(async () => {
-        await deletePipelineSchedule(projectId ?? 0, wireId(versionId ?? 0));
+        await deletePipelineSchedule(projectId ?? '', versionId ?? '');
       }),
     [run, projectId, versionId],
   );

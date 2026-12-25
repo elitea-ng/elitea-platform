@@ -13,7 +13,7 @@ package eliteacore_test
 // published by any of them.
 //
 // The fixtures, pool and router come from
-// catalog_mirror_postgres_integration_test.go. p_1 is the public project, so a
+// catalog_mirror_postgres_integration_test.go. p_00000000000000000000000000000001 is the public project, so a
 // publish here writes no catalogue twin and the case stays about the token.
 
 import (
@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -94,7 +95,7 @@ func TestPublishRefusesATokenWhoseAgentChanged(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.application_versions SET instructions = $2 WHERE id = $1`,
+UPDATE p_00000000000000000000000000000001.application_versions SET instructions = $2 WHERE id = $1`,
 		fixture.versionID, "a different agent altogether"); err != nil {
 		t.Fatalf("edit the version: %v", err)
 	}
@@ -150,37 +151,37 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 		"another sub-agent attached": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
 			child := seedCatalogMirrorFixture(t, pool, 1, "late sub-agent")
 			attachTestTool(ctx, t, pool, f, "application",
-				fmt.Sprintf(`{"application_id": %d, "application_version_id": %d}`, child.appID, child.versionID))
+				fmt.Sprintf(`{"application_id": %q, "application_version_id": %q}`, child.appID, child.versionID))
 		},
 		"the application renamed": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.applications SET name = 'TODO agent' WHERE id = $1`, f.appID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.applications SET name = 'TODO agent' WHERE id = $1`, f.appID); err != nil {
 				t.Fatalf("rename: %v", err)
 			}
 		},
 		"a variable added": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `INSERT INTO p_1.application_variables (application_version_id, name, value) VALUES ($1, 'late', 'v')`, f.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'late', 'v', now() AT TIME ZONE 'UTC')`, f.versionID); err != nil {
 				t.Fatalf("add variable: %v", err)
 			}
 		},
 		"a tag removed": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `DELETE FROM p_1.application_version_tag_association WHERE version_id = $1`, f.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.application_version_tag_association WHERE version_id = $1`, f.versionID); err != nil {
 				t.Fatalf("remove tags: %v", err)
 			}
 		},
 		"a pinned skill text edited": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = 'Answer in a different short line.' WHERE id = (SELECT skill_version_id FROM p_1.entity_skill_mapping WHERE entity_version_id = $1)`, f.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'Answer in a different short line.' WHERE id = (SELECT skill_version_id FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id = $1)`, f.versionID); err != nil {
 				t.Fatalf("edit skill text: %v", err)
 			}
 		},
 		"a skill attached to a sub-agent": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			var childVersion int
-			if err := pool.QueryRow(ctx, `SELECT (tool.settings->>'application_version_id')::int FROM p_1.entity_tool_mapping m JOIN p_1.elitea_tools tool ON tool.id = m.tool_id WHERE m.entity_version_id = $1`, f.versionID).Scan(&childVersion); err != nil {
+			var childVersion objectids.ApplicationVersionID
+			if err := pool.QueryRow(ctx, `SELECT (tool.settings->>'application_version_id')::uuid FROM p_00000000000000000000000000000001.entity_tool_mapping m JOIN p_00000000000000000000000000000001.elitea_tools tool ON tool.id = m.tool_id WHERE m.entity_version_id = $1`, f.versionID).Scan(&childVersion); err != nil {
 				t.Fatalf("find the sub-agent: %v", err)
 			}
 			attachTestSkill(ctx, t, pool, childVersion, "sub-agent skill")
 		},
 		"a run-affecting meta key changed": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"step_limit": 99}'::jsonb WHERE id = $1`, f.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"step_limit": 99}'::jsonb WHERE id = $1`, f.versionID); err != nil {
 				t.Fatalf("change meta: %v", err)
 			}
 		},
@@ -193,16 +194,16 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			// A tagged agent with a skill and a sub-agent, checked while clean.
-			if _, err := pool.Exec(ctx, `INSERT INTO p_1.tags (name) VALUES ('release-notes') ON CONFLICT DO NOTHING`); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ('release-notes') ON CONFLICT DO NOTHING`); err != nil {
 				t.Fatalf("seed tag: %v", err)
 			}
-			if _, err := pool.Exec(ctx, `INSERT INTO p_1.application_version_tag_association (version_id, tag_id) SELECT $1, id FROM p_1.tags WHERE name = 'release-notes'`, fixture.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) SELECT $1, id FROM p_00000000000000000000000000000001.tags WHERE name = 'release-notes'`, fixture.versionID); err != nil {
 				t.Fatalf("tag the version: %v", err)
 			}
 			attachTestSkill(ctx, t, pool, fixture.versionID, "clean skill")
 			child := seedCatalogMirrorFixture(t, pool, 1, "clean sub-agent")
 			attachTestTool(ctx, t, pool, fixture, "application",
-				fmt.Sprintf(`{"application_id": %d, "application_version_id": %d}`, child.appID, child.versionID))
+				fmt.Sprintf(`{"application_id": %q, "application_version_id": %q}`, child.appID, child.versionID))
 			token := catalogMirrorToken(t, pool, fixture)
 
 			change(ctx, t, pool, fixture)
@@ -238,7 +239,7 @@ func TestPublishAcceptsATokenWhenTheAttachmentsAreUnchanged(t *testing.T) {
 	attachTestTool(ctx, t, pool, fixture, "github", `{}`)
 	token := catalogMirrorToken(t, pool, fixture)
 	// icon_meta is display only and not part of the fingerprint.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"icon_meta": {"name": "x"}}'::jsonb WHERE id = $1`, fixture.versionID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"icon_meta": {"name": "x"}}'::jsonb WHERE id = $1`, fixture.versionID); err != nil {
 		t.Fatalf("change meta: %v", err)
 	}
 	published := catalogMirrorPublish(t, router, fixture, map[string]any{
@@ -251,33 +252,34 @@ func TestPublishAcceptsATokenWhenTheAttachmentsAreUnchanged(t *testing.T) {
 
 func attachTestTool(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture, toolType, settings string) {
 	t.Helper()
-	var toolID int
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, owner_id, author_id)
-VALUES ('late tool', $1, '', $2::jsonb, 1, 1) RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
+VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
 VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, f.versionID, f.appID, toolID); err != nil {
 		t.Fatalf("attach tool: %v", err)
 	}
 }
 
-func attachTestSkill(ctx context.Context, t *testing.T, pool *pgxpool.Pool, versionID int, name string) {
+func attachTestSkill(ctx context.Context, t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, name string) {
 	t.Helper()
-	var skillID, skillVersionID int
+	var skillID objectids.SkillID
+	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&skillID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, created_at)
 VALUES ($1, 'base', 'Answer in one short line.', 1, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, versionID, skillID, skillVersionID); err != nil {
 		t.Fatalf("attach skill: %v", err)
 	}

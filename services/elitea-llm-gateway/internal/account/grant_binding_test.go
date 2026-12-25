@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"strconv"
 	"testing"
 	"time"
 
@@ -34,10 +33,10 @@ func testScopeToken(t *testing.T, grant string, kind byte, model string) string 
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := make([]byte, 0, 27+len(model)+32)
-	raw = append(raw, 1)
-	raw = append(raw, g[9:17]...)
-	raw = append(raw, g[25:41]...)
+	raw := make([]byte, 0, 35+len(model)+32)
+	raw = append(raw, 2)
+	raw = append(raw, g[9:25]...)
+	raw = append(raw, g[33:49]...)
 	raw = append(raw, kind, byte(len(model)))
 	raw = append(raw, model...)
 	mac := make([]byte, 32)
@@ -59,13 +58,13 @@ func scopedCtx(project, grant, token string) *schemas.BifrostContext {
 func modelCall(t *testing.T, project int64, until time.Time, model string) *schemas.BifrostContext {
 	t.Helper()
 	grant := testGrant(t, project, until)
-	return scopedCtx(strconv.FormatInt(project, 10), grant, testScopeToken(t, grant, tokenModel, model))
+	return scopedCtx(guid(project), grant, testScopeToken(t, grant, tokenModel, model))
 }
 
 func TestRemoteResolver_CacheIsScopedToTheTokenBinding(t *testing.T) {
 	svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
-	ref := CredentialRef{OwnerProjectID: "7", ConfigurationID: "cfg-a"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}
 	until := time.Now().Add(time.Minute)
 	resolve := func(ctx *schemas.BifrostContext) {
 		t.Helper()
@@ -86,14 +85,14 @@ func TestRemoteResolver_CacheIsScopedToTheTokenBinding(t *testing.T) {
 		t.Fatalf("calls = %d, want another model to call again", got)
 	}
 	// A call without a token does not share a model's entry.
-	resolve(callCtx("7", testGrant(t, 7, until)))
+	resolve(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)))
 	if got := len(svc.calls()); got != 3 {
 		t.Fatalf("calls = %d, want a project-scoped call to call again", got)
 	}
 
 	// A provider 401 on the key drops the row for every binding of the
 	// project.
-	r.Invalidate(callCtx("7", ""), ref)
+	r.Invalidate(callCtx("00000000-0000-0000-0000-000000000007", ""), ref)
 	resolve(modelCall(t, 7, until, "gpt-4o"))
 	resolve(modelCall(t, 7, until, "claude"))
 	if got := len(svc.calls()); got != 5 {
@@ -107,11 +106,11 @@ func TestRemoteResolver_ForwardsTheScopeToken(t *testing.T) {
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
 	token := testScopeToken(t, grant, tokenModel, "gpt-4o")
-	ref := CredentialRef{OwnerProjectID: "7", ConfigurationID: "cfg-a"}
-	if _, err := r.ResolveCredentials(scopedCtx("7", grant, token), []CredentialRef{ref}); err != nil {
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}
+	if _, err := r.ResolveCredentials(scopedCtx("00000000-0000-0000-0000-000000000007", grant, token), []CredentialRef{ref}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.ResolveGuardrailSecret(scopedCtx("7", grant, token), GuardrailSecretRequest{GuardrailID: "g", Detector: "d", Field: "auth_secret"}); err != nil {
+	if _, err := r.ResolveGuardrailSecret(scopedCtx("00000000-0000-0000-0000-000000000007", grant, token), GuardrailSecretRequest{GuardrailID: "g", Detector: "d", Field: "auth_secret"}); err != nil {
 		t.Fatal(err)
 	}
 	svc.mu.Lock()
@@ -131,9 +130,9 @@ func TestRemoteResolver_OldMainSendsNoScopeToken(t *testing.T) {
 	svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
-	ref := CredentialRef{OwnerProjectID: "7", ConfigurationID: "cfg-a"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}
 	for range 2 {
-		got, err := r.ResolveCredentials(callCtx("7", grant), []CredentialRef{ref})
+		got, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{ref})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,9 +157,9 @@ func TestRemoteResolver_RefusesAForeignScopeToken(t *testing.T) {
 	until := time.Now().Add(time.Minute)
 	grant := testGrant(t, 7, until)
 	other := testScopeToken(t, testGrant(t, 7, until), tokenModel, "gpt-4o")
-	ref := CredentialRef{OwnerProjectID: "7", ConfigurationID: "cfg-a"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}
 	for _, token := range []string{other, "not-a-token", grant} {
-		if _, err := r.ResolveCredentials(scopedCtx("7", grant, token), []CredentialRef{ref}); err == nil {
+		if _, err := r.ResolveCredentials(scopedCtx("00000000-0000-0000-0000-000000000007", grant, token), []CredentialRef{ref}); err == nil {
 			t.Fatalf("token %q resolved, want a refusal", token)
 		}
 	}
@@ -170,9 +169,9 @@ func TestRemoteResolver_RefusesAForeignScopeToken(t *testing.T) {
 }
 
 func TestFlightKeySeparatesBindings(t *testing.T) {
-	batch := []CredentialRef{{OwnerProjectID: "7", ConfigurationID: "cfg-a"}}
-	a := flightKey(credentialgrant.Scope{ProjectID: "7", Binding: "model:a"}, batch)
-	b := flightKey(credentialgrant.Scope{ProjectID: "7", Binding: "model:b"}, batch)
+	batch := []CredentialRef{{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}}
+	a := flightKey(credentialgrant.Scope{ProjectID: "00000000-0000-0000-0000-000000000007", Binding: "model:a"}, batch)
+	b := flightKey(credentialgrant.Scope{ProjectID: "00000000-0000-0000-0000-000000000007", Binding: "model:b"}, batch)
 	if a == b {
 		t.Fatal("two bindings share one coalesced call")
 	}

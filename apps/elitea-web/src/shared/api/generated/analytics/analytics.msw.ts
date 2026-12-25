@@ -247,7 +247,7 @@ export const getGetAnalyticsUserDetailResponseAnalyticsDetailEnvelopeMock = (
     tool_dimension_available: true,
     tools: [
       {
-        toolkit_id: "3",
+        toolkit_id: "78a5fae4-9204-472a-a76e-7df241d0981a",
         toolkit_name: "",
         tool_name: "list_issues",
         run_count: 2,
@@ -303,7 +303,7 @@ export const getListAnalyticsToolsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      toolkit_id: faker.string.uuid(),
       toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       run_count: faker.number.int(),
@@ -326,7 +326,7 @@ export const getGetAnalyticsToolDetailResponseAnalyticsDetailEnvelopeMock = (
     tool_dimension_available: true,
     tools: [
       {
-        toolkit_id: "3",
+        toolkit_id: "78a5fae4-9204-472a-a76e-7df241d0981a",
         toolkit_name: "",
         tool_name: "list_issues",
         run_count: 2,
@@ -353,7 +353,7 @@ export const getGetAnalyticsToolDetailResponseAnalyticsToolsListMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        toolkit_id: faker.string.uuid(),
         toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         run_count: faker.number.int(),
@@ -385,7 +385,7 @@ export const getListAnalyticsAgentsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    application_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     run_count: faker.number.int(),
     avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -417,7 +417,7 @@ export const getGetAnalyticsAgentDetailResponseAnalyticsDetailEnvelopeMock = (
     tool_dimension_available: true,
     tools: [
       {
-        toolkit_id: "3",
+        toolkit_id: "78a5fae4-9204-472a-a76e-7df241d0981a",
         toolkit_name: "",
         tool_name: "list_issues",
         run_count: 2,
@@ -442,7 +442,7 @@ export const getGetAnalyticsAgentDetailResponseAnalyticsAgentsListMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      application_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       run_count: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -614,9 +614,7 @@ export const getGetAnalyticsCostsResponseMock = (
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            application_id: faker.string.alpha({
-              length: { min: 10, max: 20 },
-            }),
+            application_id: faker.string.uuid(),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             calls: faker.number.int(),
             prompt_tokens: faker.number.int(),
@@ -647,7 +645,7 @@ export const getGetAnalyticsCostsResponseMock = (
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            toolkit_id: faker.string.uuid(),
             toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             attributed_runs: faker.number.int(),
@@ -751,9 +749,7 @@ export const getGetAnalyticsCostsResponseMock = (
                 { length: faker.number.int({ min: 1, max: 10 }) },
                 (_, i) => i + 1,
               ).map(() => ({
-                application_id: faker.string.alpha({
-                  length: { min: 10, max: 20 },
-                }),
+                application_id: faker.string.uuid(),
                 name: faker.string.alpha({ length: { min: 10, max: 20 } }),
                 runs: faker.number.int(),
                 calls: faker.number.int(),
@@ -966,7 +962,7 @@ export const getGetExecutionAnalyticsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      toolkit_id: faker.string.uuid(),
       toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       run_count: faker.number.int(),
@@ -983,9 +979,9 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
   overrideResponse: Partial<Extract<AnalyticsEvaluationRun, object>> = {},
 ): AnalyticsEvaluationRun => ({
   run_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  application_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_version_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     null,
   ]),
   status: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1406,10 +1402,7 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       (_, i) => i + 1,
     ).map(() => ({
       tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      toolkit_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       toolkit_name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,

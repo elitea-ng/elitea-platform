@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -17,25 +18,25 @@ func TestTheCallbackServerVerifiesCallbacksAndNoClaims(t *testing.T) {
 	server, err := NewCallbackServer(
 		fakeValidator{"deepwiki": user("1", 7, true), "inventory": user("2", 8, true), "pat": user("3", 7, true)},
 		fakeFacts{
-			1: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},
-			2: {UserID: 5, ProjectID: 8, ExpiresAt: expires, Provider: "inventory"},
+			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			2: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "inventory"},
 		},
 		[]string{"dns:elitea-vector"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for token, want := range map[string]struct {
-		project int64
+		project objectids.ProjectID
 		source  vectorv1.Source
 	}{
-		"deepwiki":  {7, vectorv1.Source_SOURCE_DEEPWIKI},
-		"inventory": {8, vectorv1.Source_SOURCE_INVENTORY},
+		"deepwiki":  {objectids.ProjectIDFromTestNumber(7), vectorv1.Source_SOURCE_DEEPWIKI},
+		"inventory": {objectids.ProjectIDFromTestNumber(8), vectorv1.Source_SOURCE_INVENTORY},
 	} {
 		response, err := server.IntrospectToken(peerContext("elitea-vector"), &vectorv1.IntrospectTokenRequest{Token: token})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !response.GetActive() || response.GetProjectId() != want.project ||
+		if !response.GetActive() || response.GetProjectId() != want.project.String() ||
 			response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK ||
 			len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != want.source {
 			t.Fatalf("%q: %v", token, response)

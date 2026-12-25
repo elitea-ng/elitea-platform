@@ -48,7 +48,7 @@ export const AgentWorkforceImpact = zod.object({
   conversations_led: zod.int(),
   teams: zod.array(
     zod.object({
-      id: zod.int(),
+      id: zod.uuid(),
       name: zod.string(),
       lead: zod.boolean(),
     }),

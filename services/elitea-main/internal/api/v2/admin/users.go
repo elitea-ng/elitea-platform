@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -543,7 +544,7 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		for i, id := range ids {
 			memoryIDs[i] = int64(id)
 		}
-		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, 0, memoryIDs...); err != nil {
+		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, objectids.ProjectID{}, memoryIDs...); err != nil {
 			slog.ErrorContext(ctx, "could not journal the deleted users' personal-memory cleanup", "err", err)
 			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 			return

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const Mandate = zod
   .object({
     id: zod.uuid(),
-    tenant_project_id: zod.int(),
+    tenant_project_id: zod.uuid(),
     kind: zod.string().describe("One of autonomous, delegated_background."),
     agent_binding_id: zod.uuid(),
     subject_user_id: zod

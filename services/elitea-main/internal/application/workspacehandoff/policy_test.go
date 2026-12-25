@@ -192,7 +192,7 @@ func TestNoExecutorIsReportedOnlyWhenKnown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := service.Effective(context.Background(), 1)
+		got, err := service.Effective(context.Background(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil || got.DisabledReason != tc.want || got.Enabled != (tc.want == "") {
 			t.Fatalf("%s: enabled %v reason %q (%v), want %q", name, got.Enabled, got.DisabledReason, err, tc.want)
 		}

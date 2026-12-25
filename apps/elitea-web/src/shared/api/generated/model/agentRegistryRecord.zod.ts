@@ -53,8 +53,8 @@ export const agentRegistryRecordDataClassesMax = 32;
 
 export const AgentRegistryRecord = zod
   .object({
-    project_id: zod.int(),
-    application_id: zod.int(),
+    project_id: zod.uuid(),
+    application_id: zod.uuid(),
     application_name: zod.string(),
     business_owner_id: zod.int().nullable(),
     technical_owner_id: zod.int().nullable(),

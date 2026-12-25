@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,12 +43,12 @@ func (c *OwnershipCheck) IsOwnPersonalProject(ctx context.Context, projectID str
 	if c == nil || c.db == nil || userID <= 0 {
 		return false, nil
 	}
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return false, nil
 	}
 	var personal bool
-	err = c.db.QueryRow(ctx, `
+	err := c.db.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1
     FROM centry.project

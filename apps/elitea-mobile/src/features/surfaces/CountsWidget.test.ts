@@ -3,6 +3,7 @@ import * as widgetsMock from 'expo-widgets';
 import { COUNTS_WIDGET } from '@/features/surfaces/CountsWidget';
 import { buildSnapshot, signedOutSnapshot, type SurfaceSnapshot } from '@/features/surfaces/surfaceSnapshot';
 import { renderWidgetSource, texts, widgetUrls, type WidgetNode } from '@/test/widgetRuntime';
+import { gid } from '@/test/ids';
 
 /**
  * The widget layout as the extension runs it: the serialised 'widget'
@@ -16,7 +17,7 @@ const NOW = Date.UTC(2026, 9, 6, 12);
 const snap = (allowTitles: boolean, approvals = 2, unread = 3, running = 1): SurfaceSnapshot =>
   buildSnapshot({
     workspaceId: 'aaaaaaaaaaaa',
-    projectId: 7,
+    projectId: gid(7),
     origin: 'https://acme-legal.elitea.example',
     allowTitles,
     approvals: Array.from({ length: approvals }, (_, i) => ({ ref: String(40 + i), name: `Contract ${i + 1}` })),

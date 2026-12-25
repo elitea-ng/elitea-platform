@@ -1,27 +1,53 @@
 package repos
 
 import (
-	"math"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
-func TestCurrentAgentDatabaseIDBoundsCurrentIntegerSchema(t *testing.T) {
+func TestCurrentAgentDatabaseIDAcceptsOnlyAGUID(t *testing.T) {
 	for _, test := range []struct {
 		name  string
-		value int64
-		want  int32
+		value objectids.ProjectID
 		ok    bool
 	}{
-		{name: "minimum", value: 1, want: 1, ok: true},
-		{name: "maximum", value: math.MaxInt32, want: math.MaxInt32, ok: true},
-		{name: "zero", value: 0},
-		{name: "negative", value: -1},
-		{name: "overflow", value: math.MaxInt32 + 1},
+		{name: "a GUID", value: objectids.ProjectIDFromTestNumber(1), ok: true},
+		{name: "another GUID", value: objectids.ProjectIDFromTestNumber(2147483648), ok: true},
+		{name: "the zero id", value: objectids.ProjectID{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := currentAgentDatabaseID(test.value)
-			if got != test.want || ok != test.ok {
-				t.Fatalf("current agent database ID = (%d, %t), want (%d, %t)", got, ok, test.want, test.ok)
+			if got != test.value || ok != test.ok {
+				t.Fatalf("current agent database ID = (%s, %t), want (%s, %t)", got, ok, test.value, test.ok)
+			}
+		})
+	}
+}
+
+// A chat without an agent has no agent id: its answer must be regenerated
+// too. An agent's answer needs both ids.
+func TestRegeneratedAgentKnownFollowsTheKind(t *testing.T) {
+	application, version := objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
+	for _, test := range []struct {
+		name        string
+		kind        agentexecutionapp.CurrentRegenerationKind
+		application objectids.ApplicationID
+		version     objectids.ApplicationVersionID
+		want        bool
+	}{
+		{name: "a chat without an agent", kind: agentexecutionapp.CurrentRegenerationAdhoc, want: true},
+		{name: "a chat without an agent that names one", kind: agentexecutionapp.CurrentRegenerationAdhoc, application: application, version: version},
+		{name: "an agent", kind: agentexecutionapp.CurrentRegenerationApplication, application: application, version: version, want: true},
+		{name: "an agent with no version", kind: agentexecutionapp.CurrentRegenerationApplication, application: application},
+		{name: "an agent with no id", kind: agentexecutionapp.CurrentRegenerationApplication},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			turn := agentexecutionapp.CurrentRegenerateTurn{Kind: test.kind, ApplicationID: test.application, ApplicationVersionID: test.version}
+			if got := regeneratedAgentKnown(turn); got != test.want {
+				t.Fatalf("regeneratedAgentKnown = %v, want %v", got, test.want)
 			}
 		})
 	}

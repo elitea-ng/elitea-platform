@@ -10,8 +10,8 @@ use super::*;
 fn identity() -> ExecutionIdentityV1 {
     ExecutionIdentityV1 {
         tenant_id: "tenant-1".to_owned(),
-        resource_project_id: "7".to_owned(),
-        projection_project_id: "7".to_owned(),
+        resource_project_id: "00000000-0000-0000-0000-000000000007".to_owned(),
+        projection_project_id: "00000000-0000-0000-0000-000000000007".to_owned(),
         command_id: "command-1".to_owned(),
         execution_id: "0f4c3c55-6a51-4d8e-9a0e-3c2f9c8e1a77".to_owned(),
         generation: 3,

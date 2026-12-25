@@ -78,7 +78,7 @@ func (f *fakeProvider) handler() http.Handler {
 	})
 	projectSeven := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if chi.URLParam(r, "projectID") != "7" && chi.URLParam(r, "project_id") != "7" {
+			if chi.URLParam(r, "projectID") != "00000000-0000-0000-0000-000000000007" && chi.URLParam(r, "project_id") != "00000000-0000-0000-0000-000000000007" {
 				w.WriteHeader(http.StatusForbidden)
 				_, _ = io.WriteString(w, `{"error":"no access to this project"}`)
 				return
@@ -88,14 +88,14 @@ func (f *fakeProvider) handler() http.Handler {
 	}
 	r.Get("/api/v2/elitea_core/tool/prompt_lib/{projectID}/{toolkitID}", projectSeven(func(w http.ResponseWriter, r *http.Request) {
 		switch chi.URLParam(r, "toolkitID") {
-		case "41":
-			_, _ = io.WriteString(w, `{"id":41,"type":"wikis_query","settings":{"wikis_toolkit":9,"llm_model":"m","selected_tools":["ask","search_code"]}}`)
-		case "42":
-			_, _ = io.WriteString(w, `{"id":42,"type":"github","settings":{}}`)
-		case "43":
+		case "00000000-0000-0000-0000-000000000041":
+			_, _ = io.WriteString(w, `{"id":"00000000-0000-0000-0000-000000000041","type":"wikis_query","settings":{"wikis_toolkit":"00000000-0000-0000-0000-000000000009","llm_model":"m","selected_tools":["ask","search_code"]}}`)
+		case "00000000-0000-0000-0000-000000000042":
+			_, _ = io.WriteString(w, `{"id":"00000000-0000-0000-0000-000000000042","type":"github","settings":{}}`)
+		case "00000000-0000-0000-0000-000000000043":
 			// Settings stored as toolkit_config, and no selection: every tool
 			// the catalogue offers.
-			_, _ = io.WriteString(w, `{"id":"43","type":"wikis_query","settings":{},"toolkit_config":{"wikis_toolkit":11}}`)
+			_, _ = io.WriteString(w, `{"id":"00000000-0000-0000-0000-000000000043","type":"wikis_query","settings":{},"toolkit_config":{"wikis_toolkit":"00000000-0000-0000-0000-000000000011"}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -206,7 +206,7 @@ func TestListProviderToolsReadsTheCallersCatalogueAndSelection(t *testing.T) {
 	tools := startProviders(t, pki, fake.handler())
 	ctx := bearer(context.Background(), token7)
 
-	listed, err := tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "41"})
+	listed, err := tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,17 +228,17 @@ func TestListProviderToolsReadsTheCallersCatalogueAndSelection(t *testing.T) {
 	}
 
 	// A toolkit that no facade serves to agents is refused.
-	_, err = tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "42"})
+	_, err = tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000042"})
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("github toolkit: %v", err)
 	}
 	// Another project's toolkit: the toolkit route refuses the caller.
-	_, err = tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 8, ToolkitId: "41"})
+	_, err = tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000008", ToolkitId: "00000000-0000-0000-0000-000000000041"})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Errorf("project 8: %v", err)
 	}
 	// No caller identity: the route's own authentication answers.
-	_, err = tools.ListProviderTools(context.Background(), &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "41"})
+	_, err = tools.ListProviderTools(context.Background(), &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041"})
 	if status.Code(err) != codes.Unauthenticated {
 		t.Errorf("no bearer: %v", err)
 	}
@@ -254,7 +254,7 @@ func TestInvokeProviderToolRunsAsTheCallerInTheConversationProject(t *testing.T)
 	tools := startProviders(t, pki, fake.handler())
 
 	stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7), &runtimev1.ProviderToolInvokeRequestV1{
-		ProjectId: 7, ToolkitId: "41", ToolName: "ask", ToolParamsJson: []byte(`{"question":"how to set up?"}`), RequestId: "call-1",
+		ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask", ToolParamsJson: []byte(`{"question":"how to set up?"}`), RequestId: "call-1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestInvokeProviderToolRunsAsTheCallerInTheConversationProject(t *testing.T)
 		t.Errorf("stages %v", stages)
 	}
 	if !result.GetOk() || !strings.Contains(result.GetResult(), "<wiki_page: overview#setup>") ||
-		result.GetToolkitId() != "41" || result.GetToolkitType() != "wikis_query" || result.GetInvocationId() != "inv-1" {
+		result.GetToolkitId() != "00000000-0000-0000-0000-000000000041" || result.GetToolkitType() != "wikis_query" || result.GetInvocationId() != "inv-1" {
 		t.Errorf("result %v", result)
 	}
 
@@ -285,12 +285,12 @@ func TestInvokeProviderToolRunsAsTheCallerInTheConversationProject(t *testing.T)
 	path, body, _ := strings.Cut(fake.invokes[0], " ")
 	// The conversation's project is the URL's: the facade mints the callback
 	// grant (and so bills model spend) for it.
-	if path != "/api/v2/deepwiki/tools/7/wikis_query/ask/invoke" {
+	if path != "/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/wikis_query/ask/invoke" {
 		t.Errorf("invoke path %s", path)
 	}
 	var envelope struct {
 		Configuration struct {
-			ApplicationID int64          `json:"application_id"`
+			ApplicationID string         `json:"application_id"`
 			Parameters    map[string]any `json:"parameters"`
 		} `json:"configuration"`
 		Parameters map[string]any `json:"parameters"`
@@ -298,7 +298,7 @@ func TestInvokeProviderToolRunsAsTheCallerInTheConversationProject(t *testing.T)
 	if err := json.Unmarshal([]byte(body), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if envelope.Configuration.ApplicationID != 41 || envelope.Configuration.Parameters["wikis_toolkit"] != float64(9) ||
+	if envelope.Configuration.ApplicationID != "00000000-0000-0000-0000-000000000041" || envelope.Configuration.Parameters["wikis_toolkit"] != "00000000-0000-0000-0000-000000000009" ||
 		envelope.Parameters["question"] != "how to set up?" {
 		t.Errorf("envelope %s", body)
 	}
@@ -320,26 +320,26 @@ func TestInvokeProviderToolRefusals(t *testing.T) {
 	}
 
 	// A tool the toolkit's selection does not admit.
-	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "deep_research"}); status.Code(err) != codes.PermissionDenied {
+	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "deep_research"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("unselected tool: %v", err)
 	}
 	// A tool the caller's catalogue does not offer, on a toolkit whose
 	// empty selection admits everything.
-	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "43", ToolName: "drop_wiki"}); status.Code(err) != codes.PermissionDenied {
+	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043", ToolName: "drop_wiki"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("tool outside the catalogue: %v", err)
 	}
 	// Another project: refused before anything is invoked.
-	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 8, ToolkitId: "41", ToolName: "ask"}); status.Code(err) != codes.PermissionDenied {
+	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000008", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("project 8: %v", err)
 	}
-	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask", ToolParamsJson: []byte(`[1]`)}); status.Code(err) != codes.InvalidArgument {
+	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask", ToolParamsJson: []byte(`[1]`)}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("array params: %v", err)
 	}
 	// The facade's permission refusal reaches the caller with its body.
 	fake.mu.Lock()
 	fake.invokeErr = http.StatusForbidden
 	fake.mu.Unlock()
-	_, trailer, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+	_, trailer, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("facade refusal: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestInvokeProviderToolEndsOnAFailedOrEmptyInvocation(t *testing.T) {
 		fake.terminal = test.terminal
 		tools := startProviders(t, pki, fake.handler())
 		stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
-			&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+			&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +396,7 @@ func TestCancellingTheCallCancelsTheProviderInvocation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(bearer(context.Background(), token7))
 	defer cancel()
-	stream, err := tools.InvokeProviderTool(ctx, &runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+	stream, err := tools.InvokeProviderTool(ctx, &runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestInvokeProviderToolReadsSettingsFromToolkitConfig(t *testing.T) {
 	fake := newFakeProvider()
 	tools := startProviders(t, pki, fake.handler())
 	stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
-		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "43", ToolName: "deep_research"})
+		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043", ToolName: "deep_research"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestInvokeProviderToolReadsSettingsFromToolkitConfig(t *testing.T) {
 	}
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
-	if len(fake.invokes) != 1 || !strings.Contains(fake.invokes[0], `"wikis_toolkit":11`) {
+	if len(fake.invokes) != 1 || !strings.Contains(fake.invokes[0], `"wikis_toolkit":"00000000-0000-0000-0000-000000000011"`) {
 		t.Errorf("invokes %v", fake.invokes)
 	}
 }
@@ -453,7 +453,7 @@ func TestAnEmptyCompletedResultIsPolledAgainBeforeItEnds(t *testing.T) {
 	fake.emptyFirst = 2
 	tools := startProviders(t, pki, fake.handler())
 	stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
-		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func TestEveryWayTheBridgeStopsWaitingCancelsTheInvocation(t *testing.T) {
 			defer restore()
 			tools := startProviders(t, pki, fake.handler())
 			stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
-				&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+				&runtimev1.ProviderToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000041", ToolName: "ask"})
 			if err != nil {
 				t.Fatal(err)
 			}

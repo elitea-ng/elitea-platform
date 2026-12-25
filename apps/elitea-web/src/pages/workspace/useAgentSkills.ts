@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { composer } from '@/features/workspace';
 import { getListSkillsQueryKey, listSkills, useListApplicationSkills } from '@/shared/api/generated/skills/skills';
 import { unwrapList, unwrapListPage } from '@/shared/api/unwrap';
-import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 interface SkillRow {
   id?: unknown;
@@ -26,7 +26,7 @@ export type ComposerSkill = Parameters<typeof composer.matchingSkills>[0][number
 /** `[]` until an agent version is picked, while it loads and when the read fails. */
 export function useAgentSkills(projectId: ProjectId, versionId: string): ComposerSkill[] {
   const enabled = hasId(versionId);
-  const query = useListApplicationSkills(String(projectId), enabled ? wireId(versionId) : 0, { query: { enabled, staleTime: 30_000 } });
+  const query = useListApplicationSkills(String(projectId), versionId, { query: { enabled, staleTime: 30_000 } });
   return useMemo(
     () =>
       unwrapList<SkillRow>(query.data, 'workspace.skills').flatMap((row) =>

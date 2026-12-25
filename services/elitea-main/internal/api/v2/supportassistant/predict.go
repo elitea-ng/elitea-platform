@@ -32,7 +32,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -143,11 +142,11 @@ func parseSupportAttachments(entries []PredictAttachment) ([]agentexecutionapp.C
 type AssistantContext struct {
 	AssistantName     string              `json:"assistant_name,omitempty"`
 	AssistantVersion  string              `json:"assistant_version,omitempty"`
-	ProjectID         objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectID         objectids.ProjectID `json:"project_id,omitzero"`
 	ProjectName       string              `json:"project_name,omitempty"`
 	CurrentPage       string              `json:"current_page,omitempty"`
 	CurrentEntityType string              `json:"current_entity_type,omitempty"`
-	CurrentEntityID   int64               `json:"current_entity_id,omitempty"`
+	CurrentEntityID   objectids.ObjectID  `json:"current_entity_id,omitzero"`
 	CurrentEntityName string              `json:"current_entity_name,omitempty"`
 	SelectedProvider  string              `json:"selected_provider,omitempty"`
 	SelectedModel     string              `json:"selected_model,omitempty"`
@@ -234,7 +233,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conversationUUID := chi.URLParam(r, "conversationUUID")
-	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID)
+	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID)
 	if err != nil {
 		h.writeConversationError(w, err, "resolve conversation")
 		return
@@ -244,7 +243,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 	// what the resolver's author join needs, and the agent row's
 	// entity_settings.version_id is what its application_versions join needs.
 	// A conversation opened before either was written is repaired here.
-	participantID, err := h.ensureTurnParticipants(r.Context(), settings, objectids.ConversationIDFromInt64(conversationID), userID)
+	participantID, err := h.ensureTurnParticipants(r.Context(), settings, conversationID, userID)
 	if err != nil {
 		h.logger.Error("support assistant: prepare turn participants",
 			"agent_id", settings.AgentID,
@@ -257,7 +256,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 
 	outcome, err := h.startCase.StartCurrentApplication(r.Context(),
 		agentexecutionapp.CurrentApplicationStartRequest{
-			ProjectID:           objectids.ProjectIDFromInt64(projectID),
+			ProjectID:           projectID,
 			ActorUserID:         userID,
 			ConversationUUID:    conversationUUID,
 			TargetParticipantID: participantID,
@@ -297,7 +296,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 		ExecutionID:       outcome.ExecutionID,
 		CommandID:         outcome.CommandID,
 		ResponseMessageID: outcome.ResponseMessageID,
-		EventsURL: "/api/v2/executions/" + strconv.FormatInt(projectID, 10) +
+		EventsURL: "/api/v2/executions/" + projectID.String() +
 			"/" + outcome.ExecutionID + "/events",
 		Created: outcome.Created,
 	})

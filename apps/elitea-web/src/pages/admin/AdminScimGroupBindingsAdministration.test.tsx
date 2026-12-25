@@ -34,7 +34,7 @@ const ADMIN_BINDING = {
   id: "8",
   display_name: "LLM Managers",
   mode: "administration",
-  project_id: 0,
+  project_id: null,
   role_name: "llm_manager",
   members: [],
 };

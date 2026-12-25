@@ -24,6 +24,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // serveRecorded serves req through the request-log middleware and returns
@@ -65,7 +67,7 @@ func labelSet(s signalpub.Signal) string {
 func rateLimitHandler(t *testing.T, router *trackingRouter, pub *signalpub.Publisher) *Handler {
 	t.Helper()
 	snap := snapshotOf(t, govRow(policy.TypeRateLimit, "cap", map[string]any{
-		"scope":      map[string]any{"project_ids": []any{42.0}},
+		"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 		"rate_limit": map[string]any{"requests_per_min": 1.0},
 	}))
 	limiter := policy.NewLimiter(policy.LimiterConfig{
@@ -137,11 +139,11 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
 			h := tc.handler(t, router, pub)
 			for i := 0; i < tc.warmup; i++ {
-				if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false)); resp.Code != http.StatusOK {
+				if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)); resp.Code != http.StatusOK {
 					t.Fatalf("warm-up request %d: status %d", i, resp.Code)
 				}
 			}
-			req := memberChatRequest(t, "42", tc.user)
+			req := memberChatRequest(t, "00000000-0000-0000-0000-000000000042", tc.user)
 			req.Header.Set(headerExecutionID, "exec-1")
 			resp, records := serveRecorded(t, h.Chat, req)
 			if resp.Code != tc.status || len(records) != 1 {
@@ -166,7 +168,7 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			if labelSet(s) != tc.labels {
 				t.Fatalf("labels = %s, want %s", labelSet(s), tc.labels)
 			}
-			if s.ProjectID != 42 || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageAdmission {
+			if s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageAdmission {
 				t.Fatalf("signal context = %+v", s)
 			}
 			if tc.user == "7" && s.UserID != 7 {
@@ -203,7 +205,7 @@ func TestAdmittedOutageAndGuardrailBlockGiveNoResourceSignal(t *testing.T) {
 		router := &trackingRouter{}
 		router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
 		h := newTestHandler(router, nil, nil, WithBudgetGate(allowingGate(), &fakeCostEstimator{}), WithSignalPublisher(pub))
-		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false)); resp.Code != http.StatusOK {
+		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)); resp.Code != http.StatusOK {
 			t.Fatalf("status %d", resp.Code)
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -217,7 +219,7 @@ func TestAdmittedOutageAndGuardrailBlockGiveNoResourceSignal(t *testing.T) {
 		outage := failmode.Decision{Verdict: failmode.Block503, State: failmode.StateNATSHealthy}
 		h := newTestHandler(&trackingRouter{}, nil, nil, WithBudgetGate(newScopedChecker(outage, allow()), &fakeCostEstimator{}), WithSignalPublisher(pub))
 		// An outage gives no signal, so its body names no reference (E6.2).
-		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false)); resp.Code != http.StatusServiceUnavailable ||
+		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)); resp.Code != http.StatusServiceUnavailable ||
 			strings.Contains(resp.Body.String(), `"reference"`) {
 			t.Fatalf("status %d (want the outage 503): %s", resp.Code, resp.Body.String())
 		}
@@ -245,7 +247,7 @@ func TestAdmittedOutageAndGuardrailBlockGiveNoResourceSignal(t *testing.T) {
 // fit is refused at the project ceiling and is resource.budget_exceeded; an
 // unscoped budget_exceeded (a provider's own quota answer) is not.
 func TestImageEstimateRefusalIsBudgetExceeded(t *testing.T) {
-	src := refusalSignalSource{eventID: uuid.New(), projectID: "42", at: time.Now()}
+	src := refusalSignalSource{eventID: uuid.New(), projectID: "00000000-0000-0000-0000-000000000042", at: time.Now()}
 	v := budgetVerdict{status: http.StatusPaymentRequired, errType: budgetErrorType, code: budgetCodeProject, scope: budgetScopeFieldProject,
 		message: "the estimated cost of this request exceeds the remaining project budget for this billing period"}
 	s, ok := refusalSignal(v, src)
@@ -349,7 +351,7 @@ func TestRealtimeTurnRefusedAtARecheckGivesOneSignal(t *testing.T) {
 	if len(records) != 1 || string(got[0].EventID) != records[0].EventID.String() {
 		t.Fatalf("signal event id %s, rows %+v", got[0].EventID, records)
 	}
-	if got[0].Type != signalBudgetExceeded || labelSet(got[0]) != "code:insufficient_quota,scope:project" || got[0].ProjectID != 42 {
+	if got[0].Type != signalBudgetExceeded || labelSet(got[0]) != "code:insufficient_quota,scope:project" || got[0].ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("signal = %+v", got[0])
 	}
 }
@@ -418,7 +420,7 @@ func TestBudgetCloseIsPublishedOnce(t *testing.T) {
 				s.closeOnBudget(v)
 				w.WriteHeader(http.StatusOK)
 			}
-			_, records := serveRecorded(t, serve, chatReqWithProject(t, "42", false))
+			_, records := serveRecorded(t, serve, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 			waitSignals(t, c, 1)
 			time.Sleep(30 * time.Millisecond) // a second signal would be published by now
 			got := resourceSignals(t, c)
@@ -437,7 +439,7 @@ func TestBudgetCloseIsPublishedOnce(t *testing.T) {
 // error.reference (it resolves to nothing), and the message is unchanged.
 func TestResourceRefusalWithoutAPublisherStillHasAReference(t *testing.T) {
 	h := newTestHandler(&trackingRouter{}, nil, nil, WithBudgetGate(newScopedChecker(block402(), allow()), &fakeCostEstimator{}))
-	resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	var body openAIError
 	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || resp.Code != http.StatusPaymentRequired {
 		t.Fatalf("%d %s", resp.Code, resp.Body.String())

@@ -59,13 +59,13 @@ export interface NewConversationInput {
 }
 
 export interface EditConversationInput {
-  readonly id: string | number;
+  readonly id: string;
   readonly name?: string;
   readonly isPrivate?: boolean;
 }
 
 export interface ConversationIdentity {
-  readonly id: string | number;
+  readonly id: string;
   readonly isPlayback?: boolean;
 }
 

@@ -28,7 +28,7 @@ const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool
 const PUT_ROUTE = `${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`;
 
 const SOURCE: InventorySource = {
-  toolkitId: '9110',
+  toolkitId: '00009110-0000-4000-8001-000000000000',
   name: 'e2e-github',
   type: 'github',
   branch: '',
@@ -67,7 +67,7 @@ const VIEW: InventorySourcesView = {
 };
 
 function target(settings: Record<string, unknown>): InventoryTarget {
-  return { projectId: '7', toolkitId: '42', settings };
+  return { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings };
 }
 
 function ingestionRun(): IngestionRun {
@@ -102,7 +102,7 @@ function serveEstimate(poll: Record<string, unknown>): { readonly cancelled: str
 }
 
 function show(
-  settings: Record<string, unknown> = { llm_model: 'gpt-5', sources: ['9110'] },
+  settings: Record<string, unknown> = { llm_model: 'gpt-5', sources: ['00009110-0000-4000-8001-000000000000'] },
   candidates: readonly { id: string; name: string; type: string }[] = [],
 ) {
   const ingestion = ingestionRun();
@@ -117,7 +117,7 @@ function show(
   const tab = (view: InventorySourcesView) => (
     <InventorySourcesTab
       target={target(settings)}
-      toolkit={{ id: 42, name: 'Inventory', type: 'inventory' }}
+      toolkit={{ id: '00000042-0000-4000-8001-000000000000', name: 'Inventory', type: 'inventory' }}
       sources={view}
       ingestion={ingestion}
       candidates={candidates}
@@ -147,14 +147,14 @@ afterEach(() => {
 
 describe('InventorySourcesTab', () => {
   it('adds the candidate a reader picks to the source list', async () => {
-    const { onSaveSourceIds } = show(undefined, [{ id: '9111', name: 'docs', type: 'github' }]);
+    const { onSaveSourceIds } = show(undefined, [{ id: '00009111-0000-4000-8001-000000000000', name: 'docs', type: 'github' }]);
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     await userEvent.click(await screen.findByTestId('inventory-source-candidate'));
-    expect(onSaveSourceIds).toHaveBeenCalledWith(['9110', '9111']);
+    expect(onSaveSourceIds).toHaveBeenCalledWith(['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000']);
   });
 
   it('saves nothing when the add dialog is cancelled', async () => {
-    const { onSaveSourceIds } = show(undefined, [{ id: '9111', name: 'docs', type: 'github' }]);
+    const { onSaveSourceIds } = show(undefined, [{ id: '00009111-0000-4000-8001-000000000000', name: 'docs', type: 'github' }]);
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     const dialog = await screen.findByTestId('inventory-add-source-dialog');
     expect(dialog).toBeVisible();
@@ -193,7 +193,7 @@ describe('InventorySourcesTab', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    const first = show({ llm_model: 'gpt-5', sources: ['9110'] });
+    const first = show({ llm_model: 'gpt-5', sources: [SOURCE.toolkitId] });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     // Off by default, and no interval field while it is off.
     expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).not.toBeChecked();
@@ -205,9 +205,9 @@ describe('InventorySourcesTab', () => {
       expect(saved).toEqual([
         {
           llm_model: 'gpt-5',
-          sources: ['9110'],
+          sources: [SOURCE.toolkitId],
           // The JSON true and a number: the only forms the refresh job reads.
-          source_configs: { '9110': { auto_refresh: true, min_interval_minutes: 30 } },
+          source_configs: { [SOURCE.toolkitId]: { auto_refresh: true, min_interval_minutes: 30 } },
         },
       ]);
     });
@@ -217,7 +217,7 @@ describe('InventorySourcesTab', () => {
     first.unmount();
 
     // A reload: the saved settings come back, and the dialog starts from them.
-    show({ llm_model: 'gpt-5', sources: ['9110'], source_configs: saved[0]?.['source_configs'] });
+    show({ llm_model: 'gpt-5', sources: [SOURCE.toolkitId], source_configs: saved[0]?.['source_configs'] });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).toBeChecked();
     expect(screen.getByTestId('inventory-scope-min-interval')).toHaveValue('30');
@@ -233,9 +233,9 @@ describe('InventorySourcesTab', () => {
     );
     show({
       llm_model: 'gpt-5',
-      sources: ['9110'],
+      sources: [SOURCE.toolkitId],
       source_configs: {
-        '9110': {
+        [SOURCE.toolkitId]: {
           auto_refresh: true,
           min_interval_minutes: 30,
           auto_refresh_reason: 'inventory.refresh_run_failed',
@@ -248,7 +248,7 @@ describe('InventorySourcesTab', () => {
     await userEvent.click(screen.getByTestId('inventory-scope-save'));
     await waitFor(() => {
       expect(saved).toEqual([
-        { llm_model: 'gpt-5', sources: ['9110'], source_configs: { '9110': { branch: 'dev', min_interval_minutes: 30 } } },
+        { llm_model: 'gpt-5', sources: [SOURCE.toolkitId], source_configs: { [SOURCE.toolkitId]: { branch: 'dev', min_interval_minutes: 30 } } },
       ]);
     });
   });
@@ -263,9 +263,9 @@ describe('InventorySourcesTab', () => {
     );
     show({
       llm_model: 'gpt-5',
-      sources: ['9110', '9111'],
+      sources: ['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000'],
       source_configs: '',
-      toolkit_configuration_source_configs: { '9111': { file_patterns: 'b/*' } },
+      toolkit_configuration_source_configs: { '00009111-0000-4000-8001-000000000000': { file_patterns: 'b/*' } },
     });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     await userEvent.type(await screen.findByTestId('inventory-scope-include'), 'a/*');
@@ -274,8 +274,8 @@ describe('InventorySourcesTab', () => {
       expect(saved).toEqual([
         {
           llm_model: 'gpt-5',
-          sources: ['9110', '9111'],
-          source_configs: { '9111': { file_patterns: 'b/*' }, '9110': { file_patterns: 'a/*' } },
+          sources: ['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000'],
+          source_configs: { '00009111-0000-4000-8001-000000000000': { file_patterns: 'b/*' }, '00009110-0000-4000-8001-000000000000': { file_patterns: 'a/*' } },
         },
       ]);
     });
@@ -333,7 +333,7 @@ describe('InventorySourcesTab', () => {
     await screen.findByTestId('inventory-estimate-numbers', undefined, { timeout: 10_000 });
     expect(screen.queryByTestId('inventory-estimate-accept')).toBeNull();
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
-    expect(ingestion.start).toHaveBeenCalledWith('9110', false, true);
+    expect(ingestion.start).toHaveBeenCalledWith('00009110-0000-4000-8001-000000000000', false, true);
     await waitFor(() => {
       expect(screen.queryByTestId('inventory-estimate-dialog')).toBeNull();
     });
@@ -349,7 +349,7 @@ describe('InventorySourcesTab', () => {
     expect(unavailable).toHaveTextContent('Ingestion Complete');
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
     // No numbers were confirmed, so the engine's guard decides.
-    expect(ingestion.start).toHaveBeenCalledWith('9110', false, false);
+    expect(ingestion.start).toHaveBeenCalledWith('00009110-0000-4000-8001-000000000000', false, false);
   });
 
   it('names a source the list dropped by its id while its estimate is open', async () => {
@@ -360,12 +360,12 @@ describe('InventorySourcesTab', () => {
     expect(dialog).toHaveTextContent('e2e-github');
     refresh({ ...VIEW, sources: [] });
     await waitFor(() => {
-      expect(screen.getByTestId('inventory-estimate-dialog')).toHaveTextContent('Run ingestion of 9110');
+      expect(screen.getByTestId('inventory-estimate-dialog')).toHaveTextContent('Run ingestion of 00009110-0000-4000-8001-000000000000');
     });
   });
 
   it('offers no run without an llm_model', () => {
-    show({ sources: ['9110'] });
+    show({ sources: ['00009110-0000-4000-8001-000000000000'] });
     expect(screen.getByTestId('inventory-run-ingestion')).toBeDisabled();
   });
 });

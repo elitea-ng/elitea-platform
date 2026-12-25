@@ -104,7 +104,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 	}
 	if authorization.CapabilityID == executiondomain.AgentApplicationCapability ||
 		authorization.CapabilityID == executiondomain.AgentAdhocCapability {
-		projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+		projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -117,7 +117,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		return m.materializeAgentExecution(
 			ctx,
-			objectids.ProjectIDFromInt64(int64(projectID)),
+			projectID,
 			actorID,
 			authorization.CapabilityID,
 			source,
@@ -125,7 +125,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		)
 	}
 	if authorization.CapabilityID == executiondomain.ToolkitExecuteReadCapability {
-		projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+		projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -133,10 +133,10 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 			authorization.SemanticRole != executiondomain.ToolkitExecuteReadRequestRole {
 			return nil, ErrContentRejected
 		}
-		return m.materializeToolkitExecuteRead(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
+		return m.materializeToolkitExecuteRead(ctx, projectID, source, maxBytes)
 	}
 	if authorization.CapabilityID == executiondomain.ToolkitAvailableToolsCapability {
-		projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+		projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -146,7 +146,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		switch authorization.SemanticRole {
 		case executiondomain.ToolkitAvailableToolsSettingsRole:
-			return m.materializeToolkitDiscovery(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, authorization.ToolkitType, source, maxBytes)
+			return m.materializeToolkitDiscovery(ctx, projectID, actorID, authorization.ToolkitType, source, maxBytes)
 		case "toolkit.available_tools.runtime_context":
 			return m.materializeToolkitRuntimeContext(ctx, authorization, source, maxBytes)
 		default:
@@ -154,7 +154,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 	}
 	if authorization.CapabilityID == executiondomain.ToolkitCallToolCapability {
-		projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+		projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -163,7 +163,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		switch authorization.SemanticRole {
 		case executiondomain.ToolkitCallToolSettingsRole:
-			return m.materializeToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
+			return m.materializeToolkit(ctx, projectID, source, maxBytes)
 		case executiondomain.ToolkitCallToolArgumentsRole:
 			return source, nil
 		case executiondomain.ToolkitCallToolRuntimeContextRole:
@@ -179,7 +179,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		return source, nil
 	}
 
-	projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+	projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 	if !ok {
 		return nil, ErrContentRejected
 	}
@@ -189,11 +189,11 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 
 	switch authorization.SemanticRole {
 	case executiondomain.IndexToolkitConfigurationRole:
-		return m.materializeToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
+		return m.materializeToolkit(ctx, projectID, source, maxBytes)
 	case executiondomain.IndexToolParametersRole,
 		executiondomain.IndexLLMConfigurationRole,
 		executiondomain.IndexMCPTokensRole:
-		return m.materializeProjectObject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
+		return m.materializeProjectObject(ctx, projectID, source, maxBytes)
 	case executiondomain.IndexLLMModelRole:
 		if !validCurrentMaterializationString(source) {
 			return nil, ErrContentRejected
@@ -343,16 +343,16 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 	if !ok || snapshotMap == nil {
 		return errInvalidCurrentFrozenConfiguration
 	}
-	appID, ok := positiveMaterializationInt64(application["id"])
+	appID, ok := clientJSONID[objectids.ApplicationID](application["id"])
 	if !ok {
 		return errInvalidCurrentFrozenConfiguration
 	}
-	versionID, ok := positiveMaterializationInt64(application["version_id"])
+	versionID, ok := clientJSONID[objectids.ApplicationVersionID](application["version_id"])
 	if !ok {
 		return errInvalidCurrentFrozenConfiguration
 	}
 	if nestedVersionID, exists := version["id"]; exists && nestedVersionID != nil {
-		parsedNested, nestedOK := positiveMaterializationInt64(nestedVersionID)
+		parsedNested, nestedOK := clientJSONID[objectids.ApplicationVersionID](nestedVersionID)
 		if !nestedOK || parsedNested != versionID {
 			return errInvalidCurrentFrozenConfiguration
 		}
@@ -372,7 +372,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 	if err := decoder.Decode(&decoded); err != nil {
 		return errInvalidCurrentFrozenConfiguration
 	}
-	if err := decoded.Verify(objectids.ProjectIDFromInt64(int64(projectID)), objectids.ApplicationIDFromInt64(appID), objectids.ApplicationVersionIDFromInt64(versionID)); err != nil {
+	if err := decoded.Verify(projectID, appID, versionID); err != nil {
 		return errInvalidCurrentFrozenConfiguration
 	}
 
@@ -390,7 +390,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 			return errInvalidCurrentFrozenConfiguration
 		}
 		ownerProjectID, marked, err := currentFrozenConfigurationOwner(sqlCfg)
-		if err != nil || !marked || objectids.ProjectIDFromInt64(int64(ownerProjectID)) != projectID {
+		if err != nil || !marked || ownerProjectID != projectID {
 			return errInvalidCurrentFrozenConfiguration
 		}
 		if cfgType, _ := sqlCfg["configuration_type"].(string); cfgType != "sql" {
@@ -430,22 +430,6 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 	snapshotMap["rules"] = rawRules
 	version["db_action_snapshot"] = snapshotMap
 	return nil
-}
-
-func positiveMaterializationInt64(raw any) (int64, bool) {
-	switch v := raw.(type) {
-	case json.Number:
-		n, err := strconv.ParseInt(string(v), 10, 64)
-		return n, err == nil && n > 0
-	case int64:
-		return v, v > 0
-	case int32:
-		return int64(v), v > 0
-	case int:
-		return int64(v), v > 0
-	default:
-		return 0, false
-	}
 }
 
 func validFlatDBSnapshotSQLConfig(cfg map[string]any) bool {
@@ -491,8 +475,8 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 		return ErrContentRejected
 	}
 	for _, reference := range references {
-		toolkitID := reference.GetToolkitId()
-		if toolkitID == 0 || toolkitID > math.MaxInt32 || reference.GetRevision() == 0 ||
+		toolkitID, toolkitOK := guidCurrentMaterialization[objectids.ToolkitID](reference.GetToolkitId())
+		if !toolkitOK || reference.GetRevision() == 0 ||
 			reference.GetRevision() > math.MaxInt64 || reference.GetReference() == "" {
 			return ErrContentRejected
 		}
@@ -500,7 +484,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 		if _, duplicate := tokens[resource]; duplicate {
 			return ErrContentRejected
 		}
-		binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), Resource: resource}
+		binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: toolkitID, Resource: resource}
 		projected, err := m.resolveMCPTokenReference(ctx, binding, reference.GetReference(), int64(reference.GetRevision()))
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {
 			continue
@@ -728,7 +712,7 @@ func (w *currentFrozenConfigurationWalker) maskNestedConfigurations(
 				return nil, nil, errInvalidCurrentFrozenConfiguration
 			}
 			w.configurations++
-			materialized, err := w.materializeOwnedMap(ctx, objectids.ProjectIDFromInt64(int64(projectID)), value, depth, false)
+			materialized, err := w.materializeOwnedMap(ctx, projectID, value, depth, false)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -848,13 +832,13 @@ func currentFrozenConfigurationOwner(object map[string]any) (objectids.ProjectID
 	configurationType, hasType := object["configuration_type"]
 	if !hasMarker {
 		if hasProjectID || (hasUUID && hasType) {
-			return 0, false, errInvalidCurrentFrozenConfiguration
+			return objectids.ProjectID{}, false, errInvalidCurrentFrozenConfiguration
 		}
-		return 0, false, nil
+		return objectids.ProjectID{}, false, nil
 	}
 	marked, markerOK := marker.(bool)
 	if !markerOK || !marked || !hasUUID || !hasProjectID || !hasType {
-		return 0, false, errInvalidCurrentFrozenConfiguration
+		return objectids.ProjectID{}, false, errInvalidCurrentFrozenConfiguration
 	}
 	uuidString, uuidOK := uuid.(string)
 	typeString, typeOK := configurationType.(string)
@@ -862,34 +846,17 @@ func currentFrozenConfigurationOwner(object map[string]any) (objectids.ProjectID
 		strings.ContainsAny(uuidString, "\x00\r\n") ||
 		!typeOK || typeString == "" || len(typeString) > configurationapp.MaxCurrentToolkitSettingsIdentifier ||
 		strings.ContainsAny(typeString, "\x00\r\n") {
-		return 0, false, errInvalidCurrentFrozenConfiguration
+		return objectids.ProjectID{}, false, errInvalidCurrentFrozenConfiguration
 	}
 	parsed, ok := currentFrozenConfigurationProjectID(projectID)
 	if !ok {
-		return 0, false, errInvalidCurrentFrozenConfiguration
+		return objectids.ProjectID{}, false, errInvalidCurrentFrozenConfiguration
 	}
 	return parsed, true, nil
 }
 
 func currentFrozenConfigurationProjectID(value any) (objectids.ProjectID, bool) {
-	var parsed int64
-	switch value := value.(type) {
-	case json.Number:
-		result, err := strconv.ParseInt(string(value), 10, 32)
-		if err != nil {
-			return 0, false
-		}
-		parsed = result
-	case int32:
-		parsed = int64(value)
-	case int64:
-		parsed = value
-	case int:
-		parsed = int64(value)
-	default:
-		return 0, false
-	}
-	return objectids.ProjectID(parsed), parsed > 0 && parsed <= math.MaxInt32
+	return clientJSONID[objectids.ProjectID](value)
 }
 
 func (m *CurrentConfigurationsMaterializer) materializeProjectObject(
@@ -965,6 +932,12 @@ func validCurrentMaterializationString(source []byte) bool {
 	return errors.Is(decoder.Decode(&trailing), io.EOF)
 }
 
+// guidCurrentMaterialization reads an id from the claim of an authorization:
+// the canonical text of a GUID.
+func guidCurrentMaterialization[T ~[16]byte](value string) (T, bool) {
+	return objectids.Param[T](value)
+}
+
 func positiveCurrentMaterializationID(value string) (int32, bool) {
 	parsed, err := strconv.ParseInt(value, 10, 32)
 	return int32(parsed), err == nil && parsed > 0 && parsed <= math.MaxInt32 && strconv.FormatInt(parsed, 10) == value
@@ -1000,7 +973,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion
 	applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	source json.RawMessage,
 ) (json.RawMessage, error) {
-	if m == nil || projectID <= 0 || actorID <= 0 || applicationID <= 0 || versionID <= 0 || ctx == nil {
+	if m == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() || ctx == nil {
 		return nil, ErrContentRejected
 	}
 	version, err := decodeCurrentMaterializationObject(source)
@@ -1018,7 +991,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion
 	if err := m.materializeDBActionSnapshot(
 		ctx,
 		projectID,
-		map[string]any{"id": applicationID.Int64(), "version_id": versionID.Int64()},
+		map[string]any{"id": applicationID.String(), "version_id": versionID.String()},
 		version,
 		&walker,
 	); err != nil {

@@ -32,11 +32,11 @@ afterEach(() => {
 describe('CredentialsList', () => {
   it('shows the empty-state message when there are no credentials', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -51,13 +51,13 @@ describe('CredentialsList', () => {
   it('reports a forbidden list as an error, not as an empty project', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -71,13 +71,13 @@ describe('CredentialsList', () => {
   it('reports any other list failure as an error, not as an empty project', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'list failed' }, { status: 500 }),
       ),
     );
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -88,10 +88,10 @@ describe('CredentialsList', () => {
 
   it('shows the "nothing found" message when a search yields no rows', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
     const { router } = renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -104,7 +104,7 @@ describe('CredentialsList', () => {
   it('renders loaded credentials, sorted pinned-first, with a type/scope subtitle, and fires ACT-039 batch validation on load', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             { uid: 'a', type: 'openai', elitea_title: 'A cred', is_pinned: false },
@@ -119,14 +119,14 @@ describe('CredentialsList', () => {
     );
     let batchCalled = false;
     server.use(
-      http.post(`${BASE}/configurations/check_connections/7`, () => {
+      http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => {
         batchCalled = true;
         return HttpResponse.json([]);
       }),
     );
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -142,15 +142,15 @@ describe('CredentialsList', () => {
   it('calls onSelectCredential when a row is clicked', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ items: [{ uid: 'a', type: 'openai', elitea_title: 'A cred' }], total: 1, limit: 20, offset: 0 }),
       ),
     );
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     const onSelectCredential = vi.fn();
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={onSelectCredential}
         onCreateNew={vi.fn()}
       />,
@@ -161,11 +161,11 @@ describe('CredentialsList', () => {
 
   it('calls onCreateNew from the New credential button', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
     const onCreateNew = vi.fn();
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={onCreateNew}
       />,
@@ -178,7 +178,7 @@ describe('CredentialsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     const offsets: string[] = [];
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         offsets.push(new URL(request.url).searchParams.get('offset') ?? '');
         return HttpResponse.json({
           items: [{ uid: 'a', type: 'openai', elitea_title: 'A cred' }],
@@ -188,10 +188,10 @@ describe('CredentialsList', () => {
         });
       }),
     );
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,
@@ -205,7 +205,7 @@ describe('CredentialsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     const shared: string[] = [];
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const params = new URL(request.url).searchParams;
         const offset = Number(params.get('offset'));
         shared.push(params.get('shared_offset') ?? '');
@@ -218,8 +218,8 @@ describe('CredentialsList', () => {
         });
       }),
     );
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
-    renderList(<CredentialsList projectId="7" onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
+    renderList(<CredentialsList projectId={'00000007-0000-4000-8001-000000000000'} onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
     expect(await screen.findByText('Own 0')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Own 20')).toBeInTheDocument();
@@ -234,14 +234,14 @@ describe('CredentialsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let failNext = true;
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const offset = Number(new URL(request.url).searchParams.get('offset'));
         if (offset === 20 && failNext) return HttpResponse.json({ error: 'boom' }, { status: 500 });
         return HttpResponse.json({ items: [{ uid: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }], total: 40, limit: 20, offset });
       }),
     );
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
-    renderList(<CredentialsList projectId="7" onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
+    renderList(<CredentialsList projectId={'00000007-0000-4000-8001-000000000000'} onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
     await screen.findByText('Own 0');
     fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
@@ -256,7 +256,7 @@ describe('CredentialsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     const urls: string[] = [];
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         urls.push(request.url);
         return HttpResponse.json({
           items: [
@@ -269,10 +269,10 @@ describe('CredentialsList', () => {
         });
       }),
     );
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     renderList(
       <CredentialsList
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onSelectCredential={vi.fn()}
         onCreateNew={vi.fn()}
       />,

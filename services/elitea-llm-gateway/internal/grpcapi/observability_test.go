@@ -246,7 +246,7 @@ func TestPolicyRefusalOverGRPCAttachesProviderReasonErrorCodeAndSupportRef(t *te
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	snap := policy.Compile([]policy.Row{{
 		ID: "openai-only", Type: policy.TypeModelConfig, Section: "governance", Name: "openai-only", Enabled: true,
-		Data: map[string]any{"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"openai"}}},
+		Data: map[string]any{"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"openai"}}},
 	}}, time.Now())
 	h := llmproxy.NewHandler(nil, logger, secret, llmproxy.WithGovernancePolicy(staticPolicySource{snap}, nil, nil))
 
@@ -255,9 +255,9 @@ func TestPolicyRefusalOverGRPCAttachesProviderReasonErrorCodeAndSupportRef(t *te
 	client := dialTestClient(t, srv, pki.clientTLS(t, "elitea-main"))
 
 	signed := http.Header{}
-	llmproxy.SignIdentityHeaders(signed, secret, "42", "u1", "", "")
+	llmproxy.SignIdentityHeaders(signed, secret, "00000000-0000-0000-0000-000000000042", "u1", "", "")
 	ctx := metadata.AppendToOutgoingContext(testContext(t),
-		"x-elitea-project-id", "42",
+		"x-elitea-project-id", "00000000-0000-0000-0000-000000000042",
 		"x-elitea-user-id", "u1",
 		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"),
 		SupportRefMetadataKey, "sr-aabbccddeeff0011",
@@ -366,9 +366,9 @@ func TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSup
 	client := dialTestClient(t, srv, pki.clientTLS(t, "elitea-main"))
 
 	signed := http.Header{}
-	llmproxy.SignIdentityHeaders(signed, secret, "42", "u1", "", "")
+	llmproxy.SignIdentityHeaders(signed, secret, "00000000-0000-0000-0000-000000000042", "u1", "", "")
 	ctx := metadata.AppendToOutgoingContext(testContext(t),
-		"x-elitea-project-id", "42",
+		"x-elitea-project-id", "00000000-0000-0000-0000-000000000042",
 		"x-elitea-user-id", "u1",
 		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"),
 		SupportRefMetadataKey, "sr-streamanth12345",

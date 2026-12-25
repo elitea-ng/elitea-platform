@@ -22,16 +22,16 @@ func TestChatTemplateRoutesNeedTheirPermissions(t *testing.T) {
 	routes := []struct {
 		method, path, permission string
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/chat_templates/prompt_lib/7/templates", readPermission},
-		{http.MethodPost, "/api/v2/elitea_core/chat_templates/prompt_lib/7/templates", writePermission},
-		{http.MethodPut, "/api/v2/elitea_core/chat_templates/prompt_lib/7/templates/3", writePermission},
-		{http.MethodDelete, "/api/v2/elitea_core/chat_templates/prompt_lib/7/templates/3", writePermission},
+		{http.MethodGet, "/api/v2/elitea_core/chat_templates/prompt_lib/00000000-0000-0000-0000-000000000007/templates", readPermission},
+		{http.MethodPost, "/api/v2/elitea_core/chat_templates/prompt_lib/00000000-0000-0000-0000-000000000007/templates", writePermission},
+		{http.MethodPut, "/api/v2/elitea_core/chat_templates/prompt_lib/00000000-0000-0000-0000-000000000007/templates/3", writePermission},
+		{http.MethodDelete, "/api/v2/elitea_core/chat_templates/prompt_lib/00000000-0000-0000-0000-000000000007/templates/3", writePermission},
 	}
 	// The read permission alone: an editor holds it and the project's context
 	// edit, never the settings permission.
 	serve := func(granted []string, method, path string) *httptest.ResponseRecorder {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-			fakePermissionResolver{granted: granted, forProject: "7"})
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+			fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(method, path, strings.NewReader("{}"))))
 		return recorder
@@ -50,7 +50,7 @@ func TestChatTemplateRoutesNeedTheirPermissions(t *testing.T) {
 			}
 		})
 		t.Run(route.method+" "+route.path+" in another project", func(t *testing.T) {
-			other := strings.Replace(route.path, "/prompt_lib/7", "/prompt_lib/8", 1)
+			other := strings.Replace(route.path, "/prompt_lib/00000000-0000-0000-0000-000000000007", "/prompt_lib/00000000-0000-0000-0000-000000000008", 1)
 			if recorder := serve(all, route.method, other); recorder.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
 			}

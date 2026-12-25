@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const AnalyticsEvaluationTool = zod
   .object({
     tool_name: zod.string(),
-    toolkit_id: zod.string().optional(),
+    toolkit_id: zod.uuid().optional(),
     toolkit_name: zod.string().optional(),
     calls: zod.int(),
     users: zod.int().describe("The number of people the calls were made for."),

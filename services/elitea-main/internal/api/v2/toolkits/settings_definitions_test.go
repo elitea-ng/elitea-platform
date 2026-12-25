@@ -302,7 +302,7 @@ func TestToolkitTypeCatalogueFailsLoudlyWhenTheDefinitionSourceErrors(t *testing
 		toolkits.WithSettingsDefinitions(failingSettingsDefinitions{}),
 	)
 	response := httptest.NewRecorder()
-	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/1", nil))
+	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d, want 500: %s", response.Code, response.Body.String())

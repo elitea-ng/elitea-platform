@@ -17,13 +17,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // plantRoute writes one request-log row on a chosen gateway route.
 func plantRoute(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID, userID int, at time.Time, route, model string, promptTokens, completionTokens int64,
+	projectID objectids.ProjectID, userID int, at time.Time, route, model string, promptTokens, completionTokens int64,
 ) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
@@ -39,7 +41,7 @@ VALUES ($1, $2, $3, $4, 'POST', 200, 50, 'openai', $5, false, $6, $7)`,
 
 // plantNonInferenceTraffic writes one row on every route that is NOT a model
 // call, each with a token count no assertion below could absorb unnoticed.
-func plantNonInferenceTraffic(t *testing.T, pool *pgxpool.Pool, projectID int, at time.Time) {
+func plantNonInferenceTraffic(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, at time.Time) {
 	t.Helper()
 	for _, route := range []string{
 		"/llm/v1/models",
@@ -61,7 +63,7 @@ func TestUsageCountsOnlyInferenceRoutes(t *testing.T) {
 	plantRoute(t, pool, usageProjectID, 8, at, "/llm/v1/embeddings", "text-embedding-3-small", 30, 0)
 	plantNonInferenceTraffic(t, pool, usageProjectID, at)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -91,7 +93,7 @@ func TestUserListCountsOnlyInferenceRoutes(t *testing.T) {
 		plantRoute(t, pool, usageProjectID, 9, at, route, "gpt-4o", 1, 1)
 	}
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	items, _ := body["items"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("items = %#v, want only the user with an embedding call", body["items"])
@@ -133,7 +135,7 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 	plantRoute(t, pool, usageProjectID, 30, at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
 	plantRoute(t, pool, usageProjectID, 40, at, "/llm/v1/chat/completions", "gpt-4o", 100, 5)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	items, _ := body["items"].([]any)
 	if len(items) != 3 {
 		t.Fatalf("items = %#v, want 3 users", body["items"])
@@ -151,7 +153,7 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 // status. The row carries no tokens, as the gateway writes a refusal.
 func plantRouteStatus(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID, userID int, at time.Time, route string, status int, errorCode string,
+	projectID objectids.ProjectID, userID int, at time.Time, route string, status int, errorCode string,
 ) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
@@ -179,7 +181,7 @@ func TestUsageCountsCompletedCallsAndHealthCountsTheRefusals(t *testing.T) {
 	plantRouteStatus(t, pool, usageProjectID, 9, at, "/llm/v1/chat/completions", 429, "rate_limited")
 	plantRouteStatus(t, pool, usageProjectID, 9, at, "/llm/v1/embeddings", 502, "upstream_error")
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -206,7 +208,7 @@ func TestUsageCountsCompletedCallsAndHealthCountsTheRefusals(t *testing.T) {
 	wantNumber(t, health, "requests", "4")
 	wantNumber(t, health, "errors", "3")
 
-	_, users := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	_, users := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	items, _ := users["items"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("users = %#v, want only user 7, who completed a call", users["items"])
@@ -224,7 +226,7 @@ func TestHealthStillReportsFailuresOnNonInferenceRoutes(t *testing.T) {
 	plantRouteStatus(t, pool, usageProjectID, 7, at, "/llm/v1/models", 500, "upstream_error")
 	plantRouteStatus(t, pool, usageProjectID, 7, at, "/llm/v1/messages/count_tokens", 502, "upstream_error")
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 	wantNumber(t, kpis, "llm_calls", "1")
 

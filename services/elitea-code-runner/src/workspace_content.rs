@@ -43,7 +43,7 @@ pub enum WorkspaceMode {
 #[derive(Clone, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceSelection {
-    pub toolkit_id: i32,
+    pub toolkit_id: String,
     pub toolkit_reference_sha256: String,
     pub repository_id: String,
     pub commit: String,
@@ -82,6 +82,17 @@ pub(crate) fn hex(value: &[u8]) -> String {
             ]
         })
         .collect()
+}
+/// The canonical text of a GUID: 36 characters, lower case, dashes in place,
+/// and not the all-zero GUID. A number or any other text is not an id.
+fn is_guid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+        })
+        && bytes.iter().any(|byte| !matches!(byte, b'0' | b'-'))
 }
 fn valid_hex(value: &str, lengths: &[usize]) -> bool {
     lengths.contains(&value.len())
@@ -150,7 +161,7 @@ pub fn validate_path(value: &str, policy: &WorkspacePolicy) -> Result<()> {
 impl WorkspaceSelection {
     pub fn validate(&self, policy: &WorkspacePolicy) -> Result<()> {
         policy.validate()?;
-        if self.toolkit_id <= 0
+        if !is_guid(&self.toolkit_id)
             || !valid_hex(&self.toolkit_reference_sha256, &[64])
             || !valid_hex(&self.commit, &[40, 64])
             || self.repository_id.is_empty()

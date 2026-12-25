@@ -42,6 +42,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -153,11 +154,11 @@ type auditSinkSecretStatus struct {
 }
 
 type auditSinkFilter struct {
-	Sources     []string `json:"sources"`
-	MinSeverity string   `json:"min_severity"`
-	Categories  []string `json:"categories"`
-	Projects    []int64  `json:"projects"`
-	Types       []string `json:"types"`
+	Sources     []string              `json:"sources"`
+	MinSeverity string                `json:"min_severity"`
+	Categories  []string              `json:"categories"`
+	Projects    []objectids.ProjectID `json:"projects"`
+	Types       []string              `json:"types"`
 }
 
 // auditSinkBacklog is a sink's lag and backlog on one stream
@@ -217,7 +218,7 @@ func auditSinkToView(s auditexport.AdminSink) auditSinkView {
 		Options: s.Options, IdentityMode: s.IdentityMode, PseudonymKeyID: s.PseudonymKeyID,
 		Filter: auditSinkFilter{
 			Sources: nonNilStrings(s.Filter.Sources), MinSeverity: s.Filter.MinSeverity,
-			Categories: nonNilStrings(s.Filter.Categories), Projects: nonNilInts(s.Filter.Projects),
+			Categories: nonNilStrings(s.Filter.Categories), Projects: nonNilProjects(s.Filter.Projects),
 			Types: nonNilStrings(s.Filter.Types),
 		},
 		ContentLevel: s.Filter.ContentLevel, SignalsEnabled: s.SignalsEnabled,
@@ -323,11 +324,11 @@ type auditSinkUpdateBody struct {
 // auditSinkFilterPatch is the filter of an update: an absent field is left
 // as it is (FilterPatch).
 type auditSinkFilterPatch struct {
-	Sources     *[]string `json:"sources"`
-	MinSeverity *string   `json:"min_severity"`
-	Categories  *[]string `json:"categories"`
-	Projects    *[]int64  `json:"projects"`
-	Types       *[]string `json:"types"`
+	Sources     *[]string              `json:"sources"`
+	MinSeverity *string                `json:"min_severity"`
+	Categories  *[]string              `json:"categories"`
+	Projects    *[]objectids.ProjectID `json:"projects"`
+	Types       *[]string              `json:"types"`
 }
 
 func (f *auditSinkFilterPatch) patch() *auditexport.FilterPatch {

@@ -119,7 +119,7 @@ func DecodeStart(next http.Handler) http.Handler {
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
 		var body startBody
-		if err := decoder.Decode(&body); err != nil || body.ProjectID <= 0 {
+		if err := decoder.Decode(&body); err != nil || !body.ProjectID.Valid() {
 			writeError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
@@ -131,10 +131,10 @@ func DecodeStart(next http.Handler) http.Handler {
 // project_id.
 func StartProject(r *http.Request) (string, bool) {
 	body, ok := r.Context().Value(startKey{}).(startBody)
-	if !ok || body.ProjectID <= 0 {
+	if !ok || !body.ProjectID.Valid() {
 		return "", false
 	}
-	return strconv.FormatInt(body.ProjectID.Int64(), 10), true
+	return body.ProjectID.String(), true
 }
 
 func provider(r *http.Request, suffix string) string {
@@ -263,7 +263,7 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			if resolver == nil {
 				return 0, errNotPermitted
 			}
-			resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(tenantProject.Int64(), 10))
+			resolution, err := resolver.ResolvePermissions(ctx, user, mode, tenantProject.String())
 			if errors.Is(err, auth.ErrPermissionDenied) {
 				return 0, errNotPermitted
 			}

@@ -69,7 +69,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 
 func TestLegacyApplicationToolsSkipsATenantWithoutTheTable(t *testing.T) {
 	reader := &fakeLegacyReader{}
-	tools, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", nil)
+	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", nil)
 	if err != nil || tools != nil {
 		t.Fatalf("absent table: got %v, %v; want no rows and no error", tools, err)
 	}
@@ -79,21 +79,21 @@ func TestLegacyApplicationToolsSkipsATenantWithoutTheTable(t *testing.T) {
 }
 
 func TestLegacyApplicationToolsFailedReadIsAnError(t *testing.T) {
-	table := `"p_1".application_tools`
+	table := `"p_00000000000000000000000000000001".application_tools`
 	reader := &fakeLegacyReader{table: &table, queryErr: errors.New("permission denied")}
-	if _, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", nil); err == nil {
+	if _, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", nil); err == nil {
 		t.Fatal("a failed read on a legacy tenant returned no error; it would shorten the tools list silently")
 	}
 	probe := &fakeLegacyReader{probeErr: errors.New("connection reset")}
-	if _, err := legacyApplicationTools(context.Background(), probe, `"p_1"`, "7", nil); err == nil {
+	if _, err := legacyApplicationTools(context.Background(), probe, `"p_00000000000000000000000000000001"`, "7", nil); err == nil {
 		t.Fatal("a failed probe returned no error")
 	}
 }
 
 func TestLegacyApplicationToolsReadsAndStampsTheRows(t *testing.T) {
-	table := `"p_1".application_tools`
+	table := `"p_00000000000000000000000000000001".application_tools`
 	reader := &fakeLegacyReader{table: &table, rows: [][]any{{3, "child", "application", `{"application_id": 9}`}}}
-	tools, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", map[string]any{"author_id": "5", "project_id": 1})
+	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", map[string]any{"author_id": "5", "project_id": 1})
 	if err != nil {
 		t.Fatal(err)
 	}

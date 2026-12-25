@@ -69,7 +69,7 @@ elitea-vector-index = { path = "../../libs/rust/vector-index", default-features 
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The graph store (src/store.rs); the same stack the DeepWiki engine uses.
-sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
 # Chunking a file for the model (by syntax where a grammar exists).
 text-splitter = { version = "=0.33.6", features = ["code"] }
 thiserror = "=2.0.21"
@@ -89,6 +89,8 @@ documents = ["elitea-doc-extract/documents"]
 loopback-git-http = ["elitea-repo-ingest/loopback-git-http"]
 
 [dev-dependencies]
+# Test ids such as `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The fake GitHub API of the App clone tests (a connectors `Transport`).
 async-trait = "=0.1.92"
 # The shared GraphStore conformance suite, run against the PostgreSQL store

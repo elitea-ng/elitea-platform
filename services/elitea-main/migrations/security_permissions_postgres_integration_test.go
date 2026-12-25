@@ -100,7 +100,7 @@ WHERE permission = 'security.signals.reidentify'`, &projectRows)
 // role, so its own admin role gets the project permission; other project
 // roles do not.
 func TestSecurityProjectViewReachesProjectsWithSavedOverrides(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -108,7 +108,7 @@ func TestSecurityProjectViewReachesProjectsWithSavedOverrides(t *testing.T) {
 	viewerRole := seedRoleMembership(t, pool, 17322, "viewer", 1)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.create')
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.chat.messages.create'), ('00000000-0000-0000-0000-000000000001', $2, 'models.chat.messages.create')
 ON CONFLICT DO NOTHING`, adminRole, viewerRole); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ ON CONFLICT DO NOTHING`, adminRole, viewerRole); err != nil {
 		var n int
 		if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__project_role_permission
-WHERE project_id = 1 AND role_id = $1 AND permission = 'security.signals.project.view'`, roleID).Scan(&n); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND role_id = $1 AND permission = 'security.signals.project.view'`, roleID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

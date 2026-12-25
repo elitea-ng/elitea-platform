@@ -14,7 +14,7 @@ import { resetConfigForTests } from '../get-config';
 import { clientTraceContextEnabled } from '../traceContext';
 
 const g = globalThis as unknown as Record<string, unknown>;
-const BASE = { vite_server_url: '/api/v2', vite_base_uri: '/app/', vite_public_project_id: '1' };
+const BASE = { vite_server_url: '/api/v2', vite_base_uri: '/app/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
 const W3C = /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/;
 
 function configure(extra: Record<string, unknown>): void {

@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -237,7 +238,7 @@ SELECT EXISTS (
 			`DELETE FROM gateway.llm_usage_events`,
 			`DELETE FROM gateway.llm_budget_accumulators`,
 			`DELETE FROM elitea_runtime.execution_jobs`,
-			`UPDATE p_1.configuration SET status_ok = status_ok`,
+			`UPDATE p_00000000000000000000000000000001.configuration SET status_ok = status_ok`,
 			`CREATE TABLE gateway.roles_test (id int)`,
 			`TRUNCATE gateway.llm_request_logs`,
 		} {
@@ -248,7 +249,7 @@ SELECT EXISTS (
 	t.Run("reads and writes its own tables", func(t *testing.T) {
 		requireStatementAllowed(t, ctx, gateway, "gateway", `SELECT count(*) FROM gateway.project_budget`)
 		requireStatementAllowed(t, ctx, gateway, "gateway", `SELECT count(*) FROM gateway.governance_config`)
-		requireStatementAllowed(t, ctx, gateway, "gateway", `SELECT count(*) FROM p_1.configuration WHERE section = 'ai_credentials'`)
+		requireStatementAllowed(t, ctx, gateway, "gateway", `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE section = 'ai_credentials'`)
 		requireStatementAllowed(t, ctx, gateway, "gateway", `SELECT count(*) FROM elitea_runtime.agent_execution_jobs`)
 		requireStatementAllowed(t, ctx, gateway, "gateway",
 			`INSERT INTO gateway.llm_request_logs (occurred_at, route, method, status, duration_ms) VALUES (now(), '/roles', 'POST', 200, 1)`)
@@ -256,7 +257,7 @@ SELECT EXISTS (
 	})
 
 	t.Run("a project provisioned later is readable", func(t *testing.T) {
-		var projectID int64
+		var projectID objectids.ProjectID
 		if err := d.app.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
 			t.Fatalf("insert the project row: %v", err)
@@ -265,10 +266,14 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway rol
 		t.Cleanup(func() { _ = recorder.Close(context.Background()) })
 		provisioner := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil,
 			projectprovisioning.WithTenantOwner(d.owner, migrate.New(d.owner, platformmigrations.Files), recorder))
-		if err := provisioner.ProvisionTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
+		if err := provisioner.ProvisionTenantSchema(ctx, projectID); err != nil {
 			t.Fatalf("provision: %v", err)
 		}
-		schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+		schemaName, err := tenantschema.Name(projectID.String())
+		if err != nil {
+			t.Fatalf("schema name: %v", err)
+		}
+		schema := pgx.Identifier{schemaName}.Sanitize()
 		requireStatementAllowed(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".configuration")
 		requireStatementRefused(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".applications")
 	})
@@ -349,7 +354,7 @@ func TestTheWorkerRoleReachesOnlyTheAgentStateDatabase(t *testing.T) {
 		digest := make([]byte, 32)
 		insert := `INSERT INTO elitea_runtime.agent_session_app_states
   (tenant_id, resource_project_id, projection_project_id, capability_id, session_family, definition_digest, app_name, state)
-VALUES ('roles', 1, 1, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', $1, 'roles-test', '{}')`
+VALUES ('roles', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'agent.execute.application.v1', 'adk-session.2.0.0.v1', $1, 'roles-test', '{}')`
 		requireStatementAllowed(t, ctx, worker, "worker", insert, digest)
 		requireStatementAllowed(t, ctx, worker, "worker", `UPDATE elitea_runtime.agent_session_app_states SET state = '{"a":1}' WHERE app_name = 'roles-test'`)
 		var state string
@@ -397,7 +402,7 @@ VALUES ('roles', 1, 1, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', $
 		if recorded {
 			t.Fatal("gateway_role() is recorded on a database that never granted one")
 		}
-		requireStatementRefused(t, ctx, d.app, "app", `SELECT elitea_runtime.grant_gateway_tenant('p_1')`)
+		requireStatementRefused(t, ctx, d.app, "app", `SELECT elitea_runtime.grant_gateway_tenant('p_00000000000000000000000000000001')`)
 	})
 
 	t.Run("the app role keeps CONNECT on the platform database", func(t *testing.T) {

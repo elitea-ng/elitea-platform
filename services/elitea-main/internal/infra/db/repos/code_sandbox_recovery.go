@@ -9,7 +9,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	recovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -144,7 +143,7 @@ func (r *CodeIntentRepository) VerifyNodeRecoveryEffect(ctx context.Context, tx 
 			return nil, err
 		}
 		fence := sha256.Sum256(f.fence)
-		claims := code.GrantClaims{Schema: "elitea.sandbox.node-code-recovery-grant.v1", TenantID: record.visit.Tenant, ProjectID: objectids.ProjectIDFromInt64(record.visit.Project), ExecutionID: execution, OriginalGeneration: generation, ClaimID: f.claim, ClaimAttempt: f.attempt, LeaseEpoch: f.epoch, FenceSHA256: hex.EncodeToString(fence[:]), ActivationID: visit.ActivationID, NodeID: visit.NodeID, GraphThread: visit.GraphThread, Step: visit.Step, Attempt: visit.Attempt, ExpectedRevision: visit.ExpectedRevision, ReceiptSHA256: visit.ReceiptSHA256, DispatchActivation: record.binding.DispatchActivation, JobKey: record.binding.JobKey, RequestDigest: record.binding.RequestDigest, BindingSHA256: record.bindingSHA, SupervisorAudience: record.binding.SupervisorAudience, RequesterWorkloadIdentity: r.signer.RequesterIdentity(), Operation: operation, IssuedAtMillis: issued, ExpiresAtMillis: expires}
+		claims := code.GrantClaims{Schema: "elitea.sandbox.node-code-recovery-grant.v1", TenantID: record.visit.Tenant, ProjectID: record.visit.Project, ExecutionID: execution, OriginalGeneration: generation, ClaimID: f.claim, ClaimAttempt: f.attempt, LeaseEpoch: f.epoch, FenceSHA256: hex.EncodeToString(fence[:]), ActivationID: visit.ActivationID, NodeID: visit.NodeID, GraphThread: visit.GraphThread, Step: visit.Step, Attempt: visit.Attempt, ExpectedRevision: visit.ExpectedRevision, ReceiptSHA256: visit.ReceiptSHA256, DispatchActivation: record.binding.DispatchActivation, JobKey: record.binding.JobKey, RequestDigest: record.binding.RequestDigest, BindingSHA256: record.bindingSHA, SupervisorAudience: record.binding.SupervisorAudience, RequesterWorkloadIdentity: r.signer.RequesterIdentity(), Operation: operation, IssuedAtMillis: issued, ExpiresAtMillis: expires}
 		grant, err := r.signer.SignRecovery(claims)
 		if err != nil {
 			return nil, err

@@ -43,10 +43,6 @@
 import * as zod from "zod";
 import { ActionReasonCode } from "./actionReasonCode.zod";
 
-export const executionSuspensionCreateProjectIdMax = 2147483647;
-
-export const executionSuspensionCreateApplicationIdMax = 2147483647;
-
 export const executionSuspensionCreateReasonMax = 1024;
 
 export const ExecutionSuspensionCreate = zod.object({
@@ -56,17 +52,13 @@ export const ExecutionSuspensionCreate = zod.object({
       "One of platform, project, agent, toolkit_type. The project surface accepts project and agent only.\n",
     ),
   project_id: zod
-    .int()
-    .min(1)
-    .max(executionSuspensionCreateProjectIdMax)
+    .uuid()
     .optional()
     .describe(
       "The project of a project or agent suspension. The project surface takes it from the path. Outside 1 to 2147483647 the request is refused with 400.\n",
     ),
   application_id: zod
-    .int()
-    .min(1)
-    .max(executionSuspensionCreateApplicationIdMax)
+    .uuid()
     .optional()
     .describe(
       "The agent of an agent suspension. Outside 1 to 2147483647 the request is refused with 400.\n",

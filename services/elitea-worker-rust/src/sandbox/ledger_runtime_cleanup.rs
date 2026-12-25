@@ -1,5 +1,6 @@
 //! Durable confirmation and recovery discovery for stopped sandbox runtime cleanup.
 use super::{JobLedger, JobScope, LedgerError, SchemaMigrationRequired};
+use elitea_object_ids::ProjectId;
 use sqlx::Row as _;
 
 const MAX_RUNTIME_CLEANUP_BATCH: i64 = 32;
@@ -8,7 +9,7 @@ pub(crate) const MAX_EXCLUDED_SCOPES: usize = 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ExcludedRuntimeCleanupScope {
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) job_key: Vec<u8>,
 }
 
@@ -31,7 +32,7 @@ WHERE owner_id = $1 \
   AND updated_at <= clock_timestamp() - interval '5 seconds' \
   AND NOT EXISTS ( \
       SELECT 1 \
-      FROM UNNEST($2::text[], $3::int[], $4::bytea[]) AS ex(tenant_id, project_id, job_key) \
+      FROM UNNEST($2::text[], $3::uuid[], $4::bytea[]) AS ex(tenant_id, project_id, job_key) \
       WHERE ex.tenant_id = sandbox_jobs.tenant_id \
         AND ex.project_id = sandbox_jobs.project_id \
         AND ex.job_key = sandbox_jobs.job_key \
@@ -71,14 +72,14 @@ fn validate_pending_query_bounds(owner: &str, limit: i64) -> Result<(), LedgerEr
 
 fn split_excluded_scopes(
     excluded_scopes: &[ExcludedRuntimeCleanupScope],
-) -> (Vec<&str>, Vec<i32>, Vec<&[u8]>) {
+) -> (Vec<&str>, Vec<uuid::Uuid>, Vec<&[u8]>) {
     let capped = &excluded_scopes[..excluded_scopes.len().min(MAX_EXCLUDED_SCOPES)];
     let mut tenants = Vec::with_capacity(capped.len());
     let mut projects = Vec::with_capacity(capped.len());
     let mut keys = Vec::with_capacity(capped.len());
     for scope in capped {
         tenants.push(scope.tenant_id.as_str());
-        projects.push(scope.project_id);
+        projects.push(scope.project_id.as_uuid());
         keys.push(scope.job_key.as_slice());
     }
     (tenants, projects, keys)
@@ -97,7 +98,7 @@ impl JobLedger {
         validate_runtime_id(runtime_id)?;
         match sqlx::query(CONFIRM_RUNTIME_CLEANUP_SQL)
             .bind(&scope.tenant)
-            .bind(scope.project)
+            .bind(scope.project.as_uuid())
             .bind(scope.key.as_slice())
             .bind(scope.digest.as_slice())
             .bind(runtime_id)
@@ -146,7 +147,7 @@ impl JobLedger {
                 let digest: Vec<u8> = row.try_get("request_digest")?;
                 JobScope::new(
                     row.try_get("tenant_id")?,
-                    row.try_get("project_id")?,
+                    ProjectId::from_uuid(row.try_get::<uuid::Uuid, _>("project_id")?),
                     key.try_into().map_err(|_| LedgerError::Invalid)?,
                     digest.try_into().map_err(|_| LedgerError::Invalid)?,
                 )
@@ -173,7 +174,9 @@ mod tests {
 
     #[test]
     fn pending_query_sql_uses_five_parameters_and_scoped_unnest_exclusion() {
-        assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("UNNEST($2::text[], $3::int[], $4::bytea[])"));
+        assert!(
+            PENDING_RUNTIME_CLEANUP_SQL.contains("UNNEST($2::text[], $3::uuid[], $4::bytea[])")
+        );
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.tenant_id = sandbox_jobs.tenant_id"));
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.project_id = sandbox_jobs.project_id"));
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.job_key = sandbox_jobs.job_key"));
@@ -191,24 +194,30 @@ mod tests {
         let scopes = vec![
             ExcludedRuntimeCleanupScope {
                 tenant_id: "tenant-a".into(),
-                project_id: 1,
+                project_id: ProjectId::from_test_number(1),
                 job_key: same_key.clone(),
             },
             ExcludedRuntimeCleanupScope {
                 tenant_id: "tenant-b".into(),
-                project_id: 2,
+                project_id: ProjectId::from_test_number(2),
                 job_key: same_key.clone(),
             },
         ];
         let (tenants, projects, keys) = split_excluded_scopes(&scopes);
         assert_eq!(tenants, vec!["tenant-a", "tenant-b"]);
-        assert_eq!(projects, vec![1, 2]);
+        assert_eq!(
+            projects,
+            vec![
+                ProjectId::from_test_number(1).as_uuid(),
+                ProjectId::from_test_number(2).as_uuid()
+            ]
+        );
         assert_eq!(keys, vec![same_key.as_slice(), same_key.as_slice()]);
 
         let excess: Vec<_> = (0..(MAX_EXCLUDED_SCOPES + 64))
             .map(|i| ExcludedRuntimeCleanupScope {
                 tenant_id: format!("tenant-{i}"),
-                project_id: i32::try_from(i).unwrap_or(0),
+                project_id: ProjectId::from_test_number(u128::try_from(i).unwrap_or(0) + 1),
                 job_key: vec![u8::try_from(i % 256).unwrap_or(0); 32],
             })
             .collect();

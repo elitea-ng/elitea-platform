@@ -85,7 +85,7 @@ func DeriveEgressProxySignal(s EgressProxySignal) (Input, bool) {
 	if host := egressURLHost(s.Host, s.Port); host != "" {
 		in.Provenance = &InputProvenance{Kind: ProvenanceKindEgress, URLHost: host}
 	}
-	if s.ProjectID > 0 && s.ExecutionID != "" {
+	if s.ProjectID.Valid() && s.ExecutionID != "" {
 		in.ProjectID, in.ExecutionID = s.ProjectID, s.ExecutionID
 	} else {
 		in.ClientKey = s.ClientKey

@@ -47,8 +47,6 @@ export const securitySignalRouteWriteNameMax = 128;
 
 export const securitySignalRouteWriteCategoriesMax = 32;
 
-export const securitySignalRouteWriteProjectIdsItemMin = 0;
-
 export const securitySignalRouteWriteProjectIdsMax = 256;
 
 export const securitySignalRouteWriteRateCapPerHourMax = 1000;
@@ -69,10 +67,16 @@ export const SecuritySignalRouteWrite = zod
         "The categories the route is limited to; empty is every category.",
       ),
     project_ids: zod
-      .array(zod.int().min(securitySignalRouteWriteProjectIdsItemMin))
+      .array(zod.uuid())
       .max(securitySignalRouteWriteProjectIdsMax)
       .describe(
-        "The projects the route is limited to (0 is the platform partition); empty is every one.",
+        "The projects the route is limited to. The platform partition is not in this list; see `include_platform`. With an empty list and `include_platform` false the route takes every project and the platform partition.",
+      ),
+    include_platform: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The route also takes the signals of the platform partition (no project). Absent is false. With an empty `project_ids` and true, the route takes only the platform partition.",
       ),
     include_floor_types: zod
       .boolean()

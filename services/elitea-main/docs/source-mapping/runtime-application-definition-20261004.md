@@ -24,15 +24,15 @@ All edits occur in private source copies.
 | Route envelope verification | Existing `runtime_application_version_test.go` expects five fields | Expect six fields and lowercase 64-hex identity from the producer |
 | Public digest fixture | No existing fixture | Add `testdata/runtime_application_definition_digest_v1.json` |
 
-The digest domain is `elitea.runtime.application-definition.v1` followed by one zero byte.
-Framing contains project, application, version, and JSON byte length as four unsigned 64-bit big-endian values.
-Exact frozen pre-redemption JSON bytes follow those values.
+The digest domain is `elitea.runtime.application-definition.v2` followed by one zero byte (ADR-0068; the number form used `.v1`).
+Framing contains the project, application, and version GUIDs as 16 raw bytes each, then the JSON byte length as an unsigned 64-bit big-endian value.
+Exact frozen pre-redemption JSON bytes follow.
 The producer emits lowercase hexadecimal SHA-256 without a prefix.
 Stored metadata, names, aliases, and redeemed secrets never supply the emitted digest.
 Metadata within the frozen bytes remains ordinary definition data.
 
-The public vector uses project 17, application 31, version 41, and 65 exact JSON bytes.
-Its digest is `31e7aff6b702375b6eaca24b124cf465ff9b9c587756b655e53b8256342395d5`.
+The public vector uses the GUIDs ending in 17, 31 and 41, and 65 exact JSON bytes.
+Its digest is `f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510`.
 Worker's owner independently reproduces the vector and preserves the byte-identical fixture.
 
 ## Verification

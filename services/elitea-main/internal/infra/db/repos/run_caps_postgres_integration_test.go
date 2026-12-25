@@ -9,6 +9,7 @@ package repos
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -30,9 +31,9 @@ func newRunCapsRepo(t *testing.T, h *interruptHarness) *RunCapsRepository {
 
 // capResponse marks a response as stopped at cap, as the projection writes it.
 func (h *interruptHarness) capResponse(responseID, cap string) {
-	h.exec(`UPDATE p_1.chat_message_group SET is_streaming = false,
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = false,
 meta = coalesce(meta, '{}'::jsonb) || jsonb_build_object('error_code', 'CAP_REACHED', 'cap', $2::text),
-task_id = $3 WHERE uuid = $1::uuid`, responseID, cap, h.executions[responseID])
+task_id = $3 WHERE uuid = $1::uuid`), responseID, cap, h.executions[responseID])
 }
 
 // bindToConversation makes the response's run a run of the harness
@@ -40,7 +41,7 @@ task_id = $3 WHERE uuid = $1::uuid`, responseID, cap, h.executions[responseID])
 func (h *interruptHarness) bindToConversation(responseID string) string {
 	h.t.Helper()
 	var conversation string
-	if err := h.pool.QueryRow(h.t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
+	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
 		h.conversationID).Scan(&conversation); err != nil {
 		h.t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 
 	// A worker-side cap needs the saved per-tier caps.
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: capped, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideNeedsTierCaps) {
 		t.Fatalf("grant without tier caps = %v", err)
 	}
@@ -87,7 +88,7 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 		h.bindToConversation(browser)
 		h.capResponse(browser, browserCap)
 		if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-			ProjectID: 1, ActorUserID: 7, MessageID: browser, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: browser, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 		}); !errors.Is(err, workerruncaps.ErrOverrideNotOverridable) {
 			t.Fatalf("grant past %s = %v", browserCap, err)
 		}
@@ -95,19 +96,19 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 	// A response that did not stop at a cap, or one of another conversation.
 	plain := h.newResponse()
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: plain, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: plain, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideNotCapped) {
 		t.Fatalf("grant on a plain response = %v", err)
 	}
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 		ConversationUUID: "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11",
 	}); !errors.Is(err, workerruncaps.ErrOverrideNotCapped) {
 		t.Fatalf("grant through another conversation = %v", err)
 	}
 
 	grant, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -129,14 +130,14 @@ WHERE event_type = 'ai.elitea.security.v1.agent.cap.override' AND event->'data'-
 	}
 	// Once per response.
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideAlreadyGranted) && !errors.Is(err, workerruncaps.ErrOverrideOpenGrant) {
 		t.Fatalf("second grant = %v", err)
 	}
 
 	// The stopped response's own run (a regenerate) does not consume it.
 	caps := platformconfig.TierRunCaps{MaxToolCalls: 50, MaxModelTurns: 20}
-	bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[capped], Generation: 1, ProjectID: 1, Caps: caps})
+	bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[capped], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps})
 	if err != nil || bound != caps {
 		t.Fatalf("regenerate bound %+v, %v", bound, err)
 	}
@@ -144,7 +145,7 @@ WHERE event_type = 'ai.elitea.security.v1.agent.cap.override' AND event->'data'-
 	// A run whose command carries no caps does not burn a worker cap grant.
 	unsent := h.newResponse()
 	h.bindToConversation(unsent)
-	if bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[unsent], Generation: 1, ProjectID: 1, Caps: caps}); err != nil || bound != caps {
+	if bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[unsent], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps}); err != nil || bound != caps {
 		t.Fatalf("run without sent caps bound %+v, %v", bound, err)
 	}
 	if record := readRunCapsRecord(t, h, h.executions[unsent]); record["override"] != nil {
@@ -153,7 +154,7 @@ WHERE event_type = 'ai.elitea.security.v1.agent.cap.override' AND event->'data'-
 
 	next := h.newResponse()
 	h.bindToConversation(next)
-	bound, err = repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: 1, Caps: caps, WorkerCapsSent: true})
+	bound, err = repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps, WorkerCapsSent: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,14 +165,14 @@ WHERE event_type = 'ai.elitea.security.v1.agent.cap.override' AND event->'data'-
 		t.Fatalf("record = %v", record)
 	}
 	// A redispatch of the same execution reuses the snapshot.
-	again, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: 1, Caps: caps, WorkerCapsSent: true})
+	again, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps, WorkerCapsSent: true})
 	if err != nil || again != bound {
 		t.Fatalf("rebind = %+v, %v", again, err)
 	}
 	// The run after that gets the plain caps: the grant is spent.
 	third := h.newResponse()
 	h.bindToConversation(third)
-	if bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[third], Generation: 1, ProjectID: 1, Caps: caps, WorkerCapsSent: true}); err != nil || bound != caps {
+	if bound, err := repo.BindRunCaps(ctx, workerruncaps.Binding{ExecutionID: h.executions[third], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps, WorkerCapsSent: true}); err != nil || bound != caps {
 		t.Fatalf("third run bound %+v, %v", bound, err)
 	}
 	var consumed string
@@ -188,7 +189,7 @@ func TestRunCaps_ExpiredGrantIsNotConsumed(t *testing.T) {
 	h.bindToConversation(capped)
 	h.capResponse(capped, "max_wall_seconds")
 	if _, err := repo.GrantRunCapOverride(t.Context(), workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: capped, ExpiresIn: time.Millisecond,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, ExpiresIn: time.Millisecond,
 	}); err != nil {
 		t.Fatalf("a Main-side cap needs no tier caps: %v", err)
 	}
@@ -196,7 +197,7 @@ func TestRunCaps_ExpiredGrantIsNotConsumed(t *testing.T) {
 	next := h.newResponse()
 	h.bindToConversation(next)
 	caps := platformconfig.DefaultTierRunCaps()
-	if bound, err := repo.BindRunCaps(t.Context(), workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: 1, Caps: caps}); err != nil || bound != caps {
+	if bound, err := repo.BindRunCaps(t.Context(), workerruncaps.Binding{ExecutionID: h.executions[next], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps}); err != nil || bound != caps {
 		t.Fatalf("bound %+v, %v", bound, err)
 	}
 	if record := readRunCapsRecord(t, h, h.executions[next]); record["override"] != nil {
@@ -208,7 +209,7 @@ func TestRunCaps_ExpiredGrantIsNotConsumed(t *testing.T) {
 	h.bindToConversation(recapped)
 	h.capResponse(recapped, "max_spend")
 	grant, err := repo.GrantRunCapOverride(t.Context(), workerruncaps.OverrideRequest{
-		ProjectID: 1, ActorUserID: 7, MessageID: recapped, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: recapped, ExpiresIn: time.Hour,
 	})
 	if err != nil {
 		t.Fatalf("a grant after an expired grant: %v", err)
@@ -221,7 +222,7 @@ WHERE source_message_id = $1 AND lapsed_at IS NOT NULL AND consumed_execution_id
 	// A Main cap grant is consumed also when the command carries no caps.
 	last := h.newResponse()
 	h.bindToConversation(last)
-	bound, err := repo.BindRunCaps(t.Context(), workerruncaps.Binding{ExecutionID: h.executions[last], Generation: 1, ProjectID: 1, Caps: caps})
+	bound, err := repo.BindRunCaps(t.Context(), workerruncaps.Binding{ExecutionID: h.executions[last], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), Caps: caps})
 	if err != nil || bound != caps.Raised(platformconfig.RunCapMaxSpend) {
 		t.Fatalf("bound %+v, %v", bound, err)
 	}
@@ -279,13 +280,13 @@ INSERT INTO gateway.gateway_models (model_name, provider, input_cost_per_1m_toke
 VALUES ('m-test', 'p-test', 1, 10);
 -- 2000 in at $1/M + 1000 out at $10/M = $0.012, past $0.01.
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, prompt_tokens, completion_tokens, execution_id)
-VALUES (1, 'p-test', 'm-test', 2000, 1000, 'spend-over'),
-       (1, 'p-test', 'm-test', 1000, 100, 'spend-under'),
-       (1, 'p-test', 'm-test', 900000, 900000, 'spend-uncapped'),
+VALUES ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 2000, 1000, 'spend-over'),
+       ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 1000, 100, 'spend-under'),
+       ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 900000, 900000, 'spend-uncapped'),
        -- Another project's row never counts.
-       (2, 'p-test', 'm-test', 900000, 900000, 'spend-under');
+       ('00000000-0000-0000-0000-000000000002', 'p-test', 'm-test', 900000, 900000, 'spend-under');
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, operation, cost_usd, execution_id)
-VALUES (1, 'search', 'web', 'tool', 0.02, 'spend-tool')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 'search', 'web', 'tool', 0.02, 'spend-tool')`); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, err := repo.EnforceSpendCaps(t.Context())
@@ -325,8 +326,8 @@ func TestRunCaps_StoppedResponseNamesItsCap(t *testing.T) {
 	response := h.newResponse()
 	h.bindToConversation(response)
 	executionID := h.executions[response]
-	h.exec(`UPDATE p_1.chat_message_group SET task_id = $2,
-meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`, response, executionID)
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = $2,
+meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`), response, executionID)
 
 	ctx := t.Context()
 	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
@@ -350,7 +351,7 @@ meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHE
 	if err != nil || cap != "max_spend" {
 		t.Fatalf("cap = %q, %v", cap, err)
 	}
-	record := outputRecord{ExecutionID: executionID, Generation: 1, ProjectionProjectID: 1}
+	record := outputRecord{ExecutionID: executionID, Generation: 1, ProjectionProjectID: objectids.ProjectIDFromTestNumber(1)}
 	if _, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
 		return "", presentCapReachedAgentResponse(ctx, tx, record, cap)
 	}); err != nil {
@@ -415,7 +416,7 @@ func TestRunCaps_SpendRoutineReadsTheRunsLogRowsByIndex(t *testing.T) {
 UPDATE elitea_runtime.execution_jobs SET run_caps = '{"max_spend": 5}'::jsonb
 WHERE execution_id = 'spend-indexed';
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, prompt_tokens, completion_tokens, execution_id)
-SELECT 1, 'p-test', 'm-test', 10, 10, 'other-run-' || (n % 500)
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, 'p-test', 'm-test', 10, 10, 'other-run-' || (n % 500)
 FROM generate_series(1, 20000) AS n;
 ANALYZE gateway.llm_request_logs;
 ANALYZE elitea_runtime.execution_jobs`); err != nil {

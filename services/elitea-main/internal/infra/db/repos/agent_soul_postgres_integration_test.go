@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -20,7 +21,7 @@ func soulTestCandidate(t *testing.T, pool *pgxpool.Pool, store *AgentReleases) [
 	var digest [32]byte
 	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		var err error
-		digest, err = store.CandidateDigestTx(t.Context(), tx, 1, 31, 41)
+		digest, err = store.CandidateDigestTx(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 		return err
 	})
 	if err != nil {
@@ -33,7 +34,7 @@ func soulTestSave(t *testing.T, repo *ApplicationsRepo, soul json.RawMessage) ap
 	t.Helper()
 	v := applications.Version{Soul: soul, EditorID: 11}
 	v.Present.Soul = true
-	saved, err := repo.UpdateVersion(t.Context(), "1", "31", "41", v)
+	saved, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", "00000000-0000-0000-0000-000000000041", v)
 	if err != nil {
 		t.Fatalf("save the soul: %v", err)
 	}
@@ -83,7 +84,7 @@ func TestAgentSoul_ChangesTheReleaseDigestAndClearingRestoresIt(t *testing.T) {
 	var revisions int
 	if err := pool.QueryRow(t.Context(), `
 SELECT count(*) FROM elitea_lifecycle.version_revisions
-WHERE tenant_project_id = 1 AND application_version_id = 41 AND kind = 'save'`).Scan(&revisions); err != nil {
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_version_id = '00000000-0000-0000-0000-000000000041' AND kind = 'save'`).Scan(&revisions); err != nil {
 		t.Fatal(err)
 	}
 	if revisions != 3 {

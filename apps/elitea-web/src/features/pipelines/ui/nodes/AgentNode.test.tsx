@@ -171,7 +171,7 @@ describe('AgentNode', () => {
       nodes: [{ id: 'Node1', type: 'agent', tool: 'Researcher' }],
     };
     const versionTools = [
-      { id: '10', name: 'Researcher', type: 'application', settings: { application_id: 10, application_version_id: 1 } },
+      { id: '10', name: 'Researcher', type: 'application', settings: { application_id: '00000010-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000' } },
     ];
     const { findByTestId } = renderAgentNode({ versionTools }, { yamlJsonObject });
     const versionContainer = await findByTestId('pipeline-agent-node-version-select');
@@ -210,7 +210,7 @@ describe('AgentNode', () => {
       nodes: [{ id: 'Node1', type: 'agent', tool: 'Researcher' }],
     };
     const versionTools = [
-      { id: '10', name: 'Researcher', type: 'application', settings: { application_id: 10, application_version_id: 1 } },
+      { id: '10', name: 'Researcher', type: 'application', settings: { application_id: '00000010-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000' } },
     ];
     const { findAllByTestId } = renderAgentNode({ versionTools }, { yamlJsonObject });
     const infoButtons = await findAllByTestId('pipeline-node-field-info');

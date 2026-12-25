@@ -58,7 +58,7 @@ func TestPostgresAgentRuntimeContextNarrowsCapabilityWithoutWideningInputs(t *te
 			*captured = args
 			return contentRowFunc(func(dest ...any) error {
 				require.Len(t, dest, 5)
-				*dest[0].(*objectids.ProjectID) = 42
+				*dest[0].(*objectids.ProjectID) = objectids.ProjectIDFromTestNumber(42)
 				*dest[1].(*string) = "17"
 				*dest[2].(*string) = runtimeContextInitiatorUser
 				*dest[3].(*string) = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
@@ -177,7 +177,7 @@ func TestPostgresAgentRuntimeContextRefusesIndexClaimIntegration(t *testing.T) {
 		`CREATE TABLE elitea_runtime.execution_jobs (
     execution_id TEXT NOT NULL,
     generation BIGINT NOT NULL,
-    resource_project_id INTEGER NOT NULL,
+    resource_project_id UUID NOT NULL,
     actor_id TEXT NOT NULL,
     -- Read by the toolkit.call_tool.v1 arm (toolkitCallToolInteractiveJob).
     principal_ref TEXT NOT NULL DEFAULT '',
@@ -238,13 +238,13 @@ func TestPostgresAgentRuntimeContextRefusesIndexClaimIntegration(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-index', 1, 42, '17', 'RUNNING', 'index.ingest.v1')`,
+VALUES ('execution-index', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'index.ingest.v1')`,
 		`INSERT INTO elitea_runtime.index_ingest_jobs
     (execution_id, generation, capability_id, initiator)
 VALUES ('execution-index', 1, 'index.ingest.v1', 'user')`,
 		`INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-agent', 1, 42, '17', 'RUNNING', 'agent.execute.application.v1')`,
+VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'agent.execute.application.v1')`,
 		`INSERT INTO elitea_runtime.agent_execution_jobs
     (execution_id, generation, capability_id, client_stream_id)
 VALUES ('execution-agent', 1, 'agent.execute.application.v1',
@@ -295,7 +295,7 @@ VALUES ($1, $2, 1, 'session-capability', $3, 'producer-1', $4, clock_timestamp()
 	// Unchanged: the client-token route still serves the index claim.
 	indexAuthorization, err := repository.AuthorizeRuntimeContext(ctx, indexClaim)
 	require.NoError(t, err)
-	require.EqualValues(t, 42, indexAuthorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), indexAuthorization.ResourceProjectID)
 	require.Equal(t, runtimeContextInitiatorUser, indexAuthorization.Initiator)
 
 	// The fix: that same live claim cannot authorize the nested-version route.
@@ -305,7 +305,7 @@ VALUES ($1, $2, 1, 'session-capability', $3, 'producer-1', $4, clock_timestamp()
 	// And the agent claim still can, with the same project and actor.
 	agentAuthorization, err := repository.AuthorizeAgentRuntimeContext(ctx, agentClaim)
 	require.NoError(t, err)
-	require.EqualValues(t, 42, agentAuthorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), agentAuthorization.ResourceProjectID)
 	require.Equal(t, "17", agentAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, agentAuthorization.Initiator)
 

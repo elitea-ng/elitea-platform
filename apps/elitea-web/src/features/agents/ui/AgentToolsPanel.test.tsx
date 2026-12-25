@@ -29,7 +29,7 @@ const ATTACHED_TOOL: VersionToolRef = {
   // deliberately differ — a detach addressed by `id` hits an unrelated
   // toolkit instance, project-wide. See `lib/toolRelation.ts`.
   id: 5,
-  tool_id: 77,
+  tool_id: '00000077-0000-4000-8001-000000000000',
   entity_type: 'agent',
   name: 'Github',
   type: 'github',
@@ -38,14 +38,14 @@ const ATTACHED_TOOL: VersionToolRef = {
 
 function applicationDetail(status = 'draft') {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'Helper Bot',
     description: '',
     icon: '',
     owner_id: 'user-1',
     created_at: '2026-01-01T00:00:00Z',
     versions: [],
-    version_details: { id: '100', application_id: '42', name: 'base', status, tools: [ATTACHED_TOOL], meta: {} },
+    version_details: { id: '00000100-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status, tools: [ATTACHED_TOOL], meta: {} },
   };
 }
 
@@ -83,7 +83,7 @@ interface PanelOverrides {
 function renderPanel({ readOnly = false, versionStatus = 'draft', onToolsChanged }: PanelOverrides = {}) {
   return renderWithRouterAndProject(
     <AgentToolsPanel
-      entity={{ applicationId: 42, versionId: 100, versionStatus }}
+      entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', versionStatus }}
       versionTools={[ATTACHED_TOOL]}
       dirty={false}
       internalTools={{ value: [], onChange: vi.fn() }}
@@ -109,7 +109,7 @@ const SELECTABLE_TOOL: VersionToolRef = {
 function renderPanelWithSelectableTools() {
   return renderWithRouterAndProject(
     <AgentToolsPanel
-      entity={{ applicationId: 42, versionId: 100, versionStatus: 'draft' }}
+      entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', versionStatus: 'draft' }}
       versionTools={[SELECTABLE_TOOL]}
       dirty={false}
       internalTools={{ value: [], onChange: vi.fn() }}
@@ -168,9 +168,9 @@ describe('AgentToolsPanel', () => {
     fireEvent.click(screen.getByTestId('agent-toolkit-delete-button'));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(body).toMatchObject({ entity_version_id: 100, entity_id: 42, entity_type: 'agent', has_relation: false }));
+    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', entity_type: 'agent', has_relation: false }));
     // `toolkitId` is 77 (`tool_id`), NOT 5 (`id`) — see ATTACHED_TOOL's comment.
-    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '77' });
+    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '00000077-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.queryByTestId('agent-toolkit-card')).not.toBeInTheDocument());
   });
 
@@ -185,7 +185,7 @@ describe('AgentToolsPanel', () => {
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('Jira'));
 
-    await waitFor(() => expect(body).toMatchObject({ entity_version_id: 100, entity_id: 42, has_relation: true }));
+    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', has_relation: true }));
     expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: 'tk-9' });
     // Without this the attach persisted but the panel kept showing the stale
     // list until a manual reload: `ApplicationTools` rendered `ToolMenu` with
@@ -210,15 +210,15 @@ describe('AgentToolsPanel', () => {
 
     await waitFor(() =>
       expect(body).toMatchObject({
-        entity_version_id: 100,
-        entity_id: 42,
+        entity_version_id: '00000100-0000-4000-8001-000000000000',
+        entity_id: '00000042-0000-4000-8001-000000000000',
         entity_type: 'agent',
         has_relation: true,
         selected_tools: ['create_issue', 'get_issue'],
       }),
     );
     // Same id space as attach/detach: `tool_id`, not the mapping row's `id`.
-    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '77' });
+    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('SELECTED TOOLS: an ATTACH leaves the key OFF the wire, so it cannot wipe a saved selection', async () => {
@@ -265,13 +265,13 @@ describe('AgentToolsPanel', () => {
   });
 
   it('shows the delegation state of an attached agent on its row, and none on a toolkit row (ADR-0044 amendment 1)', async () => {
-    const SUB_AGENT: VersionToolRef = { id: 6, tool_id: 78, entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '7', application_version_id: '70' } };
+    const SUB_AGENT: VersionToolRef = { id: 6, tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
     server.use(
       http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () =>
         HttpResponse.json({
           grants: [
             {
-              id: 5, caller_application_id: 42, callee_application_id: 7, edge_kind: 'agent_tool', callee_version_id: 70, state: 'stale', legacy: false, governed: false, origin: 'attach',
+              id: 5, caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: '00000007-0000-4000-8001-000000000000', edge_kind: 'agent_tool', callee_version_id: '00000070-0000-4000-8001-000000000000', state: 'stale', legacy: false, governed: false, origin: 'attach',
               digest: 'a', requested_digest: 'b', items: [], requested_items: [], omitted: [], created_at: '2026-11-17T10:00:00Z', updated_at: '2026-11-17T10:00:00Z',
             },
           ],
@@ -280,7 +280,7 @@ describe('AgentToolsPanel', () => {
     );
     renderWithRouterAndProject(
       <AgentToolsPanel
-        entity={{ applicationId: 42, versionId: 100, versionStatus: 'draft' }}
+        entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', versionStatus: 'draft' }}
         versionTools={[ATTACHED_TOOL, SUB_AGENT]}
         dirty={false}
         internalTools={{ value: [], onChange: vi.fn() }}
@@ -296,30 +296,30 @@ describe('AgentToolsPanel', () => {
   });
 
   it('opens the review dialog of the edge a review_delegation deep link names, not another edge', async () => {
-    const GIT_AGENT: VersionToolRef = { id: 6, tool_id: 78, entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '7', application_version_id: '70' } };
-    const DB_AGENT: VersionToolRef = { id: 8, tool_id: 79, entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '9', application_version_id: '90' } };
-    const edge = (id: number, calleeId: number, calleeVersion: number) => ({
-      id, caller_application_id: 42, callee_application_id: calleeId, edge_kind: 'agent_tool', callee_version_id: calleeVersion, state: 'pending', legacy: false, governed: false, origin: 'attach',
+    const GIT_AGENT: VersionToolRef = { id: 6, tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
+    const DB_AGENT: VersionToolRef = { id: 8, tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
+    const edge = (id: number, calleeId: string, calleeVersion: string) => ({
+      id, caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: calleeId, edge_kind: 'agent_tool', callee_version_id: calleeVersion, state: 'pending', legacy: false, governed: false, origin: 'attach',
       digest: '', requested_digest: 'x', items: [], requested_items: [], omitted: [], created_at: '2026-11-17T10:00:00Z', updated_at: '2026-11-17T10:00:00Z',
     });
     const previewed: unknown[] = [];
     server.use(
-      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge(5, 7, 70), edge(6, 9, 90)] })),
+      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge(5, '00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000'), edge(6, '00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000')] })),
       getGetApplicationMockHandler({
-        id: '9', name: 'DB specialist', description: '', icon: '', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', versions: [],
-        version_details: { id: '90', application_id: '9', name: 'base', status: 'draft', tools: [], meta: {} },
+        id: '00000009-0000-4000-8001-000000000000', name: 'DB specialist', description: '', icon: '', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', versions: [],
+        version_details: { id: '00000090-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [], meta: {} },
       }),
       http.get('*/elitea_core/delegation_preview/prompt_lib/:projectId/:applicationId', ({ request }) => {
-        const callee = Number(new URL(request.url).searchParams.get('callee_application_id'));
+        const callee = new URL(request.url).searchParams.get('callee_application_id');
         previewed.push(callee);
         return HttpResponse.json({
-          callee_application_id: callee, callee_version_id: 90, callee_name: 'DB specialist', digest: 'x', items: [], approvable: [], withheld: [], closure: [], governed: false,
+          callee_application_id: callee, callee_version_id: '00000090-0000-4000-8001-000000000000', callee_name: 'DB specialist', digest: 'x', items: [], approvable: [], withheld: [], closure: [], governed: false,
         });
       }),
     );
     renderWithRouterAndProject(
       <AgentToolsPanel
-        entity={{ applicationId: 42, versionId: 100, versionStatus: 'draft' }}
+        entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', versionStatus: 'draft' }}
         versionTools={[GIT_AGENT, DB_AGENT]}
         dirty={false}
         internalTools={{ value: [], onChange: vi.fn() }}
@@ -328,15 +328,15 @@ describe('AgentToolsPanel', () => {
       />,
       'proj-1',
       undefined,
-      '/?review_delegation=9',
+      '/?review_delegation=00000009-0000-4000-8001-000000000000',
     );
 
     expect(await screen.findByRole('dialog', { name: 'What DB specialist will be able to use' })).toBeVisible();
-    expect(previewed).toEqual([9]);
+    expect(previewed).toEqual(['00000009-0000-4000-8001-000000000000']);
   });
 
   it('drops a review_delegation link that names a callee with no grant row once the grants have loaded (#2236)', async () => {
-    const DB_AGENT: VersionToolRef = { id: 8, tool_id: 79, entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '9', application_version_id: '90' } };
+    const DB_AGENT: VersionToolRef = { id: 8, tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
     let grantsRead = 0;
     server.use(
       http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => {
@@ -351,7 +351,7 @@ describe('AgentToolsPanel', () => {
     renderWithRouterAndProject(
       <>
         <AgentToolsPanel
-          entity={{ applicationId: 42, versionId: 100, versionStatus: 'draft' }}
+          entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', versionStatus: 'draft' }}
           versionTools={[DB_AGENT]}
           dirty={false}
           internalTools={{ value: [], onChange: vi.fn() }}
@@ -362,7 +362,7 @@ describe('AgentToolsPanel', () => {
       </>,
       'proj-1',
       undefined,
-      '/?review_delegation=9',
+      '/?review_delegation=00000009-0000-4000-8001-000000000000',
     );
 
     await waitFor(() => expect(grantsRead).toBeGreaterThan(0));

@@ -9,7 +9,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -193,7 +192,7 @@ type CurrentVisibleProjectSkillLister interface {
 // CurrentSkillPackageResolver enriches application-attached skill versions with
 // frozen package manifests and trust metadata at admission.
 type CurrentSkillPackageResolver interface {
-	ResolveSkillPackageMetadata(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillPackageMetadata, error)
+	ResolveSkillPackageMetadata(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID]CurrentSkillPackageMetadata, error)
 }
 
 // CurrentListingSkill is a Marketplace skill listing version pinned to a
@@ -359,7 +358,7 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 // snapshot the runtime admits like any other: its id names the listing and the
 // version, its scope says where it came from, and it is untrusted.
 func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
-	if skill.ListingID <= 0 || skill.VersionID <= 0 || strings.TrimSpace(skill.Name) == "" ||
+	if skill.ListingID <= 0 || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
 		strings.TrimSpace(skill.Instructions) == "" {
 		return nil, ErrProjectSkillUnknown
 	}
@@ -371,9 +370,9 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 		"description":      skill.Description,
 		"icon_meta":        nil,
 		"instructions":     skill.Instructions,
-		"id":               fmt.Sprintf("listing:%d:version:%d", skill.ListingID, skill.VersionID),
+		"id":               fmt.Sprintf("listing:%d:version:%s", skill.ListingID, skill.VersionID),
 		"revision":         currentInstructionRevision(skill.Instructions),
-		"scope":            fmt.Sprintf("marketplace:%d:%d", skill.ListingID, skill.VersionID),
+		"scope":            fmt.Sprintf("marketplace:%d:%s", skill.ListingID, skill.VersionID),
 		"trust":            "untrusted",
 		"pinned":           true,
 	}, nil
@@ -406,7 +405,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	if len(skills) != len(skillIDs) {
 		return nil, ErrProjectSkillUnknown
 	}
-	scope := fmt.Sprintf("project:%d", projectID)
+	scope := fmt.Sprintf("project:%s", projectID)
 	snapshots := make([]map[string]any, 0, len(skills))
 	for _, skill := range skills {
 		snapshot, err := buildCurrentProjectSkillSnapshot(scope, actorUserID, skill)
@@ -492,7 +491,7 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 ) ([]map[string]any, error) {
 	lister, ok := service.projectSkills.(CurrentVisibleProjectSkillLister)
 	person, hasPerson := cataloguePerson(ctx, actorUserID)
-	if !ok || !hasPerson || projectID <= 0 || budget.skills <= 0 {
+	if !ok || !hasPerson || !projectID.Valid() || budget.skills <= 0 {
 		return nil, nil
 	}
 	// A wider window than the catalogue holds: the skills left out below
@@ -512,7 +511,7 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 			seenNames[strings.ToLower(strings.TrimSpace(name))] = struct{}{}
 		}
 	}
-	scope := fmt.Sprintf("project:%d", projectID)
+	scope := fmt.Sprintf("project:%s", projectID)
 	out := make([]map[string]any, 0, min(len(visible), budget.skills))
 	totalBytes := 0
 	for _, skill := range visible {
@@ -619,7 +618,7 @@ func buildCurrentProjectSkillSnapshot(
 	actorUserID int64,
 	skill CurrentProjectSkill,
 ) (map[string]any, error) {
-	if skill.SkillID <= 0 || skill.BaseVersionID <= 0 || strings.TrimSpace(skill.Name) == "" ||
+	if !skill.SkillID.Valid() || !skill.BaseVersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
 		strings.TrimSpace(skill.Instructions) == "" {
 		return nil, ErrProjectSkillUnknown
 	}
@@ -628,14 +627,14 @@ func buildCurrentProjectSkillSnapshot(
 		_ = json.Unmarshal(skill.IconMeta, &iconMeta)
 	}
 	snapshot := map[string]any{
-		"skill_id":         skill.SkillID.Int64(),
-		"skill_version_id": skill.BaseVersionID.Int64(),
+		"skill_id":         skill.SkillID.String(),
+		"skill_version_id": skill.BaseVersionID.String(),
 		"name":             skill.Name,
 		"version_name":     "base",
 		"description":      skill.Description,
 		"icon_meta":        iconMeta,
 		"instructions":     skill.Instructions,
-		"id":               fmt.Sprintf("skill:%d:version:%d", skill.SkillID, skill.BaseVersionID),
+		"id":               fmt.Sprintf("skill:%s:version:%s", skill.SkillID, skill.BaseVersionID),
 		"revision":         currentInstructionRevision(skill.Instructions),
 		"scope":            scope,
 	}
@@ -647,11 +646,11 @@ func buildCurrentProjectSkillSnapshot(
 		// skill's envelope header. A skill the asker wrote in another
 		// project is their own turn; one another person wrote is not.
 		// Only on the untrusted snapshot, the only one enveloped.
-		snapshot["record"] = strconv.FormatInt(skill.BaseVersionID.Int64(), 10)
+		snapshot["record"] = skill.BaseVersionID.String()
 		snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
 	}
-	if skill.PublisherProjectID > 0 {
-		snapshot["publisher_project_id"] = skill.PublisherProjectID.Int64()
+	if skill.PublisherProjectID.Valid() {
+		snapshot["publisher_project_id"] = skill.PublisherProjectID.String()
 	}
 	if skill.ManifestSHA256 != "" {
 		snapshot["manifest_sha256"] = skill.ManifestSHA256
@@ -678,9 +677,9 @@ func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	versionDetails json.RawMessage,
-) (map[int64]CurrentSkillPackageMetadata, error) {
+) (map[objectids.SkillVersionID]CurrentSkillPackageMetadata, error) {
 	resolver, ok := service.projectSkills.(CurrentSkillPackageResolver)
-	if !ok || projectID <= 0 {
+	if !ok || !projectID.Valid() {
 		return nil, nil
 	}
 	version, err := decodeCurrentApplicationVersion(versionDetails)
@@ -691,18 +690,18 @@ func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 	if !ok || len(attached) == 0 {
 		return nil, nil
 	}
-	seen := make(map[int64]struct{}, len(attached))
+	seen := make(map[objectids.SkillVersionID]struct{}, len(attached))
 	versionIDs := make([]objectids.SkillVersionID, 0, len(attached))
 	for _, skill := range attached {
-		vid, ok := int64Value(skill["skill_version_id"])
-		if !ok || vid <= 0 {
+		vid, ok := jsonAnyID[objectids.SkillVersionID](skill["skill_version_id"])
+		if !ok {
 			continue
 		}
 		if _, dup := seen[vid]; dup {
 			continue
 		}
 		seen[vid] = struct{}{}
-		versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(vid))
+		versionIDs = append(versionIDs, vid)
 	}
 	if len(versionIDs) == 0 {
 		return nil, nil
@@ -713,7 +712,7 @@ func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 func buildSkillExecutionItems(
 	attached []map[string]any,
 	invoked []map[string]any,
-	pkgMeta map[int64]CurrentSkillPackageMetadata,
+	pkgMeta map[objectids.SkillVersionID]CurrentSkillPackageMetadata,
 ) []*runtimev1.SkillExecutionItemV1 {
 	combined := slices.Concat(attached, invoked)
 	if len(combined) == 0 {
@@ -727,9 +726,9 @@ func buildSkillExecutionItems(
 		if strings.TrimSpace(name) == "" || strings.TrimSpace(instructions) == "" {
 			continue
 		}
-		skillID, _ := int64Value(raw["skill_id"])
-		versionID, _ := int64Value(raw["skill_version_id"])
-		dedupKey := fmt.Sprintf("%d:%d:%s", skillID, versionID, strings.ToLower(strings.TrimSpace(name)))
+		skillID, _ := jsonAnyID[objectids.SkillID](raw["skill_id"])
+		versionID, _ := jsonAnyID[objectids.SkillVersionID](raw["skill_version_id"])
+		dedupKey := fmt.Sprintf("%s:%s:%s", skillID, versionID, strings.ToLower(strings.TrimSpace(name)))
 		if _, exists := seen[dedupKey]; exists {
 			continue
 		}
@@ -740,14 +739,14 @@ func buildSkillExecutionItems(
 		if trustState != "untrusted" {
 			trustState = "trusted"
 		}
-		publisherProjectID, _ := int64Value(raw["publisher_project_id"])
+		publisherProjectID, _ := jsonAnyID[objectids.ProjectID](raw["publisher_project_id"])
 		manifestSHA256, _ := raw["manifest_sha256"].(string)
 		disableModelInvocation, _ := raw["disable_model_invocation"].(bool)
 		argumentHint, _ := raw["argument_hint"].(string)
 		files := extractFilesManifestEntries(raw["files_manifest"])
 		allowedTools := extractStringSlice(raw["allowed_tools"])
 		runSettings := extractSkillRunSettings(raw["run_settings"])
-		if versionID > 0 && pkgMeta != nil {
+		if versionID.Valid() && pkgMeta != nil {
 			if meta, found := pkgMeta[versionID]; found {
 				if meta.ManifestSHA256 != "" {
 					manifestSHA256 = meta.ManifestSHA256
@@ -761,8 +760,8 @@ func buildSkillExecutionItems(
 				if meta.Untrusted {
 					trustState = "untrusted"
 				}
-				if meta.PublisherProjectID > 0 {
-					publisherProjectID = meta.PublisherProjectID.Int64()
+				if meta.PublisherProjectID.Valid() {
+					publisherProjectID = meta.PublisherProjectID
 				}
 				if len(meta.FilesManifest) > 0 {
 					files = meta.FilesManifest
@@ -785,9 +784,9 @@ func buildSkillExecutionItems(
 			})
 		}
 		out = append(out, &runtimev1.SkillExecutionItemV1{
-			SkillId:                skillID,
-			SkillVersionId:         versionID,
-			PublisherProjectId:     publisherProjectID,
+			SkillId:                optionalIDText(skillID),
+			SkillVersionId:         optionalIDText(versionID),
+			PublisherProjectId:     optionalIDText(publisherProjectID),
 			Name:                   name,
 			Description:            description,
 			Instructions:           instructions,
@@ -809,16 +808,20 @@ func buildSkillExecutionItems(
 
 func enrichSkillItemsWithPackages(
 	items []*runtimev1.SkillExecutionItemV1,
-	pkgMeta map[int64]CurrentSkillPackageMetadata,
+	pkgMeta map[objectids.SkillVersionID]CurrentSkillPackageMetadata,
 ) []*runtimev1.SkillExecutionItemV1 {
 	if len(items) == 0 || len(pkgMeta) == 0 {
 		return items
 	}
 	for _, item := range items {
-		if item == nil || item.GetSkillVersionId() <= 0 {
+		if item == nil {
 			continue
 		}
-		meta, ok := pkgMeta[item.GetSkillVersionId()]
+		itemVersion, ok := objectids.Param[objectids.SkillVersionID](item.GetSkillVersionId())
+		if !ok {
+			continue
+		}
+		meta, ok := pkgMeta[itemVersion]
 		if !ok {
 			continue
 		}
@@ -836,8 +839,8 @@ func enrichSkillItemsWithPackages(
 		} else if item.TrustState != "untrusted" {
 			item.TrustState = "trusted"
 		}
-		if meta.PublisherProjectID > 0 && item.GetPublisherProjectId() == 0 {
-			item.PublisherProjectId = meta.PublisherProjectID.Int64()
+		if meta.PublisherProjectID.Valid() && item.GetPublisherProjectId() == "" {
+			item.PublisherProjectId = meta.PublisherProjectID.String()
 		}
 		if len(item.GetFilesManifest()) == 0 && len(meta.FilesManifest) > 0 {
 			protoFiles := make([]*runtimev1.SkillFileManifestEntryV1, 0, len(meta.FilesManifest))
@@ -1120,14 +1123,13 @@ func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error
 	return invoked, nil
 }
 
-// validProjectSkillIDs admits only positive 32-bit ids (the skills table's
-// key), none repeated, at most the picks one turn may carry. A request over
+// validProjectSkillIDs admits only real GUIDs, none repeated, at most the picks one turn may carry. A request over
 // the count is answered ErrProjectSkillsTooMany by resolveProjectSkills; this
 // guards the shape, so a malformed id never reaches a query.
 func validProjectSkillIDs(ids []objectids.SkillID) bool {
 	seen := make(map[objectids.SkillID]struct{}, len(ids))
 	for _, id := range ids {
-		if id <= 0 || id > 1<<31-1 {
+		if !id.Valid() {
 			return false
 		}
 		if _, dup := seen[id]; dup {

@@ -29,7 +29,7 @@ function turn(question: string, answer: string, extra: Partial<AskTurn> = {}): A
 
 /** An HTTP refusal as the generated client throws it. */
 function refused(status: number, body: unknown): EliteaApiError {
-  return new EliteaApiError({ kind: 'http', status, body, url: '/api/v2/inventory/tools/7/inventory_search/investigate/invoke' });
+  return new EliteaApiError({ kind: 'http', status, body, url: '/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory_search/investigate/invoke' });
 }
 
 describe('askHistory', () => {

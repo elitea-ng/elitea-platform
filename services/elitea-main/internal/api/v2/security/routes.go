@@ -26,6 +26,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -133,6 +134,7 @@ type RouteView struct {
 	MinConfidence     string                `json:"min_confidence"`
 	Categories        []string              `json:"categories"`
 	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludePlatform   bool                  `json:"include_platform"`
 	IncludeFloorTypes bool                  `json:"include_floor_types"`
 	IncludeDerived    bool                  `json:"include_derived"`
 	Recipients        RouteRecipients       `json:"recipients"`
@@ -150,18 +152,6 @@ type RouteList struct {
 	FloorTypes []string `json:"floor_types"`
 }
 
-// convertIDs changes the type of every id in s. It returns nil for nil.
-func convertIDs[To, From ~int64](s []From) []To {
-	if s == nil {
-		return nil
-	}
-	out := make([]To, len(s))
-	for i, id := range s {
-		out[i] = To(id)
-	}
-	return out
-}
-
 func orNone[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -169,11 +159,27 @@ func orNone[T any](s []T) []T {
 	return s
 }
 
+// splitPlatform separates the platform partition, which the route holds as the
+// nil GUID in its project list, from the projects: the contract names it
+// include_platform and never sends the nil GUID out.
+func splitPlatform(ids []objectids.ProjectID) (projects []objectids.ProjectID, platform bool) {
+	projects = make([]objectids.ProjectID, 0, len(ids))
+	for _, id := range ids {
+		if id.Valid() {
+			projects = append(projects, id)
+		} else {
+			platform = true
+		}
+	}
+	return projects, platform
+}
+
 func routeView(r notify.Route) RouteView {
+	projects, platform := splitPlatform(r.ProjectIDs)
 	v := RouteView{
 		ID: r.ID, Name: r.Name, Enabled: r.Enabled, IsDefault: r.IsDefault,
 		MinSeverity: string(r.MinSeverity), MinConfidence: string(r.MinConfidence),
-		Categories: orNone(r.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](r.ProjectIDs)),
+		Categories: orNone(r.Categories), ProjectIDs: projects, IncludePlatform: platform,
 		IncludeFloorTypes: r.IncludeFloorTypes, IncludeDerived: r.IncludeDerived,
 		Recipients: RouteRecipients{
 			Kind: string(r.Recipients.Kind), Roles: orNone(r.Recipients.Roles), UserIDs: orNone(r.Recipients.UserIDs),
@@ -200,6 +206,7 @@ type routeBody struct {
 	MinConfidence     string                `json:"min_confidence"`
 	Categories        []string              `json:"categories"`
 	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludePlatform   bool                  `json:"include_platform"`
 	IncludeFloorTypes bool                  `json:"include_floor_types"`
 	IncludeDerived    bool                  `json:"include_derived"`
 	Recipients        *RouteRecipients      `json:"recipients"`
@@ -219,10 +226,15 @@ func (b routeBody) route() (notify.Route, string) {
 	case b.Recipients == nil:
 		return notify.Route{}, "recipients is required"
 	}
+	projects := orNone(b.ProjectIDs)
+	if b.IncludePlatform {
+		// The route holds the platform partition as the nil GUID in its list.
+		projects = append(slices.Clone(projects), objectids.ProjectID{})
+	}
 	r := notify.Route{
 		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
 		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
-		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](b.ProjectIDs)),
+		Categories: orNone(b.Categories), ProjectIDs: projects,
 		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
 		Recipients: notify.Recipients{
 			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),

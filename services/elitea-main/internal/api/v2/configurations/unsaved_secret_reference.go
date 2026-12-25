@@ -12,7 +12,6 @@ package configurations
 import (
 	"context"
 	"log/slog"
-	"math"
 	"regexp"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -55,11 +54,11 @@ func (h *Handler) resolveUnsavedSecretReferences(
 	if !containsSecretReference(data) {
 		return data, true
 	}
-	owner, err := objectids.ParseProjectID(projectID)
-	if h.storedResolver == nil || err != nil || owner <= 0 || owner > math.MaxInt32 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if h.storedResolver == nil || !ok {
 		return nil, false
 	}
-	resolution := StoredConfigurationResolution{ProjectID: objectids.ProjectIDFromInt64(int64(int32(owner))), Data: data}
+	resolution := StoredConfigurationResolution{ProjectID: owner, Data: data}
 	if caller, hasCaller := currentConfigurationMutationAuthorID(ctx); hasCaller && caller > 0 {
 		resolution.AuthorID = &caller
 	}

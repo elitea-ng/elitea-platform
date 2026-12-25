@@ -63,6 +63,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
 )
@@ -103,17 +104,17 @@ var sortableProjectColumns = map[string]string{
 // legacy-era aliases the existing admin_ui client and the QA suite read, kept
 // so this endpoint stays drop-in.
 type projectRow struct {
-	ID           int      `json:"id"`
-	Name         string   `json:"name"`
-	ProjectName  string   `json:"project_name"`
-	OwnerID      int      `json:"owner_id"`
-	OwnerName    string   `json:"owner_name"`
-	AdminName    string   `json:"admin_name"`
-	AdminNames   []string `json:"admin_names"`
-	Status       string   `json:"status"`
-	Suspended    bool     `json:"suspended"`
-	CreateSucces bool     `json:"create_success"`
-	IsPersonal   bool     `json:"is_personal"`
+	ID           objectids.ProjectID `json:"id"`
+	Name         string              `json:"name"`
+	ProjectName  string              `json:"project_name"`
+	OwnerID      int                 `json:"owner_id"`
+	OwnerName    string              `json:"owner_name"`
+	AdminName    string              `json:"admin_name"`
+	AdminNames   []string            `json:"admin_names"`
+	Status       string              `json:"status"`
+	Suspended    bool                `json:"suspended"`
+	CreateSucces bool                `json:"create_success"`
+	IsPersonal   bool                `json:"is_personal"`
 	// WorkspaceBytes is the storage the project's cloud copies of desktop
 	// Local work threads use: its live workspace segments (ADR-0034
 	// decision 3). It is apart from artifact usage and does not count
@@ -386,9 +387,10 @@ func (h *Handler) ProjectSuspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+	// A malformed id answers like an unknown project (ADR-0068).
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 

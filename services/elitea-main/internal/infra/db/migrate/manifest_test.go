@@ -2001,7 +2001,25 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
 	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
 	// No permission.
-	require.EqualValues(t, 419, Head(shared))
+	//
+	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
+	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
+	// (ADR-0068, issue 4481), which the cancellation projection turns into
+	// PLATFORM_UPGRADED. The number is taken on the integration branch and is
+	// renumbered when the branch merges. No table, no permission.
+	//
+	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
+	// GUID partitions and what an old chain is closed to (issue 4480). No
+	// permission.
+	//
+	// 433: shared/0433_ledger_guid_chains.sql, the same for the security
+	// signal ledger and the step records of a run: GUID columns, a partition
+	// that may be a GUID, what an old partition is closed to (issue 4480). No
+	// permission.
+	//
+	// 434: shared/0434_notification_held_guid.sql, centry.notification_held for
+	// a project that is a GUID (ADR-0068). No table, no permission.
+	require.EqualValues(t, 434, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2429,7 +2447,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 272: tenant/0272_inbound_webhooks.sql, inbound_webhooks and
 	// inbound_webhook_deliveries (ADR-0069, issue 4550): a webhook is a resource
 	// of its own with a uuid id, an owner and a state. No permission.
-	require.EqualValues(t, 272, Head(tenant))
+	//
+	// 273: tenant/0273_chat_tombstone_group_number.sql,
+	// chat_sync_tombstones.group_id, the number of a deleted message group, so
+	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
+	// permission.
+	require.EqualValues(t, 273, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
@@ -2451,7 +2474,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 19: agentstate/0019_sandbox_skill_outputs.sql, durable cross-replica
 	// staging for inspected /workspace/out skill-script artifacts before
 	// committing Phase::Completed and reaping containers/Pods.
+	// 20: agentstate/0020_project_guid_columns.sql, the project columns become
+	// uuid: the session tables are emptied, the sandbox tables keep their rows
+	// for the upgrade to convert (ADR-0068).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 19, Head(agentState))
+	require.EqualValues(t, 20, Head(agentState))
 }

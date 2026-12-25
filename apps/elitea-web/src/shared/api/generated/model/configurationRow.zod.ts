@@ -55,7 +55,7 @@ export const ConfigurationRow = zod
         "BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead.\n",
       ),
     project_id: zod
-      .int()
+      .uuid()
       .describe(
         "BOTH, and a NUMBER on both. It was a string on `compat` until the two were aligned, and a client comparing the two routes with `===` broke on exactly one deployment.\n",
       ),

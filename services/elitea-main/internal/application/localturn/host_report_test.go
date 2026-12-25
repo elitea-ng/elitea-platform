@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // hostReportCommit is a commit whose report has a sandboxed command only, as
@@ -13,7 +15,7 @@ import (
 func hostReportCommit() CommitRequest {
 	code := 0
 	return CommitRequest{
-		ProjectID: 1, ActorUserID: 2, ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
 		UserMessage: "hi", AssistantMessage: "hello",
 		Report: LocalWorkReport{SandboxMode: "workspace-write", Enforcement: "full",
 			Commands: []CommandRecord{{Command: "ls", ExitCode: &code}}, Paths: []string{"a.txt"}},

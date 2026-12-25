@@ -32,8 +32,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -56,25 +54,13 @@ func seedCataloguePlatformModel(
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	baseline, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "db", "schema", "configuration_baseline.sql"))
-	if err != nil {
-		t.Fatalf("read configuration_baseline.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx,
-		"SET LOCAL search_path TO p_1; "+
-			strings.Replace(string(baseline), "CREATE TABLE configuration",
-				"CREATE TABLE IF NOT EXISTS configuration", 1)); err != nil {
-		t.Fatalf("apply the configuration projection into p_1: %v", err)
-	}
-
 	data := fmt.Sprintf(`{"name":%q,"ai_credentials":{"elitea_title":"autotest_provider"}%s}`,
 		modelName, grant)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration
+INSERT INTO p_00000000000000000000000000000001.configuration
     (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-VALUES (gen_random_uuid(), 1, 'Autotest platform model', $1, 'llm_model', 'llm',
-        $2::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC')`, title, data); err != nil {
+VALUES (gen_random_uuid(), $3, 'Autotest platform model', $1, 'llm_model', 'llm',
+        $2::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC')`, title, data, projectOf(1)); err != nil {
 		t.Fatalf("seed the catalogue platform model: %v", err)
 	}
 }
@@ -87,7 +73,7 @@ VALUES (gen_random_uuid(), 1, 'Autotest platform model', $1, 'llm_model', 'llm',
 // words reads as a defect rather than as a choice somebody made.
 func TestPublishRefusesAModelThatIsNotGrantedToEveryProject(t *testing.T) {
 	for name, grant := range map[string]string{
-		"granted to selected projects": `,"share_scope":"projects","shared_with":[2]`,
+		"granted to selected projects": `,"share_scope":"projects","shared_with":["` + projectOf(2).String() + `"]`,
 		"granted to no project":        `,"share_scope":"none"`,
 	} {
 		t.Run(name, func(t *testing.T) {

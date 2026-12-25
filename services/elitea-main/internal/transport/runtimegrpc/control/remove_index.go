@@ -3,11 +3,10 @@ package control
 import (
 	"context"
 	"errors"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	indexregistryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexregistry"
 )
@@ -39,7 +38,7 @@ const (
 func (s *Server) RemoveIndex(ctx context.Context, request *runtimev1.RemoveIndexRequestV1) (*runtimev1.RemoveIndexResponseV1, error) {
 	if request == nil || request.GetIdentity() == nil || request.GetFence() == nil || hasUnknownFields(request.ProtoReflect()) ||
 		!boundedRemoveIndexText(request.GetClaimId(), s.config.MaxStringBytes) ||
-		request.GetToolkitId() <= 0 ||
+		!validRemoveIndexToolkit(request.GetToolkitId()) ||
 		!boundedRemoveIndexText(request.GetIndexName(), maxRemoveIndexNameBytes) ||
 		!boundedRemoveIndexText(request.GetIndexId(), maxRemoveIndexNameBytes) {
 		return removeIndexRejection(runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION, "The index removal request is malformed.", false), nil
@@ -67,7 +66,7 @@ func (s *Server) RemoveIndex(ctx context.Context, request *runtimev1.RemoveIndex
 		FenceToken:       append([]byte(nil), fence.Token[:]...),
 		WorkloadIdentity: fence.WorkloadIdentity,
 	}, indexregistryapp.ClaimRemovalRequest{
-		ToolkitID: objectids.ToolkitIDFromInt64(request.GetToolkitId()),
+		ToolkitID: removeIndexToolkit(request.GetToolkitId()),
 		IndexName: request.GetIndexName(),
 		IndexID:   request.GetIndexId(),
 	})
@@ -113,4 +112,17 @@ func removeIndexRejection(code runtimev1.RuntimeErrorCodeV1, message string, ret
 func boundedRemoveIndexText(value string, limit int) bool {
 	return value != "" && len(value) <= limit && utf8.ValidString(value) &&
 		!strings.ContainsAny(value, "\x00\r\n")
+}
+
+// validRemoveIndexToolkit is the canonical GUID of a toolkit: an old number,
+// upper case and the nil GUID are refused.
+func validRemoveIndexToolkit(text string) bool {
+	_, ok := objectids.Param[objectids.ToolkitID](text)
+	return ok
+}
+
+// removeIndexToolkit reads a toolkit id that validRemoveIndexToolkit admitted.
+func removeIndexToolkit(text string) objectids.ToolkitID {
+	id, _ := objectids.Param[objectids.ToolkitID](text)
+	return id
 }

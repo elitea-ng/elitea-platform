@@ -22,7 +22,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
 	projectItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(query.ProjectID)),
+		query.ProjectID,
 		false,
 		query.Types,
 		query.Sections,
@@ -44,7 +44,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 
 	publicItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(query.PublicProjectID)),
+		query.PublicProjectID,
 		true,
 		query.Types,
 		query.Sections,
@@ -66,7 +66,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 	maxRows int,
 ) ([]configurationapp.CurrentConfigurationOption, error) {
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -77,7 +77,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 		rows, err := queries.ListCurrentConfigurationOptionCandidates(
 			ctx,
 			sqlcgen.ListCurrentConfigurationOptionCandidatesParams{
-				ProjectID:  int32(projectID.Int64()),
+				ProjectID:  projectID,
 				Types:      append([]string(nil), types...),
 				Sections:   append([]string(nil), sections...),
 				SharedOnly: sharedOnly,
@@ -93,7 +93,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 
 		items = make([]configurationapp.CurrentConfigurationOption, 0, len(rows))
 		for _, row := range rows {
-			if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || (sharedOnly && !row.Shared) {
+			if row.ProjectID != projectID || (sharedOnly && !row.Shared) {
 				return errors.New("current configuration option candidate escaped its authorized scope")
 			}
 			items = append(items, configurationapp.CurrentConfigurationOption{
@@ -102,7 +102,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 				Type:        row.Type,
 				Section:     row.Section,
 				Shared:      row.Shared,
-				ProjectID:   objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+				ProjectID:   row.ProjectID,
 			})
 		}
 		return nil
@@ -118,8 +118,8 @@ func validateCurrentConfigurationOptionCandidatesQuery(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 ) error {
 	if ctx == nil ||
-		query.ProjectID <= 0 ||
-		query.PublicProjectID <= 0 ||
+		!query.ProjectID.Valid() ||
+		!query.PublicProjectID.Valid() ||
 		query.MaxRows <= 0 ||
 		query.MaxRows > configurationapp.MaxCurrentConfigurationOptionCandidates+1 ||
 		len(query.Types)+len(query.Sections) == 0 ||

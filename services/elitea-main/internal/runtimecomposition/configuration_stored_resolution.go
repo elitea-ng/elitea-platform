@@ -74,7 +74,7 @@ func (resolution *CurrentStoredConfigurationResolution) ResolveStoredConfigurati
 	request configurationapi.StoredConfigurationResolution,
 ) (map[string]any, error) {
 	if ctx == nil || resolution == nil || resolution.expander == nil || resolution.unsecreter == nil ||
-		request.ProjectID <= 0 || request.Data == nil {
+		!request.ProjectID.Valid() || request.Data == nil {
 		return nil, errCurrentStoredConfigurationResolution
 	}
 	if err := ctx.Err(); err != nil {

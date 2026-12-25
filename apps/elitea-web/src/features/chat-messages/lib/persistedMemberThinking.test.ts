@@ -46,7 +46,7 @@ function tiers(actions: readonly SubAgentGroupable[]) {
   return blocks.flatMap((block) => (block.kind === 'sub' ? [block] : []));
 }
 
-const reference = { projectId: '118', conversationId: '28', messageGroupId: 146, steps: traceRows, failed: false };
+const reference = { projectId: '00000118-0000-4000-8001-000000000000', conversationId: '00000028-0000-4000-8001-000000000000', messageGroupId: 146, steps: traceRows, failed: false };
 
 describe('a reloaded turn keeps its members\' thinking', () => {
   it('restores one tier per Parallel member, inline branches without a tool call included', () => {

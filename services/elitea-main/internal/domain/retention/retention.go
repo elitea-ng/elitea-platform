@@ -36,8 +36,9 @@ package retention
 import (
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DataClass names one kind of retained data.
@@ -180,7 +181,7 @@ func ValidateOverride(platform, override Policy) error {
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownClass, override.Class)
 	}
-	if override.ProjectID == nil || *override.ProjectID <= 0 {
+	if override.ProjectID == nil || !override.ProjectID.Valid() {
 		return fmt.Errorf("%w: a project override needs a project", ErrInvalid)
 	}
 	if platform.Class != override.Class || platform.ProjectID != nil {
@@ -305,10 +306,17 @@ const (
 
 // Hold is one row of elitea_runtime.legal_holds.
 type Hold struct {
-	ID            int64
-	Scope         HoldScope
-	ProjectID     *objectids.ProjectID
-	AgentID       *objectids.ApplicationID
+	ID        int64
+	Scope     HoldScope
+	ProjectID *objectids.ProjectID
+	AgentID   *objectids.ApplicationID
+	// ProjectNumber and AgentNumber are the numbers a hold made before the switch
+	// had (ADR-0068, decision 10). They stay beside the GUID as part of the
+	// evidence: the retention jobs compare them with the older audit rows, which
+	// name their project and agent by number. A hold made after the switch has
+	// none, and no code sets them on a new hold.
+	ProjectNumber *int64
+	AgentNumber   *int64
 	UserID        *int64
 	Reason        string
 	CreatedBy     int64
@@ -321,25 +329,30 @@ type Hold struct {
 // Active reports whether the hold still suspends deletion.
 func (h Hold) Active() bool { return h.ReleasedAt == nil }
 
-// ValidateHold checks a new hold before it is stored.
 // positive reports whether an optional id is set and greater than zero.
 func positive[T ~int64](v *T) bool { return v != nil && *v > 0 }
 
+// ValidateHold checks a new hold before it is stored.
 func ValidateHold(h Hold) error {
 	if len(h.Reason) == 0 || len(h.Reason) > 2000 {
 		return fmt.Errorf("%w: a hold needs a reason of 1 to 2000 characters", ErrInvalid)
 	}
+	// A project or an agent is named by its GUID, not by none. The nil GUID is
+	// no object.
+	named := func(set, valid bool) (bool, bool) { return set, !set || valid }
+	project, projectOK := named(h.ProjectID != nil, h.ProjectID != nil && h.ProjectID.Valid())
+	agent, agentOK := named(h.AgentID != nil, h.AgentID != nil && h.AgentID.Valid())
 	switch h.Scope {
 	case HoldProject:
-		if !positive(h.ProjectID) || h.AgentID != nil || h.UserID != nil {
+		if !project || !projectOK || agent || h.UserID != nil {
 			return fmt.Errorf("%w: a project hold names project_id only", ErrInvalid)
 		}
 	case HoldAgent:
-		if !positive(h.ProjectID) || !positive(h.AgentID) || h.UserID != nil {
+		if !project || !projectOK || !agent || !agentOK || h.UserID != nil {
 			return fmt.Errorf("%w: an agent hold names project_id and agent_id", ErrInvalid)
 		}
 	case HoldUser:
-		if !positive(h.UserID) || h.ProjectID != nil || h.AgentID != nil {
+		if !positive(h.UserID) || project || agent {
 			return fmt.Errorf("%w: a user hold names user_id only", ErrInvalid)
 		}
 	default:

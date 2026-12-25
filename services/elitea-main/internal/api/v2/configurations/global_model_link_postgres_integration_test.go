@@ -130,7 +130,7 @@ func storedModelData(t *testing.T, pool *pgxpool.Pool, title string) map[string]
 	t.Helper()
 	var raw []byte
 	statement := fmt.Sprintf(
-		"SELECT data FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject)
+		"SELECT data FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), statement, title).Scan(&raw); err != nil {
 		t.Fatalf("read the stored data for %q: %v", title, err)
 	}
@@ -229,12 +229,12 @@ func TestAnUnlinkedModelRowIsListedAsUnresolved(t *testing.T) {
 
 	const title = "autotest_legacy_unlinked_model"
 	statement := fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
+		INSERT INTO %s.configuration
 			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, $2, 'llm_model', 'llm',
 			 '{"name":"autotest-legacy"}'::jsonb, '{}'::jsonb, true, true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`,
-		globalScopeProject)
+		schemaOf(globalScopeProject))
 	if _, err := pool.Exec(context.Background(), statement, globalScopeProject, title); err != nil {
 		t.Fatalf("seed the unlinked model row: %v", err)
 	}
@@ -300,7 +300,7 @@ func TestClearingAPlatformModelsProviderIsRefused(t *testing.T) {
 	}
 
 	genericRefusal := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/configurations/configuration/%d/%d", globalScopeProject, stored.ID),
+		fmt.Sprintf("/configurations/configuration/%s/%d", globalScopeProject.String(), stored.ID),
 		map[string]any{"data": map[string]any{"name": "autotest-clearable"}})
 	if genericRefusal.Code != http.StatusBadRequest {
 		t.Fatalf("clearing the link through the project route = %d, want 400; body = %s",

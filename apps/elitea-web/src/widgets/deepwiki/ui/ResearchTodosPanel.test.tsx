@@ -22,8 +22,8 @@ describe('ResearchTodosPanel', () => {
     render(
       <ResearchTodosPanel
         todos={[
-          { id: 1, title: 'Read the README', status: 'pending' },
-          { id: 2, title: 'Trace the router' },
+          { id: '00000001-0000-4000-8001-000000000000', title: 'Read the README', status: 'pending' },
+          { id: '00000002-0000-4000-8001-000000000000', title: 'Trace the router' },
         ]}
       />,
     );
@@ -36,7 +36,7 @@ describe('ResearchTodosPanel', () => {
   it('names a step the provider left untitled', () => {
     // The alternative is a blank row, which reads as a rendering fault rather
     // than as a payload that carried no title.
-    render(<ResearchTodosPanel todos={[{ id: 3 }]} />);
+    render(<ResearchTodosPanel todos={[{ id: '00000003-0000-4000-8001-000000000000' }]} />);
     expect(screen.getByText('Untitled step')).toBeVisible();
   });
 });

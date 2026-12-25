@@ -27,7 +27,7 @@ const SIGNAL: SecuritySignalDetail = {
   ...getGetSecuritySignalResponseMock(),
   derived: false,
   actor: { type: 'user', id: ACTOR, role: 'subject' },
-  target: { type: 'application', id: '31' },
+  target: { type: 'application', id: '00000031-0000-4000-8001-000000000000' },
   signal: { ...getGetSecuritySignalResponseMock().signal, provenance: undefined },
 };
 
@@ -105,7 +105,7 @@ describe('Resolve', () => {
   });
 
   it('shows nothing for a signal that names no person', async () => {
-    render({ ...SIGNAL, actor: { type: 'agent', id: '31', role: 'subject' } });
+    render({ ...SIGNAL, actor: { type: 'agent', id: '00000031-0000-4000-8001-000000000000', role: 'subject' } });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('security-signal-reidentify')).not.toBeInTheDocument();
   });
@@ -179,7 +179,7 @@ describe('Resolve', () => {
     setActions([SIGNAL_ACTION.reidentify, ADMIN_ACTION.legalHoldManage]);
     const hold = { scope: 'user', project_id: null, agent_id: null, user_id: 42, reason: 'matter', created_by: 1, created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
     server.use(
-      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: 5 }, { ...hold, id: 6, scope: 'project', user_id: null, project_id: 3 }] })),
+      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: 5 }, { ...hold, id: 6, scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
     );
     render();
     await openDialog();

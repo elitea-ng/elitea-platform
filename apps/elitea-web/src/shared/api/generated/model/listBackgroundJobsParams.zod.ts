@@ -51,7 +51,7 @@ export const ListBackgroundJobsParams = zod.object({
     .enum(["index", "agent", "toolkit", "execution", "schedule", "eval"])
     .optional(),
   status: zod.string().optional(),
-  project_id: zod.int().optional(),
+  project_id: zod.uuid().optional(),
   limit: zod.int().min(1).max(listBackgroundJobsParamsLimitMax).optional(),
   offset: zod.int().min(listBackgroundJobsParamsOffsetMin).optional(),
 });

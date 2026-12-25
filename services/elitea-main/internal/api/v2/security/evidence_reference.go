@@ -26,7 +26,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -86,7 +85,10 @@ func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID in
 	if out.Signal.Locator != nil {
 		stepRef = out.Signal.Locator.StepRef
 	}
-	key, ok := securitysignal.StepReferenceKey(out.ProjectID, run, stepRef)
+	if out.ProjectID == nil {
+		return // a platform signal names no step
+	}
+	key, ok := securitysignal.StepReferenceKey(*out.ProjectID, run, stepRef)
 	if !ok || !h.mayFollow(r, projectID) {
 		return
 	}
@@ -120,7 +122,7 @@ func (h *Handler) mayFollow(r *http.Request, projectID *objectids.ProjectID) boo
 	case projectID == nil && h.refs.CentralRead != nil:
 		check = h.refs.CentralRead
 	case projectID != nil && h.refs.ProjectRead != nil:
-		check, project = h.refs.ProjectRead, strconv.FormatInt((*projectID).Int64(), 10)
+		check, project = h.refs.ProjectRead, (*projectID).String()
 	}
 	if check == nil {
 		return false

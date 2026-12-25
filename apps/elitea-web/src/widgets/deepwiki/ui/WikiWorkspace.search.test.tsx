@@ -26,7 +26,7 @@ const LIST = `${BASE}/artifacts/objects/:projectId/:bucket`;
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const WIKI_ID = 'acme--svc--main';
 const IDENTITY: RepositoryIdentity = { repository: 'acme/svc', branch: null };
-const SETTINGS: ToolkitSettings = { repository: 'acme/svc', branch: 'main', code_toolkit: 9 };
+const SETTINGS: ToolkitSettings = { repository: 'acme/svc', branch: 'main', code_toolkit: '00000009-0000-4000-8001-000000000000' };
 const TOOLKIT = { id: 42, name: 'Svc wiki', type: 'wikis', settings: SETTINGS };
 const PAGES = [`${WIKI_ID}/wiki_pages/README.md`, `${WIKI_ID}/wiki_pages/ops/deploy.md`];
 const MANIFEST: WikiManifest = {
@@ -59,11 +59,11 @@ function serveWiki(): void {
 
 function show(withToolkit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const toolkitProps = withToolkit ? { toolkitId: '42', settings: SETTINGS, toolkit: TOOLKIT } : {};
+  const toolkitProps = withToolkit ? { toolkitId: '00000042-0000-4000-8001-000000000000', settings: SETTINGS, toolkit: TOOLKIT } : {};
   render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiWorkspace projectId="7" identity={IDENTITY} {...toolkitProps} />
+        <WikiWorkspace projectId={'00000007-0000-4000-8001-000000000000'} identity={IDENTITY} {...toolkitProps} />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -216,7 +216,7 @@ describe('search over a version-3 wiki (issue 3985)', () => {
 
 describe('generation in the workspace', () => {
   it('puts a running generation at the foot of the tree', async () => {
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-1', startedAt: Date.now() });
     server.use(
       http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
         HttpResponse.json({ status: 'InProgress', custom_events: [{ data: { message: 'Writing pages' } }] }),
@@ -232,7 +232,7 @@ describe('generation in the workspace', () => {
 
   it('with no wiki, a STOPPED first run gives Generate back, and says it was stopped, not failed', async () => {
     server.use(http.get(LIST, () => HttpResponse.json({ objects: [] })));
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-1', startedAt: Date.now() });
     let cancelled = false;
     server.use(
       http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>

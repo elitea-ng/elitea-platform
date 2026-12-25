@@ -22,7 +22,7 @@ function Probe({ executionId }: { executionId: string }): React.JSX.Element {
     error: { code: 'model_gateway.guardrail_blocked', message: 'neutral', stage: 'input', reference: REFERENCE, execution_id: executionId },
   };
   return (
-    <WithRouteNotices view={view} projectId="42">
+    <WithRouteNotices view={view} projectId={'00000042-0000-4000-8001-000000000000'}>
       {(shown) => <output data-testid="notices">{JSON.stringify(shown.error?.notices ?? null)}</output>}
     </WithRouteNotices>
   );
@@ -32,7 +32,7 @@ describe('WithRouteNotices on a local turn', () => {
   beforeEach(() => {
     asked = [];
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    server.use(http.get('/api/v2/elitea_core/guardrail_notices/prompt_lib/42/:runId', ({ params }) => {
+    server.use(http.get('/api/v2/elitea_core/guardrail_notices/prompt_lib/00000042-0000-4000-8001-000000000000/:runId', ({ params }) => {
       asked.push(String(params.runId));
       const notice = { ...blockedNoticeExampleValues().BlockedNoticeGuardrailInput, policy: 'Customer data' };
       return HttpResponse.json({ run_id: params.runId, notices: [], blocked_notices: [notice] });

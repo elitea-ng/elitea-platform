@@ -81,7 +81,7 @@ func TestHandlerPostgres_TagsSentAtCreationArePersisted(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1",
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithTags("autotest_created_with_tags"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -105,7 +105,7 @@ func TestHandlerPostgres_TagsSentAtCreationArePersisted(t *testing.T) {
 	// THE ROW. The editor's own reload is where the defect was visible: a
 	// create answered 201 with tags and the agent came back untagged forever.
 	read, stored := do(t, router, http.MethodGet,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if read.Code != http.StatusOK {
 		t.Fatalf("read: status = %d, body = %s", read.Code, read.Body.String())
 	}
@@ -123,8 +123,8 @@ func TestHandlerPostgres_TagsSentAtCreationArePersisted(t *testing.T) {
 	var count int
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
-		FROM p_1.application_version_tag_association a
-		JOIN p_1.tags t ON t.id = a.tag_id
+		FROM p_00000000000000000000000000000001.application_version_tag_association a
+		JOIN p_00000000000000000000000000000001.tags t ON t.id = a.tag_id
 		WHERE a.version_id = $1 AND t.name IN ('autotest_tag_one', 'autotest_tag_two')`,
 		versionID).Scan(&count); err != nil {
 		t.Fatalf("count associations: %v", err)
@@ -139,7 +139,7 @@ func TestHandlerPostgres_TheVersionReadCarriesTheAuthorObject(t *testing.T) {
 	seedHandlerUser(t, pool, 9, "nine@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "9", UserID: "9", Email: "nine@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1",
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		j14CreateBody("autotest_author_on_read"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -149,7 +149,7 @@ func TestHandlerPostgres_TheVersionReadCarriesTheAuthorObject(t *testing.T) {
 	versionID, _ := details["id"].(string)
 
 	read, stored := do(t, router, http.MethodGet,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if read.Code != http.StatusOK {
 		t.Fatalf("read: status = %d, body = %s", read.Code, read.Body.String())
 	}

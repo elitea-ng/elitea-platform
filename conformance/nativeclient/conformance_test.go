@@ -244,8 +244,8 @@ func (s *suite) discoveryDocument(t *testing.T) {
 	if len(native.CodeChallengeMethodsSupported) != 1 || native.CodeChallengeMethodsSupported[0] != "S256" {
 		t.Errorf("code_challenge_methods_supported = %v, want [S256]", native.CodeChallengeMethodsSupported)
 	}
-	if !strings.HasPrefix(doc.ClientContract, "1.") {
-		t.Errorf("client_contract %q, want major 1", doc.ClientContract)
+	if !strings.HasPrefix(doc.ClientContract, "2.") {
+		t.Errorf("client_contract %q, want major 2", doc.ClientContract)
 	}
 	if !majorMinor.MatchString(doc.ServerVersion) {
 		t.Errorf("server_version %q is not major.minor (coordinator decision 3)", doc.ServerVersion)
@@ -340,7 +340,7 @@ func (s *suite) signInScenario(t *testing.T) {
 	// produced (RFC 6749 §4.1.2): an intercepted code is worth nothing once
 	// the real app has redeemed it.
 	granted := s.cfg.authorize(t, s.discovery, s.cfg.User, "oidc", "conformance replay")
-	public := client.New(s.cfg.Origin).WithVersion("1.0.0")
+	public := client.New(s.cfg.Origin).WithVersion(clientVersion)
 	first, err := public.ExchangeCode(ctx, s.discovery.NativeAuth.TokenEndpoint, s.cfg.ClientID, s.cfg.RedirectURI,
 		granted.code, granted.verifier)
 	if err != nil {

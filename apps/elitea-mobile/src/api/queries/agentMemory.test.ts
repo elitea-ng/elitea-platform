@@ -11,20 +11,21 @@ import {
 } from '@/api/queries/agentMemory';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 't' });
 });
 
-const ROUTE = '/elitea_core/agent_memory/prompt_lib/7/41';
+const ROUTE = `/elitea_core/agent_memory/prompt_lib/${gid(7)}/${gid(41)}`;
 
 const entry = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
-  application_id: 41,
+  application_id: gid(41),
   kind: 'fact',
   content: `Note ${id}`,
   subject_user_id: null,
@@ -115,7 +116,7 @@ describe('the routes', () => {
   it('lists a page with limit and offset', async () => {
     const server = fakeServer();
     server.on('GET', ROUTE, { status: 200, body: list([entry(3)], { total: 51 }) });
-    const page = await fetchAgentMemoryPage(7, 41, 50, server.client);
+    const page = await fetchAgentMemoryPage(gid(7), gid(41), 50, server.client);
     expect(page.rows[0].content).toBe('Note 3');
     const url = server.requests[0].url;
     expect(url.searchParams.get('limit')).toBe('50');
@@ -126,19 +127,19 @@ describe('the routes', () => {
     const server = fakeServer();
     // What elitea-main's router answers for an unknown route (router.go r.NotFound, apierr.WriteStatus).
     server.on('GET', ROUTE, { status: 404, body: { error: 'not found' } });
-    await expect(fetchAgentMemoryPage(7, 41, 0, server.client)).rejects.toMatchObject({ reason: 'not_available' });
+    await expect(fetchAgentMemoryPage(gid(7), gid(41), 0, server.client)).rejects.toMatchObject({ reason: 'not_available' });
   });
 
   it("keeps the memory handler's own 404 (with a code) as a refusal", async () => {
     const server = fakeServer();
     server.on('GET', ROUTE, { status: 404, body: { error: 'The agent does not exist.', code: 'not_found' } });
-    await expect(fetchAgentMemoryPage(7, 41, 0, server.client)).rejects.toMatchObject({ reason: 'refused', code: 'not_found' });
+    await expect(fetchAgentMemoryPage(gid(7), gid(41), 0, server.client)).rejects.toMatchObject({ reason: 'refused', code: 'not_found' });
   });
 
   it("shows a refusal in the server's own words", async () => {
     const server = fakeServer();
     server.on('DELETE', `${ROUTE}/9`, { status: 403, body: { error: 'Only a manager may delete this note.', code: 'memory_change_forbidden' } });
-    await expect(deleteAgentMemoryEntry(7, 41, 9, server.client)).rejects.toMatchObject({
+    await expect(deleteAgentMemoryEntry(gid(7), gid(41), 9, server.client)).rejects.toMatchObject({
       reason: 'refused',
       message: 'Only a manager may delete this note.',
       code: 'memory_change_forbidden',
@@ -149,20 +150,20 @@ describe('the routes', () => {
   it('deletes one note', async () => {
     const server = fakeServer();
     server.on('DELETE', `${ROUTE}/9`, { status: 204 });
-    await deleteAgentMemoryEntry(7, 41, 9, server.client);
+    await deleteAgentMemoryEntry(gid(7), gid(41), 9, server.client);
     expect(server.requests[0].method).toBe('DELETE');
   });
 
   it('stores the opt-out and answers the stored choice', async () => {
     const server = fakeServer();
-    server.on('PUT', '/elitea_core/agent_memory_opt_out/prompt_lib/7/41', { status: 200, body: { opted_out: true } });
-    await expect(setAgentMemoryOptOut(7, 41, true, server.client)).resolves.toBe(true);
+    server.on('PUT', `/elitea_core/agent_memory_opt_out/prompt_lib/${gid(7)}/${gid(41)}`, { status: 200, body: { opted_out: true } });
+    await expect(setAgentMemoryOptOut(gid(7), gid(41), true, server.client)).resolves.toBe(true);
     expect(JSON.parse(server.requests[0].body ?? '{}')).toEqual({ opted_out: true });
   });
 
   it('a network failure says it needs a connection', async () => {
     const server = fakeServer();
     server.on('GET', ROUTE, 'network_error');
-    await expect(fetchAgentMemoryPage(7, 41, 0, server.client)).rejects.toMatchObject({ reason: 'offline' });
+    await expect(fetchAgentMemoryPage(gid(7), gid(41), 0, server.client)).rejects.toMatchObject({ reason: 'offline' });
   });
 });

@@ -75,14 +75,15 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 }
 
 const (
-	CurrentProjectListPath = "/api/v2/projects/project/default/1"
+	CurrentProjectListPath = "/api/v2/projects/project/default/{publicProjectID}"
 	CurrentProjectListMode = auth.PermissionModeDefault
-	// CurrentProjectListPublicProjectID is the public project the `default/1`
-	// path segment names. It reaches the QUERY, as the `check_public_role`
+	// CurrentProjectListPublicProjectParam is the path segment that names the
+	// public project, a GUID. It reaches the QUERY, as the `check_public_role`
 	// filter's subject; it is no longer the project the route's permission gate
-	// resolves against (#830).
-	CurrentProjectListPublicProjectID = "1"
-	CurrentProjectListPermission      = "projects.projects.project.view"
+	// resolves against (#830). A segment that is not a GUID names no project,
+	// like a GUID nobody has: the filter then matches nothing.
+	CurrentProjectListPublicProjectParam = "publicProjectID"
+	CurrentProjectListPermission         = "projects.projects.project.view"
 )
 
 func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
@@ -157,30 +158,28 @@ func (h *Handler) requireProjectPermission(permission string) func(http.Handler)
 }
 
 type Project struct {
-	ID             int32           `json:"id"`
-	Name           string          `json:"name"`
-	OwnerID        int32           `json:"owner_id"`
-	Plugins        []string        `json:"plugins"`
-	KeycloakGroups json.RawMessage `json:"keycloak_groups"`
-	CreateSuccess  bool            `json:"create_success"`
-	Suspended      bool            `json:"suspended"`
-	Groups         []Group         `json:"groups"`
+	ID             objectids.ProjectID `json:"id"`
+	Name           string              `json:"name"`
+	OwnerID        int32               `json:"owner_id"`
+	Plugins        []string            `json:"plugins"`
+	KeycloakGroups json.RawMessage     `json:"keycloak_groups"`
+	CreateSuccess  bool                `json:"create_success"`
+	Suspended      bool                `json:"suspended"`
+	Groups         []Group             `json:"groups"`
 }
 
 func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
-	publicProjectID, err := parseInt32(chi.URLParam(r, "projectID"))
-	if err != nil || publicProjectID <= 0 {
-		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
-		return
-	}
-	h.getCurrentProjects(w, r, objectids.ProjectIDFromInt64(int64(publicProjectID)))
+	// A segment that is not a GUID is the zero id, which no project has.
+	publicProjectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	h.getCurrentProjects(w, r, publicProjectID)
 }
 
 // GetCurrentProjectList owns only the exact route used by the current UI. The
 // public-project identifier is part of that compatibility contract, not a
 // caller-selected tenant scope.
 func (h *Handler) GetCurrentProjectList(w http.ResponseWriter, r *http.Request) {
-	h.getCurrentProjects(w, r, 1)
+	publicProjectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, CurrentProjectListPublicProjectParam))
+	h.getCurrentProjects(w, r, publicProjectID)
 }
 
 func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, publicProjectID objectids.ProjectID) {
@@ -217,7 +216,7 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 	checkPublicRole := r.URL.Query().Get("check_public_role") != ""
 	rows, err := h.projects.ListCurrentUserProjects(r.Context(), sqlcgen.ListCurrentUserProjectsParams{
 		CheckPublicRole: checkPublicRole,
-		PublicProjectID: int32(publicProjectID.Int64()),
+		PublicProjectID: publicProjectID,
 		UserID:          int32(userID),
 		Search:          search,
 		Offset:          offset,
@@ -252,9 +251,10 @@ func parseInt32(value string) (int32, error) {
 func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 	projects := make([]Project, 0)
 	for _, row := range rows {
-		if len(projects) == 0 || projects[len(projects)-1].ID != row.ID {
+		id, _ := objectids.FromPG[objectids.ProjectID](row.ID)
+		if len(projects) == 0 || projects[len(projects)-1].ID != id {
 			projects = append(projects, Project{
-				ID:             row.ID,
+				ID:             id,
 				Name:           row.Name,
 				OwnerID:        row.OwnerID,
 				Plugins:        row.Plugins,

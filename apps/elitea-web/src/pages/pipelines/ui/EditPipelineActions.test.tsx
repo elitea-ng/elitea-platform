@@ -34,12 +34,12 @@ function setConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example',
     vite_base_uri: '/',
-    vite_public_project_id: '1',
+    vite_public_project_id: '00000001-0000-4000-8001-000000000000',
   };
   resetConfigForTests();
 }
 
-const detail = { id: '7', name: 'Audit Pipeline' } as unknown as ApplicationDetail;
+const detail = { id: '00000007-0000-4000-8001-000000000000', name: 'Audit Pipeline' } as unknown as ApplicationDetail;
 const activeVersion = { id: '11', status: 'draft' } as unknown as ApplicationVersionDetail;
 
 /** The owner's delete and fork rights; the generated default answers random names, which grant nothing. */
@@ -63,13 +63,13 @@ afterEach(() => {
 function renderActions() {
   return renderPipelinesRoute(
     <EditPipelineActions
-      applicationId="7"
+      applicationId={'00000007-0000-4000-8001-000000000000'}
       detail={detail}
       activeVersion={activeVersion}
       projectId={PROJECT}
       tab="all"
     />,
-    '/pipelines/all/7',
+    '/pipelines/all/00000007-0000-4000-8001-000000000000',
     { projectId: PROJECT },
   );
 }
@@ -146,7 +146,7 @@ describe('EditPipelineActions — delete', () => {
     await user.click(screen.getByRole('button', { name: /confirm|delete/i }));
 
     await waitFor(() => expect(seen).toHaveLength(1));
-    expect(seen[0]).toContain(`/${PROJECT}/7`);
+    expect(seen[0]).toContain(`/${PROJECT}/00000007-0000-4000-8001-000000000000`);
     // The list tab the editor was opened from — a delete that stayed on the
     // editor of a pipeline that no longer exists is the defect this asserts on.
     await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all'));
@@ -166,7 +166,7 @@ describe('EditPipelineActions — delete', () => {
     await user.click(screen.getByRole('button', { name: /confirm|delete/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete this pipeline.');
-    expect(router.state.location.pathname).toBe('/pipelines/all/7');
+    expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000');
   });
 });
 
@@ -192,7 +192,7 @@ describe('EditPipelineActions — run history (#3894)', () => {
     await openMenu(user);
     await user.click(screen.getByTestId('pipeline-run-history-menuitem'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7/history'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000/history'));
     // The open version goes along, so closing the page comes back to it.
     expect(router.state.location.search).toMatchObject({ version: '11' });
   });

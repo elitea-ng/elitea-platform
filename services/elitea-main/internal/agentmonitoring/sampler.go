@@ -65,13 +65,13 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 		return int(b.responseGroupID - a.responseGroupID)
 	})
 
-	perConversation := map[int64]int{}
+	perConversation := map[objectids.ConversationID]int{}
 	var afterConversation []candidate
 	for _, c := range ordered {
-		if perConversation[c.conversationID.Int64()] >= caps.MaxTurnsPerConversation {
+		if perConversation[c.conversationID] >= caps.MaxTurnsPerConversation {
 			continue
 		}
-		perConversation[c.conversationID.Int64()]++
+		perConversation[c.conversationID]++
 		afterConversation = append(afterConversation, c)
 	}
 	counts.AfterConversationCap = len(afterConversation)

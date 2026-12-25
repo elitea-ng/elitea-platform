@@ -1,3 +1,5 @@
+import { sameId } from '@elitea/client-core/ids';
+
 import { fetchArtifactBlob } from '@/shared/api/artifacts';
 import type { HttpFailure } from '@/shared/api/http';
 import { getConfig } from '@/shared/config';
@@ -12,7 +14,7 @@ export type CodeDebugReadResult =
 export async function readCodeDebugArtifact(reference: CodeDebugArtifactReference, projectId: string, signal: AbortSignal): Promise<CodeDebugReadResult> {
   if (signal.aborted) return { ok: false, reason: 'aborted' };
   if (!parseCodeDebugArtifactReference(reference)) return { ok: false, reason: 'changed' };
-  if (projectId !== String(reference.project_id)) return { ok: false, reason: 'authorization' };
+  if (!sameId(projectId, reference.project_id)) return { ok: false, reason: 'authorization' };
   const config = getConfig();
   if (config.status !== 'ok') return { ok: false, reason: 'unavailable' };
   try {

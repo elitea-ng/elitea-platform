@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"slices"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestGroupIDRoundTrips(t *testing.T) {
@@ -38,7 +40,7 @@ func TestCSVQuotesAndDefusesFormulas(t *testing.T) {
 	}
 	if err := writer.Write(Grant{
 		UserID: 1, UserName: "a@x.io", DisplayName: "=HYPERLINK(\"x\")", UserActive: true,
-		ScopeType: ScopeProject, ScopeID: "2", ScopeName: "A, \"B\"\nC", ProjectID: 2, ScopeActive: false,
+		ScopeType: ScopeProject, ScopeID: "00000000-0000-0000-0000-000000000002", ScopeName: "A, \"B\"\nC", ProjectID: objectids.ProjectIDFromTestNumber(2), ScopeActive: false,
 		Role: "admin", Capability: string(PublishAgents), Permissions: []string{"p.one", "p.two"}, GrantedVia: ViaRole,
 	}); err != nil {
 		t.Fatal(err)
@@ -47,7 +49,7 @@ func TestCSVQuotesAndDefusesFormulas(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via\r\n" +
-		"1,a@x.io,\"'=HYPERLINK(\"\"x\"\")\",true,project,2,\"A, \"\"B\"\"\r\nC\",2,false,admin,publish_agents,p.one p.two,role\r\n"
+		"1,a@x.io,\"'=HYPERLINK(\"\"x\"\")\",true,project,00000000-0000-0000-0000-000000000002,\"A, \"\"B\"\"\r\nC\",00000000-0000-0000-0000-000000000002,false,admin,publish_agents,p.one p.two,role\r\n"
 	if buffer.String() != want || writer.Rows() != 1 {
 		t.Fatalf("got %q", buffer.String())
 	}

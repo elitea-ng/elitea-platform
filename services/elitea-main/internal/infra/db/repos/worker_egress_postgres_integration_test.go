@@ -22,11 +22,11 @@ import (
 
 // seedEgressExecution writes the kernel rows of one execution: an input
 // bundle and its execution job, plus an agent job naming applicationID when
-// it is positive.
-func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, applicationID int64) {
+// it is not the zero id.
+func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES ($1) ON CONFLICT DO NOTHING`, projectID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ($1::uuid, 'project ' || $1::text, 1) ON CONFLICT DO NOTHING`, projectID); err != nil {
 		t.Fatalf("seed project: %v", err)
 	}
 	bundle := "bundle-" + executionID
@@ -45,13 +45,13 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $1, 1, 'cmd-'||$1, '1', $2, $2, 'actor-1', 'actor-1',
+    $1, 1, 'cmd-'||$1, $2::uuid::text, $2, $2, 'actor-1', 'actor-1',
     'agent.execute.application.v1', 'v1', $3,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING'
 )`, executionID, projectID, bundle); err != nil {
 		t.Fatalf("seed execution job: %v", err)
 	}
-	if applicationID <= 0 {
+	if applicationID.IsZero() {
 		return
 	}
 	if _, err := pool.Exec(ctx, `
@@ -73,12 +73,12 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
 	}
 }
 
-func workerReport(executionID string, projectID int64, hosts ...app.HostReached) app.Report {
+func workerReport(executionID string, projectID objectids.ProjectID, hosts ...app.HostReached) app.Report {
 	return workerCommandReport(executionID, "cmd-"+executionID, projectID, hosts...)
 }
 
-func workerCommandReport(executionID, commandID string, projectID int64, hosts ...app.HostReached) app.Report {
-	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: objectids.ProjectID(projectID), HostsReached: hosts}
+func workerCommandReport(executionID, commandID string, projectID objectids.ProjectID, hosts ...app.HostReached) app.Report {
+	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: projectID, HostsReached: hosts}
 }
 
 // A command's worker row is replaced by each snapshot of that command, stays
@@ -89,13 +89,13 @@ func TestWorkerEgressRowIsReplacedAndMarkedFinal(t *testing.T) {
 	store := newEgressSummaries(t)
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0).UTC()
-	first := workerReport("exec-w", 3, app.HostReached{Host: "api.github.com", Port: 443, Connections: 1})
+	first := workerReport("exec-w", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "api.github.com", Port: 443, Connections: 1})
 	first.TokenExpiresAt = now.Add(6 * time.Hour)
-	second := workerReport("exec-w", 3, app.HostReached{Host: "api.github.com", Port: 443, Connections: 4},
+	second := workerReport("exec-w", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "api.github.com", Port: 443, Connections: 4},
 		app.HostReached{Host: "pypi.org", Port: 443, Connections: 2})
 	second.TokenExpiresAt = now.Add(6 * time.Hour)
-	proxy := app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-w", ProjectID: 3, TokenExpiresAt: now.Add(time.Hour)}
-	resumed := workerCommandReport("exec-w", "cmd-resumed", 3, app.HostReached{Host: "jira.example", Port: 443, Connections: 1})
+	proxy := app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-w", ProjectID: objectids.ProjectIDFromTestNumber(3), TokenExpiresAt: now.Add(time.Hour)}
+	resumed := workerCommandReport("exec-w", "cmd-resumed", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "jira.example", Port: 443, Connections: 1})
 	resumed.TokenExpiresAt = now.Add(6 * time.Hour)
 	for _, report := range []app.Report{first, second, proxy, resumed} {
 		if err := store.Upsert(ctx, report, now); err != nil {
@@ -131,9 +131,9 @@ FROM elitea_runtime.egress_run_summaries WHERE execution_id = 'exec-w'`).Scan(&w
 // The project of a report is the kernel's, by execution and generation.
 func TestExecutionProjectReadsTheKernel(t *testing.T) {
 	store := newEgressSummaries(t)
-	seedEgressExecution(t, store.pool, "exec-p", 9, 0)
+	seedEgressExecution(t, store.pool, "exec-p", objectids.ProjectIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(0))
 	project, err := store.ExecutionProject(context.Background(), "exec-p", 1)
-	if err != nil || project != 9 {
+	if err != nil || project != objectids.ProjectIDFromTestNumber(9) {
 		t.Fatalf("project=%d err=%v", project, err)
 	}
 	if _, err := store.ExecutionProject(context.Background(), "exec-p", 2); err == nil {
@@ -147,10 +147,10 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 	store := newEgressSummaries(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
-	seedEgressExecution(t, store.pool, "exec-a1", 3, 77)
-	seedEgressExecution(t, store.pool, "exec-a2", 3, 77)
-	seedEgressExecution(t, store.pool, "exec-chat", 3, 0)
-	seedEgressExecution(t, store.pool, "exec-p4", 4, 0)
+	seedEgressExecution(t, store.pool, "exec-a1", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77))
+	seedEgressExecution(t, store.pool, "exec-a2", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77))
+	seedEgressExecution(t, store.pool, "exec-chat", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(0))
+	seedEgressExecution(t, store.pool, "exec-p4", objectids.ProjectIDFromTestNumber(4), objectids.ApplicationIDFromTestNumber(0))
 	github := func(n int64) app.HostReached {
 		return app.HostReached{Host: "api.github.com", Port: 443, Connections: n}
 	}
@@ -158,20 +158,20 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 		report app.Report
 		at     time.Time
 	}{
-		{workerReport("exec-a1", 3, github(2)), now.Add(-2 * time.Hour)},
-		{workerReport("exec-a2", 3, github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1}), now.Add(-time.Hour)},
-		{workerReport("exec-chat", 3, github(1)), now.Add(-time.Hour)},
-		{workerReport("exec-p4", 4, github(3)), now.Add(-time.Hour)},
+		{workerReport("exec-a1", objectids.ProjectIDFromTestNumber(3), github(2)), now.Add(-2 * time.Hour)},
+		{workerReport("exec-a2", objectids.ProjectIDFromTestNumber(3), github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1}), now.Add(-time.Hour)},
+		{workerReport("exec-chat", objectids.ProjectIDFromTestNumber(3), github(1)), now.Add(-time.Hour)},
+		{workerReport("exec-p4", objectids.ProjectIDFromTestNumber(4), github(3)), now.Add(-time.Hour)},
 		// exec-a1 paused and resumed: a second command's row of the same run
 		// adds its connections, and the run still counts once.
-		{workerCommandReport("exec-a1", "cmd-exec-a1-resumed", 3, github(4)), now.Add(-90 * time.Minute)},
+		{workerCommandReport("exec-a1", "cmd-exec-a1-resumed", objectids.ProjectIDFromTestNumber(3), github(4)), now.Add(-90 * time.Minute)},
 		// Outside a 30-day window.
-		{workerReport("exec-old", 3, github(100)), now.Add(-40 * 24 * time.Hour)},
+		{workerReport("exec-old", objectids.ProjectIDFromTestNumber(3), github(100)), now.Add(-40 * 24 * time.Hour)},
 		// The proxy's row of an agent run.
-		{app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-a1", ProjectID: 3,
+		{app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-a1", ProjectID: objectids.ProjectIDFromTestNumber(3),
 			HostsReached: []app.HostReached{{Host: "files.pythonhosted.org", Port: 443, Connections: 6}}}, now.Add(-time.Hour)},
 	}
-	refused := workerReport("exec-a2", 3, github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1})
+	refused := workerReport("exec-a2", objectids.ProjectIDFromTestNumber(3), github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1})
 	refused.HostsRefused = []app.HostRefused{{Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 3}}
 	reports[1].report = refused
 	for _, r := range reports {
@@ -186,50 +186,50 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 		t.Fatal(err)
 	}
 	type key struct {
-		project int64
-		agent   int64
+		project objectids.ProjectID
+		agent   objectids.ApplicationID
 		host    string
 	}
 	got := map[key]app.ReachedHost{}
 	for _, host := range report.Reached {
-		agent := int64(0)
+		var agent objectids.ApplicationID
 		if host.AgentID != nil {
-			agent = host.AgentID.Int64()
+			agent = *host.AgentID
 		}
-		got[key{host.ProjectID.Int64(), agent, host.Host}] = host
+		got[key{host.ProjectID, agent, host.Host}] = host
 	}
 	if len(got) != 4 || report.ReachedTruncated {
 		t.Fatalf("reached=%+v truncated=%v", report.Reached, report.ReachedTruncated)
 	}
-	agentGitHub := got[key{3, 77, "api.github.com"}]
+	agentGitHub := got[key{objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77), "api.github.com"}]
 	if agentGitHub.Connections != 11 || agentGitHub.Executions != 2 || !agentGitHub.LastSeen.Equal(now.Add(-time.Hour)) {
 		t.Fatalf("agent row=%+v", agentGitHub)
 	}
-	if chat := got[key{3, 0, "api.github.com"}]; chat.Connections != 1 || chat.AgentID != nil {
+	if chat := got[key{objectids.ProjectIDFromTestNumber(3), objectids.ApplicationID{}, "api.github.com"}]; chat.Connections != 1 || chat.AgentID != nil {
 		t.Fatalf("no-agent row=%+v", chat)
 	}
-	if got[key{3, 77, "pypi.org"}].Connections != 1 || got[key{4, 0, "api.github.com"}].Connections != 3 {
+	if got[key{objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77), "pypi.org"}].Connections != 1 || got[key{objectids.ProjectIDFromTestNumber(4), objectids.ApplicationID{}, "api.github.com"}].Connections != 3 {
 		t.Fatalf("reached=%+v", report.Reached)
 	}
 	if report.Reached[0].Connections != 11 {
 		t.Fatalf("not ordered by use: %+v", report.Reached)
 	}
 	if len(report.Refused) != 1 || report.Refused[0].Host != "evil.example" || report.Refused[0].Count != 3 ||
-		report.Refused[0].AgentID == nil || *report.Refused[0].AgentID != 77 || report.Refused[0].Reason != "egress_host_not_allowed" {
+		report.Refused[0].AgentID == nil || *report.Refused[0].AgentID != objectids.ApplicationIDFromTestNumber(77) || report.Refused[0].Reason != "egress_host_not_allowed" {
 		t.Fatalf("refused=%+v", report.Refused)
 	}
 
 	proxyOnly, err := store.Hosts(ctx, app.HostsQuery{Since: since, Source: app.SourceProxy, Limit: 100})
 	if err != nil || len(proxyOnly.Reached) != 1 || proxyOnly.Reached[0].Host != "files.pythonhosted.org" ||
-		proxyOnly.Reached[0].AgentID == nil || *proxyOnly.Reached[0].AgentID != 77 {
+		proxyOnly.Reached[0].AgentID == nil || *proxyOnly.Reached[0].AgentID != objectids.ApplicationIDFromTestNumber(77) {
 		t.Fatalf("proxy=%+v err=%v", proxyOnly, err)
 	}
 	all, err := store.Hosts(ctx, app.HostsQuery{Since: since, Source: app.SourceAll, Limit: 100})
 	if err != nil || len(all.Reached) != 5 {
 		t.Fatalf("all=%+v err=%v", all.Reached, err)
 	}
-	project4, err := store.Hosts(ctx, app.HostsQuery{Since: since, Source: app.SourceWorker, ProjectID: 4, Limit: 100})
-	if err != nil || len(project4.Reached) != 1 || project4.Reached[0].ProjectID != 4 || len(project4.Refused) != 0 {
+	project4, err := store.Hosts(ctx, app.HostsQuery{Since: since, Source: app.SourceWorker, ProjectID: objectids.ProjectIDFromTestNumber(4), Limit: 100})
+	if err != nil || len(project4.Reached) != 1 || project4.Reached[0].ProjectID != objectids.ProjectIDFromTestNumber(4) || len(project4.Refused) != 0 {
 		t.Fatalf("project 4=%+v err=%v", project4, err)
 	}
 	cut, err := store.Hosts(ctx, app.HostsQuery{Since: since, Source: app.SourceWorker, Limit: 2})
@@ -241,7 +241,7 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 		t.Fatalf("90 days=%+v err=%v", wide.Reached, err)
 	}
 	for _, host := range wide.Reached {
-		if host.ProjectID == 3 && host.AgentID == nil && host.Host == "api.github.com" && host.Connections != 101 {
+		if host.ProjectID == objectids.ProjectIDFromTestNumber(3) && host.AgentID == nil && host.Host == "api.github.com" && host.Connections != 101 {
 			t.Fatalf("the old run was not counted in 90 days: %+v", host)
 		}
 	}
@@ -284,22 +284,22 @@ INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES
 		t.Fatalf("saved: %+v %v", settings, err)
 	}
 
-	entries, err := sources.WorkerEgressProjectEntries(ctx, 1)
+	entries, err := sources.WorkerEgressProjectEntries(ctx, objectids.ProjectIDFromTestNumber(1))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("no row: %v %v", entries, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-VALUES (gen_random_uuid(), 1, 'Worker egress', 'worker_egress', 'worker_egress', 'project_settings',
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Worker egress', 'worker_egress', 'worker_egress', 'project_settings',
         '{"allowlist": ["registry.npmjs.org", "example.com:8443"]}'::jsonb, '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("seed the project row: %v", err)
 	}
-	entries, err = sources.WorkerEgressProjectEntries(ctx, 1)
+	entries, err = sources.WorkerEgressProjectEntries(ctx, objectids.ProjectIDFromTestNumber(1))
 	if err != nil || len(entries) != 2 || entries[0] != "registry.npmjs.org" {
 		t.Fatalf("row: %v %v", entries, err)
 	}
 
-	seedEgressExecution(t, pool, "exec-in", 1, 0)
+	seedEgressExecution(t, pool, "exec-in", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(0))
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
 
@@ -52,7 +53,7 @@ func (s *steeringWakerStub) Notify(projectID, executionID string, cursor uint64)
 	_ = cursor
 }
 
-var steeringTestTarget = SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000061"}
+var steeringTestTarget = SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000061"}
 
 func TestSteeringServiceValidatesBeforeTheStore(t *testing.T) {
 	for _, test := range []struct {
@@ -65,10 +66,10 @@ func TestSteeringServiceValidatesBeforeTheStore(t *testing.T) {
 		{name: "blank", request: SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k", Content: " \n\t"}, want: ErrInvalidSteering},
 		{name: "too large", request: SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k", Content: strings.Repeat("a", MaxSteeringContentBytes+1)}, want: ErrInvalidSteering},
 		{name: "invalid utf-8", request: SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k", Content: "\xff"}, want: ErrInvalidSteering},
-		{name: "upper-case response id", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: "1000000A-0000-4000-8000-000000000061"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
-		{name: "target call id too long", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: strings.Repeat("a", MaxSteeringTargetCallIDBytes+1)}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
-		{name: "target call id whitespace", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "call 1"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
-		{name: "target call id path", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "../call"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "upper-case response id", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "1000000A-0000-4000-8000-000000000061"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id too long", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: strings.Repeat("a", MaxSteeringTargetCallIDBytes+1)}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id whitespace", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "call 1"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id path", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "../call"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &steeringStoreStub{}
@@ -88,8 +89,8 @@ func TestSteeringServiceValidatesBeforeTheStore(t *testing.T) {
 
 func TestSteeringServiceWakesTheStreamAndHidesRawErrors(t *testing.T) {
 	store := &steeringStoreStub{effects: []SteeringEffect{
-		{ProjectID: 7, ExecutionID: "execution-1", Cursor: 41},
-		{ProjectID: 7, ExecutionID: "execution-1"}, // a replayed event: no cursor, no wake
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "execution-1", Cursor: 41},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "execution-1"}, // a replayed event: no cursor, no wake
 	}}
 	waker := &steeringWakerStub{}
 	service, err := NewSteeringService(store, waker)
@@ -99,7 +100,7 @@ func TestSteeringServiceWakesTheStreamAndHidesRawErrors(t *testing.T) {
 	if _, err := service.Queue(context.Background(), SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k-1", Content: "go"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(waker.wakes) != 1 || waker.wakes[0] != "7/execution-1" {
+	if len(waker.wakes) != 1 || waker.wakes[0] != objectids.ProjectIDFromTestNumber(7).String()+"/execution-1" {
 		t.Fatalf("wakes=%v", waker.wakes)
 	}
 

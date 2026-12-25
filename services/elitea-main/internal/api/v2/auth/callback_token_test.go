@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
 
@@ -69,7 +70,7 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
 	minter := minterOver(repository)
 
-	token, err := minter.Mint(context.Background(), 11, 7, "deepwiki callback", time.Hour)
+	token, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "deepwiki callback", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 		t.Fatalf("created %d rows", len(repository.created))
 	}
 	input := repository.created[0]
-	if input.ProjectID == nil || *input.ProjectID != 7 {
+	if input.ProjectID == nil || *input.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("project binding %v", input.ProjectID)
 	}
 	if input.Expires == nil {
@@ -104,7 +105,7 @@ func TestASubMinuteLifetimeIsRefused(t *testing.T) {
 	minter := minterOver(repository)
 
 	for _, lifetime := range []time.Duration{0, -time.Hour, 30 * time.Second, 59 * time.Second} {
-		if _, err := minter.Mint(context.Background(), 11, 7, "n", lifetime); !errors.Is(
+		if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", lifetime); !errors.Is(
 			err, ErrCallbackTokenRefused) {
 			t.Fatalf("lifetime %s was accepted: %v", lifetime, err)
 		}
@@ -122,7 +123,7 @@ func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
 	minter := minterOver(repository)
 
 	before := time.Now().UTC()
-	token, err := minter.Mint(context.Background(), 11, 7, "n", 5*time.Minute)
+	token, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", 5*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestARowWithNoUUIDOrNoV2BearerGivesNoToken(t *testing.T) {
 		"no bearer": {ID: 5, UUID: uuidPointer("u-1"), Hashed: true},
 	} {
 		minter := minterOver(&fakeTokenRepository{record: record})
-		if _, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour); !errors.Is(
+		if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", time.Hour); !errors.Is(
 			err, ErrCallbackTokenRefused) {
 			t.Fatalf("%s: the row produced a bearer: %v", name, err)
 		}
@@ -162,7 +163,7 @@ func TestANonMemberGetsNoToken(t *testing.T) {
 	}
 	minter := minterOver(repository)
 
-	_, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour)
+	_, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", time.Hour)
 	if !errors.Is(err, ErrCallbackTokenRefused) {
 		t.Fatalf("a non-member was issued a project-bound token: %v", err)
 	}
@@ -202,7 +203,7 @@ func TestTheNameSaysWhatAskedForIt(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
 	minter := minterOver(repository)
 
-	if _, err := minter.Mint(context.Background(), 11, 7, "deepwiki callback (project 7)", time.Hour); err != nil {
+	if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "deepwiki callback (project 7)", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	name := repository.created[0].Name

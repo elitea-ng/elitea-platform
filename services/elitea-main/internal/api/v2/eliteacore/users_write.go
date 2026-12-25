@@ -139,7 +139,7 @@ func requestWriteMode(r *http.Request) string {
 //
 // `mode` is supplied by the entry point rather than read here; see the comment
 // above requestWriteMode for why reading it here was the defect.
-func (h *Handler) userWriteContext(w http.ResponseWriter, r *http.Request, mode string) (int, bool) {
+func (h *Handler) userWriteContext(w http.ResponseWriter, r *http.Request, mode string) (objectids.ProjectID, bool) {
 	switch mode {
 	// Both modes address the SAME project membership — see this file's header.
 	// The route-level gate is what distinguishes them, and it is applied before
@@ -147,18 +147,20 @@ func (h *Handler) userWriteContext(w http.ResponseWriter, r *http.Request, mode 
 	case userWriteModeDefault, userWriteModeAdministration:
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "unknown mode"})
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// An id that is not a project GUID names no project: the answer of one
+		// nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }
@@ -272,7 +274,7 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 		return
 	}
 
-	roleIDs, unknown, err := h.resolveProjectRoleIDs(r, objectids.ProjectIDFromInt64(int64(projectID)), body.Roles)
+	roleIDs, unknown, err := h.resolveProjectRoleIDs(r, projectID, body.Roles)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read project roles"})
 		return
@@ -294,7 +296,7 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 	// One refusal for the whole batch: every address gets the same roles, so
 	// a role the caller may not give is refused for all of them alike.
 	change := membershipChange{
-		projectID: objectids.ProjectIDFromInt64(int64(projectID)), asMember: mode != userWriteModeAdministration, assigned: roleIDs,
+		projectID: projectID, asMember: mode != userWriteModeAdministration, assigned: roleIDs,
 		invited: body.Emails,
 	}
 	caller, refusal := h.checkMembershipChange(r, hold, change)
@@ -327,12 +329,12 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 			continue
 		}
 
-		userID, alreadyMember, err := h.inviteOne(r, objectids.ProjectIDFromInt64(int64(projectID)), email, roleIDs, mode, len(body.Emails) > 1, provisional)
+		userID, alreadyMember, err := h.inviteOne(r, projectID, email, roleIDs, mode, len(body.Emails) > 1, provisional)
 		switch {
 		case err != nil:
 			hasErrors = true
 			results = append(results, inviteResult{
-				Msg:     fmt.Sprintf("failed to add %s to project %d", email, projectID),
+				Msg:     fmt.Sprintf("failed to add %s to project %s", email, projectID),
 				Status:  "error",
 				Email:   email,
 				Outcome: inviteOutcomeFailed,
@@ -340,7 +342,7 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 		case alreadyMember:
 			hasErrors = true
 			results = append(results, inviteResult{
-				Msg:     fmt.Sprintf("user %s already exists in project %d", email, projectID),
+				Msg:     fmt.Sprintf("user %s already exists in project %s", email, projectID),
 				Status:  "error",
 				Email:   email,
 				Outcome: inviteOutcomeAlreadyMember,
@@ -349,9 +351,9 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 			if provisional == nil {
 				added = append(added, int64(userID))
 			}
-			delivered := h.deliverProjectInvitation(r, objectids.ProjectIDFromInt64(int64(projectID)), email)
+			delivered := h.deliverProjectInvitation(r, projectID, email)
 			results = append(results, inviteResult{
-				Msg:                 fmt.Sprintf("user %s added to project %d", email, projectID),
+				Msg:                 fmt.Sprintf("user %s added to project %s", email, projectID),
 				Status:              "ok",
 				Email:               email,
 				ID:                  strconv.Itoa(userID),
@@ -362,7 +364,7 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 		}
 	}
 
-	h.notifyInvited(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), added)
+	h.notifyInvited(r.Context(), projectID, added)
 
 	status := http.StatusOK
 	if hasErrors {
@@ -580,7 +582,7 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		return
 	}
 
-	roleIDs, unknown, err := h.resolveProjectRoleIDs(r, objectids.ProjectIDFromInt64(int64(projectID)), body.Roles)
+	roleIDs, unknown, err := h.resolveProjectRoleIDs(r, projectID, body.Roles)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read project roles"})
 		return
@@ -608,7 +610,7 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 	// A role no client can assign is neither given nor taken by this write:
 	// the request decides the assignable roles, the member's own unassignable
 	// roles stay (#4408).
-	reserved, err := unassignableProjectRoleIDs(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)))
+	reserved, err := unassignableProjectRoleIDs(ctx, tx, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
@@ -620,20 +622,20 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "roles is required"})
 		return
 	}
-	finals, err := keepUnassignableRoles(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), userIDs, roleIDs, reserved)
+	finals, err := keepUnassignableRoles(ctx, tx, projectID, userIDs, roleIDs, reserved)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
 	}
 	change := membershipChange{
-		projectID: objectids.ProjectIDFromInt64(int64(projectID)), asMember: mode != userWriteModeAdministration, assigned: roleIDs, targets: userIDs,
+		projectID: projectID, asMember: mode != userWriteModeAdministration, assigned: roleIDs, targets: userIDs,
 	}
 	caller, refusal := h.checkMembershipChange(r, tx, change)
 	if refusal != nil {
 		adminaccess.Write(w, r, refusal)
 		return
 	}
-	membership, err := beginCentralMembership(ctx, tx, mode, objectids.ProjectIDFromInt64(int64(projectID)), userIDs, len(userIDs) > 1)
+	membership, err := beginCentralMembership(ctx, tx, mode, projectID, userIDs, len(userIDs) > 1)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
@@ -649,11 +651,11 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		var err error
 		if elevated {
 			var given []int
-			given, err = replaceMemberRolesProvisionally(ctx, tx, caller, objectids.ProjectIDFromInt64(int64(projectID)), userID, finals[userID])
+			given, err = replaceMemberRolesProvisionally(ctx, tx, caller, projectID, userID, finals[userID])
 			membership.gave(caller, userID, given)
 			provisional = provisional || len(given) > 0
 		} else {
-			err = replaceMemberRoles(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), userID, finals[userID])
+			err = replaceMemberRoles(ctx, tx, projectID, userID, finals[userID])
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "a membership change could not be written", "project_id", projectID, "err", err)
@@ -797,12 +799,12 @@ func (h *Handler) usersDelete(w http.ResponseWriter, r *http.Request, mode strin
 		return
 	}
 	if _, refusal := h.checkMembershipChange(r, tx, membershipChange{
-		projectID: objectids.ProjectIDFromInt64(int64(projectID)), asMember: mode != userWriteModeAdministration, targets: userIDs,
+		projectID: projectID, asMember: mode != userWriteModeAdministration, targets: userIDs,
 	}); refusal != nil {
 		adminaccess.Write(w, r, refusal)
 		return
 	}
-	membership, err := beginCentralMembership(ctx, tx, mode, objectids.ProjectIDFromInt64(int64(projectID)), userIDs, len(userIDs) > 1)
+	membership, err := beginCentralMembership(ctx, tx, mode, projectID, userIDs, len(userIDs) > 1)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove users"})
 		return
@@ -828,7 +830,7 @@ func (h *Handler) usersDelete(w http.ResponseWriter, r *http.Request, mode strin
 		for i, id := range userIDs {
 			ids[i] = int64(id)
 		}
-		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), ids...); err != nil {
+		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, projectID, ids...); err != nil {
 			slog.ErrorContext(ctx, "could not journal the removed users' personal-memory cleanup", "project_id", projectID, "err", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove users"})
 			return

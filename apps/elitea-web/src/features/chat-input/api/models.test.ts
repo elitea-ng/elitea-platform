@@ -30,24 +30,24 @@ describe('listModels', () => {
   it('synthesizes id = project_id_name for every row', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/models/7`, () =>
-        HttpResponse.json({ items: [{ name: 'gpt-4o-realtime', project_id: 7 }], total: 1 }),
+      http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, () =>
+        HttpResponse.json({ items: [{ name: 'gpt-4o-realtime', project_id: '00000007-0000-4000-8001-000000000000' }], total: 1 }),
       ),
     );
-    const result = await listModels({ projectId: '7', section: 'asr' });
-    expect(result.items).toEqual([{ name: 'gpt-4o-realtime', project_id: 7, id: '7_gpt-4o-realtime' }]);
+    const result = await listModels({ projectId: '00000007-0000-4000-8001-000000000000', section: 'asr' });
+    expect(result.items).toEqual([{ name: 'gpt-4o-realtime', project_id: '00000007-0000-4000-8001-000000000000', id: '00000007-0000-4000-8001-000000000000_gpt-4o-realtime' }]);
   });
 
   it('passes section and include_shared through as query params', async () => {
     setup();
     let url = '';
     server.use(
-      http.get(`${BASE}/configurations/models/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         url = request.url;
         return HttpResponse.json({ items: [], total: 0 });
       }),
     );
-    await listModels({ projectId: '7', section: 'asr', includeShared: true });
+    await listModels({ projectId: '00000007-0000-4000-8001-000000000000', section: 'asr', includeShared: true });
     expect(url).toContain('section=asr');
     expect(url).toContain('include_shared=true');
   });
@@ -56,20 +56,20 @@ describe('listModels', () => {
     setup();
     let url = '';
     server.use(
-      http.get(`${BASE}/configurations/models/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         url = request.url;
         return HttpResponse.json({ items: [], total: 0 });
       }),
     );
-    await listModels({ projectId: '7', section: 'tts' });
+    await listModels({ projectId: '00000007-0000-4000-8001-000000000000', section: 'tts' });
     expect(url).toContain('include_shared=false');
     expect(url).toContain('section=tts');
   });
 
   it('tolerates a missing items array', async () => {
     setup();
-    server.use(http.get(`${BASE}/configurations/models/7`, () => HttpResponse.json({ total: 0 })));
-    const result = await listModels({ projectId: '7', section: 'asr' });
+    server.use(http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ total: 0 })));
+    const result = await listModels({ projectId: '00000007-0000-4000-8001-000000000000', section: 'asr' });
     expect(result.items).toEqual([]);
   });
 });
@@ -78,14 +78,14 @@ describe('useModelsList', () => {
   it('fetches once projectId is defined and returns the shaped result', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/models/42`, () =>
-        HttpResponse.json({ items: [{ name: 'whisper-1', project_id: 42, default: true }], total: 1 }),
+      http.get(`${BASE}/configurations/models/00000042-0000-4000-8001-000000000000`, () =>
+        HttpResponse.json({ items: [{ name: 'whisper-1', project_id: '00000042-0000-4000-8001-000000000000', default: true }], total: 1 }),
       ),
     );
-    const { result } = renderHookWithProviders(() => useModelsList({ projectId: '42', section: 'asr' }));
+    const { result } = renderHookWithProviders(() => useModelsList({ projectId: '00000042-0000-4000-8001-000000000000', section: 'asr' }));
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.items).toEqual([{ name: 'whisper-1', project_id: 42, default: true, id: '42_whisper-1' }]);
+    expect(result.current.data?.items).toEqual([{ name: 'whisper-1', project_id: '00000042-0000-4000-8001-000000000000', default: true, id: '00000042-0000-4000-8001-000000000000_whisper-1' }]);
   });
 
   it('stays disabled (no fetch) while projectId is undefined', () => {
@@ -105,7 +105,7 @@ describe('useModelsList', () => {
 
   it('honors an explicit enabled:false override even with a defined projectId', () => {
     setup();
-    const { result } = renderHookWithProviders(() => useModelsList({ projectId: '42', section: 'tts' }, { enabled: false }));
+    const { result } = renderHookWithProviders(() => useModelsList({ projectId: '00000042-0000-4000-8001-000000000000', section: 'tts' }, { enabled: false }));
     expect(result.current.fetchStatus).toBe('idle');
   });
 });

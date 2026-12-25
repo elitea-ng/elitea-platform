@@ -1812,7 +1812,7 @@ type RemoveIndexRequestV1 struct {
 	// the fence.
 	ClaimId string `protobuf:"bytes,3,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
 	// The frozen toolkit's id.
-	ToolkitId int64 `protobuf:"varint,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId string `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// The index name the model asked for, from the frozen catalog.
 	IndexName string `protobuf:"bytes,5,opt,name=index_name,json=indexName,proto3" json:"index_name,omitempty"`
 	// Required. The frozen catalog's registry id of that index (the worker
@@ -1875,11 +1875,11 @@ func (x *RemoveIndexRequestV1) GetClaimId() string {
 	return ""
 }
 
-func (x *RemoveIndexRequestV1) GetToolkitId() int64 {
+func (x *RemoveIndexRequestV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *RemoveIndexRequestV1) GetIndexName() string {
@@ -3012,16 +3012,16 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\x1bPrepareSettlementResponseV1\x122\n" +
 	"\x15settlement_receipt_id\x18\x01 \x01(\tR\x13settlementReceiptId\x12?\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2%.elitea.runtime.v1.ExecutionOutcomeV1R\aoutcome\x12?\n" +
-	"\trejection\x18\x03 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x04\x10\x10\"\x8f\x02\n" +
+	"\trejection\x18\x03 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x04\x10\x10\"\x95\x02\n" +
 	"\x14RemoveIndexRequestV1\x12B\n" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fence\x12\x19\n" +
 	"\bclaim_id\x18\x03 \x01(\tR\aclaimId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x04 \x01(\x03R\ttoolkitId\x12\x1d\n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitId\x12\x1d\n" +
 	"\n" +
 	"index_name\x18\x05 \x01(\tR\tindexName\x12\x19\n" +
-	"\bindex_id\x18\x06 \x01(\tR\aindexIdJ\x04\b\a\x10\x10\"\xad\x01\n" +
+	"\bindex_id\x18\x06 \x01(\tR\aindexIdJ\x04\b\a\x10\x10J\x04\b\x04\x10\x05\"\xad\x01\n" +
 	"\x15RemoveIndexResponseV1\x12M\n" +
 	"\vdisposition\x18\x01 \x01(\x0e2+.elitea.runtime.v1.RemoveIndexDispositionV1R\vdisposition\x12?\n" +
 	"\trejection\x18\x02 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x03\x10\x10\"\xb2\x02\n" +

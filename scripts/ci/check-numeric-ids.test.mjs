@@ -51,6 +51,11 @@ test('a new integer id in TypeScript fails', () => {
   assert.deepEqual(grows('apps/elitea-web/src/a.ts', '', 'export interface A {\n  conversationId: number;\n}\n'), ['ts']);
 });
 
+test('a repeated integer list of ancestor ids in a proto file fails', () => {
+  assert.deepEqual(grows('libs/proto/a/v1/a.proto', '', 'message A {\n  repeated int64 active_ancestor_ids = 7;\n}\n'), ['proto']);
+  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  repeated string active_ancestor_ids = 19;\n}\n'), []);
+});
+
 test('a new integer id in a proto file fails', () => {
   assert.deepEqual(grows('libs/proto/a/v1/a.proto', '', 'message A {\n  int64 skill_id = 1;\n}\n'), ['proto']);
 });
@@ -134,6 +139,13 @@ test('an id of another product passes when its name says so', () => {
   assert.equal(isObjectID('qtest_project_id'), false);
   assert.equal(isObjectID('model_project_id'), true);
   assert.equal(isObjectID('user_id'), false);
+  // A listing and its versions keep their numbers (ADR-0068).
+  assert.equal(isObjectID('listing_version_id'), false);
+  assert.equal(isObjectID('listingVersionId'), false);
+  assert.equal(isObjectID('version_id'), true);
+  assert.equal(isObjectID('listing_agent_id'), true);
+  assert.equal(isObjectID('listingApplicationId'), true);
+  assert.equal(isObjectID('listing_toolkit_id'), true);
 });
 
 test('a parameter, a list and an inline schema count in v2.yaml', () => {

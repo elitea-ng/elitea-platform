@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 )
 
@@ -44,7 +45,7 @@ func TestAFolderSourceReachesTheProviderWithoutOpeningTheVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten, grant, err := built.Rewrite(context.Background(), strings.NewReader(body), 7, 11)
+	rewritten, grant, err := built.Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestAFolderSourceReachesTheProviderWithoutOpeningTheVault(t *testing.T) {
 	// The project comes from the PATH, and it is the only project whose
 	// buckets the provider can then read. That is the folder source's whole
 	// authorization story.
-	if settings["organization"] != "7" {
+	if settings["organization"] != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("organization %v", settings["organization"])
 	}
 }
@@ -98,7 +99,7 @@ func TestAFolderSourceOpensNoConfigurationRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"configuration":{"parameters":{"artifact_configuration":{"bucket":"handbook"}}}}`
-	if _, _, err := built.Rewrite(context.Background(), strings.NewReader(body), 7, 11); err != nil {
+	if _, _, err := built.Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11); err != nil {
 		t.Fatal(err)
 	}
 	// An EMPTY allowlist refuses every git host, and this generation passed:
@@ -116,7 +117,7 @@ func TestABodyNamingTwoSourcesIsRefused(t *testing.T) {
 	body := `{"configuration":{"parameters":{` +
 		`"code_toolkit":42,"artifact_configuration":{"bucket":"handbook"}}}}`
 	_, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if !errors.Is(err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("err = %v, want a refusal the caller can fix", err)
 	}
@@ -139,7 +140,7 @@ func TestAMalformedFolderSourceIsRefusedWithItsReason(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body := `{"configuration":{"parameters":{"artifact_configuration":` + block + `}}}`
 			_, _, err := rewriter(t, &recordingMinter{}).Rewrite(
-				context.Background(), strings.NewReader(body), 7, 11)
+				context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 			if !errors.Is(err, deepwiki.ErrToolkitNotResolvable) {
 				t.Fatalf("err = %v, want a refusal", err)
 			}
@@ -155,7 +156,7 @@ func TestAnAbsentFolderSourceStillNeedsACodeToolkit(t *testing.T) {
 		`{"configuration":{"parameters":{"artifact_configuration":null}}}`,
 	} {
 		_, _, err := rewriter(t, &recordingMinter{}).Rewrite(
-			context.Background(), strings.NewReader(body), 7, 11)
+			context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 		if err == nil {
 			t.Fatalf("%s was accepted without a source", body)
 		}
@@ -170,7 +171,7 @@ func TestAWikiQueryCannotNameAFolderSource(t *testing.T) {
 	built := rewriter(t, minter)
 	body := `{"configuration":{"parameters":{"artifact_configuration":{"bucket":"handbook"}}}}`
 	rewritten, _, err := built.For("wiki_query", "")(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}

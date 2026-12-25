@@ -613,9 +613,9 @@ file whose capability set matches `docker-compose.standalone-full.yml`.
 | Flag | Default install | `values-standalone.yaml` | Prerequisite |
 |---|---|---|---|
 | `ELITEA_ARTIFACTS_ENABLED` | on | on | object storage configured |
-| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` |
+| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` (empty keeps the plane off) |
 | `ELITEA_PROJECT_INFO_ENABLED` | off | **on** | production authentication |
-| `ELITEA_AI_PROJECT_ID` | empty | **set** | must name a project that exists — set `platform.aiProjectId`, not this key |
+| `ELITEA_AI_PROJECT_ID` | empty | **set** | empty means the first project; to name another, set `platform.aiProjectId` (a GUID of a project that exists), not this key |
 | `ELITEA_CONFIGURATIONS_MUTATION_ENABLED` | off | off | `ELITEA_CONFIGURATIONS_ENABLED` **and** `runtime.enabled` — read below |
 | `ELITEA_INDEX_TYPES_ENABLED` | off | **on** | production authentication |
 | `ELITEA_APPLICATION_SKILLS_ENABLED` | off | **on** | production authentication |
@@ -634,8 +634,9 @@ prerequisites the chart can see:
 1. **Any authentication.** `fileConfig.authConfig` (the Form document) **or**
    `env.OIDC_ISSUER_URL` (the single-sign-on plane, which a SAML or typed
    identity provider composes through).
-2. **`env.ELITEA_AI_PROJECT_ID`.** The binary refuses to start without it once
-   the plane is on, so the chart refuses the manifest instead.
+2. **`env.ELITEA_AI_PROJECT_ID`.** Set, the chart turns the plane on. Empty,
+   the plane stays off unless you state `"true"`; the public project is then the
+   first project, whose GUID the upgrade job stores in the database.
 
 State `"true"` or `"false"` under `main.env` to decide it yourself. A stated
 value always wins.
@@ -990,8 +991,23 @@ driver.
 
 ```yaml
 platform:
-  aiProjectId: "1"   # the project whose `shared = true` configurations everyone uses
+  aiProjectId: "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"   # GUID of the project whose `shared = true` configurations everyone uses
 ```
+
+The value is the **GUID** of the project, in lower case with dashes (ADR-0068).
+There is no default and no project number any more. After a fresh install or an
+upgrade, the operator reads the GUID and sets it:
+
+```sql
+SELECT id, name FROM centry.project ORDER BY name;
+```
+
+On an upgrade of a platform that named its project by number you may leave the
+old number here for that one upgrade: the upgrade job translates it and stores
+the GUID, and the log of elitea-main names it. The chart gives an old number to
+elitea-main and to the upgrade job only. The LLM gateway and the SPA read the
+value themselves, so they get nothing while it is a number. Put the GUID here
+afterwards.
 
 Three components need this id, and each one used to take its own copy:
 `main.env.ELITEA_AI_PROJECT_ID`, `llmGateway.env.ELITEA_AI_PROJECT_ID` and the
@@ -999,8 +1015,8 @@ SPA's `web.env.VITE_PUBLIC_PROJECT_ID`. `platform.aiProjectId` fills all three.
 
 **Two copies that disagree produce no error.** elitea-main merges that project's
 configurations into every other project's option lookups and the admin provider
-surface WRITES a shared credential into `p_<id>`; the gateway RESOLVES shared
-credentials out of `p_<id>` (issue #316); the SPA decides which project is
+surface WRITES a shared credential into the schema of that project; the gateway
+RESOLVES shared credentials out of the same schema (issue #316); the SPA decides which project is
 public with a third copy. When they differ, the credential is stored, listed and
 reported healthy, and resolves for nobody — with every pod Ready and nothing
 logged.
@@ -1009,12 +1025,12 @@ logged.
 refuses to start when the environment names two different projects. A values
 file that still sets the component keys keeps working while the values agree.
 
-It must name a project that EXISTS: the id becomes the PostgreSQL schema name
-`p_<id>`, so an id with no schema fails every credential read. It ships **empty**
-for that reason. Empty also matters for a default install: with
+It must name a project that EXISTS: the GUID becomes part of the PostgreSQL
+schema name, so a GUID with no schema fails every credential read. It ships
+**empty** for that reason: empty means the first project, whose GUID the upgrade job stores in the database for elitea-main and the gateway. Empty also matters for a default install: with
 `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main refuses to start when
-`ELITEA_AI_PROJECT_ID` is present at all. The SPA still gets `"1"` when nothing
-names a project, which is what every reference deployment here uses.
+`ELITEA_AI_PROJECT_ID` is present at all. The SPA gets nothing when nothing
+names a project.
 
 The SPA no longer depends on its own copy for correctness. elitea-main publishes
 the resolved id on `GET /api/v2/elitea_core/platform_settings/prompt_lib`

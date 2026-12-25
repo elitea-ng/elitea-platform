@@ -32,14 +32,15 @@ import { routeTree } from '../../routeTree.gen';
 import { server } from '../../test/setup';
 
 const BASE = 'http://elitea.test/api/v2';
-const PUBLIC_PROJECT_ID = '11';
-const PROJECTS = [{ id: 1, name: 'Default Project', owner_id: 1, suspended: false, create_success: true }];
+const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
+const PROJECTS = [{ id: PROJECT_ID, name: 'Default Project', owner_id: 1, suspended: false, create_success: true }];
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const auth: AuthContext = {
-  getUser: () => ({ id: '1', personal_project_id: '1' }),
+  getUser: () => ({ id: '1', personal_project_id: '00000001-0000-4000-8001-000000000000' }),
   getSelectedProjectId: () => undefined,
 };
 
@@ -59,7 +60,7 @@ function mountSecurityTab() {
 
 function servePermissions(names: readonly string[]): void {
   server.use(
-    http.get(`${BASE}/auth/permissions/prompt_lib/1`, () =>
+    http.get(`${BASE}/auth/permissions/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json(names.map((name) => ({ name, description: '', enabled: true }))),
     ),
   );
@@ -73,12 +74,12 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () => HttpResponse.json(PROJECTS)),
-    http.get(`${BASE}/elitea_core/security_signals/prompt_lib/1`, () => HttpResponse.json(getListSecuritySignalsResponseMock())),
+    http.get(`${BASE}/elitea_core/security_signals/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json(getListSecuritySignalsResponseMock())),
   );
   // Selected in an earlier session: the store starts empty and the shell
   // hydrates it after the first render, as on a reload.
   useSelectedProjectStore.setState({ project: null });
-  writePersistedProject({ id: '1', name: 'Default Project' });
+  writePersistedProject({ id: PROJECT_ID, name: 'Default Project' });
 });
 
 afterEach(() => {
@@ -96,7 +97,7 @@ describe('Settings › Security on a direct load', () => {
     servePermissions(['security.signals.project.view']);
     const router = mountSecurityTab();
 
-    expect(await screen.findByTestId('settings-security', undefined, { timeout: 15_000 })).toHaveAttribute('data-project-id', '1');
+    expect(await screen.findByTestId('settings-security', undefined, { timeout: 15_000 })).toHaveAttribute('data-project-id', '00000001-0000-4000-8001-000000000000');
     expect(await screen.findByRole('button', { name: 'Security' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/settings/security');
   }, 30_000);

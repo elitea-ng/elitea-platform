@@ -40,7 +40,7 @@ func TestNodeEventsRepositoryProjectsThroughLiveAuthorityAndReplayLog(t *testing
 	if !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 || store.txCalls != 1 {
 		t.Fatalf("unexpected node event projection: %+v tx=%d", outcome, store.txCalls)
 	}
-	if agentTrace.calls != 1 || agentTrace.projectID != 42 ||
+	if agentTrace.calls != 1 || agentTrace.projectID != objectids.ProjectIDFromTestNumber(42) ||
 		string(agentTrace.frame.BrowserData) != string(frame.BrowserData) {
 		t.Fatalf("agent trace projector did not share the durable event transaction: %+v", agentTrace)
 	}
@@ -104,13 +104,13 @@ func (*recordingNodeEventActivityProjector) projectTerminal(context.Context, sql
 
 type recordingCurrentAgentTraceProjector struct {
 	calls     int
-	projectID int64
+	projectID objectids.ProjectID
 	frame     outputapp.NodeEventFrame
 }
 
 func (p *recordingCurrentAgentTraceProjector) projectAgentTraceDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID.Int64()
+	p.projectID = projectID
 	p.frame = frame
 	return nil
 }
@@ -162,13 +162,13 @@ func TestNodeEventsRepositoryDoesNotInterpretNestedAgentToolEventAsIndexActivity
 
 type recordingCurrentAgentTextProjector struct {
 	calls     int
-	projectID int64
+	projectID objectids.ProjectID
 	frame     outputapp.NodeEventFrame
 }
 
 func (p *recordingCurrentAgentTextProjector) projectAgentTextDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID.Int64()
+	p.projectID = projectID
 	p.frame = frame
 	return nil
 }
@@ -200,7 +200,7 @@ func TestNodeEventsRepositoryProjectsAgentTextInTheReplayTransaction(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !outcome.Inserted || textProjector.calls != 1 || textProjector.projectID != 42 ||
+	if !outcome.Inserted || textProjector.calls != 1 || textProjector.projectID != objectids.ProjectIDFromTestNumber(42) ||
 		string(textProjector.frame.BrowserData) != string(frame.BrowserData) {
 		t.Fatalf("agent text projection = %+v projector=%+v", outcome, textProjector)
 	}
@@ -209,7 +209,7 @@ func TestNodeEventsRepositoryProjectsAgentTextInTheReplayTransaction(t *testing.
 func TestNodeEventsRepositoryReplaysIdenticalEventAndRejectsDifferentBytes(t *testing.T) {
 	frame := testNodeEventFrame()
 	digest := runtimedomain.SHA256(frame.BrowserData)
-	row := scriptedRow{values: []any{int64(19), frame.Fence.ExecutionID, int64(1), int64(42), replayEventNodeEvent, []byte(frame.BrowserData), digest[:]}}
+	row := scriptedRow{values: []any{int64(19), frame.Fence.ExecutionID, int64(1), objectids.ProjectIDFromTestNumber(42), replayEventNodeEvent, []byte(frame.BrowserData), digest[:]}}
 
 	repository, err := newNodeEventsRepository(&scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{row}}})
 	if err != nil {
@@ -330,8 +330,8 @@ func testNodeEventFrame() outputapp.NodeEventFrame {
 	return outputapp.NodeEventFrame{
 		StreamID:            "execution-node-1:1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   objectids.ProjectIDFromTestNumber(42).String(),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		WorkloadSessionID:   fence.WorkloadSessionID,
 		ProducerID:          fence.ProducerID,
 		EventID:             fence.CommandID + ":1",

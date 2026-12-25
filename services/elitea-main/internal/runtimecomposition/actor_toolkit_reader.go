@@ -28,5 +28,5 @@ func (r currentActorToolkitReader) GetCurrentToolkit(ctx context.Context, projec
 	if err != nil || !found {
 		return indexing.CurrentToolkitSnapshot{}, found, err
 	}
-	return indexing.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkit.ID)), Type: toolkit.Type, Name: toolkit.Name, Settings: toolkit.Settings}, true, nil
+	return indexing.CurrentToolkitSnapshot{ID: toolkit.ID, Type: toolkit.Type, Name: toolkit.Name, Settings: toolkit.Settings}, true, nil
 }

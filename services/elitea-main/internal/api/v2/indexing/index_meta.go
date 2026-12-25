@@ -103,37 +103,17 @@ func (handler *currentIndexMetaHandler) list(writer http.ResponseWriter, request
 	writeJSON(writer, http.StatusOK, items)
 }
 
-// Flask's integer path converter accepts decimal values with leading zeroes.
-// Preserve that current behavior while passing a canonical ID to RBAC and the
-// application service.
+// positiveCurrentIndexMetaProject reads the project of the route: a canonical
+// GUID. Anything else (a number, upper case, the nil GUID) is no project, and
+// the permission gate answers it as it answers a project nobody has.
 func positiveCurrentIndexMetaProject(value string) (objectids.ProjectID, bool) {
-	if !decimalDigits(value) {
-		return 0, false
-	}
-	parsed, err := objectids.ParseProjectID(value)
-	return parsed, err == nil && parsed.Valid()
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 // positiveCurrentIndexMetaToolkit is positiveCurrentIndexMetaProject for the
 // toolkit of the route.
 func positiveCurrentIndexMetaToolkit(value string) (objectids.ToolkitID, bool) {
-	if !decimalDigits(value) {
-		return 0, false
-	}
-	parsed, err := objectids.ParseToolkitID(value)
-	return parsed, err == nil && parsed.Valid()
-}
-
-func decimalDigits(value string) bool {
-	if value == "" {
-		return false
-	}
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return false
-		}
-	}
-	return true
+	return objectids.Param[objectids.ToolkitID](value)
 }
 
 func writeCurrentIndexMetaError(writer http.ResponseWriter, err error, toolkitID objectids.ToolkitID) {

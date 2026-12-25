@@ -27,32 +27,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 
-	var toolkitID int64
+	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ('read-paths-fixture', 'github', 'a description',
 			'{"repository":"acme/widgets","access_token":"ghp_supersecret"}'::jsonb,
-			'{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+			'{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolkitID); err != nil {
 		t.Fatalf("insert fixture toolkit: %v", err)
 	}
 	const indexName = "read-paths-collection"
 	var indexID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.index_meta (toolkit_id, name, status, progress, meta, created_at)
+		INSERT INTO p_00000000000000000000000000000001.index_meta (toolkit_id, name, status, progress, meta, created_at)
 		VALUES ($1, $2, 'completed', 100, '{"task_id":"task-read"}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, toolkitID, indexName).Scan(&indexID); err != nil {
 		t.Fatalf("insert fixture index_meta: %v", err)
@@ -66,7 +62,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	// the parameter the router mounts, {indexMetaID}.
 	router.Get("/index_meta/prompt_lib/{projectID}/{toolkitID}/{indexMetaID}", handler.IndexMetaGet)
 
-	id := strconv.FormatInt(toolkitID, 10)
+	id := toolkitID.String()
 	get := func(path string) (int, map[string]any) {
 		t.Helper()
 		recorder := doToolkitRequest(t, router, http.MethodGet, path)
@@ -89,7 +85,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	}
 
 	t.Run("the export serves the row and redacts the secret", func(t *testing.T) {
-		status, body := get("/toolkit_export/prompt_lib/1/" + id)
+		status, body := get("/toolkit_export/prompt_lib/00000000-0000-0000-0000-000000000001/" + id)
 		if status != http.StatusOK {
 			t.Fatalf("status=%d", status)
 		}
@@ -112,14 +108,14 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	})
 
 	t.Run("the export marks a fork", func(t *testing.T) {
-		status, body := get("/toolkit_export/prompt_lib/1/" + id + "?fork=true")
+		status, body := get("/toolkit_export/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "?fork=true")
 		if status != http.StatusOK || body["forked"] != true {
 			t.Errorf("status=%d forked=%#v", status, body["forked"])
 		}
 	})
 
 	t.Run("an unknown toolkit is not found", func(t *testing.T) {
-		status, body := get("/toolkit_export/prompt_lib/1/999999")
+		status, body := get("/toolkit_export/prompt_lib/00000000-0000-0000-0000-000000000001/999999")
 		if status != http.StatusNotFound {
 			t.Fatalf("status=%d, want 404", status)
 		}
@@ -135,7 +131,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 		// endpoint with .map, and the handler's own comment records that its
 		// failure path once answered an object instead — which reached the
 		// browser as an `e.map is not a function` error boundary (#149).
-		status, rows := getList("/index_meta/prompt_lib/1/" + id)
+		status, rows := getList("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id)
 		if status != http.StatusOK {
 			t.Fatalf("status=%d", status)
 		}
@@ -149,14 +145,14 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	})
 
 	t.Run("the index list is empty for a toolkit with no index", func(t *testing.T) {
-		var otherID int64
+		var otherID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
-			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+			INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
+			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 			RETURNING id`).Scan(&otherID); err != nil {
 			t.Fatalf("insert second toolkit: %v", err)
 		}
-		status, rows := getList("/index_meta/prompt_lib/1/" + strconv.FormatInt(otherID, 10))
+		status, rows := getList("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + otherID.String())
 		if status != http.StatusOK {
 			t.Fatalf("status=%d", status)
 		}
@@ -166,7 +162,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	})
 
 	t.Run("the single index read serves it by row id", func(t *testing.T) {
-		status, body := get("/index_meta/prompt_lib/1/" + id + "/" +
+		status, body := get("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "/" +
 			strconv.FormatInt(indexID, 10))
 		if status != http.StatusOK {
 			t.Fatalf("status=%d: %#v", status, body)
@@ -177,7 +173,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	})
 
 	t.Run("an unknown index is not found", func(t *testing.T) {
-		status, _ := get("/index_meta/prompt_lib/1/" + id + "/999999")
+		status, _ := get("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "/999999")
 		if status != http.StatusNotFound {
 			t.Errorf("status=%d, want 404", status)
 		}

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
 
@@ -44,8 +45,8 @@ func TestSupportedCapabilityIncludesLanguageNeutralAgentSemantics(t *testing.T) 
 			ID:                  "execution",
 			CommandID:           "command",
 			TenantID:            "tenant",
-			ResourceProjectID:   "1",
-			ProjectionProjectID: "1",
+			ResourceProjectID:   "00000000-0000-0000-0000-000000000001",
+			ProjectionProjectID: "00000000-0000-0000-0000-000000000001",
 			ActorID:             "7",
 			CapabilityID:        capabilityID,
 			Generation:          1,
@@ -204,7 +205,7 @@ func TestToolkitCallToolBindingRequiresThreeDistinctlyRoledEntries(t *testing.T)
 	binding := ToolkitCallToolBinding{
 		ToolkitType:      "github",
 		ToolName:         "get_issue",
-		ToolkitID:        17,
+		ToolkitID:        objectids.ToolkitIDFromTestNumber(17),
 		ToolkitVersion:   "3",
 		SettingsEntryID:  "toolkit-settings",
 		ArgumentsEntryID: "tool-arguments",
@@ -225,7 +226,7 @@ func TestToolkitCallToolBindingRequiresThreeDistinctlyRoledEntries(t *testing.T)
 		},
 		"no tool named":     func(b *ToolkitCallToolBinding) { b.ToolName = "" },
 		"no toolkit type":   func(b *ToolkitCallToolBinding) { b.ToolkitType = "" },
-		"no toolkit row":    func(b *ToolkitCallToolBinding) { b.ToolkitID = 0 },
+		"no toolkit row":    func(b *ToolkitCallToolBinding) { b.ToolkitID = objectids.ToolkitID{} },
 		"forged tool name":  func(b *ToolkitCallToolBinding) { b.ToolName = "get\nissue" },
 		"unbound arguments": func(b *ToolkitCallToolBinding) { b.ArgumentsEntryID = "elsewhere" },
 	} {

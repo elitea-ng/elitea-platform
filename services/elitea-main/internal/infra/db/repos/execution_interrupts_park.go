@@ -89,7 +89,7 @@ func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expect
 	if err != nil {
 		return outputapp.ErrAgentExecutionResultMismatch
 	}
-	open, err := openParkCards(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, parked.Parked)
+	open, err := openParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ WHERE id = $1`, messageGroupID, parked.ThreadID, string(parked.Parked.Canonical)
 	if tag.RowsAffected() != 1 {
 		return errors.New("persist current agent fan-out park: response row is unavailable")
 	}
-	settlement, err := settleParkedResponse(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, expected.ExecutionID,
+	settlement, err := settleParkedResponse(ctx, tx, projectID, expected.ClientMessageID, expected.ExecutionID,
 		int64(expected.Generation), parked.Parked.DecisionRevisionSeen)
 	switch {
 	case err == nil:

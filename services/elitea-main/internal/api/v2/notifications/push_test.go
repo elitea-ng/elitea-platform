@@ -117,8 +117,8 @@ func browserKeys(t *testing.T) map[string]string {
 }
 
 const (
-	pushConfigURL        = "/api/v2/notifications/push_config/prompt_lib/7"
-	pushSubscriptionsURL = "/api/v2/notifications/push_subscriptions/prompt_lib/7"
+	pushConfigURL        = "/api/v2/notifications/push_config/prompt_lib/00000000-0000-0000-0000-000000000007"
+	pushSubscriptionsURL = "/api/v2/notifications/push_subscriptions/prompt_lib/00000000-0000-0000-0000-000000000007"
 )
 
 func TestPushConfigAnswersEnabledAndTheKey(t *testing.T) {

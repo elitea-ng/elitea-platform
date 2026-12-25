@@ -27,8 +27,8 @@ import (
 
 const (
 	repoRoot           = "../../../../.."
-	envelopeSchemaPath = repoRoot + "/libs/jsonschema/audit/v1/event.schema.json"
-	checkpointFixture  = repoRoot + "/libs/jsonschema/audit/v1/fixtures/chain_checkpoint.golden.json"
+	envelopeSchemaPath = repoRoot + "/libs/jsonschema/audit/v2/event.schema.json"
+	checkpointFixture  = repoRoot + "/libs/jsonschema/audit/v2/fixtures/chain_checkpoint.golden.json"
 	surrogate          = "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d"
 	recipient          = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
 )
@@ -45,7 +45,7 @@ func envelopeSchema(t *testing.T) *jsonschema.Schema {
 	}
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
-	const id = "https://schemas.elitea.ai/audit/v1/event.schema.json"
+	const id = "https://schemas.elitea.ai/audit/v2/event.schema.json"
 	if err := c.AddResource(id, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +81,9 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	if err != nil {
 		panic(err)
 	}
-	project := objectids.ProjectID(7)
+	project := objectids.ProjectIDFromTestNumber(7)
 	if typ.Category() == "platform" || typ.Category() == "derived" {
-		project = 0
+		project = objectids.ProjectID{}
 	}
 	signal := &auditexport.Signal{
 		Type: typ.Name, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: typ.Category(),
@@ -97,7 +97,7 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 		Schema: auditexport.SchemaVersion, EventID: eventID(n),
 		Time:   time.Date(2026, 12, 3, 9, 30, 0, 0, time.UTC).Format(time.RFC3339Nano),
 		Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ.Name,
-		Signal: signal, Tenant: auditexport.Tenant{ProjectID: &project},
+		Signal: signal, Tenant: testTenant(project),
 		Actor:  auditexport.Actor{Type: "user", ID: surrogate, Role: "subject"},
 		Action: typ.Name, Outcome: auditexport.OutcomeDeny, Details: map[string]any{},
 		Correlation: &auditexport.Correlation{TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"},
@@ -457,9 +457,9 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 		change                 securityaudit.AccessChange
 		class                  int
 	}{
-		{"role", "administration:investigators", 0, securityaudit.AccessChange{
+		{"role", "administration:investigators", objectids.ProjectID{}, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}, ClassEntityManagement},
-		{"user", "9", 42, securityaudit.AccessChange{
+		{"user", "9", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}, ClassUserAccessManagement},
 	}
 	s := loadSchema(t)
@@ -638,3 +638,7 @@ func TestAgentAdministrationTypesMapToTheirClass(t *testing.T) {
 		t.Errorf("an authorized client: user %v privileges %v", out.User, out.Privileges)
 	}
 }
+
+// testTenant is the tenant of an envelope event for a test project; the zero id is
+// the platform, which has no project.
+func testTenant(project objectids.ProjectID) auditexport.Tenant { return auditexport.TenantOf(project) }

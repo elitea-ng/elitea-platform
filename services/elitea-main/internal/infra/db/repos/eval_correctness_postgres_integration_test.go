@@ -19,7 +19,7 @@ import (
 
 func (f evalRunFixture) seedWeightedHumanDimension(t *testing.T, name string, weight int) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1",
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001",
 		fmt.Sprintf(`{"name":%q,"description":"d","tier":"project","application_id":null,`+
 			`"allowed_engines":["human"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":%d,"default_target":4,"default_target_operator":">=",`+
@@ -34,24 +34,24 @@ func (f evalRunFixture) seedWeightedHumanDimension(t *testing.T, name string, we
 // cell pending, finished the way the orchestrator leaves it.
 func (f evalRunFixture) startTwoDimensionRun(t *testing.T, heavy, light string) evaluation.Run {
 	t.Helper()
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q,%q]}`,
-		f.dataset, f.version, heavy, light)
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q,%q]}`,
+		f.dataset, f.version.String(), heavy, light)
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 	var run evaluation.Run
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
 	ctx := context.Background()
 	for _, caseID := range f.caseIDs {
 		for _, dimensionID := range []string{heavy, light} {
-			require.NoError(t, f.repo.SaveResult(ctx, "1", evaluation.RunResult{
+			require.NoError(t, f.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 				RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID,
 				Status: evaluation.ResultStatusPendingHuman, Evidence: map[string]any{"output": "an answer"},
 			}))
 		}
 	}
-	_, err := f.repo.ClaimRun(ctx, "1", run.ID)
+	_, err := f.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID)
 	require.NoError(t, err)
-	require.NoError(t, f.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""))
+	require.NoError(t, f.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""))
 	return run
 }
 
@@ -66,7 +66,7 @@ func TestEvalHumanScoreHeadlineFollowsTheRunsRule(t *testing.T) {
 	ctx := context.Background()
 
 	score := func(run evaluation.Run) *float64 {
-		path := "/eval_human_scores/prompt_lib/1/" + run.ID
+		path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 		for dimension, value := range map[string]float64{heavy: 5, light: 1} {
 			response := callEvalRoute(t, router, http.MethodPost, path, scoreBody(fixture.caseIDs[0], dimension, value, ""))
 			require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
@@ -82,7 +82,7 @@ func TestEvalHumanScoreHeadlineFollowsTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "weighted per case")
 
 	older := fixture.startTwoDimensionRun(t, heavy, light)
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_1.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
 	require.NoError(t, err)
 	got = score(older)
 	require.NotNil(t, got)
@@ -97,7 +97,7 @@ func TestEvalRunRecordsALimitItCouldNotCheck(t *testing.T) {
 	ctx := context.Background()
 
 	require.Empty(t, fixture.readRun(t, run.ID).LimitUnchecked)
-	require.NoError(t, fixture.repo.MarkLimitUnchecked(ctx, "1", run.ID, evaluation.LimitReachedCost))
+	require.NoError(t, fixture.repo.MarkLimitUnchecked(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.LimitReachedCost))
 	got := fixture.readRun(t, run.ID)
 	require.Equal(t, evaluation.LimitReachedCost, got.LimitUnchecked)
 	require.Empty(t, got.LimitReached, "an unchecked limit is not a reached one")
@@ -110,7 +110,7 @@ func TestProjectBudgetExhaustedReadsTheEnforcedBudgetOfThisMonth(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 	exhausted := func() bool {
-		got, err := fixture.repo.ProjectBudgetExhausted(ctx, "1")
+		got, err := fixture.repo.ProjectBudgetExhausted(ctx, "00000000-0000-0000-0000-000000000001")
 		require.NoError(t, err)
 		return got
 	}
@@ -118,7 +118,7 @@ func TestProjectBudgetExhaustedReadsTheEnforcedBudgetOfThisMonth(t *testing.T) {
 
 	_, err := fixture.pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, is_unlimited, hard_limit_usd)
-VALUES (1, false, 0.11)
+VALUES ('00000000-0000-0000-0000-000000000001', false, 0.11)
 ON CONFLICT (project_id) DO UPDATE SET is_unlimited = false, hard_limit_usd = 0.11`)
 	require.NoError(t, err)
 	require.False(t, exhausted(), "an enforced budget with no spend is not used up")
@@ -128,7 +128,7 @@ ON CONFLICT (project_id) DO UPDATE SET is_unlimited = false, hard_limit_usd = 0.
 	accrue := func(start time.Time, cost string) {
 		_, err := fixture.pool.Exec(ctx, `
 INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
-VALUES (1, 'project', '1', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
+VALUES ('00000000-0000-0000-0000-000000000001', 'project', '00000000-0000-0000-0000-000000000001', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
 ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXCLUDED.accumulated_cost`, start, cost)
 		require.NoError(t, err)
 	}
@@ -139,7 +139,7 @@ ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXC
 	accrue(month, "0.2178")
 	require.True(t, exhausted(), "198% of an enforced $0.11 limit")
 
-	_, err = fixture.pool.Exec(ctx, `UPDATE gateway.project_budget SET is_unlimited = true WHERE project_id = 1`)
+	_, err = fixture.pool.Exec(ctx, `UPDATE gateway.project_budget SET is_unlimited = true WHERE project_id = '00000000-0000-0000-0000-000000000001'`)
 	require.NoError(t, err)
 	require.False(t, exhausted(), "an unlimited budget admits every call")
 }
@@ -155,20 +155,20 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 
 	finish := func(run evaluation.Run) *float64 {
 		for dimension, score := range map[string]float64{heavy: 100, light: 0} {
-			require.NoError(t, fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+			require.NoError(t, fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 				RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimension,
 				Status: evaluation.ResultStatusOK, NativeScore: &score, NormalizedScore: &score,
 			}))
 		}
-		_, err := fixture.repo.ClaimRun(ctx, "1", run.ID)
+		_, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID)
 		require.NoError(t, err)
-		require.NoError(t, fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""))
+		require.NoError(t, fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""))
 		return fixture.readRun(t, run.ID).HeadlineScore
 	}
 	start := func() evaluation.Run {
-		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q,%q]}`,
-			fixture.dataset, fixture.version, heavy, light)
-		response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q,%q]}`,
+			fixture.dataset, fixture.version.String(), heavy, light)
+		response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 		var run evaluation.Run
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
@@ -180,7 +180,7 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "a run started now finishes with the weighted headline")
 
 	older := start()
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_1.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
 	require.NoError(t, err)
 	got = finish(older)
 	require.NotNil(t, got)

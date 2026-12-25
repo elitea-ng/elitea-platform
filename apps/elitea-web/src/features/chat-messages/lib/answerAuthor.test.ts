@@ -11,11 +11,11 @@ const participants: MessageParticipantWire[] = [
     id: '2',
     entity_name: 'application',
     kind: 'agent',
-    entity_meta: { id: 41, name: 'release-bot' },
+    entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' },
     entity_settings: { icon_meta: { url: '/api/v2/artifacts/mira.png', name: 'mira.png' } },
     persona: { display_name: 'Mira', role: 'Release manager' },
   },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' } },
+  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
 ];
 
 function group(fields: Partial<MessageGroupWire>): MessageGroupWire {
@@ -30,14 +30,14 @@ describe('answerAuthor', () => {
       personaName: 'Mira',
       authorRole: 'Release manager',
       authorIconUrl: '/api/v2/artifacts/mira.png',
-      authorApplicationId: 41,
+      authorApplicationId: '00000041-0000-4000-8001-000000000000',
     });
   });
 
   it('the application id is read only from an application participant', () => {
     const user = { id: '7', entity_name: 'user', kind: 'human', entity_meta: { id: 5 } } as MessageParticipantWire;
     expect(answerAuthor(group({ author_participant_id: 7 }), [user]).authorApplicationId).toBeUndefined();
-    expect(answerAuthor(group({ author_participant_id: 3 }), participants).authorApplicationId).toBe(42);
+    expect(answerAuthor(group({ author_participant_id: 3 }), participants).authorApplicationId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('classes agent-to-agent talk from visibility or the roster', () => {
@@ -47,7 +47,7 @@ describe('answerAuthor', () => {
   });
 
   it('a row from before contract 1.38 is an answer to people with no persona', () => {
-    expect(answerAuthor(group({ author_participant_id: 3 }), participants)).toEqual({ authorParticipantId: 3, messageClass: 'agent_to_humans', authorApplicationId: 42 });
+    expect(answerAuthor(group({ author_participant_id: 3 }), participants)).toEqual({ authorParticipantId: 3, messageClass: 'agent_to_humans', authorApplicationId: '00000042-0000-4000-8001-000000000000' });
     expect(answerAuthor(group({}), participants)).toEqual({ messageClass: 'agent_to_humans' });
   });
 });
@@ -74,7 +74,7 @@ describe('convertMessagesToChatHistory', () => {
   });
 
   it('reads the avatar pack from avatar_pack_v1 (contract 1.49) and from avatar_pack (1.46 to 1.48)', () => {
-    const url = `/api/v2/agent_media/1/${'ab'.repeat(32)}.png`;
+    const url = `/api/v2/agent_media/00000001-0000-4000-8001-000000000000/${'ab'.repeat(32)}.png`;
     const pack = { schema: 'elitea.avatar_pack/v1', slots: { still: { url } } };
     for (const persona of [{ avatar_pack_v1: pack }, { avatar_pack: pack }]) {
       const withPack: MessageParticipantWire[] = [{ id: '2', entity_name: 'application', kind: 'agent', persona }];

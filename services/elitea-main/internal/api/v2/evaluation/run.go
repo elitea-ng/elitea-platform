@@ -413,7 +413,7 @@ type RunRef struct {
 
 // AgentVersion is the slice of `application_versions` the agent turn needs.
 type AgentVersion struct {
-	ID           int
+	ID           objectids.ApplicationVersionID
 	Instructions string
 	ModelName    string
 }

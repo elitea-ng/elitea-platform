@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const MemoryEntry = zod
   .object({
     id: zod.string(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     content: zod
       .string()
       .describe(
@@ -57,7 +57,7 @@ export const MemoryEntry = zod
         "Free-form labels for the settings panel's own search/filter. Never more than 16 (memories.MaxTags).",
       ),
     source_conversation_id: zod
-      .string()
+      .uuid()
       .nullish()
       .describe(
         'The conversation this memory was captured from, when it was saved via the "Remember this" message action (chat_conversations.uuid). Absent when typed directly into the settings panel. Informational only — the source conversation may since have been deleted (tenant/0137_personal_memory_entries.sql\'s own header explains why this deliberately holds no foreign key).\n',

@@ -17,12 +17,13 @@ use elitea_inventory_engine::build_runner;
 use elitea_inventory_engine::config::Settings;
 use elitea_inventory_engine::store::{self, GraphKey};
 use elitea_inventory_engine::transfer;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use std::process::ExitCode;
 use std::time::Duration;
 
 const USAGE: &str = "usage: elitea-inventory-engine [serve | healthcheck | migrate | --version]
-       elitea-inventory-engine import-graph --project-id N --application-id N [--file PATH | -] [--replace-ingestion-state]
-       elitea-inventory-engine export-graph --project-id N --application-id N [--file PATH | -]
+       elitea-inventory-engine import-graph --project-id GUID --application-id GUID [--file PATH | -] [--replace-ingestion-state]
+       elitea-inventory-engine export-graph --project-id GUID --application-id GUID [--file PATH | -]
        elitea-inventory-engine orphans --existing-projects FILE|- [--existing-toolkits FILE] [--listed-at RFC3339] [--delete --listed-at RFC3339 [--allow-stale-list] [--max-orphan-fraction F] [--force-fraction]]";
 
 /// The OTLP `service.name` of this engine's spans.
@@ -271,18 +272,16 @@ impl GraphArguments {
                 other => return Err(format!("{command}: unknown argument {other}")),
             }
         }
-        let id = |name: &str, value: Option<String>| -> Result<i64, String> {
-            value
-                .ok_or_else(|| format!("{command} needs {name}"))?
-                .trim()
-                .parse::<i64>()
-                .map_err(|_| format!("{name} must be an integer"))
+        let id = |name: &str, value: Option<String>| -> Result<String, String> {
+            value.ok_or_else(|| format!("{command} needs {name}"))
         };
-        let key = GraphKey::new(
-            id("--project-id", project)?,
-            id("--application-id", application)?,
-        )
-        .map_err(|e| e.to_string())?;
+        let project_id = id("--project-id", project)?
+            .parse::<ProjectId>()
+            .map_err(|_| "--project-id must be a canonical GUID".to_owned())?;
+        let application_id = id("--application-id", application)?
+            .parse::<ToolkitId>()
+            .map_err(|_| "--application-id must be a canonical GUID".to_owned())?;
+        let key = GraphKey::new(project_id, application_id).map_err(|e| e.to_string())?;
         Ok(Self {
             import,
             key,
@@ -359,8 +358,8 @@ async fn run_transfer(pool: &sqlx::PgPool, arguments: &GraphArguments) -> ExitCo
                     "imported {} entities and {} relations into project {}, toolkit {} (revision {}){}",
                     report.entities,
                     report.relations,
-                    key.project_id.as_i64(),
-                    key.application_id.as_i64(),
+                    key.project_id,
+                    key.application_id,
                     report.revision,
                     report.embeddings_model.map_or_else(String::new, |model| format!(
                         "; embedded with {model}: semantic search needs that embedding model configured"
@@ -572,18 +571,18 @@ impl OrphanArguments {
     }
 }
 
-/// The positive ids in `text`, one per line (`#` comments and blank lines
-/// ignored). A line that is not one is an error, never skipped: a skipped
-/// line would make that project look deleted.
-fn parse_project_ids(text: &str) -> Result<std::collections::HashSet<i64>, String> {
+/// The project GUIDs in `text`, one per line (`#` comments and blank lines
+/// ignored). A line that is not a canonical GUID is an error, never skipped:
+/// a skipped line would make that project look deleted.
+fn parse_project_ids(text: &str) -> Result<std::collections::HashSet<ProjectId>, String> {
     let mut ids = std::collections::HashSet::new();
     for (number, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or_default().trim();
         if line.is_empty() {
             continue;
         }
-        match line.parse::<i64>() {
-            Ok(id) if id > 0 => {
+        match line.parse::<ProjectId>() {
+            Ok(id) if id.is_valid() => {
                 ids.insert(id);
             }
             _ => return Err(format!("line {}: {line:?} is not a project id", number + 1)),
@@ -594,7 +593,9 @@ fn parse_project_ids(text: &str) -> Result<std::collections::HashSet<i64>, Strin
 
 /// The `project_id toolkit_id` pairs in `text`, one per line, separated by
 /// whitespace or a comma. Strict, as [`parse_project_ids`].
-fn parse_toolkit_pairs(text: &str) -> Result<std::collections::HashSet<(i64, i64)>, String> {
+fn parse_toolkit_pairs(
+    text: &str,
+) -> Result<std::collections::HashSet<(ProjectId, ToolkitId)>, String> {
     let mut pairs = std::collections::HashSet::new();
     for (number, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or_default().trim();
@@ -606,11 +607,14 @@ fn parse_toolkit_pairs(text: &str) -> Result<std::collections::HashSet<(i64, i64
             .filter(|field| !field.is_empty())
             .collect();
         let ids = match fields.as_slice() {
-            [project, toolkit] => project.parse::<i64>().ok().zip(toolkit.parse::<i64>().ok()),
+            [project, toolkit] => project
+                .parse::<ProjectId>()
+                .ok()
+                .zip(toolkit.parse::<ToolkitId>().ok()),
             _ => None,
         };
         match ids {
-            Some((project, toolkit)) if project > 0 && toolkit > 0 => {
+            Some((project, toolkit)) if project.is_valid() && toolkit.is_valid() => {
                 pairs.insert((project, toolkit));
             }
             _ => {
@@ -758,8 +762,8 @@ async fn partition_newer(
 
 async fn report_orphans(
     pool: &sqlx::PgPool,
-    projects: &std::collections::HashSet<i64>,
-    toolkits: Option<&std::collections::HashSet<(i64, i64)>>,
+    projects: &std::collections::HashSet<ProjectId>,
+    toolkits: Option<&std::collections::HashSet<(ProjectId, ToolkitId)>>,
     arguments: &OrphanArguments,
 ) -> ExitCode {
     use elitea_inventory_engine::store::delete;
@@ -818,8 +822,8 @@ async fn report_orphans(
     for orphan in &orphans {
         println!(
             "{}\t{}\t{}\t{}\t{}",
-            orphan.key.project_id.as_i64(),
-            orphan.key.application_id.as_i64(),
+            orphan.key.project_id,
+            orphan.key.application_id,
             orphan.reason,
             orphan.entities,
             orphan.updated_at
@@ -828,8 +832,8 @@ async fn report_orphans(
     for (orphan, reason) in &skipped {
         println!(
             "{}\t{}\t{}\t{}\t{}\tSKIPPED: {reason}",
-            orphan.key.project_id.as_i64(),
-            orphan.key.application_id.as_i64(),
+            orphan.key.project_id,
+            orphan.key.application_id,
             orphan.reason,
             orphan.entities,
             orphan.updated_at
@@ -861,10 +865,7 @@ async fn delete_orphans(
     let mut failed = false;
     let mut held = Vec::new();
     for orphan in orphans {
-        let (project, toolkit) = (
-            orphan.key.project_id.as_i64(),
-            orphan.key.application_id.as_i64(),
-        );
+        let (project, toolkit) = (orphan.key.project_id, orphan.key.application_id);
         // The activity check runs again here, inside the deletion's own
         // transaction and under the graph's lock, immediately before the
         // rows go: a write since the check above is seen, or queues behind
@@ -923,24 +924,42 @@ async fn delete_orphans(
 mod tests {
     use super::*;
 
+    /// The canonical GUID text of test number `n`.
+    fn guid(n: u128) -> String {
+        ProjectId::from_test_number(n).to_string()
+    }
+
     #[test]
     fn project_ids_parse_one_per_line() {
-        let ids = parse_project_ids("1\n  2 # two\n\n# note\n30\n");
+        let text = format!("{}\n  {} # two\n\n# note\n{}\n", guid(1), guid(2), guid(30));
+        let ids = parse_project_ids(&text);
         assert_eq!(ids.map(|s| s.len()), Ok(3));
     }
 
     #[test]
     fn a_bad_line_is_an_error_not_a_skip() {
-        for bad in ["abc", "0", "-4", "1 2"] {
+        // `guid(1)` holds only digits, which upper-casing leaves alone: this one has letters.
+        let upper = "00000000-0000-0000-0000-0000000000AB".to_owned();
+        let nil = guid(0);
+        for bad in ["abc", "0", "-4", "1", upper.as_str(), nil.as_str()] {
             assert!(parse_project_ids(bad).is_err(), "{bad}");
         }
-        for bad in ["1", "1 2 3", "x 1", "0 1", "1,-2"] {
+        let three = format!("{} {} {}", guid(1), guid(2), guid(3));
+        let numbers = "1 2".to_owned();
+        let one = guid(1);
+        let letters = format!("x {}", guid(1));
+        let zero = format!("{nil} {}", guid(1));
+        for bad in [
+            one.as_str(),
+            three.as_str(),
+            numbers.as_str(),
+            letters.as_str(),
+            zero.as_str(),
+        ] {
             assert!(parse_toolkit_pairs(bad).is_err(), "{bad}");
         }
-        assert_eq!(
-            parse_toolkit_pairs("1 2\n3,4 # c\n").map(|p| p.len()),
-            Ok(2)
-        );
+        let pairs = format!("{} {}\n{},{} # c\n", guid(1), guid(2), guid(3), guid(4));
+        assert_eq!(parse_toolkit_pairs(&pairs).map(|p| p.len()), Ok(2));
     }
 
     #[test]
@@ -1082,14 +1101,21 @@ mod tests {
         GraphArguments::parse(command, &owned)
     }
 
+    /// The canonical GUID text of toolkit test number `n`.
+    fn toolkit(n: u128) -> String {
+        ToolkitId::from_test_number(n).to_string()
+    }
+
     #[test]
     fn graph_arguments_parse_and_refuse() {
+        let (project, application) = (guid(3), toolkit(42));
+        let inline = format!("--application-id={application}");
         let parsed = parse(
             "import-graph",
             &[
                 "--project-id",
-                "3",
-                "--application-id=42",
+                &project,
+                &inline,
                 "--file",
                 "g.json",
                 "--replace-ingestion-state",
@@ -1099,39 +1125,60 @@ mod tests {
             parsed,
             Ok(GraphArguments {
                 import: true,
-                key: GraphKey::new(3, 42).expect("key"),
+                key: GraphKey::new(
+                    ProjectId::from_test_number(3),
+                    ToolkitId::from_test_number(42)
+                )
+                .expect("key"),
                 file: Some("g.json".to_owned()),
                 replace_state: true,
             })
         );
+        let other = toolkit(4);
         let stdin = parse(
             "export-graph",
-            &["--project-id", "3", "--toolkit-id", "4", "-"],
+            &["--project-id", &project, "--toolkit-id", &other, "-"],
         );
         assert_eq!(stdin.map(|a| (a.import, a.file)), Ok((false, None)));
+        let (one, nil) = (guid(1), guid(0));
         for (command, arguments, needle) in [
             (
                 "import-graph",
-                &["--project-id", "3"][..],
+                &["--project-id", project.as_str()][..],
                 "needs --application-id",
             ),
             (
                 "import-graph",
-                &["--project-id", "x", "--application-id", "1"][..],
-                "must be an integer",
+                &["--project-id", "x", "--application-id", one.as_str()][..],
+                "must be a canonical GUID",
             ),
             (
                 "import-graph",
-                &["--project-id", "0", "--application-id", "1"][..],
-                "positive",
+                &["--project-id", "3", "--application-id", one.as_str()][..],
+                "must be a canonical GUID",
+            ),
+            (
+                "import-graph",
+                &["--project-id", one.as_str(), "--application-id", "1"][..],
+                "must be a canonical GUID",
+            ),
+            (
+                "import-graph",
+                &[
+                    "--project-id",
+                    nil.as_str(),
+                    "--application-id",
+                    one.as_str(),
+                ][..],
+                "nil GUID",
             ),
             (
                 "export-graph",
                 &[
                     "--project-id",
-                    "1",
+                    one.as_str(),
                     "--application-id",
-                    "1",
+                    one.as_str(),
                     "--replace-ingestion-state",
                 ][..],
                 "unknown argument",

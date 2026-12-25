@@ -40,7 +40,7 @@ function renderDialog(): void {
         <ProjectIconDialog
           open
           onClose={() => {}}
-          projectId="1"
+          projectId={'00000001-0000-4000-8001-000000000000'}
           projectName="Demo"
           selectedIcon={{ name: 'wrench', url: 'https://example.invalid/wrench.svg' }}
         />
@@ -52,8 +52,8 @@ function renderDialog(): void {
 describe('ProjectIconDialog icon fallback', () => {
   it('shows the initial-letter glyph when an icon url fails to load', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/default_icons/prompt_lib/1`, () => HttpResponse.json([])),
-      http.get(`${BASE}/elitea_core/project_icon/prompt_lib/1`, () =>
+      http.get(`${BASE}/elitea_core/default_icons/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
+      http.get(`${BASE}/elitea_core/project_icon/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           rows: [{ name: 'wrench', url: 'https://example.invalid/wrench.svg' }],
           total: 1,
@@ -86,10 +86,10 @@ describe('ProjectIconDialog icon fallback', () => {
 describe('ProjectIconDialog selection payload', () => {
   it('reports the selected icon url alongside its name', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/default_icons/prompt_lib/1`, () => HttpResponse.json([])),
-      http.get(`${BASE}/elitea_core/project_icon/prompt_lib/1`, () =>
+      http.get(`${BASE}/elitea_core/default_icons/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
+      http.get(`${BASE}/elitea_core/project_icon/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          rows: [{ name: 'pi_abc.png', url: '/icons/1/pi_abc.png' }],
+          rows: [{ name: 'pi_abc.png', url: '/icons/00000001-0000-4000-8001-000000000000/pi_abc.png' }],
           total: 1,
         }),
       ),
@@ -106,7 +106,7 @@ describe('ProjectIconDialog selection payload', () => {
             open
             onClose={() => {}}
             onIconSelect={onIconSelect}
-            projectId="1"
+            projectId={'00000001-0000-4000-8001-000000000000'}
             projectName="Demo"
             selectedIcon={null}
           />
@@ -118,7 +118,7 @@ describe('ProjectIconDialog selection payload', () => {
 
     expect(onIconSelect).toHaveBeenCalledWith({
       name: 'pi_abc.png',
-      url: '/icons/1/pi_abc.png',
+      url: '/icons/00000001-0000-4000-8001-000000000000/pi_abc.png',
     });
   });
 });

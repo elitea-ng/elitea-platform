@@ -13,13 +13,13 @@ import { buildTeamZip, teamZipName, type MemberExport } from '../lib/teamExport'
 
 export interface TeamExport {
   /** The id of the team being exported, if any. */
-  readonly exportingId: number | undefined;
+  readonly exportingId: string | undefined;
   readonly error: string | undefined;
   readonly exportTeam: (team: AgentTeam) => Promise<void>;
 }
 
 export function useTeamExport(): TeamExport {
-  const [exportingId, setExportingId] = useState<number>();
+  const [exportingId, setExportingId] = useState<string>();
   const [error, setError] = useState<string>();
 
   const exportTeam = useCallback(async (team: AgentTeam) => {

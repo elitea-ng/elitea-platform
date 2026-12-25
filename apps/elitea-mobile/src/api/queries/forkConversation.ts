@@ -66,7 +66,7 @@ export async function forkConversation(
   };
   const row = await unwrap(
     client.POST('/elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id}', {
-      params: { path: { project_id: String(projectId), conversation_id: String(conversationId) } },
+      params: { path: { project_id: projectId, conversation_id: conversationId } },
       body,
     }),
   );

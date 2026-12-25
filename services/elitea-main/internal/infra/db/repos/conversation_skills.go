@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -78,15 +77,15 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID objecti
 		}
 		pin.PinnedAt = pinnedAt.UTC()
 		if skillID != nil {
-			id := objectids.SkillIDFromInt64(int64(*skillID))
+			id := *skillID
 			pin.Kind, pin.SkillID = conversationskills.KindProject, &id
 			pin.Trust = conversationskills.Trust{State: "trusted"}
 			// Readable by THIS caller? The turn skips a pin they cannot read.
 			_, readErr := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, projectID, []objectids.SkillID{id})
 			pin.Available = readErr == nil
 			if publisher, foreign := skilltrust.Foreign(parent, projectID); foreign {
-				if publisher > 0 {
-					pin.Trust.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
+				if publisher.Valid() {
+					pin.Trust.PublisherProjectID = &publisher
 				}
 				if !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers) {
 					pin.Trust.State = "untrusted"
@@ -126,10 +125,10 @@ WHERE lv.listing_id = $1 AND lv.version_id = $2
 	return pins, nil
 }
 
-func projectNumber(projectID string) (int64, error) {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, apierr.NotFound("project not found")
+func projectNumber(projectID string) (objectids.ProjectID, error) {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, apierr.NotFound("project not found")
 	}
 	return id, nil
 }
@@ -151,13 +150,13 @@ func (r *ConversationSkillsRepo) List(ctx context.Context, projectID, conversati
 	if err != nil {
 		return nil, fmt.Errorf("conversation skills: list: %w", err)
 	}
-	return r.scanPins(ctx, objectids.ProjectIDFromInt64(project), rows)
+	return r.scanPins(ctx, project, rows)
 }
 
 // lockConversation takes the conversation's row lock and answers how many pins
 // it holds, so the five-pin bound holds under concurrent pins.
-func lockConversation(ctx context.Context, tx pgx.Tx, schema string, conversation int64) (int, error) {
-	var locked int64
+func lockConversation(ctx context.Context, tx pgx.Tx, schema string, conversation objectids.ConversationID) (int, error) {
+	var locked objectids.ConversationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1 FOR UPDATE`, schema), conversation).Scan(&locked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, apierr.NotFound("conversation not found")
@@ -186,7 +185,7 @@ func (r *ConversationSkillsRepo) PinSkill(ctx context.Context, projectID, conver
 	}
 	// The caller must be able to read the skill: the same read, and the same
 	// answer for a missing or hidden one, as a message's pick.
-	if _, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromInt64(project), []objectids.SkillID{skillID}); err != nil {
+	if _, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, project, []objectids.SkillID{skillID}); err != nil {
 		if errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
 			return conversationskills.Pin{}, false, apierr.NotFound("skill not found")
 		}
@@ -201,7 +200,7 @@ func (r *ConversationSkillsRepo) PinSkill(ctx context.Context, projectID, conver
 		return conversationskills.Pin{}, false, fmt.Errorf("conversation skills: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	held, err := lockConversation(ctx, tx, schema, conversation.Int64())
+	held, err := lockConversation(ctx, tx, schema, conversation)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
@@ -230,12 +229,12 @@ INSERT INTO %s.conversation_skills (conversation_id, skill_id, pinned_by) VALUES
 	return pin, created, err
 }
 
-func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project, pinID int64) (conversationskills.Pin, error) {
+func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project objectids.ProjectID, pinID int64) (conversationskills.Pin, error) {
 	rows, err := r.pool.Query(ctx, pinColumns(schema)+` WHERE cs.id = $1`, pinID)
 	if err != nil {
 		return conversationskills.Pin{}, fmt.Errorf("conversation skills: read pin: %w", err)
 	}
-	pins, err := r.scanPins(ctx, objectids.ProjectIDFromInt64(project), rows)
+	pins, err := r.scanPins(ctx, project, rows)
 	if err != nil {
 		return conversationskills.Pin{}, err
 	}
@@ -282,7 +281,7 @@ SELECT EXISTS (
 		return conversationskills.Pin{}, false, fmt.Errorf("conversation skills: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	held, err := lockConversation(ctx, tx, schema, conversation.Int64())
+	held, err := lockConversation(ctx, tx, schema, conversation)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
@@ -347,27 +346,27 @@ func (r *ConversationSkillsRepo) ModelSkills(ctx context.Context, projectID, con
 }
 
 // SetModelSkills stores the setting for the conversation.
-func (r *ConversationSkillsRepo) SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (int64, error) {
+func (r *ConversationSkillsRepo) SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (objectids.ConversationID, error) {
 	actor, err := r.actor(ctx)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	schema, err := tenantSchema(projectID)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	conversation, err := (&ConversationsRepo{pool: r.pool}).resolveConversationID(ctx, projectID, conversationID)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	if _, err := r.pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.conversation_skill_settings (conversation_id, model_skills, updated_by) VALUES ($1, $2, $3)
 ON CONFLICT (conversation_id) DO UPDATE
 SET model_skills = EXCLUDED.model_skills, updated_by = EXCLUDED.updated_by, updated_at = now() AT TIME ZONE 'UTC'`, schema),
 		conversation, on, actor); err != nil {
-		return 0, fmt.Errorf("conversation skills: set the skill setting: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("conversation skills: set the skill setting: %w", err)
 	}
-	return conversation.Int64(), nil
+	return conversation, nil
 }
 
 // readModelSkills reads the setting of the one conversation the predicate
@@ -397,7 +396,7 @@ func (r *ConversationSkillsRepo) ResolveConversationSkills(ctx context.Context, 
 	if r == nil || r.pool == nil {
 		return result, errors.New("conversation skills: no pool")
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return result, err
 	}
@@ -405,11 +404,14 @@ func (r *ConversationSkillsRepo) ResolveConversationSkills(ctx context.Context, 
 SELECT cs.skill_id, cs.listing_id, cs.listing_version_id
 FROM %[1]s.conversation_skills cs
 JOIN %[1]s.chat_conversations c ON c.id = cs.conversation_id
-WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
+WHERE c.id = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	if err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
-	type listingRef struct{ listing, version int64 }
+	type listingRef struct {
+		listing int64
+		version objectids.SkillVersionID
+	}
 	var listings []listingRef
 	for rows.Next() {
 		var skillID *objectids.SkillID
@@ -421,9 +423,9 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 		}
 		switch {
 		case skillID != nil:
-			result.ProjectSkillIDs = append(result.ProjectSkillIDs, objectids.SkillIDFromInt64(int64(*skillID)))
+			result.ProjectSkillIDs = append(result.ProjectSkillIDs, *skillID)
 		case listingID != nil && versionID != nil:
-			listings = append(listings, listingRef{*listingID, (*versionID).Int64()})
+			listings = append(listings, listingRef{*listingID, *versionID})
 		}
 	}
 	rows.Close()
@@ -433,7 +435,7 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	// A setting that cannot be read (a transient error, a tenant the 0260
 	// migration has not reached yet) gives the turn its pins and picks only:
 	// the catalogue is left out, the turn is not refused.
-	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.uuid = $1::uuid`, conversationUUID)
+	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.id = $1::uuid`, conversationUUID)
 	if err != nil {
 		slog.WarnContext(ctx, "conversation skills: the model-skills setting could not be read; the turn gets no catalogue", "error", err)
 		modelSkills = false
@@ -462,7 +464,7 @@ WHERE lv.listing_id = $1 AND lv.version_id = $2
 			return result, agentexecutionapp.ErrProjectSkillUnknown
 		}
 		result.Listing = append(result.Listing, agentexecutionapp.CurrentListingSkill{
-			ListingID: ref.listing, VersionID: objectids.SkillVersionIDFromInt64(ref.version),
+			ListingID: ref.listing, VersionID: ref.version,
 			Name: body.Name, Description: body.Description, Instructions: body.Instructions,
 		})
 	}

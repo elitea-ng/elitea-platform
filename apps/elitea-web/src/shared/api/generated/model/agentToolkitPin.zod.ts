@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const AgentToolkitPin = zod.object({
   agent_binding_id: zod.uuid(),
-  tenant_project_id: zod.int(),
-  toolkit_id: zod.int(),
+  tenant_project_id: zod.uuid(),
+  toolkit_id: zod.uuid(),
   toolkit_digest: zod
     .string()
     .describe("The pinned toolkit digest (SHA-256, hex)."),

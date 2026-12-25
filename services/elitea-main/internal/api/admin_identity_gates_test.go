@@ -76,11 +76,11 @@ var identityGateRoutes = []identityGateRoute{
 	{http.MethodPost, "/api/v2/admin/scim_clients/administration/1/revoke", "", identitySCIMClientEdit, false},
 	{http.MethodDelete, "/api/v2/admin/scim_clients/administration/1", "", identitySCIMClientEdit, true},
 	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration", "", identityBindingRead, false},
-	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration/project_roles/1", "", identityBindingRead, false},
+	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration/project_roles/00000000-0000-0000-0000-000000000001", "", identityBindingRead, false},
 	{http.MethodPost, "/api/v2/admin/scim_group_bindings/administration",
-		`{"display_name":"Team","project_id":1,"role_name":"viewer"}`, identityBindingEdit, false},
+		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
 	{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/1",
-		`{"display_name":"Team","project_id":1,"role_name":"viewer"}`, identityBindingEdit, false},
+		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
 	{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/1", "", identityBindingEdit, false},
 }
 

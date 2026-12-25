@@ -56,7 +56,7 @@ func (h *Handler) resolveDefaultApp(w http.ResponseWriter, r *http.Request, proj
 		return microsoftapps.Resolved{}, false
 	}
 	project, err := objectids.ParseProjectID(strings.TrimSpace(projectID))
-	if err != nil || project <= 0 {
+	if err != nil || !project.Valid() {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false, "reason": ToolkitCheckReasonAuthFailed, "message": "The project is not valid.",
 		})

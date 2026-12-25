@@ -6,10 +6,10 @@ export class SandboxClient {
  call(operation: string, resource: { [key: string]: JSONValue }, arguments_?: { [key: string]: JSONValue }, payload?: Uint8Array): Promise<[JSONValue, Uint8Array]>;
  get_user_data(): Promise<JSONValue>;
  get_list_of_apps(cursor?: string | null, limit?: number): Promise<JSONValue>;
- get_app_details(application: string | number): Promise<JSONValue>;
- get_app_version_details(application: string | number, version: string | number): Promise<JSONValue>;
+ get_app_details(application: string): Promise<JSONValue>;
+ get_app_version_details(application: string, version: string): Promise<JSONValue>;
  get_mcp_toolkits(cursor?: string | null, limit?: number): Promise<JSONValue>;
- mcp_tool_call(toolkit: string | number, revision: string, tool: string, arguments_: { [key: string]: JSONValue }): Promise<JSONValue>;
+ mcp_tool_call(toolkit: string, revision: string, tool: string, arguments_: { [key: string]: JSONValue }): Promise<JSONValue>;
  unsecret(name: string): Promise<JSONValue>;
  get_private_project_secret(name: string, defaultValue?: JSONValue): Promise<JSONValue>;
  bucket_exists(name: string): Promise<JSONValue>;

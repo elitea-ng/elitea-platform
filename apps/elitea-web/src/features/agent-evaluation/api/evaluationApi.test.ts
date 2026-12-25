@@ -15,7 +15,7 @@ import {
 const BASE = '/api/v2';
 
 const dimension = {
-  id: '1',
+  id: '00000001-0000-4000-8001-000000000000',
   uuid: 'e0f1',
   name: 'Faithfulness',
   description: 'Grounded in the retrieved context?',
@@ -67,7 +67,7 @@ describe('evaluation dimension API', () => {
         HttpResponse.json({ rows: [dimension], total: 1 }),
       ),
     );
-    await expect(fetchEvalDimensions('1')).resolves.toEqual([dimension]);
+    await expect(fetchEvalDimensions('00000001-0000-4000-8001-000000000000')).resolves.toEqual([dimension]);
   });
 
   it('also survives a bare-array body, which this API serves elsewhere', async () => {
@@ -76,7 +76,7 @@ describe('evaluation dimension API', () => {
         HttpResponse.json([dimension]),
       ),
     );
-    await expect(fetchEvalDimensions('1')).resolves.toEqual([dimension]);
+    await expect(fetchEvalDimensions('00000001-0000-4000-8001-000000000000')).resolves.toEqual([dimension]);
   });
 
   it('narrows the listing to one agent and keeps the platform flag explicit', async () => {
@@ -88,11 +88,11 @@ describe('evaluation dimension API', () => {
       }),
     );
 
-    await fetchEvalDimensions('1', { applicationId: 42 });
-    expect(query).toContain('agent_id=42');
+    await fetchEvalDimensions('00000001-0000-4000-8001-000000000000', { applicationId: '00000042-0000-4000-8001-000000000000' });
+    expect(query).toContain('agent_id=00000042-0000-4000-8001-000000000000');
     expect(query).toContain('include_platform=true');
 
-    await fetchEvalDimensions('1', { includePlatform: false });
+    await fetchEvalDimensions('00000001-0000-4000-8001-000000000000', { includePlatform: false });
     expect(query).toContain('include_platform=false');
     // An absent agent means "the project library alone" — never "every agent's
     // ad-hoc rubrics", which would leak each agent's private criteria into
@@ -119,9 +119,9 @@ describe('evaluation dimension API', () => {
       ),
     );
 
-    const created = await createEvalDimension('1', writeInput);
+    const created = await createEvalDimension('00000001-0000-4000-8001-000000000000', writeInput);
     expect(created.name).toBe('Faithfulness');
-    await expect(fetchEvalDimensions('1')).resolves.toEqual([created]);
+    await expect(fetchEvalDimensions('00000001-0000-4000-8001-000000000000')).resolves.toEqual([created]);
   });
 
   it('updates through the singular path and returns the stored row', async () => {
@@ -132,8 +132,8 @@ describe('evaluation dimension API', () => {
         return HttpResponse.json({ ...dimension, name: 'Renamed' });
       }),
     );
-    await expect(updateEvalDimension('1', '7', writeInput)).resolves.toMatchObject({ name: 'Renamed' });
-    expect(seenPath).toBe(`${BASE}/elitea_core/eval_dimension/prompt_lib/1/7`);
+    await expect(updateEvalDimension('00000001-0000-4000-8001-000000000000', '7', writeInput)).resolves.toMatchObject({ name: 'Renamed' });
+    expect(seenPath).toBe(`${BASE}/elitea_core/eval_dimension/prompt_lib/00000001-0000-4000-8001-000000000000/7`);
   });
 
   it('deletes through the singular path', async () => {
@@ -144,7 +144,7 @@ describe('evaluation dimension API', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await deleteEvalDimension('1', '7');
+    await deleteEvalDimension('00000001-0000-4000-8001-000000000000', '7');
     expect(called).toBe(true);
   });
 });

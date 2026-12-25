@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,7 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := &currentProjectContextStub{}
-			freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, 1)
+			freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 			require.NoError(t, err)
 			version, err := decodeCurrentApplicationVersion([]byte(tc.version))
 			require.NoError(t, err)
@@ -34,7 +35,7 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 			version["tools"] = []any{}
 			raw, err := json.Marshal(version)
 			require.NoError(t, err)
-			frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11, VersionDetails: raw, InternalTools: json.RawMessage(tc.conversation)})
+			frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: raw, InternalTools: json.RawMessage(tc.conversation)})
 			require.NoError(t, err)
 			decoded, err := decodeCurrentApplicationVersion(frozen)
 			require.NoError(t, err)

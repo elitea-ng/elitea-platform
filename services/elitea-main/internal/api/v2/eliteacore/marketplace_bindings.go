@@ -8,7 +8,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -33,7 +32,7 @@ type bindingJSON struct {
 	Disabled       bool   `json:"disabled,omitempty"`
 }
 
-func (h *Handler) readBindings(ctx context.Context, q relationQuerier, projectID objectids.ProjectID, appID int64, lock bool) (marketplace.StoredVersion, []marketplace.Binding, bool, error) {
+func (h *Handler) readBindings(ctx context.Context, q relationQuerier, projectID objectids.ProjectID, appID objectids.ApplicationID, lock bool) (marketplace.StoredVersion, []marketplace.Binding, bool, error) {
 	var (
 		listingID int64
 		versionID objectids.ApplicationVersionID
@@ -48,7 +47,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2`
 	if err := q.QueryRow(ctx, sql, projectID, appID).Scan(&listingID, &versionID, &raw, &enabled); err != nil {
 		return marketplace.StoredVersion{}, nil, false, err
 	}
-	version, err := marketplace.LoadVersion(ctx, q, listingID, versionID.Int64())
+	version, err := marketplace.LoadVersion(ctx, q, listingID, objectids.ObjectID(versionID))
 	if err != nil {
 		return marketplace.StoredVersion{}, nil, false, err
 	}
@@ -64,8 +63,8 @@ func bindingsResponse(version marketplace.StoredVersion, bindings []marketplace.
 	}
 	for _, b := range bindings {
 		item := bindingJSON{RequirementKey: b.RequirementKey, Disabled: b.Disabled}
-		if b.ToolkitID > 0 {
-			item.ToolkitID = strconv.FormatInt(b.ToolkitID, 10)
+		if b.ToolkitID.Valid() {
+			item.ToolkitID = b.ToolkitID.String()
 		}
 		out.Bindings = append(out.Bindings, item)
 	}
@@ -86,13 +85,13 @@ func (h *Handler) MarketplaceBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := parseProjectID(projectIDText)
-	appID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
-	if err != nil || appID <= 0 || projectID <= 0 {
-		hireError(w, http.StatusBadRequest, "invalid_request", "The project or application id is not valid.")
+	appID, appOK := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	if !appOK || !projectID.Valid() {
+		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
 	}
 	if r.Method == http.MethodGet {
-		version, bindings, enabled, err := h.readBindings(ctx, h.pool, objectids.ProjectIDFromInt64(projectID), appID, false)
+		version, bindings, enabled, err := h.readBindings(ctx, h.pool, projectID, appID, false)
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, marketplace.ErrNotFound) {
 			hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 			return
@@ -118,7 +117,7 @@ func (h *Handler) MarketplaceBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	version, old, enabled, err := h.readBindings(ctx, tx, objectids.ProjectIDFromInt64(projectID), appID, true)
+	version, old, enabled, err := h.readBindings(ctx, tx, projectID, appID, true)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
@@ -142,20 +141,20 @@ func (h *Handler) MarketplaceBindings(w http.ResponseWriter, r *http.Request) {
 	}
 	if enabled {
 		node, perr := marketplace.ParseDefinition(version.Definition)
-		var versionRow int64
+		var versionRow objectids.ApplicationVersionID
 		qerr := tx.QueryRow(ctx, `SELECT id FROM `+schema+`.application_versions
-WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, appID).Scan(&versionRow)
+WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY created_at, id LIMIT 1`, appID).Scan(&versionRow)
 		if perr != nil || qerr != nil {
 			slog.ErrorContext(ctx, "marketplace bindings: read the definition failed", "parse", perr, "query", qerr)
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return
 		}
-		if err := marketplace.DetachTools(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(old)); err != nil {
+		if err := marketplace.DetachTools(ctx, tx, schema, versionRow, node, marketplace.BindingMap(old)); err != nil {
 			slog.ErrorContext(ctx, "marketplace bindings: detach failed", "error", err)
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return
 		}
-		if err := marketplace.AttachTools(ctx, tx, schema, objectids.ApplicationIDFromInt64(appID), objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(next)); err != nil {
+		if err := marketplace.AttachTools(ctx, tx, schema, appID, versionRow, node, marketplace.BindingMap(next)); err != nil {
 			slog.ErrorContext(ctx, "marketplace bindings: attach failed", "error", err)
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return

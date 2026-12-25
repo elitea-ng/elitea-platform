@@ -46,6 +46,10 @@ ok() { passed=$((passed + 1)); echo "  ok: $*"; }
 has_key() { yq "select(.kind == \"ConfigMap\" and .metadata.name == \"elitea-main-config\") | .data | has(\"$1\")" "$2" | grep -vxE -- '---' | grep .; }
 value() { yq "select(.kind == \"ConfigMap\" and .metadata.name == \"elitea-main-config\") | .data.$1" "$2" | grep -vxE -- '---' | grep .; }
 
+# key_count NAME FILE: how often elitea-main's own ConfigMap renders NAME. The
+# upgrade job's hook copy of that ConfigMap carries it once more, on purpose.
+key_count() { yq 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config")' "$2" | grep -c "^  $1:"; }
+
 grep -q 'render-signal-export.sh' "$REPO/.github/workflows/helm-lint.yml" \
   || fail ".github/workflows/helm-lint.yml does not run render-signal-export.sh"
 grep -q 'render-signal-export.sh' "$REPO/Taskfile.yml" \
@@ -111,13 +115,13 @@ ok "a main.env switch, a main.env gate overriding exportEnabled false, a main.en
 # keeps working: a main.env entry alone is rendered once, with its value.
 render --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=true >"$TMP/env-gate.yaml"
 [ "$(value ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED "$TMP/env-gate.yaml")" = true ] || fail "a main.env gate is not rendered"
-[ "$(grep -c '^  ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED:' "$TMP/env-gate.yaml")" = 1 ] || fail "the gate is rendered twice"
+[ "$(key_count ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED "$TMP/env-gate.yaml")" = 1 ] || fail "the gate is rendered twice"
 ok "a main.env gate from before the chart key still works, rendered once"
 # An upgrade that carries main.env false beside the new default true renders
 # the main.env value once (main.env wins; no refusal breaks the upgrade).
 render --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=false >"$TMP/env-off.yaml"
 [ "$(value ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED "$TMP/env-off.yaml")" = false ] || fail "a main.env false gate does not win"
-[ "$(grep -c '^  ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED:' "$TMP/env-off.yaml")" = 1 ] || fail "the gate is rendered twice"
+[ "$(key_count ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED "$TMP/env-off.yaml")" = 1 ] || fail "the gate is rendered twice"
 ok "a main.env false gate beside the default renders false once"
 
 render >"$TMP/again.yaml"

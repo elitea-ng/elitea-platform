@@ -47,7 +47,7 @@ func (s readerSession) Close(ctx context.Context) error { return s.tx.Rollback(c
 // OpenReader begins a read-only transaction whose search path is the project's
 // tenant schema and returns the turn reader over it.
 func (m *MonitoringRunStore) OpenReader(ctx context.Context, projectID objectids.ProjectID) (agentmonitoring.ReaderSession, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (m *MonitoringRunStore) OpenReader(ctx context.Context, projectID objectids
 // JudgedSince counts the turns the project's runs judged since the time. A
 // project without the run tables has judged none.
 func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID objectids.ProjectID, since time.Time) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -81,7 +81,7 @@ func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID objectid
 // PreviousHeadline is the headline of the newest finished run of the agent in
 // the mode.
 func (m *MonitoringRunStore) PreviousHeadline(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*float64, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +99,12 @@ ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
 // (a run that found the history too thin counts: the agent was looked at), or
 // nil. A project without the table has none.
 func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*agentmonitoring.LastRun, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	var last agentmonitoring.LastRun
-	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, 0)::bigint, started_at FROM %s.monitoring_runs
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid), started_at FROM %s.monitoring_runs
 WHERE application_id = $1 AND mode = $2 ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&last.ID, &last.VersionID, &last.StartedAt)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return nil, nil
@@ -125,7 +125,7 @@ const usedSQL = `COALESCE(sum(CASE WHEN status = 'running' THEN reserved_count E
 // reservation. The unique index of tenant 0271 is the backstop for one running
 // run per agent.
 func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.NewRun) (agentmonitoring.StartedRun, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
+	schema, err := tenantschema.Quote(run.ProjectID.String())
 	if err != nil {
 		return agentmonitoring.StartedRun{}, err
 	}
@@ -172,7 +172,7 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
                                 created_by, started_at, reserved_count)
-VALUES ($1::int, $2::int, $3, $4, 'running', $5, $6, now(), $7)
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', $5, $6, now(), $7)
 RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, consent, actor, reserved).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -215,12 +215,12 @@ func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID objectids
 	if len(results) == 0 {
 		return nil
 	}
-	return m.runs.RecordResults(ctx, strconv.FormatInt(projectID.Int64(), 10), runID, results)
+	return m.runs.RecordResults(ctx, projectID.String(), runID, results)
 }
 
 // FinishRun records the end of a run.
 func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end agentmonitoring.RunEnd) error {
-	return m.runs.FinishRun(ctx, strconv.FormatInt(projectID.Int64(), 10), runID, MonitoringRunEnd{
+	return m.runs.FinishRun(ctx, projectID.String(), runID, MonitoringRunEnd{
 		Status: end.Status, Counts: end.Counts, Judged: end.Judged, GuardrailHeld: end.Guardrail,
 		Headline: end.Headline, Outcome: end.Outcome, ErrorCode: end.ErrorCode, Reason: end.Reason,
 	})
@@ -236,7 +236,7 @@ func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID objectids.
 // count is the results they stored. A Live run (or a Hybrid run that fell back
 // to Live) is settled by its evaluation run instead.
 func (m *MonitoringRunStore) SettleAbandoned(ctx context.Context, projectID objectids.ProjectID, startedBefore time.Time) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -263,7 +263,7 @@ var _ agentmonitoring.LiveStore = (*MonitoringRunStore)(nil)
 // day's cap: a Live run reads no chat and the judge's calls are the evaluation
 // run's.
 func (m *MonitoringRunStore) StartLive(ctx context.Context, run agentmonitoring.NewLiveRun) (agentmonitoring.LiveRow, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
+	schema, err := tenantschema.Quote(run.ProjectID.String())
 	if err != nil {
 		return agentmonitoring.LiveRow{}, err
 	}
@@ -297,7 +297,7 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 	var row agentmonitoring.LiveRow
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, fallback, reason, created_by, started_at)
-VALUES ($1::int, $2::int, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
 RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, run.Fallback, run.Reason, actor).Scan(&row.ID, &row.UUID)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -311,7 +311,7 @@ RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, 
 
 // Link records the evaluation run a Live run started.
 func (m *MonitoringRunStore) Link(ctx context.Context, projectID objectids.ProjectID, runID int64, evalRunID string) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -327,11 +327,11 @@ func (m *MonitoringRunStore) Link(ctx context.Context, projectID objectids.Proje
 // an evaluation run, or have none and are old enough to be timed out. A project
 // without the table has none.
 func (m *MonitoringRunStore) Pending(ctx context.Context, projectID objectids.ProjectID) ([]agentmonitoring.PendingLive, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, application_id::bigint, application_version_id::bigint, mode,
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, application_id, application_version_id, mode,
        COALESCE(live_eval_run_id::text, ''), COALESCE(started_at, created_at)
 FROM %s.monitoring_runs
 WHERE status = 'running' AND (mode = 'live' OR (mode = 'hybrid' AND fallback = 'live'))
@@ -358,7 +358,7 @@ ORDER BY id`, schema))
 // version: the texts the author offers a user to begin with. Anything that is
 // not a list of texts gives none.
 func (m *MonitoringRunStore) ConversationStarters(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) ([]string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}

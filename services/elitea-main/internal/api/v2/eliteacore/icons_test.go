@@ -119,20 +119,20 @@ func TestArtifactIconUploadStoresBytesAndDownloadServesThem(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	content := []byte("<svg>icon</svg>")
-	req := iconUploadRequest(t, "1", "icon.svg", content)
+	req := iconUploadRequest(t, iconProject, "icon.svg", content)
 	w := httptest.NewRecorder()
 	h.UploadIcon(w, req)
 
 	assertStatus(t, w, http.StatusOK)
 	body := decodeObj(t, w)
 	iconURL, _ := body["url"].(string)
-	const prefix = "/icons/1/"
+	prefix := "/icons/" + iconProject + "/"
 	if !strings.HasPrefix(iconURL, prefix) || !strings.HasSuffix(iconURL, ".svg") {
 		t.Fatalf("unexpected icon URL %q", iconURL)
 	}
 	filename := strings.TrimPrefix(iconURL, prefix)
 
-	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": filename}, nil)
+	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": filename}, nil)
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec, downloadReq)
 
@@ -147,7 +147,7 @@ func TestArtifactIconUploadStoresBytesAndDownloadServesThem(t *testing.T) {
 func TestArtifactIconUploadWithoutStoreConfiguredReturns500(t *testing.T) {
 	h := eliteacore.NewHandler(nil) // no WithObjectStore
 
-	req := iconUploadRequest(t, "1", "icon.png", []byte("data"))
+	req := iconUploadRequest(t, iconProject, "icon.png", []byte("data"))
 	w := httptest.NewRecorder()
 	h.UploadIcon(w, req)
 
@@ -160,7 +160,7 @@ func TestArtifactIconUploadWithNoFileStillSucceedsWithoutStore(t *testing.T) {
 	// early return never touches it.
 	h := eliteacore.NewHandler(nil)
 
-	req := newRequest(http.MethodPost, "/", map[string]string{"projectID": "1"}, nil)
+	req := newRequest(http.MethodPost, "/", map[string]string{"projectID": iconProject}, nil)
 	w := httptest.NewRecorder()
 	h.UploadIcon(w, req)
 
@@ -194,19 +194,19 @@ func TestArtifactIconDeleteRemovesFromStoreAndIsIdempotent(t *testing.T) {
 	store := newFakeIconObjectStore()
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
-	uploadReq := iconUploadRequest(t, "1", "icon.png", []byte("data"))
+	uploadReq := iconUploadRequest(t, iconProject, "icon.png", []byte("data"))
 	uploadRec := httptest.NewRecorder()
 	h.UploadIcon(uploadRec, uploadReq)
 	body := decodeObj(t, uploadRec)
 	iconURL, _ := body["url"].(string)
-	filename := strings.TrimPrefix(iconURL, "/icons/1/")
+	filename := strings.TrimPrefix(iconURL, "/icons/"+iconProject+"/")
 
-	deleteReq := newRequest(http.MethodDelete, "/", map[string]string{"projectID": "1", "name": filename}, nil)
+	deleteReq := newRequest(http.MethodDelete, "/", map[string]string{"projectID": iconProject, "name": filename}, nil)
 	deleteRec := httptest.NewRecorder()
 	h.DeleteIcon(deleteRec, deleteReq)
 	assertStatus(t, deleteRec, http.StatusNoContent)
 
-	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": filename}, nil)
+	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": filename}, nil)
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec, downloadReq)
 	if downloadRec.Code != http.StatusNotFound {
@@ -223,7 +223,7 @@ func TestArtifactIconDeleteRemovesFromStoreAndIsIdempotent(t *testing.T) {
 
 func TestArtifactIconDownloadMissingIconReturns404(t *testing.T) {
 	store := newFakeIconObjectStore()
-	req := newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": "never-uploaded.png"}, nil)
+	req := newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": "never-uploaded.png"}, nil)
 	rec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(rec, req)
 
@@ -244,7 +244,7 @@ func TestArtifactIconDownloadRejectsInvalidProjectID(t *testing.T) {
 }
 
 func TestArtifactIconDownloadWithNilStoreReturns500(t *testing.T) {
-	req := newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": "icon.png"}, nil)
+	req := newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": "icon.png"}, nil)
 	rec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(nil).ServeHTTP(rec, req)
 
@@ -265,7 +265,7 @@ func TestArtifactIconUploadRejectsNonImageExtensionAndDownloadSetsNosniff(t *tes
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	payload := []byte(`<script>alert(document.cookie)</script>`)
-	uploadReq := iconUploadRequest(t, "1", "evil.html", payload)
+	uploadReq := iconUploadRequest(t, iconProject, "evil.html", payload)
 	uploadRec := httptest.NewRecorder()
 	h.UploadIcon(uploadRec, uploadReq)
 	assertStatus(t, uploadRec, http.StatusOK)
@@ -275,9 +275,9 @@ func TestArtifactIconUploadRejectsNonImageExtensionAndDownloadSetsNosniff(t *tes
 	if strings.HasSuffix(iconURL, ".html") {
 		t.Fatalf("icon URL = %q, want a non-.html extension (safeIconExtension should have forced the default)", iconURL)
 	}
-	filename := strings.TrimPrefix(iconURL, "/icons/1/")
+	filename := strings.TrimPrefix(iconURL, "/icons/"+iconProject+"/")
 
-	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": filename}, nil)
+	downloadReq := newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": filename}, nil)
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec, downloadReq)
 
@@ -308,18 +308,18 @@ func TestArtifactIconDownloadNeutralisesAnUploadedSvgCarryingScript(t *testing.T
 
 	payload := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.cookie)</script></svg>`)
 	uploadRec := httptest.NewRecorder()
-	h.UploadIcon(uploadRec, iconUploadRequest(t, "1", "evil.svg", payload))
+	h.UploadIcon(uploadRec, iconUploadRequest(t, iconProject, "evil.svg", payload))
 	assertStatus(t, uploadRec, http.StatusOK)
 
 	iconURL, _ := decodeObj(t, uploadRec)["url"].(string)
 	if !strings.HasSuffix(iconURL, ".svg") {
 		t.Fatalf("icon URL = %q, want the .svg to be stored as-is — this test is meaningless otherwise", iconURL)
 	}
-	filename := strings.TrimPrefix(iconURL, "/icons/1/")
+	filename := strings.TrimPrefix(iconURL, "/icons/"+iconProject+"/")
 
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": filename}, nil))
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProject, "filename": filename}, nil))
 	assertStatus(t, downloadRec, http.StatusOK)
 
 	// The served bytes are the attacker's, and the type is the executable one.
@@ -346,3 +346,6 @@ func TestArtifactIconDownloadNeutralisesAnUploadedSvgCarryingScript(t *testing.T
 		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
 	}
 }
+
+// iconProject is the project the icon tests work in, named by its GUID.
+var iconProject = projectOf(1).String()

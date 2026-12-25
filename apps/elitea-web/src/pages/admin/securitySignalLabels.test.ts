@@ -55,13 +55,13 @@ describe('a value this build does not know', () => {
 
 describe('the Audit Trail link', () => {
   it('is under the console base path', () => {
-    expect(auditTrailHref({ project_id: 7, time: '2026-12-07T09:45:00Z', correlation: { trace_id: null } })).toMatch(/^\/admin\/app\/audit\?/);
+    expect(auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: '2026-12-07T09:45:00Z', correlation: { trace_id: null } })).toMatch(/^\/admin\/app\/audit\?/);
   });
 
   const at = '2026-12-07T09:45:00Z';
 
   it('carries the trace id and the window when there is a trace', () => {
-    const href = auditTrailHref({ project_id: 7, time: at, correlation: { trace_id: 'abc123' } });
+    const href = auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: at, correlation: { trace_id: 'abc123' } });
     const filters = auditLinkFilters(href.slice(href.indexOf('?')));
     expect(filters.traceId).toBe('abc123');
     expect(filters.projectId).toBe('');
@@ -70,9 +70,9 @@ describe('the Audit Trail link', () => {
   });
 
   it('carries the project and the window without a trace, and no project for the platform', () => {
-    const project = auditLinkFilters(auditTrailHref({ project_id: 7, time: at, correlation: { trace_id: null } }).split('?')[1]!);
-    expect(project).toMatchObject({ traceId: null, projectId: '7' });
-    const platform = auditLinkFilters(auditTrailHref({ project_id: 0, time: at, correlation: { trace_id: null } }).split('?')[1]!);
+    const project = auditLinkFilters(auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: at, correlation: { trace_id: null } }).split('?')[1]!);
+    expect(project).toMatchObject({ traceId: null, projectId: '00000007-0000-4000-8001-000000000000' });
+    const platform = auditLinkFilters(auditTrailHref({ project_id: null, time: at, correlation: { trace_id: null } }).split('?')[1]!);
     expect(platform).toMatchObject({ traceId: null, projectId: '' });
     expect(platform.dateFrom).not.toBeNull();
   });

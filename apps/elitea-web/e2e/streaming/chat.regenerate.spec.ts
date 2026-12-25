@@ -125,9 +125,9 @@ import { expectStoredAssistantAnswer, readStoredTranscript, fillComposer } from 
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat driver acts inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const REGENERATE_RE = /\/elitea_core\/regenerate\/prompt_lib\/(\d+)\/([0-9a-f-]+)$/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const REGENERATE_RE = /\/elitea_core\/regenerate\/prompt_lib\/([0-9a-f-]{36})\/([0-9a-f-]+)$/;
 
 /** The model `seed-llm` seeds; `E2E_CHAT_MODEL` names a real one an operator has instead. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -205,7 +205,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
   const conversationId = conversation.id ?? '';
-  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(
@@ -324,7 +324,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
 
   const regenerateBody = (await regenerateResponse.json()) as { events_url?: string; response_message_id?: string };
   expect(regenerateBody.events_url, 'the regeneration must hand back a stream to read').toMatch(
-    /^\/api\/v2\/executions\/\d+\/[0-9a-f]+\/events$/,
+    /^\/api\/v2\/executions\/[0-9a-f-]{36}\/[0-9a-f]+\/events$/,
   );
   expect(
     regenerateBody.response_message_id,

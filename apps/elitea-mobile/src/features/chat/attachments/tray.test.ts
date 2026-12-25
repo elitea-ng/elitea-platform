@@ -2,6 +2,7 @@ import { attachmentGate } from '@/features/chat/attachments/gate';
 import type { ReadyFile } from '@/features/chat/attachments/imagePipeline';
 import { attachmentLimits, type CheckedFile } from '@/features/chat/attachments/prepare';
 import { AttachmentTray, type TrayDeps } from '@/features/chat/attachments/tray';
+import { gid } from '@/test/ids';
 
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const picked = (name: string, size = 100) => ({ uri: `file:///p/${name}`, name, size, mimeType: null });
@@ -40,7 +41,7 @@ function makeTray(over: Partial<TrayDeps> = {}) {
     ...over,
   };
   const tray = new AttachmentTray(deps);
-  tray.setTarget(7, UUID);
+  tray.setTarget(gid(7), UUID);
   return { tray, uploads, discarded, fitInline };
 }
 
@@ -282,7 +283,7 @@ describe('AttachmentTray', () => {
 
   it('will not upload without a conversation', async () => {
     const { tray } = makeTray();
-    tray.setTarget(7, null);
+    tray.setTarget(gid(7), null);
     tray.add([picked('a.pdf')]);
     await flush();
     expect(await tray.uploadAll()).toMatchObject({ ok: false });

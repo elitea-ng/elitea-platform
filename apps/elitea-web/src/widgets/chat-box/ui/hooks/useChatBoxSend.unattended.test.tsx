@@ -29,9 +29,9 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   bodies = [];
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION}`, async ({ request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ task_id: 'exec-1', events_url: '/api/v2/executions/7/exec-1/events', response_message_id: 'r-1', execution_generation: 'gen-1' });
+      return HttpResponse.json({ task_id: 'exec-1', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'r-1', execution_generation: 'gen-1' });
     }),
   );
 });
@@ -50,8 +50,8 @@ function mount(targetParticipant: Record<string, unknown>, participants: readonl
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
       setChatHistory: () => undefined,
       conversationUuid: CONVERSATION,
-      projectId: 7,
-      projectIdString: '7',
+      projectId: '00000007-0000-4000-8001-000000000000',
+      projectIdString: '00000007-0000-4000-8001-000000000000',
       target: resolvedTarget(targetParticipant),
       participants,
       unattended: () => GRANT,
@@ -105,49 +105,49 @@ describe('useChatBoxSend pipeline unattended guard', () => {
     const UNTYPED_PIPELINE = {
       id: 46,
       entity_name: 'application',
-      entity_meta: { id: 246, project_id: '7' },
-      entity_settings: { version_id: '346' },
+      entity_meta: { id: '00000246-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000346-0000-4000-8001-000000000000' },
     };
     const UNTYPED_CONFIRMED_AGENT = {
       id: 47,
       entity_name: 'application',
-      entity_meta: { id: 247, project_id: '7' },
-      entity_settings: { version_id: '347' },
+      entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000347-0000-4000-8001-000000000000' },
     };
     const UNTYPED_MISSING_AGENT_TYPE = {
       id: 48,
       entity_name: 'application',
-      entity_meta: { id: 248, project_id: '7' },
-      entity_settings: { version_id: '348' },
+      entity_meta: { id: '00000248-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000348-0000-4000-8001-000000000000' },
     };
     const UNTYPED_FAILED_LOOKUP = {
       id: 49,
       entity_name: 'application',
-      entity_meta: { id: 249, project_id: '7' },
-      entity_settings: { version_id: '349' },
+      entity_meta: { id: '00000249-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000349-0000-4000-8001-000000000000' },
     };
 
     server.use(
-      http.get('*/elitea_core/application/prompt_lib/7/:appId', ({ params }) => {
-        if (params['appId'] === '246') {
+      http.get('*/elitea_core/application/prompt_lib/00000007-0000-4000-8001-000000000000/:appId', ({ params }) => {
+        if (params['appId'] === '00000246-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 246,
-            versions: [{ id: '346', name: 'base' }],
-            version_details: { id: '346', agent_type: 'pipeline' },
+            id: '00000246-0000-4000-8001-000000000000',
+            versions: [{ id: '00000346-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000346-0000-4000-8001-000000000000', agent_type: 'pipeline' },
           });
         }
-        if (params['appId'] === '247') {
+        if (params['appId'] === '00000247-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 247,
-            versions: [{ id: '347', name: 'base' }],
-            version_details: { id: '347', agent_type: 'agent' },
+            id: '00000247-0000-4000-8001-000000000000',
+            versions: [{ id: '00000347-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000347-0000-4000-8001-000000000000', agent_type: 'agent' },
           });
         }
-        if (params['appId'] === '248') {
+        if (params['appId'] === '00000248-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 248,
-            versions: [{ id: '348', name: 'base' }],
-            version_details: { id: '348' },
+            id: '00000248-0000-4000-8001-000000000000',
+            versions: [{ id: '00000348-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000348-0000-4000-8001-000000000000' },
           });
         }
         return HttpResponse.json({ error: 'unavailable' }, { status: 500 });

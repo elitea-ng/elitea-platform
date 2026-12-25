@@ -17,7 +17,7 @@ use elitea_agent_runtime::toolkits::governed::{
     BoundToolInvocation, CredentialEnvelope, CredentialRedeemDenial, EnvelopeKind, RedeemFailure,
     RedeemOutcome,
 };
-use elitea_object_ids::{ApplicationId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tokio::time::timeout;
@@ -351,7 +351,7 @@ impl std::error::Error for RuntimeContextTransportError {
 /// serialization or cloning surface; the model facade will
 /// consume it directly when building bounded request headers.
 pub(crate) struct ClaimScopedEliteaContext {
-    project_id: u64,
+    project_id: ProjectId,
     token: Zeroizing<String>,
     execution_id: String,
     /// ADR-0034: present only for a cloud turn of a handed-off thread.
@@ -373,15 +373,8 @@ impl ClaimScopedEliteaContext {
     }
 
     #[must_use]
-    pub(crate) const fn resource_project_id(&self) -> u64 {
+    pub(crate) const fn resource_project_id(&self) -> ProjectId {
         self.project_id
-    }
-
-    /// The claim's project as a typed id; zero when the number does not fit
-    /// an `i64`, which every caller refuses as no project.
-    #[must_use]
-    pub(crate) fn resource_project(&self) -> ProjectId {
-        ProjectId::from_i64(i64::try_from(self.project_id).unwrap_or(0))
     }
 
     /// The execution this claim was redeemed for (issue 875). The model
@@ -413,7 +406,7 @@ impl ClaimScopedEliteaContext {
     }
 
     #[cfg(test)]
-    pub(super) const fn project_id(&self) -> u64 {
+    pub(super) const fn project_id(&self) -> ProjectId {
         self.project_id
     }
 
@@ -423,8 +416,8 @@ impl ClaimScopedEliteaContext {
     }
 
     #[cfg(test)]
-    pub(crate) fn fixture(project_id: u64, token: &str) -> Self {
-        Self::fixture_with_execution_id(project_id, token, "0123456789abcdef0123456789abcdef")
+    pub(crate) fn fixture(project_number: u128, token: &str) -> Self {
+        Self::fixture_with_execution_id(project_number, token, "0123456789abcdef0123456789abcdef")
     }
 
     #[cfg(test)]
@@ -441,12 +434,12 @@ impl ClaimScopedEliteaContext {
 
     #[cfg(test)]
     pub(super) fn fixture_with_execution_id(
-        project_id: u64,
+        project_number: u128,
         token: &str,
         execution_id: &str,
     ) -> Self {
         Self {
-            project_id,
+            project_id: ProjectId::from_test_number(project_number),
             token: Zeroizing::new(token.to_owned()),
             execution_id: execution_id.to_owned(),
             workspace: None,
@@ -567,7 +560,7 @@ impl RuntimeContextClient {
                 invocation: Some(BoundToolInvocationV1 {
                     invocation_id: invocation.invocation_id,
                     tool_call_id: invocation.tool_call_id,
-                    toolkit_id: invocation.toolkit_id,
+                    toolkit_id: invocation.toolkit_id.to_string(),
                     operation_id: invocation.operation_id,
                     resource_ref: invocation.resource_ref,
                     arguments_digest: Some(DigestV1 {
@@ -611,14 +604,10 @@ impl RuntimeContextClient {
     pub(crate) async fn load_application_version(
         &self,
         authority: &ClaimBoundRuntimeContextAuthority,
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<RuntimeApplicationVersion, RuntimeContextError> {
-        if application_id == 0
-            || version_id == 0
-            || i64::try_from(application_id).is_err()
-            || i64::try_from(version_id).is_err()
-        {
+        if !application_id.is_valid() || !version_id.is_valid() {
             return Err(RuntimeContextError::InvalidConfiguration(
                 "the nested application identity is malformed",
             ));
@@ -629,8 +618,8 @@ impl RuntimeContextClient {
             &binding,
             GetApplicationVersionRequestV1 {
                 scope: Some(scope(&binding)),
-                application_id,
-                version_id,
+                application_id: application_id.to_string(),
+                version_id: version_id.to_string(),
             },
             "the nested application request authority is malformed",
         )?;
@@ -1107,7 +1096,7 @@ impl RuntimeContextClient {
             &binding,
             AdmitExternalWaitRequestV1 {
                 scope: Some(scope(&binding)),
-                toolkit_id: request.toolkit_id,
+                toolkit_id: request.toolkit_id.to_string(),
                 tool_call_id: request.tool_call_id.clone(),
                 condition_type: request.condition_type.to_owned(),
                 spec_json: request.spec_json.clone(),
@@ -1595,8 +1584,8 @@ impl RuntimeAttachmentObject {
 /// ADK assembler, which retains it for that invocation and never re-fetches it
 /// after a pause or model retry.
 pub(crate) struct RuntimeApplicationVersion {
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     saved_agent_fingerprint: Option<SavedAgentFingerprint>,
     version_details: Map<String, Value>,
     /// The application's declared data classes (its agent registry row,
@@ -1610,19 +1599,19 @@ pub(crate) struct RuntimeApplicationVersion {
 /// identity. The digest is opaque and never recomputed from redeemed settings.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) struct SavedAgentFingerprint {
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     definition_digest: [u8; 32],
 }
 
 impl SavedAgentFingerprint {
     #[must_use]
-    pub(crate) const fn application_id(&self) -> u64 {
+    pub(crate) const fn application_id(&self) -> ApplicationId {
         self.application_id
     }
 
     #[must_use]
-    pub(crate) const fn version_id(&self) -> u64 {
+    pub(crate) const fn version_id(&self) -> ApplicationVersionId {
         self.version_id
     }
 
@@ -1634,12 +1623,12 @@ impl SavedAgentFingerprint {
 
 impl RuntimeApplicationVersion {
     #[must_use]
-    pub(crate) const fn application_id(&self) -> u64 {
+    pub(crate) const fn application_id(&self) -> ApplicationId {
         self.application_id
     }
 
     #[must_use]
-    pub(crate) const fn version_id(&self) -> u64 {
+    pub(crate) const fn version_id(&self) -> ApplicationVersionId {
         self.version_id
     }
 
@@ -1673,7 +1662,7 @@ fn validate_binding(
         || !bounded_text(binding.claim_id)
         || binding.fence_token.len() != 32
         || binding.fence_token.iter().all(|byte| *byte == 0)
-        || !canonical_positive_integer(binding.resource_project_id)
+        || !canonical_project(binding.resource_project_id)
     {
         return Err(RuntimeContextError::AuthorizationFailed(
             "the runtime context authority is malformed",
@@ -1777,7 +1766,7 @@ fn write_skill_response(
     // what was authorized — and this one wrote a row, so a silent mismatch
     // would be a write into a tenant this turn never had.
     if decoded.schema_version != SKILL_WRITE_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.skill_id.is_empty()
         || decoded.name.is_empty()
@@ -1801,7 +1790,7 @@ fn write_project_context_response(
         RuntimeContextError::InvalidResponse("the project context write response is malformed")
     })?;
     if decoded.schema_version != PROJECT_CONTEXT_WRITE_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
     {
         return Err(RuntimeContextError::AuthorizationFailed(
@@ -1861,7 +1850,7 @@ fn artifact_list_response(
     let decoded: ArtifactListResponse = serde_json::from_slice(body)
         .map_err(|_| RuntimeContextError::InvalidResponse("the artifact listing is malformed"))?;
     if decoded.schema_version != ARTIFACT_LIST_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.bucket.is_empty()
     {
@@ -1892,7 +1881,7 @@ fn artifact_read_response(
         RuntimeContextError::InvalidResponse("the artifact read response is malformed")
     })?;
     if decoded.schema_version != ARTIFACT_READ_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.bucket.is_empty()
         || decoded.name.is_empty()
@@ -1932,7 +1921,7 @@ fn artifact_write_response(
         RuntimeContextError::InvalidResponse("the artifact write response is malformed")
     })?;
     if decoded.schema_version != ARTIFACT_WRITE_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.bucket.is_empty()
         || decoded.name.is_empty()
@@ -1955,7 +1944,7 @@ fn artifact_delete_response(
         RuntimeContextError::InvalidResponse("the artifact delete response is malformed")
     })?;
     if decoded.schema_version != ARTIFACT_DELETE_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.bucket.is_empty()
         || decoded.name.is_empty()
@@ -1976,8 +1965,7 @@ fn redeem_response(
         RuntimeContextError::InvalidResponse("the runtime context response is malformed")
     })?;
     if decoded.schema_version != TOKEN_CONTEXT_SCHEMA
-        || decoded.project_id == 0
-        || decoded.project_id > i64::MAX as u64
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.token.0.is_empty()
         || decoded.token.0.len() > MAX_TOKEN_BYTES
@@ -2024,14 +2012,14 @@ fn redeem_response(
 fn load_application_response(
     body: &[u8],
     binding: &RuntimeContextRedemptionBinding<'_>,
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
 ) -> Result<RuntimeApplicationVersion, RuntimeContextError> {
     let decoded: ApplicationVersionResponse = serde_json::from_slice(body).map_err(|_| {
         RuntimeContextError::InvalidResponse("the nested application response is malformed")
     })?;
     if decoded.schema_version != APPLICATION_VERSION_SCHEMA
-        || decoded.project_id == 0
+        || !decoded.project_id.is_valid()
         || decoded.project_id.to_string() != binding.resource_project_id
         || decoded.application_id != application_id
         || decoded.version_id != version_id
@@ -2136,7 +2124,7 @@ fn load_attachment_response(
     // request selected means the two ends disagree about what was authorized —
     // which must fail the read, never silently enrich a prompt.
     let (project_id, decoded_bucket, decoded_name) = identity;
-    if project_id == 0
+    if !project_id.is_valid()
         || project_id.to_string() != binding.resource_project_id
         || decoded_bucket != bucket
         || decoded_name != name
@@ -2256,17 +2244,17 @@ fn bounded_reference(value: &str) -> bool {
         && !value.bytes().any(|byte| matches!(byte, b'\r' | b'\n' | 0))
 }
 
-fn canonical_positive_integer(value: &str) -> bool {
-    value.parse::<u64>().is_ok_and(|parsed| {
-        parsed > 0 && i64::try_from(parsed).is_ok() && parsed.to_string() == value
-    })
+/// A project id in canonical GUID text (lower case, with dashes), not the
+/// all-zero GUID. A number or any other form is refused.
+fn canonical_project(value: &str) -> bool {
+    value.parse::<ProjectId>().is_ok_and(ProjectId::is_valid)
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuntimeContextResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     token: SecretToken,
     /// Served only because this worker accepts it, and only for a cloud
     /// turn; absent otherwise. Its own keys are as strict as these.
@@ -2285,7 +2273,7 @@ struct RuntimeContextResponse {
 struct AttachmentObjectResponse {
     #[allow(dead_code)] // Matched before this struct is decoded.
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     name: String,
     #[allow(dead_code)] // Carried for diagnostics; the bytes decide, not the type.
@@ -2299,7 +2287,7 @@ struct AttachmentObjectResponse {
 struct AttachmentObjectResponseV2 {
     #[allow(dead_code)] // Matched before this struct is decoded.
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     name: String,
     #[allow(dead_code)] // Carried for diagnostics; the bytes decided, not the type.
@@ -2332,9 +2320,9 @@ pub(crate) struct AgentMemoryRememberRequest {
     /// FU-353: omitted on root calls (strict version-skew compatibility with
     /// older Main's `DisallowUnknownFields`); both set on nested agent calls.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_application_id: Option<u64>,
+    pub(crate) target_application_id: Option<ApplicationId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_version_id: Option<u64>,
+    pub(crate) target_version_id: Option<ApplicationVersionId>,
 }
 
 /// The recall tool's request.
@@ -2344,9 +2332,9 @@ pub(crate) struct AgentMemoryRecallRequest {
     pub(crate) limit: u32,
     /// FU-353: omitted on root calls; both set on nested agent calls.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_application_id: Option<u64>,
+    pub(crate) target_application_id: Option<ApplicationId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_version_id: Option<u64>,
+    pub(crate) target_version_id: Option<ApplicationVersionId>,
 }
 
 /// The forget tool's request.
@@ -2356,9 +2344,9 @@ pub(crate) struct AgentMemoryForgetRequest {
     pub(crate) entry_id: String,
     /// FU-353: omitted on root calls; both set on nested agent calls.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_application_id: Option<u64>,
+    pub(crate) target_application_id: Option<ApplicationId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) target_version_id: Option<u64>,
+    pub(crate) target_version_id: Option<ApplicationVersionId>,
 }
 
 /// The `hand_floor` tool's request (`RuntimeHandFloorRequest` in Main).
@@ -2529,7 +2517,7 @@ fn hand_floor_response(body: &[u8]) -> Result<Value, RuntimeContextError> {
 /// accepted execution.
 trait AgentMemoryEnvelope {
     fn schema_version(&self) -> &str;
-    fn project_id(&self) -> u64;
+    fn project_id(&self) -> ProjectId;
 }
 
 /// Main's answer to a remember call: the entry and the status it landed in
@@ -2538,7 +2526,7 @@ trait AgentMemoryEnvelope {
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentMemoryRemembered {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     pub(crate) entry_id: String,
     pub(crate) status: String,
 }
@@ -2560,7 +2548,7 @@ pub(crate) struct AgentMemoryRecalledEntry {
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentMemoryRecalled {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     pub(crate) entries: Vec<AgentMemoryRecalledEntry>,
 }
 
@@ -2569,7 +2557,7 @@ pub(crate) struct AgentMemoryRecalled {
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentMemoryForgotten {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     pub(crate) forgotten: bool,
 }
 
@@ -2579,7 +2567,7 @@ macro_rules! agent_memory_envelope {
             fn schema_version(&self) -> &str {
                 &self.schema_version
             }
-            fn project_id(&self) -> u64 {
+            fn project_id(&self) -> ProjectId {
                 self.project_id
             }
         }
@@ -2632,7 +2620,7 @@ where
         RuntimeContextError::InvalidResponse("the agent memory response is malformed")
     })?;
     if decoded.schema_version() != schema
-        || decoded.project_id() == 0
+        || !decoded.project_id().is_valid()
         || decoded.project_id().to_string() != binding.resource_project_id
     {
         return Err(RuntimeContextError::AuthorizationFailed(
@@ -2646,7 +2634,7 @@ where
 #[serde(deny_unknown_fields)]
 struct SkillWriteResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     skill_id: String,
     name: String,
     created: bool,
@@ -2656,7 +2644,7 @@ struct SkillWriteResponse {
 #[serde(deny_unknown_fields)]
 struct ProjectContextWriteResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     content_bytes: u64,
     enabled: bool,
     created: bool,
@@ -2666,7 +2654,7 @@ struct ProjectContextWriteResponse {
 #[serde(deny_unknown_fields)]
 struct ArtifactListResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     files: Vec<ArtifactFileResponse>,
     truncated: bool,
@@ -2685,7 +2673,7 @@ struct ArtifactFileResponse {
 #[serde(deny_unknown_fields)]
 struct ArtifactReadResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     name: String,
     media_type: String,
@@ -2701,7 +2689,7 @@ struct ArtifactReadResponse {
 #[serde(deny_unknown_fields)]
 struct ArtifactWriteResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     name: String,
     media_type: String,
@@ -2712,7 +2700,7 @@ struct ArtifactWriteResponse {
 #[serde(deny_unknown_fields)]
 struct ArtifactDeleteResponse {
     schema_version: String,
-    project_id: u64,
+    project_id: ProjectId,
     bucket: String,
     name: String,
     deleted: bool,
@@ -2722,9 +2710,9 @@ struct ArtifactDeleteResponse {
 #[serde(deny_unknown_fields)]
 struct ApplicationVersionResponse {
     schema_version: String,
-    project_id: u64,
-    application_id: u64,
-    version_id: u64,
+    project_id: ProjectId,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     #[serde(default)]
     frozen_definition_sha256: OptionalFrozenDefinitionDigest,
     version_details: Map<String, Value>,

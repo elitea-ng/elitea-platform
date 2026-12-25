@@ -32,7 +32,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -44,33 +43,6 @@ const (
 	markdownImagesMigration      = "shared/0351_markdown_images_default.sql"
 	markdownImagesBootstrap      = "../infra/db/migrations/001_initial.sql"
 )
-
-// corpusWithout is the migration corpus without the file under test.
-type corpusWithout struct {
-	fs.FS
-	skip string
-}
-
-func (c corpusWithout) Open(name string) (fs.File, error) {
-	if name == c.skip {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
-	}
-	return c.FS.Open(name)
-}
-
-func (c corpusWithout) ReadDir(name string) ([]fs.DirEntry, error) {
-	entries, err := fs.ReadDir(c.FS, name)
-	if err != nil {
-		return nil, err
-	}
-	kept := entries[:0:0]
-	for _, entry := range entries {
-		if name+"/"+entry.Name() != c.skip {
-			kept = append(kept, entry)
-		}
-	}
-	return kept, nil
-}
 
 var (
 	preMarkdownImagesOnce     sync.Once
@@ -87,11 +59,6 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the markdown image host list integration tests", markdownImagesDatabaseURLEnv)
 	}
 	preMarkdownImagesOnce.Do(func() {
-		bootstrap, err := os.ReadFile(markdownImagesBootstrap)
-		if err != nil {
-			preMarkdownImagesErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -100,10 +67,7 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer adminPool.Close()
-		preMarkdownImagesTemplate, preMarkdownImagesErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			Files: corpusWithout{FS: platformmigrations.Files, skip: markdownImagesMigration},
-			Seed:  string(bootstrap),
-		})
+		preMarkdownImagesTemplate, preMarkdownImagesErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	if preMarkdownImagesErr != nil {
 		t.Fatalf("build the pre-0351 template: %v", preMarkdownImagesErr)
@@ -130,6 +94,13 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("open isolated pool: %v", err)
 	}
+	// Rewind to the state before 0351: the converted template has already run
+	// the migration, so the rows it wrote are removed; the migration file is
+	// then executed by the test, as the runner would on an upgraded database.
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.platform_config WHERE section = 'markdown_images'`); err != nil {
+		pool.Close()
+		t.Fatalf("rewind the markdown_images section: %v", err)
+	}
 	t.Cleanup(func() {
 		pool.Close()
 		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -144,21 +115,19 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// applyMarkdownImagesMigration applies 0351 through the ledgered runner, then
-// executes the file once more, so every case also proves it idempotent.
+// applyMarkdownImagesMigration executes 0351 twice, so every case also proves it idempotent.
 func applyMarkdownImagesMigration(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply 0351: %v", err)
-	}
 	body, err := fs.ReadFile(platformmigrations.Files, markdownImagesMigration)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("re-apply 0351: %v", err)
+	for run := 1; run <= 2; run++ {
+		if _, err := pool.Exec(ctx, string(body)); err != nil {
+			t.Fatalf("apply 0351 (run %d): %v", run, err)
+		}
 	}
 }
 

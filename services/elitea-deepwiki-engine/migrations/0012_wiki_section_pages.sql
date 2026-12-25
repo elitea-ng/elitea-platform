@@ -1,3 +1,13 @@
+-- REWRITTEN (ADR-0068, GUIDs). The released text of this file has the
+-- checksum 31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801;
+-- the engine's migration runner accepts it for a database that applied it
+-- (`storage::migrate::REWRITTEN`). The released text gave `project_id` the
+-- number type. A database that comes from a release without this table gets
+-- its GUIDs in the upgrade BEFORE this file runs, so `wikis.project_id` is a
+-- uuid by then, and a number cannot reference it. The column now takes the
+-- type that `wikis.project_id` has. Where that is still a number, the table
+-- is the same as before, and 0013 changes both.
+--
 -- What the section index last read of each wiki page (#4013).
 --
 -- Migration 0011 indexes a wiki's page sections when a generation
@@ -22,8 +32,11 @@
 --
 -- 0001 to 0011 are applied and checksummed; they are not edited.
 
+DO $$
+BEGIN
+    EXECUTE format($ddl$
 CREATE TABLE IF NOT EXISTS wiki_section_pages (
-    project_id      INTEGER     NOT NULL,
+    project_id      %s     NOT NULL,
     wiki_id         TEXT        NOT NULL,
     page_key        TEXT        NOT NULL,
     wiki_version_id TEXT        NOT NULL DEFAULT '',
@@ -32,4 +45,11 @@ CREATE TABLE IF NOT EXISTS wiki_section_pages (
     PRIMARY KEY (project_id, wiki_id, page_key),
     FOREIGN KEY (project_id, wiki_id)
         REFERENCES wikis (project_id, wiki_id) ON DELETE CASCADE
-);
+)
+$ddl$, (
+        SELECT format_type(atttypid, atttypmod)
+        FROM pg_attribute
+        WHERE attrelid = 'wikis'::regclass AND attname = 'project_id'
+    ));
+END
+$$;

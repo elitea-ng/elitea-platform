@@ -71,7 +71,7 @@ export const getSearchMarketplaceListingsResponseMock =
       {
         id: "7",
         kind: "agent",
-        entity_id: "42",
+        entity_id: "1732b557-827c-4275-aef7-b38615fe7963",
         name: "Changelog Writer",
         description: "Drafts release notes from merged pull requests.",
         category: "Development",
@@ -79,7 +79,7 @@ export const getSearchMarketplaceListingsResponseMock =
         publisher: { id: "3", name: "Dana Owner" },
         tier: "medium",
         current_version: {
-          id: "311",
+          id: "a62696f1-c4a4-457d-8cc0-e55fe1d0962b",
           name: "v2.3",
           published_at: "2026-10-30T09:00:00Z",
         },
@@ -113,7 +113,7 @@ export const getGetMarketplaceListingResponseMock = (
   listing: {
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    entity_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
     icon_url: faker.helpers.arrayElement([
@@ -142,7 +142,7 @@ export const getGetMarketplaceListingResponseMock = (
     current_version: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         {
-          id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          id: faker.string.uuid(),
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           published_at: faker.date.past().toISOString().slice(0, 19) + "Z",
         },
@@ -172,9 +172,9 @@ export const getGetMarketplaceListingResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      application_id: faker.string.uuid(),
       mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      version_id: faker.string.uuid(),
       version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     })),
   },
@@ -197,7 +197,7 @@ export const getGetMarketplaceListingResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state_reason: faker.helpers.arrayElement([
@@ -235,7 +235,7 @@ export const getGetMarketplaceListingResponseMock = (
   can_moderate: faker.datatype.boolean(),
   team: faker.helpers.arrayElement([
     {
-      version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      version_id: faker.string.uuid(),
       floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
       lead_position: faker.number.int({ min: 0, max: 16 }),
       members: Array.from(
@@ -244,7 +244,7 @@ export const getGetMarketplaceListingResponseMock = (
       ).map(() => ({
         position: faker.number.int({ min: 1, max: 16 }),
         listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        version_id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         description: faker.string.alpha({ length: { min: 10, max: 20 } }),
         icon_url: faker.helpers.arrayElement([
@@ -273,7 +273,7 @@ export const getGetMarketplaceListingResponseMock = (
           has_write_tools: faker.datatype.boolean(),
         },
         hired_application_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           null,
         ]),
       })),
@@ -288,7 +288,7 @@ export const getUpdateMarketplaceListingResponseMock = (
 ): MarketplaceListingSummary => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  entity_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
   icon_url: faker.helpers.arrayElement([
@@ -317,7 +317,7 @@ export const getUpdateMarketplaceListingResponseMock = (
   current_version: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
       {
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         published_at: faker.date.past().toISOString().slice(0, 19) + "Z",
       },
@@ -347,9 +347,9 @@ export const getUpdateMarketplaceListingResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    application_id: faker.string.uuid(),
     mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    version_id: faker.string.uuid(),
     version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   })),
   ...overrideResponse,
@@ -358,7 +358,7 @@ export const getUpdateMarketplaceListingResponseMock = (
 export const getSetMarketplaceVersionStateResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceVersion, object>> = {},
 ): MarketplaceVersion => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state_reason: faker.helpers.arrayElement([
@@ -394,8 +394,8 @@ export const getSetMarketplaceVersionStateResponseMock = (
 export const getHireMarketplaceListingResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceHireResult, object>> = {},
 ): MarketplaceHireResult => ({
-  application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  application_id: faker.string.uuid(),
+  version_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tools_enabled: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
@@ -410,7 +410,7 @@ export const getPublishMarketplaceTeamResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceTeamPublishResult, object>> = {},
 ): MarketplaceTeamPublishResult => ({
   listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  version_id: faker.string.uuid(),
   version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
@@ -419,7 +419,7 @@ export const getPublishMarketplaceTeamResponseMock = (
 export const getHireMarketplaceTeamResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceTeamHireResult, object>> = {},
 ): MarketplaceTeamHireResult => ({
-  team_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  team_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   members: Array.from(
@@ -427,8 +427,8 @@ export const getHireMarketplaceTeamResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     position: faker.number.int(),
-    application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    application_id: faker.string.uuid(),
+    version_id: faker.string.uuid(),
     reused: faker.datatype.boolean(),
     tools_enabled: faker.datatype.boolean(),
     awaiting_approval: faker.datatype.boolean(),
@@ -451,14 +451,14 @@ export const getGetMarketplaceOriginResponseMock = (
   listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   listing_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   listing_state: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  version_id: faker.string.uuid(),
   version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   version_state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   latest_version: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
       {
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         published_at: faker.date.past().toISOString().slice(0, 19) + "Z",
       },
@@ -515,10 +515,7 @@ export const getGetMarketplaceBindingsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     requirement_key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    toolkit_id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
+    toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     disabled: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   })),
   tools_enabled: faker.datatype.boolean(),
@@ -553,10 +550,7 @@ export const getSetMarketplaceBindingsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     requirement_key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    toolkit_id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
+    toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     disabled: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   })),
   tools_enabled: faker.datatype.boolean(),
@@ -573,7 +567,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    version_id: faker.string.uuid(),
     version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     rating: faker.helpers.arrayElement([faker.number.int(), null]),
     body: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -640,7 +634,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     rating_avg: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),
@@ -654,7 +648,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
     report_count: faker.number.int(),
   })),
   overall: {
-    version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     rating_avg: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),
@@ -717,7 +711,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   })),
   can_review: faker.datatype.boolean(),
@@ -725,7 +719,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
     {
       id: faker.string.alpha({ length: { min: 10, max: 20 } }),
       kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      version_id: faker.string.uuid(),
       version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       rating: faker.helpers.arrayElement([faker.number.int(), null]),
       body: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -839,7 +833,7 @@ export const getGetMarketplaceUpgradePlanResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceUpgradePlan, object>> = {},
 ): MarketplaceUpgradePlan => ({
   current_version: {
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -847,7 +841,7 @@ export const getGetMarketplaceUpgradePlanResponseMock = (
     published_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   },
   target_version: {
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -895,10 +889,7 @@ export const getGetMarketplaceUpgradePlanResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     requirement_key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    toolkit_id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
+    toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     disabled: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   })),
   new_requirements: Array.from(
@@ -934,8 +925,8 @@ export const getGetMarketplaceUpgradePlanResponseMock = (
 export const getUpgradeMarketplaceAgentResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceUpgradeResult, object>> = {},
 ): MarketplaceUpgradeResult => ({
-  application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  application_id: faker.string.uuid(),
+  version_id: faker.string.uuid(),
   applied: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
   change_request_id: faker.helpers.arrayElement([
@@ -961,7 +952,7 @@ export const getGetMarketplaceUpstreamReviewResponseMock = (
   base: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
       {
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -973,7 +964,7 @@ export const getGetMarketplaceUpstreamReviewResponseMock = (
     undefined,
   ]),
   theirs: {
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1018,9 +1009,9 @@ export const getGetMarketplaceUpstreamReviewResponseMock = (
 export const getProposeMarketplaceUpstreamMergeResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceUpstreamResult, object>> = {},
 ): MarketplaceUpstreamResult => ({
-  application_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  draft_version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  version_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  application_id: faker.string.uuid(),
+  draft_version_id: faker.string.uuid(),
+  version_id: faker.string.uuid(),
   applied: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
   change_request_id: faker.helpers.arrayElement([

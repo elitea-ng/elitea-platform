@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -103,7 +102,7 @@ RETURNING id`, projectID, name).Scan(&id)
 			return bucket, readErr
 		}
 	}
-	return workspacestore.WorkspaceBucket{}, fmt.Errorf("workspace store: project %d: no free workspace bucket name", projectID)
+	return workspacestore.WorkspaceBucket{}, fmt.Errorf("workspace store: project %s: no free workspace bucket name", projectID)
 }
 
 // WorkspaceBucket reads the project's workspace bucket by type.
@@ -140,7 +139,7 @@ ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID
 // ProjectsWithUnpurgedSegments asks for a COMPLETED journal row, not only for
 // a missing project row: a project missing for any other reason (a partial
 // restore, a failed import) keeps its objects.
-func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error) {
+func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT DISTINCT s.project_id FROM elitea_runtime.workspace_segments AS s
 WHERE s.object_deleted_at IS NULL
@@ -152,9 +151,9 @@ ORDER BY s.project_id LIMIT $1`, limit)
 		return nil, fmt.Errorf("workspace store: orphaned segments: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -528,7 +527,7 @@ WHERE b.id = g.bucket_id AND b.bucket_type = 'workspace'
 	// and the new one inserted above, so the sum is the usage after this
 	// publish.
 	quota := record.MaxProjectBytes > 0
-	quotaKey := "elitea.workspace_quota:" + strconv.FormatInt(record.Thread.ProjectID.Int64(), 10)
+	quotaKey := "elitea.workspace_quota:" + record.Thread.ProjectID.String()
 	if quota {
 		// Blocking, not pg_try_advisory_xact_lock in a retry loop: measured
 		// the same locally, and a retry loop holds the connection through
@@ -870,7 +869,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments
 	return referenced, nil
 }
 
-func (r *WorkspaceStoreRepository) WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error) {
+func (r *WorkspaceStoreRepository) WorkspaceProjects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT project_id FROM elitea_storage.buckets
 WHERE bucket_type = 'workspace' AND deleted_at IS NULL AND project_id > $1
@@ -879,9 +878,9 @@ ORDER BY project_id LIMIT $2`, after, limit)
 		return nil, fmt.Errorf("workspace store: workspace projects: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -896,7 +895,7 @@ ORDER BY project_id LIMIT $2`, after, limit)
 // (it removes only its own keys), and a regenerate strips the two workspace
 // keys. A tenant schema without the chat tables takes no stamp.
 func StampCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string, epoch int64, commit string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil
 	}

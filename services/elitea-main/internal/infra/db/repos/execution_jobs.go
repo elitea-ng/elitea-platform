@@ -169,10 +169,10 @@ func (r *ExecutionJobsRepository) AdmitValidation(ctx context.Context, admission
 		if err != nil {
 			return err
 		}
-		if err := insertInputBundle(ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), admission.Record.Job.ActorID, admission.Record.InputBundle, timing.AdmittedAt); err != nil {
+		if err := insertInputBundle(ctx, tx, resourceProjectID, admission.Record.Job.ActorID, admission.Record.InputBundle, timing.AdmittedAt); err != nil {
 			return err
 		}
-		created, err := insertExecutionJob(ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), r.policy, admission, timing.AdmittedAt)
+		created, err := insertExecutionJob(ctx, tx, resourceProjectID, projectionProjectID, r.policy, admission, timing.AdmittedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A concurrent transaction won the unique idempotency key. Returning a
 			// private replay error forces this transaction to roll back its newly

@@ -23,18 +23,16 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -55,7 +53,7 @@ type emittedSpan struct {
 	Timestamp  *string  `json:"timestamp"`
 	UserID     *int64   `json:"user_id"`
 	UserEmail  *string  `json:"user_email"`
-	ProjectID  *int64   `json:"project_id"`
+	ProjectID  *string  `json:"project_id"`
 	EventType  string   `json:"event_type"`
 	Action     string   `json:"action"`
 	HTTPMethod *string  `json:"http_method"`
@@ -148,7 +146,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
-		t.Fatalf("PUT user_suspend = %d, want 200: %s", response.Code, response.Body.String())
+		t.Fatalf("PUT user_suspend = %d, want 200: %s (%s)", response.Code, response.Body.String(), userGrants(pool))
 	}
 
 	// The write is asynchronous by design (DECISION 3), so the test waits on
@@ -316,7 +314,7 @@ func TestContentTrafficWritesNoAuditRows(t *testing.T) {
 	})
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(
-		http.MethodPost, "/api/v2/elitea_core/pin/prompt_lib/1/agent/2", strings.NewReader(`{}`))))
+		http.MethodPost, "/api/v2/elitea_core/pin/prompt_lib/00000000-0000-0000-0000-000000000001/agent/00000000-0000-0000-0000-000000000002", strings.NewReader(`{}`))))
 
 	flushCtx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
@@ -375,110 +373,46 @@ func unprivilegedAuditTestUser() auth.User {
 
 func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the audit emitter integration test", environment)
+	if testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL")) == "" {
+		t.Skipf("set ELITEA_TEST_DATABASE_URL to run the audit emitter integration test")
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
+	pool := dbtest.New(t).Pool
+	// The template opens the audit chain with two bookkeeping rows. The tests
+	// count the rows their own requests write, so they start from an empty
+	// trail, as a fresh chain is.
+	// The chain's links and heads go with the rows, as a fresh chain has neither:
+	// links of rows that are gone read as "row missing" to the chain walk.
+	if _, err := pool.Exec(context.Background(), `
+DELETE FROM centry.audit_events;
+DELETE FROM elitea_runtime.audit_events_chain;
+DELETE FROM elitea_runtime.audit_events_chain_heads`); err != nil {
+		t.Fatalf("empty the audit trail: %v", err)
 	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open the PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_audit_emit_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create the isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open the isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop the isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	// A suspension revokes the account's browser sessions and native device
-	// sessions in the same transaction (ADR-0025 WP3), so their tables exist
-	// here as they do on every migrated deployment.
-	// 0268 adds the role-use columns the recorder writes (ADR-0059 R1.4a),
-	// and 0275 the elevation flag (R2.8a). 0269 and 0283 are the elevations
-	// the permission resolver reads for a browser session with a reference,
-	// which the console session of asConsoleSession is (ADR-0059 R4.1).
-	for _, migration := range []string{
-		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0368_browser_session_id_hash.sql",
-		"0141_native_auth.sql",
-		"0333_native_device_assembler_keys.sql",
-		// The deactivation hook also ends the person's Form sessions
-		// (ADR-0058 E10.3b).
-		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql",
-		"0268_admin_audit_role_use.sql", "0275_admin_audit_elevation_flag.sql",
-		// 0336 adds actor_label, the recorder's column for a non-user caller
-		// (ADR-0058 E11.1b); with no chain here it adds the column only.
-		"0336_audit_events_chain_form_v3.sql",
-		"0269_admin_elevations.sql", "0283_admin_elevation_items.sql",
-		// 0399 adds the columns that say an agent made the change (ADR-0064).
-		"0399_audit_events_chain_form_v4.sql",
-	} {
-		file := filepath.Join("..", "..", "migrations", "shared", migration)
-		sql, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
-
-	// The table must start empty, or "1 row" below could be a fixture. The
-	// migration creates it and inserts nothing; this asserts that rather than
-	// assuming it.
-	var existing int64
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM centry.audit_events`).Scan(&existing); err != nil {
-		t.Fatalf("count the pre-existing audit rows: %v", err)
-	}
-	if existing != 0 {
-		t.Fatalf("centry.audit_events starts with %d rows; the assertions below assume none", existing)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
+	// Migration 0111 takes the bootstrap roles off user 1, so a fresh template
+	// holds no administrator. These tests are the administrator's requests, so
+	// the test says who that is, as a deployment's own setup does.
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT 1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
+ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("make user 1 an administrator: %v", err)
 	}
 	return pool
+}
+
+// userGrants lists what user 1 holds, for the message of a refusal that the
+// test did not expect: the roles, and the permission rows of the one this file
+// needs.
+func userGrants(pool *pgxpool.Pool) string {
+	var roles, permissions string
+	_ = pool.QueryRow(context.Background(), `
+SELECT coalesce(string_agg(r.mode || '/' || r.name, ', ' ORDER BY r.mode, r.name), '(none)')
+  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = 1`).Scan(&roles)
+	_ = pool.QueryRow(context.Background(), `
+SELECT coalesce(string_agg(DISTINCT r.mode || '/' || r.name || ':' || p.permission, ', '), '(none)')
+  FROM public.auth_core__user_role ur
+  JOIN public.auth_core__role r ON r.id = ur.role_id
+  JOIN public.auth_core__role_permission p ON p.role_id = r.id AND p.permission LIKE 'admin.auth.users%'
+ WHERE ur.user_id = 1`).Scan(&permissions)
+	return "user 1 roles: " + roles + "; admin.auth.users rows: " + permissions
 }

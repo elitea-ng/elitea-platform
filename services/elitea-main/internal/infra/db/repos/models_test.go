@@ -23,23 +23,23 @@ func TestCurrentModelsRepositoryRoutesAuthorizedTenantQuery(t *testing.T) {
 	projects := &currentModelProjectStore{}
 	repository := newCurrentModelsRepositoryForTest(t, projects, queries)
 
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionEmbedding, false)
+	items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionEmbedding, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items) != 1 || items[0].Name != "embedding-one" || items[0].DisplayName == nil ||
-		*items[0].DisplayName != label || items[0].ProjectID != 7 || items[0].Shared {
+		*items[0].DisplayName != label || items[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || items[0].Shared {
 		t.Fatalf("mapped items=%#v", items)
 	}
-	if !reflect.DeepEqual(projects.projectIDs, []int64{7}) || len(projects.options) != 1 ||
+	if !reflect.DeepEqual(projects.projectIDs, []objectids.ProjectID{pn(7)}) || len(projects.options) != 1 ||
 		projects.options[0].IsoLevel != pgx.RepeatableRead || projects.options[0].AccessMode != pgx.ReadOnly {
 		t.Fatalf("project transaction ids=%v options=%#v", projects.projectIDs, projects.options)
 	}
 	wantBounds := sqlcgen.GetCurrentModelCatalogBoundsParams{
-		ProjectID: 7, Section: "embedding", SharedOnly: false, LimitRows: currentModelCatalogQueryRows,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "embedding", SharedOnly: false, LimitRows: currentModelCatalogQueryRows,
 	}
 	wantParams := sqlcgen.ListCurrentModelConfigurationsParams{
-		ProjectID: 7, Section: "embedding", SharedOnly: false, LimitRows: currentModelCatalogQueryRows,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "embedding", SharedOnly: false, LimitRows: currentModelCatalogQueryRows,
 	}
 	if queries.boundCalls != 1 || queries.listCalls != 1 ||
 		!reflect.DeepEqual(queries.boundParams, wantBounds) ||
@@ -80,7 +80,7 @@ func TestCurrentModelsRepositoryPreservesSectionShapesAndPublicSharedFilter(t *t
 		t.Run(test.name, func(t *testing.T) {
 			queries := &currentModelQueriesStub{rows: []sqlcgen.ListCurrentModelConfigurationsRow{test.row}}
 			repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-			items, err := repository.List(context.Background(), objectids.ProjectIDFromInt64(int64(test.row.ProjectID)), test.section, test.sharedOnly)
+			items, err := repository.List(context.Background(), test.row.ProjectID, test.section, test.sharedOnly)
 			if err != nil || len(items) != 1 {
 				t.Fatalf("items=%#v err=%v", items, err)
 			}
@@ -99,7 +99,7 @@ func TestCurrentModelsRepositoryOffersNoVectorStorage(t *testing.T) {
 		currentModelRow(1, 7, configurationapp.CurrentModelSectionVectorStorage, "", false, `{}`),
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionVectorStorage, false)
+	items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionVectorStorage, false)
 	if err != nil || items == nil || len(items) != 0 {
 		t.Fatalf("items=%#v err=%v, want an empty non-nil list", items, err)
 	}
@@ -119,7 +119,7 @@ func TestCurrentModelsRepositoryOrdersLLMDuplicatesForCurrentMaxTokenSelection(t
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
 
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestCurrentModelsRepositoryOrdersLLMDuplicatesForCurrentMaxTokenSelection(t
 
 	response := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
 		Section:      configurationapp.CurrentModelSectionLLM,
-		ProjectID:    7,
+		ProjectID:    objectids.ProjectIDFromTestNumber(7),
 		ProjectItems: items,
 	})
 	if response.Total != 2 || response.DefaultModelName == nil || *response.DefaultModelName != "alpha" {
@@ -166,7 +166,7 @@ func TestCurrentModelsRepositoryUsesLLMDefaultMaxForDuplicateOrdering(t *testing
 			`{"name":"alpha"}`),
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil || len(items) != 2 {
 		t.Fatalf("items=%#v err=%v", items, err)
 	}
@@ -188,7 +188,11 @@ func TestCurrentModelsRepositoryRejectsRowsFromAnotherScope(t *testing.T) {
 		row        sqlcgen.ListCurrentModelConfigurationsRow
 		sharedOnly bool
 	}{
-		{name: "wrong project", row: func() sqlcgen.ListCurrentModelConfigurationsRow { row := valid; row.ProjectID = 8; return row }()},
+		{name: "wrong project", row: func() sqlcgen.ListCurrentModelConfigurationsRow {
+			row := valid
+			row.ProjectID = objectids.ProjectIDFromTestNumber(8)
+			return row
+		}()},
 		{name: "wrong section", row: func() sqlcgen.ListCurrentModelConfigurationsRow { row := valid; row.Section = "embedding"; return row }()},
 		{name: "public row not shared", sharedOnly: true, row: func() sqlcgen.ListCurrentModelConfigurationsRow { row := valid; row.Shared = false; return row }()},
 	}
@@ -197,7 +201,7 @@ func TestCurrentModelsRepositoryRejectsRowsFromAnotherScope(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			queries := &currentModelQueriesStub{rows: []sqlcgen.ListCurrentModelConfigurationsRow{test.row}}
 			repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-			_, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, test.sharedOnly)
+			_, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionLLM, test.sharedOnly)
 			if !errors.Is(err, errCurrentModelRowNotOwned) {
 				t.Fatalf("error=%v", err)
 			}
@@ -251,7 +255,7 @@ func TestCurrentModelsRepositorySkipsMalformedRowsAndKeepsTheGoodOnes(t *testing
 					`{"name":"good-two","context_window":64000}`),
 			}}
 			repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-			items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+			items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionLLM, false)
 			if err != nil {
 				t.Fatalf("one malformed row removed the whole catalogue: %v", err)
 			}
@@ -286,7 +290,7 @@ func TestCurrentModelsRepositoryReadsIntegerFieldsStoredAsStrings(t *testing.T) 
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
 
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -363,15 +367,15 @@ func TestCurrentModelsRepositoryValidatesRequestAndBoundsCatalog(t *testing.T) {
 
 	requests := []struct {
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		section   configurationapp.CurrentModelSection
 	}{
-		{ctx: nil, projectID: 7, section: configurationapp.CurrentModelSectionLLM},
-		{ctx: context.Background(), projectID: 0, section: configurationapp.CurrentModelSectionLLM},
-		{ctx: context.Background(), projectID: 7, section: configurationapp.CurrentModelSection("unknown")},
+		{ctx: nil, projectID: pn(7), section: configurationapp.CurrentModelSectionLLM},
+		{ctx: context.Background(), projectID: objectids.ProjectID{}, section: configurationapp.CurrentModelSectionLLM},
+		{ctx: context.Background(), projectID: pn(7), section: configurationapp.CurrentModelSection("unknown")},
 	}
 	for _, request := range requests {
-		_, err := repository.List(request.ctx, objectids.ProjectIDFromInt64(int64(request.projectID)), request.section, false)
+		_, err := repository.List(request.ctx, request.projectID, request.section, false)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}
@@ -390,7 +394,7 @@ func TestCurrentModelsRepositoryValidatesRequestAndBoundsCatalog(t *testing.T) {
 	for index := range queries.rows {
 		queries.rows[index] = currentModelRow(int32(index+1), 7, configurationapp.CurrentModelSectionEmbedding, label, false, `{"name":"model"}`)
 	}
-	_, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionEmbedding, false)
+	_, err := repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionEmbedding, false)
 	if !errors.Is(err, errCurrentModelCatalogTooLarge) {
 		t.Fatalf("catalog limit error=%v", err)
 	}
@@ -403,7 +407,7 @@ func TestCurrentModelsRepositoryValidatesRequestAndBoundsCatalog(t *testing.T) {
 	queries.rows = []sqlcgen.ListCurrentModelConfigurationsRow{
 		currentModelRow(1, 7, configurationapp.CurrentModelSectionEmbedding, label, false, oversizedData),
 	}
-	_, err = repository.List(context.Background(), 7, configurationapp.CurrentModelSectionEmbedding, false)
+	_, err = repository.List(context.Background(), objectids.ProjectIDFromTestNumber(7), configurationapp.CurrentModelSectionEmbedding, false)
 	if !errors.Is(err, errCurrentModelCatalogTooLarge) {
 		t.Fatalf("catalog byte limit error=%v", err)
 	}
@@ -436,7 +440,7 @@ func newCurrentModelsRepositoryForTest(t *testing.T, projects projectStore, quer
 }
 
 func currentModelRow(
-	id, projectID int32,
+	id int32, projectNumber uint64,
 	section configurationapp.CurrentModelSection,
 	label string,
 	shared bool,
@@ -448,18 +452,18 @@ func currentModelRow(
 		displayName = &value
 	}
 	return sqlcgen.ListCurrentModelConfigurationsRow{
-		ID: id, ProjectID: projectID, Label: displayName, EliteaTitle: "title-" + strconv.FormatInt(int64(id), 10),
+		ID: id, ProjectID: pn(projectNumber), Label: displayName, EliteaTitle: "title-" + strconv.FormatInt(int64(id), 10),
 		Section: string(section), Data: []byte(data), Shared: shared,
 	}
 }
 
 type currentModelProjectStore struct {
-	projectIDs []int64
+	projectIDs []objectids.ProjectID
 	options    []pgx.TxOptions
 }
 
 func (s *currentModelProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectIDs = append(s.projectIDs, projectID.Int64())
+	s.projectIDs = append(s.projectIDs, projectID)
 	s.options = append(s.options, options)
 	return fn(nil)
 }

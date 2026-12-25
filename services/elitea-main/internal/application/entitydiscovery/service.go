@@ -241,8 +241,8 @@ func (svc *Service) SearchOptions(ctx context.Context, project string, values ur
 				if e != nil {
 					return nil, apierr.BadRequest("invalid include_shared")
 				}
-				if enabled && project != strconv.Itoa(publicproject.ID()) {
-					publicSchema, e := tenantschema.Quote(strconv.Itoa(publicproject.ID()))
+				if publicProject := publicproject.IDString(); enabled && publicProject != "" && project != publicProject {
+					publicSchema, e := tenantschema.Quote(publicProject)
 					if e != nil {
 						return nil, e
 					}

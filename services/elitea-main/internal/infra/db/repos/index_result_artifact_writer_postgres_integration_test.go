@@ -290,7 +290,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 	})
 
 	t.Run("CommitArtifact rejects a GET grant laundered from S15's own grant table", func(t *testing.T) {
-		bucketRow, err := writer.requireBucket(ctx, objectids.ProjectID(mustParseProjectID(t, expected.ResourceProjectID)))
+		bucketRow, err := writer.requireBucket(ctx, mustParseProjectID(t, expected.ResourceProjectID))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -303,7 +303,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 		digestAlg := "sha256"
 		digest := getRequest.Artifact.Digest
 		if _, err := writer.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-			ID: getGrantID, ProjectID: objectids.ProjectID(mustParseProjectID(t, expected.ResourceProjectID)), BucketID: bucketRow.ID,
+			ID: getGrantID, ProjectID: mustParseProjectID(t, expected.ResourceProjectID), BucketID: bucketRow.ID,
 			Key: getGrantID, Method: "GET", ContentType: getRequest.Artifact.MediaType,
 			MaxBytes: int64(getRequest.Artifact.ByteLength), DigestAlg: &digestAlg, Digest: digest[:],
 			ExpiresAt: time.Now().Add(indexArtifactGrantTTL),
@@ -318,7 +318,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 	t.Run("CommitArtifact rejects a grant minted for a different bucket", func(t *testing.T) {
 		projectID := mustParseProjectID(t, expected.ResourceProjectID)
 		foreignBucket, err := writer.buckets.CreateBucket(ctx, NewBucketInput{
-			ProjectID: objectids.ProjectID(projectID), Name: "foreign-bucket-not-index-artifacts", DisplayName: "foreign", BucketType: "system",
+			ProjectID: projectID, Name: "foreign-bucket-not-index-artifacts", DisplayName: "foreign", BucketType: "system",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -332,7 +332,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 		digestAlg := "sha256"
 		digest := foreignRequest.Artifact.Digest
 		if _, err := writer.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-			ID: foreignGrantID, ProjectID: objectids.ProjectID(projectID), BucketID: foreignBucket.ID,
+			ID: foreignGrantID, ProjectID: projectID, BucketID: foreignBucket.ID,
 			Key: foreignGrantID, Method: "PUT", ContentType: foreignRequest.Artifact.MediaType,
 			MaxBytes: int64(foreignRequest.Artifact.ByteLength), DigestAlg: &digestAlg, Digest: digest[:],
 			ExpiresAt: time.Now().Add(indexArtifactGrantTTL),
@@ -362,7 +362,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 	})
 }
 
-func mustParseProjectID(t *testing.T, value string) int64 {
+func mustParseProjectID(t *testing.T, value string) objectids.ProjectID {
 	t.Helper()
 	id, err := parseProjectID(value)
 	if err != nil {

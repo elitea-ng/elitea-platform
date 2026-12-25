@@ -2,7 +2,7 @@
 SELECT EXISTS (
            SELECT 1
            FROM centry.project
-           WHERE id = sqlc.arg(project_id)::bigint
+           WHERE id = sqlc.arg(project_id)
        ) AS project_exists,
        EXISTS (
            SELECT 1

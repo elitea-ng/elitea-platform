@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,9 +77,9 @@ func projectAnswer(
 ) {
 	t.Helper()
 	ctx := context.Background()
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT id FROM %q.chat_conversations WHERE uuid = $1::uuid`, schema),
+		SELECT id FROM %q.chat_conversations WHERE id = $1::uuid`, schema),
 		conversationUUID).Scan(&conversationID); err != nil {
 		t.Fatalf("resolve conversation %s: %v", conversationUUID, err)
 	}
@@ -203,8 +204,8 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 	if request.ActorUserID != callerUserID {
 		t.Fatalf("ActorUserID = %d, want %d", request.ActorUserID, callerUserID)
 	}
-	if request.ProjectID != 1 {
-		t.Fatalf("ProjectID = %d, want 1", request.ProjectID)
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+		t.Fatalf("ProjectID = %s, want the default project", request.ProjectID)
 	}
 
 	// THE DISCRIMINATING ASSERTION. The participant the turn is addressed to
@@ -212,10 +213,11 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 	// to the application version that backs the tool that was called. Asserting
 	// only that rows exist would pass against a conversation pointing at some
 	// other agent.
-	var resolvedApplicationID, resolvedVersionID int64
+	var resolvedApplicationID objectids.ApplicationID
+	var resolvedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		SELECT (target_participant.entity_meta ->> 'id')::bigint,
-		       (target_mapping.entity_settings ->> 'version_id')::bigint
+		SELECT (target_participant.entity_meta ->> 'id')::uuid,
+		       (target_mapping.entity_settings ->> 'version_id')::uuid
 		FROM %[1]q.chat_conversations AS conversation
 		JOIN %[1]q.chat_participant_mapping AS author_mapping
 		  ON author_mapping.conversation_id = conversation.id
@@ -230,15 +232,15 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		  ON target_participant.id = target_mapping.participant_id
 		 AND target_participant.entity_name = 'application'
 		JOIN %[1]q.application_versions AS application_version
-		  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
-		 AND application_version.application_id = (target_participant.entity_meta ->> 'id')::integer
-		WHERE conversation.uuid = $1::uuid`, homeSchema),
+		  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
+		 AND application_version.application_id = (target_participant.entity_meta ->> 'id')::uuid
+		WHERE conversation.id = $1::uuid`, homeSchema),
 		request.ConversationUUID, callerUserID, request.TargetParticipantID,
 	).Scan(&resolvedApplicationID, &resolvedVersionID); err != nil {
 		t.Fatalf("the created conversation does not resolve as a runtime turn: %v", err)
 	}
 	if resolvedVersionID != versionID {
-		t.Fatalf("resolved version = %d, want the tagged agent's version %d", resolvedVersionID, versionID)
+		t.Fatalf("resolved version = %s, want the tagged agent's version %s", resolvedVersionID, versionID)
 	}
 
 	// And the conversation is visible rather than hidden — the whole reason
@@ -247,7 +249,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 	var meta map[string]any
 	var rawMeta []byte
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		SELECT source, meta FROM %q.chat_conversations WHERE uuid = $1::uuid`, homeSchema),
+		SELECT source, meta FROM %q.chat_conversations WHERE id = $1::uuid`, homeSchema),
 		request.ConversationUUID).Scan(&source, &rawMeta); err != nil {
 		t.Fatalf("read created conversation: %v", err)
 	}
@@ -468,7 +470,7 @@ func TestResourceScopedCallRunsTheNamedVersion(t *testing.T) {
 		projectAnswer(t, pool, homeSchema, request.ConversationUUID, responseMessageID, completedMeta, "done")
 	}
 
-	target := fmt.Sprintf("/app/%s/mcp/agent/%d", homeProject, versionID)
+	target := fmt.Sprintf("/app/%s/mcp/agent/%s", homeProject, versionID)
 	result := callTool(t, pool, start, target, "Direct_Agent", "go")
 
 	if _, present := result["isError"]; present {
@@ -477,16 +479,16 @@ func TestResourceScopedCallRunsTheNamedVersion(t *testing.T) {
 	if len(start.requests) != 1 {
 		t.Fatalf("start called %d times, want once", len(start.requests))
 	}
-	var resolvedVersionID int64
+	var resolvedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		SELECT (mapping.entity_settings ->> 'version_id')::bigint
+		SELECT (mapping.entity_settings ->> 'version_id')::uuid
 		FROM %[1]q.chat_participant_mapping AS mapping
 		WHERE mapping.participant_id = $1`, homeSchema),
 		start.requests[0].TargetParticipantID).Scan(&resolvedVersionID); err != nil {
 		t.Fatalf("read participant mapping: %v", err)
 	}
 	if resolvedVersionID != versionID {
-		t.Fatalf("version = %d, want the version named in the URL %d", resolvedVersionID, versionID)
+		t.Fatalf("version = %s, want the version named in the URL %s", resolvedVersionID, versionID)
 	}
 }
 
@@ -507,7 +509,7 @@ func TestResourceScopedPipelineCallRunsTheNamedPipelineVersion(t *testing.T) {
 		projectAnswer(t, pool, homeSchema, request.ConversationUUID, responseMessageID, completedMeta, "pipeline done")
 	}
 
-	target := fmt.Sprintf("/app/%s/mcp/pipeline/%d", homeProject, versionID)
+	target := fmt.Sprintf("/app/%s/mcp/pipeline/%s", homeProject, versionID)
 	result := callTool(t, pool, start, target, "Release_Pipeline", "prepare the release")
 
 	if got := resultText(t, result); got != "pipeline done" {
@@ -516,15 +518,15 @@ func TestResourceScopedPipelineCallRunsTheNamedPipelineVersion(t *testing.T) {
 	if len(start.requests) != 1 {
 		t.Fatalf("start called %d times, want once", len(start.requests))
 	}
-	var resolvedVersionID int64
+	var resolvedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		SELECT (mapping.entity_settings ->> 'version_id')::bigint
+		SELECT (mapping.entity_settings ->> 'version_id')::uuid
 		FROM %[1]q.chat_participant_mapping AS mapping
 		WHERE mapping.participant_id = $1`, homeSchema),
 		start.requests[0].TargetParticipantID).Scan(&resolvedVersionID); err != nil {
 		t.Fatalf("read pipeline participant mapping: %v", err)
 	}
 	if resolvedVersionID != versionID {
-		t.Fatalf("version = %d, want the pipeline version named in the URL %d", resolvedVersionID, versionID)
+		t.Fatalf("version = %s, want the pipeline version named in the URL %s", resolvedVersionID, versionID)
 	}
 }

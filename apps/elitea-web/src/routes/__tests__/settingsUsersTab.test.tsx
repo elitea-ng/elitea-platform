@@ -33,7 +33,7 @@ import { server } from '../../test/setup';
 
 const BASE = 'http://elitea.test/api/v2';
 /** Neither of the two projects below, so nothing here is the public project. */
-const PUBLIC_PROJECT_ID = '11';
+const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);

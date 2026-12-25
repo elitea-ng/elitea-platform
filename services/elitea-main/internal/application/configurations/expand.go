@@ -137,7 +137,7 @@ func (s *CurrentExpansionService) Expand(
 	ctx context.Context,
 	request CurrentExpansionRequest,
 ) (map[string]any, error) {
-	if ctx == nil || request.Payload == nil || request.CurrentProjectID <= 0 {
+	if ctx == nil || request.Payload == nil || !request.CurrentProjectID.Valid() {
 		return nil, newCurrentExpansionError(CurrentExpansionInvalidCode)
 	}
 	if err := ctx.Err(); err != nil {
@@ -290,7 +290,7 @@ func (w *currentExpansionWalker) expandReference(
 		payload[key] = value
 	}
 	payload["configuration_uuid"] = configuration.UUID
-	payload["configuration_project_id"] = int32(configuration.ProjectID.Int64())
+	payload["configuration_project_id"] = configuration.ProjectID.String()
 	payload["configuration_type"] = configuration.Type
 	return nil
 }
@@ -312,7 +312,7 @@ func (w *currentExpansionWalker) find(
 		return CurrentExpansionConfiguration{}, false, nil
 	}
 	if configuration.ProjectID != projectID ||
-		configuration.ProjectID <= 0 ||
+		!configuration.ProjectID.Valid() ||
 		configuration.UUID == "" ||
 		len(configuration.UUID) > MaxCurrentExpansionIdentifierLength ||
 		configuration.Type == "" ||
@@ -328,13 +328,13 @@ func (w *currentExpansionWalker) resolvePublicProjectID(ctx context.Context) (ob
 	}
 	projectID, err := w.service.scope.PublicProjectID(ctx)
 	if err != nil {
-		return 0, currentExpansionDependencyError(ctx, err)
+		return objectids.ProjectID{}, currentExpansionDependencyError(ctx, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	if projectID <= 0 {
-		return 0, newCurrentExpansionError(CurrentExpansionDependencyCode)
+	if !projectID.Valid() {
+		return objectids.ProjectID{}, newCurrentExpansionError(CurrentExpansionDependencyCode)
 	}
 	w.publicProjectID = projectID
 	w.publicProjectIDResolved = true
@@ -347,13 +347,13 @@ func (w *currentExpansionWalker) resolvePersonalProjectID(ctx context.Context, u
 	}
 	projectID, err := w.service.scope.PersonalProjectID(ctx, userID)
 	if err != nil {
-		return 0, currentExpansionDependencyError(ctx, err)
+		return objectids.ProjectID{}, currentExpansionDependencyError(ctx, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	if projectID <= 0 {
-		return 0, newCurrentExpansionError(CurrentExpansionDependencyCode)
+	if !projectID.Valid() {
+		return objectids.ProjectID{}, newCurrentExpansionError(CurrentExpansionDependencyCode)
 	}
 	w.personalProjectID = projectID
 	w.personalProjectResolved = true

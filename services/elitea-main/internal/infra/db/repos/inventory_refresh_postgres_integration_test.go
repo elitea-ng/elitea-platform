@@ -8,7 +8,7 @@ package repos
 
 import (
 	"context"
-	"strconv"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 const refreshSHA = "0123456789abcdef0123456789abcdef01234567"
@@ -27,40 +28,27 @@ func newRefreshRepo(t *testing.T) *InventoryRefreshRepository {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `
-CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP,
-    type VARCHAR NOT NULL, name VARCHAR(128), description VARCHAR(1024),
-    settings JSONB NOT NULL, author_id INTEGER NOT NULL, meta JSONB NOT NULL DEFAULT '{}')`); err != nil {
-		t.Fatal(err)
-	}
 	return repo
 }
 
 func (r *InventoryRefreshRepository) seedToolkit(t *testing.T, settings string, author int) objectids.ToolkitID {
 	t.Helper()
-	var id objectids.ToolkitID
-	if err := r.pool.QueryRow(t.Context(), `
-INSERT INTO p_1.elitea_tools (type, name, settings, author_id, meta, created_at)
-VALUES ('inventory', 'kg', $1::jsonb, $2, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
-		settings, author).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
+	id := dbtest.On(r.pool).SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{Type: "inventory", Name: "kg", Settings: json.RawMessage(settings), AuthorID: int64(author)})
 	return id
 }
 
 func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedPerson(t *testing.T) {
 	repo := newRefreshRepo(t)
-	toolkit := repo.seedToolkit(t, `{"sources":[41,42,43],"source_configs":{
-	  "41":{"auto_refresh":true,"min_interval_minutes":30,"branch":"dev"},
-	  "42":{"auto_refresh":"true"},"43":{"file_patterns":"*.go"}},"actor_user_id":99}`, 8)
-	other := repo.seedToolkit(t, `{"sources":[7]}`, 8)
+	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041","00000000-0000-0000-0000-000000000042","00000000-0000-0000-0000-000000000043"],"source_configs":{
+	  "00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"min_interval_minutes":30,"branch":"dev"},
+	  "00000000-0000-0000-0000-000000000042":{"auto_refresh":"true"},"00000000-0000-0000-0000-000000000043":{"file_patterns":"*.go"}},"actor_user_id":99}`, 8)
+	other := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000007"]}`, 8)
 	_ = other
-	keys, err := repo.Enabled(t.Context(), 1)
+	keys, err := repo.Enabled(t.Context(), g7Project(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[0] != (refreshapp.Key{ProjectID: 1, ToolkitID: toolkit, SourceID: 41}) {
+	if len(keys) != 1 || keys[0] != (refreshapp.Key{ProjectID: g7Project(1), ToolkitID: toolkit, SourceID: g7Toolkit(41)}) {
 		t.Fatalf("enabled = %+v, want only source 41", keys)
 	}
 	// Nobody confirmed it: the toolkit's AUTHOR (8) and a value in its settings
@@ -76,7 +64,7 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 		t.Fatalf("source = %+v", source)
 	}
 	// A person confirms the scope as saved.
-	grant := refreshapp.Grant{Key: keys[0], ActorUserID: 100, ScopeHash: refreshapp.ScopeHash(source.Settings, 41),
+	grant := refreshapp.Grant{Key: keys[0], ActorUserID: 100, ScopeHash: refreshapp.ScopeHash(source.Settings, g7Toolkit(41)),
 		Fingerprint: refreshapp.Fingerprint("github", map[string]any{"repository": "o/r"}), EnabledAt: time.Now()}
 	if err := repo.Put(t.Context(), grant); err != nil {
 		t.Fatal(err)
@@ -87,20 +75,20 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 	}
 	// Someone changes the branch behind the handler (no record is written):
 	// the confirmation no longer covers it.
-	if _, err := repo.pool.Exec(t.Context(), `UPDATE p_1.elitea_tools SET settings = jsonb_set(settings, '{source_configs,41,branch}', '"secrets"') WHERE id = $1`, toolkit); err != nil {
+	if _, err := repo.pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(settings, '{source_configs,00000000-0000-0000-0000-000000000041,branch}', '"secrets"') WHERE id = $1`, toolkit); err != nil {
 		t.Fatal(err)
 	}
 	if source, _, err = repo.Source(t.Context(), keys[0]); err != nil || source.Confirmed || source.ActorUserID != 0 {
 		t.Fatalf("a changed scope kept its person: %+v %v", source, err)
 	}
 	// Switched off: found, not enabled; a project that is gone is not found.
-	if _, err := repo.pool.Exec(t.Context(), `UPDATE p_1.elitea_tools SET settings = '{"sources":[41]}'::jsonb WHERE id = $1`, toolkit); err != nil {
+	if _, err := repo.pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = '{"sources":["00000000-0000-0000-0000-000000000041"]}'::jsonb WHERE id = $1`, toolkit); err != nil {
 		t.Fatal(err)
 	}
 	if source, found, err := repo.Source(t.Context(), keys[0]); err != nil || !found || source.Enabled {
 		t.Fatalf("a source switched off = %+v found %v err %v", source, found, err)
 	}
-	if _, found, err := repo.Source(t.Context(), refreshapp.Key{ProjectID: 4040, ToolkitID: 1, SourceID: 1}); err != nil || found {
+	if _, found, err := repo.Source(t.Context(), refreshapp.Key{ProjectID: g7Project(4040), ToolkitID: g7Toolkit(1), SourceID: g7Toolkit(1)}); err != nil || found {
 		t.Fatalf("a project that does not exist = found %v err %v", found, err)
 	}
 }
@@ -115,11 +103,11 @@ func TestInventoryRefreshAProjectIsCappedAndClaimsGoRoundTheProjects(t *testing.
 			ids += ","
 			configs += ","
 		}
-		ids += strconv.Itoa(100 + i)
-		configs += `"` + strconv.Itoa(100+i) + `":{"auto_refresh":true}`
+		ids += `"` + g7Toolkit(uint64(100+i)).String() + `"`
+		configs += `"` + g7Toolkit(uint64(100+i)).String() + `":{"auto_refresh":true}`
 	}
 	repo.seedToolkit(t, `{"sources":[`+ids+`],"source_configs":{`+configs+`}}`, 8)
-	keys, err := repo.Enabled(t.Context(), 1)
+	keys, err := repo.Enabled(t.Context(), g7Project(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +115,7 @@ func TestInventoryRefreshAProjectIsCappedAndClaimsGoRoundTheProjects(t *testing.
 		t.Fatalf("a project followed %d sources, the cap is %d", len(keys), refreshapp.MaxSourcesPerProject)
 	}
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	other := refreshapp.Key{ProjectID: 2, ToolkitID: 1, SourceID: 1}
+	other := refreshapp.Key{ProjectID: g7Project(2), ToolkitID: g7Toolkit(1), SourceID: g7Toolkit(1)}
 	if err := repo.Ensure(t.Context(), append(keys, other), now); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +125,7 @@ func TestInventoryRefreshAProjectIsCappedAndClaimsGoRoundTheProjects(t *testing.
 	}
 	hasOther := false
 	for _, state := range claimed {
-		hasOther = hasOther || state.Key.ProjectID == 2
+		hasOther = hasOther || state.Key.ProjectID == g7Project(2)
 	}
 	if len(claimed) != 2 || !hasOther {
 		t.Fatalf("a project with %d sources delayed another: %+v", len(keys), claimed)
@@ -148,7 +136,7 @@ func TestInventoryRefreshAProjectIsCappedAndClaimsGoRoundTheProjects(t *testing.
 // source switched on again wakes it without resetting what it remembers.
 func TestInventoryRefreshAParkedRowIsWokenByTheScanAndKeepsItsCounters(t *testing.T) {
 	repo := newRefreshRepo(t)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 41}
+	key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: g7Toolkit(41)}
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	if err := repo.Ensure(t.Context(), []refreshapp.Key{key}, now); err != nil {
 		t.Fatal(err)
@@ -178,50 +166,50 @@ func TestInventoryRefreshAParkedRowIsWokenByTheScanAndKeepsItsCounters(t *testin
 
 func TestInventoryRefreshKeepForgetsTheGrantsOfSourcesSwitchedOff(t *testing.T) {
 	repo := newRefreshRepo(t)
-	for _, source := range []objectids.ToolkitID{41, 42} {
-		key := refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: source}
+	for _, source := range []objectids.ToolkitID{g7Toolkit(41), g7Toolkit(42)} {
+		key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: source}
 		if err := repo.Put(t.Context(), refreshapp.Grant{Key: key, ActorUserID: 100, ScopeHash: refreshSHA + refreshSHA[:24], EnabledAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.Keep(t.Context(), 1, 40, []objectids.ToolkitID{41}); err != nil {
+	if err := repo.Keep(t.Context(), g7Project(1), g7Toolkit(40), []objectids.ToolkitID{g7Toolkit(41)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := repo.Grant(t.Context(), refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 42}); ok {
+	if _, ok, _ := repo.Grant(t.Context(), refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: g7Toolkit(42)}); ok {
 		t.Fatal("a source switched off kept its grant")
 	}
-	if _, ok, _ := repo.Grant(t.Context(), refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 41}); !ok {
+	if _, ok, _ := repo.Grant(t.Context(), refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: g7Toolkit(41)}); !ok {
 		t.Fatal("a source still on lost its grant")
 	}
 }
 
 func TestInventoryRefreshNoteTouchesOnlyTheTwoDisplayKeys(t *testing.T) {
 	repo := newRefreshRepo(t)
-	toolkit := repo.seedToolkit(t, `{"sources":[41],"llm_model":"m","source_configs":{"41":{"auto_refresh":true,"branch":"dev"}}}`, 8)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: toolkit, SourceID: 41}
+	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041"],"llm_model":"m","source_configs":{"00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"branch":"dev"}}}`, 8)
+	key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: toolkit, SourceID: g7Toolkit(41)}
 	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	if err := repo.Note(t.Context(), key, "inventory.refresh_actor_lost_access", at); err != nil {
 		t.Fatal(err)
 	}
 	var settings string
-	if err := repo.pool.QueryRow(t.Context(), `SELECT settings::text FROM p_1.elitea_tools WHERE id = $1`, toolkit).Scan(&settings); err != nil {
+	if err := repo.pool.QueryRow(t.Context(), `SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolkit).Scan(&settings); err != nil {
 		t.Fatal(err)
 	}
 	got := decodeSettings(settings)
-	entry := got["source_configs"].(map[string]any)["41"].(map[string]any)
+	entry := got["source_configs"].(map[string]any)["00000000-0000-0000-0000-000000000041"].(map[string]any)
 	if entry["auto_refresh_reason"] != "inventory.refresh_actor_lost_access" || entry["auto_refresh_checked_at"] != "2026-12-23T10:00:00Z" ||
 		entry["auto_refresh"] != true || entry["branch"] != "dev" || got["llm_model"] != "m" {
 		t.Fatalf("settings after the note = %s", settings)
 	}
 	// An entry that is not there is not created.
-	gone := refreshapp.Key{ProjectID: 1, ToolkitID: toolkit, SourceID: 99}
+	gone := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: toolkit, SourceID: g7Toolkit(99)}
 	if err := repo.Note(t.Context(), gone, "up_to_date", at); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.pool.QueryRow(t.Context(), `SELECT settings::text FROM p_1.elitea_tools WHERE id = $1`, toolkit).Scan(&settings); err != nil {
+	if err := repo.pool.QueryRow(t.Context(), `SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolkit).Scan(&settings); err != nil {
 		t.Fatal(err)
 	}
-	if _, made := decodeSettings(settings)["source_configs"].(map[string]any)["99"]; made {
+	if _, made := decodeSettings(settings)["source_configs"].(map[string]any)["00000000-0000-0000-0000-000000000099"]; made {
 		t.Fatalf("a note created an entry: %s", settings)
 	}
 }
@@ -231,7 +219,7 @@ func TestInventoryRefreshNoteTouchesOnlyTheTwoDisplayKeys(t *testing.T) {
 func TestInventoryRefreshClaimGivesOneRowToOneReplica(t *testing.T) {
 	repo := newRefreshRepo(t)
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 41}
+	key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: g7Toolkit(41)}
 	if err := repo.Ensure(t.Context(), []refreshapp.Key{key, key}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +256,7 @@ func TestInventoryRefreshClaimGivesOneRowToOneReplica(t *testing.T) {
 func TestInventoryRefreshSaveKeepsWhatWasAdmittedAndMergesTheSharedBudget(t *testing.T) {
 	repo := newRefreshRepo(t)
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 41}
+	key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: g7Toolkit(41)}
 	if err := repo.Ensure(t.Context(), []refreshapp.Key{key}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +305,7 @@ func TestInventoryRefreshScanRunsOnceAPeriodAndGoesOnFromItsCursor(t *testing.T)
 		return got
 	}
 	first := claim(now)
-	if !first.Due || first.Cursor != 0 {
+	if !first.Due || first.Cursor != (objectids.ProjectID{}) {
 		t.Fatalf("the first scan is due from the start: %+v", first)
 	}
 	if claim(now.Add(10 * time.Second)).Due {
@@ -325,20 +313,20 @@ func TestInventoryRefreshScanRunsOnceAPeriodAndGoesOnFromItsCursor(t *testing.T)
 	}
 	// The round stops after project 5 (out of time): it goes on from there on
 	// the next pass, not after a period.
-	if err := repo.ScanAdvance(t.Context(), 5, false); err != nil {
+	if err := repo.ScanAdvance(t.Context(), g7Project(5), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := claim(now.Add(time.Minute)); !got.Due || got.Cursor != 5 {
+	if got := claim(now.Add(time.Minute)); !got.Due || got.Cursor != g7Project(5) {
 		t.Fatalf("the round did not go on after project 5: %+v", got)
 	}
 	// Finished: the next round is due after the period, from the start.
-	if err := repo.ScanAdvance(t.Context(), 9, true); err != nil {
+	if err := repo.ScanAdvance(t.Context(), g7Project(9), true); err != nil {
 		t.Fatal(err)
 	}
 	if claim(now.Add(2*time.Minute)).Due || claim(now.Add(4*time.Minute)).Due {
 		t.Fatal("a round started inside the period")
 	}
-	if got := claim(now.Add(7 * time.Minute)); !got.Due || got.Cursor != 0 {
+	if got := claim(now.Add(7 * time.Minute)); !got.Due || got.Cursor != (objectids.ProjectID{}) {
 		t.Fatalf("the round is due again from the start after the period: %+v", got)
 	}
 }

@@ -9,7 +9,7 @@ import {
 
 describe('buildApplicationValidationKey', () => {
   it('joins projectId, applicationId, versionId with underscores', () => {
-    expect(buildApplicationValidationKey('p1', 42, 7)).toBe('p1_42_7');
+    expect(buildApplicationValidationKey('p1', '00000042-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe('p1_00000042-0000-4000-8001-000000000000_00000007-0000-4000-8001-000000000000');
   });
 
   it('stringifies undefined segments rather than throwing', () => {
@@ -27,8 +27,8 @@ describe('subApplicationValidationKey', () => {
   });
 
   it('builds the sub-agent key when both ids are present', () => {
-    const tool = { type: 'application', settings: { application_id: 5, application_version_id: 9 } };
-    expect(subApplicationValidationKey('p1', tool)).toBe('p1_5_9');
+    const tool = { type: 'application', settings: { application_id: '00000005-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } };
+    expect(subApplicationValidationKey('p1', tool)).toBe('p1_00000005-0000-4000-8001-000000000000_00000009-0000-4000-8001-000000000000');
   });
 });
 
@@ -41,11 +41,11 @@ describe('subApplicationTools', () => {
   it('keeps only application-type tools with both ids', () => {
     const tools = [
       { type: 'github' },
-      { type: 'application', settings: { application_id: 1, application_version_id: 2 } },
+      { type: 'application', settings: { application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000002-0000-4000-8001-000000000000' } },
       { type: 'application', settings: {} },
     ];
     expect(subApplicationTools(tools)).toEqual([
-      { type: 'application', settings: { application_id: 1, application_version_id: 2 } },
+      { type: 'application', settings: { application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000002-0000-4000-8001-000000000000' } },
     ]);
   });
 });

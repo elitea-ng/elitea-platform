@@ -15,6 +15,8 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type indexAdmissionStoreStub struct {
@@ -50,7 +52,7 @@ func TestInputBundleFactoryBuildsTypedReferenceManifestWithoutAliasing(t *testin
 	}
 	model := "gpt-test"
 	inputs := AuthoritativeInputs{
-		ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"confluence","settings":{"token":"secret-ref://42"}}`),
+		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"confluence","settings":{"token":"secret-ref://42"}}`),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		LLMModel:             &model,
 		LLMConfiguration:     json.RawMessage(`{"temperature":0.1}`),
@@ -93,14 +95,14 @@ func TestInputBundleFactoryBindsEmbeddingByReferenceAndDigest(t *testing.T) {
 	binding := EmbeddingBinding{
 		SchemaVersion:          CurrentEmbeddingBindingSchema,
 		ModelName:              "text-embedding-3-small",
-		ResolvedModelGroup:     "1_text-embedding-3-small",
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(1).String() + "_text-embedding-3-small",
 		Route:                  "public",
-		ConfigurationProjectID: 1,
+		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000101",
 		ConfigurationDigest:    configurationDigest,
 	}
 	bundle, indexBinding, err := factory.Build(context.Background(), AuthoritativeInputs{
-		ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"github"}`),
+		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"github"}`),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		EmbeddingBinding:     &binding,
 	})
@@ -116,7 +118,7 @@ func TestInputBundleFactoryBindsEmbeddingByReferenceAndDigest(t *testing.T) {
 	}
 	indexBinding.IndexMetaID = "index-meta-1"
 	indexBinding.IndexMetaCorrelationID = "index-correlation-1"
-	indexBinding.ToolkitID = 19
+	indexBinding.ToolkitID = objectids.ToolkitIDFromTestNumber(19)
 	indexBinding.IndexName = "docs"
 	indexBinding.Initiator = executiondomain.IndexIngestInitiatorUser
 	if err := indexBinding.Validate(bundle); err != nil {
@@ -154,10 +156,10 @@ func TestAdmissionServiceBuildsIndexJobAndPreservesCurrentIdentity(t *testing.T)
 		ClientStreamID:  "stream-1",
 		ClientMessageID: "message-1",
 		SIOEvent:        CurrentIndexSIOEvent,
-		ToolkitID:       19,
+		ToolkitID:       objectids.ToolkitIDFromTestNumber(19),
 		Initiator:       executiondomain.IndexIngestInitiatorUser,
 		Inputs: AuthoritativeInputs{
-			ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"confluence"}`),
+			ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"confluence"}`),
 			ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		},
 	})
@@ -168,7 +170,7 @@ func TestAdmissionServiceBuildsIndexJobAndPreservesCurrentIdentity(t *testing.T)
 		t.Fatalf("unexpected admission outcome: %+v", outcome)
 	}
 	if store.admission.Record.Job.CapabilityID != executiondomain.IndexIngestCapability ||
-		store.admission.Binding.ToolkitID != 19 ||
+		store.admission.Binding.ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		store.admission.Binding.IndexName != "docs" ||
 		store.admission.Binding.IndexMetaID != "index-meta-1" ||
 		store.admission.Binding.IndexMetaCorrelationID != "message-1" ||
@@ -186,7 +188,7 @@ func TestAdmissionServiceBuildsIndexJobAndPreservesCurrentIdentity(t *testing.T)
 func TestIndexAdmissionRejectsContentBeyondDurableEntryLimit(t *testing.T) {
 	value := bytes.Repeat([]byte{'x'}, executiondomain.MaxInputEntryContentBytes+1)
 	inputs := AuthoritativeInputs{
-		ToolkitConfiguration: json.RawMessage(`{"id":1}`),
+		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000001"}`),
 		ToolParameters:       append(json.RawMessage(`{"index_name":"`), append(value, []byte(`"}`)...)...),
 	}
 	if err := inputs.validate(); !errors.Is(err, ErrInvalidAuthoritativeIndexInput) {

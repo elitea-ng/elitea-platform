@@ -91,7 +91,7 @@ type RedriveResult struct {
 }
 
 const redriveSinkSQL = `
-SELECT id::text, name, origin, coalesce(project_id, 0), enabled, type, coalesce(target, '')
+SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), enabled, type, coalesce(target, '')
   FROM elitea_runtime.audit_export_sinks
  WHERE id::text = $1 AND type <> 'internal'`
 

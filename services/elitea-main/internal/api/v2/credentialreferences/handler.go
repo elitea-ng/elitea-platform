@@ -153,12 +153,18 @@ func pendingOf(r repos.CredentialReferenceRecord) *rotationView {
 // List serves GET /admin/credential_references.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	projectID, err := strconv.ParseInt(query.Get("project_id"), 10, 64)
-	if err != nil || projectID <= 0 {
+	if query.Get("project_id") == "" {
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return
 	}
-	filter := repos.CredentialReferenceFilter{TenantProjectID: objectids.ProjectIDFromInt64(projectID), State: credentialgrant.ReferenceState(query.Get("state"))}
+	// Text that is not a project GUID lists the references of a project that
+	// does not exist: nothing.
+	projectID, known := objectids.Param[objectids.ProjectID](query.Get("project_id"))
+	if !known {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []referenceView{}})
+		return
+	}
+	filter := repos.CredentialReferenceFilter{TenantProjectID: projectID, State: credentialgrant.ReferenceState(query.Get("state"))}
 	switch filter.State {
 	case "", credentialgrant.ReferenceStaged, credentialgrant.ReferenceActive, credentialgrant.ReferenceRetiring, credentialgrant.ReferenceRetired:
 	default:
@@ -262,7 +268,7 @@ func (h *Handler) attachment(verb string, write func(context.Context, string, re
 		if !decode(w, r, &body) {
 			return
 		}
-		if body.ProjectID <= 0 || body.ToolkitID <= 0 {
+		if !body.ProjectID.Valid() || !body.ToolkitID.Valid() {
 			writeError(w, http.StatusBadRequest, "project_id and toolkit_id are required")
 			return
 		}
@@ -302,9 +308,10 @@ type pinView struct {
 }
 
 func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment, bool) {
-	toolkitID, err := strconv.ParseInt(chi.URLParam(r, "toolkitID"), 10, 64)
-	if err != nil || toolkitID <= 0 {
-		writeError(w, http.StatusBadRequest, "invalid toolkit id")
+	toolkitID, ok := objectids.Param[objectids.ToolkitID](chi.URLParam(r, "toolkitID"))
+	if !ok {
+		// A number answers as a GUID that no toolkit has.
+		writeError(w, http.StatusNotFound, "toolkit not found")
 		return repos.ToolkitAttachment{}, false
 	}
 	var body pinBody
@@ -312,18 +319,14 @@ func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment,
 		return repos.ToolkitAttachment{}, false
 	}
 	// A DELETE may name the project in the query instead of a body.
-	if raw := r.URL.Query().Get("project_id"); raw != "" && body.ProjectID == 0 {
-		queryProject, parseErr := strconv.ParseInt(raw, 10, 64)
-		if parseErr != nil {
-			queryProject = 0
-		}
-		body.ProjectID = objectids.ProjectIDFromInt64(queryProject)
+	if raw := r.URL.Query().Get("project_id"); raw != "" && body.ProjectID.IsZero() {
+		body.ProjectID, _ = objectids.Param[objectids.ProjectID](raw)
 	}
-	if body.ProjectID <= 0 {
+	if !body.ProjectID.Valid() {
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return repos.ToolkitAttachment{}, false
 	}
-	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
+	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: toolkitID}, true
 }
 
 // PinToolkit serves PUT /admin/agent_identities/{id}/toolkits/{toolkitID}:

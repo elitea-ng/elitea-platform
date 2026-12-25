@@ -100,7 +100,7 @@ export interface PlatformModel {
    */
   readonly share_scope?: string;
   /** Empty for every scope but `projects`. */
-  readonly shared_with?: readonly number[];
+  readonly shared_with?: readonly string[];
   /**
    * The row's stored `data` object, ENTIRE — the merge base the edit dialog
    * writes its own fields over.
@@ -184,7 +184,7 @@ export interface PlatformModelData {
    * not about what the model can do.
    */
   readonly share_scope?: string;
-  readonly shared_with?: readonly number[];
+  readonly shared_with?: readonly string[];
   readonly [field: string]: unknown;
 }
 
@@ -220,7 +220,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
     return {
       items: [],
       total: 0,
-      public_project_id: 0,
+      public_project_id: '',
       model_types: [],
       credential_names: [],
     };
@@ -228,7 +228,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
   const base = {
     items: body.items ?? [],
     total: body.total ?? 0,
-    public_project_id: body.public_project_id ?? 0,
+    public_project_id: body.public_project_id ?? '',
     model_types: body.model_types ?? [],
     credential_names: body.credential_names ?? [],
   };

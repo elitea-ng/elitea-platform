@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
@@ -182,20 +181,20 @@ func refreshFanoutWakeDBActionSnapshot(
 	if json.Unmarshal(input.Application, &appFields) != nil || appFields == nil {
 		return nil
 	}
-	appID, appOK := parsePositiveJSONInt64(appFields["id"])
-	versionID, verOK := parsePositiveJSONInt64(appFields["version_id"])
+	appID, appOK := jsonID[objectids.ApplicationID](appFields["id"])
+	versionID, verOK := jsonID[objectids.ApplicationVersionID](appFields["version_id"])
 	if !appOK || !verOK {
 		// Non-DB or malformed non-pipeline inputs still strip any stale snapshot.
-		appID = 0
-		versionID = 0
+		appID = objectids.ApplicationID{}
+		versionID = objectids.ApplicationVersionID{}
 	}
 	err := freezeDBActionSnapshotOnInput(
 		ctx,
 		loader,
 		target.Turn.ProjectID,
 		target.Turn.ActorUserID,
-		objectids.ApplicationIDFromInt64(appID),
-		objectids.ApplicationVersionIDFromInt64(versionID),
+		appID,
+		versionID,
 		input,
 	)
 	if err == nil {
@@ -208,22 +207,4 @@ func refreshFanoutWakeDBActionSnapshot(
 		return errDBActionWakeAdmission
 	}
 	return errDBActionWakeGoverned
-}
-
-func parsePositiveJSONInt64(raw json.RawMessage) (int64, bool) {
-	if len(raw) == 0 {
-		return 0, false
-	}
-	var n int64
-	if json.Unmarshal(raw, &n) == nil && n > 0 {
-		return n, true
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		parsed, err := strconv.ParseInt(s, 10, 64)
-		if err == nil && parsed > 0 {
-			return parsed, true
-		}
-	}
-	return 0, false
 }

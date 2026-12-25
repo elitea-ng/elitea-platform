@@ -33,7 +33,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -55,7 +55,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 
 	if _, err := NewRetentionPolicyRepo(pool).CreateHold(t.Context(), retention.Hold{
-		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectID(1)), Reason: "matter", CreatedBy: 1,
+		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter", CreatedBy: 1,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 		t.Fatal(err)
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID:         1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:       11,
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 	})
@@ -75,7 +75,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 
 	var questions int
 	if err := pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questions); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questions); err != nil {
 		t.Fatal(err)
 	}
 	if questions != 1 {
@@ -85,7 +85,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	var isError *bool
 	if err := pool.QueryRow(t.Context(), `
 SELECT is_streaming, (meta ->> 'is_error')::boolean
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, responseID).Scan(&streaming, &isError); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, responseID).Scan(&streaming, &isError); err != nil {
 		t.Fatalf("the empty answer is gone: %v", err)
 	}
 	if streaming || isError == nil || *isError {

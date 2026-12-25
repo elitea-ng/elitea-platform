@@ -3,60 +3,24 @@ package mcpoauth_test
 import (
 	"bytes"
 	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
+// testPool is a private converted database (GUID projects and toolkits), with
+// the tables of the shipped migrations.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if dsn == "" {
-		t.Skip("ELITEA_TEST_DATABASE_URL is required for isolated PostgreSQL proof")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	require.NoError(t, err)
-	cfg.MaxConns = 2
-	admin, err := pgxpool.NewWithConfig(ctx, cfg)
-	require.NoError(t, err)
-	name := fmt.Sprintf("elitea_dcr_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-	cfg = cfg.Copy()
-	cfg.ConnConfig.Database = name
-	cfg.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		pool.Close()
-		cleanup, stop := context.WithTimeout(context.Background(), time.Minute)
-		defer stop()
-		_, err := admin.Exec(cleanup, "DROP DATABASE "+quoted)
-		if err != nil {
-			t.Errorf("remove isolated test database: %v", err)
-		}
-		admin.Close()
-	})
-	migration, err := os.ReadFile("../../migrations/shared/0129_mcp_oauth_clients.sql")
-	require.NoError(t, err)
-	for range 2 {
-		_, err = pool.Exec(ctx, string(migration))
-		require.NoError(t, err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.T) {
@@ -65,7 +29,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	key := bytes.Repeat([]byte{7}, 32)
 	store, err := mcpoauth.NewClients(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
-	binding := mcpoauth.Binding{ProjectID: 2, ActorID: 11, ClientID: "issued-client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}
+	binding := mcpoauth.Binding{ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: 11, ClientID: "issued-client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}
 	reference, err := store.Save(ctx, binding, "fixture-client-secret", time.Time{})
 	require.NoError(t, err)
 	require.Len(t, reference, 43)
@@ -90,7 +54,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	group.Wait()
 
 	for name, change := range map[string]func(*mcpoauth.Binding){
-		"project":  func(b *mcpoauth.Binding) { b.ProjectID++ },
+		"project":  func(b *mcpoauth.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(99) },
 		"actor":    func(b *mcpoauth.Binding) { b.ActorID++ },
 		"client":   func(b *mcpoauth.Binding) { b.ClientID += "-other" },
 		"endpoint": func(b *mcpoauth.Binding) { b.TokenEndpoint += "/other" },
@@ -138,7 +102,7 @@ func TestConfidentialClientPruningIsBounded(t *testing.T) {
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_clients
  (id,project_id,actor_id,client_id,token_endpoint,resource,encrypted_credentials,idle_expires_at)
- SELECT lpad(n::text,43,'0'),2,11,'client','https://issuer.example/token','',decode(repeat('01',29),'hex'),now()-interval '1 day'
+ SELECT lpad(n::text,43,'0'),'00000000-0000-0000-0000-000000000002'::uuid,11,'client','https://issuer.example/token','',decode(repeat('01',29),'hex'),now()-interval '1 day'
  FROM generate_series(1,129) n`)
 	require.NoError(t, err)
 	require.NoError(t, sqlcgen.New(pool).PruneMCPOAuthClients(ctx))

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -15,7 +16,7 @@ const planted = "nc-plant-3e1f<&>"
 func rejectedEvent(path string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
 		ID: "0190a6c8-0000-7000-8000-000000002377", Type: securityaudit.TypeAgentApproval,
-		TenantProjectID: 4, Action: ApprovalRejectedAction,
+		GUIDChain: true, ProjectGUID: testProjectGUID(4), Action: ApprovalRejectedAction,
 		Reasons:      []string{"path:" + path, "origin:schedule", "guardrail:sensitive_tool", "action:reject", planted},
 		PrincipalRef: "user:42", ExecutionID: "exec-1", InvocationID: planted, ResourceID: planted,
 		ToolName: "delete_rows", ToolkitName: "crm", ArgumentsDigest: "sha256:" + strings.Repeat("0f", 32),
@@ -27,7 +28,7 @@ func TestApprovalRejectedSignal(t *testing.T) {
 	if !ok {
 		t.Fatal("no signal")
 	}
-	if in.Type != TypeApprovalRejected || in.Disposition != DispositionRejected || in.ProjectID != 4 ||
+	if in.Type != TypeApprovalRejected || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(4)) ||
 		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.ExecutionID != "exec-1" || in.Origin != OriginServer {
 		t.Fatalf("signal = %+v", in)
 	}
@@ -72,9 +73,9 @@ func TestApprovalRejectedSignal(t *testing.T) {
 }
 
 func TestCapReachedSignal(t *testing.T) {
-	stop := safety.CapStop{Source: safety.CapStopSpendCap, ProjectID: 3, ExecutionID: "exec-2", Generation: 1, Cap: "max_spend"}
+	stop := safety.CapStop{Source: safety.CapStopSpendCap, ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), ExecutionID: "exec-2", Generation: 1, Cap: "max_spend"}
 	in, ok := DeriveCapReachedSignal(stop)
-	if !ok || in.Type != TypeCapReached || in.Disposition != DispositionBlocked || in.ProjectID != 3 || in.ExecutionID != "exec-2" ||
+	if !ok || in.Type != TypeCapReached || in.Disposition != DispositionBlocked || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(3)) || in.ExecutionID != "exec-2" ||
 		!slices.Equal(in.Labels, []string{"cap:max_spend", "stop:spend_cap"}) {
 		t.Fatalf("signal = %+v, %t", in, ok)
 	}
@@ -89,12 +90,12 @@ func TestCapReachedSignal(t *testing.T) {
 
 func TestSuspensionSignal(t *testing.T) {
 	agent := safety.Suspension{
-		ID: 5, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 2, ApplicationID: 9},
+		ID: 5, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(9))},
 		Reason: planted, Source: safety.SourceBreaker, ResumeRequires: safety.ResumeTwoPerson,
 		Detail: map[string]any{"tool_name": planted},
 	}
 	start, ok := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: agent})
-	if !ok || start.Disposition != DispositionSuspended || start.ProjectID != 2 || start.Target == nil || start.Target.ID != "9" ||
+	if !ok || start.Disposition != DispositionSuspended || start.ProjectID != objectids.ProjectIDFromTestNumber(uint64(2)) || start.Target == nil || start.Target.ID != objectids.ApplicationIDFromTestNumber(9).String() ||
 		start.Actor.Type != "system" || start.AttributeValue != "breaker" {
 		t.Fatalf("start = %+v", start)
 	}
@@ -107,7 +108,7 @@ func TestSuspensionSignal(t *testing.T) {
 		t.Fatalf("end = %+v", end)
 	}
 	toolkit := safety.Suspension{ID: 6, Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}, Source: safety.SourceManual}
-	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: toolkit, ActorID: 7}); in.ProjectID != 0 || in.Target != nil || in.Actor.UserID != 7 {
+	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: toolkit, ActorID: 7}); in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.Target != nil || in.Actor.UserID != 7 {
 		t.Fatalf("toolkit scope = %+v", in)
 	}
 }
@@ -120,7 +121,7 @@ func TestSelfTestRatingOnlyForTheSyntheticAgent(t *testing.T) {
 	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: synthetic}); in.AttributeValue != SuspensionSourceSelfTest {
 		t.Fatalf("synthetic = %q", in.AttributeValue)
 	}
-	claimed := safety.Suspension{ID: 2, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 3, ApplicationID: 4}, Source: safety.SourceSelfTest}
+	claimed := safety.Suspension{ID: 2, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(4))}, Source: safety.SourceSelfTest}
 	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: claimed}); in.AttributeValue != SuspensionSourceManual {
 		t.Fatalf("claimed = %q", in.AttributeValue)
 	}
@@ -143,7 +144,7 @@ func TestSelfTestRatingOnlyForTheSyntheticAgent(t *testing.T) {
 // unknown value with an error (the ledger's "attribute" refusal), never a
 // panic.
 func TestSuspensionSourceOutsideTheClosedSet(t *testing.T) {
-	unknown := safety.Suspension{ID: 3, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 2}, Source: "other"}
+	unknown := safety.Suspension{ID: 3, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2))}, Source: "other"}
 	in, ok := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: unknown})
 	if !ok || in.AttributeValue != SuspensionSourceManual {
 		t.Fatalf("unknown source = %q, %t", in.AttributeValue, ok)
@@ -160,7 +161,7 @@ func TestSuspensionSourceOutsideTheClosedSet(t *testing.T) {
 
 func TestSelfTestFailedSignal(t *testing.T) {
 	in, ok := DeriveSelfTestFailedSignal(SelfTestFailure{SuspensionID: 3, Reason: safety.SelfTestFailureLeftActive})
-	if !ok || in.Type != TypeSelfTestFailed || in.ProjectID != 0 || !slices.Contains(in.Labels, "reason:left_active") {
+	if !ok || in.Type != TypeSelfTestFailed || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || !slices.Contains(in.Labels, "reason:left_active") {
 		t.Fatalf("signal = %+v", in)
 	}
 	if sev, err := Builtin().DefaultSeverity(TypeSelfTestFailed, DispositionObserved, ""); err != nil || sev != SeverityHigh {

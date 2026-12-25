@@ -44,7 +44,7 @@ import * as zod from "zod";
 import { AgentWorkforceRule } from "./agentWorkforceRule.zod";
 
 export const AgentWorkforcePolicy = zod.object({
-  project_id: zod.int(),
+  project_id: zod.uuid(),
   saved: zod
     .boolean()
     .describe(

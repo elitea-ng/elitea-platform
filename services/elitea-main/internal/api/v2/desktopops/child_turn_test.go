@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const childStartURL = "/api/v2/elitea_core/local_child_turn/prompt_lib/3/" + remoteExecution
+const childStartURL = "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000003/" + remoteExecution
 
 type fakeChildAuthorizer struct {
 	err     error
@@ -117,7 +117,7 @@ func (f *fakeChildStore) ReadChildTurn(_ context.Context, _ objectids.ProjectID,
 }
 
 func childHandler() (*childTurnHandler, *fakeTurns, *fakeChildAuthorizer, *fakeChildStarts, *fakeChildStore, *recordedAudit) {
-	turns := &fakeTurns{turn: localturn.LiveTurn{ApplicationID: 11, VersionID: 12}}
+	turns := &fakeTurns{turn: localturn.LiveTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}}
 	authorizer := &fakeChildAuthorizer{}
 	starts := &fakeChildStarts{}
 	store := &fakeChildStore{}
@@ -143,7 +143,7 @@ func callChild(h *childTurnHandler, method, url, body string) *httptest.Response
 }
 
 func childBody(input, key string) string {
-	return `{"application_id":21,"version_id":22,"input":"` + input + `","idempotency_key":"` + key + `"}`
+	return `{"application_id":"00000000-0000-0000-0000-000000000021","version_id":"00000000-0000-0000-0000-000000000022","input":"` + input + `","idempotency_key":"` + key + `"}`
 }
 
 func decodeChild(t *testing.T, response *httptest.ResponseRecorder) map[string]any {
@@ -202,8 +202,8 @@ func TestChildTurnRefusesUnreferencedAgent(t *testing.T) {
 	if response.Code != http.StatusForbidden || decodeChild(t, response)["error"] != "child_agent_not_in_agent" {
 		t.Fatalf("%d %s", response.Code, response.Body.String())
 	}
-	if authorizer.request.TurnApplicationID != 11 || authorizer.request.TurnVersionID != 12 ||
-		authorizer.request.ApplicationID != 21 || authorizer.request.VersionID != 22 {
+	if authorizer.request.TurnApplicationID != objectids.ApplicationIDFromTestNumber(11) || authorizer.request.TurnVersionID != objectids.ApplicationVersionIDFromTestNumber(12) ||
+		authorizer.request.ApplicationID != objectids.ApplicationIDFromTestNumber(21) || authorizer.request.VersionID != objectids.ApplicationVersionIDFromTestNumber(22) {
 		t.Fatalf("authorization = %+v", authorizer.request)
 	}
 	if len(starts.requests) != 0 || len(store.requests) != 0 {
@@ -260,7 +260,7 @@ func TestChildTurnIsIdempotentByKey(t *testing.T) {
 	if len(starts2.requests) != 2 || starts2.requests[0].QuestionID != starts2.requests[1].QuestionID {
 		t.Fatalf("starts = %+v", starts2.requests)
 	}
-	if childQuestionID(3, remoteExecution, "k1") == childQuestionID(3, remoteExecution, "k2") {
+	if childQuestionID(objectids.ProjectIDFromTestNumber(3), remoteExecution, "k1") == childQuestionID(objectids.ProjectIDFromTestNumber(3), remoteExecution, "k2") {
 		t.Fatal("two keys share a question id")
 	}
 }
@@ -346,7 +346,7 @@ func (g *gatedChildStarts) StartCurrentApplication(_ context.Context, request ag
 type concurrentTurns struct{}
 
 func (concurrentTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
-	return localturn.LiveTurn{ApplicationID: 11, VersionID: 12, ExecutionID: executionID}, nil
+	return localturn.LiveTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), ExecutionID: executionID}, nil
 }
 
 type concurrentAuthorizer struct{}

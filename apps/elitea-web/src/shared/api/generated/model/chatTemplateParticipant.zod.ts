@@ -44,10 +44,9 @@ import * as zod from "zod";
 
 export const ChatTemplateParticipant = zod.object({
   kind: zod.enum(["agent", "pipeline", "toolkit", "mcp", "skill"]),
-  id: zod.int().min(1),
+  id: zod.uuid(),
   project_id: zod
-    .int()
-    .min(1)
+    .uuid()
     .describe(
       "The project that owns it: the template's own, or the public project for an agent or a pipeline.",
     ),

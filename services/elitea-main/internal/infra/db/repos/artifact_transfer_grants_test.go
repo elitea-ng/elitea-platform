@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestArtifactGrantRepositoryCreatesAndRoundTripsFields(t *testing.T) {
 	expiresAt := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	queries := &artifactTransferGrantQueriesStub{
 		createRow: sqlcgen.CreateArtifactTransferGrantRow{
-			ID: "grant-1", ProjectID: 7, BucketID: 42, Key: "grant-1",
+			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
 			Method: "PUT", ContentType: "image/png", MaxBytes: 1024,
 			DigestAlg: &digestAlg, Digest: digest,
 			ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
@@ -30,14 +31,14 @@ func TestArtifactGrantRepositoryCreatesAndRoundTripsFields(t *testing.T) {
 	}
 
 	row, err := repository.CreateTransferGrant(context.Background(), NewTransferGrantInput{
-		ID: "grant-1", ProjectID: 7, BucketID: 42, Key: "grant-1",
+		ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
 		Method: "PUT", ContentType: "image/png", MaxBytes: 1024,
 		DigestAlg: &digestAlg, Digest: digest, ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ID != "grant-1" || row.ProjectID != 7 || row.BucketID != 42 || row.Method != "PUT" ||
+	if row.ID != "grant-1" || row.ProjectID != objectids.ProjectIDFromTestNumber(7) || row.BucketID != 42 || row.Method != "PUT" ||
 		row.ContentType != "image/png" || row.MaxBytes != 1024 || *row.DigestAlg != "sha256" ||
 		string(row.Digest) != string(digest) || !row.ExpiresAt.Equal(expiresAt) || row.ConsumedAt != nil {
 		t.Fatalf("row = %+v", row)
@@ -53,7 +54,7 @@ func TestArtifactGrantRepositoryGetMapsNoRowsToNotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = repository.GetTransferGrant(context.Background(), "missing", 7)
+	_, err = repository.GetTransferGrant(context.Background(), "missing", objectids.ProjectIDFromTestNumber(7))
 	if !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
@@ -61,23 +62,23 @@ func TestArtifactGrantRepositoryGetMapsNoRowsToNotFound(t *testing.T) {
 
 func TestArtifactGrantRepositoryGetScopesByProjectID(t *testing.T) {
 	queries := &artifactTransferGrantQueriesStub{
-		getRow: sqlcgen.GetArtifactTransferGrantRow{ID: "grant-1", ProjectID: 7, Method: "PUT"},
+		getRow: sqlcgen.GetArtifactTransferGrantRow{ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), Method: "PUT"},
 	}
 	repository, err := newArtifactTransferGrantsRepository(queries)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.GetTransferGrant(context.Background(), "grant-1", 7); err != nil {
+	if _, err := repository.GetTransferGrant(context.Background(), "grant-1", objectids.ProjectIDFromTestNumber(7)); err != nil {
 		t.Fatal(err)
 	}
-	if queries.getArg.ID != "grant-1" || queries.getArg.ProjectID != 7 {
+	if queries.getArg.ID != "grant-1" || queries.getArg.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("get arg = %+v", queries.getArg)
 	}
 }
 
 func TestArtifactGrantRepositoryGetByIDIsNotScopedByProject(t *testing.T) {
 	queries := &artifactTransferGrantQueriesStub{
-		getByIDRow: sqlcgen.GetArtifactTransferGrantByIDRow{ID: "grant-1", ProjectID: 7, Method: "PUT"},
+		getByIDRow: sqlcgen.GetArtifactTransferGrantByIDRow{ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), Method: "PUT"},
 	}
 	repository, err := newArtifactTransferGrantsRepository(queries)
 	if err != nil {
@@ -87,7 +88,7 @@ func TestArtifactGrantRepositoryGetByIDIsNotScopedByProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ProjectID != 7 {
+	if row.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("row.ProjectID = %d, want 7 — the caller, not the query, is responsible for comparing this against the request's own projectID", row.ProjectID)
 	}
 	if queries.getByIDArg != "grant-1" {
@@ -224,7 +225,7 @@ func TestArtifactGrantRepositoryClaimsExpiredGrants(t *testing.T) {
 	olderThan := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	queries := &artifactTransferGrantQueriesStub{
 		claimRows: []sqlcgen.ClaimExpiredArtifactTransferGrantsRow{{
-			ID: "grant-1", ProjectID: 7, BucketID: 42, Key: "grant-1",
+			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
 			Method: "PUT", UploadID: &uploadID,
 			ExpiresAt: pgtype.Timestamptz{Time: olderThan, Valid: true},
 		}},

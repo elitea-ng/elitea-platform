@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -18,11 +19,11 @@ func TestCurrentNotificationRepositoryPostgresPreservesGenericUserContract(t *te
 INSERT INTO centry.notifications (
     uuid, is_seen, project_id, user_id, meta, event_type, created_at
 , updated_at) VALUES
-    ('10000000-0000-4000-8000-000000000001', FALSE, 7, 42,
+    ('10000000-0000-4000-8000-000000000001', FALSE, '00000000-0000-0000-0000-000000000007', 42,
      '{"message":"Budget 100%_safe indexing completed"}', 'budget_threshold', '2026-07-31 10:00:00.123456', now() AT TIME ZONE 'UTC'),
-    ('10000000-0000-4000-8000-000000000002', FALSE, 8, 42,
+    ('10000000-0000-4000-8000-000000000002', FALSE, '00000000-0000-0000-0000-000000000008', 42,
      '{"message":"Pipeline execution completed"}', 'pipeline_completed', '2026-07-31 10:00:01', now() AT TIME ZONE 'UTC'),
-    ('10000000-0000-4000-8000-000000000003', FALSE, 7, 99,
+    ('10000000-0000-4000-8000-000000000003', FALSE, '00000000-0000-0000-0000-000000000007', 99,
      '{"message":"Other member activity"}', 'index_data_changed', '2026-07-31 10:00:02', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ INSERT INTO centry.notifications (
 	}
 	rows, err := repository.List(ctx, 42, filter)
 	if err != nil || len(rows) != 1 || rows[0].EventType != "budget_threshold" ||
-		(rows[0].ProjectID == nil || *rows[0].ProjectID != 7) || rows[0].UserID != 42 {
+		(rows[0].ProjectID == nil || *rows[0].ProjectID != objectids.ProjectIDFromTestNumber(7)) || rows[0].UserID != 42 {
 		t.Fatalf("filtered rows=%+v error=%v", rows, err)
 	}
 
@@ -91,7 +92,7 @@ func TestCurrentNotificationRepositoryPostgresReadsAPlatformNotification(t *test
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
     ('20000000-0000-4000-8000-000000000001', FALSE, NULL, $1, '{"message":"A platform notice"}', 'security_signal', now(), now()),
-    ('20000000-0000-4000-8000-000000000002', FALSE, 7, $2, '{"message":"A project notice"}', 'run_finished', now(), now())`,
+    ('20000000-0000-4000-8000-000000000002', FALSE, '00000000-0000-0000-0000-000000000007', $2, '{"message":"A project notice"}', 'run_finished', now(), now())`,
 		auditor, member); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,7 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	}
 
 	memberRows, err := repository.List(ctx, member, all)
-	if err != nil || len(memberRows) != 1 || memberRows[0].ProjectID == nil || *memberRows[0].ProjectID != 7 {
+	if err != nil || len(memberRows) != 1 || memberRows[0].ProjectID == nil || *memberRows[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("member list = %+v (%v), want only their project row", memberRows, err)
 	}
 	memberChanges, err := repository.ListChanges(ctx, member, "", 50)
@@ -146,7 +147,7 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	// A project-filtered statement (the legacy fallback route's bulk update)
 	// never matches a platform row.
 	var matched int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE project_id = 7`).Scan(&matched); err != nil || matched != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&matched); err != nil || matched != 1 {
 		t.Fatalf("project 7 rows = %d (%v), want 1 (the platform row has no project)", matched, err)
 	}
 }
@@ -160,7 +161,7 @@ func TestCurrentNotificationRepositoryPostgresReadsALegacyProjectZeroRow(t *test
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ('20000000-0000-4000-8000-000000000003', FALSE, 0, 503, '{"message":"token"}', 'personal_access_token_expiring', now(), now())`); err != nil {
+VALUES ('20000000-0000-4000-8000-000000000003', FALSE, '00000000-0000-0000-0000-000000000000', 503, '{"message":"token"}', 'personal_access_token_expiring', now(), now())`); err != nil {
 		t.Fatal(err)
 	}
 	repository, err := NewCurrentNotificationRepository(pool)

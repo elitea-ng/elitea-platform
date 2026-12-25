@@ -20,7 +20,7 @@ import { MicrosoftLoginPanel, isMicrosoftCredentialType, useMicrosoftLogin } fro
 import type { SignedIn } from '@/features/microsoft-login';
 
 import type { useCredentialFormController } from './useCredentialFormController';
-import { wireId } from '@elitea/client-core/ids';
+
 
 export interface MicrosoftCredentialSignInProps {
   readonly controller: ReturnType<typeof useCredentialFormController>;
@@ -48,7 +48,7 @@ function SignInBlock({ controller, projectId, canUpdate }: MicrosoftCredentialSi
   );
 
   const login = useMicrosoftLogin({
-    projectId: wireId(projectId),
+    projectId: projectId,
     credentialUuid,
     ensureSaved: saveForSignIn,
     credentialData: data,

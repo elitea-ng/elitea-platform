@@ -24,7 +24,7 @@ import { PipelineAttachmentsList } from './PipelineAttachmentsList';
 
 const BASE = '/api/v2';
 const PROJECT_ID = 'proj-1';
-const TOOL: PickerToolEntry = { id: 1, type: 'github', name: 'GitHub', toolkit_name: 'gh' };
+const TOOL: PickerToolEntry = { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', toolkit_name: 'gh' };
 const YAML = { nodes: [{ id: 'n1', type: 'toolkit', toolkit_name: 'gh' }] };
 
 beforeEach(() => {

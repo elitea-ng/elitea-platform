@@ -34,10 +34,18 @@ func TestSandboxWholeCodeOwnerMigrationBootstrapAndUpgrade(t *testing.T) {
 			pool := sandboxWholeCodeIsolatedDatabase(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
+			// A fresh install is the schema after the switch to GUIDs (ADR-0068):
+			// its project is a GUID. The prefix of the upgrade path is the
+			// released schema, which names the project by number until the
+			// switch converts it.
+			var project any = 1
+			if !upgrade {
+				project = "00000000-0000-0000-0000-000000000001"
+			}
 			seed := func() {
 				_, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.sandbox_jobs
 					(tenant_id,project_id,job_key,request_digest)
-					VALUES ('code-migration-fixture',1,decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'))`)
+					VALUES ('code-migration-fixture',$1,decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'))`, project)
 				require.NoError(t, err)
 			}
 			var before string

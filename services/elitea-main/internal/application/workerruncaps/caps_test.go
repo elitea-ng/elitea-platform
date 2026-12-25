@@ -36,7 +36,7 @@ func (s inputStub) InputEntries(_ context.Context, _ string, ids []string) (map[
 type tierStub map[[2]int64]string
 
 func (s tierStub) AgentRiskTier(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
-	return s[[2]int64{projectID.Int64(), applicationID.Int64()}], nil
+	return s[[2]int64{testNumber(projectID), testNumber(applicationID)}], nil
 }
 
 type binderStub struct {
@@ -65,7 +65,7 @@ func agentCommand() *runtimev1.WorkerCommandV1 {
 	return &runtimev1.WorkerCommandV1{
 		ExecutionId:       "exec-1",
 		Generation:        1,
-		ResourceProjectId: "17",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000017",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -88,7 +88,7 @@ func TestResolverSendsNothingUntilSaved(t *testing.T) {
 	t.Parallel()
 	binder := &binderStub{}
 	resolver, err := NewResolver(settingsStub{caps: platformconfig.RunCapsFromValues(nil)},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tierStub{{17, 5}: "high"}, binder)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestResolverSendsNothingUntilSaved(t *testing.T) {
 func TestResolverLowersTheTierCapsByTheAuthorCaps(t *testing.T) {
 	t.Parallel()
 	binder := &binderStub{}
-	application := `{"id":5,"version_details":{"meta":{"run_caps":{"max_tool_calls":20,"max_model_turns":90,"max_spend":1.5}}}}`
+	application := `{"id":"00000000-0000-0000-0000-000000000005","version_details":{"meta":{"run_caps":{"max_tool_calls":20,"max_model_turns":90,"max_spend":1.5}}}}`
 	resolver, err := NewResolver(settingsStub{caps: savedCaps()},
 		inputStub{"request": agentInput(t, application)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
@@ -122,7 +122,7 @@ func TestResolverLowersTheTierCapsByTheAuthorCaps(t *testing.T) {
 	if !proto.Equal(caps, want) {
 		t.Fatalf("caps = %v, want %v", caps, want)
 	}
-	if got := binder.bindings[0]; got.ExecutionID != "exec-1" || got.ProjectID != 17 || !got.WorkerCapsSent ||
+	if got := binder.bindings[0]; got.ExecutionID != "exec-1" || got.ProjectID != objectids.ProjectIDFromTestNumber(17) || !got.WorkerCapsSent ||
 		got.Caps != (platformconfig.TierRunCaps{MaxToolCalls: 20, MaxModelTurns: 40, MaxSpend: 1.5}) {
 		t.Fatalf("binding = %+v", got)
 	}
@@ -135,7 +135,7 @@ func TestResolverSendsTheBoundCaps(t *testing.T) {
 		return b.Caps.Raised(platformconfig.RunCapMaxToolCalls)
 	}}
 	resolver, err := NewResolver(settingsStub{caps: savedCaps()},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tierStub{{17, 5}: "high"}, binder)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,28 +186,28 @@ func TestCheckerRefusesARaise(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := checker.Check(ctx, 17, 5, map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(80)}}); err != nil {
+	if err := checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(80)}}); err != nil {
 		t.Fatalf("an equal cap was refused: %v", err)
 	}
-	err = checker.Check(ctx, 17, 5, map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(81)}})
+	err = checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(81)}})
 	var refusal *CapRaiseError
 	if !errors.As(err, &refusal) || refusal.Code != CodeCapAboveTier || refusal.Cap != "max_tool_calls" ||
 		refusal.Tier != agentlifecycle.TierHigh || refusal.TierCap != 80 || refusal.Requested != 81 {
 		t.Fatalf("refusal = %+v (%v)", refusal, err)
 	}
 	// No tier cap (records read off) accepts any author value.
-	if err := checker.Check(ctx, 17, 5, map[string]any{"run_caps": map[string]any{"max_records_read": float64(1e6)}}); err != nil {
+	if err := checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), map[string]any{"run_caps": map[string]any{"max_records_read": float64(1e6)}}); err != nil {
 		t.Fatalf("lowering an off cap was refused: %v", err)
 	}
 	// A new agent is low tier: the default 200 tool calls.
-	if err := checker.Check(ctx, 17, 0, map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(201)}}); err == nil {
+	if err := checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationID{}, map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(201)}}); err == nil {
 		t.Fatal("a new agent raised the default")
 	}
-	err = checker.Check(ctx, 17, 5, map[string]any{"run_caps": map[string]any{"max_tool_calls": 1.5}})
+	err = checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), map[string]any{"run_caps": map[string]any{"max_tool_calls": 1.5}})
 	if !errors.As(err, &refusal) || refusal.Code != CodeCapInvalid {
 		t.Fatalf("an invalid cap = %v", err)
 	}
-	if err := checker.Check(ctx, 17, 5, map[string]any{"step_limit": float64(5)}); err != nil {
+	if err := checker.Check(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), map[string]any{"step_limit": float64(5)}); err != nil {
 		t.Fatalf("meta without run_caps = %v", err)
 	}
 }
@@ -229,16 +229,16 @@ func TestOverrideServiceValidatesAndStampsTheGate(t *testing.T) {
 	ctx := context.Background()
 	message := "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"
 	for _, bad := range []OverrideRequest{
-		{ProjectID: 0, ActorUserID: 1, MessageID: message},
-		{ProjectID: 1, ActorUserID: 0, MessageID: message},
-		{ProjectID: 1, ActorUserID: 1, MessageID: "x"},
-		{ProjectID: 1, ActorUserID: 1, MessageID: message, ConversationUUID: "nope"},
+		{ProjectID: objectids.ProjectID{}, ActorUserID: 1, MessageID: message},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 0, MessageID: message},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, MessageID: "x"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, MessageID: message, ConversationUUID: "nope"},
 	} {
 		if _, err := service.Grant(ctx, bad); !errors.Is(err, ErrOverrideInvalid) {
 			t.Fatalf("%+v: %v", bad, err)
 		}
 	}
-	if _, err := service.Grant(ctx, OverrideRequest{ProjectID: 1, ActorUserID: 2, MessageID: message}); err != nil {
+	if _, err := service.Grant(ctx, OverrideRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, MessageID: message}); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.requests[0]; !got.AllowWorkerCaps || got.ExpiresIn != time.Hour {

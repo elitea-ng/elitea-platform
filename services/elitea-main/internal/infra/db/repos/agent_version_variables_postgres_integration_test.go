@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -49,7 +50,7 @@ func TestPostgresApplicationVersionDetailsCarryTheAuthoredVariables(t *testing.T
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -58,7 +59,7 @@ func TestPostgresApplicationVersionDetailsCarryTheAuthoredVariables(t *testing.T
 	if _, err := tx.Exec(t.Context(), `
 UPDATE application_versions
    SET meta = '{"step_limit": 25, "variables": [{"name": "topic", "value": "release notes"}, {"name": "blank", "value": ""}]}'::jsonb
- WHERE id = 41;`); err != nil {
+ WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,9 +68,9 @@ UPDATE application_versions
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -78,8 +79,8 @@ UPDATE application_versions
 	nested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
@@ -132,7 +133,7 @@ UPDATE application_versions
 	} {
 		if _, err := tx.Exec(
 			t.Context(),
-			`UPDATE application_versions SET meta = $1::jsonb WHERE id = 41;`,
+			`UPDATE application_versions SET meta = $1::jsonb WHERE id = '00000000-0000-0000-0000-000000000041';`,
 			meta,
 		); err != nil {
 			t.Fatal(err)
@@ -140,8 +141,8 @@ UPDATE application_versions
 		empty, err := queries.ResolveCurrentApplicationVersionDetails(
 			t.Context(),
 			sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-				ApplicationVersionID: 41,
-				ApplicationID:        31,
+				ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+				ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 			},
 		)
 		if err != nil {
@@ -158,15 +159,15 @@ UPDATE application_versions
 	// shape every legacy agent has, and it used to project nothing at all.
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO application_variables (application_version_id, name, value, created_at) VALUES
-    (41, 'topic', 'release notes', now() AT TIME ZONE 'UTC'),
-    (41, 'blank', NULL, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('00000000-0000-0000-0000-000000000041', 'topic', 'release notes', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000041', 'blank', NULL, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	fromRows, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
@@ -188,14 +189,14 @@ INSERT INTO application_variables (application_version_id, name, value, created_
 	if _, err := tx.Exec(t.Context(), `
 UPDATE application_versions
    SET meta = '{"variables": [{"name": "topic", "value": "a stale mirror"}]}'::jsonb
- WHERE id = 41;`); err != nil {
+ WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
 	contested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {

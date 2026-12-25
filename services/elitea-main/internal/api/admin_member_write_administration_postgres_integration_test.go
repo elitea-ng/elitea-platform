@@ -79,7 +79,7 @@ func seedMemberWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT $1, role_name
 FROM (VALUES ('admin'), ('editor'), ('viewer'), ('system')) AS roles(role_name)
-ON CONFLICT (project_id, name) DO NOTHING`, memberWriteProjectID); err != nil {
+ON CONFLICT (project_id, name) DO NOTHING`, projectOf(memberWriteProjectID)); err != nil {
 		t.Fatalf("seed the project roles: %v", err)
 	}
 
@@ -166,7 +166,7 @@ FROM public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS role ON role.id = assignment.role_id
 JOIN public.auth_core__user AS account ON account.id = assignment.user_id
 WHERE assignment.project_id = $1 AND account.email = $2
-ORDER BY role.name`, projectID, email)
+ORDER BY role.name`, projectOf(projectID), email)
 	if err != nil {
 		t.Fatalf("read the project membership: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("the fixture already makes %s a member: %v", memberWriteInvitee, before)
 	}
 
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%d", memberWriteProjectID)
+	path := fmt.Sprintf("/api/v2/admin/users/administration/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{memberWriteInvitee},
 		"roles":  []string{"editor"},
@@ -250,7 +250,7 @@ func TestAdministrationModeMemberInviteRefusesACallerWithNoCentralRole(t *testin
 	router := newMemberWriteRouter(pool, memberWritePlainID)
 
 	const refused = "f1-refused@autotest.local"
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%d", memberWriteProjectID)
+	path := fmt.Sprintf("/api/v2/admin/users/administration/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{refused},
 		"roles":  []string{"editor"},

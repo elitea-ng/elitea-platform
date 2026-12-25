@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplacePlanVersion = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     state: zod.string().describe("`available`, `deprecated` or `yanked`."),
     state_reason: zod.string(),

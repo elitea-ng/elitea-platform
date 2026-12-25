@@ -46,7 +46,7 @@ fn fixed_broker_assets_keep_their_measured_interface() {
         ),
         (
             "src/platform_client.rs",
-            "693a6f815af46fb707290778af42e10c9438081b8ad8ab8c4442fabc88347ba3",
+            "085b52c4bd48822cfde7d7a507de1b1212c0e29c99c0b45dbb2178e9ee4d5bf7",
         ),
         (
             "src/platform_pipe.rs",

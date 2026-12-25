@@ -4,18 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"os"
 	"sort"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestNewPostgresRepositoryRequiresPool(t *testing.T) {
@@ -34,16 +33,18 @@ INSERT INTO public.auth_core__role (name, mode) VALUES
     ('super_admin', 'administration'),
     ('admin', 'administration'),
     ('viewer', 'administration'),
-    ('viewer', 'default');
+    ('viewer', 'default')
+ON CONFLICT DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES
-    (7, 'viewer'),
-    (7, 'public_admin');`)
+    ('00000000-0000-0000-0000-000000000007', 'viewer'),
+    ('00000000-0000-0000-0000-000000000007', 'public_admin')
+ON CONFLICT DO NOTHING;`)
 
 	t.Run("new user, initial admin, and missing project roles", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"Initial-Admin"},
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:      7,
+				ProjectID:      objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains: "example.test",
 				// This is the effective deployment override, not only the
 				// elitea_core plugin default. Roles absent from project 7 are
@@ -74,7 +75,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, result.UserID)
-		assertProjectRoles(t, ctx, pool, result.UserID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, result.UserID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 
 		// Repeated browser logins re-evaluate the project policy, remain
 		// idempotent, update last_login with the database clock, and preserve
@@ -93,10 +94,11 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatalf("repeated user = %d, want %d", repeated.UserID, result.UserID)
 		}
 		assertUser(t, ctx, pool, result.UserID, "initial-admin@example.test", "Preserved", true, false)
-		assertProjectRoles(t, ctx, pool, result.UserID, 7, []string{"public_admin", "viewer"})
+		assertProjectRoles(t, ctx, pool, result.UserID, objectids.ProjectIDFromTestNumber(7), []string{"public_admin", "viewer"})
 	})
 
 	t.Run("existing exact email is linked", func(t *testing.T) {
+		noGlobalAdministrator(t, ctx, pool)
 		var userID int64
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('existing@example.com', NULL) RETURNING id`).Scan(&userID); err != nil {
 			t.Fatal(err)
@@ -106,7 +108,7 @@ INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE name = 'viewer' AND mode = 'default'`, userID)
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"Existing-Ref"},
-			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		result, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "saml",
@@ -127,7 +129,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, userID)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("raw provider mapping wins over asserted email", func(t *testing.T) {
@@ -141,7 +143,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		mustExec(t, ctx, pool, `INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ($1, 'raw-mapping')`, mappedID)
 
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		result, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "oidc",
@@ -211,7 +213,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"suspended-ref"},
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:                  7,
+				ProjectID:                  objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains:             "example.com",
 				AdditionalGlobalAdminRoles: []string{"public_admin"},
 			},
@@ -236,7 +238,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatal(err)
 		}
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		_, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "saml",
@@ -254,7 +256,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	t.Run("eligible login ignores all roles missing from target project", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:                  99,
+				ProjectID:                  objectids.ProjectIDFromTestNumber(99),
 				AllowedDomains:             "*",
 				AdditionalGlobalAdminRoles: []string{"does_not_exist"},
 			},
@@ -272,7 +274,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 
 	t.Run("concurrent same provider converges on one identity", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		const callers = 12
 		start := make(chan struct{})
@@ -321,10 +323,11 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		}
 		assertCount(t, ctx, pool, 1, `SELECT count(*) FROM public.auth_core__user WHERE email = 'concurrent@example.com'`)
 		assertCount(t, ctx, pool, 1, `SELECT count(*) FROM public.auth_core__user_provider WHERE provider_ref = 'concurrent-provider'`)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("concurrent provider references converge on the unique exact email", func(t *testing.T) {
+		noGlobalAdministrator(t, ctx, pool)
 		const callers = 12
 		initialAdmins := make([]string, callers)
 		for caller := range callers {
@@ -332,7 +335,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		}
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: initialAdmins,
-			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		start := make(chan struct{})
 		results := make(chan identity.ProvisionResult, callers)
@@ -385,7 +388,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, userID)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("cancellation interrupts an in-flight provider lock wait", func(t *testing.T) {
@@ -451,61 +454,9 @@ func newProvisionService(t *testing.T, pool *pgxpool.Pool, policy identity.Provi
 	return service
 }
 
-func newIdentityTestDatabase(t *testing.T, ctx context.Context) *pgxpool.Pool {
+func newIdentityTestDatabase(t *testing.T, _ context.Context) *pgxpool.Pool {
 	t.Helper()
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-
-	databaseName := fmt.Sprintf("elitea_identity_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = adminPool.Exec(cleanupCtx,
-			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+identifier)
-	})
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// The SCIM side table the shared adoption guard reads (adoption.go), and
-	// the security audit outbox the initial-admin grant appends its
-	// admin.access.changed event to (ADR-0059 R1.5), from the migrations' own
-	// files.
-	for _, name := range []string{"0096_scim_provisioning.sql", "0183_security_audit_outbox.sql"} {
-		migration, err := os.ReadFile("../../../migrations/shared/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // failProvisioningAfterUserWrite makes every UPDATE of auth_core__user raise,
@@ -572,7 +523,7 @@ WHERE id = $1`, userID).Scan(&email, &name, &lastLogin, &suspended); err != nil 
 	}
 }
 
-func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, projectID int32, want []string) {
+func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, projectID objectids.ProjectID, want []string) {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT role.name
@@ -599,4 +550,14 @@ WHERE user_role.user_id = $1 AND user_role.project_id = $2`, userID, projectID)
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("project roles = %v, want %v", got, want)
 	}
+}
+
+// noGlobalAdministrator clears the administration grants of the catalogue, so a
+// listed account is the bootstrap's again: the list applies only while the
+// deployment has no global administrator, and an earlier case made one.
+func noGlobalAdministrator(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	mustExec(t, ctx, pool, `
+DELETE FROM public.auth_core__user_role
+ WHERE role_id IN (SELECT id FROM public.auth_core__role WHERE mode = 'administration')`)
 }

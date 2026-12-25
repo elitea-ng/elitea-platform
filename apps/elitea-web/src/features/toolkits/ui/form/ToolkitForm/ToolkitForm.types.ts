@@ -19,7 +19,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
  */
 export interface ToolkitFormEditDetail {
   readonly index?: number;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly type?: string;
   readonly name?: string;
   readonly settings?: Record<string, unknown>;

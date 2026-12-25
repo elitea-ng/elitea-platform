@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
 
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -26,7 +29,7 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 	ctx := context.Background()
 	const original = "synthetic-github-credential-before-rotation"
 	const rotated = "synthetic-github-credential-after-rotation"
-	created, err := executor.Execute(ctx, 1, 73, internalCreateConfiguration, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateConfiguration, map[string]any{
 		"elitea_title": "github_secret_lifecycle", "label": "GitHub lifecycle", "type": "github",
 		"data": map[string]any{"base_url": "https://api.github.com", "access_token": original},
 	})
@@ -44,7 +47,7 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 			t.Fatal("response exposes a credential")
 		}
 		var data, key, encrypted []byte
-		if err := pool.QueryRow(ctx, `SELECT data FROM p_1.configuration WHERE id=$1`, id).Scan(&data); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT data FROM p_00000000000000000000000000000001.configuration WHERE id=$1`, id).Scan(&data); err != nil {
 			t.Fatal(err)
 		}
 		if bytes.Contains(data, []byte(original)) || bytes.Contains(data, []byte(rotated)) {
@@ -58,7 +61,7 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 		if !strings.HasPrefix(reference, "{{secret.") || !strings.HasSuffix(reference, "}}") {
 			t.Fatal("credential reference missing")
 		}
-		if err := pool.QueryRow(ctx, `SELECT k.data,d.data FROM centry.secrets_key k JOIN centry.secrets_data d USING(id) WHERE k.id='project-1'`).Scan(&key, &encrypted); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT k.data,d.data FROM centry.secrets_key k JOIN centry.secrets_data d USING(id) WHERE k.id=$1`, idforms.ProjectVaultRowID(dbtest.DefaultProject.String())).Scan(&key, &encrypted); err != nil {
 			t.Fatal(err)
 		}
 		if bytes.Contains(encrypted, []byte(expected)) {
@@ -75,14 +78,14 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 		return reference
 	}
 	reference := assertSecret(original, created.body)
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Renamed GitHub"})
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Renamed GitHub"})
 	if err != nil || updated.status != http.StatusOK {
 		t.Fatalf("label update: status=%d error=%v", updated.status, err)
 	}
 	if assertSecret(original, updated.body) != reference {
 		t.Fatal("label update replaces credential reference")
 	}
-	updated, err = executor.Execute(ctx, 1, 73, internalUpdateConfiguration, map[string]any{"config_id": id, "data": map[string]any{"base_url": "https://api.github.com", "access_token": rotated}})
+	updated, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{"config_id": id, "data": map[string]any{"base_url": "https://api.github.com", "access_token": rotated}})
 	if err != nil || updated.status != http.StatusOK {
 		t.Fatalf("rotation: status=%d error=%v", updated.status, err)
 	}

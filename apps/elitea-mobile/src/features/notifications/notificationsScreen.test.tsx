@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import { notificationsPage } from '@/api/__fixtures__/settings13';
 import NotificationsScreen from '@/app/(app)/notifications';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 let mockHeader: Record<string, any> = {};
 jest.mock('expo-router', () => ({
@@ -39,7 +40,7 @@ jest.mock('@/state/workspaceInfo', () => ({
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 90503 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(90503) });
   mockRows = [...notificationsPage.rows];
   mockContract = '1.3';
   jest.clearAllMocks();
@@ -136,7 +137,7 @@ it('at accessibility sizes a row stacks: symbol, age and chevron on top, then th
 it('renders a platform notification that names no project (client contract 1.75, issue 2485)', async () => {
   mockRows = [
     {
-      id: 31, uuid: 'n-31', is_seen: false, project_id: 0, scope: 'platform', user_id: 2,
+      id: 31, uuid: 'n-31', is_seen: false, project_id: null, scope: 'platform', user_id: 2,
       meta: { message: 'Your token ci-deploy-key expires tomorrow.' }, event_type: 'personal_access_token_expiring',
       created_at: '2026-12-06T09:00:00Z', updated_at: null,
     },

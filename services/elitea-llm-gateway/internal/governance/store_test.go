@@ -13,6 +13,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ─── fake NATS client ────────────────────────────────────────────────────────
@@ -264,10 +266,11 @@ func (t *trackingNopTx) Rollback(_ context.Context) error { return nil }
 
 // ─── test helpers ─────────────────────────────────────────────────────────────
 
+var testProject = objectids.ProjectIDFromTestNumber(7)
+
 const (
-	testProject   = 7
 	testScope     = "project"
-	testScopeID   = "42"
+	testScopeID   = "00000000-0000-0000-0000-000000000007"
 	testPeriod    = int64(1_000_000)
 	testPeriodEnd = int64(1_086_400) // +1 day
 )
@@ -714,7 +717,7 @@ func TestUpdateUsage_DeltaPayloadRoundTrip(t *testing.T) {
 		EventID      string `json:"event_id"`
 		Scope        string `json:"scope"`
 		ScopeID      string `json:"scope_id"`
-		ProjectID    int    `json:"project_id"`
+		ProjectID    string `json:"project_id"`
 		OrgID        *int   `json:"org_id,omitempty"`
 		PeriodStart  int64  `json:"period_start"`
 		PeriodEnd    int64  `json:"period_end"`
@@ -732,8 +735,8 @@ func TestUpdateUsage_DeltaPayloadRoundTrip(t *testing.T) {
 	if got.ScopeID != testScopeID {
 		t.Errorf("scope_id = %q, want %q", got.ScopeID, testScopeID)
 	}
-	if got.ProjectID != testProject {
-		t.Errorf("project_id = %d, want %d", got.ProjectID, testProject)
+	if got.ProjectID != testProject.String() {
+		t.Errorf("project_id = %s, want %s", got.ProjectID, testProject)
 	}
 	if got.DeltaNanoUSD != costNano {
 		t.Errorf("delta_nano_usd = %d, want %d", got.DeltaNanoUSD, costNano)

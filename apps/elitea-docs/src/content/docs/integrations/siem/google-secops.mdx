@@ -6,7 +6,7 @@ description: "Send audit evidence and security signals to a Google Security Oper
 A Google Security Operations (SecOps) webhook feed takes one log per line and authenticates each call with two headers: a Google Cloud API key and the feed's secret key. A webhook sink of `ndjson` framing with the `static_header` mode sends exactly that. Pick the format your SecOps instance reads:
 
 - **`ocsf`** (recommended when your instance has the OCSF parser): pure OCSF 1.1.0 JSON. Signals are Detection Finding, Authentication, Network Activity or API Activity, as the [OCSF classes](/reference/audit-event-schema#ocsf-classes) table says; the older sources are API Activity.
-- **`elitea`**: the `elitea.audit.v1` envelope, one event per line, read by a custom parser that you write (see [The elitea format](#the-elitea-format)).
+- **`elitea`**: the `elitea.audit.v2` envelope, one event per line, read by a custom parser that you write (see [The elitea format](#the-elitea-format)).
 
 The settings blocks on this page are tested: CI loads each one as a sink entry and sends test events with it to a mock feed that takes only newline-separated objects and the two headers. The `ocsf` test also validates each event against the OCSF 1.1.0 schema. A block that stops working with the release fails the build.
 
@@ -63,7 +63,7 @@ main:
         signalsEnabled: true
 ```
 
-Each line is one `elitea.audit.v1` event, as the [audit event schema](/reference/audit-event-schema) describes it. Write a custom parser for the feed's log type that, at least:
+Each line is one `elitea.audit.v2` event, as the [audit event schema](/reference/audit-event-schema) describes it. Write a custom parser for the feed's log type that, at least:
 
 - sets `metadata.product_name` to `Elitea` and `metadata.product_log_id` to `event_id` (the key to deduplicate on);
 - sets `metadata.event_timestamp` from `time`;

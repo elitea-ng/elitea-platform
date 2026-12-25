@@ -755,7 +755,7 @@ export type getMcpAuthorizationChallengeResponse =
 
 export const getGetMcpAuthorizationChallengeUrl = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
 ) => {
   return `/elitea_core/mcp_authorization_challenge/prompt_lib/${projectId}/${toolkitId}`;
 };
@@ -771,7 +771,7 @@ export const getGetMcpAuthorizationChallengeUrl = (
  */
 export const getMcpAuthorizationChallenge = async (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMcpAuthorizationChallengeResponse> => {
   return eliteaFetch<getMcpAuthorizationChallengeResponse>(
@@ -785,7 +785,7 @@ export const getMcpAuthorizationChallenge = async (
 
 export const getGetMcpAuthorizationChallengeQueryKey = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
 ) => {
   return [
     "POST",
@@ -803,7 +803,7 @@ export const getGetMcpAuthorizationChallengeQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -865,7 +865,7 @@ export function useGetMcpAuthorizationChallenge<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -898,7 +898,7 @@ export function useGetMcpAuthorizationChallenge<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -931,7 +931,7 @@ export function useGetMcpAuthorizationChallenge<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -960,7 +960,7 @@ export function useGetMcpAuthorizationChallenge<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2483,6 +2483,371 @@ export function useWithdrawConnectorRequest<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type executePlatformMcpToolResponse200 = {
+  data: RemoteToolkitCallResult;
+  status: 200;
+};
+
+export type executePlatformMcpToolResponse400 = {
+  data: DesktopOperationError;
+  status: 400;
+};
+
+export type executePlatformMcpToolResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type executePlatformMcpToolResponse403 = {
+  data: DesktopOperationError;
+  status: 403;
+};
+
+export type executePlatformMcpToolResponse404 = {
+  data: DesktopOperationError;
+  status: 404;
+};
+
+export type executePlatformMcpToolResponse409 = {
+  data: RemoteToolkitCallResult;
+  status: 409;
+};
+
+export type executePlatformMcpToolResponse410 = {
+  data: DesktopOperationError;
+  status: 410;
+};
+
+export type executePlatformMcpToolResponse413 = {
+  data: DesktopOperationError;
+  status: 413;
+};
+
+export type executePlatformMcpToolResponse415 = {
+  data: DesktopOperationError;
+  status: 415;
+};
+
+export type executePlatformMcpToolResponse422 = {
+  data: RemoteToolkitCallResult;
+  status: 422;
+};
+
+export type executePlatformMcpToolResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type executePlatformMcpToolResponse429 = {
+  data: DesktopOperationError;
+  status: 429;
+};
+
+export type executePlatformMcpToolResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type executePlatformMcpToolResponse501 = {
+  data: DesktopOperationError;
+  status: 501;
+};
+
+export type executePlatformMcpToolResponse503 = {
+  data: DesktopOperationError;
+  status: 503;
+};
+
+export type executePlatformMcpToolResponse504 = {
+  data: RemoteToolkitCallResult;
+  status: 504;
+};
+
+export type executePlatformMcpToolResponseSuccess =
+  executePlatformMcpToolResponse200 & {
+    headers: Headers;
+  };
+export type executePlatformMcpToolResponseError = (
+  | executePlatformMcpToolResponse400
+  | executePlatformMcpToolResponse401
+  | executePlatformMcpToolResponse403
+  | executePlatformMcpToolResponse404
+  | executePlatformMcpToolResponse409
+  | executePlatformMcpToolResponse410
+  | executePlatformMcpToolResponse413
+  | executePlatformMcpToolResponse415
+  | executePlatformMcpToolResponse422
+  | executePlatformMcpToolResponse426
+  | executePlatformMcpToolResponse429
+  | executePlatformMcpToolResponse500
+  | executePlatformMcpToolResponse501
+  | executePlatformMcpToolResponse503
+  | executePlatformMcpToolResponse504
+) & {
+  headers: Headers;
+};
+
+export type executePlatformMcpToolResponse =
+  executePlatformMcpToolResponseSuccess | executePlatformMcpToolResponseError;
+
+export const getExecutePlatformMcpToolUrl = (projectId: string) => {
+  return `/elitea_core/remote_toolkit_call/prompt_lib/${projectId}/platform_mcp`;
+};
+
+/**
+ * Client contract 2.0. The call executeRemoteToolkitTool makes for a
+ * `platform_mcp` tool of a resolved agent version (its `toolkit_ref.toolkit_id`
+ * is null). A platform MCP server is no saved toolkit, so no toolkit id is
+ * in the path; the body names the server by the `toolkit_ref` of the
+ * version, exactly as for a saved toolkit. Who may call, the turn, the
+ * checks, the rate, the idempotency and the audit are those of
+ * executeRemoteToolkitTool (see its PLATFORM MCP SERVERS paragraph). No
+ * worker runs, so there is no `task_id`.
+ * @summary Run one tool of a platform MCP server on the server
+ */
+export const executePlatformMcpTool = async (
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<executePlatformMcpToolResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<executePlatformMcpToolResponse>(
+    getExecutePlatformMcpToolUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(remoteToolkitCallRequest),
+    },
+  );
+};
+
+export const getExecutePlatformMcpToolQueryKey = (
+  projectId: string,
+  remoteToolkitCallRequest?: RemoteToolkitCallRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/remote_toolkit_call/prompt_lib/${projectId}/platform_mcp`,
+    remoteToolkitCallRequest,
+  ] as const;
+};
+
+export const getExecutePlatformMcpToolQueryOptions = <
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExecutePlatformMcpToolQueryKey(projectId, remoteToolkitCallRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof executePlatformMcpTool>>
+  > = ({ signal }) =>
+    executePlatformMcpTool(projectId, remoteToolkitCallRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof executePlatformMcpTool>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ExecutePlatformMcpToolQueryResult = NonNullable<
+  Awaited<ReturnType<typeof executePlatformMcpTool>>
+>;
+export type ExecutePlatformMcpToolQueryError =
+  | DesktopOperationError
+  | N401Response
+  | RemoteToolkitCallResult
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof executePlatformMcpTool>>,
+          TError,
+          Awaited<ReturnType<typeof executePlatformMcpTool>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof executePlatformMcpTool>>,
+          TError,
+          Awaited<ReturnType<typeof executePlatformMcpTool>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Run one tool of a platform MCP server on the server
+ */
+
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getExecutePlatformMcpToolQueryOptions(
+    projectId,
+    remoteToolkitCallRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type executeRemoteToolkitToolResponse200 = {
   data: RemoteToolkitCallResult;
   status: 200;
@@ -2599,7 +2964,7 @@ export type executeRemoteToolkitToolResponse =
 
 export const getExecuteRemoteToolkitToolUrl = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
 ) => {
   return `/elitea_core/remote_toolkit_call/prompt_lib/${projectId}/${toolkitId}`;
 };
@@ -2667,9 +3032,10 @@ export const getExecuteRemoteToolkitToolUrl = (
  * tools in this path) answers `reason: worker_refused`. A deployment
  * with no toolkit worker answers 501 `remote_toolkit_unavailable`.
  *
- * PLATFORM MCP SERVERS (client contract 1.16). `toolkit_id` 0 with a
- * `platform_mcp` tool's `toolkit_ref` runs one tool of that internal
- * builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
+ * PLATFORM MCP SERVERS (client contract 1.16). A `platform_mcp` tool
+ * has no saved toolkit, so it runs through executePlatformMcpTool
+ * (the same body, with no `toolkit_id` in the path), which runs one tool of
+ * that internal builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
  * name a server of this version (`toolkit_ref_mismatch`), the frozen
  * version must select it (`tool_not_in_agent`), the guardrails' blocks
  * (`tool_blocked`), the sensitive-tool confirmation, the rate and the
@@ -2691,7 +3057,7 @@ export const getExecuteRemoteToolkitToolUrl = (
  */
 export const executeRemoteToolkitTool = async (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<executeRemoteToolkitToolResponse> => {
@@ -2732,7 +3098,7 @@ export const executeRemoteToolkitTool = async (
 
 export const getExecuteRemoteToolkitToolQueryKey = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest?: RemoteToolkitCallRequest,
 ) => {
   return [
@@ -2753,7 +3119,7 @@ export const getExecuteRemoteToolkitToolQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options?: {
     query?: Partial<
@@ -2822,7 +3188,7 @@ export function useExecuteRemoteToolkitTool<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options: {
     query: Partial<
@@ -2857,7 +3223,7 @@ export function useExecuteRemoteToolkitTool<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options?: {
     query?: Partial<
@@ -2892,7 +3258,7 @@ export function useExecuteRemoteToolkitTool<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options?: {
     query?: Partial<
@@ -2923,7 +3289,7 @@ export function useExecuteRemoteToolkitTool<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   remoteToolkitCallRequest: RemoteToolkitCallRequest,
   options?: {
     query?: Partial<
@@ -2994,7 +3360,7 @@ export type getToolkitResponseError = (
 export type getToolkitResponse =
   getToolkitResponseSuccess | getToolkitResponseError;
 
-export const getGetToolkitUrl = (projectId: string, toolId: number) => {
+export const getGetToolkitUrl = (projectId: string, toolId: string) => {
   return `/elitea_core/tool/prompt_lib/${projectId}/${toolId}`;
 };
 
@@ -3014,7 +3380,7 @@ export const getGetToolkitUrl = (projectId: string, toolId: number) => {
  */
 export const getToolkit = async (
   projectId: string,
-  toolId: number,
+  toolId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getToolkitResponse> => {
   return eliteaFetch<getToolkitResponse>(getGetToolkitUrl(projectId, toolId), {
@@ -3023,7 +3389,7 @@ export const getToolkit = async (
   });
 };
 
-export const getGetToolkitQueryKey = (projectId: string, toolId: number) => {
+export const getGetToolkitQueryKey = (projectId: string, toolId: string) => {
   return [`/elitea_core/tool/prompt_lib/${projectId}/${toolId}`] as const;
 };
 
@@ -3032,7 +3398,7 @@ export const getGetToolkitQueryOptions = <
   TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getToolkit>>, TError, TData>
@@ -3076,7 +3442,7 @@ export function useGetToolkit<
   TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getToolkit>>, TError, TData>
@@ -3100,7 +3466,7 @@ export function useGetToolkit<
   TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getToolkit>>, TError, TData>
@@ -3124,7 +3490,7 @@ export function useGetToolkit<
   TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getToolkit>>, TError, TData>
@@ -3144,7 +3510,7 @@ export function useGetToolkit<
   TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getToolkit>>, TError, TData>
@@ -3205,7 +3571,7 @@ export type updateToolkitResponseError = (
 export type updateToolkitResponse =
   updateToolkitResponseSuccess | updateToolkitResponseError;
 
-export const getUpdateToolkitUrl = (projectId: string, toolId: number) => {
+export const getUpdateToolkitUrl = (projectId: string, toolId: string) => {
   return `/elitea_core/tool/prompt_lib/${projectId}/${toolId}`;
 };
 
@@ -3229,7 +3595,7 @@ export const getUpdateToolkitUrl = (projectId: string, toolId: number) => {
  */
 export const updateToolkit = async (
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateToolkitResponse> => {
@@ -3270,7 +3636,7 @@ export const updateToolkit = async (
 
 export const getUpdateToolkitQueryKey = (
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest?: ToolkitUpdateRequest,
 ) => {
   return [
@@ -3285,7 +3651,7 @@ export const getUpdateToolkitQueryOptions = <
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options?: {
     query?: Partial<
@@ -3335,7 +3701,7 @@ export function useUpdateToolkit<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options: {
     query: Partial<
@@ -3360,7 +3726,7 @@ export function useUpdateToolkit<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options?: {
     query?: Partial<
@@ -3385,7 +3751,7 @@ export function useUpdateToolkit<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options?: {
     query?: Partial<
@@ -3406,7 +3772,7 @@ export function useUpdateToolkit<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitUpdateRequest: ToolkitUpdateRequest,
   options?: {
     query?: Partial<
@@ -3937,8 +4303,8 @@ export type saveIndexConfigurationResponse =
   saveIndexConfigurationResponseSuccess | saveIndexConfigurationResponseError;
 
 export const getSaveIndexConfigurationUrl = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
 ) => {
   return `/elitea_core/index_meta/prompt_lib/${projectId}/${toolkitId}/${indexName}/configuration`;
@@ -3974,8 +4340,8 @@ export const getSaveIndexConfigurationUrl = (
  * @summary Save one index's configuration without reindexing
  */
 export const saveIndexConfiguration = async (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -4016,8 +4382,8 @@ export const saveIndexConfiguration = async (
 };
 
 export const getSaveIndexConfigurationQueryKey = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest?: IndexConfigurationSaveRequest,
 ) => {
@@ -4032,8 +4398,8 @@ export const getSaveIndexConfigurationQueryOptions = <
   TData = Awaited<ReturnType<typeof saveIndexConfiguration>>,
   TError = IndexWriteRefusal | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options?: {
@@ -4097,8 +4463,8 @@ export function useSaveIndexConfiguration<
   TData = Awaited<ReturnType<typeof saveIndexConfiguration>>,
   TError = IndexWriteRefusal | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options: {
@@ -4127,8 +4493,8 @@ export function useSaveIndexConfiguration<
   TData = Awaited<ReturnType<typeof saveIndexConfiguration>>,
   TError = IndexWriteRefusal | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options?: {
@@ -4157,8 +4523,8 @@ export function useSaveIndexConfiguration<
   TData = Awaited<ReturnType<typeof saveIndexConfiguration>>,
   TError = IndexWriteRefusal | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options?: {
@@ -4183,8 +4549,8 @@ export function useSaveIndexConfiguration<
   TData = Awaited<ReturnType<typeof saveIndexConfiguration>>,
   TError = IndexWriteRefusal | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   indexConfigurationSaveRequest: IndexConfigurationSaveRequest,
   options?: {
@@ -4853,7 +5219,7 @@ export type listToolkitAvailableToolsResponse =
 
 export const getListToolkitAvailableToolsUrl = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
 ) => {
   return `/elitea_core/toolkit_available_tools/prompt_lib/${projectId}/${toolkitId}`;
 };
@@ -4868,7 +5234,7 @@ export const getListToolkitAvailableToolsUrl = (
  */
 export const listToolkitAvailableTools = async (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listToolkitAvailableToolsResponse> => {
   return eliteaFetch<listToolkitAvailableToolsResponse>(
@@ -4882,7 +5248,7 @@ export const listToolkitAvailableTools = async (
 
 export const getListToolkitAvailableToolsQueryKey = (
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
 ) => {
   return [
     `/elitea_core/toolkit_available_tools/prompt_lib/${projectId}/${toolkitId}`,
@@ -4901,7 +5267,7 @@ export const getListToolkitAvailableToolsQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4967,7 +5333,7 @@ export function useListToolkitAvailableTools<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -5002,7 +5368,7 @@ export function useListToolkitAvailableTools<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5037,7 +5403,7 @@ export function useListToolkitAvailableTools<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5068,7 +5434,7 @@ export function useListToolkitAvailableTools<
     | N500Response,
 >(
   projectId: string,
-  toolkitId: number,
+  toolkitId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5424,7 +5790,7 @@ export type getToolkitToolResultResponse =
 
 export const getGetToolkitToolResultUrl = (
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
 ) => {
@@ -5453,7 +5819,7 @@ export const getGetToolkitToolResultUrl = (
  */
 export const getToolkitToolResult = async (
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -5469,7 +5835,7 @@ export const getToolkitToolResult = async (
 
 export const getGetToolkitToolResultQueryKey = (
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
 ) => {
@@ -5484,7 +5850,7 @@ export const getGetToolkitToolResultQueryOptions = <
   TError = void,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
   options?: {
@@ -5540,7 +5906,7 @@ export function useGetToolkitToolResult<
   TError = void,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params: undefined | GetToolkitToolResultParams,
   options: {
@@ -5570,7 +5936,7 @@ export function useGetToolkitToolResult<
   TError = void,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
   options?: {
@@ -5600,7 +5966,7 @@ export function useGetToolkitToolResult<
   TError = void,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
   options?: {
@@ -5626,7 +5992,7 @@ export function useGetToolkitToolResult<
   TError = void,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   executionId: string,
   params?: GetToolkitToolResultParams,
   options?: {
@@ -5729,7 +6095,7 @@ export type testToolkitToolResponseError = (
 export type testToolkitToolResponse =
   testToolkitToolResponseSuccess | testToolkitToolResponseError;
 
-export const getTestToolkitToolUrl = (projectId: string, toolId: number) => {
+export const getTestToolkitToolUrl = (projectId: string, toolId: string) => {
   return `/elitea_core/test_tool/prompt_lib/${projectId}/${toolId}`;
 };
 
@@ -5772,7 +6138,7 @@ export const getTestToolkitToolUrl = (projectId: string, toolId: number) => {
  */
 export const testToolkitTool = async (
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<testToolkitToolResponse> => {
@@ -5813,7 +6179,7 @@ export const testToolkitTool = async (
 
 export const getTestToolkitToolQueryKey = (
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest?: ToolkitToolRunRequest,
 ) => {
   return [
@@ -5828,7 +6194,7 @@ export const getTestToolkitToolQueryOptions = <
   TError = ToolkitToolRunResult | N401Response | N403Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options?: {
     query?: Partial<
@@ -5882,7 +6248,7 @@ export function useTestToolkitTool<
   TError = ToolkitToolRunResult | N401Response | N403Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options: {
     query: Partial<
@@ -5911,7 +6277,7 @@ export function useTestToolkitTool<
   TError = ToolkitToolRunResult | N401Response | N403Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options?: {
     query?: Partial<
@@ -5940,7 +6306,7 @@ export function useTestToolkitTool<
   TError = ToolkitToolRunResult | N401Response | N403Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options?: {
     query?: Partial<
@@ -5965,7 +6331,7 @@ export function useTestToolkitTool<
   TError = ToolkitToolRunResult | N401Response | N403Response,
 >(
   projectId: string,
-  toolId: number,
+  toolId: string,
   toolkitToolRunRequest: ToolkitToolRunRequest,
   options?: {
     query?: Partial<

@@ -13,9 +13,11 @@ var ErrDefinitionUnreadable = errors.New("agent identity binding: the agent vers
 
 // VersionDefinitionDigest is the canonical digest of a root application
 // version's frozen definition (#1462): SHA-256 over the domain
-// "elitea.runtime.application-definition.v1\x00", the big-endian project,
-// application and version ids and the definition's length, then the
-// definition bytes. It is the framing nested child versions are digested
+// "elitea.runtime.application-definition.v2\x00" (ADR-0068), the 16 raw bytes
+// of the project, application and version GUIDs, the definition's length as
+// 64-bit big endian, then the definition bytes. It equals
+// VersionDefinitionDigestGUID, which the switch command writes for the rows it
+// computes again. It is the framing nested child versions are digested
 // with (executionchildscope.FrozenDefinitionDigest), and the
 // source_definition_sha256 of a captured root source: one definition, one
 // digest, whichever path computed it.
@@ -29,10 +31,10 @@ var ErrDefinitionUnreadable = errors.New("agent identity binding: the agent vers
 // application version, or admission binds no agent identity to the run.
 func VersionDefinitionDigest(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, definition []byte) ([32]byte, error) {
 	var digest [32]byte
-	if projectID <= 0 || applicationID <= 0 || versionID <= 0 || len(definition) == 0 {
+	if !projectID.Valid() || !applicationID.Valid() || !versionID.Valid() || len(definition) == 0 {
 		return digest, ErrDefinitionUnreadable
 	}
-	raw, err := hex.DecodeString(scope.FrozenDefinitionDigest(projectID.Int64(), uint64(applicationID), uint64(versionID), definition))
+	raw, err := hex.DecodeString(scope.FrozenDefinitionDigest(projectID, applicationID, versionID, definition))
 	if err != nil || len(raw) != len(digest) {
 		return digest, ErrDefinitionUnreadable
 	}

@@ -16,10 +16,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -29,17 +30,17 @@ const (
 	authorPID int64 = 7
 )
 
+var authorProject = objectids.ProjectIDFromTestNumber(uint64(authorPID))
+
 // authorTenant seeds project 7's tenant schema with one participant per
 // person and returns a function that adds a message group (an upload) sent
 // by a person and answers its uuid.
 func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...int64) func(userID int64) string {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("p_%d", authorPID)
-	schema := pgx.Identifier{name}.Sanitize()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, name); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
+	db := dbtest.On(pool)
+	db.CreateProject(t, authorProject, "Author")
+	schema := db.Schema(authorProject)
 	participants := map[int64]int64{}
 	for _, p := range people {
 		var id int64
@@ -68,7 +69,7 @@ func attachmentSignal(t *testing.T, c *clock, run string, reader int64, record s
 		"v": 1, "event_id": uuid.NewString(), "disposition": guardrailoutcome.DispositionBlocked,
 		"confidence": guardrailoutcome.ConfidenceMedium,
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": guardrailoutcome.DetectorTypeHTTP},
-		"project_id": authorPID, "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
+		"project_id": authorProject, "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
 		"origin": guardrailoutcome.OriginServer,
 	}
 	prov := map[string]any{"kind": "attachment", "document_id": record, "source_record_id": record, "digest": gatewayDigest(text)}

@@ -24,10 +24,10 @@ let posted: { readonly id: string; readonly body: unknown }[];
 
 function Harness({ details }: { readonly details: unknown }): React.JSX.Element {
   const location = useLocation();
-  const fork = useChatFork('42', '7');
+  const fork = useChatFork('00000042-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000');
   return (
     <>
-      <ForkedFromLink forkedFrom={forkedFromOf(details)} projectId="42" />
+      <ForkedFromLink forkedFrom={forkedFromOf(details)} projectId={'00000042-0000-4000-8001-000000000000'} />
       <button type="button" onClick={() => fork.onForkFromMessage?.('group-uuid-3')}>
         fork-from-message
       </button>
@@ -42,7 +42,7 @@ function mount(details: unknown) {
   const rootRoute = createRootRoute({ component: () => <Harness details={details} /> });
   const router = createRouter({
     routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => null }), createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => null })]),
-    history: createMemoryHistory({ initialEntries: ['/chat/7'] }),
+    history: createMemoryHistory({ initialEntries: ['/chat/00000007-0000-4000-8001-000000000000'] }),
   });
   render(
     <AppProviders>
@@ -54,7 +54,7 @@ function mount(details: unknown) {
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   posted = [];
 });
@@ -70,13 +70,13 @@ describe('useChatFork', () => {
     server.use(
       http.post('*/elitea_core/conversation_fork/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
         posted.push({ id: String(params['conversationId']), body: await request.json() });
-        return HttpResponse.json({ id: 91, uuid: '00000000-0000-4000-8000-000000000091', name: 'Plan (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false, forked_from: { conversation_id: 7, message_id: 3 } }, { status: 201 });
+        return HttpResponse.json({ id: '00000000-0000-4000-8000-000000000091', name: 'Plan (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000007-0000-4000-8001-000000000000', message_id: 3 } }, { status: 201 });
       }),
     );
     const router = mount(undefined);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'fork-from-message' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000091'));
-    expect(posted).toEqual([{ id: '7', body: { message_id: 'group-uuid-3' } }]);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000000-0000-4000-8000-000000000091'));
+    expect(posted).toEqual([{ id: '00000007-0000-4000-8001-000000000000', body: { message_id: 'group-uuid-3' } }]);
   });
 
   it('tells the person to wait when the fork point is not settled (409), and stays', async () => {
@@ -84,26 +84,26 @@ describe('useChatFork', () => {
     const router = mount(undefined);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'fork-from-message' }));
     expect(await screen.findByText('Wait for the reply to finish, then fork again.')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/chat/7');
+    expect(router.state.location.pathname).toBe('/chat/00000007-0000-4000-8001-000000000000');
   });
 });
 
 describe('ForkedFromLink', () => {
   it('names the source and opens it', async () => {
-    const router = mount({ forked_from: { conversation_id: 5, conversation_uuid: '00000000-0000-4000-8000-000000000005', name: 'Release plan' } });
+    const router = mount({ forked_from: { conversation_id: '00000005-0000-4000-8001-000000000000', conversation_uuid: '00000000-0000-4000-8000-000000000005', name: 'Release plan' } });
     expect(await screen.findByTestId('chat-forked-from')).toHaveTextContent('Forked from Release plan');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Release plan' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000005'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000000-0000-4000-8000-000000000005'));
   });
 
   it('shows nothing when the source is not named (deleted, or the reader cannot see it)', async () => {
-    mount({ forked_from: { conversation_id: 5 } });
+    mount({ forked_from: { conversation_id: '00000005-0000-4000-8001-000000000000' } });
     await screen.findByRole('button', { name: 'fork-from-message' });
     expect(screen.queryByTestId('chat-forked-from')).toBeNull();
   });
 
   it('shows nothing for a conversation that is not a fork', async () => {
-    mount({ id: '7', name: 'Plan' });
+    mount({ id: '00000007-0000-4000-8001-000000000000', name: 'Plan' });
     await screen.findByRole('button', { name: 'fork-from-message' });
     expect(screen.queryByTestId('chat-forked-from')).toBeNull();
   });

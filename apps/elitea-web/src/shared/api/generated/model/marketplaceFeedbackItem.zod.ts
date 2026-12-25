@@ -49,7 +49,7 @@ export const MarketplaceFeedbackItem = zod
   .object({
     id: zod.string(),
     kind: zod.string().describe("`review`, `workforce_report` or `signal`."),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     version_name: zod.string(),
     rating: zod
       .int()

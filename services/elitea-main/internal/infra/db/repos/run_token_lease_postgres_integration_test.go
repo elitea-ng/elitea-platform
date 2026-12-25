@@ -50,7 +50,7 @@ func TestPostgresRunTokenLeaseFollowsTheClaim(t *testing.T) {
 	if err != nil || decision.Disposition != executionapp.ClaimAccepted {
 		t.Fatalf("claim = %+v, %v", decision, err)
 	}
-	var projectID int64
+	var projectID objectids.ProjectID
 	var actor string
 	if err := pool.QueryRow(ctx, `
 SELECT resource_project_id, actor_id FROM elitea_runtime.execution_jobs
@@ -78,7 +78,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 		Generation:  decision.Lease.Fence.Generation,
 		ClaimID:     decision.Lease.ClaimID,
 		FenceToken:  append([]byte(nil), decision.Lease.Fence.Token[:]...),
-		ProjectID:   objectids.ProjectID(projectID),
+		ProjectID:   projectID,
 		UserID:      actorID,
 		TokenID:     1,
 	}
@@ -95,7 +95,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 	}
 	for name, mutate := range map[string]func(*runtoken.Binding){
 		"another fence":   func(b *runtoken.Binding) { b.FenceToken = make([]byte, 32) },
-		"another project": func(b *runtoken.Binding) { b.ProjectID++ },
+		"another project": func(b *runtoken.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(999) },
 		"another actor":   func(b *runtoken.Binding) { b.UserID++ },
 		"another claim":   func(b *runtoken.Binding) { b.ClaimID += "x" },
 	} {

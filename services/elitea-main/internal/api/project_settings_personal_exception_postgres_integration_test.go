@@ -53,15 +53,15 @@ ON CONFLICT (id) DO NOTHING`, []any{settingsCaller, settingsOther}},
 VALUES ($1, 'project_user_' || $4::int::text, $4::int, true),
        ($2, 'project_user_' || $5::int::text, $5::int, true),
        ($3, 'project_user_' || $4::int::text, $5::int, true)
-ON CONFLICT (id) DO NOTHING`, []any{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted, settingsCaller, settingsOther}},
+ON CONFLICT (id) DO NOTHING`, []any{projectOf(settingsOwnPersonal), projectOf(settingsOtherPersonal), projectOf(settingsSquatted), settingsCaller, settingsOther}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name)
-SELECT project_id, 'editor' FROM unnest($1::int[]) AS project_id
-ON CONFLICT (project_id, name) DO NOTHING`, []any{[]int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted}}},
+SELECT project_id, 'editor' FROM unnest($1::uuid[]) AS project_id
+ON CONFLICT (project_id, name) DO NOTHING`, []any{projectTexts(settingsOwnPersonal, settingsOtherPersonal, settingsSquatted)}},
 		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT role.project_id, $1, role.id
 FROM public.auth_core__project_role AS role
-WHERE role.project_id = ANY($2::int[]) AND role.name = 'editor'
-ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, []int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted}}},
+WHERE role.project_id = ANY($2::uuid[]) AND role.name = 'editor'
+ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, projectTexts(settingsOwnPersonal, settingsOtherPersonal, settingsSquatted)}},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -91,9 +91,9 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 
 	writes := func(projectID int) []struct{ method, path string } {
 		return []struct{ method, path string }{
-			{http.MethodPut, fmt.Sprintf("/api/v2/elitea_core/project_info/prompt_lib/%d/project-info", projectID)},
-			{http.MethodPost, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%d", projectID)},
-			{http.MethodDelete, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%d/icon.png", projectID)},
+			{http.MethodPut, fmt.Sprintf("/api/v2/elitea_core/project_info/prompt_lib/%s/project-info", projectOf(projectID))},
+			{http.MethodPost, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%s", projectOf(projectID))},
+			{http.MethodDelete, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%s/icon.png", projectOf(projectID))},
 		}
 	}
 
@@ -101,7 +101,7 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 	// settings gate and not a missing membership: the context READ, which
 	// an editor holds, is admitted in each.
 	for _, projectID := range []int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted} {
-		path := fmt.Sprintf("/api/v2/elitea_core/project_context/prompt_lib/%d/project-context", projectID)
+		path := fmt.Sprintf("/api/v2/elitea_core/project_context/prompt_lib/%s/project-context", projectOf(projectID))
 		if recorder := serveMemberWrite(t, router, http.MethodGet, path, nil); recorder.Code == http.StatusForbidden ||
 			recorder.Code == http.StatusUnauthorized {
 			t.Fatalf("GET %s = %d; the fixture does not make the caller a member", path, recorder.Code)

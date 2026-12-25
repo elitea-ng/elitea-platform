@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type repositoryStub struct {
@@ -149,7 +151,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 			name:  "last at domain with whitespace and surrounding at signs",
 			email: "alias@department@example.com",
 			policy: ProjectEnrollmentPolicy{
-				ProjectID:                  7,
+				ProjectID:                  objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains:             " other.test, @@example.com@@ ",
 				AdditionalGlobalAdminRoles: []string{"public_admin", "viewer", "public_admin", ""},
 			},
@@ -160,7 +162,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 			name:  "domain comparison remains case sensitive after email lowercase",
 			email: "user@example.com",
 			policy: ProjectEnrollmentPolicy{
-				ProjectID:      7,
+				ProjectID:      objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains: "Example.COM",
 			},
 		},
@@ -168,7 +170,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 			name:  "wildcard",
 			email: "local-login",
 			policy: ProjectEnrollmentPolicy{
-				ProjectID:      7,
+				ProjectID:      objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains: "*",
 			},
 			wantEligible: true,
@@ -177,7 +179,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 			name:  "empty configured value matches empty trailing domain like Python split",
 			email: "user@",
 			policy: ProjectEnrollmentPolicy{
-				ProjectID:      7,
+				ProjectID:      objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains: "",
 			},
 			wantEligible: true,
@@ -230,7 +232,7 @@ func TestProvisioningPolicyIsCopiedAtServiceConstruction(t *testing.T) {
 	service := mustProvisionService(t, repository, ProvisioningPolicy{
 		InitialGlobalAdmins: initialAdmins,
 		ProjectEnrollment: ProjectEnrollmentPolicy{
-			ProjectID:                  7,
+			ProjectID:                  objectids.ProjectIDFromTestNumber(7),
 			AllowedDomains:             "example.com",
 			AdditionalGlobalAdminRoles: additionalRoles,
 		},

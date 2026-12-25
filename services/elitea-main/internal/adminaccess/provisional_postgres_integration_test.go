@@ -57,7 +57,7 @@ func standingRoles(t *testing.T, pool *pgxpool.Pool, userID int64) int {
 	return n
 }
 
-func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID, userID int64, at time.Time) bool {
+func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64, at time.Time) bool {
 	t.Helper()
 	var ok bool
 	if err := pool.QueryRow(t.Context(), `SELECT `+projectaccess.MembershipAt(1, 2, "$3"),
@@ -67,7 +67,7 @@ func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID, userID int64, at
 	return ok
 }
 
-func standingMemberships(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) int {
+func standingMemberships(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(), `
@@ -79,9 +79,9 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = $1 A
 }
 
 // seedProject is a project with one role, answered as (project, role).
-func seedProject(t *testing.T, pool *pgxpool.Pool) (int64, int) {
+func seedProject(t *testing.T, pool *pgxpool.Pool) (objectids.ProjectID, int) {
 	t.Helper()
-	var project int64
+	var project objectids.ProjectID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO centry.project (name, owner_id) VALUES ($1, 1) RETURNING id`, "provisional-"+uuid.NewString()).Scan(&project); err != nil {
 		t.Fatalf("seed a project: %v", err)
@@ -283,13 +283,16 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 		t.Fatal(err)
 	}
 	caller := holderOf(elevation)
-	for _, membership := range [][2]int64{{project, int64(role)}, {suspended, int64(suspendedRole)}} {
-		if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, objectids.ProjectIDFromInt64(membership[0]), grantee,
-			[]int{int(membership[1])}, now); err != nil {
+	for _, membership := range []struct {
+		project objectids.ProjectID
+		role    int
+	}{{project, role}, {suspended, suspendedRole}} {
+		if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, membership.project, grantee,
+			[]int{membership.role}, now); err != nil {
 			t.Fatalf("give: %v", err)
 		}
 	}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, objectids.ProjectIDFromInt64(project), grantee, []int{suspendedRole}, now); err == nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, project, grantee, []int{suspendedRole}, now); err == nil {
 		t.Fatal("a role of another project was given")
 	}
 	if !projectAccess(t, pool, project, grantee, now) {
@@ -304,7 +307,7 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	if n := standingMemberships(t, pool, project, grantee); n != 0 {
 		t.Fatalf("%d standing membership rows, want none", n)
 	}
-	members, err := adminaccess.ProvisionalProjectMembers(t.Context(), pool, objectids.ProjectIDFromInt64(project), now)
+	members, err := adminaccess.ProvisionalProjectMembers(t.Context(), pool, project, now)
 	if err != nil || len(members) != 1 || members[0].UserID != grantee || members[0].ProjectRoleName != "editor" {
 		t.Fatalf("provisional members = %+v %v", members, err)
 	}
@@ -315,7 +318,7 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	}
 	var confirm []uuid.UUID
 	for _, grant := range grantsOf(t, pool, ended.ID) {
-		if grant.ProjectID.Int64() == project {
+		if grant.ProjectID == project {
 			confirm = append(confirm, grant.ID)
 		}
 	}
@@ -373,7 +376,7 @@ func TestAnUnauthorizedReviewLeavesNoMembership(t *testing.T) {
 	elevation := startAt(t, pool, now.Add(-time.Minute), time.Hour)
 	grantee := seedPerson(t, pool)
 	project, role := seedProject(t, pool)
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), objectids.ProjectIDFromInt64(project), grantee, []int{role}, now); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []int{role}, now); err != nil {
 		t.Fatal(err)
 	}
 	ended, _ := endElevation(t, pool, adminaccess.ElevationEnd{ID: elevation.ID, Reason: adminaccess.ElevationEndHolder, At: now})

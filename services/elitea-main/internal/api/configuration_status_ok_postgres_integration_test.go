@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,10 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,11 +51,11 @@ func TestConfigurationWriteRouteMakesACredentialVisibleToTheGateway(t *testing.T
 	// has no vault, so a credential stored there cannot have its hidden secrets
 	// redeemed. That is the negative control, and it is a real deployment
 	// state, not a contrivance: a project whose vault provisioning failed.
-	if err := v2secrets.NewHandler(pool).EnsureProjectVault(ctx, "1"); err != nil {
+	if err := v2secrets.NewHandler(pool).EnsureProjectVault(ctx, testProject1.String()); err != nil {
 		t.Fatalf("provision the project 1 vault: %v", err)
 	}
 
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, testProject1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}
@@ -99,8 +100,8 @@ func TestConfigurationWriteRouteMakesACredentialVisibleToTheGateway(t *testing.T
 
 	t.Run("a legacy schema without a status default accepts creates", func(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
-ALTER TABLE p_1.configuration ALTER COLUMN status_ok DROP DEFAULT;
-ALTER TABLE p_2.configuration ALTER COLUMN status_ok DROP DEFAULT;`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.configuration ALTER COLUMN status_ok DROP DEFAULT;
+ALTER TABLE p_00000000000000000000000000000002.configuration ALTER COLUMN status_ok DROP DEFAULT;`); err != nil {
 			t.Fatalf("remove the status default: %v", err)
 		}
 		// Complete against the type's own schema. The create route refuses a
@@ -300,7 +301,7 @@ func gatewayCredentialTitles(
 	t.Helper()
 	// The empty predicate is the caller's own project scope, which is the scope
 	// a project's own credential is read in.
-	query := fmt.Sprintf(credentialSQL, fmt.Sprintf("p_%d", projectID), "")
+	query := fmt.Sprintf(credentialSQL, schemaOfProject(projectID), "")
 	rows, err := pool.Query(ctx, query, []string{"open_ai"})
 	if err != nil {
 		t.Fatalf("run the gateway credential read: %v", err)
@@ -330,7 +331,7 @@ func gatewayModelTitles(
 	projectID int,
 ) []string {
 	t.Helper()
-	query := fmt.Sprintf(modelSQL, fmt.Sprintf("p_%d", projectID), "")
+	query := fmt.Sprintf(modelSQL, schemaOfProject(projectID), "")
 	rows, err := pool.Query(
 		ctx,
 		query,
@@ -366,7 +367,7 @@ func postStatusOKConfiguration(
 	t.Helper()
 	return callStatusOKConfiguration(
 		t, router, http.MethodPost,
-		fmt.Sprintf("/api/v2/configurations/configurations/%d", projectID),
+		fmt.Sprintf("/api/v2/configurations/configurations/%s", projectOf(projectID)),
 		body, http.StatusCreated,
 	)
 }
@@ -380,7 +381,7 @@ func putStatusOKConfiguration(
 	t.Helper()
 	return callStatusOKConfiguration(
 		t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/configurations/configuration/%d/%d", projectID, configurationID),
+		fmt.Sprintf("/api/v2/configurations/configuration/%s/%d", projectOf(projectID), configurationID),
 		body, http.StatusOK,
 	)
 }
@@ -414,7 +415,7 @@ func callStatusOKConfiguration(
 func storedStatusOK(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) bool {
 	t.Helper()
 	var statusOK bool
-	query := fmt.Sprintf(`SELECT status_ok FROM p_%d.configuration WHERE elitea_title = $1`, projectID)
+	query := fmt.Sprintf(`SELECT status_ok FROM %s.configuration WHERE elitea_title = $1`, schemaOfProject(projectID))
 	if err := pool.QueryRow(ctx, query, title).Scan(&statusOK); err != nil {
 		t.Fatalf("read the stored status of %s: %v", title, err)
 	}
@@ -424,7 +425,7 @@ func storedStatusOK(t *testing.T, ctx context.Context, pool *pgxpool.Pool, proje
 func storedConfigurationID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) int {
 	t.Helper()
 	var id int
-	query := fmt.Sprintf(`SELECT id FROM p_%d.configuration WHERE elitea_title = $1`, projectID)
+	query := fmt.Sprintf(`SELECT id FROM %s.configuration WHERE elitea_title = $1`, schemaOfProject(projectID))
 	if err := pool.QueryRow(ctx, query, title).Scan(&id); err != nil {
 		t.Fatalf("read the stored id of %s: %v", title, err)
 	}
@@ -450,31 +451,11 @@ func applyStatusOKIntegrationSchema(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), statusOKIntegrationDeadline)
 	defer cancel()
 
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (1, 'public', 1, true), (2, 'tenant', 1, true)
-ON CONFLICT (id) DO NOTHING;
-SELECT create_tenant_schema('p_1');
-SELECT create_tenant_schema('p_2');`); err != nil {
-		t.Fatalf("create the tenant schemas: %v", err)
-	}
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-
 	var defaultExpression *string
 	if err := pool.QueryRow(ctx, `
 SELECT column_default
 FROM information_schema.columns
-WHERE table_schema = 'p_1' AND table_name = 'configuration' AND column_name = 'status_ok'`,
+WHERE table_schema = 'p_00000000000000000000000000000001' AND table_name = 'configuration' AND column_name = 'status_ok'`,
 	).Scan(&defaultExpression); err != nil {
 		t.Fatalf("read the status_ok column default: %v", err)
 	}
@@ -485,51 +466,10 @@ WHERE table_schema = 'p_1' AND table_name = 'configuration' AND column_name = 's
 
 func newStatusOKIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(statusOKIntegrationDatabaseURL))
-	if databaseURL == "" {
+	if testpg.DSN(os.Getenv(statusOKIntegrationDatabaseURL)) == "" {
 		t.Skipf("set %s to run the configuration status_ok integration test", statusOKIntegrationDatabaseURL)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), statusOKIntegrationDeadline)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", statusOKIntegrationDatabaseURL, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open the PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_status_ok_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create the isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open the isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop the isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
+	db := dbtest.New(t)
+	db.CreateProject(t, objectids.ProjectIDFromTestNumber(2), "tenant")
+	return db.Pool
 }

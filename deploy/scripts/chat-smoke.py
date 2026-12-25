@@ -98,7 +98,7 @@ class Client:
         return response.status, response.read().decode(errors="replace"), None
 
 
-def create_conversation(client: Client, project: int) -> tuple[str, str]:
+def create_conversation(client: Client, project: str) -> tuple[str, str]:
     status, body, _ = client.request(
         "POST", f"/api/v2/elitea_core/conversations/prompt_lib/{project}",
         {"name": "standalone chat smoke"})
@@ -118,7 +118,7 @@ def create_conversation(client: Client, project: int) -> tuple[str, str]:
     return str(numeric_id), str(uuid)
 
 
-def add_participants(client: Client, project: int, conversation: str, user_id: int, model: str) -> None:
+def add_participants(client: Client, project: str, conversation: str, user_id: int, model: str) -> None:
     """Both participants the adhoc resolver joins on.
 
     ResolveCurrentAdhocTurn requires an entity_name='user' participant whose
@@ -138,7 +138,7 @@ def add_participants(client: Client, project: int, conversation: str, user_id: i
         raise Fail(f"add participants → HTTP {status}: {body[:200]}")
 
 
-def start_turn(client: Client, project: int, conversation: str, prompt: str, model: str,
+def start_turn(client: Client, project: str, conversation: str, prompt: str, model: str,
                question_id: str, interaction_id: str) -> str:
     status, body, _ = client.request(
         "POST",
@@ -235,7 +235,7 @@ def read_stream(client: Client, events_url: str, deadline_seconds: int,
     return types, "".join(content)
 
 
-def assert_persisted(client: Client, project: int, conversation: str, expected: str) -> None:
+def assert_persisted(client: Client, project: str, conversation: str, expected: str) -> None:
     """Persistence, not just the stream — the #128 pattern.
 
     A stream can be produced and never stored; asserting only on it would pass
@@ -258,7 +258,7 @@ def main() -> int:
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<id>_<secret>), verbatim.")
     parser.add_argument("--user-id", required=True, type=int)
-    parser.add_argument("--project", type=int, default=1)
+    parser.add_argument("--project", required=True, help="the GUID of the project")
     parser.add_argument("--model", default="vllm/E2E-MOCK-MODEL")
     parser.add_argument("--ca", default=None)
     parser.add_argument("--timeout", type=int, default=90)

@@ -31,7 +31,7 @@ func (r *CurrentModelDefaultsReader) Load(
 	publicProjectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelCatalogDefaults, error) {
-	if ctx == nil || projectID <= 0 || publicProjectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
+	if ctx == nil || !projectID.Valid() || !publicProjectID.Valid() || !configurationapp.IsSupportedCurrentModelSection(section) {
 		return configurationapp.CurrentModelCatalogDefaults{}, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -47,7 +47,7 @@ func (r *CurrentModelDefaultsReader) Load(
 	// answer 500 for EVERY section, so the model picker was empty on a
 	// deployment whose model rows were all present and readable. The catalogue
 	// is the models; the defaults only mark one of them.
-	projectVault, err := r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	projectVault, err := r.vaults.LoadProjectVault(ctx, projectID)
 	if err != nil && !errors.Is(err, ErrVaultAbsent) {
 		return configurationapp.CurrentModelCatalogDefaults{}, currentModelDefaultsFailure(ctx, err)
 	}
@@ -92,7 +92,7 @@ func (r *CurrentModelDefaultsReader) Load(
 	publicVault := projectVault
 	if projectID != publicProjectID {
 		publicVault, err = r.loadFallbackVault(ctx, func() (SecretVault, error) {
-			return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)))
+			return r.vaults.LoadProjectVault(ctx, publicProjectID)
 		})
 		if err != nil {
 			return configurationapp.CurrentModelCatalogDefaults{}, currentModelDefaultsFailure(ctx, err)
@@ -293,14 +293,14 @@ func (r *CurrentModelDefaultsReader) LoadPlatformModelDefault(
 	publicProjectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelDefault, error) {
-	if ctx == nil || publicProjectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
+	if ctx == nil || !publicProjectID.Valid() || !configurationapp.IsSupportedCurrentModelSection(section) {
 		return configurationapp.CurrentModelDefault{}, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
 	if err := ctx.Err(); err != nil {
 		return configurationapp.CurrentModelDefault{}, err
 	}
 	publicVault, err := r.loadFallbackVault(ctx, func() (SecretVault, error) {
-		return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)))
+		return r.vaults.LoadProjectVault(ctx, publicProjectID)
 	})
 	if err != nil {
 		return configurationapp.CurrentModelDefault{}, currentModelDefaultsFailure(ctx, err)
@@ -329,14 +329,14 @@ func (r *CurrentModelDefaultsReader) LoadProjectModelDefault(
 	projectID objectids.ProjectID,
 	key string,
 ) (configurationapp.CurrentModelDefault, error) {
-	if ctx == nil || projectID <= 0 || !configurationapp.IsCurrentModelDefaultKey(key) {
+	if ctx == nil || !projectID.Valid() || !configurationapp.IsCurrentModelDefaultKey(key) {
 		return configurationapp.CurrentModelDefault{}, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
 	if err := ctx.Err(); err != nil {
 		return configurationapp.CurrentModelDefault{}, err
 	}
 	vault, err := r.loadFallbackVault(ctx, func() (SecretVault, error) {
-		return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+		return r.vaults.LoadProjectVault(ctx, projectID)
 	})
 	if err != nil {
 		return configurationapp.CurrentModelDefault{}, currentModelDefaultsFailure(ctx, err)

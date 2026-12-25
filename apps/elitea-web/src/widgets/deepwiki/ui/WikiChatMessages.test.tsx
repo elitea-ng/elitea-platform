@@ -58,12 +58,12 @@ describe('WikiChatMessages', () => {
       <WikiChatMessages
         messages={[{ role: 'assistant', content: 'See <wiki_page: architecture/router#flow> and <code_source: a/b.go:L1-L9>.' }]}
         streamingText=""
-        toolkitId={41}
+        toolkitId={'00000041-0000-4000-8001-000000000000'}
       />,
     );
     expect(screen.getByTestId('wiki-chat-sources')).toBeVisible();
     expect(screen.getByLabelText('Wiki page: router › flow').closest('a')?.getAttribute('href')).toBe(
-      '/deepwiki/41?page=architecture%2Frouter#flow',
+      '/deepwiki/00000041-0000-4000-8001-000000000000?page=architecture%2Frouter#flow',
     );
     expect(screen.getByLabelText('Code: a/b.go · L1–9').closest('a')).toBeNull();
   });
@@ -73,7 +73,7 @@ describe('WikiChatMessages', () => {
       <WikiChatMessages
         messages={[{ role: 'assistant', content: 'See <code_source: a/b.go:L1-L9>.' }]}
         streamingText=""
-        toolkitId={41}
+        toolkitId={'00000041-0000-4000-8001-000000000000'}
         manifest={{
           wiki_id: 'acme--notes--main',
           repository: 'acme/notes',
@@ -89,7 +89,7 @@ describe('WikiChatMessages', () => {
   });
 
   it('shows no sources row for an answer without markers', () => {
-    show(<WikiChatMessages messages={[{ role: 'assistant', content: 'plain' }]} streamingText="" toolkitId={41} />);
+    show(<WikiChatMessages messages={[{ role: 'assistant', content: 'plain' }]} streamingText="" toolkitId={'00000041-0000-4000-8001-000000000000'} />);
     expect(screen.queryByTestId('wiki-chat-sources')).toBeNull();
   });
 });

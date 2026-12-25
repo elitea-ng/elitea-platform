@@ -20,7 +20,7 @@ import { useAuditDrawer, type AuditDrawerPin } from './useAuditDrawer';
 
 const START = new Date('2026-03-04T10:00:00Z');
 const TEN_MINUTES = 10 * 60_000;
-const PIN: AuditDrawerPin = { projectId: '7' };
+const PIN: AuditDrawerPin = { projectId: '00000007-0000-4000-8001-000000000000' };
 
 let traceReads: URL[] = [];
 

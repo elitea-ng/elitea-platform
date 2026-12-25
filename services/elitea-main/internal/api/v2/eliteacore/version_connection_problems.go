@@ -51,27 +51,26 @@ func (h *Handler) VersionConnectionProblems(
 	if h == nil || h.pool == nil {
 		return nil, errors.New("eliteacore: no database to check the connections with")
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	toolkits, err := h.loadVersionToolkits(ctx, schema, versionID.String())
+	toolkits, err := h.loadVersionToolkits(ctx, schema, versionID)
 	if err != nil {
 		return nil, fmt.Errorf("read the toolkits of the version: %w", err)
 	}
 	types := make(map[objectids.ToolkitID]string, len(toolkits))
 	problems := make([]ConnectionProblem, 0)
 	for _, toolkit := range toolkits {
-		types[objectids.ToolkitIDFromInt64(int64(toolkit.id))] = toolkit.toolType
+		types[toolkit.id] = toolkit.toolType
 		if isMCPToolkit(toolkit) && mcpNeedsSignIn(toolkit) {
 			problems = append(problems, ConnectionProblem{
-				ToolID: objectids.ToolkitIDFromInt64(int64(toolkit.id)), ToolkitType: toolkit.toolType,
+				ToolID: toolkit.id, ToolkitType: toolkit.toolType,
 				Reason: ConnectionSignInNeeded, Message: signInNeededMessage,
 			})
 		}
 	}
-	if h.toolkitCredentials == nil || !projectID.Valid() || projectID.Int64() > math.MaxInt32 ||
-		ownerID <= 0 || ownerID > math.MaxInt32 {
+	if h.toolkitCredentials == nil || !projectID.Valid() || ownerID <= 0 || ownerID > math.MaxInt32 {
 		return problems, nil
 	}
 	owner := int32(ownerID)
@@ -96,10 +95,14 @@ func (h *Handler) VersionConnectionProblems(
 func toolIDOfError(entry map[string]any) (objectids.ToolkitID, bool) {
 	loc, _ := entry["loc"].([]any)
 	if len(loc) < 2 {
-		return 0, false
+		return objectids.ToolkitID{}, false
 	}
-	id, ok := loc[1].(int)
-	return objectids.ToolkitIDFromInt64(int64(id)), ok
+	text, ok := loc[1].(string)
+	if !ok {
+		return objectids.ToolkitID{}, false
+	}
+	id, err := objectids.ParseToolkitID(text)
+	return id, err == nil && id.Valid()
 }
 
 func alreadyReported(problems []ConnectionProblem, toolID objectids.ToolkitID) bool {

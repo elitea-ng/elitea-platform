@@ -97,7 +97,7 @@ test('the fork target-project dropdown excludes the source project', async ({ pa
     // The SAME route the dropdown itself reads (`GET /projects/project/
     // default/{publicProjectId}`) — read directly, so "must be absent" is
     // checked against the current project's REAL name, not a UI guess.
-    const projectList = await request.get(`${API_BASE}/projects/project/default/1`);
+    const projectList = await request.get(`${API_BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`);
     expect(projectList.ok()).toBe(true);
     const rows = (await projectList.json()) as readonly { readonly id?: unknown; readonly name?: unknown }[];
     const currentProjectName = rows.find((row) => String(row.id) === DEFAULT_PROJECT_ID)?.name;

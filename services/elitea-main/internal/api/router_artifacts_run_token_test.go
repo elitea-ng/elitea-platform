@@ -41,7 +41,7 @@ func runTokenArtifactRouter(t *testing.T, live *bool) (http.Handler, string) {
 	// Project 1: the project every artifactSuccessCases path names.
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 1, UserID: 1, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: testProject1, UserID: 1, TokenID: 11,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -120,9 +120,9 @@ func TestRunTokenArtifactRoutesStayInTheRunsProject(t *testing.T) {
 			continue
 		}
 		t.Run(sc.desc, func(t *testing.T) {
-			other := strings.Replace(sc.path, "/1/", "/2/", 1)
+			other := strings.Replace(sc.path, projectOf(1).String(), projectOf(2).String(), 1)
 			if other == sc.path {
-				other = strings.Replace(sc.path, "/1", "/2", 1)
+				t.Fatalf("the path %s does not name project 1 by its GUID", sc.path)
 			}
 			if response := serveRunTokenCase(router, t, token, sc, other); response.Code != http.StatusForbidden {
 				t.Fatalf("%s: status = %d, want 403; body=%s", other, response.Code, response.Body.String())
@@ -131,7 +131,7 @@ func TestRunTokenArtifactRoutesStayInTheRunsProject(t *testing.T) {
 			if strings.Contains(sc.path, "?") {
 				sep = "&"
 			}
-			if response := serveRunTokenCase(router, t, token, sc, sc.path+sep+"project_id=2"); response.Code != http.StatusForbidden {
+			if response := serveRunTokenCase(router, t, token, sc, sc.path+sep+"project_id=00000000-0000-0000-0000-000000000002"); response.Code != http.StatusForbidden {
 				t.Fatalf("project_id query: status = %d, want 403", response.Code)
 			}
 
@@ -177,7 +177,7 @@ func TestArtifactRoutesKeepUserAuthenticationAfterTheSplit(t *testing.T) {
 	}
 	// A method the path does not serve: authenticated first, then chi's 405
 	// with the Allow header.
-	const listPath = "/api/v2/artifacts/objects/1/bucket"
+	const listPath = "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/bucket"
 	anonymous := httptest.NewRecorder()
 	router.ServeHTTP(anonymous, httptest.NewRequest(http.MethodDelete, listPath, nil))
 	if anonymous.Code != http.StatusUnauthorized {

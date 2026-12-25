@@ -116,7 +116,7 @@ func TestAnElevatedSessionCannotBindAGroupToAnAdministrationRole(t *testing.T) {
 func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *testing.T) {
 	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
-	projectBody := `{"display_name":"LLM Managers","project_id":1,"role_name":"viewer"}`
+	projectBody := `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`
 	adminRole, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleAdmin)
 
 	// The admin role passes the subset rule of a viewer pair only through the
@@ -161,7 +161,7 @@ func TestABindingToACustomRoleNamedLLMManagerIsRefused(t *testing.T) {
 
 func TestAnAdministrationBindingNamesNoProject(t *testing.T) {
 	for _, body := range []string{
-		`{"display_name":"LLM","mode":"administration","project_id":3,"role_name":"llm_manager"}`,
+		`{"display_name":"LLM","mode":"administration","project_id":"00000000-0000-0000-0000-000000000003","role_name":"llm_manager"}`,
 		`{"display_name":"LLM","mode":"tenant","role_name":"llm_manager"}`,
 	} {
 		store := &stubBindingStore{}
@@ -190,14 +190,14 @@ func TestAChangeOfAnAdministrationBindingNamesItsMode(t *testing.T) {
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
 	store := &stubBindingStore{current: current}
 	recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-		http.MethodPut, "/bindings/7", `{"display_name":"LLM Managers","project_id":1,"role_name":"viewer"}`)
+		http.MethodPut, "/bindings/7", `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`)
 	require.Equal(t, http.StatusBadRequest, recorder.Code, "%v", decoded)
 	require.Contains(t, decoded["error"], `"mode": "administration"`)
 
 	store = &stubBindingStore{current: current}
 	recorder, decoded = adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
 		http.MethodPut, "/bindings/7",
-		`{"display_name":"LLM Managers","mode":"project","project_id":1,"role_name":"viewer"}`)
+		`{"display_name":"LLM Managers","mode":"project","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`)
 	require.Equal(t, http.StatusOK, recorder.Code, "%v", decoded)
 }
 

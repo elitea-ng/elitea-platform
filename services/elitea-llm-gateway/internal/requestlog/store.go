@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // execer is the slice of *pgxpool.Pool this package uses, so the statements can
@@ -695,7 +697,8 @@ func (s *Store) pruneBatches(ctx context.Context, statement string, olderThan ti
 	return removed, nil
 }
 
-// nullableID turns the header string into an integer or NULL.
+// nullableID turns the user header string into an integer or NULL. The user
+// id stays a number.
 //
 // A value that is not an integer becomes NULL rather than failing the write:
 // the identity headers are validated on the request path, so a malformed one
@@ -710,6 +713,18 @@ func nullableID(raw string) any {
 		return nil
 	}
 	return parsed
+}
+
+// nullableProjectID turns the project header string into a GUID or NULL, on
+// the same terms as nullableID: anything that is not a canonical project GUID
+// becomes NULL, so the log of a refused request is kept and a number or other
+// text never reaches a uuid column.
+func nullableProjectID(raw string) any {
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
+		return nil
+	}
+	return id.String()
 }
 
 // truncate bounds a value to its column width.
@@ -762,7 +777,7 @@ func recordArgs(record Record, shape columnShape) []any {
 	args := make([]any, 0, columnsPerRow)
 	args = append(args,
 		record.OccurredAt,
-		nullableID(record.ProjectID),
+		nullableProjectID(record.ProjectID),
 		nullableID(record.UserID),
 		truncate(record.Route, 128),
 		truncate(record.Method, 8),

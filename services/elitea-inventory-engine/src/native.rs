@@ -27,7 +27,7 @@ use elitea_model_client::chat::ChatClient;
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, InvokeToolkit, ToolCallError};
 use serde_json::{Map, Value, json};
@@ -137,17 +137,17 @@ fn confirmed(params: &Map<String, Value>) -> bool {
     }
 }
 
-/// The call's `project_id` alone (a project-wide tool names no toolkit):
-/// an integer, or a string of one, above zero.
-fn project_id_of(arguments: &Map<String, Value>) -> Result<i64, crate::store::StoreError> {
+/// The call's `project_id` alone (a project-wide tool names no toolkit): a
+/// string in the canonical GUID form. A number or any other text names no
+/// project.
+fn project_id_of(arguments: &Map<String, Value>) -> Result<ProjectId, crate::store::StoreError> {
     let parsed = match arguments.get("project_id") {
-        Some(Value::Number(number)) => number.as_i64(),
-        Some(Value::String(text)) => text.trim().parse().ok(),
+        Some(Value::String(text)) => text.parse::<ProjectId>().ok(),
         _ => None,
     };
-    parsed.filter(|id| *id >= 1).ok_or_else(|| {
+    parsed.filter(|id| id.is_valid()).ok_or_else(|| {
         crate::store::StoreError::InvalidKey(
-            "the call carries no positive integer project_id, so it names no project".to_owned(),
+            "the call carries no GUID project_id, so it names no project".to_owned(),
         )
     })
 }
@@ -330,7 +330,7 @@ impl NativeRunner {
     /// ([`delete::delete_project`]), answered as a structured result.
     async fn delete_project_graphs(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         json: bool,
     ) -> Result<Value, EngineError> {
         use crate::store::delete;
@@ -339,8 +339,8 @@ impl NativeRunner {
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         for &(application_id, _) in &done.by_toolkit {
             self.views.forget(GraphKey {
-                project_id: ProjectId::from_i64(project_id),
-                application_id: ToolkitId::from_i64(application_id),
+                project_id,
+                application_id,
             });
         }
         // A toolkit a write holds is NOT a failure of the call: what was
@@ -434,8 +434,8 @@ impl NativeRunner {
                 let text = if deleted {
                     format!(
                         "Deleted the Inventory graph of toolkit {} in project {}: {} entities, {} relations, {} sources, {} documents.",
-                        key.application_id.as_i64(),
-                        key.project_id.as_i64(),
+                        key.application_id,
+                        key.project_id,
                         removed.entities,
                         removed.relations,
                         removed.sources,
@@ -444,14 +444,14 @@ impl NativeRunner {
                 } else {
                     format!(
                         "Toolkit {} in project {} has no Inventory graph; nothing to delete.",
-                        key.application_id.as_i64(), key.project_id.as_i64()
+                        key.application_id, key.project_id
                     )
                 };
                 Ok(crate::retrieval::answer(if json {
                     elitea_engine_core::pyjson::dumps(&json!({
                         "deleted": deleted,
-                        "project_id": key.project_id.as_i64(),
-                        "application_id": key.application_id.as_i64(),
+                        "project_id": key.project_id,
+                        "application_id": key.application_id,
                         "entities": removed.entities,
                         "relations": removed.relations,
                         "sources": removed.sources,
@@ -703,9 +703,9 @@ impl NativeRunner {
     /// a bare `toolkit_id` / `source_toolkit`, which names both.
     fn source_identity(params: &Map<String, Value>) -> Result<(String, String), EngineError> {
         if let Some(source) = params.get("source").and_then(Value::as_object) {
+            // A toolkit id is the canonical GUID text; a number names nothing.
             let id = match source.get("toolkit_id") {
                 Some(Value::String(text)) => text.clone(),
-                Some(other) if !other.is_null() => other.to_string(),
                 _ => String::new(),
             };
             let name = source
@@ -1326,9 +1326,9 @@ fn ingestion_status_result(
         .unwrap_or_default();
     let current = running.first().map(|source| {
         json!({
-            "task_id": format!("{}/{}/{}", key.project_id.as_i64(), key.application_id.as_i64(), source["toolkit_id"].as_str().unwrap_or_default()),
-            "project_id": key.project_id.as_i64(),
-            "application_id": key.application_id.as_i64(),
+            "task_id": format!("{}/{}/{}", key.project_id, key.application_id, source["toolkit_id"].as_str().unwrap_or_default()),
+            "project_id": key.project_id,
+            "application_id": key.application_id,
             "toolkit_id": source["toolkit_id"],
             "toolkit_name": source["toolkit_name"],
             "started_at": source["started_at"],
@@ -1777,6 +1777,7 @@ fn status_text(summary: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
 
     /// #3970: the model an `investigate` answers with is the merged
     /// parameters' `llm_model` (a non-empty tool argument overrides the
@@ -1883,8 +1884,8 @@ mod tests {
             ),
             (
                 TransferError::NotFound {
-                    project_id: 1,
-                    application_id: 2,
+                    project_id: ProjectId::from_test_number(1),
+                    application_id: ToolkitId::from_test_number(2),
                 },
                 ErrorType::Runtime,
             ),
@@ -2155,7 +2156,11 @@ mod tests {
                   "progress": progress, "heartbeat_at": "2026-12-16T10:05:00.000000"},
             "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "completed"}
         }});
-        let key = GraphKey::new(7, 70).expect("key");
+        let key = GraphKey::new(
+            ProjectId::from_test_number(7),
+            ToolkitId::from_test_number(70),
+        )
+        .expect("key");
         let result = ingestion_status_result(
             key,
             &document,
@@ -2197,6 +2202,7 @@ mod tests {
 #[cfg(test)]
 mod source_caller_tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
     use elitea_platform_rpc::testing::{FakeInternalTools, serve};
 
     fn settings() -> ModelSettings {
@@ -2213,8 +2219,13 @@ mod source_caller_tests {
         source_caller(
             InternalToolClient::new(serve(None, Some(fake))),
             &settings(),
-            ProjectId::from_i64(7),
+            ProjectId::from_test_number(7),
         )
+    }
+
+    /// The id of a source toolkit, in canonical GUID text.
+    fn toolkit() -> String {
+        ToolkitId::from_test_number(5).to_string()
     }
 
     fn arguments() -> Map<String, Value> {
@@ -2230,15 +2241,15 @@ mod source_caller_tests {
             &["queued", "running"],
             r##"{"ok": true, "result": "# Refund policy", "truncated": false}"##,
         );
-        let answer = call(fake.clone())("5".to_owned(), "read_file".to_owned(), arguments())
+        let answer = call(fake.clone())(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect("an answer");
         assert_eq!(answer, "# Refund policy");
         let calls = fake.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].bearer, "callback-bearer");
-        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
-        assert_eq!(calls[0].scope, "5", "the toolkit id");
+        assert_eq!(calls[0].project_id, ProjectId::from_test_number(7));
+        assert_eq!(calls[0].scope, toolkit(), "the toolkit id");
         assert_eq!(calls[0].name, "read_file");
         assert_eq!(
             serde_json::from_slice::<Value>(&calls[0].arguments).expect("json"),
@@ -2248,13 +2259,13 @@ mod source_caller_tests {
         // A dropped answer and a structured one keep their texts.
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": true, "result": null, "truncated": true}"#);
-        let answer = call(fake)("5".to_owned(), "t".to_owned(), Map::new())
+        let answer = call(fake)(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect("an answer");
         assert_eq!(answer, "The tool's answer was too large to return.");
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": true, "result": {"a": 1}}"#);
-        let answer = call(fake)("5".to_owned(), "t".to_owned(), Map::new())
+        let answer = call(fake)(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect("an answer");
         assert_eq!(answer, r#"{"a": 1}"#);
@@ -2264,7 +2275,7 @@ mod source_caller_tests {
     async fn a_refusal_names_its_status_and_reason() {
         let fake = FakeInternalTools::new("callback-bearer")
             .refusing(403, r#"{"ok": false, "error": "not your toolkit"}"#);
-        let error = call(fake)("5".to_owned(), "read_file".to_owned(), arguments())
+        let error = call(fake)(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect_err("refused");
         assert_eq!(
@@ -2274,7 +2285,7 @@ mod source_caller_tests {
 
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": false, "error": "tool failed"}"#);
-        let error = call(fake)("5".to_owned(), "read_file".to_owned(), arguments())
+        let error = call(fake)(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect_err("not ok");
         assert_eq!(error.message, "the source tool answered 200: tool failed");
@@ -2285,9 +2296,9 @@ mod source_caller_tests {
                 tonic::transport::Endpoint::from_static("http://127.0.0.1:9").connect_lazy(),
             ),
             &settings(),
-            ProjectId::from_i64(7),
+            ProjectId::from_test_number(7),
         );
-        let error = unreachable("5".to_owned(), "t".to_owned(), Map::new())
+        let error = unreachable(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect_err("unreachable");
         assert!(

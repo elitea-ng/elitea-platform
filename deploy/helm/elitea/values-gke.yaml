@@ -89,7 +89,9 @@
 # steady state or during a rollout, fails CI.
 
 platform:
-  aiProjectId: "1"
+  # The GUID of the public project (ADR-0068): read it with
+  # SELECT id, name FROM centry.project ORDER BY name
+  aiProjectId: "<GUID of the public project>"
 
 # ── One public URL, one proxy list ──────────────────────────────────────────
 # publicUrl fills DEPLOYMENT_URL, OIDC_REDIRECT_URI, the authentication
@@ -141,6 +143,13 @@ externalSecrets:
       keys:
         database-url:
           remoteKey: elitea-database-url
+    # The administrator DSN of the upgrade to GUIDs (upgrade.database below):
+    # the instance's `postgres` user, which is a member of elitea_v2 and may
+    # CREATE DATABASE. Read only when a conversion runs.
+    elitea-upgrade-admin-db:
+      keys:
+        database-url:
+          remoteKey: elitea-database-admin-url
 
 # ── Cloud SQL for PostgreSQL 16+ ────────────────────────────────────────────
 # Private IP, SSL required. Every DSN carries ?sslmode=require: elitea-main,
@@ -181,6 +190,15 @@ postgresql:
 dbInit:
   enabled: false
   externallyManaged: true
+
+# The upgrade to GUIDs copies the database inside PostgreSQL, so it needs a role
+# that may CREATE DATABASE and is a member of elitea_v2: Cloud SQL's `postgres`
+# user (the same one that prepared the databases above). dbInit is off, so the
+# chart cannot take the DSN from it and the render fails without these two.
+upgrade:
+  database:
+    adminExistingSecret: elitea-upgrade-admin-db
+    adminKey: database-url
 
 # The agent-state history, applied as elitea_v2 against
 # elitea_v2_agentstate (the DSN is the worker's agent-checkpoint-connection).

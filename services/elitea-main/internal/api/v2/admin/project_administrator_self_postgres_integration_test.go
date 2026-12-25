@@ -80,11 +80,11 @@ func TestAProjectAdministratorCannotAddItselfThroughTheBulkInvite(t *testing.T) 
 	const path = "/b/admin/invites_bulk/administration"
 
 	expectRefusal(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{self}, "projects": []int{2}, "role": "admin",
+		"users": []int{self}, "projects": projectsOf(2), "role": "admin",
 	}), adminaccess.CodeSelfEscalation)
 	var members int
 	if err := env.pool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM public.auth_core__project_user_role WHERE project_id = 2`).Scan(&members); err != nil {
+		`SELECT COUNT(*) FROM public.auth_core__project_user_role WHERE project_id = $1`, projectOf(2)).Scan(&members); err != nil {
 		t.Fatal(err)
 	}
 	if members != 0 {
@@ -94,7 +94,7 @@ func TestAProjectAdministratorCannotAddItselfThroughTheBulkInvite(t *testing.T) 
 	// Another account goes in, and the write is a central override: the
 	// caller is not a member of project 2.
 	expectStatus(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationPlainTarget]}, "projects": []int{2}, "role": "admin",
+		"users": []int{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), http.StatusOK)
 	if !recorded().CentralOverride {
 		t.Fatal("a bulk invite into a project the caller is not a member of has no central_override")
@@ -107,7 +107,7 @@ func TestAProjectAdministratorCannotWidenItselfThroughTheProjectMatrix(t *testin
 	// A viewer of the personal project 3, whose viewer has its own grant.
 	if _, err := env.pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 3, $1, id FROM public.auth_core__project_role WHERE project_id = 3 AND name = 'viewer'`, self); err != nil {
+SELECT $2::uuid, $1, id FROM public.auth_core__project_role WHERE project_id = $2::uuid AND name = 'viewer'`, self, projectOf(3)); err != nil {
 		t.Fatal(err)
 	}
 	router := env.as(escalationProjectAdministrator)
@@ -115,7 +115,7 @@ SELECT 3, $1, id FROM public.auth_core__project_role WHERE project_id = 3 AND na
 
 	expectRefusal(t, adminDo(t, router, http.MethodPut, path,
 		map[string]any{"viewer": []string{"models.gamma.delete", "models.beta.edit"}}), adminaccess.CodeSelfEscalation)
-	if contains(projectGrantsSQL(t, env.pool, 3, "viewer"), "models.beta.edit") {
+	if contains(projectGrantsSQL(t, env.pool, personalProjectID, "viewer"), "models.beta.edit") {
 		t.Fatal("the refused grant was written")
 	}
 }

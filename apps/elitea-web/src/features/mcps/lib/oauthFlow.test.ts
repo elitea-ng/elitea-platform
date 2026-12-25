@@ -75,7 +75,7 @@ function setDeployedConfig(baseUri: string): void {
   globals['elitea_ui_config'] = {
     vite_server_url: '/api/v2',
     vite_base_uri: baseUri,
-    vite_public_project_id: '1',
+    vite_public_project_id: '00000001-0000-4000-8001-000000000000',
   };
   resetConfigForTests();
 }
@@ -98,19 +98,19 @@ describe('startMcpAuthFlow', () => {
     setAccessToken(resource, 'old', 3600, undefined, undefined, 'old-refresh', { client_secret: 'old-client-secret' });
     const grants: Record<string, unknown>[] = [];
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/7', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         expect(await request.json()).toMatchObject({
           token_endpoint: 'https://as.example.com/token', resource,
         });
         return HttpResponse.json({ client_id: 'registered-client', client_reference: 'opaque-reference' });
       }),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/7', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         grants.push(await request.json() as Record<string, unknown>);
         return HttpResponse.json({ access_token: `access-${grants.length}`, expires_in: 3600, refresh_token: 'refresh', authorization_reference: 'R'.repeat(43) });
       }),
     );
     const flow = startMcpAuthFlow({
-      serverUrl: resource, projectId: 7,
+      serverUrl: resource, projectId: '00000007-0000-4000-8001-000000000000',
       resourceMetadata: { oauth_authorization_server: {
         authorization_endpoint: 'https://as.example.com/authorize',
         token_endpoint: 'https://as.example.com/token',
@@ -125,7 +125,7 @@ describe('startMcpAuthFlow', () => {
     expect(window.sessionStorage.getItem('el.mcp.tokens')).not.toContain('old-client-secret');
     forgetClientSecret('token', resource);
     await triggerProactiveRefresh(resource);
-    await refreshAccessToken({ serverUrl: resource, projectId: 7, clientId: 'registered-client', tokenEndpoint: 'https://as.example.com/token' });
+    await refreshAccessToken({ serverUrl: resource, projectId: '00000007-0000-4000-8001-000000000000', clientId: 'registered-client', tokenEndpoint: 'https://as.example.com/token' });
     expect(grants).toHaveLength(3);
     for (const grant of grants) {
       expect(grant).toMatchObject({ client_reference: 'opaque-reference', client_id: 'registered-client', used_dcr: true, resource });
@@ -136,19 +136,19 @@ describe('startMcpAuthFlow', () => {
 
   it('rejects immediately when neither serverUrl nor a pre-built toolkitType is given', async () => {
     const { openSpy } = stubPopup();
-    await expect(startMcpAuthFlow({ resourceMetadata: {} })).rejects.toThrow('Missing MCP server URL');
+    await expect(startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000', resourceMetadata: {} })).rejects.toThrow('Missing MCP server URL');
     expect(openSpy).not.toHaveBeenCalled();
   });
 
   it('rejects with POPUP_BLOCKED when window.open returns null', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
-    await expect(startMcpAuthFlow({ serverUrl: 'https://mcp.example.com', resourceMetadata: {} })).rejects.toThrow(/Popup blocked/);
+    await expect(startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000', serverUrl: 'https://mcp.example.com', resourceMetadata: {} })).rejects.toThrow(/Popup blocked/);
   });
 
   it('rejects with MISSING_CLIENT_ID when the server has no DCR endpoint and no client_id was supplied', async () => {
     stubPopup();
     await expect(
-      startMcpAuthFlow({
+      startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
         serverUrl: 'https://mcp.example.com',
         resourceMetadata: {
           oauth_authorization_server: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token' },
@@ -164,11 +164,11 @@ describe('startMcpAuthFlow', () => {
     let dcrBody: unknown;
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/7', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         dcrBody = await request.json();
         return HttpResponse.json({ client_id: 'dcr-issued-client' });
       }),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/7', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-access-token', expires_in: 3600, refresh_token: 'issued-refresh' });
       }),
@@ -176,7 +176,7 @@ describe('startMcpAuthFlow', () => {
 
     const flowPromise = startMcpAuthFlow({
       serverUrl: 'https://mcp.example.com',
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       resourceMetadata: {
         oauth_authorization_server: {
           authorization_endpoint: 'https://as.example.com/authorize',
@@ -207,13 +207,13 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'manual-flow-token' });
       }),
     );
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://manual.example.com',
       clientId: 'manual-client',
       clientSecret: 'manual-secret',
@@ -252,13 +252,13 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: Record<string, unknown> | undefined;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ access_token: 'redirect-uri-token' });
       }),
     );
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://redirect.example.com',
       clientId: 'manual-client',
       resourceMetadata: {
@@ -279,7 +279,7 @@ describe('startMcpAuthFlow', () => {
   it('propagates a "no authorization code" rejection when the popup reports success with no code', async () => {
     const { popup } = stubPopup();
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://no-code.example.com',
       clientId: 'c',
       resourceMetadata: {
@@ -308,7 +308,7 @@ describe('startMcpAuthFlow', () => {
   it('propagates a rejection when the OAuth provider reports an error (e.g. user cancelled)', async () => {
     const { popup } = stubPopup();
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://cancelled.example.com',
       clientId: 'c',
       resourceMetadata: {
@@ -327,12 +327,12 @@ describe('startMcpAuthFlow', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup } = stubPopup();
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', () =>
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () =>
         HttpResponse.json({ error: 'invalid_grant', error_description: 'authorization code already used' }, { status: 400 }),
       ),
     );
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://exchange-fails.example.com',
       clientId: 'c',
       resourceMetadata: {
@@ -354,9 +354,9 @@ describe('startMcpAuthFlow', () => {
   it('falls back to a generic "Token exchange failed" message when the exchange failure carries no OAuth error body', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup } = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', () => HttpResponse.text('Internal Server Error', { status: 500 })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () => HttpResponse.text('Internal Server Error', { status: 500 })));
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://exchange-fails-no-body.example.com',
       clientId: 'c',
       resourceMetadata: {
@@ -378,7 +378,7 @@ describe('startMcpAuthFlow', () => {
     const hint = 'https://mcp-hint.example.com/.well-known/oauth-protected-resource/mcp';
     const grants: Record<string, unknown>[] = [];
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/5', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000005-0000-4000-8001-000000000000', async ({ request }) => {
         grants.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json({ access_token: `access-${grants.length}`, expires_in: 3600, refresh_token: 'refresh' });
       }),
@@ -388,8 +388,8 @@ describe('startMcpAuthFlow', () => {
       serverUrl: resource,
       resourceUrl: resource,
       resourceMetadataUrl: hint,
-      projectId: 5,
-      toolkitId: '19',
+      projectId: '00000005-0000-4000-8001-000000000000',
+      toolkitId: '00000019-0000-4000-8001-000000000000',
       clientId: 'registered-app',
       resourceMetadata: { oauth_authorization_server: {
         authorization_endpoint: 'https://as.example.com/authorize',
@@ -401,7 +401,7 @@ describe('startMcpAuthFlow', () => {
     await flow;
     expect(grants[0]).toMatchObject({ grant_type: 'authorization_code', resource_metadata_url: hint });
 
-    await refreshAccessToken({ serverUrl: resource, projectId: 5, clientId: 'registered-app', tokenEndpoint: 'https://as.example.com/token', toolkitId: '19' });
+    await refreshAccessToken({ serverUrl: resource, projectId: '00000005-0000-4000-8001-000000000000', clientId: 'registered-app', tokenEndpoint: 'https://as.example.com/token', toolkitId: '00000019-0000-4000-8001-000000000000' });
     expect(grants[1]).toMatchObject({ grant_type: 'refresh_token', resource_metadata_url: hint });
   });
 
@@ -411,8 +411,8 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/9', () => HttpResponse.json({ client_id: 'dcr-issued-client' })),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/9', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000009-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-issued-client' })),
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000009-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-access-token' });
       }),
@@ -420,7 +420,7 @@ describe('startMcpAuthFlow', () => {
 
     const flowPromise = startMcpAuthFlow({
       serverUrl: 'https://mcp-used-dcr.example.com',
-      projectId: 9,
+      projectId: '00000009-0000-4000-8001-000000000000',
       resourceMetadata: {
         oauth_authorization_server: {
           authorization_endpoint: 'https://as.example.com/authorize',
@@ -455,8 +455,8 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/9', () => HttpResponse.json({ client_id: 'dcr-issued-client', client_secret: 'dcr-issued-secret' })),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/9', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000009-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-issued-client', client_secret: 'dcr-issued-secret' })),
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000009-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-access-token' });
       }),
@@ -464,7 +464,7 @@ describe('startMcpAuthFlow', () => {
 
     const flowPromise = startMcpAuthFlow({
       serverUrl: 'https://mcp-dcr-secret.example.com',
-      projectId: 9,
+      projectId: '00000009-0000-4000-8001-000000000000',
       resourceMetadata: {
         oauth_authorization_server: {
           authorization_endpoint: 'https://as.example.com/authorize',
@@ -489,8 +489,8 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/9', () => HttpResponse.json({ client_id: 'dcr-no-secret-client' })),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/9', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000009-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-no-secret-client' })),
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000009-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-access-token' });
       }),
@@ -498,7 +498,7 @@ describe('startMcpAuthFlow', () => {
 
     const flowPromise = startMcpAuthFlow({
       serverUrl: 'https://mcp-dcr-no-secret.example.com',
-      projectId: 9,
+      projectId: '00000009-0000-4000-8001-000000000000',
       resourceMetadata: {
         oauth_authorization_server: {
           authorization_endpoint: 'https://as.example.com/authorize',
@@ -522,7 +522,7 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/9', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000009-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-access-token' });
       }),
@@ -530,7 +530,7 @@ describe('startMcpAuthFlow', () => {
 
     const flowPromise = startMcpAuthFlow({
       serverUrl: 'https://mcp-caller-secret.example.com',
-      projectId: 9,
+      projectId: '00000009-0000-4000-8001-000000000000',
       clientId: 'caller-client',
       clientSecret: 'caller-secret',
       resourceMetadata: {
@@ -559,13 +559,13 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'prebuild-token' });
       }),
     );
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       toolkitType: 'mcp_github',
       clientId: 'preset-client', // no DCR endpoint below -> credentials NOT sent for a pre-built MCP
       clientSecret: 'preset-secret',
@@ -588,9 +588,9 @@ describe('startMcpAuthFlow', () => {
   it('reuses a caller-provided authWindow instead of opening a new popup', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup, openSpy } = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', () => HttpResponse.json({ access_token: 'reused-token' })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () => HttpResponse.json({ access_token: 'reused-token' })));
 
-    const flowPromise = startMcpAuthFlow({
+    const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://reused.example.com',
       clientId: 'c',
       authWindow: popup as unknown as Window,
@@ -613,18 +613,18 @@ it('Test OAuth stores only the scoped server reference when reference-only mode 
   const resource = 'https://test-only.example/mcp';
   const reference = 'T'.repeat(43);
   let requestBody: unknown;
-  server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/7', async ({ request }) => {
+  server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
     requestBody = await request.json();
     return HttpResponse.json({ authorization_reference: reference, authorization_expires_at: new Date(Date.now() + 300000).toISOString() });
   }));
-  const flow = startMcpAuthFlow({ serverUrl: resource, resourceUrl: resource, toolkitId: '9', projectId: 7, authorizationReferenceOnly: true, clientId: 'configured-client', resourceMetadata: { oauth_authorization_server: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token' } } });
+  const flow = startMcpAuthFlow({ serverUrl: resource, resourceUrl: resource, toolkitId: '00000009-0000-4000-8001-000000000000', projectId: '00000007-0000-4000-8001-000000000000', authorizationReferenceOnly: true, clientId: 'configured-client', resourceMetadata: { oauth_authorization_server: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token' } } });
   await vi.waitFor(() => expect(popup.location.href).toContain('/authorize?'));
   deliverAuthResult({ code: 'test-code' }, stateFromPopupUrl(popup));
   expect(await flow).toMatchObject({ authorization_reference: reference });
-  expect(requestBody).toMatchObject({ authorization_reference_only: true, toolkit_id: '9', resource });
+  expect(requestBody).toMatchObject({ authorization_reference_only: true, toolkit_id: '00000009-0000-4000-8001-000000000000', resource });
   expect(getTokenInfo(resource)).toBeNull();
   const { getAuthorizationReference } = await import('./authorizationReference');
-  expect(getAuthorizationReference('7', '9', resource)).toBe(reference);
+  expect(getAuthorizationReference('00000007-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', resource)).toBe(reference);
 });
 
 it('stores an OpenAPI reference under the server resource without a provider resource parameter', async () => {
@@ -634,11 +634,11 @@ it('stores an OpenAPI reference under the server resource without a provider res
   const storageKey = 'configuration:https://issuer.example';
   const reference = 'O'.repeat(43);
   let requestBody: unknown;
-  server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/7', async ({ request }) => {
+  server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
     requestBody = await request.json();
     return HttpResponse.json({ authorization_resource: resource, authorization_reference: reference, authorization_expires_at: new Date(Date.now() + 300000).toISOString() });
   }));
-  const flow = startMcpAuthFlow({ serverUrl: storageKey, toolkitId: '27', toolkitType: 'openapi', projectId: 7, authorizationReferenceOnly: true, clientId: 'configured-client', resourceMetadata: { oauth_authorization_server: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token' } } });
+  const flow = startMcpAuthFlow({ serverUrl: storageKey, toolkitId: '00000027-0000-4000-8001-000000000000', toolkitType: 'openapi', projectId: '00000007-0000-4000-8001-000000000000', authorizationReferenceOnly: true, clientId: 'configured-client', resourceMetadata: { oauth_authorization_server: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token' } } });
   await vi.waitFor(() => expect(popup.location.href).toContain('/authorize?'));
   expect(new URL(popup.location.href).searchParams.has('resource')).toBe(false);
   deliverAuthResult({ code: 'openapi-test-code' }, stateFromPopupUrl(popup));
@@ -646,5 +646,5 @@ it('stores an OpenAPI reference under the server resource without a provider res
   expect(requestBody).not.toHaveProperty('resource');
   expect(getTokenInfo(storageKey)).toBeNull();
   const { getAuthorizationReference } = await import('./authorizationReference');
-  expect(getAuthorizationReference('7', '27', resource)).toBe(reference);
+  expect(getAuthorizationReference('00000007-0000-4000-8001-000000000000', '00000027-0000-4000-8001-000000000000', resource)).toBe(reference);
 });

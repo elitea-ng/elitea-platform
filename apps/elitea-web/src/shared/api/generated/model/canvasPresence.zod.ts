@@ -45,7 +45,7 @@ import { CanvasEditor } from "./canvasEditor.zod";
 
 export const CanvasPresence = zod
   .object({
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     entity_id: zod
       .string()
       .describe("The canvas uuid. Mirrors internal/events DomainEvent."),

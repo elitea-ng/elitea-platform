@@ -53,7 +53,7 @@ export function participantMcpTarget(participant: Row, details: Row | undefined)
   const entityMeta = asRow(participant.entity_meta);
   const id = entityMeta?.id;
   return {
-    id: typeof id === 'number' ? id : optionalString(id),
+    id: optionalString(id),
     type: optionalString(type),
     name: optionalString(entityMeta?.name),
     settings: asRow(details?.settings) ?? { url: optionalString(entitySettings?.mcp_server_url) },
@@ -81,7 +81,7 @@ function canTell(mcp: McpConnectionTarget): boolean {
 export function ParticipantMcpConnection({ participant, details, children }: ParticipantMcpConnectionProps): ReactNode {
   const mcp = participantMcpTarget(participant, details);
   if (mcp === undefined || !canTell(mcp)) return children({});
-  const projectId = asRow(participant.entity_meta)?.project_id as string | number | undefined;
+  const projectId = optionalString(asRow(participant.entity_meta)?.project_id);
   return (
     <McpConnection
       mcp={mcp}

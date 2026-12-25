@@ -31,8 +31,8 @@ func workerEgressLifecycleEvents(t *testing.T, pool *pgxpool.Pool) []egressLifec
 	rows, err := pool.Query(t.Context(), `
 SELECT o.revision, o.operation, o.actor_id, o.sanitized_snapshot::text, o.snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox AS o
-JOIN p_1.configuration AS c ON c.uuid::text = o.configuration_uuid::text
-WHERE o.resource_project_id = 1 AND c.type = 'worker_egress'
+JOIN p_00000000000040008000000000000001.configuration AS c ON c.uuid::text = o.configuration_uuid::text
+WHERE o.resource_project_id = '00000000-0000-4000-8000-000000000001' AND c.type = 'worker_egress'
 ORDER BY o.revision`)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ ORDER BY o.revision`)
 // approval creates the project's worker_egress row (configuration_created),
 // the next adds to it (configuration_updated), both by the approver.
 func TestConnectorApproval_EgressWriteAppendsTheLifecycleEvent(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newConnectorTestStore(t, pool, false)
 
 	first := approvedToolkitRequest(t, store, "jira", "jira.example.com")
@@ -119,7 +119,7 @@ func TestConnectorApproval_EgressWriteAppendsTheLifecycleEvent(t *testing.T) {
 // TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent: removing a
 // project egress entry appends configuration_updated by the remover.
 func TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newConnectorTestStore(t, pool, false)
 	request := approvedToolkitRequest(t, store, "jira", "jira.example.com", "api.atlassian.com")
 	if _, err := store.Approve(t.Context(), request.ID, connectorApprover, ""); err != nil {
@@ -135,10 +135,10 @@ func TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent(t *testing.T) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, Kind: TrimEgressHost,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: auditedProject, Kind: TrimEgressHost,
 		Key: "project:jira.example.com", ActorID: remover}); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -159,7 +159,7 @@ VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 da
 // event hook, so an entry added back starts its trimming window over. The
 // entry kept keeps its sighting.
 func TestEgressEntryRemovalForgetsItsSighting(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newConnectorTestStore(t, pool, false)
 	request := approvedToolkitRequest(t, store, "jira", "jira.example.com", "api.atlassian.com")
 	if _, err := store.Approve(t.Context(), request.ID, connectorApprover, ""); err != nil {
@@ -168,8 +168,8 @@ func TestEgressEntryRemovalForgetsItsSighting(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
-       (1, 0, 'egress_host', 'project:api.atlassian.com', now() - interval '40 days', now())`); err != nil {
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
+       ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:api.atlassian.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(t.Context())
@@ -177,7 +177,7 @@ VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 da
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := removeProjectEgressEntry(t.Context(), tx, 1, "jira.example.com", 13); err != nil {
+	if err := removeProjectEgressEntry(t.Context(), tx, auditedProject, "jira.example.com", 13); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

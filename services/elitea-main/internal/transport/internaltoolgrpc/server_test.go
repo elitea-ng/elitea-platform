@@ -60,7 +60,7 @@ func (f *fakePlatform) handler() http.Handler {
 				_, _ = io.WriteString(w, `{"error":"authentication required"}`)
 				return
 			}
-			if chi.URLParam(r, "projectID") != "" && chi.URLParam(r, "projectID") != "7" {
+			if chi.URLParam(r, "projectID") != "" && chi.URLParam(r, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
@@ -69,7 +69,7 @@ func (f *fakePlatform) handler() http.Handler {
 	})
 	project := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if chi.URLParam(r, "projectID") != "7" {
+			if chi.URLParam(r, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusForbidden)
 				_, _ = io.WriteString(w, `{"ok":false,"error":"no access to this project"}`)
@@ -92,7 +92,7 @@ func (f *fakePlatform) handler() http.Handler {
 	}))
 	r.Post("/api/v2/elitea_core/orchestrator/capabilities/{projectID}/admit_launch", project(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"admitted":true,"application_id":10,"version_id":2,"kind":"agent","name":"DeployBot","frozen_application_json":{"tools":[]},"grant_json":null,"required_toolkit_types":[],"required_data_classes":[]}`)
+		_, _ = io.WriteString(w, `{"admitted":true,"application_id":"00000000-0000-0000-0000-000000000010","version_id":"00000000-0000-0000-0000-000000000002","kind":"agent","name":"DeployBot","frozen_application_json":{"tools":[]},"grant_json":null,"required_toolkit_types":[],"required_data_classes":[]}`)
 	}))
 	return r
 }
@@ -192,7 +192,7 @@ func bearer(ctx context.Context, token string) context.Context {
 	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)
 }
 
-var scope = &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: "applications"}
+var scope = &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: "applications"}
 
 // frames reads a CallTool stream: the progress stages, then the final frame.
 func frames(stream grpc.ServerStreamingClient[runtimev1.InternalToolCallFrameV1]) ([]string, *runtimev1.InternalToolCallFrameV1, error) {
@@ -291,7 +291,7 @@ func TestInvokeToolkitStreamsProgressThenTheAnswer(t *testing.T) {
 	tools := client(t, start(t, pki, fake.handler()), pki.ClientTLS(t, workerName))
 
 	stream, err := tools.InvokeToolkit(bearer(context.Background(), token7), &runtimev1.InternalToolInvokeRequestV1{
-		ProjectId: 7, ToolkitId: "42", ToolName: "read_file", ToolParamsJson: []byte(`{"path":"a.go"}`), RequestId: "investigate-42-read_file",
+		ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000042", ToolName: "read_file", ToolParamsJson: []byte(`{"path":"a.go"}`), RequestId: "investigate-42-read_file",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestInvokeToolkitStreamsProgressThenTheAnswer(t *testing.T) {
 	if len(stages) == 0 || stages[0] != internaltoolgrpc.StageAdmitted {
 		t.Errorf("stages %v", stages)
 	}
-	if string(result) != `{"ok":true,"result":"rows of toolkit 42","truncated":false}` {
+	if string(result) != `{"ok":true,"result":"rows of toolkit 00000000-0000-0000-0000-000000000042","truncated":false}` {
 		t.Errorf("result %s", result)
 	}
 	fake.mu.Lock()
@@ -323,7 +323,7 @@ func TestInvokeToolkitStreamsProgressThenTheAnswer(t *testing.T) {
 	fake.mu.Unlock()
 	var sent map[string]any
 	_ = json.Unmarshal([]byte(body), &sent)
-	if len(sent) != 4 || sent["tool_name"] != "read_file" || sent["toolkit_config"].(map[string]any)["toolkit_id"] != "42" {
+	if len(sent) != 4 || sent["tool_name"] != "read_file" || sent["toolkit_config"].(map[string]any)["toolkit_id"] != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("the route got %s", body)
 	}
 }
@@ -364,7 +364,7 @@ func TestRefusals(t *testing.T) {
 	})
 	t.Run("cross-project toolkit", func(t *testing.T) {
 		tools := client(t, address, pki.ClientTLS(t, workerName))
-		stream, err := tools.InvokeToolkit(bearer(context.Background(), token7), &runtimev1.InternalToolInvokeRequestV1{ProjectId: 8, ToolkitId: "42", ToolName: "read_file"})
+		stream, err := tools.InvokeToolkit(bearer(context.Background(), token7), &runtimev1.InternalToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000008", ToolkitId: "00000000-0000-0000-0000-000000000042", ToolName: "read_file"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +386,7 @@ func TestRefusals(t *testing.T) {
 	t.Run("a scope that would change the route", func(t *testing.T) {
 		tools := client(t, address, pki.ClientTLS(t, workerName))
 		for _, bad := range []string{"../../api/v2/x", "a//b", "a?b"} {
-			_, err := tools.ListTools(bearer(context.Background(), token7), &runtimev1.InternalToolListRequestV1{Scope: &runtimev1.InternalToolScopeV1{ProjectId: 7, Scope: bad}})
+			_, err := tools.ListTools(bearer(context.Background(), token7), &runtimev1.InternalToolListRequestV1{Scope: &runtimev1.InternalToolScopeV1{ProjectId: "00000000-0000-0000-0000-000000000007", Scope: bad}})
 			if status.Code(err) != codes.InvalidArgument {
 				t.Errorf("scope %q: %v", bad, err)
 			}
@@ -450,9 +450,9 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 	})
 	tools := client(t, listener.Addr().String(), pki.ClientTLS(t, workerName))
 	resp, err := tools.AdmitDelegatedLaunch(bearer(context.Background(), token7), &runtimev1.AdmitDelegatedLaunchRequestV1{
-		ProjectId: 7,
+		ProjectId: "00000000-0000-0000-0000-000000000007",
 		Kind:      "agent",
-		Id:        10,
+		Id:        "00000000-0000-0000-0000-000000000010",
 	})
 	if err != nil {
 		t.Fatalf("AdmitDelegatedLaunch returned error: %v", err)
@@ -507,7 +507,7 @@ func TestAHandlerThatBreaksIsInternalNotUnavailable(t *testing.T) {
 			return drain(stream, nil)
 		},
 		"InvokeToolkit": func() error {
-			stream, err := tools.InvokeToolkit(ctx, &runtimev1.InternalToolInvokeRequestV1{ProjectId: 7, ToolkitId: "42", ToolName: "read_file"})
+			stream, err := tools.InvokeToolkit(ctx, &runtimev1.InternalToolInvokeRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000042", ToolName: "read_file"})
 			if err != nil {
 				return err
 			}
@@ -518,23 +518,23 @@ func TestAHandlerThatBreaksIsInternalNotUnavailable(t *testing.T) {
 			}
 		},
 		"SearchCapabilities": func() error {
-			_, err := tools.SearchCapabilities(ctx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: 7})
+			_, err := tools.SearchCapabilities(ctx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007"})
 			return err
 		},
 		"DescribeCapability": func() error {
-			_, err := tools.DescribeCapability(ctx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: 7, Kind: "agent", Id: 1})
+			_, err := tools.DescribeCapability(ctx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000001"})
 			return err
 		},
 		"AdmitDelegatedLaunch": func() error {
-			_, err := tools.AdmitDelegatedLaunch(ctx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: 7, Kind: "agent", Id: 1})
+			_, err := tools.AdmitDelegatedLaunch(ctx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000001"})
 			return err
 		},
 		"ReadSkillFile": func() error {
-			_, err := tools.ReadSkillFile(ctx, &runtimev1.ReadSkillFileRequestV1{ProjectId: 7, SkillId: 1, SkillVersionId: 1, ManifestSha256: manifest, Path: "references/guide.md", MaxBytes: 10})
+			_, err := tools.ReadSkillFile(ctx, &runtimev1.ReadSkillFileRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", SkillId: "00000000-0000-0000-0000-000000000001", SkillVersionId: "00000000-0000-0000-0000-000000000001", ManifestSha256: manifest, Path: "references/guide.md", MaxBytes: 10})
 			return err
 		},
 		"ListProviderTools": func() error {
-			_, err := tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+			_, err := tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043"})
 			return err
 		},
 	} {

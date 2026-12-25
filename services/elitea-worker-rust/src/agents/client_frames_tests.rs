@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
 use adk_rust::{Content, Event, FinishReason, Part, ToolConfirmationDecision};
 use chrono::{TimeZone, Utc};
+use elitea_object_ids::ApplicationId;
 use serde_json::{Value, json};
 
 use super::events::{AgentEventProjectionContext, AgentEventProjector};
@@ -101,7 +102,7 @@ fn delegation_notice_frame(
     let mut applications = super::events::ApplicationToolPresentationCatalog::default();
     applications
         .insert_runtime(
-            "elitea_agent_1_v_1".to_owned(),
+            "elitea_agent_91d619eb899997b908056331".to_owned(),
             "Agent1".to_owned(),
             "agent".to_owned(),
             "child-model".to_owned(),
@@ -121,7 +122,7 @@ fn delegation_notice_frame(
             "llm-delegation",
             1,
             vec![Part::FunctionCall {
-                name: "elitea_agent_1_v_1".to_owned(),
+                name: "elitea_agent_91d619eb899997b908056331".to_owned(),
                 args: json!({"task": "commit the change"}),
                 id: Some("call-1".to_owned()),
                 thought_signature: None,
@@ -134,7 +135,10 @@ fn delegation_notice_frame(
     result.llm_response.content = Some(Content {
         role: "function".to_owned(),
         parts: vec![Part::FunctionResponse {
-            function_response: adk_rust::FunctionResponseData::new("elitea_agent_1_v_1", response),
+            function_response: adk_rust::FunctionResponseData::new(
+                "elitea_agent_91d619eb899997b908056331",
+                response,
+            ),
             id: Some("call-1".to_owned()),
             annotations: None,
         }],
@@ -376,8 +380,8 @@ fn capture() -> BTreeMap<&'static str, Value> {
             Narrowed,
         };
         let edge = Some(DelegationEdge {
-            caller: 2,
-            callee: 1,
+            caller: Some(ApplicationId::from_test_number(2)),
+            callee: ApplicationId::from_test_number(1),
         });
         let refusal = DelegationRefusal::GrantMissing {
             kind: GrantKind::Toolkit,

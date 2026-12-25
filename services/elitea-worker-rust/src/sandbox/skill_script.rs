@@ -203,7 +203,7 @@ impl SkillScriptSpec {
     #[must_use]
     pub fn to_proto(&self) -> SkillScriptSpecV1 {
         SkillScriptSpecV1 {
-            skill_version_id: self.skill_version_id.as_i64(),
+            skill_version_id: self.skill_version_id.to_string(),
             manifest_sha256: self.manifest_sha256.clone(),
             script_path: self.script_path.clone(),
             args: self.args.clone(),
@@ -231,7 +231,10 @@ impl SkillScriptSpec {
     /// Returns [`SkillScriptSpecError`] if malformed or air-gap invariants fail.
     pub fn from_proto(proto: &SkillScriptSpecV1) -> Result<Self, SkillScriptSpecError> {
         let spec = Self {
-            skill_version_id: SkillVersionId::from_i64(proto.skill_version_id),
+            skill_version_id: proto
+                .skill_version_id
+                .parse::<SkillVersionId>()
+                .map_err(|_| SkillScriptSpecError::InvalidManifest)?,
             manifest_sha256: proto.manifest_sha256.clone(),
             script_path: proto.script_path.clone(),
             args: proto.args.clone(),
@@ -1337,7 +1340,7 @@ mod tests {
 
     fn valid_spec() -> SkillScriptSpec {
         SkillScriptSpec {
-            skill_version_id: SkillVersionId::from_i64(42),
+            skill_version_id: SkillVersionId::from_test_number(42),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/build_report.py".to_owned(),
             args: vec!["--mode".to_owned(), "fast".to_owned()],

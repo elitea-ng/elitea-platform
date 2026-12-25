@@ -134,7 +134,7 @@ WITH taken AS (
         FOR UPDATE SKIP LOCKED)
     RETURNING notification_id)
 SELECT taken.notification_id, n.id IS NOT NULL, COALESCE(n.user_id, 0)::bigint,
-       COALESCE(n.project_id, 0)::bigint, COALESCE(n.event_type, ''), COALESCE(n.meta::text, '{}')
+       COALESCE(n.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(n.event_type, ''), COALESCE(n.meta::text, '{}')
 FROM taken
 LEFT JOIN centry.notifications AS n ON n.id = taken.notification_id
 ORDER BY taken.notification_id`, limit)

@@ -68,7 +68,7 @@ func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 
 	repo := finishedRunWithMisses(t)
 	completer := &stubCompleter{answer: "<think>{\"summary\": <text>}</think>\n" + goodAnswer}
-	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", "")
+	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -127,7 +127,7 @@ func TestEnhanceReadsTheFrozenAgentNotTheVersionRow(t *testing.T) {
 	run.Snapshot.Agent = &SnapshotAgent{Instructions: "frozen at gate start", ModelName: "frozen-model"}
 	repo.seedRun(run)
 	completer := &stubCompleter{answer: goodAnswer}
-	if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusOK {
+	if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", r.Code, r.Body.String())
 	}
 	if !strings.Contains(completer.requests[0].Messages[1].Content, "frozen at gate start") || completer.requests[0].Model != "frozen-model" {
@@ -144,7 +144,7 @@ func TestEnhanceRefusals(t *testing.T) {
 		run := repo.run("1")
 		run.Status = RunStatusRunning
 		repo.seedRun(run)
-		if r := call(t, enhanceRouter(repo, &stubCompleter{answer: goodAnswer}), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusConflict {
+		if r := call(t, enhanceRouter(repo, &stubCompleter{answer: goodAnswer}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusConflict {
 			t.Errorf("code = %d, want 409", r.Code)
 		}
 	})
@@ -154,7 +154,7 @@ func TestEnhanceRefusals(t *testing.T) {
 		run.Status = RunStatusFinished
 		repo.seedRun(run)
 		completer := &stubCompleter{answer: goodAnswer}
-		if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusUnprocessableEntity {
+		if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusUnprocessableEntity {
 			t.Errorf("code = %d, want 422", r.Code)
 		}
 		if len(completer.requests) != 0 {
@@ -163,19 +163,19 @@ func TestEnhanceRefusals(t *testing.T) {
 	})
 	t.Run("no gateway", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), nil), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusServiceUnavailable {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), nil), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusServiceUnavailable {
 			t.Errorf("code = %d, want 503", r.Code)
 		}
 	})
 	t.Run("gateway failure", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{err: errors.New("boom")}), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusBadGateway {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{err: errors.New("boom")}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusBadGateway {
 			t.Errorf("code = %d, want 502", r.Code)
 		}
 	})
 	t.Run("unusable answer", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{answer: "I would change the prompt."}), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", ""); r.Code != http.StatusUnprocessableEntity {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{answer: "I would change the prompt."}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusUnprocessableEntity {
 			t.Errorf("code = %d, want 422", r.Code)
 		}
 	})
@@ -226,7 +226,7 @@ func TestEnhanceDoesNotRequestOrAcceptAPatchForOversizeInstructions(t *testing.T
 	repo := finishedRunWithMisses(t)
 	repo.version.Instructions = strings.Repeat("x", MaxEnhanceInstructionRunes+1)
 	completer := &stubCompleter{answer: goodAnswer}
-	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/1/1", "")
+	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}

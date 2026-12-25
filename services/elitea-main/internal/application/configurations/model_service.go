@@ -148,7 +148,7 @@ func (s *CurrentModelCatalogService) Get(
 }
 
 func validateCurrentModelCatalogQuery(ctx context.Context, query CurrentModelCatalogQuery) error {
-	if ctx == nil || query.ProjectID <= 0 || query.PublicProjectID <= 0 || !IsSupportedCurrentModelSection(query.Section) {
+	if ctx == nil || !query.ProjectID.Valid() || !query.PublicProjectID.Valid() || !IsSupportedCurrentModelSection(query.Section) {
 		return ErrInvalidCurrentModelCatalogRequest
 	}
 	return ctx.Err()

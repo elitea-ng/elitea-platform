@@ -17,8 +17,8 @@ func TestCurrentVaultUnsecreterPortsRecursiveEmbeddedPrecedence(t *testing.T) {
 	t.Parallel()
 
 	loader := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{
-			7: &fakeSecretVault{
+		projects: map[objectids.ProjectID]SecretVault{
+			objectids.ProjectIDFromTestNumber(7): &fakeSecretVault{
 				regular: map[string]string{
 					"same":        "project-regular",
 					"empty":       "",
@@ -37,7 +37,7 @@ func TestCurrentVaultUnsecreterPortsRecursiveEmbeddedPrecedence(t *testing.T) {
 			},
 			hidden: map[string]string{"admin_hidden": "must-not-escape"},
 		},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestCurrentVaultUnsecreterPortsRecursiveEmbeddedPrecedence(t *testing.T) {
 		"invalid_name": "{{secret.not-allowed}}",
 	}
 
-	result, err := unsecreter.Unsecret(context.Background(), 7, input)
+	result, err := unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(7), input)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{
 		"embedded": "A=project-regular B=project-hidden C=admin-regular M={{secret.missing}}",
@@ -70,7 +70,7 @@ func TestCurrentVaultUnsecreterPortsRecursiveEmbeddedPrecedence(t *testing.T) {
 		"admin_hidden": "{{secret.admin_hidden}}",
 		"invalid_name": "{{secret.not-allowed}}",
 	}, result)
-	require.Equal(t, 1, loader.projectLoads[7])
+	require.Equal(t, 1, loader.projectLoads[objectids.ProjectIDFromTestNumber(7)])
 	require.Equal(t, 1, loader.adminLoads)
 
 	result["nested"].(map[string]any)["array"].([]any)[1].(map[string]any)["value"] = "changed"
@@ -81,20 +81,20 @@ func TestCurrentVaultUnsecreterLoadsAdminOnlyAfterProjectMiss(t *testing.T) {
 	t.Parallel()
 
 	loader := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{
-			9: &fakeSecretVault{regular: map[string]string{"one": "first", "two": "second"}},
+		projects: map[objectids.ProjectID]SecretVault{
+			objectids.ProjectIDFromTestNumber(9): &fakeSecretVault{regular: map[string]string{"one": "first", "two": "second"}},
 		},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
 
-	result, err := unsecreter.Unsecret(context.Background(), 9, map[string]any{
+	result, err := unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(9), map[string]any{
 		"value": "{{secret.one}}/{{secret.two}}/{{secret.one}}",
 	})
 	require.NoError(t, err)
 	require.Equal(t, "first/second/first", result["value"])
-	require.Equal(t, 1, loader.projectLoads[9])
+	require.Equal(t, 1, loader.projectLoads[objectids.ProjectIDFromTestNumber(9)])
 	require.Zero(t, loader.adminLoads)
 }
 
@@ -105,11 +105,11 @@ func TestCurrentProjectVaultUnsecreterNeverFallsBackToTheAdminVault(t *testing.T
 	t.Parallel()
 
 	loader := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{
-			9: &fakeSecretVault{regular: map[string]string{"own": "project-value"}},
+		projects: map[objectids.ProjectID]SecretVault{
+			objectids.ProjectIDFromTestNumber(9): &fakeSecretVault{regular: map[string]string{"own": "project-value"}},
 		},
 		admin:        &fakeSecretVault{regular: map[string]string{"global": "admin-value"}},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	input := map[string]any{
 		"client_secret": "{{secret.global}}",
@@ -118,14 +118,14 @@ func TestCurrentProjectVaultUnsecreterNeverFallsBackToTheAdminVault(t *testing.T
 
 	ordinary, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
-	full, err := ordinary.Unsecret(context.Background(), 9, input)
+	full, err := ordinary.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(9), input)
 	require.NoError(t, err)
 	require.Equal(t, "admin-value", full["client_secret"])
 	require.Equal(t, 1, loader.adminLoads)
 
 	projectOnly, err := NewCurrentProjectVaultUnsecreter(loader)
 	require.NoError(t, err)
-	owned, err := projectOnly.Unsecret(context.Background(), 9, input)
+	owned, err := projectOnly.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(9), input)
 	require.NoError(t, err)
 	require.Equal(t, "{{secret.global}}", owned["client_secret"])
 	require.Equal(t, "project-value:{{secret.global}}", owned["nested"].(map[string]any)["mixed"])
@@ -151,7 +151,7 @@ func TestCurrentVaultUnsecreterCachesAdminFallbackAndUnresolvedNames(t *testing.
 	}
 	adminLoads := 0
 	loader := currentUnsecretLoaderStub{
-		project: func(context.Context, int64) (SecretVault, error) { return project, nil },
+		project: func(context.Context, objectids.ProjectID) (SecretVault, error) { return project, nil },
 		admin: func(context.Context) (SecretVault, error) {
 			adminLoads++
 			return admin, nil
@@ -160,7 +160,7 @@ func TestCurrentVaultUnsecreterCachesAdminFallbackAndUnresolvedNames(t *testing.
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
 
-	result, err := unsecreter.Unsecret(context.Background(), 3, map[string]any{
+	result, err := unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(3), map[string]any{
 		"one": "{{secret.missing}} {{secret.missing}}",
 		"two": []any{"{{secret.missing}}"},
 	})
@@ -179,13 +179,13 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 	cancel()
 	loaderCalls := 0
 	unsecreter, err := NewCurrentVaultUnsecreter(currentUnsecretLoaderStub{
-		project: func(context.Context, int64) (SecretVault, error) {
+		project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 			loaderCalls++
 			return nil, nil
 		},
 	})
 	require.NoError(t, err)
-	_, err = unsecreter.Unsecret(canceled, 1, map[string]any{})
+	_, err = unsecreter.Unsecret(canceled, objectids.ProjectIDFromTestNumber(1), map[string]any{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Zero(t, loaderCalls)
 
@@ -198,7 +198,7 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 		{
 			name: "project load",
 			loader: currentUnsecretLoaderStub{
-				project: func(context.Context, int64) (SecretVault, error) {
+				project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return nil, errors.New("project-vault-canary")
 				},
 			},
@@ -208,7 +208,7 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 		{
 			name: "project lookup",
 			loader: currentUnsecretLoaderStub{
-				project: func(context.Context, int64) (SecretVault, error) {
+				project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return currentUnsecretVaultStub{lookup: func(string) (centrysecrets.Secret, error) {
 						return centrysecrets.Secret{}, errors.New("project-lookup-canary")
 					}}, nil
@@ -220,7 +220,7 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 		{
 			name: "admin load",
 			loader: currentUnsecretLoaderStub{
-				project: func(context.Context, int64) (SecretVault, error) {
+				project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return currentUnsecretVaultStub{}, nil
 				},
 				admin: func(context.Context) (SecretVault, error) {
@@ -233,7 +233,7 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 		{
 			name: "dependency cancellation",
 			loader: currentUnsecretLoaderStub{
-				project: func(context.Context, int64) (SecretVault, error) {
+				project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return nil, context.DeadlineExceeded
 				},
 			},
@@ -245,7 +245,7 @@ func TestCurrentVaultUnsecreterPreservesCancellationAndRedactsDependencies(t *te
 		t.Run(test.name, func(t *testing.T) {
 			adapter, constructErr := NewCurrentVaultUnsecreter(test.loader)
 			require.NoError(t, constructErr)
-			_, gotErr := adapter.Unsecret(context.Background(), 1, test.input)
+			_, gotErr := adapter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(1), test.input)
 			require.ErrorIs(t, gotErr, test.want)
 			for _, canary := range []string{"project-vault-canary", "project-lookup-canary", "admin-vault-canary"} {
 				require.NotContains(t, gotErr.Error(), canary)
@@ -259,7 +259,7 @@ func TestCurrentVaultUnsecreterDoesNotOpenVaultWithoutSecretReferences(t *testin
 
 	loaderCalls := 0
 	unsecreter, err := NewCurrentVaultUnsecreter(currentUnsecretLoaderStub{
-		project: func(context.Context, int64) (SecretVault, error) {
+		project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 			loaderCalls++
 			return nil, errors.New("must not load project vault")
 		},
@@ -274,7 +274,7 @@ func TestCurrentVaultUnsecreterDoesNotOpenVaultWithoutSecretReferences(t *testin
 		"clear_text": "value",
 		"nested":     []any{map[string]any{"enabled": true}},
 	}
-	result, err := unsecreter.Unsecret(context.Background(), 2, input)
+	result, err := unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(2), input)
 	require.NoError(t, err)
 	require.Equal(t, input, result)
 	require.Zero(t, loaderCalls)
@@ -286,7 +286,7 @@ func TestCurrentVaultUnsecreterStopsOnCancellationBeforeAdminFallback(t *testing
 	ctx, cancel := context.WithCancel(context.Background())
 	adminCalls := 0
 	loader := currentUnsecretLoaderStub{
-		project: func(context.Context, int64) (SecretVault, error) {
+		project: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 			return currentUnsecretVaultStub{lookup: func(string) (centrysecrets.Secret, error) {
 				cancel()
 				return centrysecrets.Secret{}, centrysecrets.ErrSecretNotFound
@@ -299,7 +299,7 @@ func TestCurrentVaultUnsecreterStopsOnCancellationBeforeAdminFallback(t *testing
 	}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
-	_, err = unsecreter.Unsecret(ctx, 1, map[string]any{"value": "{{secret.name}}"})
+	_, err = unsecreter.Unsecret(ctx, objectids.ProjectIDFromTestNumber(1), map[string]any{"value": "{{secret.name}}"})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Zero(t, adminCalls)
 }
@@ -336,21 +336,21 @@ func TestCurrentVaultUnsecreterEnforcesReferenceOutputAndSecretBounds(t *testing
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			loader := &fakeSecretVaultLoader{
-				projects: map[int64]SecretVault{1: &fakeSecretVault{regular: map[string]string{"a": test.secret}}},
+				projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(1): &fakeSecretVault{regular: map[string]string{"a": test.secret}}},
 				admin:    &fakeSecretVault{},
 			}
 			unsecreter, err := NewCurrentVaultUnsecreter(loader)
 			require.NoError(t, err)
-			_, err = unsecreter.Unsecret(context.Background(), 1, map[string]any{"value": test.value})
+			_, err = unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(1), map[string]any{"value": test.value})
 			require.ErrorIs(t, err, ErrCurrentUnsecretRejected)
 			require.Equal(t, ErrCurrentUnsecretRejected.Error(), err.Error())
 		})
 	}
 
-	loader := &fakeSecretVaultLoader{projects: map[int64]SecretVault{1: &fakeSecretVault{}}, admin: &fakeSecretVault{}}
+	loader := &fakeSecretVaultLoader{projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(1): &fakeSecretVault{}}, admin: &fakeSecretVault{}}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
-	_, err = unsecreter.Unsecret(context.Background(), 1, map[string]any{
+	_, err = unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(1), map[string]any{
 		"value": strings.Repeat("<", maxCurrentUnsecretOutput/6+1),
 	})
 	require.ErrorIs(t, err, ErrCurrentUnsecretRejected)
@@ -361,13 +361,13 @@ func TestCurrentVaultUnsecreterRejectsInvalidConstructionAndInput(t *testing.T) 
 
 	_, err := NewCurrentVaultUnsecreter(nil)
 	require.Error(t, err)
-	loader := &fakeSecretVaultLoader{projects: map[int64]SecretVault{1: &fakeSecretVault{}}}
+	loader := &fakeSecretVaultLoader{projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(1): &fakeSecretVault{}}}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	require.NoError(t, err)
 	var nilContext context.Context
-	_, err = unsecreter.Unsecret(nilContext, 1, map[string]any{})
+	_, err = unsecreter.Unsecret(nilContext, objectids.ProjectIDFromTestNumber(1), map[string]any{})
 	require.ErrorIs(t, err, ErrCurrentUnsecretRejected)
-	_, err = unsecreter.Unsecret(context.Background(), 0, map[string]any{})
+	_, err = unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(0), map[string]any{})
 	require.ErrorIs(t, err, ErrCurrentUnsecretRejected)
 }
 
@@ -381,7 +381,7 @@ func TestCurrentVaultUnsecreterOwnsConcurrentRequestState(t *testing.T) {
 		return centrysecrets.Secret{}, centrysecrets.ErrSecretNotFound
 	}}
 	unsecreter, err := NewCurrentVaultUnsecreter(currentUnsecretLoaderStub{
-		project: func(context.Context, int64) (SecretVault, error) { return project, nil },
+		project: func(context.Context, objectids.ProjectID) (SecretVault, error) { return project, nil },
 	})
 	require.NoError(t, err)
 	input := map[string]any{"nested": []any{"{{secret.token}}"}}
@@ -393,7 +393,7 @@ func TestCurrentVaultUnsecreterOwnsConcurrentRequestState(t *testing.T) {
 	for range requests {
 		go func() {
 			defer group.Done()
-			result, resolveErr := unsecreter.Unsecret(context.Background(), 7, input)
+			result, resolveErr := unsecreter.Unsecret(context.Background(), objectids.ProjectIDFromTestNumber(7), input)
 			if resolveErr != nil {
 				errorsByRequest <- resolveErr.Error()
 				return
@@ -412,7 +412,7 @@ func TestCurrentVaultUnsecreterOwnsConcurrentRequestState(t *testing.T) {
 }
 
 type currentUnsecretLoaderStub struct {
-	project func(context.Context, int64) (SecretVault, error)
+	project func(context.Context, objectids.ProjectID) (SecretVault, error)
 	admin   func(context.Context) (SecretVault, error)
 }
 
@@ -420,7 +420,7 @@ func (l currentUnsecretLoaderStub) LoadProjectVault(ctx context.Context, project
 	if l.project == nil {
 		return nil, ErrContentUnavailable
 	}
-	return l.project(ctx, projectID.Int64())
+	return l.project(ctx, projectID)
 }
 
 func (l currentUnsecretLoaderStub) LoadAdminVault(ctx context.Context) (SecretVault, error) {

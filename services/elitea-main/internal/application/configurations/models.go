@@ -146,12 +146,12 @@ type CurrentModelCatalogResponse struct {
 	// for a project with no configured default.
 	DefaultModelConfigured bool `json:"default_model_configured,omitempty"`
 
-	LowTierDefaultModelName      *string `json:"low_tier_default_model_name,omitempty"`
-	LowTierDefaultModelProjectID any     `json:"low_tier_default_model_project_id,omitempty"`
-	HighTierDefaultModelName     *string `json:"high_tier_default_model_name,omitempty"`
-	// The tier project-ID fields intentionally preserve the current mixed wire
-	// contract: an int32 for an explicit match and "" when no match exists.
-	HighTierDefaultModelProjectID any `json:"high_tier_default_model_project_id,omitempty"`
+	LowTierDefaultModelName      *string              `json:"low_tier_default_model_name,omitempty"`
+	LowTierDefaultModelProjectID *objectids.ProjectID `json:"low_tier_default_model_project_id,omitempty"`
+	HighTierDefaultModelName     *string              `json:"high_tier_default_model_name,omitempty"`
+	// The tier project-ID fields are the project GUID of an explicit match and
+	// are omitted when no match exists (the contract: uuid, omitted when unset).
+	HighTierDefaultModelProjectID *objectids.ProjectID `json:"high_tier_default_model_project_id,omitempty"`
 }
 
 func IsSupportedCurrentModelSection(section CurrentModelSection) bool {
@@ -394,16 +394,16 @@ func selectCurrentModelDefault(
 func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items []CurrentModelCatalogItem, defaults CurrentModelCatalogDefaults) {
 	empty := ""
 	response.LowTierDefaultModelName = &empty
-	response.LowTierDefaultModelProjectID = ""
+	response.LowTierDefaultModelProjectID = nil
 	response.HighTierDefaultModelName = &empty
-	response.HighTierDefaultModelProjectID = ""
+	response.HighTierDefaultModelProjectID = nil
 
 	lowName, lowProjectID := selectCurrentModelDefault(items, resolveCurrentModelDefault(defaults.LowTier), false, func(item CurrentModelCatalogItem) bool {
 		return item.LowTier != nil && *item.LowTier
 	})
 	if lowName != nil && lowProjectID != nil {
 		response.LowTierDefaultModelName = lowName
-		response.LowTierDefaultModelProjectID = int32(lowProjectID.Int64())
+		response.LowTierDefaultModelProjectID = lowProjectID
 	}
 
 	highName, highProjectID := selectCurrentModelDefault(items, resolveCurrentModelDefault(defaults.HighTier), false, func(item CurrentModelCatalogItem) bool {
@@ -411,7 +411,7 @@ func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items
 	})
 	if highName != nil && highProjectID != nil {
 		response.HighTierDefaultModelName = highName
-		response.HighTierDefaultModelProjectID = int32(highProjectID.Int64())
+		response.HighTierDefaultModelProjectID = highProjectID
 	}
 }
 

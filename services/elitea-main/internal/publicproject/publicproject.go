@@ -32,25 +32,37 @@
 // # TWO ENTRY POINTS, ON PURPOSE
 //
 // Resolve is STRICT and runs once, at startup: it refuses a value that is not a
-// project id, and it refuses two names that disagree. An operator reads the
-// reason on the terminal that started the process.
+// project GUID (an old number gets a text that says what to do), and it refuses
+// two names that disagree. An operator reads the reason on the terminal that
+// started the process.
 //
 // ID is LENIENT and runs per request: it takes the first name that carries a
-// usable id and otherwise gives the default. It cannot fail, because a request
+// GUID and otherwise gives the zero id. It cannot fail, because a request
 // handler has no way to report a configuration error to the caller that the
 // caller could act on. The strict check at startup is what makes the lenient
 // one safe — a process that reached a request handler has already proved its
 // names agree.
+//
+// # GUIDS ONLY (ADR-0068)
+//
+// A project has no number any more, so the setting holds a GUID in the text
+// form the database writes (lower case, dashes). A number is refused, and there
+// is no default: an unset setting is the zero id, which is no public project.
+// The upgrade to GUIDs translates an old number and stores the GUID in the
+// database (internal/upgradesettings), and the process puts that value in place
+// of the setting before the strict check runs. ResolveLegacy reads the old
+// numbers, for the one command that converts a database (cmd/elitea-migrate).
 package publicproject
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
-)
+	"strings"
 
-// Default mirrors the legacy elitea_config "ai_project_id" default (1).
-const Default = 1
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // Canonical is the one variable an operator should set. It is the name the LLM
 // gateway reads (services/elitea-llm-gateway/internal/config), the name
@@ -73,12 +85,16 @@ func names() []string {
 	return append(all, Deprecated...)
 }
 
+// ErrNumber is the refusal of a value that is an old project number. The
+// message tells the operator what to do.
+var ErrNumber = errors.New("a project is a GUID now, not a number")
+
 // Resolution is what Resolve found.
 type Resolution struct {
-	// ID is the resolved public project id.
-	ID int
-	// Source is the variable the id came from, or "" when nothing was set and
-	// ID is Default.
+	// ID is the resolved public project id. It is the zero id when nothing was
+	// set.
+	ID objectids.ProjectID
+	// Source is the variable the id came from, or "" when nothing was set.
 	Source string
 	// DeprecatedNames lists the deprecated variables that carried a value, in
 	// precedence order. Log a deprecation warning for each.
@@ -86,25 +102,28 @@ type Resolution struct {
 }
 
 // Resolve reads the public project id from lookup and refuses a configuration
-// that names more than one project.
+// that names more than one project, a value that is not a GUID, and an old
+// number.
 //
-// It returns Default with an empty Source when no name is set: that is the
-// documented behaviour of every call site this package replaced, and changing
-// it would take the shared block away from every deployment that never set the
-// variable.
+// It returns the zero id with an empty Source when no name is set: there is no
+// default project, because no project has a fixed id.
 func Resolve(lookup func(string) (string, bool)) (Resolution, error) {
 	if lookup == nil {
 		return Resolution{}, fmt.Errorf("public project environment lookup is required")
 	}
-	res := Resolution{ID: Default}
+	var res Resolution
 	for _, name := range names() {
 		raw, present := lookup(name)
 		if !present || raw == "" {
 			continue
 		}
-		id, err := strconv.Atoi(raw)
-		if err != nil || id <= 0 {
-			return Resolution{}, fmt.Errorf("%s is invalid: it must be a positive project id, got %q", name, raw)
+		id, err := objectids.ParseProjectID(raw)
+		switch {
+		case err == nil && id.Valid():
+		case isNumber(raw):
+			return Resolution{}, fmt.Errorf("%s=%s: %w. Set %s to the GUID of the public project; the upgrade to GUIDs stores the translated value in the database, so run it first", name, raw, ErrNumber, Canonical)
+		default:
+			return Resolution{}, fmt.Errorf("%s is invalid: it must be the GUID of the public project in lower case, got %q", name, raw)
 		}
 		if name != Canonical {
 			res.DeprecatedNames = append(res.DeprecatedNames, name)
@@ -116,28 +135,92 @@ func Resolve(lookup func(string) (string, bool)) (Resolution, error) {
 		}
 		if id != res.ID {
 			return Resolution{}, fmt.Errorf(
-				"%s=%d and %s=%d name different public projects; they are one setting, so set only %s",
+				"%s=%s and %s=%s name different public projects; they are one setting, so set only %s",
 				res.Source, res.ID, name, id, Canonical)
 		}
 	}
 	return res, nil
 }
 
-// ID is the per-request resolution. See the package comment for why it is
-// lenient where Resolve is strict.
-func ID() int {
-	for _, name := range names() {
-		if raw := os.Getenv(name); raw != "" {
-			if id, err := strconv.Atoi(raw); err == nil && id > 0 {
-				return id
-			}
+// isNumber says that raw is an old project number: ASCII digits only.
+func isNumber(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return false
 		}
 	}
-	return Default
+	return true
+}
+
+// ID is the per-request resolution. See the package comment for why it is
+// lenient where Resolve is strict. It is the zero id when no name holds a GUID.
+func ID() objectids.ProjectID {
+	for _, name := range names() {
+		if id, err := objectids.ParseProjectID(strings.TrimSpace(os.Getenv(name))); err == nil && id.Valid() {
+			return id
+		}
+	}
+	return objectids.ProjectID{}
 }
 
 // IDString is ID rendered for the string comparisons the publish guards make
-// against a jsonb `model_project_id`.
+// against a jsonb `model_project_id`. It is empty when no public project is
+// set: compare it only after asking Valid of the id.
 func IDString() string {
-	return strconv.Itoa(ID())
+	id := ID()
+	if !id.Valid() {
+		return ""
+	}
+	return id.String()
+}
+
+// LegacyResolution is what ResolveLegacy found: the setting as it was before the
+// switch.
+type LegacyResolution struct {
+	// Number is the old project number, 0 when nothing was set or the setting
+	// holds a GUID.
+	Number int64
+	// Source is the variable the setting came from, "" when nothing was set.
+	Source string
+}
+
+// ResolveLegacy reads the setting as an old project number, for the command that
+// converts a database. A GUID is accepted and gives Number 0, as does an unset
+// setting. Two names that disagree are refused, as Resolve does.
+func ResolveLegacy(lookup func(string) (string, bool)) (LegacyResolution, error) {
+	if lookup == nil {
+		return LegacyResolution{}, fmt.Errorf("public project environment lookup is required")
+	}
+	var res LegacyResolution
+	var first string
+	for _, name := range names() {
+		raw, present := lookup(name)
+		if !present || raw == "" {
+			continue
+		}
+		var number int64
+		key := raw
+		if id, err := objectids.ParseProjectID(raw); err == nil && id.Valid() {
+			// A GUID, as the upgrade stores it. It has no number.
+		} else {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || n <= 0 {
+				return LegacyResolution{}, fmt.Errorf("%s is invalid: it must be a positive project number, got %q", name, raw)
+			}
+			number, key = n, strconv.FormatInt(n, 10)
+		}
+		if res.Source == "" {
+			res.Number, res.Source, first = number, name, key
+			continue
+		}
+		if key != first {
+			return LegacyResolution{}, fmt.Errorf(
+				"%s=%s and %s=%s name different public projects; they are one setting, so set only %s",
+				res.Source, first, name, key, Canonical)
+		}
+	}
+	return res, nil
 }

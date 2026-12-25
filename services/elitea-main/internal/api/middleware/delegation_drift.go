@@ -96,7 +96,7 @@ func DelegationDriftBy(trigger func(projectID objectids.ProjectID, actorID int64
 						actor = id
 					}
 				}
-				trigger(objectids.ProjectIDFromInt64(projectID), actor)
+				trigger(projectID, actor)
 			}
 		})
 	}

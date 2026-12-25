@@ -9,72 +9,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 func newVaultPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	databaseName := fmt.Sprintf("elitea_pgvault_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 12
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	// The two vault tables, in the shape the deployed schema has.
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
-CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 type vaultFixture struct {
@@ -101,15 +53,15 @@ func newVaultFixture(t *testing.T) vaultFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := handler.EnsureProjectVault(context.Background(), "7"); err != nil {
+	if err := handler.EnsureProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(7).String()); err != nil {
 		t.Fatal(err)
 	}
 	return vaultFixture{pool: pool, loader: loader, writer: writer, store: store}
 }
 
-func (f vaultFixture) direct(t *testing.T, project int64, name string) (centrysecrets.Secret, error) {
+func (f vaultFixture) direct(t *testing.T, project objectids.ProjectID, name string) (centrysecrets.Secret, error) {
 	t.Helper()
-	vault, err := f.loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromInt64(project))
+	vault, err := f.loader.LoadProjectVault(context.Background(), project)
 	if err != nil {
 		return centrysecrets.Secret{}, err
 	}
@@ -123,14 +75,14 @@ func TestPostgresPGVaultReadsAreByteIdenticalToTheDirectPath(t *testing.T) {
 		"legacy_regular": "regular-value-é-✓",
 		"legacy_hidden":  "  spaced\nmultiline\tvalue  ",
 	}
-	if err := f.writer.MutateProject(ctx, 7, []centrysecrets.Mutation{
+	if err := f.writer.MutateProject(ctx, objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{
 		{Collection: centrysecrets.RegularSecrets, Name: "legacy_regular", Value: values["legacy_regular"]},
 		{Collection: centrysecrets.HiddenSecrets, Name: "legacy_hidden", Value: values["legacy_hidden"]},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	for name := range values {
-		direct, err := f.direct(t, 7, name)
+		direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +104,7 @@ func TestPostgresPGVaultWriteRetireLifecycle(t *testing.T) {
 	if err != nil || version != 1 {
 		t.Fatalf("write = %d, %v", version, err)
 	}
-	direct, err := f.direct(t, 7, "governed_secret")
+	direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "governed_secret")
 	if err != nil || direct.Value != value || !direct.Hidden {
 		t.Fatalf("direct after write = %+v, %v", direct, err)
 	}
@@ -162,7 +114,7 @@ func TestPostgresPGVaultWriteRetireLifecycle(t *testing.T) {
 	if err := f.store.Retire(ctx, sc(), ref("governed_secret"), 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.direct(t, 7, "governed_secret"); !errors.Is(err, centrysecrets.ErrSecretNotFound) {
+	if _, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "governed_secret"); !errors.Is(err, centrysecrets.ErrSecretNotFound) {
 		t.Fatalf("direct after retire = %v", err)
 	}
 	if _, err := f.store.Read(ctx, sc(), ref("governed_secret"), 1); !errors.Is(err, secretstore.ErrNotFound) {
@@ -201,14 +153,14 @@ func TestPostgresPGVaultConcurrentCreatesHaveOneWinner(t *testing.T) {
 func TestPostgresPGVaultCreatesAnAbsentProjectVault(t *testing.T) {
 	f := newVaultFixture(t)
 	context8 := sc()
-	context8.TenantProjectID = 8
+	context8.TenantProjectID = objectids.ProjectIDFromTestNumber(8)
 	if _, err := f.store.Read(context.Background(), context8, ref("x"), 1); !errors.Is(err, secretstore.ErrNotFound) {
 		t.Fatalf("read without a vault = %v", err)
 	}
 	if _, err := f.store.Write(context.Background(), context8, ref("first_secret"), secretstore.NewRuntimeSecret([]byte("v")), 0); err != nil {
 		t.Fatal(err)
 	}
-	if direct, err := f.direct(t, 8, "first_secret"); err != nil || direct.Value != "v" {
+	if direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(8), "first_secret"); err != nil || direct.Value != "v" {
 		t.Fatalf("direct = %+v, %v", direct, err)
 	}
 }
@@ -235,15 +187,8 @@ func (l *flakyLoader) LoadProjectVault(ctx context.Context, projectID objectids.
 func TestPostgresPGVaultSweeperNeverPurgesAPreExistingSecret(t *testing.T) {
 	f := newVaultFixture(t)
 	ctx := context.Background()
-	migration, err := os.ReadFile("../../../migrations/shared/0182_secret_write_ledger.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply 0182: %v", err)
-	}
 	const existing = "pre-existing-credential"
-	if err := f.writer.MutateProject(ctx, 7, []centrysecrets.Mutation{
+	if err := f.writer.MutateProject(ctx, objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "API_KEY", Value: existing},
 	}); err != nil {
 		t.Fatal(err)
@@ -264,7 +209,8 @@ func TestPostgresPGVaultSweeperNeverPurgesAPreExistingSecret(t *testing.T) {
 	}
 	// Without the failure, the cas-0 create of an existing name is refused.
 	if _, err := store.Write(ctx, sc(), ref("API_KEY"), secretstore.NewRuntimeSecret([]byte("governed")), 0); !errors.Is(err, secretstore.ErrVersionConflict) {
-		t.Fatalf("create over an existing name = %v", err)
+		_, loadErr := f.loader.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(7))
+		t.Fatalf("create over an existing name = %v (the loader itself says: %v; failures left to spend: %d)", err, loadErr, loader.fail.Load())
 	}
 	// The trigger keeps created_at immutable; age the row with it disabled.
 	if _, err := f.pool.Exec(ctx, `
@@ -278,7 +224,7 @@ ALTER TABLE elitea_identity.secret_write_ledger ENABLE TRIGGER secret_write_ledg
 	if err != nil || result.Unretired != 1 || result.Abandoned != 0 || result.Deferred != 0 {
 		t.Fatalf("sweep = %+v, %v", result, err)
 	}
-	direct, err := f.direct(t, 7, "API_KEY")
+	direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "API_KEY")
 	if err != nil || direct.Value != existing {
 		t.Fatalf("the pre-existing secret must survive the sweep: %+v, %v", direct, err)
 	}

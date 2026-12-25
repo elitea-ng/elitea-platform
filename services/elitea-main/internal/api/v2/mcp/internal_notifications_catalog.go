@@ -29,7 +29,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 		permission: "models.notifications.notifications.list",
 		operation:  internalListNotifications,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"limit":      integerRangeProperty("Maximum notifications to return.", 1, 1000),
 			"offset":     integerMinProperty("Pagination offset.", 0),
 			"sort_by": enumProperty("Sort field.",
@@ -49,7 +49,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 		permission:  "models.notifications.notification.details",
 		operation:   internalGetNotification,
 		schema: objectSchema(map[string]any{
-			"project_id":      intProperty("Current project ID. The server verifies this value."),
+			"project_id":      guidProperty("Current project ID. The server verifies this value."),
 			"notification_id": intProperty("Notification ID."),
 		}, "project_id", "notification_id"),
 	},
@@ -59,7 +59,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 		permission:  "models.notifications.notification.update",
 		operation:   internalMarkNotification,
 		schema: objectSchema(map[string]any{
-			"project_id":      intProperty("Current project ID. The server verifies this value."),
+			"project_id":      guidProperty("Current project ID. The server verifies this value."),
 			"notification_id": intProperty("Notification ID."),
 		}, "project_id", "notification_id"),
 	},

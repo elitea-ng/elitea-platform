@@ -83,8 +83,8 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 	for _, request := range []*http.Request{
-		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", "10.0.0.8:43120"),
-		formSessionRuntimeRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", "10.0.0.8:43120"),
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -98,18 +98,18 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 
 	for name, request := range map[string]*http.Request{
 		"X-Auth-* headers without a session": func() *http.Request {
-			request := httptest.NewRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", nil)
+			request := httptest.NewRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", nil)
 			request.Header.Set("X-Auth-Type", "user")
 			request.Header.Set("X-Auth-ID", "7")
 			return request
 		}(),
 		"rejected Form session": func() *http.Request {
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 			authtest.SignIn(request, "not-a-session")
 			return request
 		}(),
 		"alternate bearer": func() *http.Request {
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 			request.Header.Set("Authorization", "Bearer not-a-known-token")
 			return request
 		}(),
@@ -145,7 +145,7 @@ func TestProductionRuntimeRoutesRejectPrincipalValidationFailure(t *testing.T) {
 	response := httptest.NewRecorder()
 	NewRouter(RouterConfig{ProductionRuntime: routes}).ServeHTTP(
 		response,
-		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", "10.0.0.8:43120"),
 	)
 	if response.Code != http.StatusUnauthorized || handlerCalls != 0 {
 		t.Fatalf("status=%d handler calls=%d body=%s", response.Code, handlerCalls, response.Body.String())
@@ -180,7 +180,7 @@ func TestProductionRuntimeRoutesRejectDevelopmentFallback(t *testing.T) {
 	response := httptest.NewRecorder()
 	NewRouter(RouterConfig{ProductionRuntime: routes}).ServeHTTP(
 		response,
-		httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil),
+		httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil),
 	)
 	if response.Code != http.StatusUnauthorized || handlerCalls != 0 {
 		t.Fatalf("status=%d handler calls=%d body=%s", response.Code, handlerCalls, response.Body.String())
@@ -207,7 +207,7 @@ func TestProductionRuntimeRoutesKeepIndexStartUnmountedWithoutCompleteDataPlane(
 	// would admit work that has no authorized path to completion.
 	request := formSessionRuntimeRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false",
+		"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false",
 		"10.0.0.8:43120",
 	)
 	response := httptest.NewRecorder()
@@ -268,14 +268,14 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 	}
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
-	const eventsPath = "/api/v2/executions/6/c878ec191be8ebb35feb4315a65f695f/events"
+	const eventsPath = "/api/v2/executions/00000000-0000-0000-0000-000000000006/c878ec191be8ebb35feb4315a65f695f/events"
 	for _, test := range []struct {
 		name, method, path, header, value string
 		want                              int
 	}{
 		{"bearer PAT on the events stream", http.MethodGet, eventsPath, "Authorization", "Bearer pat-of-user-10", http.StatusOK},
 		{"API key on the events stream", http.MethodGet, eventsPath, "X-API-Key", "pat-of-user-10", http.StatusOK},
-		{"bearer PAT on configuration validation", http.MethodPost, "/api/v2/configurations/validation/6/revision-1", "Authorization", "Bearer pat-of-user-10", http.StatusOK},
+		{"bearer PAT on configuration validation", http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000006/revision-1", "Authorization", "Bearer pat-of-user-10", http.StatusOK},
 		{"an unknown bearer is still refused", http.MethodGet, eventsPath, "Authorization", "Bearer someone-else", http.StatusUnauthorized},
 	} {
 		t.Run(test.name, func(t *testing.T) {

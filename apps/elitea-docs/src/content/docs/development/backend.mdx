@@ -43,7 +43,7 @@ Reads the base branch as `origin` holds it now and fails if your new migration's
 
 </Step>
 <Step title="Add the file to the right scope">
-`shared/` for cross-tenant tables, `tenant/` for anything created once per project schema (`p_<id>`), `agentstate/` for the separate agent-state database. Mixing scopes in one file is not supported — `LoadManifest` rejects a nested directory or a filename that doesn't match `NNNN_name.sql`.
+`shared/` for cross-tenant tables, `tenant/` for anything created once per project schema (`p_` and the GUID of the project without dashes), `agentstate/` for the separate agent-state database. Mixing scopes in one file is not supported — `LoadManifest` rejects a nested directory or a filename that doesn't match `NNNN_name.sql`.
 </Step>
 <Step title="Update the pinned head, if the test names one">
 `TestEmbeddedHistoriesHaveExpectedHeads` in `internal/infra/db/migrate/manifest_test.go` pins the expected head version per scope. A new highest-numbered migration in a scope that test already covers needs the pin updated in the same change.

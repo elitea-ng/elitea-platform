@@ -32,7 +32,7 @@ function toolkitRow(id: number, name: string): Record<string, unknown> {
   return {
     id: id + 100,
     entity_name: 'toolkit',
-    entity_meta: { id, project_id: 1, name },
+    entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: 'github' },
     meta: { name },
   };
@@ -49,15 +49,15 @@ function toolkitRecord(id: number, name: string, credentialTitle: string): Recor
 
 function serve(credentialTitles: readonly string[]): void {
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '1', name: 'Reader', personal_project_id: 9 })),
-    http.get(`${BASE}/elitea_core/toolkits/prompt_lib/1`, () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
-    http.get(`${BASE}/elitea_core/tools/prompt_lib/1`, () =>
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '1', name: 'Reader', personal_project_id: '00000009-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
+    http.get(`${BASE}/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         rows: [toolkitRecord(3, 'broken-github', 'qa_gone'), toolkitRecord(4, 'working-github', 'qa_kept')],
         total: 2,
       }),
     ),
-    http.get(`${BASE}/configurations/configurations/1`, () =>
+    http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         items: credentialTitles.map((title, index) => ({ id: index + 1, type: 'github', elitea_title: title })),
         total: credentialTitles.length,
@@ -125,7 +125,7 @@ describe('Participants panel — a project with more credentials than one page (
     const filler = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, type: 'github', elitea_title: `filler_${index}` }));
     const offsets: string[] = [];
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         const offset = new URL(request.url).searchParams.get('offset') ?? '0';
         offsets.push(offset);
         const items = offset === '0' ? filler : [{ id: 501, type: 'github', elitea_title: 'qa_gone' }];
@@ -146,13 +146,13 @@ describe('Participants panel — a project with more credentials than one page (
 describe('credentialChecks', () => {
   const participant = (settings: unknown, entityName = 'toolkit') => ({
     key: 'toolkit::3::1',
-    projectId: '1',
+    projectId: '00000001-0000-4000-8001-000000000000',
     details: { settings } as Record<string, unknown>,
     entityName,
   });
 
   it('asks the toolkit project for a project credential and the personal project for a private one', () => {
-    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: false } })], '9')[0]?.lookupProjectId).toBe('1');
+    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: false } })], '9')[0]?.lookupProjectId).toBe('00000001-0000-4000-8001-000000000000');
     expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: true } })], '9')[0]?.lookupProjectId).toBe('9');
   });
 

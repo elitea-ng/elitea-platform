@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -37,25 +38,25 @@ func seedGrantWorld(t *testing.T, pool *pgxpool.Pool) {
 	for _, target := range []string{grantTestTargetA, grantTestTargetB} {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity)
-VALUES ($1::uuid, 7, 'jira', $2)`, target, "https://"+target[len(target)-4:]+".example.test")
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'jira', $2)`, target, "https://"+target[len(target)-4:]+".example.test")
 		require.NoError(t, err)
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 1, 'active')`,
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 1, 'active')`,
 		grantTestCredential, grantTestTargetA)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_identity.agent_toolkit_bindings (agent_binding_id, toolkit_id, tenant_project_id, toolkit_digest)
-VALUES ($1::uuid, 11, 7, $2)`, grantTestBinding, make([]byte, 32))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000011', '00000000-0000-4000-8000-000000000007', $2)`, grantTestBinding, make([]byte, 32))
 	require.NoError(t, err)
 }
 
 func proposedTestGrant(t *testing.T, id, target string) credentialgrant.CredentialUseGrant {
 	t.Helper()
 	g, err := credentialgrant.NewGrant(id, credentialgrant.Proposal{
-		TenantProjectID: 7, AgentBindingID: grantTestBinding, ToolkitID: 11,
+		TenantProjectID: identityTenant(7), AgentBindingID: grantTestBinding, ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: grantTestCredential, TargetBindingID: target,
 		Capabilities:    []credentialgrant.Capability{credentialgrant.CapUse},
 		OperationScopes: []string{"jira.issue.read"},
@@ -87,7 +88,7 @@ UPDATE elitea_identity.credential_use_grants SET approved_by = proposed_by, stat
 	require.Equal(t, credentialGrantApproverCheck, pgErr.ConstraintName)
 
 	// A transition whose apply skipped the domain check maps to the typed error.
-	_, err = store.TransitionGrant(ctx, 7, created.ID, func(current credentialgrant.CredentialUseGrant) (credentialgrant.CredentialUseGrant, error) {
+	_, err = store.TransitionGrant(ctx, identityTenant(7), created.ID, func(current credentialgrant.CredentialUseGrant) (credentialgrant.CredentialUseGrant, error) {
 		next := current
 		next.State, next.ApprovedBy, next.Epoch = credentialgrant.GrantActive, current.ProposedBy, current.Epoch+1
 		return next, nil
@@ -115,16 +116,16 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, credentialgrant.ErrDuplicateGrant)
 
 	// Another tenant cannot reach the row.
-	_, err = store.TransitionGrant(ctx, 8, created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	_, err = store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(8), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
 	require.ErrorIs(t, err, credentialgrant.ErrGrantNotFound)
 
-	active, err := store.TransitionGrant(ctx, 7, created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	active, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantActive, active.State)
 	require.EqualValues(t, 1, active.Epoch)
 
 	key := credentialgrant.GrantKey{
-		TenantProjectID: 7, AgentBindingID: grantTestBinding, ToolkitID: 11,
+		TenantProjectID: identityTenant(7), AgentBindingID: grantTestBinding, ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: grantTestCredential, TargetBindingID: grantTestTargetA,
 	}
 	read, err := store.GrantForKey(ctx, key)
@@ -134,25 +135,25 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	_, err = store.GrantForKey(ctx, key)
 	require.ErrorIs(t, err, credentialgrant.ErrGrantNotFound)
 
-	ref, err := store.CredentialReference(ctx, 7, grantTestCredential)
+	ref, err := store.CredentialReference(ctx, identityTenant(7), grantTestCredential)
 	require.NoError(t, err)
 	require.Equal(t, grantTestTargetA, ref.TargetBindingID)
-	_, err = store.CredentialReference(ctx, 8, grantTestCredential)
+	_, err = store.CredentialReference(ctx, objectids.ProjectIDFromTestNumber(8), grantTestCredential)
 	require.ErrorIs(t, err, credentialgrant.ErrReferenceNotFound)
-	toolkit, err := store.AgentToolkitBinding(ctx, grantTestBinding, 11)
+	toolkit, err := store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(11))
 	require.NoError(t, err)
-	require.EqualValues(t, 7, toolkit.TenantProjectID)
-	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, 12)
+	require.Equal(t, identityTenant(7), toolkit.TenantProjectID)
+	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(12))
 	require.ErrorIs(t, err, credentialgrant.ErrToolkitNotBound)
 
-	revoked, err := store.TransitionGrant(ctx, 7, created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
+	revoked, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantRevoked, revoked.State)
 	// A revoked grant frees the key for a new proposal.
 	_, err = store.CreateGrant(ctx, proposedTestGrant(t, "0192f5e2-7c3a-7b1e-8a9d-000000001184", grantTestTargetA))
 	require.NoError(t, err)
 
-	rows, err := store.ListGrants(ctx, credentialgrant.ListFilter{TenantProjectID: 7, State: credentialgrant.GrantRevoked})
+	rows, err := store.ListGrants(ctx, credentialgrant.ListFilter{TenantProjectID: identityTenant(7), State: credentialgrant.GrantRevoked})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 
@@ -182,18 +183,12 @@ func TestCredentialGrantChangeRollsBackWhenItsAuditAppendFails(t *testing.T) {
 func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(t.Context(), `
-CREATE TABLE IF NOT EXISTS public.auth_core__role (id SERIAL PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__user_role (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
-CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE IF NOT EXISTS centry.project (id INTEGER PRIMARY KEY, suspended BOOLEAN NOT NULL DEFAULT false);
-INSERT INTO centry.project (id) VALUES (7) ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test');
-CREATE SCHEMA IF NOT EXISTS p_7;
-CREATE TABLE IF NOT EXISTS p_7.applications (id INTEGER PRIMARY KEY);
-INSERT INTO p_7.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
+	db := dbtest.On(pool)
+	db.CreateProject(t, identityTenant(7), "grants")
+	db.SeedAgent(t, identityTenant(7), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(3)})
+	_, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test') ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
-	seedProjectAdmin(t, pool, 7, 41)
+	seedProjectAdmin(t, pool, identityTenant(7), 41)
 
 	access := NewCredentialGrantEntityAccess(pool)
 	for _, tc := range []struct {
@@ -207,7 +202,7 @@ INSERT INTO p_7.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
 		{"project without a tenant schema", 41, 8, 3, false},
 		{"no user", 0, 7, 3, false},
 	} {
-		ok, err := access.AgentAccessible(t.Context(), tc.user, objectids.ProjectID(tc.project), objectids.ApplicationID(tc.app))
+		ok, err := access.AgentAccessible(t.Context(), tc.user, identityTenant(uint64(tc.project)), objectids.ApplicationIDFromTestNumber(uint64(tc.app)))
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, ok, tc.name)
 	}

@@ -11,7 +11,7 @@ import { NotificationMessage } from './NotificationMessage';
 
 const SIGNAL = '0b6f3c1e-2a4d-4e8f-9c10-7d5a3b2e1f00';
 
-function row(meta: Record<string, unknown>, projectId?: number): NormalizedNotification {
+function row(meta: Record<string, unknown>, projectId?: string): NormalizedNotification {
   return normalizeNotification({
     id: 1,
     event_type: 'security_signal',
@@ -25,10 +25,10 @@ function row(meta: Record<string, unknown>, projectId?: number): NormalizedNotif
 const centralRow = row(
   {
     kind: 'signal', signal_id: SIGNAL, signal_type: 'content.prompt_injection', severity: 'high', confidence: 'medium',
-    category: 'content', project_id: 7, scope: 'central', link: `/security/signals/${SIGNAL}?scope=central`,
+    category: 'content', project_id: '00000007-0000-4000-8001-000000000000', scope: 'central', link: `/security/signals/${SIGNAL}?scope=central`,
     message: 'High security signal content.prompt_injection in project 7.',
   },
-  7,
+  '00000007-0000-4000-8001-000000000000',
 );
 
 // The console link follows the switch the console's nav item reads; the
@@ -78,10 +78,10 @@ describe('the bell row of a security_signal notification', () => {
         notification={row(
           {
             kind: 'signal', signal_id: SIGNAL, signal_type: 'content.prompt_injection', severity: 'high', confidence: 'high',
-            category: 'content', project_id: 9, scope: 'project', link: `/security/signals/${SIGNAL}?scope=project&project=9`,
+            category: 'content', project_id: '00000009-0000-4000-8001-000000000000', scope: 'project', link: `/security/signals/${SIGNAL}?scope=project&project=9`,
             message: 'High security signal content.prompt_injection in project 9.',
           },
-          9,
+          '00000009-0000-4000-8001-000000000000',
         )}
       />,
     );

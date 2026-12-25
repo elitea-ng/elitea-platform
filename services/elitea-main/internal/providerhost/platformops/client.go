@@ -207,7 +207,7 @@ type ProjectDeletion struct {
 	GraphToolkits int
 	LiveBuilds    int64
 	Incomplete    bool
-	BusyToolkits  []int64
+	BusyToolkits  []objectids.ToolkitID
 	Errors        []string
 }
 
@@ -235,21 +235,25 @@ func (d ProjectDeletion) Summary() string {
 // with an ErrRetryLater for an incomplete deletion, so a caller can record
 // what went.
 func (c *Client) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	if projectID <= 0 || projectID > 1<<31-1 {
-		return "", fmt.Errorf("%w: project id %d is not a positive int32", ErrConfig, projectID)
+	if !projectID.Valid() {
+		return "", fmt.Errorf("%w: project id %q is not a GUID", ErrConfig, projectID)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	response, err := c.ops.DeleteProject(callCtx, &subappv1.DeleteProjectRequest{ProjectId: int32(projectID)})
+	response, err := c.ops.DeleteProject(callCtx, &subappv1.DeleteProjectRequest{ProjectId: projectID.String()})
 	if err != nil {
 		return "", c.classify("delete_project", err)
+	}
+	busy, err := objectids.ParseList[objectids.ToolkitID](response.GetBusyToolkitIds())
+	if err != nil {
+		return "", fmt.Errorf("%s delete_project: the engine named a busy toolkit that is not a GUID: %w", c.app, err)
 	}
 	deletion := ProjectDeletion{
 		Wikis:         len(response.GetWikis()),
 		GraphToolkits: len(response.GetGraphToolkitIds()),
 		LiveBuilds:    response.GetLiveBuilds(),
 		Incomplete:    response.GetIncomplete(),
-		BusyToolkits:  response.GetBusyToolkitIds(),
+		BusyToolkits:  busy,
 		Errors:        response.GetErrors(),
 	}
 	for _, line := range deletion.Errors {
@@ -257,7 +261,7 @@ func (c *Client) DeleteProjectData(ctx context.Context, projectID objectids.Proj
 			"project_id", projectID, "problem", line)
 	}
 	if deletion.Incomplete {
-		return deletion.Summary(), fmt.Errorf("%w: %s project %d: %s; still held: %d busy toolkit(s), %d live build(s)",
+		return deletion.Summary(), fmt.Errorf("%w: %s project %s: %s; still held: %d busy toolkit(s), %d live build(s)",
 			ErrRetryLater, c.app, projectID, deletion.Summary(), len(deletion.BusyToolkits), deletion.LiveBuilds)
 	}
 	return deletion.Summary(), nil
@@ -274,16 +278,16 @@ type ToolkitDeletion struct {
 // when it keeps nothing per toolkit (DeepWiki); the other errors are as for
 // DeleteProjectData.
 func (c *Client) DeleteToolkitData(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (ToolkitDeletion, error) {
-	if projectID <= 0 || projectID > 1<<31-1 {
-		return ToolkitDeletion{}, fmt.Errorf("%w: project id %d is not a positive int32", ErrConfig, projectID)
+	if !projectID.Valid() {
+		return ToolkitDeletion{}, fmt.Errorf("%w: project id %q is not a GUID", ErrConfig, projectID)
 	}
-	if toolkitID <= 0 || toolkitID > 1<<31-1 {
-		return ToolkitDeletion{}, fmt.Errorf("%w: toolkit id %d is not a positive int32", ErrConfig, toolkitID)
+	if !toolkitID.Valid() {
+		return ToolkitDeletion{}, fmt.Errorf("%w: toolkit id %q is not a GUID", ErrConfig, toolkitID)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	response, err := c.ops.DeleteToolkit(callCtx, &subappv1.DeleteToolkitRequest{
-		ProjectId: int32(projectID), ToolkitId: int32(toolkitID),
+		ProjectId: projectID.String(), ToolkitId: toolkitID.String(),
 	})
 	if err != nil {
 		return ToolkitDeletion{}, c.classify("delete_toolkit", err)

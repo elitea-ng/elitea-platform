@@ -293,7 +293,7 @@ func assertNoConfigurationRow(t *testing.T, pool *pgxpool.Pool, title string) {
 	t.Helper()
 	var rows int
 	statement := fmt.Sprintf(
-		"SELECT count(*) FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject)
+		"SELECT count(*) FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), statement, title).Scan(&rows); err != nil {
 		t.Fatalf("count the rows the refusal must not have written: %v", err)
 	}

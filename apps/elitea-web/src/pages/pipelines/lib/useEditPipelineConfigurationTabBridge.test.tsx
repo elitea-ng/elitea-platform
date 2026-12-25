@@ -10,7 +10,7 @@ import { useEditPipelineVersionFields } from './useEditPipelineVersionFields';
 
 const VERSION = {
   id: '1',
-  application_id: '42',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
@@ -19,7 +19,7 @@ const VERSION = {
   conversation_starters: ['Hi there'],
   variables: [{ name: 'x', value: '1' }],
   tools: [{ type: 'toolkit', name: 'github' }],
-  llm_settings: { model_name: 'gpt-4o', model_project_id: 9 },
+  llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
   meta: { icon_meta: { id: 9 }, internal_tools: ['attachments'] },
 } as unknown as ApplicationVersionDetail;
 

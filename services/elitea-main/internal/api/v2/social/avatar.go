@@ -8,9 +8,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -218,9 +218,8 @@ func currentAvatarUserID(r *http.Request) (int64, bool) {
 }
 
 func currentAvatarProjectID(request *http.Request) (string, bool) {
-	value := chi.URLParam(request, "projectID")
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	return value, err == nil && projectID > 0 && strconv.FormatInt(projectID, 10) == value
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
+	return projectID.String(), ok
 }
 
 func writeCurrentAvatarError(w http.ResponseWriter, status int, message string) {

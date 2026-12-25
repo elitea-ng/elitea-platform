@@ -124,7 +124,7 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		if c.Membership == nil || c.Membership.ActorIsMember || len(added(c.Before, c.After)) == 0 {
 			return Input{}, false
 		}
-		signalType, rating, projectID = TypeAdminMembershipGranted, membershipRating(c), e.TenantProjectID
+		signalType, rating, projectID = TypeAdminMembershipGranted, membershipRating(c), e.Project()
 		recipient = membershipRecipient(e)
 	case securityaudit.AccessGlobalProviderRoute:
 		signalType, rating = TypeLLMRouteChanged, RatingDefault

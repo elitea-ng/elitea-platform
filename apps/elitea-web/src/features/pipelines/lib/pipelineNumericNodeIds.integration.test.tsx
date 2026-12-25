@@ -30,7 +30,7 @@ nodes:
   - {id: 3, type: llm, transition: END}
   - {id: 4, type: hitl, routes: {approve: 3}}
 `;
-const PIPELINE_PATH = '/pipelines/latest/1';
+const PIPELINE_PATH = '/pipelines/latest/00000001-0000-4000-8001-000000000000';
 
 function doc(source: string): YamlPipelineDocument {
   return load(source) as YamlPipelineDocument;
@@ -182,8 +182,8 @@ describe('numeric node ids: loading a saved version', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: { id: '7', application_id: '3', name: 'v1', status: 'draft', instructions },
-        versionId: 7,
+        versionDetails: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', name: 'v1', status: 'draft', instructions },
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
   }
@@ -209,8 +209,8 @@ describe('numeric node ids: the real editor panel', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: { id: '7', application_id: '3', name: 'v1', status: 'draft', instructions: source },
-        versionId: 7,
+        versionDetails: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', name: 'v1', status: 'draft', instructions: source },
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
   }

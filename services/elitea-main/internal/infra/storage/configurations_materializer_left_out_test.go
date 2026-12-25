@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -16,15 +17,15 @@ func TestCurrentConfigurationsMaterializerPassesLeftOutToolkitThrough(t *testing
 	t.Parallel()
 	materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 	leftOut := map[string]any{
-		"id": 19, "type": "mcp_github", "toolkit_name": "broken",
+		"id": "00000000-0000-0000-0000-000000000019", "type": "mcp_github", "toolkit_name": "broken",
 		"settings": map[string]any{},
 		agentexecutionapp.FrozenToolkitUnavailableReasonKey: agentexecutionapp.FrozenToolkitCredentialUnavailable,
 	}
-	source, err := json.Marshal(map[string]any{"id": 41, "tools": []any{leftOut}})
+	source, err := json.Marshal(map[string]any{"id": "00000000-0000-0000-0000-000000000041", "tools": []any{leftOut}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 1, 7, 31, 41, source)
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 	if err != nil {
 		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
 	}

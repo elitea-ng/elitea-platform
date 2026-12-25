@@ -29,11 +29,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // seedCanvas puts one canvas on a fresh tenant and answers its uuid, the
 // message group it belongs to, and the conversation that holds it.
-func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, conversationID int) {
+func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID int, conversationID objectids.ConversationID) {
 	t.Helper()
 	const seeded = "before CANVAS BODY after"
 	const startsAt, endsAt = 7, 18
@@ -43,7 +45,7 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, c
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id":         groupID,
 		"message_item_id":          itemID,
 		"name":                     "extracted snippet",
@@ -60,19 +62,19 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, c
 		t.Fatalf("CreateCanvas answered no uuid: %v", canvas)
 	}
 	if err := pool.QueryRow(ctx,
-		`SELECT conversation_id FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&conversationID); err != nil {
+		`SELECT conversation_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&conversationID); err != nil {
 		t.Fatalf("read the group's conversation: %v", err)
 	}
 	return canvasUUID, groupID, conversationID
 }
 
-func conversationName(t *testing.T, pool *pgxpool.Pool, conversationID int) string {
+func conversationName(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var name string
 	if err := pool.QueryRow(ctx,
-		`SELECT name FROM p_1.chat_conversations WHERE id = $1`, conversationID).Scan(&name); err != nil {
+		`SELECT name FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, conversationID).Scan(&name); err != nil {
 		t.Fatalf("read the conversation name: %v", err)
 	}
 	return name
@@ -90,12 +92,12 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 
 	const edited = "CANVAS BODY, rewritten by hand"
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)
 	}
 
 	// 1. The read the editor makes.
-	saved, err := repo.GetCanvas(ctx, "1", canvasUUID)
+	saved, err := repo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID)
 	if err != nil {
 		t.Fatalf("GetCanvas after the save: %v", err)
 	}
@@ -111,7 +113,7 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	//    the user ever sees their edit again. It is a different projection —
 	//    `ListMessageGroups` — and a save that only the canvas route can see
 	//    is a save nobody reads.
-	groups, err := repo.ListMessageGroups(ctx, "1", conversationIDString(t, pool, groupID), 50, "asc")
+	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationIDString(t, pool, groupID), 50, "asc")
 	if err != nil {
 		t.Fatalf("ListMessageGroups after the save: %v", err)
 	}
@@ -143,8 +145,8 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	// 3. HISTORY, not overwrite: the previous text is still there.
 	var versions int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.chat_canvas_versions v
-JOIN p_1.chat_message_items mi ON mi.id = v.canvas_item_id
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions v
+JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.id = v.canvas_item_id
 WHERE mi.uuid::text = $1`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatalf("count the canvas versions: %v", err)
 	}
@@ -170,10 +172,10 @@ func TestUpdateCanvasLanguageOnlyKeepsTheText(t *testing.T) {
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"code_language": "javascript"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"code_language": "javascript"}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)
 	}
-	saved, err := repo.GetCanvas(ctx, "1", canvasUUID)
+	saved, err := repo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID)
 	if err != nil {
 		t.Fatalf("GetCanvas: %v", err)
 	}
@@ -194,7 +196,7 @@ func TestUpdateCanvasRefusesAnUnknownCanvas(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	err := NewConversationsRepo(pool).UpdateCanvas(ctx, "1", "00000000-0000-0000-0000-000000000000",
+	err := NewConversationsRepo(pool).UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000000",
 		map[string]any{"name": "renamed", "canvas_content": "x"})
 	if err == nil {
 		t.Fatal("UpdateCanvas accepted a canvas that does not exist")
@@ -210,7 +212,7 @@ func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID int) string 
 	defer cancel()
 	var id string
 	if err := pool.QueryRow(ctx,
-		`SELECT conversation_id::text FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&id); err != nil {
+		`SELECT conversation_id::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&id); err != nil {
 		t.Fatalf("read the group's conversation id: %v", err)
 	}
 	return id

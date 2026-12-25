@@ -27,6 +27,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 )
 
@@ -51,24 +52,24 @@ func doDeleteConversation(t *testing.T, h *conversations.Handler, projectID, con
 func TestDeleteConversation_DeletesAttachmentBytesThenRows(t *testing.T) {
 	var ops []string
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/report.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	att.seedObject(7, "other-conv/keep.pdf")
-	obj := newDeleteFakeObjectStore(&ops, "conv-abc/report.pdf", "other-conv/keep.pdf")
+	obj := newDeleteFakeObjectStore(&ops, "00000000-0000-4000-8000-00000000abcd/report.pdf", "other-conv/keep.pdf")
 
 	h := conversations.NewHandler(&mockRepo{
 		deleteConversationAttachments: []conversations.AttachmentRef{
-			{Bucket: "chat-attachments", Name: "conv-abc/report.pdf"},
+			{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/report.pdf"},
 		},
 	}).WithObjectStore(obj).
 		WithAttachmentStore(&opsLoggingAttachmentStore{fakeAttachmentStore: att, ops: &ops})
 
-	rec := doDeleteConversation(t, h, "1", "conv-abc")
+	rec := doDeleteConversation(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
 	}
-	assertStrings(t, "deleted object keys", obj.deleted, []string{"conv-abc/report.pdf"})
+	assertStrings(t, "deleted object keys", obj.deleted, []string{"00000000-0000-4000-8000-00000000abcd/report.pdf"})
 	assertStrings(t, "surviving objects", obj.remaining(), []string{"other-conv/keep.pdf"})
 	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"other-conv/keep.pdf"})
 	assertStrings(t, "operation order", ops, []string{"bytes", "rows"})
@@ -78,22 +79,22 @@ func TestDeleteConversation_DeletesAttachmentBytesThenRows(t *testing.T) {
 // rather than assuming one — the same property the message-delete path has.
 func TestDeleteConversation_DeletesAcrossSeveralBuckets(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedBucket(1, "legacy-attachments", 8)
-	att.seedObject(7, "conv-abc/new.pdf")
-	att.seedObject(8, "conv-abc/old.pdf")
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/new.pdf", "conv-abc/old.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "legacy-attachments", 8)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/new.pdf")
+	att.seedObject(8, "00000000-0000-4000-8000-00000000abcd/old.pdf")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/new.pdf", "00000000-0000-4000-8000-00000000abcd/old.pdf")
 	h := deleteConversationHandler(att, obj, []conversations.AttachmentRef{
-		{Bucket: "chat-attachments", Name: "conv-abc/new.pdf"},
-		{Bucket: "legacy-attachments", Name: "conv-abc/old.pdf"},
+		{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/new.pdf"},
+		{Bucket: "legacy-attachments", Name: "00000000-0000-4000-8000-00000000abcd/old.pdf"},
 	})
 
-	rec := doDeleteConversation(t, h, "1", "conv-abc")
+	rec := doDeleteConversation(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
 	}
-	assertStrings(t, "deleted object keys", obj.deleted, []string{"conv-abc/new.pdf", "conv-abc/old.pdf"})
+	assertStrings(t, "deleted object keys", obj.deleted, []string{"00000000-0000-4000-8000-00000000abcd/new.pdf", "00000000-0000-4000-8000-00000000abcd/old.pdf"})
 	assertStrings(t, "surviving objects", obj.remaining(), nil)
 }
 
@@ -103,16 +104,16 @@ func TestDeleteConversation_DeletesAcrossSeveralBuckets(t *testing.T) {
 // request still succeeds.
 func TestDeleteConversation_MissingObjectRecordIsNotAnError(t *testing.T) {
 	att := newFakeAttachmentStore() // no bucket seeded: LookupAttachmentBucket answers ErrNotFound
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/report.pdf")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	h := deleteConversationHandler(att, obj,
-		[]conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv-abc/report.pdf"}})
+		[]conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/report.pdf"}})
 
-	rec := doDeleteConversation(t, h, "1", "conv-abc")
+	rec := doDeleteConversation(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
 	}
-	assertStrings(t, "deleted object keys", obj.deleted, []string{"conv-abc/report.pdf"})
+	assertStrings(t, "deleted object keys", obj.deleted, []string{"00000000-0000-4000-8000-00000000abcd/report.pdf"})
 }
 
 // A byte-delete failure surfaces as a 500. The conversation rows are already
@@ -120,19 +121,19 @@ func TestDeleteConversation_MissingObjectRecordIsNotAnError(t *testing.T) {
 // the caller would never retry.
 func TestDeleteConversation_AttachmentByteFailureIs500(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/report.pdf")
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/report.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	obj.batchErr = errors.New("object store down")
 	h := deleteConversationHandler(att, obj,
-		[]conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv-abc/report.pdf"}})
+		[]conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/report.pdf"}})
 
-	rec := doDeleteConversation(t, h, "1", "conv-abc")
+	rec := doDeleteConversation(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
 	}
-	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"conv-abc/report.pdf"})
+	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"00000000-0000-4000-8000-00000000abcd/report.pdf"})
 }
 
 // A REFUSED delete destroys nothing — the legacy ordering bug stated for the
@@ -140,23 +141,23 @@ func TestDeleteConversation_AttachmentByteFailureIs500(t *testing.T) {
 // delete has committed, so a 404 leaves every byte in place.
 func TestDeleteConversation_RefusalLeavesTheBytes(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/report.pdf")
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/report.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	repo := &mockRepo{
 		deleteFn: func(context.Context, string, string) error { return errRepo },
 		deleteConversationAttachments: []conversations.AttachmentRef{
-			{Bucket: "chat-attachments", Name: "conv-abc/report.pdf"},
+			{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/report.pdf"},
 		},
 	}
 	h := conversations.NewHandler(repo).WithObjectStore(obj).WithAttachmentStore(att)
 
-	rec := doDeleteConversation(t, h, "1", "conv-abc")
+	rec := doDeleteConversation(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code == http.StatusNoContent {
 		t.Fatalf("a refused delete answered 204: %s", rec.Body.String())
 	}
 	assertStrings(t, "deleted object keys", obj.deleted, nil)
-	assertStrings(t, "surviving objects", obj.remaining(), []string{"conv-abc/report.pdf"})
-	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"conv-abc/report.pdf"})
+	assertStrings(t, "surviving objects", obj.remaining(), []string{"00000000-0000-4000-8000-00000000abcd/report.pdf"})
+	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"00000000-0000-4000-8000-00000000abcd/report.pdf"})
 }

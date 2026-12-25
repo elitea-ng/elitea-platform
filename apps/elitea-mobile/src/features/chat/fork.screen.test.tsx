@@ -14,25 +14,26 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // Fork (client contract 1.11, issue #1351) from the thread: "Fork from here" on a settled message
 // opens the new chat at once; a fork point that is not settled (409), and no connection, are told
 // in the thread; a fork shows "Forked from <name>" with a link back.
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn(), push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/api/__fixtures__/chat13').CAPTURE.conversationId }), Stack: { Screen: () => null }, router: { replace: jest.fn(), push: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const P = CAPTURE.projectId;
-const FORK = `/elitea_core/conversation_fork/prompt_lib/${P}/3`;
-const forkedRow = { id: 77, name: 'MOCK chat (fork)', created_at: '2026-10-21T10:00:00Z', updated_at: '2026-10-21T10:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false };
+const FORK = `/elitea_core/conversation_fork/prompt_lib/${P}/${CAPTURE.conversationId}`;
+const forkedRow = { id: gid(77), name: 'MOCK chat (fork)', created_at: '2026-10-21T10:00:00Z', updated_at: '2026-10-21T10:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false };
 
 let server: FakeServer;
 let queries: QueryClient | null = null;
 
 async function open(detail: unknown = conversationDetail13, contract = '1.11') {
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: detail });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`, { status: 200, body: detail });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   queries.setQueryData(queryKeys.conversations(P), { pages: [{ rows: [], total: 0, offset: 0 }], pageParams: [0] });
@@ -75,12 +76,12 @@ describe('Fork from here', () => {
     server.on('POST', FORK, { status: 201, body: forkedRow });
     await open();
     await forkFromAnswer();
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '77' } }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(77) } }));
     const post = server.requests.find((r) => r.method === 'POST')!;
     expect(post.url.pathname).toBe(`/api/v2${FORK}`);
     expect(JSON.parse(post.body!)).toEqual({ message_id: CAPTURE.answerUuid });
     const list = queries!.getQueryData<{ pages: { rows: { id: number }[] }[] }>(queryKeys.conversations(P));
-    expect(list?.pages[0].rows.map((r) => r.id)).toEqual([77]);
+    expect(list?.pages[0].rows.map((r) => r.id)).toEqual([gid(77)]);
   });
 
   it('a fork that lands after a project switch does not open its id in the other project', async () => {
@@ -102,7 +103,7 @@ describe('Fork from here', () => {
     });
     await waitFor(() => expect(server.requests.some((r) => r.method === 'POST')).toBe(true));
     await act(async () => {});
-    expect(router.push).not.toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '77' } });
+    expect(router.push).not.toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(77) } });
   });
 
   it('a fork point that is not settled (409 fork_point_unsettled) is told in the thread, nothing opens', async () => {
@@ -134,7 +135,7 @@ describe('Fork from here', () => {
     await screen.findByRole('button', { name: 'Answer actions' });
     await fireEvent(screen.getAllByText(/^Show me code/)[0], 'longPress');
     await fireEvent.press(screen.getByRole('button', { name: 'Fork from here' }));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '77' } }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(77) } }));
     expect(JSON.parse(server.requests.find((r) => r.method === 'POST')!.body!)).toEqual({ message_id: CAPTURE.questionUuid });
   });
 
@@ -152,14 +153,14 @@ describe('Fork from here', () => {
 
 describe('Forked from', () => {
   it('names the source and opens it', async () => {
-    await open({ ...conversationDetail13, forked_from: { conversation_id: 12, name: 'Budget review', message_id: 5 } });
+    await open({ ...conversationDetail13, forked_from: { conversation_id: gid(12), name: 'Budget review', message_id: 5 } });
     const link = await screen.findByRole('link', { name: 'Forked from Budget review' });
     await fireEvent.press(link);
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '12' } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(12) } });
   });
 
   it('shows no link when the reader can no longer see the source (no name)', async () => {
-    await open({ ...conversationDetail13, forked_from: { conversation_id: 12 } });
+    await open({ ...conversationDetail13, forked_from: { conversation_id: gid(12) } });
     await screen.findByRole('button', { name: 'Answer actions' });
     expect(screen.queryByTestId('chat-forked-from')).toBeNull();
   });

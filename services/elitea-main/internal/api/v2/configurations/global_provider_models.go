@@ -271,8 +271,8 @@ func (h *Handler) providerModelLister() ProviderModelLister {
 // refused rather than narrowed. That is stored_check.go's rule, applied here
 // to the same resolver.
 func storedResolutionFor(projectID string, row storedConfigurationRow) (StoredConfigurationResolution, bool) {
-	owner, err := objectids.ParseProjectID(projectID)
-	if err != nil || owner <= 0 || owner > math.MaxInt32 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return StoredConfigurationResolution{}, false
 	}
 	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data}

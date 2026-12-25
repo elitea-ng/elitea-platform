@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -32,7 +33,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -51,11 +51,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(contentBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -63,7 +58,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	contentTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	contentTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -138,7 +133,7 @@ func gatedRouter(pool *pgxpool.Pool, resolver auth.PermissionResolver) http.Hand
 
 func call(t *testing.T, router http.Handler, method string, project int, body string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%d", project), bytes.NewBufferString(body))
+	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%s", objectids.V4FromTestNumber[objectids.ProjectID](uint64(project))), bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -153,10 +148,10 @@ func call(t *testing.T, router http.Handler, method string, project int, body st
 
 // switchEvent is the part of a stored config.changed event the tests read.
 type switchEvent struct {
-	TenantProjectID int64    `json:"tenant_project_id"`
-	Action          string   `json:"action"`
-	Reasons         []string `json:"reasons"`
-	PrincipalRef    string   `json:"principal_ref"`
+	ProjectGUID  string   `json:"project_guid"`
+	Action       string   `json:"action"`
+	Reasons      []string `json:"reasons"`
+	PrincipalRef string   `json:"principal_ref"`
 }
 
 // auditEvents answers the config.changed events of the switch, in order.
@@ -211,7 +206,7 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	pool := newContentPool(t)
 	signaltest.ApplyLedger(t, pool)
 	signaltest.Install(t)
-	router := gatedRouter(pool, projectResolver{project: "7", granted: []string{editPermission}})
+	router := gatedRouter(pool, projectResolver{project: p7.String(), granted: []string{editPermission}})
 
 	// No row is off; the platform ceiling is metadata, so no excerpt is
 	// available, and turning the switch on is refused with 409: no row, no
@@ -241,15 +236,15 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	if change, _ := s.Label(securitysignal.LabelChange); change != securitysignal.SinkChangeExcerptEnabled {
 		t.Fatalf("the signal's change is %q: %v", change, s.Labels)
 	}
-	if project, _ := s.Label(securitysignal.LabelProject); project != "7" || s.ProjectID != 0 || s.Severity != securitysignal.SeverityHigh {
-		t.Fatalf("the signal: project label %q, partition %d, severity %s", project, s.ProjectID, s.Severity)
+	if project, _ := s.Label(securitysignal.LabelProject); project != p7.String() || !s.ProjectID.IsZero() || s.Severity != securitysignal.SeverityHigh {
+		t.Fatalf("the signal: project label %q, partition %s, severity %s", project, s.ProjectID, s.Severity)
 	}
-	if events[0].TenantProjectID != 7 || events[0].PrincipalRef != "user:41" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
+	if events[0].ProjectGUID != p7.String() || events[0].PrincipalRef != "user:41" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
 		t.Fatalf("the audit event: %+v", events[0])
 	}
 	var stored bool
 	var author int64
-	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = 7`).Scan(&stored, &author); err != nil || !stored || author != 41 {
+	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != 41 {
 		t.Fatalf("the row: %v %d %v", stored, author, err)
 	}
 
@@ -293,7 +288,7 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 func TestExcerptSwitchSavesWithoutTheSignalPath(t *testing.T) {
 	pool := newContentPool(t)
 	allowExcerpts(t, pool)
-	router := gatedRouter(pool, projectResolver{project: "7", granted: []string{editPermission}})
+	router := gatedRouter(pool, projectResolver{project: p7.String(), granted: []string{editPermission}})
 	if code, _ := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": true}`); code != http.StatusOK {
 		t.Fatalf("PUT on = %d", code)
 	}
@@ -307,9 +302,9 @@ func TestExcerptSwitchSavesWithoutTheSignalPath(t *testing.T) {
 func TestExcerptSwitchRefusals(t *testing.T) {
 	pool := newContentPool(t)
 	for name, resolver := range map[string]projectResolver{
-		"no permission":          {project: "7", granted: []string{"models.project_context.view", "models.project_context.edit"}},
+		"no permission":          {project: p7.String(), granted: []string{"models.project_context.view", "models.project_context.edit"}},
 		"admin of another":       {project: "8", granted: []string{editPermission}},
-		"no project role at all": {project: "7"},
+		"no project role at all": {project: p7.String()},
 	} {
 		router := gatedRouter(pool, resolver)
 		allowExcerpts(t, pool)

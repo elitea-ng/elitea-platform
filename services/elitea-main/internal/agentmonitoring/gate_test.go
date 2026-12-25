@@ -56,7 +56,7 @@ func TestGateConsentMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -79,7 +79,7 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 		"setting": {settings: &stubSettings{err: boom}, consents: &stubConsents{}},
 		"consent": {settings: onSettings(), consents: &stubConsents{err: boom}},
 	} {
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if !errors.Is(err, ErrUnavailable) || consent.Allows() == nil {
 			t.Errorf("%s: err = %v, allowed = %v", name, err, consent.Allows() == nil)
 		}
@@ -93,10 +93,10 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 		t.Error("a gate without a setting source was built")
 	}
 	var none *Gate
-	if _, _, err := none.Open(t.Context(), 1); err == nil {
+	if _, _, err := none.Open(t.Context(), objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Error("a nil gate opened")
 	}
-	if _, _, err := (&Gate{settings: onSettings(), consents: &stubConsents{}}).Open(t.Context(), 0); err == nil {
+	if _, _, err := (&Gate{settings: onSettings(), consents: &stubConsents{}}).Open(t.Context(), objectids.ProjectIDFromTestNumber(0)); err == nil {
 		t.Error("a gate opened for no project")
 	}
 }
@@ -109,7 +109,7 @@ func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
 	src := turnsFixture(5, func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	reader := newTestReader(src, nil)
 	read := func() error {
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestValidateSave(t *testing.T) {
 func TestDeriveStatusFromTheFinishedRuns(t *testing.T) {
 	at := func(h int) *time.Time { v := testNow.Add(time.Duration(-h) * time.Hour); return &v }
 	score := func(v float64) *float64 { return &v }
-	watched := Watched{ApplicationID: 5, Mode: ModeHistory}
+	watched := Watched{ApplicationID: objectids.ApplicationIDFromTestNumber(5), Mode: ModeHistory}
 	none := Derive(watched, nil)
 	if none.Status != StatusNotEvaluated || none.Reason != ReasonNeverRun || none.Score != nil || none.LastRun != nil {
 		t.Fatalf("no run = %+v", none)

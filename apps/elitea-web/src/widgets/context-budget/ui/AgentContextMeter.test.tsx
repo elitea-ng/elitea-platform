@@ -11,7 +11,7 @@ import { server } from '@/test/setup';
 import { AgentContextMeter } from './AgentContextMeter';
 
 const BASE = '/api/v2';
-const STATUS_URL = `${BASE}/elitea_core/context_analytics/prompt_lib/7/42`;
+const STATUS_URL = `${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`;
 
 function wrap(ui: ReactElement): ReactElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -32,8 +32,8 @@ describe('AgentContextMeter', () => {
     })));
     const { findByTestId } = renderWithTheme(wrap(
       <>
-        <AgentContextMeter projectId="7" conversationId="42" participantId={5} />
-        <AgentContextMeter projectId="7" conversationId="42" participantId={6} />
+        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={5} />
+        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={6} />
       </>,
     ));
     const first = await findByTestId('agent-context-meter-5');
@@ -46,7 +46,7 @@ describe('AgentContextMeter', () => {
 
   it('renders nothing for an agent that has not answered', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json({ agent_contexts: [] })));
-    const { container } = renderWithTheme(wrap(<AgentContextMeter projectId="7" conversationId="42" participantId={5} />));
+    const { container } = renderWithTheme(wrap(<AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={5} />));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(container.querySelector('[data-testid^="agent-context-meter"]')).toBeNull();
   });

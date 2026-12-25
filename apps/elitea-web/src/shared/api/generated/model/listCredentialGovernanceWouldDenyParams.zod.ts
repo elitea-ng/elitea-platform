@@ -50,7 +50,7 @@ export const listCredentialGovernanceWouldDenyParamsOffsetMin = 0;
 
 export const ListCredentialGovernanceWouldDenyParams = zod.object({
   reason: zod.string().optional(),
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
   since: zod.iso.datetime({ offset: true }).optional(),
   limit: zod
     .int()

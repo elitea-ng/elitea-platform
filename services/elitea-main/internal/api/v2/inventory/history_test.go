@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
@@ -38,11 +39,11 @@ func (s *chatStore) RecordAnswer(context.Context, providerchat.Answer) (bool, er
 
 func askRequest(toolkitName, toolName string) *http.Request {
 	request := httptest.NewRequest(http.MethodPost,
-		"/api/v2/inventory/tools/42/"+toolkitName+"/"+toolName+"/invoke",
-		strings.NewReader(`{"configuration":{"application_id":7},"parameters":{"question":"who refunds?"}}`))
+		"/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/"+toolkitName+"/"+toolName+"/invoke",
+		strings.NewReader(`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"question":"who refunds?"}}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(inventory.ChatHistory.ChatHeader, "ask-session-1")
-	request.Header.Set(inventory.ChatHistory.ToolkitHeader, "7")
+	request.Header.Set(inventory.ChatHistory.ToolkitHeader, "00000000-0000-0000-0000-000000000007")
 	authtest.SignIn(request, "11")
 	return request
 }
@@ -82,7 +83,7 @@ func TestAnInvestigateInvokeThroughTheRouteRecordsItsQuestion(t *testing.T) {
 		t.Fatalf("recorded %d questions, want 1", len(store.questions))
 	}
 	got := store.questions[0]
-	if got.Source != providerchat.InventorySource || got.ToolkitID != 7 ||
+	if got.Source != providerchat.InventorySource || got.ToolkitID != objectids.ToolkitIDFromTestNumber(7) ||
 		got.ChatKey != "ask-session-1" || got.Question != "who refunds?" || got.UserID != 11 {
 		t.Errorf("question = %+v", got)
 	}
@@ -135,7 +136,7 @@ func TestAnUnrewrittenInvestigateIsStillRecorded(t *testing.T) {
 	}
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
-	if len(store.questions) != 1 || store.questions[0].ToolkitID != 7 {
+	if len(store.questions) != 1 || store.questions[0].ToolkitID != objectids.ToolkitIDFromTestNumber(7) {
 		t.Fatalf("questions = %+v, want one filed under toolkit 7", store.questions)
 	}
 }

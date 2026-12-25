@@ -28,11 +28,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -48,10 +49,10 @@ import (
 // no second reference to mistake for a copy, and the deletion below has nothing
 // to get wrong.
 type subAgentFixture struct {
-	parentAppID     int
-	parentVersionID int
-	subAppID        int
-	subVersionID    int
+	parentAppID     objectids.ApplicationID
+	parentVersionID objectids.ApplicationVersionID
+	subAppID        objectids.ApplicationID
+	subVersionID    objectids.ApplicationVersionID
 }
 
 func seedSubAgentFixture(t *testing.T, pool *pgxpool.Pool) subAgentFixture {
@@ -60,48 +61,36 @@ func seedSubAgentFixture(t *testing.T, pool *pgxpool.Pool) subAgentFixture {
 	defer cancel()
 
 	var fixture subAgentFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('survival sub-agent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.subAppID); err != nil {
-		t.Fatalf("seed sub-agent application: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "survival sub-agent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "do the sub thing"})
+		fixture.subAppID, fixture.subVersionID = agent.ID, agent.VersionID
 	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'do the sub thing', 'agent') RETURNING id`, fixture.subAppID).
-		Scan(&fixture.subVersionID); err != nil {
-		t.Fatalf("seed sub-agent version: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('survival parent agent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.parentAppID); err != nil {
-		t.Fatalf("seed parent application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'delegate the thing', 'agent') RETURNING id`, fixture.parentAppID).
-		Scan(&fixture.parentVersionID); err != nil {
-		t.Fatalf("seed parent version: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "survival parent agent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "delegate the thing"})
+		fixture.parentAppID, fixture.parentVersionID = agent.ID, agent.VersionID
 	}
 
 	// The attach, in the shape `insertApplicationToolReference` writes it: a
 	// tool row of type `application` whose settings name the child, and a
 	// mapping from the parent's version to it.
 	settings, err := json.Marshal(map[string]any{
-		"application_id":         strconv.Itoa(fixture.subAppID),
-		"application_version_id": strconv.Itoa(fixture.subVersionID),
+		"application_id":         fixture.subAppID.String(),
+		"application_version_id": fixture.subVersionID.String(),
 	})
 	if err != nil {
 		t.Fatalf("marshal sub-agent tool settings: %v", err)
 	}
-	var toolID int
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id)
-VALUES ('survival sub-agent', 'application', '', $1, '{}'::jsonb, 1, 1) RETURNING id`, settings).
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+VALUES ('survival sub-agent', 'application', '', $1, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, settings).
 		Scan(&toolID); err != nil {
 		t.Fatalf("seed sub-agent tool row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
 VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`, fixture.parentVersionID, fixture.parentAppID, toolID); err != nil {
 		t.Fatalf("seed sub-agent mapping: %v", err)
 	}
@@ -117,9 +106,9 @@ func unpublishRouter(handler *eliteacore.Handler) chi.Router {
 	return router
 }
 
-func unpublishDo(t *testing.T, router chi.Router, versionID int) *httptest.ResponseRecorder {
+func unpublishDo(t *testing.T, router chi.Router, versionID objectids.ApplicationVersionID) *httptest.ResponseRecorder {
 	t.Helper()
-	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/1/%d", versionID)
+	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader([]byte(`{}`)))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -128,23 +117,23 @@ func unpublishDo(t *testing.T, router chi.Router, versionID int) *httptest.Respo
 }
 
 // applicationExists reports whether an application row is still there.
-func applicationExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, applicationID int) bool {
+func applicationExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, applicationID objectids.ApplicationID) bool {
 	t.Helper()
 	var exists bool
 	if err := pool.QueryRow(ctx,
-		`SELECT EXISTS(SELECT 1 FROM p_1.applications WHERE id = $1)`, applicationID).Scan(&exists); err != nil {
-		t.Fatalf("read application %d: %v", applicationID, err)
+		`SELECT EXISTS(SELECT 1 FROM p_00000000000000000000000000000001.applications WHERE id = $1)`, applicationID).Scan(&exists); err != nil {
+		t.Fatalf("read application %s: %v", applicationID, err)
 	}
 	return exists
 }
 
 // versionExists reports whether a version row is still there.
-func versionExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID int) bool {
+func versionExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) bool {
 	t.Helper()
 	var exists bool
 	if err := pool.QueryRow(ctx,
-		`SELECT EXISTS(SELECT 1 FROM p_1.application_versions WHERE id = $1)`, versionID).Scan(&exists); err != nil {
-		t.Fatalf("read version %d: %v", versionID, err)
+		`SELECT EXISTS(SELECT 1 FROM p_00000000000000000000000000000001.application_versions WHERE id = $1)`, versionID).Scan(&exists); err != nil {
+		t.Fatalf("read version %s: %v", versionID, err)
 	}
 	return exists
 }
@@ -171,8 +160,8 @@ func TestUnpublishRemovesTheEmbeddedCopyAndKeepsTheAuthorsSubAgent(t *testing.T)
 	if err := json.Unmarshal(published.Body.Bytes(), &answer); err != nil {
 		t.Fatalf("decode the publish answer: %v", err)
 	}
-	var publishedVersionID int
-	if _, err := fmt.Sscanf(answer.PublicVersionID, "%d", &publishedVersionID); err != nil {
+	publishedVersionID, err := objectids.ParseApplicationVersionID(answer.PublicVersionID)
+	if err != nil {
 		t.Fatalf("the publish answer names no published version: %s", published.Body.String())
 	}
 
@@ -181,9 +170,9 @@ func TestUnpublishRemovesTheEmbeddedCopyAndKeepsTheAuthorsSubAgent(t *testing.T)
 
 	// The copy the publish made, and the application it belongs to.
 	embeddedVersionID := embeddedVersionIDOf(t, ctx, pool, fixture.subVersionID)
-	var embeddedAppID int
+	var embeddedAppID objectids.ApplicationID
 	if err := pool.QueryRow(ctx,
-		`SELECT application_id FROM p_1.application_versions WHERE id = $1`, embeddedVersionID).
+		`SELECT application_id FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, embeddedVersionID).
 		Scan(&embeddedAppID); err != nil {
 		t.Fatalf("read the embedded copy's application: %v", err)
 	}
@@ -192,7 +181,7 @@ func TestUnpublishRemovesTheEmbeddedCopyAndKeepsTheAuthorsSubAgent(t *testing.T)
 	// stopped cloning the application row, deleting "the embedded copy" would be
 	// deleting the author's agent and both assertions would be about one row.
 	if embeddedAppID == fixture.subAppID {
-		t.Fatalf("the embedded copy shares application %d with the author's sub-agent", embeddedAppID)
+		t.Fatalf("the embedded copy shares application %s with the author's sub-agent", embeddedAppID)
 	}
 
 	unpublished := unpublishDo(t, router, publishedVersionID)
@@ -203,22 +192,22 @@ func TestUnpublishRemovesTheEmbeddedCopyAndKeepsTheAuthorsSubAgent(t *testing.T)
 	// The copy is gone. It exists only to serve the published version, and a
 	// withdrawn publication has nothing to serve.
 	if applicationExists(t, ctx, pool, embeddedAppID) {
-		t.Errorf("the embedded copy's application %d survived the unpublish", embeddedAppID)
+		t.Errorf("the embedded copy's application %s survived the unpublish", embeddedAppID)
 	}
 
 	// THE DEFECT. The author's own sub-agent, and the draft version they keep
 	// editing, must both still be there.
 	if !applicationExists(t, ctx, pool, fixture.subAppID) {
-		t.Errorf("the unpublish deleted the author's own sub-agent application %d", fixture.subAppID)
+		t.Errorf("the unpublish deleted the author's own sub-agent application %s", fixture.subAppID)
 	}
 	if !versionExists(t, ctx, pool, fixture.subVersionID) {
-		t.Errorf("the unpublish deleted the author's own sub-agent version %d", fixture.subVersionID)
+		t.Errorf("the unpublish deleted the author's own sub-agent version %s", fixture.subVersionID)
 	}
 	// …and so must the parent the author published from.
 	if !applicationExists(t, ctx, pool, fixture.parentAppID) {
-		t.Errorf("the unpublish deleted the parent application %d", fixture.parentAppID)
+		t.Errorf("the unpublish deleted the parent application %s", fixture.parentAppID)
 	}
 	if !versionExists(t, ctx, pool, fixture.parentVersionID) {
-		t.Errorf("the unpublish deleted the parent's draft version %d", fixture.parentVersionID)
+		t.Errorf("the unpublish deleted the parent's draft version %s", fixture.parentVersionID)
 	}
 }

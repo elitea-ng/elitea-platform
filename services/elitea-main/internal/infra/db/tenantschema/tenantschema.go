@@ -35,7 +35,7 @@
 //
 // Call Quote and interpolate the result with %s. Do not interpolate the result
 // with %q: the value is already quoted, and %q would quote it a second time.
-// Quote refuses a project id that is not a plain decimal number, so hostile
+// Quote refuses a project id that is not a canonical GUID, so hostile
 // text stops at the handler and never reaches the statement at all.
 package tenantschema
 
@@ -46,7 +46,7 @@ import (
 )
 
 // InvalidQuoted is a quoted identifier that no tenant schema can have. See
-// QuoteIntOrInvalid.
+// QuoteOrInvalid.
 const InvalidQuoted = shared.InvalidQuoted
 
 // ErrInvalidProjectID is the answer to a project id that names no project. It
@@ -63,34 +63,44 @@ func Valid(projectID string) bool { return shared.Valid(projectID) }
 // .schema_name. Bind the result as a parameter. Do not interpolate it.
 func Name(projectID string) (string, error) { return refuse(shared.Name(projectID)) }
 
-// NameInt is Name for a project id that is already an integer.
-func NameInt(projectID int64) (string, error) { return refuse(shared.NameInt(projectID)) }
+// NameOfKey is the shared NameOfKey: the number of a project, or its GUID after
+// the switch.
+func NameOfKey(projectKey string) (string, error) { return refuse(shared.NameOfKey(projectKey)) }
 
 // Quote returns the schema as a quoted PostgreSQL identifier, for example
-// `"p_1"`. Interpolate the result with %s.
+// `"p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f"`. Interpolate the result with %s.
 func Quote(projectID string) (string, error) { return refuse(shared.Quote(projectID)) }
 
-// QuoteInt is Quote for a project id that is already an integer.
-func QuoteInt(projectID int64) (string, error) { return refuse(shared.QuoteInt(projectID)) }
+// QuoteOrInvalid is Quote for a caller without an error path. An id that names
+// no project gives InvalidQuoted, so the statement fails with "does not exist"
+// and reads no tenant.
+func QuoteOrInvalid(projectID string) string { return shared.QuoteOrInvalid(projectID) }
 
-// QuoteIntOrInvalid is QuoteInt for a caller without an error path. An id that
-// names no project gives InvalidQuoted, so the statement fails with "does not
-// exist" and reads no tenant. New code uses QuoteInt.
-func QuoteIntOrInvalid(projectID int64) string { return shared.QuoteIntOrInvalid(projectID) }
+// LegacyQuoteInt is the quoted schema a project had before the switch to GUIDs,
+// from its number. It is only for the code that runs on a database that has
+// not been converted yet (the upgrade's passes); the server never calls it.
+func LegacyQuoteInt(projectID int64) (string, error) {
+	return refuse(shared.LegacyQuoteInt(projectID))
+}
 
-// ProjectID reads the project id back from a schema name, quoted or not. It is
-// false for every text that Name and Quote do not return.
-func ProjectID(schema string) (int64, bool) { return shared.ProjectID(schema) }
+// ProjectID reads the project GUID back from a schema name, quoted or not. It
+// is false for every text that Name and Quote do not return.
+func ProjectID(schema string) (string, bool) { return shared.ProjectID(schema) }
 
 // SQLIsSchema is the SQL predicate "column holds a tenant schema name".
 // column is program text, never input.
 func SQLIsSchema(column string) string { return shared.SQLIsSchema(column) }
 
-// SQLProjectID is the SQL expression for the project id in column, which must
+// SQLIsAnySchema is the shared predicate for both forms of the name: the number
+// of the project and, after the switch to GUIDs, the 32 hexadecimal digits of
+// its GUID.
+func SQLIsAnySchema(column string) string { return shared.SQLIsAnySchema(column) }
+
+// SQLProjectID is the SQL expression for the project GUID in column, which must
 // hold a name that SQLIsSchema accepts. column is program text, never input.
 func SQLProjectID(column string) string { return shared.SQLProjectID(column) }
 
-// SQLName is the SQL expression for the schema name of the project id in
+// SQLName is the SQL expression for the schema name of the project GUID in
 // column. column is program text, never input.
 func SQLName(column string) string { return shared.SQLName(column) }
 

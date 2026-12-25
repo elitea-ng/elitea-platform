@@ -9,6 +9,8 @@ import (
 	"time"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type indexMetaMaterializerStub struct {
@@ -209,7 +211,7 @@ func validInitializationWork() IndexMetaInitializationWork {
 		Request: SubmitRequest{
 			Identity:      executionIdentityForTest(),
 			CorrelationID: outcome.IndexMetaCorrelationID,
-			ToolkitID:     9,
+			ToolkitID:     objectids.ToolkitIDFromTestNumber(9),
 			Initiator:     "user",
 			Inputs:        validStartServiceInputs(),
 		},
@@ -219,8 +221,8 @@ func validInitializationWork() IndexMetaInitializationWork {
 
 func executionIdentityForTest() executionapp.AdmissionIdentity {
 	return executionapp.AdmissionIdentity{
-		TenantID: "7", ResourceProjectID: "7",
-		ProjectionProjectID: "7", ActorID: "11",
+		TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "11",
 	}
 }
 

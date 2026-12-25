@@ -163,7 +163,7 @@ RETURNING TRUE`, schema),
 		versionID        *objectids.ApplicationVersionID
 	)
 	err = h.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT execution_id, conversation_uuid::text, version_id::bigint
+SELECT execution_id, conversation_uuid::text, version_id
   FROM %s.pipeline_trigger_deliveries
  WHERE token_id = $1 AND delivery_key = $2`, schema), tokenID, key,
 	).Scan(&executionID, &conversationUUID, &versionID)

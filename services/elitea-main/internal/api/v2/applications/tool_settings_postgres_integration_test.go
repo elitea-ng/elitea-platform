@@ -22,7 +22,7 @@ func TestHandlerPostgres_VersionReadFollowsTheSettingsSchema(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 7, "reader@example.test")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "7", Email: "reader@example.test"})
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("settings read"))
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("settings read"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create = %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -30,20 +30,20 @@ func TestHandlerPostgres_VersionReadFollowsTheSettingsSchema(t *testing.T) {
 	const marker = "settings-marker-value"
 	if _, err := pool.Exec(t.Context(), `
 WITH tool AS (
-	INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-	VALUES ('mcp', 'mcp', '', jsonb_build_object('url', 'https://mcp.example.test/mcp', 'headers', jsonb_build_object('X-Anything', $2::text)),
-		'{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC') RETURNING id)
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
-SELECT version.id, 'agent', tool.id, now() AT TIME ZONE 'UTC'
-FROM p_1.application_versions AS version, tool WHERE version.id::text = $1`, fmt.Sprint(details["id"]), marker); err != nil {
+	INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
+	VALUES (gen_random_uuid(), 'mcp', 'mcp', '', jsonb_build_object('url', 'https://mcp.example.test/mcp', 'headers', jsonb_build_object('X-Anything', $2::text)),
+		'{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC') RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+SELECT version.id, 'agent', tool.id, version.application_id, now() AT TIME ZONE 'UTC'
+FROM p_00000000000000000000000000000001.application_versions AS version, tool WHERE version.id::text = $1`, fmt.Sprint(details["id"]), marker); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{`
-CREATE TABLE p_1.application_tools (
-	id serial PRIMARY KEY, application_version_id integer, name text, type text, settings jsonb)`, `
-INSERT INTO p_1.application_tools (application_version_id, name, type, settings)
+CREATE TABLE p_00000000000000000000000000000001.application_tools (
+	id serial PRIMARY KEY, application_version_id uuid, name text, type text, settings jsonb)`, `
+INSERT INTO p_00000000000000000000000000000001.application_tools (application_version_id, name, type, settings)
 SELECT id, 'older', 'mcp', '{"url": "https://older.example.test/mcp", "client_secret": "settings-marker-value"}'::jsonb
-FROM p_1.application_versions`} {
+FROM p_00000000000000000000000000000001.application_versions`} {
 		if _, err := pool.Exec(t.Context(), statement); err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ FROM p_1.application_versions`} {
 	reader.Get("/application/prompt_lib/{projectID}/{applicationID}",
 		handler.NewHandler(repos.NewApplicationsRepo(pool), pool).WithToolkitSettingsExporter(toolkits.NewHandler(pool)).Get)
 	recorder, read := do(t, reader, http.MethodGet,
-		fmt.Sprintf("/application/prompt_lib/1/%v", created["id"]), nil)
+		fmt.Sprintf("/application/prompt_lib/00000000-0000-0000-0000-000000000001/%v", created["id"]), nil)
 	encoded, _ := json.Marshal(read)
 	if recorder.Code != http.StatusOK || !strings.Contains(string(encoded), "https://mcp.example.test/mcp") ||
 		!strings.Contains(string(encoded), "https://older.example.test/mcp") {

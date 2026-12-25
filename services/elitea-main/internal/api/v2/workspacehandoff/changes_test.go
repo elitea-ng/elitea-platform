@@ -26,8 +26,8 @@ func (f *fakeChanges) Diff(_ context.Context, _ workspacestore.Thread, commit, s
 }
 
 const (
-	changesURL = "/api/v2/elitea_core/workspace_handoff_changes/prompt_lib/1/" + conversation
-	diffURL    = "/api/v2/elitea_core/workspace_handoff_diff/prompt_lib/1/" + conversation
+	changesURL = "/api/v2/elitea_core/workspace_handoff_changes/prompt_lib/00000000-0000-0000-0000-000000000001/" + conversation
+	diffURL    = "/api/v2/elitea_core/workspace_handoff_diff/prompt_lib/00000000-0000-0000-0000-000000000001/" + conversation
 )
 
 // TestChangesReadsAreForTheConversationsReaders: a cookie session that may

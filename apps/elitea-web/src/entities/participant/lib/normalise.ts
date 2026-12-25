@@ -107,7 +107,7 @@ function normaliseEntitySettings(wire: Readonly<Record<string, unknown>> | null 
     ...(llmSettings !== undefined && llmSettings !== null
       ? { llmSettings: llmSettings as Readonly<Record<string, unknown>> }
       : {}),
-    ...(typeof versionId === 'string' || typeof versionId === 'number' ? { versionId } : {}),
+    ...(typeof versionId === 'string' ? { versionId } : {}),
     ...('variables' in wire ? { variables: wire['variables'] } : {}),
     ...('icon_meta' in wire ? { iconMeta: wire['icon_meta'] } : {}),
     ...(toolkitType !== undefined ? { toolkitType } : {}),

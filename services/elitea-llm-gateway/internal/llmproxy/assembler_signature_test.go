@@ -147,7 +147,7 @@ func TestASignatureBindsTheBodyThePartKindsAndTheDevice(t *testing.T) {
 func TestOnlyAVerifiedDesktopTupleIsChecked(t *testing.T) {
 	v := readDesktopVector(t)
 	h := v.headers(v.Signature, v.PartKindsHeader)
-	SignIdentityHeaders(h, trustSecret, "42", "7", "", v.ExecutionID)
+	SignIdentityHeaders(h, trustSecret, "00000000-0000-0000-0000-000000000042", "7", "", v.ExecutionID)
 	h.Set(headerAssembler, AssemblerDesktopPrefix+v.DeviceID)
 	if _, _, ok := VerifyDesktopRequest(h, trustSecret, []byte(v.Body)); ok {
 		t.Fatal("a v2 tuple with a desktop header was checked as a desktop request")

@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -132,12 +133,13 @@ func TestPlatformSettings(t *testing.T) {
 }
 
 // TestPlatformSettingsPublishesPublicProjectID covers the key the SPA reads
-// instead of its build-time VITE_PUBLIC_PROJECT_ID copy. The default and the
-// configured value are BOTH asserted: a handler that published a constant 1
-// would pass the default case on its own, and a deployment whose public project
-// is not id 1 is exactly the case this key exists for.
+// instead of its build-time VITE_PUBLIC_PROJECT_ID copy. The unset and the
+// configured value are BOTH asserted: a handler that published a constant would
+// pass one case on its own, and a deployment whose public project is not the
+// first one is exactly the case this key exists for. There is no default
+// project: an unset setting is null, and never the nil GUID.
 func TestPlatformSettingsPublishesPublicProjectID(t *testing.T) {
-	t.Run("default", func(t *testing.T) {
+	t.Run("unset", func(t *testing.T) {
 		for _, name := range append([]string{publicproject.Canonical}, publicproject.Deprecated...) {
 			t.Setenv(name, "")
 		}
@@ -145,12 +147,28 @@ func TestPlatformSettingsPublishesPublicProjectID(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.PlatformSettings(w, httptest.NewRequest(http.MethodGet, "/", nil))
 		assertStatus(t, w, http.StatusOK)
-		if got := decodeObj(t, w)["public_project_id"]; got != float64(publicproject.Default) {
-			t.Errorf("public_project_id = %v, want %d", got, publicproject.Default)
+		body := decodeObj(t, w)
+		if got, present := body["public_project_id"]; !present || got != nil {
+			t.Errorf("public_project_id = %v (present %v), want null", got, present)
 		}
 	})
 
 	t.Run("configured", func(t *testing.T) {
+		for _, name := range append([]string{publicproject.Canonical}, publicproject.Deprecated...) {
+			t.Setenv(name, "")
+		}
+		want := objectids.ProjectIDFromTestNumber(42).String()
+		t.Setenv(publicproject.Canonical, want)
+		h := newHandler()
+		w := httptest.NewRecorder()
+		h.PlatformSettings(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		assertStatus(t, w, http.StatusOK)
+		if got := decodeObj(t, w)["public_project_id"]; got != want {
+			t.Errorf("public_project_id = %v, want %s", got, want)
+		}
+	})
+
+	t.Run("a number is no project", func(t *testing.T) {
 		for _, name := range append([]string{publicproject.Canonical}, publicproject.Deprecated...) {
 			t.Setenv(name, "")
 		}
@@ -159,8 +177,8 @@ func TestPlatformSettingsPublishesPublicProjectID(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.PlatformSettings(w, httptest.NewRequest(http.MethodGet, "/", nil))
 		assertStatus(t, w, http.StatusOK)
-		if got := decodeObj(t, w)["public_project_id"]; got != float64(42) {
-			t.Errorf("public_project_id = %v, want 42", got)
+		if got := decodeObj(t, w)["public_project_id"]; got != nil {
+			t.Errorf("public_project_id = %v, want null for a number", got)
 		}
 	})
 }

@@ -62,7 +62,7 @@ beforeEach(() => {
   server.use(
     getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ mcp_enabled: true, mcp_in_menu_enabled: true })),
     // Newest first, as the server sends them.
-    getListToolkitInstancesMockHandler({ rows: [mcp('11', 'Alpha'), mcp('12', 'Beta'), mcp('13', 'Gamma')], total: 3 }),
+    getListToolkitInstancesMockHandler({ rows: [mcp('00000011-0000-4000-8001-000000000000', 'Alpha'), mcp('00000012-0000-4000-8001-000000000000', 'Beta'), mcp('00000013-0000-4000-8001-000000000000', 'Gamma')], total: 3 }),
   );
 });
 afterEach(() => {
@@ -81,7 +81,7 @@ describe('Toolkits as the MCPs list', () => {
   });
 
   it('puts the MCPs the caller pinned first and keeps the rest in the order served (issue 3957)', async () => {
-    server.use(http.get(MCP_FOLDERS, () => HttpResponse.json({ items: [], pinned_ids: [13] })));
+    server.use(http.get(MCP_FOLDERS, () => HttpResponse.json({ items: [], pinned_ids: ['00000013-0000-4000-8001-000000000000'] })));
     renderMcps(<Toolkits isMCP />);
     await waitFor(() => expect(cardNames()).toEqual(['Gamma', 'Alpha', 'Beta']));
   });

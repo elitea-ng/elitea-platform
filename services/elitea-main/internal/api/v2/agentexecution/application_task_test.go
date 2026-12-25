@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,7 +69,7 @@ func TestCurrentApplicationTaskRouteServesStatusAndForwardsTheResolvedActor(t *t
 		projectID string,
 	) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
@@ -80,14 +81,14 @@ func TestCurrentApplicationTaskRouteServesStatusAndForwardsTheResolvedActor(t *t
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodGet, "7", "10000000-0000-4000-8000-000000000051", ""))
+		http.MethodGet, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000051", ""))
 
 	if response.Code != http.StatusOK || permissionCalls != 1 || reader.calls != 1 {
 		t.Fatalf("status=%d permissions=%d calls=%d body=%q",
 			response.Code, permissionCalls, reader.calls, response.Body.String())
 	}
 	want := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000051",
 	}
 	if reader.request != want {
@@ -179,7 +180,7 @@ func TestCurrentApplicationTaskRouteRefusesAnotherProject(t *testing.T) {
 				currentStartPermissionResolverFunc(func(
 					_ context.Context, _ auth.User, _, projectID string,
 				) (auth.PermissionResolution, error) {
-					if projectID != "7" {
+					if projectID != "00000000-0000-0000-0000-000000000007" {
 						return auth.PermissionResolution{UserID: 11}, nil
 					}
 					return auth.PermissionResolution{UserID: 11, Permissions: []string{
@@ -234,7 +235,7 @@ func TestCurrentApplicationTaskRouteRefusesTheDroppedExpansions(t *testing.T) {
 				}))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentApplicationTaskRequest(
-				http.MethodGet, "7", "10000000-0000-4000-8000-000000000054", test.query))
+				http.MethodGet, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000054", test.query))
 			if response.Code != test.wantStatus {
 				t.Fatalf("status=%d want=%d body=%q",
 					response.Code, test.wantStatus, response.Body.String())
@@ -296,7 +297,7 @@ func TestCurrentApplicationTaskRouteMapsUseCaseErrors(t *testing.T) {
 				}))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentApplicationTaskRequest(
-				http.MethodGet, "7", test.responseID, ""))
+				http.MethodGet, "00000000-0000-0000-0000-000000000007", test.responseID, ""))
 			if response.Code != test.wantStatus {
 				t.Fatalf("status=%d want=%d body=%q",
 					response.Code, test.wantStatus, response.Body.String())
@@ -331,13 +332,13 @@ func TestCurrentApplicationTaskRouteDeleteRunsTheSameCancellationUseCase(t *test
 		}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodDelete, "7", "10000000-0000-4000-8000-000000000056", ""))
+		http.MethodDelete, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000056", ""))
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || canceller.calls != 1 {
 		t.Fatalf("status=%d body=%q calls=%d",
 			response.Code, response.Body.String(), canceller.calls)
 	}
 	want := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000056",
 	}
 	if canceller.request != want {
@@ -361,7 +362,7 @@ func TestCurrentApplicationTaskRouteRejectsOtherMethods(t *testing.T) {
 		}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodPost, "7", "10000000-0000-4000-8000-000000000057", ""))
+		http.MethodPost, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000057", ""))
 	if response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}

@@ -488,11 +488,11 @@ func holdSubject(h retention.Hold) string {
 	switch h.Scope {
 	case retention.HoldProject:
 		if h.ProjectID != nil {
-			return "project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
+			return "project " + (*h.ProjectID).String()
 		}
 	case retention.HoldAgent:
 		if h.ProjectID != nil && h.AgentID != nil {
-			return "agent " + strconv.FormatInt((*h.AgentID).Int64(), 10) + " in project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
+			return "agent " + (*h.AgentID).String() + " in project " + (*h.ProjectID).String()
 		}
 	case retention.HoldUser:
 		if h.UserID != nil {
@@ -525,10 +525,11 @@ func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func projectParam(w http.ResponseWriter, r *http.Request, name string) (objectids.ProjectID, bool) {
-	value, err := objectids.ParseProjectID(chi.URLParam(r, name))
-	if err != nil || !value.Valid() {
-		apierr.Write(w, apierr.BadRequest(name+" must be a positive integer"))
-		return 0, false
+	value, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, name))
+	if !ok {
+		// Not a GUID answers as a GUID that no project has.
+		apierr.Write(w, apierr.NotFound("project not found"))
+		return objectids.ProjectID{}, false
 	}
 	return value, true
 }

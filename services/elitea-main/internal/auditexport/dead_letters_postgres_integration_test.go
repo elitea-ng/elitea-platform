@@ -37,10 +37,10 @@ func TestEveryRelayStreamHasADeadLetterClass(t *testing.T) {
 func TestDeadLettersCarryTheirStreamAndProject(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	project, platform := objectids.ProjectID(42), objectids.ProjectID(0)
+	project, platform := objectids.V4FromTestNumber[objectids.ProjectID](42), objectids.ProjectID{}
 	events := []Event{
 		{Schema: SchemaVersion, EventID: "e-1", Source: SourceRunStep, Tenant: Tenant{ProjectID: &project}, ref: "run_step:1"},
-		{Schema: SchemaVersion, EventID: "e-2", Source: SourceSecurityAudit, Tenant: Tenant{ProjectID: &platform}, ref: "security_audit:2"},
+		{Schema: SchemaVersion, EventID: "e-2", Source: SourceSecurityAudit, Tenant: TenantOf(platform), ref: "security_audit:2"},
 		{Schema: SchemaVersion, EventID: "e-3", Source: SourceAdminAudit, ref: "admin_audit:3"},
 	}
 	if err := (DeadLetterRecorder{DB: pool}).RecordDeadLetters(ctx, "webhook", events, "422", 5); err != nil {
@@ -48,8 +48,8 @@ func TestDeadLettersCarryTheirStreamAndProject(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event)
-VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'),
-       ('security_audit:5', 'e-5', 'webhook', '422', 5, '{"tenant":{"project_id":0}}')`); err != nil {
+VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, jsonb_build_object('tenant', jsonb_build_object('project_id', $1::text))),
+       ('security_audit:5', 'e-5', 'webhook', '422', 5, '{"tenant":{"project_id":null}}')`, project.String()); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]struct {
@@ -69,7 +69,7 @@ VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'
 	for rows.Next() {
 		var (
 			ref, stream string
-			projectID   *int64
+			projectID   *objectids.ProjectID
 		)
 		if err := rows.Scan(&ref, &stream, &projectID); err != nil {
 			t.Fatal(err)
@@ -79,7 +79,7 @@ VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'
 			t.Fatalf("unexpected dead letter %s", ref)
 		}
 		seen++
-		if stream != w.stream || (projectID == nil) != (w.project == nil) || (projectID != nil && *projectID != w.project.Int64()) {
+		if stream != w.stream || (projectID == nil) != (w.project == nil) || (projectID != nil && *projectID != *w.project) {
 			t.Errorf("%s: stream %q project %v; want %q %v", ref, stream, projectID, w.stream, w.project)
 		}
 	}

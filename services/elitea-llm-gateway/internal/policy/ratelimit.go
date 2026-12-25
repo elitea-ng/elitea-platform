@@ -482,7 +482,7 @@ func (l *Limiter) failOpen(bucket string, def RateLimitDef, sub Subject, err err
 // purpose. A rule that genuinely needs one shared ceiling is not expressible
 // today, and that gap is better than silently picking the surprising reading.
 func RateLimitKey(rule string, projectID objectids.ProjectID) string {
-	return sanitiseToken(rule) + "-" + fmt.Sprint(projectID)
+	return sanitiseToken(rule) + "-" + projectID.String()
 }
 
 // BucketKey builds the counter identity for a rule and the request it governs.
@@ -501,7 +501,7 @@ func RateLimitKey(rule string, projectID objectids.ProjectID) string {
 func BucketKey(def RateLimitDef, sub Subject) string {
 	switch def.Class {
 	case RateClassAgent:
-		key := fmt.Sprintf("%s-a%d_%d", sanitiseToken(def.Name), sub.Agent.ProjectID, sub.Agent.ApplicationID)
+		key := fmt.Sprintf("%s-a%s_%s", sanitiseToken(def.Name), sub.Agent.ProjectID, sub.Agent.ApplicationID)
 		if len(def.Scope.UserIDs) > 0 {
 			key += fmt.Sprintf("-u%d", sub.UserID)
 		}

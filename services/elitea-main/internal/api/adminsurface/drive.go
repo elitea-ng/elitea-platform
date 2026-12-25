@@ -188,7 +188,9 @@ type Options struct {
 	// the default body.
 	Variants map[string][]Variant
 	// Params overrides a path placeholder by name. The defaults: {mode} is
-	// "administration", every other placeholder is "1", a trailing * is "x".
+	// "administration", a placeholder that names an object with a GUID (project,
+	// agent, version, toolkit, skill, chat) is a fixed GUID, every other
+	// placeholder is "1", a trailing * is "x".
 	Params map[string]string
 	// Authenticate adds the synthetic principal's credential to a request.
 	Authenticate func(*http.Request)
@@ -555,10 +557,21 @@ func (d driver) run(route Route, variant Variant, grant func(int) []string) outc
 }
 
 // RequestPath answers the path Drive and Send request for pattern: params
-// first, then {mode} as "administration", every other placeholder "1" and a
+// first, then {mode} as "administration", the placeholders of GUID objects as a
+// fixed GUID, every other placeholder "1" and a
 // trailing * "x".
 func RequestPath(pattern string, params map[string]string) string {
 	return driver{}.path(pattern, params)
+}
+
+// placeholderGUID stands for every placeholder that names an object with a GUID
+// (a project, an agent, a version, a toolkit, a skill, a chat): a number would
+// be answered as an unknown object, before the route does its own work.
+const placeholderGUID = "00000000-0000-4000-8000-000000000001"
+
+var guidPlaceholders = map[string]bool{
+	"projectid": true, "project_id": true, "project": true, "applicationid": true,
+	"versionid": true, "conversationid": true, "skillid": true, "toolkitid": true,
 }
 
 var placeholder = regexp.MustCompile(`\{([^}:]+)(:[^}]*)?\}`)
@@ -574,6 +587,9 @@ func (d driver) path(pattern string, params map[string]string) string {
 		}
 		if name == "mode" {
 			return auth.PermissionModeAdministration
+		}
+		if guidPlaceholders[strings.ToLower(name)] {
+			return placeholderGUID
 		}
 		return "1"
 	})

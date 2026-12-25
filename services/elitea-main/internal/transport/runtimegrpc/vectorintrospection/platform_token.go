@@ -104,14 +104,14 @@ func (p *PlatformTokens) Mint(projectID objectids.ProjectID, source string, life
 	if p == nil {
 		return "", time.Time{}, ErrNoPlatformSecret
 	}
-	if _, known := platformTokenSources[source]; !known || projectID <= 0 {
+	if _, known := platformTokenSources[source]; !known || !projectID.Valid() {
 		return "", time.Time{}, errors.New("vector platform token: a project and a platform source are required")
 	}
 	if lifetime <= 0 || lifetime > MaxPlatformTokenLifetime {
 		lifetime = MaxPlatformTokenLifetime
 	}
 	expires := p.now().Add(lifetime).UTC().Truncate(time.Second)
-	payload := strconv.FormatInt(projectID.Int64(), 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
+	payload := projectID.String() + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
 	// Under the fallback kid the payload keeps the three-part form, which a
 	// replica of the previous release verifies during a rolling update.
 	if kid := p.keys.ActiveKeyID(); kid != keys.FallbackKeyID {
@@ -158,17 +158,17 @@ func (p *PlatformTokens) verify(token string) *vectorv1.IntrospectTokenResponse 
 	if !known || !hmac.Equal([]byte(signature), []byte(sign(key, encoded))) {
 		return inactive
 	}
-	projectID, projectErr := strconv.ParseInt(parts[0], 10, 64)
+	projectID, projectErr := objectids.ParseProjectID(parts[0])
 	expires, expiresErr := strconv.ParseInt(parts[1], 10, 64)
 	source, known := platformTokenSources[parts[2]]
 	now := p.now()
-	if projectErr != nil || expiresErr != nil || !known || projectID <= 0 ||
+	if projectErr != nil || expiresErr != nil || !known || !projectID.Valid() ||
 		expires <= now.Unix() || expires > now.Add(MaxPlatformTokenLifetime+time.Minute).Unix() {
 		return inactive
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
-		ProjectId:      projectID,
+		ProjectId:      projectID.String(),
 		Principal:      platformPrincipal,
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK,
 		ExpiresAtUnix:  expires,

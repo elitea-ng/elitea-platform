@@ -84,7 +84,7 @@ func NewCurrentNodeRecoveryRoute(useCase CurrentNodeRecoveryUseCase, authConfig 
 	})
 	resolveProject := func(r *http.Request) (string, bool) {
 		id := chi.URLParam(r, "projectID")
-		_, ok := positiveCanonicalID(id)
+		_, ok := positiveProjectID(id)
 		return id, ok
 	}
 	read := apimw.RequireResolvedPermissionsForProject(permissions, auth.PermissionModeDefault, resolveProject, "models.applications.task.get")(endpoint)

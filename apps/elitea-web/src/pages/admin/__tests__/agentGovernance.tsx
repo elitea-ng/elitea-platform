@@ -21,9 +21,9 @@ const DATES = { created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-02T09:0
 
 export const BINDING: AgentIdentityBinding = {
   id: BINDING_ID,
-  tenant_project_id: 7,
-  application_id: 31,
-  application_version_id: 4,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
+  application_id: '00000031-0000-4000-8001-000000000000',
+  application_version_id: '00000004-0000-4000-8001-000000000000',
   definition_digest: DIGEST,
   computed_definition_digest: DIGEST,
   mode: 'dedicated_agent',
@@ -39,9 +39,9 @@ export const BINDING: AgentIdentityBinding = {
 
 export const GRANT: CredentialUseGrant = {
   id: GRANT_ID,
-  tenant_project_id: 7,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
   agent_binding_id: BINDING_ID,
-  toolkit_id: 55,
+  toolkit_id: '00000055-0000-4000-8001-000000000000',
   credential_reference_id: REFERENCE_ID,
   target_binding_id: TARGET_ID,
   capabilities: ['use'],
@@ -58,7 +58,7 @@ export const GRANT: CredentialUseGrant = {
 
 export const MANDATE: Mandate = {
   id: MANDATE_ID,
-  tenant_project_id: 7,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
   kind: 'autonomous',
   agent_binding_id: BINDING_ID,
   subject_user_id: null,

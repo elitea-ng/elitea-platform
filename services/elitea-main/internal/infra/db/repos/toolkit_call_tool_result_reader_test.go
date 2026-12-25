@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strconv"
+	"testing"
+
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"google.golang.org/protobuf/proto"
-	"testing"
 )
 
 func TestPostgresToolkitResultOwnership(t *testing.T) {
@@ -18,26 +21,29 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	}
 	ctx := context.Background()
 	input := toolRunSubmitRequest("result-ownership", `{}`)
-	input.Identity.TenantID = "1"
+	input.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 	admitted, err := newToolRunAdmissionService(t, repo, "result-owner").Submit(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := toolkitcalltoolapp.ResultRequest{ProjectID: 1, ActorUserID: 7, ToolkitID: 19, ExecutionID: admitted.Outcome.ExecutionID}
-	recovered, err := repo.FindToolkitCallToolExecution(ctx, "1/1/7", input.IdempotencyKey)
+	scope := func(tenant, project uint64, actor int) string {
+		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + strconv.Itoa(actor)
+	}
+	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
+	recovered, err := repo.FindToolkitCallToolExecution(ctx, scope(1, 1, 7), input.IdempotencyKey)
 	if err != nil || recovered != request.ExecutionID {
 		t.Fatalf("request lookup: execution=%s err=%v", recovered, err)
 	}
-	for _, pair := range [][2]string{{"2/2/7", input.IdempotencyKey}, {"1/1/8", input.IdempotencyKey}, {"1/1/7", "missing-request"}} {
+	for _, pair := range [][2]string{{scope(2, 2, 7), input.IdempotencyKey}, {scope(1, 1, 8), input.IdempotencyKey}, {scope(1, 1, 7), "missing-request"}} {
 		if _, err := repo.FindToolkitCallToolExecution(ctx, pair[0], pair[1]); !errors.Is(err, toolkitcalltoolapp.ErrToolRunNotFound) {
 			t.Fatalf("foreign or absent request lookup: %v", err)
 		}
 	}
 	binding, state, err := repo.ReadToolkitCallToolResultBinding(ctx, request)
-	if err != nil || binding.ToolkitID != 19 || binding.ToolkitType != "github" || state != "PENDING" {
+	if err != nil || binding.ToolkitID != g7Toolkit(19) || binding.ToolkitType != "github" || state != "PENDING" {
 		t.Fatalf("binding=%+v state=%s err=%v", binding, state, err)
 	}
-	command, err := proto.Marshal(&runtimev1.WorkerCommandV1{ExecutionId: request.ExecutionID, Generation: 1, CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{ToolkitId: "19", ToolName: "list_issues"}}})
+	command, err := proto.Marshal(&runtimev1.WorkerCommandV1{ExecutionId: request.ExecutionID, Generation: 1, CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{ToolkitId: objectids.ToolkitIDFromTestNumber(19).String(), ToolName: "list_issues"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +65,11 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 			changed := request
 			switch field {
 			case "project":
-				changed.ProjectID = 2
+				changed.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			case "actor":
 				changed.ActorUserID = 8
 			case "toolkit":
-				changed.ToolkitID = 20
+				changed.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 			case "execution":
 				changed.ExecutionID = "missing"
 			}

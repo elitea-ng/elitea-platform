@@ -59,7 +59,7 @@ describe('buildSettingsSections — PROJECT', () => {
   it('shows Service Prompts and Environment ONLY in the public project', () => {
     // Both screens gate every query on `useIsPublicProject`, so anywhere else
     // they render an empty body: no rows, no error, no request. Measured on a
-    // fresh install — server `public_project_id: 1`, image
+    // fresh install — server `public_project_id: '00000001-0000-4000-8001-000000000000'`, image
     // `VITE_PUBLIC_PROJECT_ID=99`, user in personal project 2 — both drew a
     // blank page.
     expect(projectTabIds(ALL_OPEN)).not.toContain('prompts');

@@ -23,14 +23,14 @@ import (
 )
 
 type fakeRemover struct {
-	calls    []int64
+	calls    []objectids.ProjectID
 	summary  string
 	err      error
 	deadline []time.Duration
 }
 
 func (f *fakeRemover) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	f.calls = append(f.calls, projectID.Int64())
+	f.calls = append(f.calls, projectID)
 	if deadline, ok := ctx.Deadline(); ok {
 		f.deadline = append(f.deadline, time.Until(deadline))
 	} else {
@@ -125,15 +125,15 @@ func TestTheStepCallsTheRemoverAndRecordsItsSummary(t *testing.T) {
 	if step.name != StepDeepWikiData || !errors.Is(step.notDone, ErrApplicationDataNotRemoved) {
 		t.Fatalf("step = %+v", step)
 	}
-	note, err := step.run(context.Background(), p, 7, row)
+	note, err := step.run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if note != "deleted 2 wiki index(es)" {
 		t.Errorf("note = %q", note)
 	}
-	if !slices.Equal(remover.calls, []int64{7}) {
-		t.Errorf("remover called with %v, want [7]", remover.calls)
+	if !slices.Equal(remover.calls, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) {
+		t.Errorf("remover called with %v, want project 7", remover.calls)
 	}
 }
 
@@ -147,7 +147,7 @@ func TestAnUnwiredReplicaLeavesTheRecordedStepPending(t *testing.T) {
 	if step.name != StepInventoryData {
 		t.Fatalf("last step = %s", step.name)
 	}
-	note, err := step.run(context.Background(), p, 7, row)
+	note, err := step.run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	var notWired notWiredError
 	if !errors.As(err, &notWired) || notWired.app != "inventory" {
 		t.Fatalf("run = %v, want notWiredError for inventory", err)
@@ -166,7 +166,7 @@ func TestAnUnsupportedDeletionClosesTheStepWithANote(t *testing.T) {
 	remover := &fakeRemover{err: fmt.Errorf("%w: deepwiki delete_project", platformops.ErrNotSupported)}
 	p := New(nil, nil, nil, WithApplicationData("deepwiki", remover))
 	row := rowWithApps("deepwiki")
-	_, err := lastStep(p, row).run(context.Background(), p, 7, row)
+	_, err := lastStep(p, row).run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	var closed closedWithNote
 	if !errors.As(err, &closed) || closed.note != NoteUnsupported {
 		t.Fatalf("run = %v, want closedWithNote(%q)", err, NoteUnsupported)
@@ -183,7 +183,7 @@ func TestAPermanentFailureClosesTheStepWithTheReasonsClass(t *testing.T) {
 		remover := &fakeRemover{err: fmt.Errorf("%w: inventory delete_project: CN=elitea-main not in allowlist at 10.0.7.3:9443", cause)}
 		p := New(nil, nil, slog.New(slog.NewTextHandler(&log, nil)), WithApplicationData("inventory", remover))
 		row := rowWithApps("inventory")
-		_, err := lastStep(p, row).run(context.Background(), p, 7, row)
+		_, err := lastStep(p, row).run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 		var closed closedWithNote
 		if !errors.As(err, &closed) {
 			t.Fatalf("%v: run = %v, want closedWithNote", cause, err)
@@ -196,7 +196,7 @@ func TestAPermanentFailureClosesTheStepWithTheReasonsClass(t *testing.T) {
 				t.Fatalf("%v: note %q carries the engine's message (%q)", cause, closed.note, leak)
 			}
 		}
-		if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "project_id=7") {
+		if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "project_id=00000000-0000-0000-0000-000000000007") {
 			t.Fatalf("%v: the raw error and the project id are not in the log: %s", cause, log.String())
 		}
 	}
@@ -210,7 +210,7 @@ func TestARetryLaterKeepsThePartialSummaryAndIsRetried(t *testing.T) {
 	p := New(nil, nil, nil, WithApplicationData("inventory", remover))
 	row := rowWithApps("inventory")
 	step := lastStep(p, row)
-	note, err := step.run(context.Background(), p, 7, row)
+	note, err := step.run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	if !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("run = %v, want the remover's retry-later", err)
 	}
@@ -244,11 +244,11 @@ func TestEachApplicationCallGetsItsShareOfTheRun(t *testing.T) {
 	runBound := 4*time.Minute + cleanupjournal.BookkeepingTimeout
 	ctx, cancel := context.WithTimeout(context.Background(), runBound)
 	defer cancel()
-	if _, err := deepwiki.run(ctx, p, 7, row); err != nil {
+	if _, err := deepwiki.run(ctx, p, objectids.ProjectIDFromTestNumber(7), row); err != nil {
 		t.Fatal(err)
 	}
 	row.Done[StepDeepWikiData] = true
-	if _, err := inventory.run(ctx, p, 7, row); err != nil {
+	if _, err := inventory.run(ctx, p, objectids.ProjectIDFromTestNumber(7), row); err != nil {
 		t.Fatal(err)
 	}
 	within := func(got, want time.Duration) bool { return got > want-5*time.Second && got <= want }
@@ -261,7 +261,7 @@ func TestEachApplicationCallGetsItsShareOfTheRun(t *testing.T) {
 
 	unbounded := &fakeRemover{}
 	q := New(nil, nil, nil, WithApplicationData("deepwiki", unbounded))
-	if _, err := lastStep(q, rowWithApps("deepwiki")).run(context.Background(), q, 7, rowWithApps("deepwiki")); err != nil {
+	if _, err := lastStep(q, rowWithApps("deepwiki")).run(context.Background(), q, objectids.ProjectIDFromTestNumber(7), rowWithApps("deepwiki")); err != nil {
 		t.Fatal(err)
 	}
 	if unbounded.deadline[0] != 0 {
@@ -313,7 +313,7 @@ func TestASecondOptionForTheSameApplicationReplacesTheFirst(t *testing.T) {
 	if len(steps) != 4 {
 		t.Fatalf("steps = %v, want the base three plus one", stepNames(steps))
 	}
-	if _, err := steps[3].run(context.Background(), p, 7, row); err != nil {
+	if _, err := steps[3].run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row); err != nil {
 		t.Fatal(err)
 	}
 	if len(first.calls) != 0 || len(second.calls) != 1 {
@@ -324,7 +324,7 @@ func TestASecondOptionForTheSameApplicationReplacesTheFirst(t *testing.T) {
 // pendingResult reports the row's application steps too, so a 202 names them.
 func TestPendingResultListsTheRowsApplicationSteps(t *testing.T) {
 	p := New(nil, nil, nil)
-	result := p.pendingResult(7, rowWithApps("inventory"), map[string]bool{StepArtifactBuckets: true})
+	result := p.pendingResult(objectids.ProjectIDFromTestNumber(7), rowWithApps("inventory"), map[string]bool{StepArtifactBuckets: true})
 	if !slices.Contains(result.Pending, StepInventoryData) {
 		t.Fatalf("Pending = %v, want %s in it", result.Pending, StepInventoryData)
 	}
@@ -342,7 +342,7 @@ func TestARustReplicaWithoutAClientRecordsTheVectorStepAndLeavesItPending(t *tes
 		t.Fatalf("ApplicationsWired = %v, want [vector]", wired)
 	}
 	row := rowWithApps(AppVector)
-	_, err := lastStep(p, row).run(context.Background(), p, 7, row)
+	_, err := lastStep(p, row).run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	var notWired notWiredError
 	if !errors.As(err, &notWired) || notWired.app != AppVector {
 		t.Fatalf("run = %v, want notWiredError for vector", err)
@@ -374,7 +374,7 @@ func TestAReplicaWithoutAVectorClientNeverClosesTheVectorStep(t *testing.T) {
 	p.logger = slog.New(slog.NewTextHandler(&logs, nil))
 	row := rowWithApps(AppVector)
 	for run := 0; run < 2; run++ {
-		note, err := lastStep(p, row).run(context.Background(), p, 7, row)
+		note, err := lastStep(p, row).run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 		var notWired notWiredError
 		var closed closedWithNote
 		if !errors.As(err, &notWired) || errors.As(err, &closed) || note != "" {
@@ -396,7 +396,7 @@ func TestTheAbandonSwitchClosesAnUnwiredVectorStepOnly(t *testing.T) {
 	p.logger = slog.New(slog.NewTextHandler(&logs, nil))
 	row := rowWithApps("deepwiki", AppVector)
 	steps := p.cleanupSteps(row)
-	_, err := steps[len(steps)-1].run(context.Background(), p, 7, row)
+	_, err := steps[len(steps)-1].run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row)
 	var closed closedWithNote
 	if !errors.As(err, &closed) || closed.note != NoteVectorCleanupAbandoned {
 		t.Fatalf("vector step = %v, want closed with %q", err, NoteVectorCleanupAbandoned)
@@ -406,13 +406,13 @@ func TestTheAbandonSwitchClosesAnUnwiredVectorStepOnly(t *testing.T) {
 	}
 	// The engine's step is still merely unwired.
 	var notWired notWiredError
-	if _, err := steps[len(steps)-2].run(context.Background(), p, 7, row); !errors.As(err, &notWired) || notWired.app != "deepwiki" {
+	if _, err := steps[len(steps)-2].run(context.Background(), p, objectids.ProjectIDFromTestNumber(7), row); !errors.As(err, &notWired) || notWired.app != "deepwiki" {
 		t.Fatalf("deepwiki step = %v, want notWiredError", err)
 	}
 	// With a remover the switch is ignored.
 	remover := &fakeRemover{summary: "dropped the project's vectors in 1 collection(s)"}
 	wired := New(nil, nil, nil, WithVectorCleanupAbandoned(), WithApplicationData(AppVector, remover))
-	note, err := lastStep(wired, rowWithApps(AppVector)).run(context.Background(), wired, 7, rowWithApps(AppVector))
+	note, err := lastStep(wired, rowWithApps(AppVector)).run(context.Background(), wired, objectids.ProjectIDFromTestNumber(7), rowWithApps(AppVector))
 	if err != nil || note != remover.summary || len(remover.calls) != 1 {
 		t.Fatalf("wired run = (%q, %v) calls=%v, want the remover to run", note, err, remover.calls)
 	}

@@ -33,15 +33,15 @@ func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, or
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'canvas_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id, uuid::text
 ), canvas AS (
-    INSERT INTO p_1.chat_messages_canvas (id, name, canvas_type)
+    INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas (id, name, canvas_type)
     SELECT item.id, $3, $4 FROM item
     RETURNING id
 )
-INSERT INTO p_1.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
 SELECT $5, $6, canvas.id, now() AT TIME ZONE 'UTC' FROM canvas
 RETURNING (SELECT id FROM item), (SELECT uuid FROM item)`,
 		orderIndex, groupID, name, canvasType, content, language).Scan(&itemID, &itemUUID); err != nil {
@@ -62,7 +62,7 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 	seedAttachmentTextItem(t, repo, groupID, 0, "here is the code")
 	_, canvasUUID := seedTranscriptCanvasItem(t, repo, groupID, 1, "Edit code", "code", "print('hello')", "python")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 		t.Errorf("row content = %q, want the text item alone", row.Content)
 	}
 
-	groups, err := repo.ListMessageGroups(context.Background(), "1", conversationUUID, 50, "asc")
+	groups, err := repo.ListMessageGroups(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("list message groups: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestListMessagesOrdersMixedItemsByTheirStoredOrder(t *testing.T) {
 	seedTranscriptCanvasItem(t, repo, groupID, 0, "Edit code", "code", "print('first')", "python")
 	seedAttachmentPayloadItem(t, repo, groupID, 1, conversationUUID+"/report.pdf", "chat-attachments", "document", "")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}

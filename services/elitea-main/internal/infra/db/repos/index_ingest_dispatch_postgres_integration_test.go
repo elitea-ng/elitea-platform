@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -280,9 +281,9 @@ func admitPostgresIndexDispatch(t *testing.T, ctx context.Context, jobs *IndexIn
 	request.Inputs.EmbeddingBinding = &indexingapp.EmbeddingBinding{
 		SchemaVersion:          indexingapp.CurrentEmbeddingBindingSchema,
 		ModelName:              "text-embedding-3-small",
-		ResolvedModelGroup:     "1_text-embedding-3-small",
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(1).String() + "_text-embedding-3-small",
 		Route:                  "public",
-		ConfigurationProjectID: 1,
+		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000111",
 		ConfigurationDigest:    runtimedomain.SHA256([]byte("configuration:" + prefix)),
 	}

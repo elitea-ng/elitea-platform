@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -27,8 +28,8 @@ func (s reviewSource) ScanAll(context.Context) (repos.DelegationMigrationReport,
 
 func TestDelegationReviewTotalsTheProjectsAndSaysWhatTheModeIs(t *testing.T) {
 	h := &Handler{delegationReview: reviewSource{queue: []repos.DelegationProjectQueue{
-		{ProjectID: 1, ProjectName: "Alpha", Pending: 3, Legacy: 2, Stale: 1, Callers: []repos.DelegationQueueCaller{{ApplicationID: 9, Name: "Parent", Pending: 3, Stale: 1}}},
-		{ProjectID: 2, ProjectName: "Beta", Pending: 1, Legacy: 1},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ProjectName: "Alpha", Pending: 3, Legacy: 2, Stale: 1, Callers: []repos.DelegationQueueCaller{{ApplicationID: objectids.ApplicationIDFromTestNumber(9), Name: "Parent", Pending: 3, Stale: 1}}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(2), ProjectName: "Beta", Pending: 1, Legacy: 1},
 	}}}
 	recorder := httptest.NewRecorder()
 	h.DelegationReviewList(recorder, httptest.NewRequest(http.MethodGet, "/admin/delegation_review", nil))
@@ -88,7 +89,7 @@ func TestDelegationReviewScanAnswersWhatItDid(t *testing.T) {
 
 // The Delegation settings carry the pending count and the report-window hint.
 func TestTheDelegationSettingsStatusCarriesThePendingCountAndTheWindow(t *testing.T) {
-	h := &Handler{delegationReview: reviewSource{queue: []repos.DelegationProjectQueue{{ProjectID: 1, Pending: 5, Legacy: 5}}}}
+	h := &Handler{delegationReview: reviewSource{queue: []repos.DelegationProjectQueue{{ProjectID: objectids.ProjectIDFromTestNumber(1), Pending: 5, Legacy: 5}}}}
 	status, err := h.delegationReviewStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)

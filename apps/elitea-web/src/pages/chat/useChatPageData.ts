@@ -182,7 +182,7 @@ export function useChatPageData({ conversationId }: UseChatPageDataParams): UseC
   const authorQuery = useGetCurrentAuthor();
   const author = currentAuthorOf(authorQuery.data);
 
-  const projectId = project?.id ?? author?.personal_project_id;
+  const projectId = project?.id ?? author?.personal_project_id ?? undefined;
   const { activeConversation, isLoading, localWork, handoff, forkedFrom } = useActiveConversation(projectId, conversationId);
 
   const user = author ? { id: author.id, name: author.name, avatar: author.avatar } : undefined;

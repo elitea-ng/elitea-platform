@@ -16,7 +16,7 @@ import (
 
 // The shared test vector: the golden chain.link of E4.15a, which the
 // export, the receiver script and every stored-chain verifier check.
-const goldenPath = "../../../../libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json"
+const goldenPath = "../../../../libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json"
 
 type golden struct {
 	SeedHex    string `json:"seed_hex"`

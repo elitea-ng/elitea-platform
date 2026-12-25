@@ -88,7 +88,7 @@ func (h *Handler) clientNames(r *http.Request) map[string]string {
 	return names
 }
 
-func userDevice(device domain.Device, names map[string]string, callerToken string, projects map[int64]string) UserDevice {
+func userDevice(device domain.Device, names map[string]string, callerToken string, projects map[objectids.ProjectID]string) UserDevice {
 	name := names[device.ClientID]
 	if name == "" {
 		name = device.ClientID
@@ -103,10 +103,10 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 		resource := device.Resource
 		row.Resource = &resource
 	}
-	if device.DefaultProjectID > 0 {
+	if device.DefaultProjectID.Valid() {
 		id := device.DefaultProjectID
 		row.DefaultProjectID = &id
-		if projectName, ok := projects[device.DefaultProjectID.Int64()]; ok {
+		if projectName, ok := projects[device.DefaultProjectID]; ok {
 			row.DefaultProjectName = &projectName
 		}
 	}
@@ -115,11 +115,11 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 
 // projectNames reads the names of the projects the devices bill to, for the
 // viewer: only the ones the viewer belongs to.
-func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.Device) (map[int64]string, error) {
-	var ids []int64
+func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.Device) (map[objectids.ProjectID]string, error) {
+	var ids []objectids.ProjectID
 	for _, device := range devices {
-		if device.DefaultProjectID > 0 {
-			ids = append(ids, device.DefaultProjectID.Int64())
+		if device.DefaultProjectID.Valid() {
+			ids = append(ids, device.DefaultProjectID)
 		}
 	}
 	return h.cfg.Store.VisibleProjectNames(r.Context(), viewer, ids)

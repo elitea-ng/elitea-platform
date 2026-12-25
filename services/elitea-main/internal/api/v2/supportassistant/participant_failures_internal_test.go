@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,12 +24,12 @@ import (
 )
 
 func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 
 	t.Run("the author cannot be attached", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{addErr: errors.New("write refused")}
-		if _, err := handler.ensureTurnParticipants(context.Background(), settings, 1, 11); err == nil {
+		if _, err := handler.ensureTurnParticipants(context.Background(), settings, objectids.ConversationIDFromTestNumber(1), 11); err == nil {
 			t.Fatal("a failed author attach was survived")
 		}
 	})
@@ -36,7 +37,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the participants read fails", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{listErr: errors.New("read failed")}
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", 7, 11); err == nil {
+		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err == nil {
 			t.Fatal("a failed read reported success")
 		}
 	})
@@ -45,7 +46,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{addErr: errors.New("write refused")}
 		if _, err := handler.attachAgentParticipant(context.Background(), settings, "1",
-			agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+			agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 			t.Fatal("a failed agent attach was survived")
 		}
 	})
@@ -57,13 +58,13 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 	handler.chat = &fakeChatStore{
 		participants: []conversations.Participant{
 			{ID: 4, EntityName: applicationEntityName,
-				EntityMeta: map[string]any{"id": float64(31), "project_id": float64(7)}},
+				EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)}},
 		},
 		updateErr: errors.New("update refused"),
 	}
 	if _, err := handler.attachAgentParticipant(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}, "1",
-		agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 		t.Fatal("a failed repair still started the turn")
 	}
 }
@@ -73,14 +74,14 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
 		{ID: 4, EntityName: applicationEntityName,
-			EntityMeta:     map[string]any{"id": float64(31), "project_id": float64(7)},
+			EntityMeta:     map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{}},
 	}}
 	handler.chat = store
 
 	id, err := handler.attachAgentParticipant(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}, "1",
-		agentVersion{ID: 41, AgentType: "openai"})
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
 	if err != nil || id != 4 {
 		t.Fatalf("attach = (%d, %v), want (4, nil)", id, err)
 	}
@@ -90,7 +91,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "4" {
 		t.Fatalf("the repair updated %v, want participant 4", store.updatedIDs)
 	}
-	if store.updated[0]["version_id"] != "41" {
+	if store.updated[0]["version_id"] != versionText(41) {
 		t.Fatalf("the repair wrote %+v", store.updated[0])
 	}
 }
@@ -101,8 +102,8 @@ func TestAnAttachThatLeavesNoRowRefuses(t *testing.T) {
 	handler := NewHandler(nil)
 	handler.chat = &vanishingChatStore{}
 	if _, err := handler.attachAgentParticipant(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}, "1",
-		agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 		t.Fatal("a participant that is not there was accepted")
 	}
 }
@@ -118,7 +119,7 @@ func (v *vanishingChatStore) AddParticipant(_ context.Context, _, _ string, _ ma
 // THE VERSION READ REFUSES WITHOUT A POOL rather than dereferencing nil.
 func TestTheVersionReadRefusesWithoutAPool(t *testing.T) {
 	s := &store{}
-	if _, err := s.agentVersionOf(context.Background(), 7, 31); !errors.Is(err, errAgentVersionNotFound) {
+	if _, err := s.agentVersionOf(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31)); !errors.Is(err, errAgentVersionNotFound) {
 		t.Fatalf("err = %v, want errAgentVersionNotFound", err)
 	}
 }

@@ -69,18 +69,18 @@ func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSetting
 	toolkitID objectids.ToolkitID,
 ) (DelegatedAuthToolkitSettings, bool, error) {
 	if s == nil || s.toolkits == nil || s.settings == nil || ctx == nil ||
-		projectID <= 0 || actorID <= 0 || toolkitID <= 0 {
+		!projectID.Valid() || actorID <= 0 || !toolkitID.Valid() {
 		return DelegatedAuthToolkitSettings{}, false, ErrInvalidDelegatedAuthToolkitSettings
 	}
 	if err := ctx.Err(); err != nil {
 		return DelegatedAuthToolkitSettings{}, false, err
 	}
 
-	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
+	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, projectID, actorID, toolkitID)
 	if err != nil || !found {
 		return DelegatedAuthToolkitSettings{}, found, err
 	}
-	if objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != toolkitID || toolkit.Type == "" || toolkit.Settings == nil {
+	if toolkit.ID != toolkitID || toolkit.Type == "" || toolkit.Settings == nil {
 		return DelegatedAuthToolkitSettings{}, false, ErrInvalidDelegatedAuthToolkitSettings
 	}
 

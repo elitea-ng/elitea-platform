@@ -11,6 +11,7 @@
 
 #![allow(dead_code)] // Production construction waits for authorized progress delivery.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 
@@ -464,7 +465,7 @@ struct LazyAttribution {
 
 #[derive(Clone)]
 struct ToolkitAttribution {
-    id: Option<u64>,
+    id: Option<ToolkitId>,
     name: String,
     kind: String,
 }
@@ -476,7 +477,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn insert(
         &mut self,
         provider_tool_name: &str,
-        toolkit_id: Option<u64>,
+        toolkit_id: Option<ToolkitId>,
         toolkit_name: &str,
         toolkit_type: &str,
     ) {
@@ -491,7 +492,7 @@ impl ToolkitAttributionCatalog {
         self.by_tool_name.insert(
             provider_tool_name.to_owned(),
             ToolkitAttribution {
-                id: toolkit_id.filter(|id| *id > 0),
+                id: toolkit_id.filter(|id| id.is_valid()),
                 name: toolkit_name.to_owned(),
                 kind: toolkit_type.to_owned(),
             },
@@ -503,10 +504,10 @@ impl ToolkitAttributionCatalog {
     /// provider-visible name). A toolset with no frozen reference (an internal
     /// toolset such as `ask_user` or the skill loader) gets no attribution.
     pub(crate) fn from_bindings<'a>(
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
         bindings: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
     ) -> Self {
-        let toolkits: BTreeMap<&str, (Option<u64>, &str)> = references
+        let toolkits: BTreeMap<&str, (Option<ToolkitId>, &str)> = references
             .into_iter()
             .map(|(name, id, kind)| (name, (id, kind)))
             .collect();
@@ -529,7 +530,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn with_lazy_tools<'a>(
         mut self,
         directory: elitea_agent_runtime::lazy_tools::Directory,
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
     ) -> Self {
         let mut toolkits = BTreeMap::new();
         for (name, id, kind) in references {
@@ -1019,8 +1020,8 @@ impl AgentEventProjectionContext {
             execution_generation: "generation-1".to_owned(),
             sio_event: "chat_predict".to_owned(),
             thread_id: "thread-1".to_owned(),
-            project_id: json!(7),
-            chat_project_id: json!(7),
+            project_id: json!("00000000-0000-0000-0000-000000000007"),
+            chat_project_id: json!("00000000-0000-0000-0000-000000000007"),
             root_agent_name: "root-agent".to_owned(),
             model_name: "model-1".to_owned(),
             application_details,
@@ -5209,7 +5210,7 @@ struct PipelineMcpAuthData {
     /// FU-250: the frozen toolkit the sign-in is for (absent on a pause
     /// stored by an earlier Worker).
     #[serde(default)]
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
 }
 
 impl PipelineMcpAuthData {
@@ -5245,9 +5246,7 @@ impl PipelineMcpAuthData {
             || self.www_authenticate.as_deref().is_some_and(|value| {
                 value.is_empty() || value.len() > 16 * 1024 || value.chars().any(char::is_control)
             })
-            || self
-                .toolkit_id
-                .is_some_and(|id| id == 0 || i64::try_from(id).is_err())
+            || self.toolkit_id.is_some_and(|id| !id.is_valid())
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -9233,8 +9232,8 @@ mod descendant_thread_tests {
             execution_generation: "generation-1".to_owned(),
             sio_event: "chat_predict".to_owned(),
             thread_id: "thread-1".to_owned(),
-            project_id: json!(7),
-            chat_project_id: json!(7),
+            project_id: json!("00000000-0000-0000-0000-000000000007"),
+            chat_project_id: json!("00000000-0000-0000-0000-000000000007"),
             root_agent_name: "root-agent".to_owned(),
             model_name: "model-1".to_owned(),
             application_details: json!({}),
@@ -9257,7 +9256,11 @@ mod descendant_thread_tests {
     /// nested Agent's tier of `root` (an Agent tier: no graph thread).
     fn accepts(root: &AgentEventProjectionContext, thread: &str) -> bool {
         let tier = root
-            .nested("elitea_agent_3_v_4".to_owned(), "model-1".to_owned(), None)
+            .nested(
+                "elitea_agent_51a94c5a8a50dbba37972889".to_owned(),
+                "model-1".to_owned(),
+                None,
+            )
             .expect("the nested Agent tier");
         let mut event = Event::new("inv-1");
         event.provider_metadata.insert(

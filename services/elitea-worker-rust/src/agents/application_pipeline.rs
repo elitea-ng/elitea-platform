@@ -35,6 +35,7 @@
 
 #![allow(dead_code)] // Registration follows the ordinary assembler's gate.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::{BTreeSet, HashSet};
 pub(crate) mod boundary;
 mod boundary_ledger;
@@ -906,8 +907,8 @@ pub(crate) fn static_pipeline_tool_resume(
 
 fn validate_family_catalog(catalog: &PipelineCheckpointCatalog) -> Result<(), PipelinePauseError> {
     let root = catalog.root.as_ref().ok_or(PipelinePauseError::Corrupt)?;
-    if root.application_id == 0
-        || root.version_id == 0
+    if !root.application_id.is_valid()
+        || !root.version_id.is_valid()
         || root.definition_digest == [0; 32]
         || catalog.descendants.len() > MAX_PIPELINE_CHECKPOINT_PATHS
     {
@@ -924,8 +925,8 @@ fn validate_family_catalog(catalog: &PipelineCheckpointCatalog) -> Result<(), Pi
                         byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
                     })
             })
-            || revision.application_id == 0
-            || revision.version_id == 0
+            || !revision.application_id.is_valid()
+            || !revision.version_id.is_valid()
             || revision.definition_digest == [0; 32]
         {
             return Err(PipelinePauseError::Corrupt);
@@ -2763,7 +2764,7 @@ fn event_text(event: &Event) -> Option<String> {
 /// One resolved pipeline child ready to be presented beside the agent children.
 pub(crate) struct MaterializedPipelineChild {
     pub(crate) alias: String,
-    pub(crate) identity: (u64, u64),
+    pub(crate) identity: (ApplicationId, ApplicationVersionId),
     pub(crate) tool: Arc<dyn Tool>,
 }
 
@@ -2810,10 +2811,10 @@ pub(crate) fn pipeline_child_references(
 
 /// One attached pipeline child, before its version is resolved.
 pub(crate) struct PipelineChildReference {
-    pub(crate) identity: (u64, u64),
+    pub(crate) identity: (ApplicationId, ApplicationVersionId),
     pub(crate) alias: String,
     pub(crate) description: Option<String>,
-    pub(crate) project_id: Option<u64>,
+    pub(crate) project_id: Option<ProjectId>,
 }
 
 #[cfg(test)]
@@ -2962,10 +2963,10 @@ mod family_tests {
         );
     }
 
-    fn revision(application_id: u64) -> PipelineCheckpointRevision {
+    fn revision(application_id: ApplicationId) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
             application_id,
-            version_id: 7,
+            version_id: ApplicationVersionId::from_test_number(7),
             definition_digest: [0x21; 32],
         }
     }
@@ -2992,10 +2993,16 @@ mod family_tests {
             node_name: "child".to_owned(),
             checkpoint: root,
             catalog: PipelineCheckpointCatalog {
-                root: Some(revision(1)),
+                root: Some(revision(ApplicationId::from_test_number(1))),
                 descendants: BTreeMap::from([
-                    ("child".to_owned(), revision(2)),
-                    ("completed".to_owned(), revision(3)),
+                    (
+                        "child".to_owned(),
+                        revision(ApplicationId::from_test_number(2)),
+                    ),
+                    (
+                        "completed".to_owned(),
+                        revision(ApplicationId::from_test_number(3)),
+                    ),
                 ]),
             },
             descendant_checkpoints: vec![leaf, completed],

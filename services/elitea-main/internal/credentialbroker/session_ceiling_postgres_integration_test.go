@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -36,21 +37,21 @@ VALUES ('it-ceiling', decode(repeat('ab', 32), 'hex'), '{}'::bytea, '{}'::jsonb,
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, $2, decode(repeat('01', 32), 'hex'), 'dedicated_agent', 'it-ceiling', '100', '200', '200', 'active')`, id, i+1)
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000003', $2::uuid, decode(repeat('01', 32), 'hex'), 'dedicated_agent', 'it-ceiling', '100', '200', '200', 'active')`, id, objectids.V4FromTestNumber[objectids.ApplicationVersionID](uint64(i+1)))
 	}
 	grant := func(n int, bindingID, identity, audience, state, expires string) {
 		t.Helper()
 		target := "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e3c0" + string(rune('0'+n))
 		reference := "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e4d0" + string(rune('0'+n))
 		exec(`INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
-VALUES ($1::uuid, 7, 'jira', $2, $3)`, target, identity, audience)
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'jira', $2, $3)`, target, identity, audience)
 		exec(`INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid)`, reference, target)
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid)`, reference, target)
 		exec(`INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, expires_at, proposed_by, approved_by, last_transition_by)
-VALUES (gen_random_uuid(), 7, $1::uuid, 11, $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
+VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000007', $1::uuid, '00000000-0000-4000-8000-000000000011', $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
         $4, NULLIF($5, '')::timestamptz, '100', '200', '200')`, bindingID, reference, target, state, expires)
 	}
 	grant(1, binding, "https://a.example", "api://jira-a", "active", "")
@@ -59,22 +60,22 @@ VALUES (gen_random_uuid(), 7, $1::uuid, 11, $2::uuid, $3::uuid, ARRAY['use'], AR
 	grant(4, binding, "https://suspended.example", "", "suspended", "")
 	grant(5, other, "https://other.example", "", "active", "")
 
-	ceiling, err := store.SessionCeiling(ctx, 7, binding)
+	ceiling, err := store.SessionCeiling(ctx, objectids.V4FromTestNumber[objectids.ProjectID](7), binding)
 	require.NoError(t, err)
 	require.Equal(t, []string{"api://jira-a", "https://b.example"}, ceiling)
-	empty, err := store.SessionCeiling(ctx, 8, binding)
+	empty, err := store.SessionCeiling(ctx, objectids.V4FromTestNumber[objectids.ProjectID](8), binding)
 	require.NoError(t, err)
 	require.Empty(t, empty)
 
 	// Resolution: two usable grants of the toolkit are ambiguous; the other
 	// binding's one is the answer; another operation or toolkit has none.
-	_, err = store.ResolveCredentialReference(ctx, 7, binding, 11, "jira.issue.read")
+	_, err = store.ResolveCredentialReference(ctx, objectids.V4FromTestNumber[objectids.ProjectID](7), binding, objectids.V4FromTestNumber[objectids.ToolkitID](11), "jira.issue.read")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
-	ref, err := store.ResolveCredentialReference(ctx, 7, other, 11, "jira.issue.read")
+	ref, err := store.ResolveCredentialReference(ctx, objectids.V4FromTestNumber[objectids.ProjectID](7), other, objectids.V4FromTestNumber[objectids.ToolkitID](11), "jira.issue.read")
 	require.NoError(t, err)
 	require.Equal(t, "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e4d05", ref)
-	_, err = store.ResolveCredentialReference(ctx, 7, other, 11, "jira.issue.write")
+	_, err = store.ResolveCredentialReference(ctx, objectids.V4FromTestNumber[objectids.ProjectID](7), other, objectids.V4FromTestNumber[objectids.ToolkitID](11), "jira.issue.write")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
-	_, err = store.ResolveCredentialReference(ctx, 7, other, 12, "jira.issue.read")
+	_, err = store.ResolveCredentialReference(ctx, objectids.V4FromTestNumber[objectids.ProjectID](7), other, objectids.V4FromTestNumber[objectids.ToolkitID](12), "jira.issue.read")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
 }

@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +55,7 @@ SELECT brief_state FROM elitea_runtime.run_chains WHERE root_execution_id = $1`,
 
 // markMessageMeta merges fields into one answer's meta.
 func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageID string, fields map[string]any) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -245,7 +244,7 @@ func (r *RunChainsRepository) RecordCheck(
 		var (
 			response *string
 			origin   string
-			project  int64
+			project  objectids.ProjectID
 		)
 		err := tx.QueryRow(ctx, `
 WITH linked AS (
@@ -281,7 +280,7 @@ WHERE execution_id = $2 AND root_execution_id = $1`, root, executionID).Scan(&pr
 		if origin != unattended.OriginCloud || response == nil {
 			return nil
 		}
-		return markMessageMeta(ctx, tx, objectids.ProjectIDFromInt64(project), *response, map[string]any{"goal_check": result.Public()})
+		return markMessageMeta(ctx, tx, project, *response, map[string]any{"goal_check": result.Public()})
 	})
 	return stored, err
 }
@@ -306,7 +305,7 @@ func (r *RunChainsRepository) RootRequest(ctx context.Context, root string) (str
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
@@ -335,7 +334,7 @@ func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (stri
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
@@ -440,9 +439,9 @@ func transcriptPart(question bool, tools, text string) string {
 }
 
 // rootAnswer is a chain's project and its root's answer message.
-func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (int64, string, error) {
+func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (objectids.ProjectID, string, error) {
 	var (
-		project  int64
+		project  objectids.ProjectID
 		response *string
 	)
 	err := r.pool.QueryRow(ctx, `
@@ -451,10 +450,10 @@ FROM elitea_runtime.run_chains AS c
 JOIN elitea_runtime.run_chain_links AS k ON k.execution_id = c.root_execution_id
 WHERE c.root_execution_id = $1`, root).Scan(&project, &response)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, "", nil
+		return objectids.ProjectID{}, "", nil
 	}
 	if err != nil {
-		return 0, "", fmt.Errorf("run brief: read the root: %w", err)
+		return objectids.ProjectID{}, "", fmt.Errorf("run brief: read the root: %w", err)
 	}
 	if response == nil {
 		return project, "", nil

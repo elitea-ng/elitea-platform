@@ -24,7 +24,7 @@ import (
 // authenticated request that reaches the group without a database.
 func TestAPIGroupAnswersWithNoStore(t *testing.T) {
 	validator := &stubTokenValidator{user: auth.User{ID: "100", UserID: "100", Name: "reader", AuthType: "token"}}
-	r := api.NewRouter(buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: 5}, nil))
+	r := api.NewRouter(buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: extProject(5)}, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/no-such-route", nil)
 	req.Header.Set("Authorization", "Bearer tok")

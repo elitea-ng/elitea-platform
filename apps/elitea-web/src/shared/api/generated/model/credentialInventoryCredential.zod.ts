@@ -54,7 +54,7 @@ export const CredentialInventoryCredential = zod
       ),
     name: zod.string(),
     owner_id: zod.int().nullish(),
-    project_id: zod.int().nullish(),
+    project_id: zod.uuid().nullish(),
     scope: zod.string(),
     state: zod.string(),
     created_at: zod.iso.datetime({ offset: true }).nullish(),

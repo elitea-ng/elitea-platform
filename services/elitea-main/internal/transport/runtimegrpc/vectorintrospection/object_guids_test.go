@@ -5,18 +5,17 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type fakeGUIDs struct {
-	asked []objectids.ProjectID
+	asked []int64
 	fail  bool
 }
 
-func (f *fakeGUIDs) Resolve(_ context.Context, projectID objectids.ProjectID, _ vectorv1.Source, namespaceID string, toolkitID objectids.ToolkitID) (string, string, error) {
+func (f *fakeGUIDs) Resolve(_ context.Context, projectID int64, _ vectorv1.Source, namespaceID string, toolkitID int64) (string, string, error) {
 	f.asked = append(f.asked, projectID)
 	if f.fail {
 		return "", "", errors.New("db down")
@@ -28,7 +27,7 @@ func TestResolveObjectGuidsAnswersOnlyConfiguredClients(t *testing.T) {
 	server := newTestServer(t)
 	guids := &fakeGUIDs{}
 	server.WithObjectGUIDs(guids)
-	request := &vectorv1.ResolveObjectGuidsRequest{ProjectId: 7, Source: vectorv1.Source_SOURCE_TOOLKIT_INDEX, NamespaceId: "ns"}
+	request := &vectorv1.ResolveObjectGuidsRequest{ProjectId: "7", Source: vectorv1.Source_SOURCE_TOOLKIT_INDEX, NamespaceId: "ns"}
 
 	response, err := server.ResolveObjectGuids(peerContext("elitea-vector"), request)
 	if err != nil {
@@ -50,7 +49,7 @@ func TestResolveObjectGuidsAnswersOnlyConfiguredClients(t *testing.T) {
 
 func TestResolveObjectGuidsWithoutAResolverOrAProjectIsAnEmptyAnswer(t *testing.T) {
 	server := newTestServer(t)
-	response, err := server.ResolveObjectGuids(peerContext("elitea-vector"), &vectorv1.ResolveObjectGuidsRequest{ProjectId: 7})
+	response, err := server.ResolveObjectGuids(peerContext("elitea-vector"), &vectorv1.ResolveObjectGuidsRequest{ProjectId: "7"})
 	if err != nil || response.GetProjectGuid() != "" || response.GetOwnerGuid() != "" {
 		t.Fatalf("without a resolver: %v %v", response, err)
 	}
@@ -65,7 +64,7 @@ func TestResolveObjectGuidsWithoutAResolverOrAProjectIsAnEmptyAnswer(t *testing.
 func TestResolveObjectGuidsReportsADatabaseFailureAsUnavailable(t *testing.T) {
 	server := newTestServer(t)
 	server.WithObjectGUIDs(&fakeGUIDs{fail: true})
-	_, err := server.ResolveObjectGuids(peerContext("elitea-vector"), &vectorv1.ResolveObjectGuidsRequest{ProjectId: 7})
+	_, err := server.ResolveObjectGuids(peerContext("elitea-vector"), &vectorv1.ResolveObjectGuidsRequest{ProjectId: "7"})
 	if status.Code(err) != codes.Unavailable {
 		t.Fatalf("got %v, want Unavailable", err)
 	}

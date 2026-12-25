@@ -75,8 +75,8 @@ function adminHandlers(calls: Calls, items: unknown[], respond?: () => Response)
       expect(new URL(request.url).searchParams.getAll('type')).toEqual(['sql']);
       return HttpResponse.json({
         items: [
-          { id: 9, label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: 1, shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
-          { id: 10, label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: 1, shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: 9, label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: 10, label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
         ],
         total: 2,
         offset: 0,

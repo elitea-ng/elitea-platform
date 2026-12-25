@@ -327,77 +327,21 @@ func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID int) []ownedToken {
 
 /* ── database bootstrap ────────────────────────────────────────────────── */
 
-// newFirstLoginPool extends the provisioning fixture with the three tables the
-// grants write, in the shape internal/db/schema/auth_core_baseline.sql creates
-// them, and seeds the roles a real deployment's migration seeds.
+// newFirstLoginPool is a private converted (GUID) database: the catalog of a
+// fresh install, with the roles a deployment's migrations seed, the role
+// history of the grants, the project binding and the security audit outbox the
+// bootstrap grant appends its admin.access.changed event to (ADR-0059 R1.5).
+// The test adds only the administration role `user` when the catalog has none.
 func newFirstLoginPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newProvisioningPool(t)
-	ctx := context.Background()
-
-	_, err := pool.Exec(ctx, `
-		CREATE TABLE auth_core__token (
-			id serial PRIMARY KEY,
-			uuid varchar(36),
-			expires timestamp without time zone,
-			user_id integer REFERENCES auth_core__user (id)
-				ON UPDATE CASCADE ON DELETE CASCADE,
-			name text,
-			admin_access text NOT NULL DEFAULT 'none',
-			admin_scopes text[] NOT NULL DEFAULT '{}'
-		);
-		CREATE UNIQUE INDEX ix_auth_core__token_uuid ON auth_core__token (uuid);
-		CREATE TABLE auth_core__role (
-			id serial PRIMARY KEY,
-			name varchar(64) NOT NULL,
-			mode varchar(64) NOT NULL,
-			UNIQUE (name, mode)
-		);
-		CREATE TABLE auth_core__user_role (
-			id serial PRIMARY KEY,
-			user_id integer NOT NULL REFERENCES auth_core__user (id) ON DELETE CASCADE,
-			role_id integer NOT NULL REFERENCES auth_core__role (id) ON DELETE CASCADE,
-			UNIQUE (user_id, role_id)
-		);
-		-- The grants that say who is a global administrator: the list applies
-		-- only while nobody holds admin.auth.users.super_admin (issue 2589).
-		CREATE TABLE auth_core__role_permission (
-			id serial PRIMARY KEY,
-			role_id integer NOT NULL REFERENCES auth_core__role (id) ON DELETE CASCADE,
-			permission varchar(128) NOT NULL,
-			UNIQUE (role_id, permission)
-		);
-		CREATE SCHEMA elitea_identity;
-		CREATE TABLE elitea_identity.token_project_binding (
-			token_id integer PRIMARY KEY REFERENCES auth_core__token (id) ON DELETE CASCADE,
-			project_id integer NOT NULL
-		);
-		INSERT INTO auth_core__role (name, mode) VALUES
-			('super_admin', 'administration'),
-			('admin', 'administration'),
-			('user', 'administration'),
-			('viewer', 'default');
-		INSERT INTO auth_core__role_permission (role_id, permission)
-		SELECT id, 'admin.auth.users.super_admin' FROM auth_core__role
-		WHERE name = 'super_admin' AND mode = 'administration';`)
+	pool := dbtest.New(t).Pool
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO auth_core__role (name, mode)
+		SELECT wanted.name, wanted.mode
+		FROM (VALUES ('user', 'administration')) AS wanted(name, mode)
+		WHERE NOT EXISTS (SELECT 1 FROM auth_core__role AS role
+		                  WHERE role.name = wanted.name AND role.mode = wanted.mode)`)
 	require.NoError(t, err)
-	// The PAT queries the actor issuer runs read secret_hash (shared 0369).
-	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-
-	// The role history the grant writes (issue 2499), from the real shared
-	// migration: it is self-contained and guards its auth_core index.
-	grants, err := fs.ReadFile(platformmigrations.Files, "shared/0260_admin_role_grants.sql")
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(grants))
-	require.NoError(t, err)
-	// The security audit outbox the bootstrap grant appends its
-	// admin.access.changed event to (ADR-0059 R1.5): a grant without it
-	// fails the sign-in.
-	outbox, err := fs.ReadFile(platformmigrations.Files, "shared/0183_security_audit_outbox.sql")
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(outbox))
-	require.NoError(t, err)
-
 	return pool
 }
 
@@ -438,7 +382,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 	require.NoError(t, rows.Err())
 	require.Len(t, events, 1, "the first sign-in of an initial administrator appended %d events", len(events))
 	require.Equal(t, event{
-		partition: "0",
+		partition: securityaudit.PlatformPartitionGUID,
 		subject:   "user/" + strconv.Itoa(userID),
 		action:    "admin.access.role_assignment",
 		principal: "",
@@ -448,7 +392,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 		after:     `["` + identity.InitialAdministrationRole + `"]`,
 	}, events[0])
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 	require.EqualValues(t, 1, report.Checked)
@@ -471,7 +415,8 @@ func TestABootstrapAccessEventNamesTheLockedRoleItAssigned(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
-SELECT id, name, mode, 'declared', 'test' FROM auth_core__role WHERE mode = 'administration' AND name = $1`,
+SELECT id, name, mode, 'declared', 'test' FROM auth_core__role WHERE mode = 'administration' AND name = $1
+ON CONFLICT DO NOTHING`,
 		identity.InitialAdministrationRole)
 	require.NoError(t, err)
 
@@ -486,7 +431,7 @@ FROM elitea_runtime.security_audit_outbox
 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&locked))
 	require.Equal(t, `["`+identity.InitialAdministrationRole+`"]`, locked)
 
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 }

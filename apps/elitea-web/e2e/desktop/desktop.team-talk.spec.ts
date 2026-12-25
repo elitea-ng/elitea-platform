@@ -11,6 +11,9 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+/** The ids of the desktop dev harness's canned data (`src/entries/desktop/devHarnessFloor.ts`). */
+const harnessGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 interface HarnessWindow {
   __harness: {
     ipc: { calls: { started: unknown[] } };
@@ -38,7 +41,7 @@ async function teamThread(page: Page): Promise<void> {
   await expect(chip).toContainText('Coder', { timeout: 150_000 });
   await chip.click();
   await page.getByTestId('thread-add-team').click();
-  await page.getByTestId('thread-add-team-option-3').click();
+  await page.getByTestId(`thread-add-team-option-${harnessGuid(3)}`).click();
   await expect(chip).toContainText('Review crew');
   await page.getByRole('textbox').fill('lint-web is red, please fix it');
   await page.getByTestId('workspace-send-button').click();

@@ -77,7 +77,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 			require.Empty(t, claim.ContentID)
 			require.Empty(t, claim.ImmutableVersion)
 			return RuntimeContextAuthorization{
-				ResourceProjectID: 42,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
 				ActorID:           "900",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
@@ -107,7 +107,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 	var value EliteaClientTokenContext
 	require.NoError(t, json.Unmarshal(response.Body, &value))
 	require.Equal(t, EliteaClientTokenSchemaVersion, value.SchemaVersion)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Equal(t, 1, issueCalls)
 }
@@ -121,7 +121,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: 42,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
 				ActorID:           "900",
 				Initiator:         runtimeContextInitiatorSchedule,
 			}, nil
@@ -132,8 +132,8 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 		}),
 		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
-			require.EqualValues(t, 42, projectID)
-			return ProjectSystemToken{projectID: 42, userID: 777, token: token}, nil
+			require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
+			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: token}, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
@@ -148,7 +148,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 
 	value, err := service.Resolve(context.Background(), ContentClaim{})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Zero(t, actorIssueCalls)
 	require.Equal(t, 1, projectIssueCalls)
@@ -171,11 +171,11 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 		projectID objectids.ProjectID,
 	) (int64, error) {
 		calls++
-		require.EqualValues(t, 42, projectID)
+		require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
 		return 777, nil
 	}))
 	require.NoError(t, err)
-	require.NoError(t, service.CheckProjectSystemIdentity(context.Background(), 42))
+	require.NoError(t, service.CheckProjectSystemIdentity(context.Background(), objectids.ProjectIDFromTestNumber(42)))
 	require.Equal(t, 1, calls)
 
 	_, err = NewProjectSystemIdentityService(nil)
@@ -187,7 +187,7 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	} {
 		refusing, err := NewProjectSystemIdentityService(check)
 		require.NoError(t, err)
-		err = refusing.CheckProjectSystemIdentity(context.Background(), 42)
+		err = refusing.CheckProjectSystemIdentity(context.Background(), objectids.ProjectIDFromTestNumber(42))
 		require.ErrorIs(t, err, ErrContentUnavailable, name)
 		require.Equal(t, runtimeContextStageSystemPATIssuance, runtimeContextUnavailableStage(err), name)
 		require.NotContains(t, err.Error(), "canary", name)
@@ -212,23 +212,23 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 		},
 		{
 			name:          "wrong project",
-			issued:        ProjectSystemToken{projectID: 41, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(41), userID: 777, token: "system-token"},
 			expectedStage: runtimeContextStageSystemPATIssuance,
 		},
 		{
 			name:          "missing system user",
-			issued:        ProjectSystemToken{projectID: 42, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), token: "system-token"},
 			expectedStage: runtimeContextStageSystemPATIssuance,
 		},
 		{
 			name:          "inactive system PAT",
-			issued:        ProjectSystemToken{projectID: 42, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "system-token"},
 			validate:      errors.New("inactive token canary"),
 			expectedStage: runtimeContextStagePATValidation,
 		},
 		{
 			name:          "different principal",
-			issued:        ProjectSystemToken{projectID: 42, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "system-token"},
 			principal:     validActorTokenPrincipal(),
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},
@@ -250,7 +250,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 			service, err := NewEliteaClientTokenServiceWithSchedules(
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return RuntimeContextAuthorization{
-						ResourceProjectID: 42,
+						ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
 						ActorID:           "900",
 						Initiator:         runtimeContextInitiatorSchedule,
 					}, nil
@@ -299,7 +299,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "noncanonical actor",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: 42, ActorID: "0900", Initiator: runtimeContextInitiatorUser,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "0900", Initiator: runtimeContextInitiatorUser,
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -308,7 +308,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "scheduled execution",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: 42, ActorID: "900", Initiator: "schedule",
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: "schedule",
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -339,7 +339,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},
 	}
-	tests[0].authorization.ResourceProjectID = 0
+	tests[0].authorization.ResourceProjectID = objectids.ProjectID{}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			issueCalls := 0
@@ -571,7 +571,7 @@ func runtimeContextCall(ctx context.Context, executionID string, generation uint
 
 func validRuntimeContextAuthorization() RuntimeContextAuthorization {
 	return RuntimeContextAuthorization{
-		ResourceProjectID: 42,
+		ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
 		ActorID:           "900",
 		Initiator:         runtimeContextInitiatorUser,
 	}

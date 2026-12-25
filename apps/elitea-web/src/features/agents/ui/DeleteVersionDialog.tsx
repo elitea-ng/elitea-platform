@@ -8,7 +8,7 @@ import { useDeleteVersion } from '../model/useDeleteVersion';
 import type { UseDeleteVersionResult } from '../model/useDeleteVersion';
 import { VersionReplacementModal } from './VersionReplacementModal';
 import type { AgentId, VersionId } from '@elitea/client-core/ids';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * The confirm step of #147's delete action, and the only place this app
@@ -119,8 +119,8 @@ export function DeleteVersionDialog({
   // ones a request is made with.
   const { doCheckVersionInUse, doDeleteVersion, isDeletingVersion } = useDeleteVersion({
     projectId: projectId ?? '',
-    applicationId: applicationId ?? 0,
-    versionId: versionId ?? 0,
+    applicationId: applicationId ?? '',
+    versionId: versionId ?? '',
   });
 
   // The check runs on every OPENING, not once per mount: this component stays
@@ -147,8 +147,8 @@ export function DeleteVersionDialog({
   const referencingParents = useMemo(
     () =>
       (usage?.referencingParents ?? []).map((parent) => ({
-        application_id: parent.application_id ?? 0,
-        version_id: parent.version_id ?? 0,
+        application_id: parent.application_id ?? '',
+        version_id: parent.version_id ?? '',
         application_name: parent.application_name ?? '',
         version_name: parent.version_name ?? '',
       })),
@@ -157,7 +157,7 @@ export function DeleteVersionDialog({
   const replacementVersions = useMemo(
     () =>
       (usage?.replacementVersions ?? []).map((version) => ({
-        id: version.id ?? 0,
+        id: version.id ?? '',
         name: version.name ?? '',
         created_at: version.created_at ?? undefined,
       })),
@@ -188,10 +188,10 @@ export function DeleteVersionDialog({
      plain dialog's does; the message reaches the caller through `onError`,
      which is where this dialog's host renders it. */
   const handleReplace = useCallback(
-    (replacementId: number | string): void => {
+    (replacementId: string): void => {
       void (async () => {
         setRefusal(undefined);
-        const outcome = await doDeleteVersion(wireId(replacementId));
+        const outcome = await doDeleteVersion(replacementId);
         if (!outcome.ok) {
           const message = outcome.errorMessage ?? t('features.agents.deleteVersion.error', 'Failed to delete this version.');
           setRefusal(message);

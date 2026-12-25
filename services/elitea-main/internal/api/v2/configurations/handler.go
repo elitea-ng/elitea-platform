@@ -119,7 +119,7 @@ type Handler struct {
 	modelDefaults ModelDefaultsManager
 	// modelRowLookup replaces the database read of one row's identity in a
 	// test. nil reads the pool.
-	modelRowLookup func(context.Context, int, string) (deletedModelRow, bool, error)
+	modelRowLookup func(context.Context, objectids.ProjectID, string) (deletedModelRow, bool, error)
 	// modelDefaultRelease runs the background default fan-out of a delete in
 	// a test. nil runs it on a goroutine.
 	modelDefaultRelease func(func())
@@ -174,7 +174,7 @@ func WithConnectionChecker(checker ConnectionChecker) Option {
 // this service a variable it did not read.
 func WithPublicProjectID(projectID objectids.ProjectID) Option {
 	return func(handler *Handler) {
-		if projectID > 0 {
+		if projectID.Valid() {
 			handler.publicProjectID = projectID
 		}
 	}
@@ -447,7 +447,7 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 		return
 	}
 	entries = h.filterAvailableTracingTypes(
-		r.Context(), objectids.ProjectIDFromInt64(availableProjectID(r.URL.Query().Get("project_id"))), entries,
+		r.Context(), availableProjectID(r.URL.Query().Get("project_id")), entries,
 	)
 	if discovery {
 		selected := r.URL.Query().Get("type")
@@ -473,16 +473,12 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 
 // Configuration is the compatibility write/read projection.
 //
-// `project_id` is a NUMBER, and that is not a free choice: the reviewed read
-// route serves the same field from CurrentConfigurationDTO, whose ProjectID is
-// an int32, so it emits `"project_id": 2`. This struct emitted the string
-// `"2"` for the same column. A client that reads both routes — the
+// `project_id` is the project GUID as text, and the type must agree with the
+// reviewed read route, which serves the same field from CurrentConfigurationDTO
+// (also an objectids.ProjectID). A client that reads both routes — the
 // AI-Configuration screen reads the list from one and a single row from the
-// other — then compared a number with a string, and every card reported "No
-// edit permissions" because the two never matched. `int` (not `int32`) keeps
-// the field consistent with `ID` and `AuthorID` in this same struct; the wire
-// type is what has to agree, and a Go `int` and an `int32` both marshal to a
-// JSON number. dto_test.go pins the agreement.
+// other — compares the two values, and every card reported "No edit
+// permissions" once they differed. dto_test.go pins the agreement.
 type Configuration struct {
 	ID         int                 `json:"id"`
 	UUID       string              `json:"uuid,omitempty"`
@@ -857,14 +853,14 @@ func writeConfigurationRowFailure(ctx context.Context, w http.ResponseWriter, pr
 // Without WithPublicProjectID the block stays empty. An empty block is the
 // honest answer: the caller's own schema is a wrong answer, not a fallback.
 func (h *Handler) sharedConfigurationSchema(projectID string, request configurationListQuery) (string, bool) {
-	if !request.includeShared || h.publicProjectID <= 0 {
+	if !request.includeShared || !h.publicProjectID.Valid() {
 		return "", false
 	}
-	callerID, err := objectids.ParseProjectID(projectID)
-	if err != nil || callerID == h.publicProjectID {
+	callerID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed || callerID == h.publicProjectID {
 		return "", false
 	}
-	shared, err := tenantschema.QuoteInt(h.publicProjectID.Int64())
+	shared, err := tenantschema.Quote(h.publicProjectID.String())
 	if err != nil {
 		return "", false
 	}
@@ -1146,8 +1142,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
+	projectIDNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
@@ -1265,9 +1261,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	configType := strVal(body, "type")
-	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	projectIDNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if h.tracingWriteForbidden(ctx, projectIDNumber, configType) {
@@ -1319,9 +1315,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		RETURNING id, uuid::text, created_at
 	`, schema)
 
-	pID, err := objectids.ParseProjectID(projectID)
-	if err != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	pID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	var authorID any
@@ -1380,7 +1376,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	c := Configuration{
 		ID:        id,
 		UUID:      uuid,
-		ProjectID: objectids.ProjectIDFromInt64(int64(int(pID.Int64()))),
+		ProjectID: pID,
 		Label:     label,
 		Name:      title,
 		Type:      configType,
@@ -1489,9 +1485,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	pID, convErr := objectids.ParseProjectID(projectID)
-	if convErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	pID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if h.pool == nil {
@@ -1836,9 +1832,9 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	projectNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	projectNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	// A tracing row is deleted only by a caller who manages tracing, as it is
@@ -1916,17 +1912,13 @@ func (h *Handler) inConfigurationTx(ctx context.Context, write func(pgx.Tx) erro
 
 // Model is the compatibility projection of the model list.
 //
-// `project_id` is a NUMBER here for the same reason it is one on
-// Configuration above. The reviewed model list serves
-// CurrentModelCatalogItem, whose ProjectID is an int32
-// (internal/application/configurations/models.go), so that route emits
-// `"project_id": 2`. This struct emitted the string `"2"` for the same
-// column. ELITEA_CONFIGURATIONS_ENABLED selects which of the two routes
-// answers, so one deployment gave a client a number and another gave it a
-// string, and a client that compares the value with `===` breaks on exactly
-// one of them. `int` (not `int32`) keeps the field consistent with `ID` and
-// `ConfigID` in this same struct; a Go `int` and an `int32` both marshal to a
-// JSON number. dto_test.go pins the agreement.
+// `project_id` is the project GUID as text here for the same reason it is on
+// Configuration above. The reviewed model list serves CurrentModelCatalogItem,
+// whose ProjectID is an objectids.ProjectID
+// (internal/application/configurations/models.go).
+// ELITEA_CONFIGURATIONS_ENABLED selects which of the two routes answers, and a
+// client that compares the value with `===` must see the same type on both.
+// dto_test.go pins the agreement.
 type Model struct {
 	ID         int                 `json:"id"`
 	Name       string              `json:"name"`
@@ -1992,7 +1984,7 @@ func (h *Handler) ListModels(w http.ResponseWriter, r *http.Request) {
 		}
 		m.ConfigID = m.ID
 		m.ConfigName = m.Name
-		m.ProjectID = objectids.ProjectIDFromInt64(int64(int(dbProjectID.Int64())))
+		m.ProjectID = dbProjectID
 		m.IsDefault = false
 		if dataBytes != nil {
 			if err := json.Unmarshal(dataBytes, &m.Data); err != nil {

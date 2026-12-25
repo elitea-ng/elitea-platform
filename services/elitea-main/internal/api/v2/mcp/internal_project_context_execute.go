@@ -47,7 +47,7 @@ func (executor *handlerInternalProjectContextExecutor) Execute(
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal project context executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || actorID <= 0 {
 		return internalApplicationExecution{}, errors.New("internal project context request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
@@ -56,7 +56,7 @@ func (executor *handlerInternalProjectContextExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
+	params := map[string]string{"projectID": projectID.String()}
 
 	switch operation {
 	case internalGetProjectContext:

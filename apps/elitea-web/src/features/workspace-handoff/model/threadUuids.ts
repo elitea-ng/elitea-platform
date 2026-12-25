@@ -6,13 +6,15 @@
  * Kept per folder on this machine in the `el.` namespace, like the thread
  * list itself: logout's `clearNamespace()` sweep wipes it.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { createStorage } from '@/shared/lib/storage';
 
 const key = (workspaceId: string): string => `desktop.workspace.${workspaceId}.threadUuids`;
 
 function isMap(raw: unknown): Record<string, string> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('not a map');
-  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && parseObjectId(entry[0]) !== null));
 }
 
 /** Conversation id → UUID. Never throws: unavailable or corrupt storage reads as none. */

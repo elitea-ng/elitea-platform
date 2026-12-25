@@ -13,7 +13,7 @@ package auditexport
 // clientKeyFile of an operator sink. Every connection dials through the
 // audit export egress guard, as the webhook does.
 //
-// Two formats: cef (a CEF:0 line as the MSG) and json (the elitea.audit.v1
+// Two formats: cef (a CEF:0 line as the MSG) and json (the elitea.audit.v2
 // envelope event as the MSG). Every value an event carries passes an
 // escape function before it reaches a line (cef.go, syslog_format.go):
 // there is no concatenation of an event field into a line.

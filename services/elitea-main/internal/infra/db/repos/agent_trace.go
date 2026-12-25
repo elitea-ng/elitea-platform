@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -188,7 +187,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -197,7 +196,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
+		projectDatabaseID,
 	)
 	if err != nil {
 		return err
@@ -278,7 +277,7 @@ func (p *postgresCurrentAgentTraceProjector) currentSchemaReady(
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
 ) (string, bool, error) {
-	if tx == nil || projectID <= 0 {
+	if tx == nil || !projectID.Valid() {
 		return "", false, errors.New("invalid current agent trace schema binding")
 	}
 	schema, err := currentProjectSchema(projectID)
@@ -459,7 +458,7 @@ func loadCurrentAgentTraceBinding(
 	row, err := querier.GetCurrentAgentTraceBinding(ctx, sqlcgen.GetCurrentAgentTraceBindingParams{
 		ExecutionID: executionID,
 		Generation:  int64(generation),
-		ProjectID:   int32(projectID.Int64()),
+		ProjectID:   projectID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return currentAgentTraceBinding{}, false, nil
@@ -489,7 +488,7 @@ FROM %s AS message_group
 JOIN %s AS conversation
   ON conversation.id = message_group.conversation_id
 WHERE message_group.uuid::text = $1
-  AND conversation.uuid::text = $2
+  AND conversation.id::text = $2
   AND message_group.task_id = $3
   AND message_group.meta->>'execution_generation' = $4
 FOR UPDATE OF message_group`,
@@ -1913,8 +1912,10 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "name")
 		}
 		if target == "" && kind != "" && inputs != nil {
-			if id, ok := currentAgentPositiveInteger(inputs["id"]); ok {
-				target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s #%d", kind, id), currentAgentDisplayTargetMaxRunes)
+			if text, isText := inputs["id"].(string); isText {
+				if id, ok := objectids.Param[objectids.ObjectID](text); ok {
+					target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s %s", kind, id), currentAgentDisplayTargetMaxRunes)
+				}
 			}
 		}
 	}
@@ -1984,7 +1985,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
 			// here would store a guess as a fact, so it is never done.
-			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)),
+			ToolkitID:   currentAgentToolkitIDAttr(row.attrs),
 			ToolkitName: currentAgentToolkitAttr(row.attrs, "toolkit_name"),
 			ToolkitType: currentAgentToolkitAttr(row.attrs, "toolkit_type"),
 			ToolName:    row.toolName,
@@ -2067,7 +2068,7 @@ func currentAgentToolkitAttr(attrs map[string]any, key string) string {
 
 // currentAgentToolkitIDAttr reads the optional toolkit id out of the same two
 // nested places as currentAgentToolkitAttr. Zero means "not named".
-func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
+func currentAgentToolkitIDAttr(attrs map[string]any) objectids.ToolkitID {
 	if id, ok := currentAgentToolkitID(currentAgentMap(attrs, "metadata")["toolkit_id"]); ok {
 		return id
 	}
@@ -2076,16 +2077,17 @@ func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
 	return id
 }
 
-// currentAgentToolkitID accepts a positive whole number in any shape a JSON
-// decode or a jsonb round trip produces. Anything else is not an id.
-func currentAgentToolkitID(value any) (int64, bool) {
-	if number, ok := value.(float64); ok {
-		if number <= 0 || number != math.Trunc(number) || number > math.MaxInt64/2 {
-			return 0, false
-		}
-		return int64(number), true
+// currentAgentToolkitID accepts the canonical GUID text of a toolkit, as a JSON
+// decode or a jsonb round trip produces it. Anything else (a number, other
+// text, the nil GUID) is not an id.
+func currentAgentToolkitID(value any) (objectids.ToolkitID, bool) {
+	switch typed := value.(type) {
+	case string:
+		return objectids.Param[objectids.ToolkitID](typed)
+	case objectids.ToolkitID:
+		return typed, typed.Valid()
 	}
-	return currentAgentPositiveInteger(value)
+	return objectids.ToolkitID{}, false
 }
 
 // toolRecordsAvailable probes the analytics record table, caching only the

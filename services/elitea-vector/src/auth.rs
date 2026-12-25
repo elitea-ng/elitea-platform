@@ -228,6 +228,22 @@ impl TokenGrant {
     }
 }
 
+/// A project id as a request names it: a canonical GUID, not the nil GUID.
+fn parse_project(text: &str) -> Result<ProjectId, Status> {
+    text.parse::<ProjectId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or_else(|| Status::invalid_argument("project_id must be a canonical lower-case GUID"))
+}
+
+/// A toolkit id as a request names it: a canonical GUID, not the nil GUID.
+fn parse_toolkit(text: &str) -> Result<ToolkitId, Status> {
+    text.parse::<ToolkitId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or_else(|| Status::invalid_argument("toolkit_id must be a canonical lower-case GUID"))
+}
+
 /// An admitted caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caller {
@@ -241,15 +257,19 @@ impl Caller {
     /// The project a request works in.
     ///
     /// A token caller works in its token's project: a request may leave
-    /// `requested` at 0 or repeat that project, and any other value is
-    /// `PERMISSION_DENIED`. An administrator must name a project.
+    /// `requested` empty or repeat that project, and any other value is
+    /// `PERMISSION_DENIED`. An administrator must name a project. `requested`
+    /// is a canonical GUID; any other text, the nil GUID included, is refused.
     ///
     /// # Errors
-    /// As above.
-    pub fn project(&self, requested: i64) -> Result<ProjectId, Status> {
+    /// As above; `INVALID_ARGUMENT` for text that is not a canonical GUID.
+    pub fn project(&self, requested: &str) -> Result<ProjectId, Status> {
         match self {
             Self::Token(grant) => {
-                if requested == 0 || requested == grant.project_id.as_i64() {
+                if requested.is_empty() {
+                    return Ok(grant.project_id);
+                }
+                if parse_project(requested)? == grant.project_id {
                     Ok(grant.project_id)
                 } else {
                     Err(Status::permission_denied(
@@ -258,12 +278,12 @@ impl Caller {
                 }
             }
             Self::Admin(_) => {
-                if requested > 0 {
-                    Ok(ProjectId::from_i64(requested))
-                } else {
+                if requested.is_empty() {
                     Err(Status::invalid_argument(
                         "an administrator request must name project_id",
                     ))
+                } else {
+                    parse_project(requested)
                 }
             }
         }
@@ -319,9 +339,10 @@ impl Caller {
     /// What a MEMORY request works under: the owner from the TOKEN and the
     /// toolkit the worker named.
     ///
-    /// * `source` is not memory: `memory_scope` and `toolkit_id` must be unset,
+    /// * `source` is not memory: `memory_scope` must be unset and `toolkit_id`
+    ///   empty,
     ///   and the answer is `None`.
-    /// * `source` is memory: `memory_scope` and a positive `toolkit_id` are
+    /// * `source` is memory: `memory_scope` and a canonical-GUID `toolkit_id` are
     ///   required. PROJECT is the literal `project` owner. PERSONAL is
     ///   `user:<id>` of the token's user, refused when the token names no user
     ///   or elitea-main did not allow personal memory for the claim (it
@@ -336,7 +357,7 @@ impl Caller {
         &self,
         source: i32,
         memory_scope: i32,
-        toolkit_id: i64,
+        toolkit_id: &str,
         write: bool,
     ) -> Result<Option<MemoryBinding>, Status> {
         self.binding_checked(source, memory_scope, toolkit_id, write, true)
@@ -355,7 +376,7 @@ impl Caller {
         &self,
         source: i32,
         memory_scope: i32,
-        toolkit_id: i64,
+        toolkit_id: &str,
     ) -> Result<(), Status> {
         self.binding_checked(source, memory_scope, toolkit_id, false, false)
             .map(|_| ())
@@ -365,13 +386,13 @@ impl Caller {
         &self,
         source: i32,
         memory_scope: i32,
-        toolkit_id: i64,
+        toolkit_id: &str,
         write: bool,
         per_moment: bool,
     ) -> Result<Option<MemoryBinding>, Status> {
         let is_memory = source == pb::Source::Memory as i32;
         if !is_memory {
-            return if memory_scope == pb::MemoryScope::Unspecified as i32 && toolkit_id == 0 {
+            return if memory_scope == pb::MemoryScope::Unspecified as i32 && toolkit_id.is_empty() {
                 Ok(None)
             } else {
                 Err(Status::invalid_argument(
@@ -384,19 +405,17 @@ impl Caller {
                 "memory.administrator: an administrator has no memory scope; use `DeleteMemoryUser` or `DeleteMemoryToolkit`",
             ));
         };
-        if toolkit_id <= 0 {
+        if toolkit_id.is_empty() {
             return Err(Status::invalid_argument(
                 "toolkit_id is required for the memory source",
             ));
         }
+        let toolkit_id = parse_toolkit(toolkit_id)?;
         // The toolkit must be one the run was given: elitea-main froze them
         // from the run's own project, so this also binds the toolkit to the
         // token's project (the point's project_id and the scope of every
         // operation are the token's).
-        if !grant
-            .memory_toolkit_ids
-            .contains(&ToolkitId::from_i64(toolkit_id))
-        {
+        if !grant.memory_toolkit_ids.contains(&toolkit_id) {
             return Err(Status::permission_denied(
                 "memory.toolkit_not_in_run: this run was not given that memory toolkit",
             ));
@@ -429,10 +448,7 @@ impl Caller {
                 ));
             }
         };
-        Ok(Some(MemoryBinding {
-            owner,
-            toolkit_id: ToolkitId::from_i64(toolkit_id),
-        }))
+        Ok(Some(MemoryBinding { owner, toolkit_id }))
     }
 
     /// Refuses a token caller: the operation is for administrators.
@@ -601,34 +617,6 @@ impl GrpcIntrospector {
         })
     }
 
-    /// Asks elitea-main for the GUIDs of the project and owner of a namespace
-    /// (ADR-0068). The answer is read from its database; nothing the caller of
-    /// this service sent is part of it but the verified project number.
-    ///
-    /// # Errors
-    /// `UNIMPLEMENTED` from an elitea-main that does not know the question yet.
-    /// `UNAVAILABLE` when elitea-main cannot be asked or does not answer in
-    /// time.
-    pub async fn resolve_object_guids(
-        &self,
-        request: pb::ResolveObjectGuidsRequest,
-    ) -> Result<pb::ResolveObjectGuidsResponse, Status> {
-        let mut client = TokenIntrospectionServiceClient::clone(&self.client.load());
-        tokio::time::timeout(self.timeout, client.resolve_object_guids(request))
-            .await
-            .map_err(|_| Status::unavailable("elitea-main did not answer in time"))?
-            .map(tonic::Response::into_inner)
-            .map_err(|status| {
-                tracing::warn!(code = ?status.code(), "resolving GUIDs failed");
-                // An older elitea-main during a rolling upgrade: the caller
-                // must be able to tell it from one that cannot be reached.
-                if status.code() == tonic::Code::Unimplemented {
-                    return Status::unimplemented("elitea-main does not answer GUID questions yet");
-                }
-                Status::unavailable("elitea-main could not resolve GUIDs")
-            })
-    }
-
     /// Uses `channel` for every call from now on; calls already in flight
     /// finish on the old one.
     pub fn replace_channel(&self, channel: Channel) {
@@ -678,8 +666,9 @@ impl Introspector for GrpcIntrospector {
 #[must_use]
 pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> Option<TokenGrant> {
     let kind = pb::TokenKind::try_from(response.kind).ok()?;
+    let project = parse_project(&response.project_id).ok();
     if !response.active
-        || response.project_id <= 0
+        || project.is_none()
         || response.expires_at_unix <= now
         || response.principal.is_empty()
         || !matches!(
@@ -711,7 +700,7 @@ pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> 
         return None;
     }
     Some(TokenGrant {
-        project_id: ProjectId::from_i64(response.project_id),
+        project_id: project?,
         principal: response.principal.clone(),
         kind,
         expires_at_unix: response.expires_at_unix,
@@ -727,9 +716,7 @@ pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> 
             response
                 .memory_toolkit_ids
                 .iter()
-                .copied()
-                .filter(|id| *id > 0)
-                .map(ToolkitId::from_i64)
+                .filter_map(|id| parse_toolkit(id).ok())
                 .collect()
         } else {
             Vec::new()
@@ -1107,21 +1094,46 @@ mod tests {
         }
     }
 
-    fn grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
+    /// The canonical GUID text of test number `n`.
+    fn text(n: u128) -> String {
+        ProjectId::from_test_number(n).to_string()
+    }
+
+    /// A valid GUID written in upper case. A number-made id (`text`) holds only
+    /// the digits 0 to 9, so upper-casing it changes nothing: this one has
+    /// letters.
+    fn upper_case_guid() -> String {
+        let id = "00000000-0000-0000-0000-0000000000AB".to_owned();
+        assert!(
+            ProjectId::parse_lenient(&id).is_some(),
+            "valid once lower-cased"
+        );
+        id
+    }
+
+    /// A toolkit id as a request writes it: 0 is no toolkit.
+    fn toolkit_text(n: u128) -> String {
+        if n == 0 { String::new() } else { text(n) }
+    }
+
+    fn grant(project_id: u128, expires_at_unix: i64) -> TokenGrant {
         TokenGrant {
-            project_id: ProjectId::from_i64(project_id),
+            project_id: ProjectId::from_test_number(project_id),
             principal: "user:1".to_owned(),
             kind: pb::TokenKind::EngineCallback,
             expires_at_unix,
             sources: vec![pb::Source::Deepwiki],
             personal_memory_allowed: false,
             project_memory_write_refused: false,
-            memory_toolkit_ids: vec![ToolkitId::from_i64(5), ToolkitId::from_i64(9)],
+            memory_toolkit_ids: vec![
+                ToolkitId::from_test_number(5),
+                ToolkitId::from_test_number(9),
+            ],
             conversation_unbound: false,
         }
     }
 
-    fn claim_grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
+    fn claim_grant(project_id: u128, expires_at_unix: i64) -> TokenGrant {
         TokenGrant {
             kind: pb::TokenKind::WorkerClaim,
             sources: vec![pb::Source::ToolkitIndex],
@@ -1275,7 +1287,7 @@ mod tests {
     fn conversation_unbound_defaults_to_asking_and_holds_only_for_a_claim() {
         let answer = |kind: pb::TokenKind, unbound| pb::IntrospectTokenResponse {
             active: true,
-            project_id: 7,
+            project_id: text(7),
             principal: "user:42".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,
@@ -1380,7 +1392,7 @@ mod tests {
         let now = 1_000;
         let response = pb::IntrospectTokenResponse {
             active: true,
-            project_id: 7,
+            project_id: text(7),
             principal: "user:1".to_owned(),
             kind: pb::TokenKind::WorkerClaim as i32,
             expires_at_unix: now + 60,
@@ -1410,7 +1422,7 @@ mod tests {
             ..claim_grant(7, 100_000)
         });
         let status = refused
-            .memory_binding(MEMORY, PROJECT, 5, true)
+            .memory_binding(MEMORY, PROJECT, &toolkit_text(5), true)
             .expect_err("write after a personal read");
         assert_eq!(status.code(), tonic::Code::PermissionDenied);
         assert!(
@@ -1418,7 +1430,11 @@ mod tests {
                 .message()
                 .starts_with("memory.project_write_after_personal_read")
         );
-        assert!(refused.memory_binding(MEMORY, PROJECT, 5, false).is_ok());
+        assert!(
+            refused
+                .memory_binding(MEMORY, PROJECT, &toolkit_text(5), false)
+                .is_ok()
+        );
     }
 
     /// Slow enough that every concurrent request arrives while the first
@@ -1669,22 +1685,6 @@ mod tests {
                 .expect("answered")
                 .is_none()
         );
-
-        // A GUID question: an older elitea-main says UNIMPLEMENTED, and a write
-        // goes on without the keys only for that; any other failure is
-        // UNAVAILABLE.
-        for (code, expected) in [
-            (tonic::Code::Unimplemented, tonic::Code::Unimplemented),
-            (tonic::Code::PermissionDenied, tonic::Code::Unavailable),
-            (tonic::Code::Internal, tonic::Code::Unavailable),
-        ] {
-            *answer.lock().expect("lock") = Err(code);
-            let refused = introspector
-                .resolve_object_guids(pb::ResolveObjectGuidsRequest::default())
-                .await
-                .expect_err("refused");
-            assert_eq!(refused.code(), expected);
-        }
     }
 
     #[tokio::test]
@@ -1848,16 +1848,34 @@ mod tests {
     #[test]
     fn a_token_caller_cannot_name_another_project() {
         let caller = Caller::Token(grant(7, i64::MAX));
-        assert_eq!(caller.project(0).expect("own"), ProjectId::from_i64(7));
-        assert_eq!(caller.project(7).expect("own"), ProjectId::from_i64(7));
         assert_eq!(
-            caller.project(8).expect_err("other").code(),
+            caller.project("").expect("own"),
+            ProjectId::from_test_number(7)
+        );
+        assert_eq!(
+            caller.project(&text(7)).expect("own"),
+            ProjectId::from_test_number(7)
+        );
+        assert_eq!(
+            caller.project(&text(8)).expect_err("other").code(),
             tonic::Code::PermissionDenied
         );
+        // Text that is not a canonical GUID is refused, not read as a number.
+        for bad in ["7", &upper_case_guid(), &text(0)] {
+            assert_eq!(
+                caller.project(bad).expect_err(bad).code(),
+                tonic::Code::InvalidArgument,
+                "{bad}"
+            );
+        }
         assert!(caller.require_admin().is_err());
         let admin = Caller::Admin("dns:elitea-main".to_owned());
-        assert_eq!(admin.project(8).expect("named"), ProjectId::from_i64(8));
-        assert!(admin.project(0).is_err());
+        assert_eq!(
+            admin.project(&text(8)).expect("named"),
+            ProjectId::from_test_number(8)
+        );
+        assert!(admin.project("").is_err());
+        assert!(admin.project("8").is_err());
         assert!(admin.require_token().is_err());
     }
 
@@ -1865,7 +1883,7 @@ mod tests {
     fn incomplete_answers_admit_nothing() {
         let good = pb::IntrospectTokenResponse {
             active: true,
-            project_id: 7,
+            project_id: text(7),
             principal: "user:1".to_owned(),
             kind: pb::TokenKind::EngineCallback as i32,
             expires_at_unix: 2_000,
@@ -1885,7 +1903,19 @@ mod tests {
                 ..good.clone()
             },
             pb::IntrospectTokenResponse {
-                project_id: 0,
+                project_id: String::new(),
+                ..good.clone()
+            },
+            pb::IntrospectTokenResponse {
+                project_id: "7".to_owned(),
+                ..good.clone()
+            },
+            pb::IntrospectTokenResponse {
+                project_id: text(0),
+                ..good.clone()
+            },
+            pb::IntrospectTokenResponse {
+                project_id: upper_case_guid(),
                 ..good.clone()
             },
             pb::IntrospectTokenResponse {
@@ -1923,14 +1953,17 @@ mod tests {
 
     fn memory_grant(principal: &str, kind: pb::TokenKind, personal: bool) -> TokenGrant {
         TokenGrant {
-            project_id: ProjectId::from_i64(7),
+            project_id: ProjectId::from_test_number(7),
             principal: principal.to_owned(),
             kind,
             expires_at_unix: i64::MAX,
             sources: vec![pb::Source::Memory],
             personal_memory_allowed: personal,
             project_memory_write_refused: false,
-            memory_toolkit_ids: vec![ToolkitId::from_i64(5), ToolkitId::from_i64(9)],
+            memory_toolkit_ids: vec![
+                ToolkitId::from_test_number(5),
+                ToolkitId::from_test_number(9),
+            ],
             conversation_unbound: false,
         }
     }
@@ -1943,11 +1976,11 @@ mod tests {
     impl OwnerOf for Caller {
         fn owner_of(&self, source: i32, scope: i32) -> Result<Option<String>, Status> {
             let toolkit = if source == pb::Source::Memory as i32 {
-                5
+                toolkit_text(5)
             } else {
-                0
+                String::new()
             };
-            self.memory_binding(source, scope, toolkit, false)
+            self.memory_binding(source, scope, &toolkit, false)
                 .map(|binding| binding.map(|binding| binding.owner))
         }
     }
@@ -2059,15 +2092,15 @@ mod tests {
     fn a_memory_binding_names_the_toolkit_and_requires_it() {
         let claim = Caller::Token(memory_grant("user:42", pb::TokenKind::WorkerClaim, true));
         let binding = claim
-            .memory_binding(MEMORY, PROJECT, 9, false)
+            .memory_binding(MEMORY, PROJECT, &toolkit_text(9), false)
             .expect("binding")
             .expect("some");
-        assert_eq!(binding.toolkit_id, ToolkitId::from_i64(9));
+        assert_eq!(binding.toolkit_id, ToolkitId::from_test_number(9));
         assert_eq!(binding.owner, "project");
-        for toolkit in [0, -1] {
+        for toolkit in [String::new(), text(0), "5".to_owned(), upper_case_guid()] {
             assert_eq!(
                 claim
-                    .memory_binding(MEMORY, PROJECT, toolkit, false)
+                    .memory_binding(MEMORY, PROJECT, &toolkit, false)
                     .expect_err("toolkit")
                     .code(),
                 tonic::Code::InvalidArgument
@@ -2076,7 +2109,7 @@ mod tests {
         // Another source takes no toolkit.
         assert_eq!(
             claim
-                .memory_binding(pb::Source::ToolkitIndex as i32, 0, 9, false)
+                .memory_binding(pb::Source::ToolkitIndex as i32, 0, &toolkit_text(9), false)
                 .expect_err("toolkit")
                 .code(),
             tonic::Code::InvalidArgument
@@ -2085,7 +2118,7 @@ mod tests {
         // a toolkit id of another project) is refused, in both scopes.
         for scope in [PROJECT, PERSONAL] {
             let status = claim
-                .memory_binding(MEMORY, scope, 77, false)
+                .memory_binding(MEMORY, scope, &toolkit_text(77), false)
                 .expect_err("not the run's toolkit");
             assert_eq!(status.code(), tonic::Code::PermissionDenied);
             assert!(
@@ -2104,8 +2137,16 @@ mod tests {
             project_memory_write_refused: true,
             ..memory_grant("user:42", pb::TokenKind::WorkerClaim, false)
         });
-        assert!(cached.precheck_memory(MEMORY, PERSONAL, 5).is_ok());
-        assert!(cached.precheck_memory(MEMORY, PROJECT, 5).is_ok());
+        assert!(
+            cached
+                .precheck_memory(MEMORY, PERSONAL, &toolkit_text(5))
+                .is_ok()
+        );
+        assert!(
+            cached
+                .precheck_memory(MEMORY, PROJECT, &toolkit_text(5))
+                .is_ok()
+        );
         // Fixed reasons are refused before elitea-main is asked (and so
         // before a personal read could be recorded).
         for (toolkit, scope, code) in [
@@ -2115,7 +2156,7 @@ mod tests {
         ] {
             assert_eq!(
                 cached
-                    .precheck_memory(MEMORY, scope, toolkit)
+                    .precheck_memory(MEMORY, scope, &toolkit_text(toolkit))
                     .expect_err("fixed")
                     .code(),
                 code
@@ -2124,7 +2165,7 @@ mod tests {
         let no_user = Caller::Token(memory_grant("service", pb::TokenKind::WorkerClaim, true));
         assert_eq!(
             no_user
-                .precheck_memory(MEMORY, PERSONAL, 5)
+                .precheck_memory(MEMORY, PERSONAL, &toolkit_text(5))
                 .expect_err("no user")
                 .code(),
             tonic::Code::PermissionDenied
@@ -2135,21 +2176,24 @@ mod tests {
     fn the_run_s_memory_toolkits_survive_introspection_only_for_a_worker_claim() {
         let answer = |kind: pb::TokenKind| pb::IntrospectTokenResponse {
             active: true,
-            project_id: 7,
+            project_id: text(7),
             principal: "user:42".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,
             allowed_sources: vec![pb::Source::Memory as i32],
             personal_memory_allowed: false,
             project_memory_write_refused: false,
-            memory_toolkit_ids: vec![3, 0, -4, 8],
+            memory_toolkit_ids: vec![text(3), String::new(), text(0), "8".to_owned(), text(8)],
             conversation_unbound: false,
         };
         assert_eq!(
             grant_from_response(&answer(pb::TokenKind::WorkerClaim), 1_000)
                 .expect("claim")
                 .memory_toolkit_ids,
-            vec![ToolkitId::from_i64(3), ToolkitId::from_i64(8)]
+            vec![
+                ToolkitId::from_test_number(3),
+                ToolkitId::from_test_number(8)
+            ]
         );
         assert_eq!(
             grant_from_response(&answer(pb::TokenKind::EngineCallback), 1_000)
@@ -2163,7 +2207,7 @@ mod tests {
     fn personal_memory_survives_introspection_only_for_a_worker_claim() {
         let answer = |kind: pb::TokenKind, personal| pb::IntrospectTokenResponse {
             active: true,
-            project_id: 7,
+            project_id: text(7),
             principal: "user:42".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,

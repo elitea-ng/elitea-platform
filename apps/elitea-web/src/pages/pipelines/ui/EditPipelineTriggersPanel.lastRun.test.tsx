@@ -35,7 +35,7 @@ function serve(schedule: Record<string, unknown>): void {
 }
 
 function renderPanel(): void {
-  renderPipelinesRoute(<EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={false} />, '/pipelines/all/42', { projectId: '9' });
+  renderPipelinesRoute(<EditPipelineTriggersPanel projectId="00000009-0000-4000-8001-000000000000" versionId="00000001-0000-4000-8001-000000000000" isReadOnly={false} />, '/pipelines/all/42', { projectId: '00000009-0000-4000-8001-000000000000' });
 }
 
 beforeEach(() => {

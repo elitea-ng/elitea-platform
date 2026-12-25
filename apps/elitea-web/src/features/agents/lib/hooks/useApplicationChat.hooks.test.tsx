@@ -43,7 +43,7 @@ function baseParams(overrides: Partial<UseApplicationChatParams> = {}): UseAppli
   return {
     applicationId: 'app-1',
     applicationName: 'My App',
-    applicationVersionDetails: { id: 5, welcome_message: 'Hi there' },
+    applicationVersionDetails: { id: '00000005-0000-4000-8001-000000000000', welcome_message: 'Hi there' },
     projectId: 'proj-1',
     setFieldValue: vi.fn(),
     onRestoreConversationComplete: vi.fn(),
@@ -208,7 +208,7 @@ describe('useApplicationChat', () => {
     );
     const client = createTestSocketClient();
     const restoredConversationData = {
-      id: 99,
+      id: '00000099-0000-4000-8001-000000000000',
       uuid: 'uuid-99',
       chat_history: [],
       participants: [{ id: '2', entityName: 'application' as const, entitySettings: { toolkitType: 'bar' } }],
@@ -216,17 +216,17 @@ describe('useApplicationChat', () => {
     const { result, rerender } = renderHook((p: UseApplicationChatParams) => useApplicationChat(p), {
       wrapper: createWrapper(client),
       initialProps: baseParams({
-        applicationVersionDetails: { id: 5 },
-        restoredConversationID: 99,
+        applicationVersionDetails: { id: '00000005-0000-4000-8001-000000000000' },
+        restoredConversationID: '00000099-0000-4000-8001-000000000000',
         restoredConversationData,
       }),
     });
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(99));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000099-0000-4000-8001-000000000000'));
     expect(result.current.activeParticipant?.entitySettings).toEqual({ toolkitType: 'bar' });
 
-    rerender(baseParams({ applicationVersionDetails: { id: 6 }, restoredConversationID: 99, restoredConversationData }));
+    rerender(baseParams({ applicationVersionDetails: { id: '00000006-0000-4000-8001-000000000000' }, restoredConversationID: '00000099-0000-4000-8001-000000000000', restoredConversationData }));
 
-    await waitFor(() => expect(result.current.activeParticipant?.entitySettings).toMatchObject({ version_id: 6 }));
+    await waitFor(() => expect(result.current.activeParticipant?.entitySettings).toMatchObject({ version_id: '00000006-0000-4000-8001-000000000000' }));
     // The replace endpoint spreads the participant's PRIOR entitySettings first, so `foo` survives the merge.
     expect(result.current.activeParticipant?.entitySettings).toMatchObject({ toolkitType: 'bar' });
   });
@@ -240,7 +240,7 @@ describe('useApplicationChat', () => {
     const client = createTestSocketClient();
     const onError = vi.fn();
     const restoredConversationData = {
-      id: 99,
+      id: '00000099-0000-4000-8001-000000000000',
       uuid: 'uuid-99',
       chat_history: [],
       participants: [{ id: '2', entityName: 'application' as const, entitySettings: {} }],
@@ -249,14 +249,14 @@ describe('useApplicationChat', () => {
       wrapper: createWrapper(client),
       initialProps: baseParams({
         onError,
-        applicationVersionDetails: { id: 5 },
-        restoredConversationID: 99,
+        applicationVersionDetails: { id: '00000005-0000-4000-8001-000000000000' },
+        restoredConversationID: '00000099-0000-4000-8001-000000000000',
         restoredConversationData,
       }),
     });
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(99));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000099-0000-4000-8001-000000000000'));
 
-    rerender(baseParams({ onError, applicationVersionDetails: { id: 7 }, restoredConversationID: 99, restoredConversationData }));
+    rerender(baseParams({ onError, applicationVersionDetails: { id: '00000007-0000-4000-8001-000000000000' }, restoredConversationID: '00000099-0000-4000-8001-000000000000', restoredConversationData }));
 
     expect(result.current.activeConversation).not.toBeNull();
     expect(onError).not.toHaveBeenCalled();

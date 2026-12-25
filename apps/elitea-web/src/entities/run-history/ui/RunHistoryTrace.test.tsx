@@ -65,7 +65,7 @@ describe('RunHistoryTrace', () => {
     };
     server.use(getListMessageTracesMockHandler(listing), getGetMessageTraceMockHandler(detail));
 
-    renderTrace(<RunHistoryTrace projectId="1" conversationId="9" />);
+    renderTrace(<RunHistoryTrace projectId={'00000001-0000-4000-8001-000000000000'} conversationId={'00000009-0000-4000-8001-000000000000'} />);
 
     const step = await screen.findByTestId('run-history-trace-step');
     expect(step).toHaveTextContent('GitHub: get_issue');
@@ -87,7 +87,7 @@ describe('RunHistoryTrace', () => {
     const listing: MessageTraceListing = { total: 1, rows: [{ ...BASE_STEP, attrs: null }] };
     server.use(getListMessageTracesMockHandler(listing));
 
-    renderTrace(<RunHistoryTrace projectId="1" conversationId="9" />);
+    renderTrace(<RunHistoryTrace projectId={'00000001-0000-4000-8001-000000000000'} conversationId={'00000009-0000-4000-8001-000000000000'} />);
 
     const step = await screen.findByTestId('run-history-trace-step');
     // Exact match (not `toContainText`) so a toolkit-prefixed label ("X: get_issue")
@@ -110,7 +110,7 @@ describe('RunHistoryTrace', () => {
     };
     server.use(getListMessageTracesMockHandler(listing), getGetMessageTraceMockHandler(detail));
 
-    renderTrace(<RunHistoryTrace projectId="1" conversationId="9" />);
+    renderTrace(<RunHistoryTrace projectId={'00000001-0000-4000-8001-000000000000'} conversationId={'00000009-0000-4000-8001-000000000000'} />);
 
     await user.click(await screen.findByTestId('run-history-trace-step'));
 

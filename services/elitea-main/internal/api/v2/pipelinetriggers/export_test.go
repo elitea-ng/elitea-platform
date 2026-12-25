@@ -88,7 +88,7 @@ func (h *Handler) RecordDeliveriesForTest(ctx context.Context, project objectids
 	if !ok {
 		return ErrNotFound
 	}
-	schema, err := tenantschema.QuoteInt(project.Int64())
+	schema, err := tenantschema.Quote(project.String())
 	if err != nil {
 		return err
 	}

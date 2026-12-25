@@ -328,7 +328,7 @@ func TestTheWikiQueryToolkitDoesNotListProjectDeletion(t *testing.T) {
 	// And the runner does not serve it as a tool.
 	sidecar := newFakeSidecar(t, []string{`{"result": {"success": true, "wikis": []}}`}, 0)
 	server := platformServer(t, sidecar)
-	body := invokeSigned(t, server, spi.Identity{ProjectID: "17"}, "delete_project_wikis")
+	body := invokeSigned(t, server, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017"}, "delete_project_wikis")
 	if body["status"] != "Error" {
 		t.Fatalf("a toolkit call ran the project deletion: %v", body)
 	}
@@ -505,9 +505,9 @@ func invokeThrough(t *testing.T, runner *run.Runner, manager *spi.Manager, tool 
 
 func TestDeleteWikiStopsThatWikisGenerationBeforeDeletingAnything(t *testing.T) {
 	rig := newDeleteRig(t, false, nil)
-	// Project 90200 is the organization queryRequest and fixtureRequest share.
-	mine := rig.generate(t, "90200")
-	otherProject := rig.generate(t, "555")
+	// Project 00000000-0000-0000-0000-000000090200 is the organization queryRequest and fixtureRequest share.
+	mine := rig.generate(t, "00000000-0000-0000-0000-000000090200")
+	otherProject := rig.generate(t, "00000000-0000-0000-0000-000000000555")
 
 	got, err := rig.deleteWiki(t, "acme--e2e-service--main")
 	if err != nil {
@@ -537,7 +537,7 @@ func TestDeleteWikiStopsThatWikisGenerationBeforeDeletingAnything(t *testing.T) 
 // pages too, before anything is deleted.
 func TestDeleteWikiStopsThatWikisPageRegeneration(t *testing.T) {
 	rig := newDeleteRig(t, false, nil)
-	page := rig.start(t, "90200", "generate_page")
+	page := rig.start(t, "00000000-0000-0000-0000-000000090200", "generate_page")
 	if _, err := rig.deleteWiki(t, "acme--e2e-service--main"); err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestDeleteWikiStopsThatWikisPageRegeneration(t *testing.T) {
 
 func TestDeleteWikiLeavesAnotherWikisGenerationAlone(t *testing.T) {
 	rig := newDeleteRig(t, false, nil)
-	mine := rig.generate(t, "90200")
+	mine := rig.generate(t, "00000000-0000-0000-0000-000000090200")
 	if _, err := rig.deleteWiki(t, "acme--some-other-wiki--main"); err != nil {
 		t.Fatal(err)
 	}
@@ -573,7 +573,7 @@ func TestDeleteWikiIsRefusedAndDeletesNothingWhileAGenerationWillNotStop(t *test
 	// Cleanups run last-in first-out: release the tool before the manager
 	// waits for it.
 	t.Cleanup(releaseOnce)
-	rig.generate(t, "90200")
+	rig.generate(t, "00000000-0000-0000-0000-000000090200")
 
 	_, err := rig.deleteWiki(t, "acme--e2e-service--main")
 	if err == nil || !strings.Contains(err.Error(), "a generation is still running; retry") {

@@ -36,7 +36,7 @@ func TestCompleteStreamHandsEachDeltaOverAndReturnsTheWholeText(t *testing.T) {
 
 	var deltas []string
 	full, err := completer.CompleteStream(context.Background(), CompletionRequest{
-		ProjectID: "7", UserID: "42", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}},
+		ProjectID: servedProject, UserID: "42", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}},
 	}, func(delta string) error {
 		deltas = append(deltas, delta)
 		return nil
@@ -59,7 +59,7 @@ func TestCompleteStreamRefusesAStreamWithoutDone(t *testing.T) {
 	body := "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"name\\\"\"}}]}\n\n"
 	completer := NewGatewayCompleter(gatewaytest.Client(t, sseServer(body, &captured), "shared-secret"))
 
-	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: "7", Model: "m"},
+	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: servedProject, Model: "m"},
 		func(string) error { return nil })
 	if !errors.Is(err, ErrStreamCutOff) {
 		t.Fatalf("err = %v, want ErrStreamCutOff", err)
@@ -73,7 +73,7 @@ func TestCompleteStreamReportsAnUpstreamErrorFrameWithoutItsText(t *testing.T) {
 	body := "data: {\"error\":{\"message\":\"provider secret detail\"}}\n\n"
 	completer := NewGatewayCompleter(gatewaytest.Client(t, sseServer(body, &captured), "shared-secret"))
 
-	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: "7", Model: "m"},
+	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: servedProject, Model: "m"},
 		func(string) error { return nil })
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("err = %v, want an error that does not echo the provider text", err)
@@ -86,7 +86,7 @@ func TestCompleteStreamTreatsAnEmptyAnswerAsNoContent(t *testing.T) {
 	var captured map[string]any
 	completer := NewGatewayCompleter(gatewaytest.Client(t, sseServer("data: [DONE]\n\n", &captured), "shared-secret"))
 
-	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: "7", Model: "m"},
+	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: servedProject, Model: "m"},
 		func(string) error { return nil })
 	if !errors.Is(err, ErrNoContent) {
 		t.Fatalf("err = %v, want ErrNoContent", err)
@@ -100,7 +100,7 @@ func TestCompleteStreamMapsANonOKStatusToAnError(t *testing.T) {
 		w.WriteHeader(http.StatusPaymentRequired)
 	})
 	completer := NewGatewayCompleter(gatewaytest.Client(t, server, "shared-secret"))
-	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: "7", Model: "m"},
+	_, err := completer.CompleteStream(context.Background(), CompletionRequest{ProjectID: servedProject, Model: "m"},
 		func(string) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "402") {
 		t.Fatalf("err = %v, want the gateway status named", err)

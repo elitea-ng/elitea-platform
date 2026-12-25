@@ -5,13 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"mime"
-	"strconv"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexregistryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexregistry"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -135,10 +134,10 @@ func (r *IndexIngestResultsRepository) applyIndexRegistry(
 	if !r.registry {
 		return summary, nil
 	}
-	if record.ResourceProjectID <= 0 || record.ResourceProjectID > math.MaxInt32 {
+	if !record.ResourceProjectID.Valid() {
 		return summary, outputapp.ErrInvalidIndexIngestOutput
 	}
-	row, found, err := LockIndexResultRow(ctx, tx, objectids.ProjectIDFromInt64(int64(int32(record.ResourceProjectID))), record.ExecutionID, record.Generation)
+	row, found, err := LockIndexResultRow(ctx, tx, record.ResourceProjectID, record.ExecutionID, record.Generation)
 	if err != nil {
 		return summary, err
 	}
@@ -265,7 +264,7 @@ func (r *IndexIngestResultsRepository) ExpectedIndexIngest(ctx context.Context, 
 }
 
 func (r *IndexIngestResultsRepository) mapExpectedIndexIngest(header sqlcgen.GetExpectedIndexIngestHeaderRow, entries []sqlcgen.ListExpectedIndexIngestEntriesRow) (outputapp.ExpectedIndexIngest, error) {
-	if header.Generation <= 0 || header.ResourceProjectID <= 0 || header.ProjectionProjectID <= 0 || len(entries) < 2 || len(entries) > executiondomain.MaxInputBundleEntries {
+	if header.Generation <= 0 || !header.ResourceProjectID.Valid() || !header.ProjectionProjectID.Valid() || len(entries) < 2 || len(entries) > executiondomain.MaxInputBundleEntries {
 		return outputapp.ExpectedIndexIngest{}, errors.New("stored index output binding is invalid")
 	}
 	bundleDigest, err := storedDigest(header.InputBundleDigest)
@@ -274,8 +273,8 @@ func (r *IndexIngestResultsRepository) mapExpectedIndexIngest(header sqlcgen.Get
 	}
 	expected := outputapp.ExpectedIndexIngest{
 		TenantID:            header.TenantID,
-		ResourceProjectID:   strconv.FormatInt(int64(header.ResourceProjectID), 10),
-		ProjectionProjectID: strconv.FormatInt(int64(header.ProjectionProjectID), 10),
+		ResourceProjectID:   header.ResourceProjectID.String(),
+		ProjectionProjectID: header.ProjectionProjectID.String(),
 		CapabilityID:        header.CapabilityID,
 		CommandID:           header.CommandID,
 		ExecutionID:         header.ExecutionID,
@@ -374,11 +373,11 @@ func (r *IndexIngestResultsRepository) VerifyDurable(ctx context.Context, reques
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	resourceProjectID, err := parseProjectID(request.ResourceProjectID)
-	if err != nil || resourceProjectID > math.MaxInt32 {
+	if err != nil {
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	projectionProjectID, err := parseProjectID(request.ProjectionProjectID)
-	if err != nil || projectionProjectID > math.MaxInt32 {
+	if err != nil {
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	row, err := r.queries.GetDurableIndexResultArtifact(ctx, sqlcgen.GetDurableIndexResultArtifactParams{
@@ -386,9 +385,9 @@ func (r *IndexIngestResultsRepository) VerifyDurable(ctx context.Context, reques
 		ImmutableVersion:    request.Artifact.ImmutableVersion,
 		ExecutionID:         request.ExecutionID,
 		Generation:          int64(request.Generation),
-		ResourceProjectID:   int32(resourceProjectID),
+		ResourceProjectID:   resourceProjectID,
 		TenantID:            request.TenantID,
-		ProjectionProjectID: int32(projectionProjectID),
+		ProjectionProjectID: projectionProjectID,
 		CommandID:           request.CommandID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -445,7 +444,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			switch {
@@ -532,7 +531,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 					if err := materializeCanonicalCancellation(ctx, tx, record, true, false); err != nil {
 						return indexProjectionError(err)
 					}
-					if err := r.activity.projectTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), currentIndexActivityCancellation(record)); err != nil {
+					if err := r.activity.projectTerminal(ctx, tx, projectID, currentIndexActivityCancellation(record)); err != nil {
 						return err
 					}
 					cancellationWon = true
@@ -577,7 +576,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 			message = resultSummary.Message
 			isError = resultSummary.Status == outputapp.IndexIngestStatusError
 		}
-		if err := r.activity.projectTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), currentIndexActivityTerminal{
+		if err := r.activity.projectTerminal(ctx, tx, projectID, currentIndexActivityTerminal{
 			ExecutionID: record.ExecutionID,
 			Generation:  record.Generation,
 			OccurredAt:  record.OccurredAt,
@@ -604,18 +603,18 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 	return outcome, nil
 }
 
-func indexOutputRecord(frame outputapp.IndexIngestFrame) (outputRecord, int64, error) {
+func indexOutputRecord(frame outputapp.IndexIngestFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidIndexIngestOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidIndexIngestOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeIndexIngestResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,

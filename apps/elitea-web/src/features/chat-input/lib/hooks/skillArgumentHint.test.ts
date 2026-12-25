@@ -4,8 +4,8 @@ import { skillArgumentHint } from './skillArgumentHint';
 
 describe('skillArgumentHint (#4501)', () => {
   const items = [
-    { name: 'review', skillId: '1', isToolkit: false as const, isProject: true, argumentHint: '[file] [focus]' },
-    { name: 'plain', skillId: '2', isToolkit: false as const, isProject: true },
+    { name: 'review', skillId: '00000001-0000-4000-8001-000000000000', isToolkit: false as const, isProject: true, argumentHint: '[file] [focus]' },
+    { name: 'plain', skillId: '00000002-0000-4000-8001-000000000000', isToolkit: false as const, isProject: true },
   ];
 
   it('gives the hint of a skill the text ends with, until an argument is typed', () => {

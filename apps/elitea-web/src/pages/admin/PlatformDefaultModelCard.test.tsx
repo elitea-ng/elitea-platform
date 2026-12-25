@@ -27,7 +27,7 @@ const CANDIDATES = [
 function useDefault(body: Record<string, unknown>): void {
   server.use(
     http.get('*/admin/gateway/default_model', () =>
-      HttpResponse.json({ model_project_id: 1, available: true, candidates: CANDIDATES, ...body }),
+      HttpResponse.json({ model_project_id: '00000001-0000-4000-8001-000000000000', available: true, candidates: CANDIDATES, ...body }),
     ),
   );
 }
@@ -60,7 +60,7 @@ describe('PlatformDefaultModelCard', () => {
     server.use(
       http.put('*/admin/gateway/default_model', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ model_name: 'gpt-4o', model_project_id: 1, available: true, candidates: CANDIDATES });
+        return HttpResponse.json({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', available: true, candidates: CANDIDATES });
       }),
     );
     renderAdminRoute(<PlatformDefaultModelCard />);

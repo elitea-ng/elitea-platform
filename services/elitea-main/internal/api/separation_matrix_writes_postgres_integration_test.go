@@ -38,14 +38,17 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // writesProject is the project of the project plane: newCredentialJourneyPool
 // creates it, and no actor is a member of it unless a case makes it one.
-const writesProject = 2
+var writesProject = objectids.ProjectIDFromTestNumber(2)
 
 // writeActor is one column of the file: an account holding exactly one
 // administration role.
@@ -243,14 +246,14 @@ var writesProviderBody = identityProviderBody("SM SSO", "https://idp.example.com
 // resetConfigurations leaves one cloud_executor row and one github row in
 // writesProject, written by SQL, and no row a create left.
 func resetConfigurations(e writesEnv, _ writeActor, state map[string]string) {
-	e.exec(fmt.Sprintf(`DELETE FROM p_%d.configuration`, writesProject))
+	e.exec(fmt.Sprintf(`DELETE FROM %s.configuration`, dbtest.On(e.pool).Schema(writesProject)))
 	for _, row := range []struct{ key, typeName, section, data string }{
 		{"guarded", "cloud_executor", "cloud_executor", `{"enabled": false}`},
 		{"credential", "github", "credentials", `{"base_url": "https://api.github.com"}`},
 	} {
 		state[row.key] = fmt.Sprint(e.id(fmt.Sprintf(`
-INSERT INTO p_%d.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
-VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`, writesProject),
+INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
+VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`, dbtest.On(e.pool).Schema(writesProject)),
 			writesProject, "sm-"+row.key, row.typeName, row.section, row.data))
 	}
 }
@@ -299,7 +302,7 @@ func memberUpdate(self bool) func(writeActor) string {
 
 func bulkInvite(self bool) func(writeActor) string {
 	return func(a writeActor) string {
-		return fmt.Sprintf(`{"users":[%d],"projects":[%d],"role":"admin"}`, selfOr(a, self), writesProject)
+		return fmt.Sprintf(`{"users":[%d],"projects":["%s"],"role":"admin"}`, selfOr(a, self), writesProject)
 	}
 }
 
@@ -312,12 +315,12 @@ func configurationCreate(typeName, section string) func(writeActor) string {
 
 func storedConfigurationPath(mode, key string) func(writesEnv, writeActor, map[string]string) string {
 	return func(_ writesEnv, _ writeActor, state map[string]string) string {
-		return fmt.Sprintf("%s/configuration/%s%d/%s", configAPI, mode, writesProject, state[key])
+		return fmt.Sprintf("%s/configuration/%s%s/%s", configAPI, mode, writesProject, state[key])
 	}
 }
 
 func writeCases() []writeCase {
-	project := fmt.Sprint(writesProject)
+	project := writesProject.String()
 	membersCentral := adminAPI + "/users/administration/" + project
 	membersMode := adminAPI + "/users/default/" + project
 	cases := []writeCase{
@@ -435,7 +438,7 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 		{http.MethodPost, adminAPI + "/scim_group_bindings/administration", "bind:project:admin",
 			staticPath(adminAPI + "/scim_group_bindings/administration"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"display_name":"sm-%s","project_id":%d,"role_name":"admin"}`, a.name, writesProject)
+				return fmt.Sprintf(`{"display_name":"sm-%s","project_id":"%s","role_name":"admin"}`, a.name, writesProject)
 			},
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
@@ -445,7 +448,7 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 			func(_ writesEnv, _ writeActor, state map[string]string) string {
 				return adminAPI + "/scim_group_bindings/administration/" + state["binding"]
 			},
-			staticBody(fmt.Sprintf(`{"display_name":"sm-existing","project_id":%d,"role_name":"admin"}`, writesProject)),
+			staticBody(fmt.Sprintf(`{"display_name":"sm-existing","project_id":"%s","role_name":"admin"}`, writesProject)),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
 				resetBindings(e, a, state)
@@ -499,7 +502,7 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 			}
 			return configAPI + strings.Replace(path, "{projectID}", "{mode}/{projectID}", 1)
 		}
-		list := fmt.Sprintf("%s/configurations/%s%d", configAPI, mode, writesProject)
+		list := fmt.Sprintf("%s/configurations/%s%s", configAPI, mode, writesProject)
 		for _, typeName := range []string{"cloud_executor", "github"} {
 			cases = append(cases, writeCase{http.MethodGet, pattern("/configurations/{projectID}"), "list:type=" + typeName,
 				staticPath(list + "?type=" + typeName), staticBody(""), resetConfigurations})
@@ -626,6 +629,8 @@ func writeAnswer(recorder *httptest.ResponseRecorder) string {
 }
 
 func TestSeparationMatrixWritesMatchTheDatabase(t *testing.T) {
+	// The public project is project 1, so writesProject is a team project.
+	t.Setenv(publicproject.Canonical, projectOf(1).String())
 	pool := newCredentialJourneyPool(t)
 	env := writesEnv{t: t, pool: pool, routers: map[string]http.Handler{}}
 	seedWritesFixture(env)

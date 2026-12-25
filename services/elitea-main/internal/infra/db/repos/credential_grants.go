@@ -19,9 +19,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -182,7 +182,7 @@ func (s *CredentialGrants) ListGrants(ctx context.Context, filter credentialgran
 	if err := s.readReady(); err != nil {
 		return nil, err
 	}
-	if filter.TenantProjectID <= 0 {
+	if !filter.TenantProjectID.Valid() {
 		return nil, fmt.Errorf("%w: tenant_project_id must be positive", credentialgrant.ErrInvalidGrant)
 	}
 	if filter.AgentBindingID != "" && !agentIdentityIsUUID(filter.AgentBindingID) {
@@ -227,7 +227,7 @@ func (s *CredentialGrants) TransitionGrant(
 	if err := s.writeReady(); err != nil {
 		return credentialgrant.CredentialUseGrant{}, err
 	}
-	if !agentIdentityIsUUID(id) || tenantProjectID <= 0 {
+	if !agentIdentityIsUUID(id) || !tenantProjectID.Valid() {
 		return credentialgrant.CredentialUseGrant{}, credentialgrant.ErrGrantNotFound
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
@@ -389,7 +389,6 @@ func grantAuditEvent(g credentialgrant.CredentialUseGrant, previous *credentialg
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeGrantChanged,
 		Time:            g.UpdatedAt,
-		TenantProjectID: g.TenantProjectID,
 		Action:          action,
 		Reasons:         reasons,
 		PrincipalRef:    auditUserRef(g.LastTransitionBy),
@@ -398,7 +397,7 @@ func grantAuditEvent(g credentialgrant.CredentialUseGrant, previous *credentialg
 		ResourceType:    "credential_use_grant",
 		ResourceID:      g.ID,
 		RevocationEpoch: g.Epoch,
-	}
+	}.InProject(uuid.UUID(g.TenantProjectID))
 }
 
 func grantVerb(state credentialgrant.GrantState) string {
@@ -429,10 +428,10 @@ func (a *CredentialGrantEntityAccess) AgentAccessible(ctx context.Context, userI
 	if a == nil || a.pool == nil {
 		return false, errors.New("credential grant entity access: no database pool")
 	}
-	if userID <= 0 || tenantProjectID <= 0 || applicationID <= 0 {
+	if userID <= 0 || !tenantProjectID.Valid() || !applicationID.Valid() {
 		return false, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return false, nil
 	}

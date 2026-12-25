@@ -48,7 +48,7 @@ export const getMarketplaceFeedbackParamsLimitMax = 50;
 export const getMarketplaceFeedbackParamsOffsetMin = 0;
 
 export const GetMarketplaceFeedbackParams = zod.object({
-  version_id: zod.string().optional(),
+  version_id: zod.uuid().optional(),
   kind: zod.string().optional(),
   limit: zod
     .int()

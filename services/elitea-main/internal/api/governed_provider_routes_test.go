@@ -24,7 +24,7 @@ func TestTheProviderToolsAudienceIsAcceptedOnlyOnTheBridgesToolkitReads(t *testi
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 1, UserID: 1, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: testProject1, UserID: 1, TokenID: 11,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -55,8 +55,8 @@ func TestTheProviderToolsAudienceIsAcceptedOnlyOnTheBridgesToolkitReads(t *testi
 		return response
 	}
 	for _, path := range []string{
-		"/api/v2/elitea_core/tool/prompt_lib/1/41",
-		"/api/v2/elitea_core/toolkits/prompt_lib/1",
+		"/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000001/41",
+		"/api/v2/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001",
 	} {
 		// The public route refuses the token: no group but the bridge's names
 		// the provider-tools audience.
@@ -74,14 +74,14 @@ func TestTheProviderToolsAudienceIsAcceptedOnlyOnTheBridgesToolkitReads(t *testi
 			t.Errorf("governed %s: the token was not admitted", path)
 		}
 		// And never in another project.
-		other := strings.Replace(path, "prompt_lib/1", "prompt_lib/2", 1)
+		other := strings.Replace(path, "prompt_lib/00000000-0000-0000-0000-000000000001", "prompt_lib/00000000-0000-0000-0000-000000000002", 1)
 		if response := serve(governed, other); response.Code != http.StatusForbidden ||
 			!strings.Contains(response.Body.String(), "run_token_scope") {
 			t.Errorf("governed %s: %d %s, want 403 run_token_scope", other, response.Code, response.Body)
 		}
 	}
 	// A path the bridge's handler does not serve is not found there.
-	if response := serve(governed, "/api/v2/elitea_core/tools/prompt_lib/1"); response.Code != http.StatusNotFound &&
+	if response := serve(governed, "/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001"); response.Code != http.StatusNotFound &&
 		response.Code != http.StatusMethodNotAllowed {
 		t.Errorf("an unlisted route answered %d on the governed handler", response.Code)
 	}

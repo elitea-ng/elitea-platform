@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -14,8 +15,8 @@ const savedCodeChildRoot = "entry_point: run\nnodes:\n" +
 
 func savedCodeChildVersion(t *testing.T, project any) []byte {
 	t.Helper()
-	settings := func(application, version int) map[string]any {
-		value := map[string]any{"application_id": application, "application_version_id": version}
+	settings := func(application, version uint64) map[string]any {
+		value := map[string]any{"application_id": objectids.ApplicationIDFromTestNumber(application), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(version)}
 		if project != nil {
 			value["application_project_id"] = project
 		}
@@ -39,14 +40,14 @@ func TestSavedCodeChildEdgeSelectsOnlyTheDeclaredApplication(t *testing.T) {
 	admitted := []struct {
 		kind, node, agent string
 		ordinal, count    uint32
-		want              [2]uint64
+		want              SavedChild
 	}{
-		{"", "", "run", 0, 0, [2]uint64{23, 29}},
-		{"map_item", "each", "worker", 3, 4, [2]uint64{23, 29}},
-		{"parallel_branch", "gather", "branch", 0, 1, [2]uint64{31, 37}},
+		{"", "", "run", 0, 0, SavedChild{ApplicationID: objectids.ApplicationIDFromTestNumber(23), VersionID: objectids.ApplicationVersionIDFromTestNumber(29)}},
+		{"map_item", "each", "worker", 3, 4, SavedChild{ApplicationID: objectids.ApplicationIDFromTestNumber(23), VersionID: objectids.ApplicationVersionIDFromTestNumber(29)}},
+		{"parallel_branch", "gather", "branch", 0, 1, SavedChild{ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(37)}},
 	}
 	for _, tc := range admitted {
-		got, err := SavedCodeChildEdge(doc, version, 7, tc.kind, tc.node, tc.agent, tc.ordinal, tc.count)
+		got, err := SavedCodeChildEdge(doc, version, objectids.ProjectIDFromTestNumber(7), tc.kind, tc.node, tc.agent, tc.ordinal, tc.count)
 		if err != nil || got != tc.want {
 			t.Fatalf("%s %s: got %v %v, want %v", tc.kind, tc.agent, got, err, tc.want)
 		}
@@ -66,15 +67,15 @@ func TestSavedCodeChildEdgeSelectsOnlyTheDeclaredApplication(t *testing.T) {
 		{"a non-Agent node", "", "", "each", 0, 0},
 	}
 	for _, tc := range refused {
-		if _, err := SavedCodeChildEdge(doc, version, 7, tc.kind, tc.node, tc.agent, tc.ordinal, tc.count); err == nil {
+		if _, err := SavedCodeChildEdge(doc, version, objectids.ProjectIDFromTestNumber(7), tc.kind, tc.node, tc.agent, tc.ordinal, tc.count); err == nil {
 			t.Fatalf("%s was admitted", tc.name)
 		}
 	}
-	if _, err := SavedCodeChildEdge(doc, savedCodeChildVersion(t, 8), 7, "", "", "run", 0, 0); err == nil {
+	if _, err := SavedCodeChildEdge(doc, savedCodeChildVersion(t, objectids.ProjectIDFromTestNumber(8)), objectids.ProjectIDFromTestNumber(7), "", "", "run", 0, 0); err == nil {
 		t.Fatal("an application of a foreign project was admitted")
 	}
 	other, _ := json.Marshal(map[string]any{"instructions": "entry_point: run\nnodes: []\n"})
-	if _, err := SavedCodeChildEdge(doc, other, 7, "", "", "run", 0, 0); err == nil {
+	if _, err := SavedCodeChildEdge(doc, other, objectids.ProjectIDFromTestNumber(7), "", "", "run", 0, 0); err == nil {
 		t.Fatal("a version whose instructions are not the parsed source was admitted")
 	}
 }

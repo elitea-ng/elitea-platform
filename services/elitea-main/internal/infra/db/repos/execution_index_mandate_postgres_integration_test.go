@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -43,18 +44,18 @@ func TestPostgresIndexRunRecordsTheMandateAgentAndTheFrozenToolkit(t *testing.T)
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-i1', 'active', '100', '200')`, indexMandateExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-i1', 'active', '100', '200')`, indexMandateExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		indexMandateBinding, bytes.Repeat([]byte{8}, 32), indexMandateExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, 'autonomous', $2::uuid, NULL, ARRAY['jira.issue.search'], $3, $4, 'active', 3, $5, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'autonomous', $2::uuid, NULL, ARRAY['jira.issue.search'], $3, $4, 'active', 3, $5, '100', '200', '200')`,
 		indexMandateID, indexMandateBinding, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
 
 	authority := securitycontext.RunAuthority{MandateID: indexMandateID, MandateEpoch: 3, AgentBindingID: indexMandateBinding}
@@ -67,7 +68,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		var ref securitycontext.Reference
 		err := pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			// The index admission's facts: no application version.
-			facts := securityContextFacts{tenantProjectID: 7, actorID: "41", admittedAt: now}
+			facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "41", admittedAt: now}
 			facts.governed = agentexecutionapp.UnattendedCredentialFreezeFrom(runCtx)
 			var err error
 			ref, err = recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, facts)
@@ -80,7 +81,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	ref, err := admit("index-governed", &agentexecutionapp.GovernedCredentialFreeze{
 		AgentBindingID: indexMandateBinding,
 		References: []agentexecutionapp.GovernedCredentialReference{{
-			ToolkitID: 21, CredentialReferenceID: indexMandateRef, TargetBindingID: indexMandateExternal, Generation: 2, ToolkitDigest: digest,
+			ToolkitID: objectids.ToolkitIDFromTestNumber(21), CredentialReferenceID: indexMandateRef, TargetBindingID: indexMandateExternal, Generation: 2, ToolkitDigest: digest,
 		}},
 	})
 	if err != nil {
@@ -95,13 +96,13 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		t.Fatal(err)
 	}
 	if decoded.GetMandateId() != indexMandateID || decoded.GetAgentBindingId() != indexMandateBinding ||
-		decoded.GetSubjectPrincipalRef() != "" || decoded.GetApplicationId() != 3 || decoded.GetApplicationVersionId() != 4 {
-		t.Fatalf("index context: mandate=%q binding=%q subject=%q application=%d version=%d",
+		decoded.GetSubjectPrincipalRef() != "" || decoded.GetApplicationId() != objectids.ApplicationIDFromTestNumber(3).String() || decoded.GetApplicationVersionId() != objectids.ApplicationVersionIDFromTestNumber(4).String() {
+		t.Fatalf("index context: mandate=%q binding=%q subject=%q application=%s version=%s",
 			decoded.GetMandateId(), decoded.GetAgentBindingId(), decoded.GetSubjectPrincipalRef(),
 			decoded.GetApplicationId(), decoded.GetApplicationVersionId())
 	}
 	refs := decoded.GetCredentialReferences()
-	if len(refs) != 1 || refs[0].GetToolkitId() != 21 || refs[0].GetCredentialReferenceId() != indexMandateRef ||
+	if len(refs) != 1 || refs[0].GetToolkitId() != objectids.ToolkitIDFromTestNumber(21).String() || refs[0].GetCredentialReferenceId() != indexMandateRef ||
 		!bytes.Equal(refs[0].GetToolkitDigest().GetValue(), digest[:]) {
 		t.Fatalf("index credential references: %v", refs)
 	}

@@ -24,14 +24,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -42,7 +41,7 @@ import (
 // body's own toolkit-level configuration, which is where a client-chosen
 // repository and branch travel.
 type Expansion func(
-	ctx context.Context, project, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference int32,
 	owner map[string]any, parameters map[string]json.RawMessage,
 ) (any, error)
 
@@ -110,13 +109,10 @@ func (rw ReferenceRewriter) Rewrite(
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	// The project id, narrowed at the point of narrowing. The route already
-	// bounds it; this covers a caller that does not come through the route
-	// and is local enough for CodeQL's dataflow to see
-	// (go/incorrect-integer-conversion).
-	project, ok := NarrowRowID(projectID.Int64())
-	if !ok {
-		return nil, Grant{}, fmt.Errorf("%w: project %d is out of range", rw.Refused, projectID)
+	// The route already reads the project as a canonical GUID; this covers a
+	// caller that does not come through the route.
+	if !projectID.Valid() {
+		return nil, Grant{}, fmt.Errorf("%w: project %s is out of range", rw.Refused, projectID)
 	}
 	if rw.Field != "" {
 		named, err := rw.folderInto(envelope)
@@ -124,7 +120,7 @@ func (rw ReferenceRewriter) Rewrite(
 			return nil, Grant{}, err
 		}
 		if !named {
-			if err := rw.expandInto(ctx, envelope, project); err != nil {
+			if err := rw.expandInto(ctx, envelope, projectID); err != nil {
 				return nil, Grant{}, err
 			}
 		}
@@ -146,7 +142,7 @@ func Unsettled(envelope *Envelope, projectID objectids.ProjectID) ([]byte, Grant
 	if err := envelope.DropToolParameter("llm_settings"); err != nil {
 		return nil, Grant{}, err
 	}
-	if err := envelope.Set("llm_settings", map[string]any{"organization": fmt.Sprintf("%d", projectID)}); err != nil {
+	if err := envelope.Set("llm_settings", map[string]any{"organization": projectID.String()}); err != nil {
 		return nil, Grant{}, err
 	}
 	rewritten, err := envelope.Encode()
@@ -195,7 +191,7 @@ func (rw ReferenceRewriter) folderInto(envelope *Envelope) (bool, error) {
 	return true, nil
 }
 
-func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, project int32) error {
+func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, project objectids.ProjectID) error {
 	parameters := envelope.Parameters()
 	field, encoded := rw.Field, parameters[rw.Field]
 	for _, alias := range rw.Aliases {
@@ -204,15 +200,23 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 		}
 		field, encoded = alias, parameters[alias]
 	}
-	reference, err := RowID(encoded, "configuration.parameters."+field)
-	if err != nil {
-		return err
-	}
-	var owner map[string]any
+	var (
+		reference int32
+		owner     map[string]any
+		err       error
+	)
 	if rw.Owner != nil {
-		if reference, owner, err = rw.Owner.reference(ctx, project, objectids.ToolkitIDFromInt64(int64(reference)), rw.Refused, rw.Unavailable); err != nil {
+		// The client names a toolkit row (a GUID); the reference to expand is
+		// the configuration number that row stores.
+		toolkitID, idErr := RowID(encoded, "configuration.parameters."+field)
+		if idErr != nil {
+			return idErr
+		}
+		if reference, owner, err = rw.Owner.reference(ctx, project, toolkitID, rw.Refused, rw.Unavailable); err != nil {
 			return err
 		}
+	} else if reference, err = ConfigurationID(encoded, "configuration.parameters."+field); err != nil {
+		return err
 	}
 	expanded, err := rw.Expand(ctx, project, reference, owner, parameters)
 	if err != nil {
@@ -229,31 +233,31 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 
 // reference reads the owning toolkit row and the id it stores.
 func (o Owner) reference(
-	ctx context.Context, project int32, toolkitID objectids.ToolkitID, refused, unavailable error,
+	ctx context.Context, project objectids.ProjectID, toolkitID objectids.ToolkitID, refused, unavailable error,
 ) (int32, map[string]any, error) {
 	if o.Toolkits == nil {
 		return 0, nil, fmt.Errorf(
 			"%w: this deployment cannot expand a toolkit reference", unavailable)
 	}
-	row, err := o.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), toolkitID)
+	row, err := o.Toolkits.Get(ctx, project, toolkitID)
 	if err != nil {
 		if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 			errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
-			return 0, nil, fmt.Errorf("%w: toolkit %d in project %d", refused, toolkitID, project)
+			return 0, nil, fmt.Errorf("%w: toolkit %s in project %s", refused, toolkitID, project)
 		}
 		return 0, nil, fmt.Errorf("%w: %s", unavailable, err)
 	}
 	if !allowed(o.Types, row.Type) {
-		return 0, nil, fmt.Errorf("%w: toolkit %d is a %q toolkit, which cannot own this reference",
+		return 0, nil, fmt.Errorf("%w: toolkit %s is a %q toolkit, which cannot own this reference",
 			refused, toolkitID, row.Type)
 	}
 	settings := ObjectOf(row.Settings)
 	for _, key := range o.Keys {
-		if id, ok := RowIDOf(settings[key]); ok {
+		if id, ok := ConfigurationIDOf(settings[key]); ok {
 			return id, settings, nil
 		}
 	}
-	return 0, nil, fmt.Errorf("%w: toolkit %d stores no %s, so there is nothing to expand",
+	return 0, nil, fmt.Errorf("%w: toolkit %s stores no %s, so there is nothing to expand",
 		refused, toolkitID, strings.Join(o.Keys, " or "))
 }
 
@@ -293,7 +297,7 @@ func settleAs(
 	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64, model string,
 ) ([]byte, Grant, error) {
 	grant, err := minter.Mint(ctx, userID, projectID,
-		fmt.Sprintf("%s callback (project %d)", provider, projectID), lifetime)
+		fmt.Sprintf("%s callback (project %s)", provider, projectID), lifetime)
 	if err != nil {
 		return nil, Grant{}, err
 	}
@@ -353,7 +357,7 @@ func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailab
 		return "", fmt.Errorf("%w: the model catalogue could not be read: %w", ErrSourceUnavailable, err)
 	}
 	if !available {
-		return "", fmt.Errorf("%w: %q is not in project %d's model catalogue", ErrModelNotAvailable, chosen, projectID)
+		return "", fmt.Errorf("%w: %q is not in project %s's model catalogue", ErrModelNotAvailable, chosen, projectID)
 	}
 	return chosen, nil
 }

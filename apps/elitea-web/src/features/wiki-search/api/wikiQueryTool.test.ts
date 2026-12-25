@@ -15,8 +15,8 @@ import { resultText, runWikiQueryTool, type WikiQueryTarget } from './wikiQueryT
 
 const BASE = 'http://elitea.test/api/v2';
 const TARGET: WikiQueryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   llmModel: 'gpt-5-mini',
   embeddingModel: 'text-embedding-3-small',
   repoIdentifierOverride: 'acme/svc:main:0123abcd',
@@ -56,9 +56,9 @@ describe('runWikiQueryTool', () => {
     const composed = JSON.stringify([{ object_type: 'message', result_target: 'response', data: 'the text' }]);
     serve([{ status: 'InProgress' }, { status: 'Completed', result: composed }], seen);
     await expect(runWikiQueryTool(TARGET, 'search_wiki', { query: 'router', k: 8 })).resolves.toBe('the text');
-    expect(seen.path).toBe('7/wikis_query/search_wiki');
+    expect(seen.path).toBe('00000007-0000-4000-8001-000000000000/wikis_query/search_wiki');
     expect(seen.body).toEqual({
-      configuration: { parameters: { wikis_toolkit: 42, llm_model: 'gpt-5-mini', embedding_model: 'text-embedding-3-small' } },
+      configuration: { parameters: { wikis_toolkit: '00000042-0000-4000-8001-000000000000', llm_model: 'gpt-5-mini', embedding_model: 'text-embedding-3-small' } },
       parameters: { query: 'router', k: 8, repo_identifier_override: 'acme/svc:main:0123abcd' },
     });
     expect(seen.polls).toBe(2);
@@ -67,8 +67,8 @@ describe('runWikiQueryTool', () => {
   it('sends no model or pin the target does not have', async () => {
     const seen: Seen = { polls: 0 };
     serve([{ status: 'Completed', result: 'plain' }], seen);
-    await runWikiQueryTool({ projectId: '7', toolkitId: '42', llmModel: '', embeddingModel: undefined }, 'search_wiki', { query: 'x' });
-    expect(seen.body).toEqual({ configuration: { parameters: { wikis_toolkit: 42 } }, parameters: { query: 'x' } });
+    await runWikiQueryTool({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: '', embeddingModel: undefined }, 'search_wiki', { query: 'x' });
+    expect(seen.body).toEqual({ configuration: { parameters: { wikis_toolkit: '00000042-0000-4000-8001-000000000000' } }, parameters: { query: 'x' } });
   });
 
   it('throws the provider message of a failed run', async () => {
@@ -103,12 +103,12 @@ describe('the two searches', () => {
       seen,
     );
     await expect(searchSections(TARGET, 'b')).resolves.toEqual([{ pageId: 'a/b', slug: 'c', place: 'B › C', snippet: 'text' }]);
-    expect(seen.path).toBe('7/wikis_query/search_wiki');
+    expect(seen.path).toBe('00000007-0000-4000-8001-000000000000/wikis_query/search_wiki');
 
     const symbols: Seen = { polls: 0 };
     serve([{ status: 'Completed', result: '1. `Router` (class) <code_source: r.go:L1-L9> [2 refs]' }], symbols);
     await expect(searchSymbols(TARGET, 'Router')).resolves.toMatchObject([{ name: 'Router', path: 'r.go', startLine: 1, endLine: 9 }]);
-    expect(symbols.path).toBe('7/wikis_query/search_symbols');
+    expect(symbols.path).toBe('00000007-0000-4000-8001-000000000000/wikis_query/search_symbols');
     expect(symbols.body).toMatchObject({ parameters: { query: 'Router', k: 8 } });
   });
 });

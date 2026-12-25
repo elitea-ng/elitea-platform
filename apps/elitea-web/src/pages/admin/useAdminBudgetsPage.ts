@@ -33,7 +33,7 @@ import {
 import type { BudgetDialogInitialValues } from './AdminBudgetDialog';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { useClampOffset } from './useAdminListUrlState';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 export const ADMIN_BUDGETS_PAGE_SIZE = 20;
 
@@ -246,7 +246,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
       [saveHandlers, saveMember],
     ),
     clearProject: useCallback(
-      (projectId: ProjectId) => clearProject.mutate(wireId(projectId), clearHandlers),
+      (projectId: ProjectId) => clearProject.mutate(projectId, clearHandlers),
       [clearHandlers, clearProject],
     ),
     clearMember: useCallback(

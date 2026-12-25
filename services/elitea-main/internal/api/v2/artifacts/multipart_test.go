@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +36,7 @@ func startMultipartGrant(t *testing.T, r chi.Router, projectID int64, contentTyp
 	t.Helper()
 	body := fmt.Sprintf(`{"method":"PUT","content_type":%q,"max_bytes":104857601%s}`, contentType, extra)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, fmt.Sprintf("/grants/%d/reports", projectID), body))
+	r.ServeHTTP(rr, newGrantRequest(t, fmt.Sprintf("/grants/%s/reports", pidText(projectID)), body))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("start multipart grant: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -52,7 +53,7 @@ func startMultipartGrant(t *testing.T, r chi.Router, projectID int64, contentTyp
 func presignPart(t *testing.T, r chi.Router, projectID int64, grantID string, partNumber int) *httptest.ResponseRecorder {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	path := fmt.Sprintf("/grants/%d/%s/parts/%d", projectID, grantID, partNumber)
+	path := fmt.Sprintf("/grants/%s/%s/parts/%d", pidText(projectID), grantID, partNumber)
 	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, path, nil))
 	return rr
 }
@@ -64,7 +65,7 @@ func completeMultipart(t *testing.T, r chi.Router, projectID int64, grantID stri
 		t.Fatal(err)
 	}
 	rr := httptest.NewRecorder()
-	path := fmt.Sprintf("/grants/%d/%s:completeMultipart", projectID, grantID)
+	path := fmt.Sprintf("/grants/%s/%s:completeMultipart", pidText(projectID), grantID)
 	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body))))
 	return rr
 }
@@ -72,7 +73,7 @@ func completeMultipart(t *testing.T, r chi.Router, projectID int64, grantID stri
 func abortMultipart(t *testing.T, r chi.Router, projectID int64, grantID string) *httptest.ResponseRecorder {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	path := fmt.Sprintf("/grants/%d/%s:abortMultipart", projectID, grantID)
+	path := fmt.Sprintf("/grants/%s/%s:abortMultipart", pidText(projectID), grantID)
 	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, path, nil))
 	return rr
 }
@@ -141,7 +142,7 @@ func TestArtifactMultipartTwoPartUploadCompletesWithMatchingDigest(t *testing.T)
 		t.Fatalf("resp = %+v, want key=%q size_bytes=%d", resp, grantID, len(full))
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestArtifactMultipartFallsBackToFacadeWhenNativeMultipartUnsupported(t *tes
 	r := newMultipartTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":104857601}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":104857601}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -176,7 +177,7 @@ func TestArtifactMultipartFallsBackToFacadeWhenNativeMultipartUnsupported(t *tes
 	if resp.UploadID != nil {
 		t.Fatalf("expected no upload_id when NativeMultipart is false, got %q", *resp.UploadID)
 	}
-	if resp.URL != "/api/v2/artifacts/objects/1/reports" {
+	if resp.URL != "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports" {
 		t.Fatalf("url = %q, want the facade upload endpoint (S15's existing fallback, unchanged)", resp.URL)
 	}
 }
@@ -192,7 +193,7 @@ func TestArtifactMultipartBelowThresholdStaysSingleShot(t *testing.T) {
 	r := newMultipartTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":1024}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -214,7 +215,7 @@ func TestArtifactMultipartExactlyAtThresholdStaysSingleShot(t *testing.T) {
 	r := newMultipartTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":67108864}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"application/octet-stream","max_bytes":67108864}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -235,7 +236,7 @@ func TestArtifactMultipartPartCallWithAnotherProjectsGrantReturns403(t *testing.
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -259,7 +260,7 @@ func TestArtifactMultipartCompleteCallWithAnotherProjectsGrantReturns403(t *test
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -284,7 +285,7 @@ func TestArtifactMultipartAbortCallWithAnotherProjectsGrantReturns403(t *testing
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -479,7 +480,7 @@ func TestArtifactMultipartCompleteExceedingProjectQuotaReturns413AndRollsBack(t 
 	h, repo, store := newObjectTestHandler(t)
 	store.multipart = true
 	limit := int64(100)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newMultipartTestRouter(h)
 
 	grantID, uploadID := startMultipartGrant(t, r, 1, "application/octet-stream", "")
@@ -592,3 +593,6 @@ func TestArtifactMultipartPartMalformedGrantIDReturns404(t *testing.T) {
 		t.Fatalf("status = %d, want 404; body=%s", rr.Code, rr.Body.String())
 	}
 }
+
+// pidText is the GUID text of the project a test names by number.
+func pidText(n int64) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }

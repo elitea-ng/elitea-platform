@@ -56,7 +56,7 @@ export const EntitlementGrant = zod
       ),
     scope_name: zod.string(),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The project of a project or agent scope; null for platform."),
     scope_active: zod

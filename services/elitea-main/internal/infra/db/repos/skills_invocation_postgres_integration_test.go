@@ -37,18 +37,18 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 	}
 	ids := map[string]string{}
 	for _, tc := range cases {
-		created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: tc.name, Instructions: "Do the thing."})
+		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: tc.name, Instructions: "Do the thing."})
 		if err != nil {
 			t.Fatalf("create %s: %v", tc.name, err)
 		}
 		ids[tc.name] = created.ID
-		if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET frontmatter_json = $1::jsonb WHERE skill_id = $2::int AND name = 'base'`, tc.frontmatter, created.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET frontmatter_json = $1::jsonb WHERE skill_id = $2::uuid AND name = 'base'`, tc.frontmatter, created.ID); err != nil {
 			t.Fatalf("set frontmatter %s: %v", tc.name, err)
 		}
 	}
 
 	// The create response carries what the read would (review of PR 3898).
-	createdHidden, err := repo.Create(ctx, "1", skills.Skill{
+	createdHidden, err := repo.Create(ctx, skillsProject, skills.Skill{
 		AuthorID: 1, Name: "created-hidden", Instructions: "Do it.",
 		VersionDetails: &skills.SkillVersion{Frontmatter: map[string]any{"user-invocable": false, "argument-hint": "[x]"}},
 	})
@@ -57,7 +57,7 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 	}
 	assertInvocation(t, "create response", createdHidden, false, "[x]")
 
-	listed, err := repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 50})
+	listed, err := repo.List(ctx, skillsProject, skills.ListParams{Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 			continue
 		}
 
-		got, err := repo.Get(ctx, "1", ids[tc.name])
+		got, err := repo.Get(ctx, skillsProject, ids[tc.name])
 		if err != nil {
 			t.Fatalf("get %s: %v", tc.name, err)
 		}

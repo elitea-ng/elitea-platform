@@ -83,13 +83,17 @@ func (r *PostgresResolver) ResolvePermissions(
 	case auth.PermissionModeDeveloper:
 		permissions, err = r.centralPermissions(ctx, userID, mode)
 	case auth.PermissionModeDefault:
-		var id int64
-		id, err = parsePositiveID(projectID)
-		if err == nil {
-			err = r.requireActiveProject(ctx, objectids.ProjectIDFromInt64(id))
+		var id objectids.ProjectID
+		var given bool
+		id, given, err = parseProjectGUID(projectID)
+		if err == nil && !given {
+			err = ErrPermissionDenied
 		}
 		if err == nil {
-			permissions, err = r.projectPermissions(ctx, userID, objectids.ProjectIDFromInt64(id))
+			err = r.requireActiveProject(ctx, id)
+		}
+		if err == nil {
+			permissions, err = r.projectPermissions(ctx, userID, id)
 		}
 	}
 	if err != nil {
@@ -890,6 +894,17 @@ func scanPermissions(rows pgx.Rows) ([]string, error) {
 		return nil, fmt.Errorf("iterate legacy permissions: %w", err)
 	}
 	return permissions, nil
+}
+
+// parseProjectGUID reads the project of a request. Text that is not a GUID
+// names no project, and the answer is the one for a project the caller has no
+// access to.
+func parseProjectGUID(value string) (objectids.ProjectID, bool, error) {
+	id, ok := objectids.Param[objectids.ProjectID](value)
+	if !ok {
+		return objectids.ProjectID{}, false, ErrPermissionDenied
+	}
+	return id, true, nil
 }
 
 func parsePositiveID(value string) (int64, error) {

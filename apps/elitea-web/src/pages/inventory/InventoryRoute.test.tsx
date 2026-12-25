@@ -63,7 +63,7 @@ function serveToolkits(): void {
   server.use(
     http.get(TOOLKIT_ROUTE, ({ params }) => {
       const id = String(params['toolkitId']);
-      if (id !== '42' && id !== '43') return HttpResponse.json({ error: 'not found' }, { status: 404 });
+      if (id !== '00000042-0000-4000-8001-000000000000' && id !== '00000043-0000-4000-8001-000000000000') return HttpResponse.json({ error: 'not found' }, { status: 404 });
       return HttpResponse.json({ id: Number(id), name: `Inventory ${id}`, type: 'inventory', settings: SETTINGS });
     }),
   );
@@ -72,7 +72,7 @@ function serveToolkits(): void {
 function ToolkitPage(): React.JSX.Element {
   const { toolkitId } = useParams({ strict: false });
   const { search, onSearchChange } = useInventoryRouteView();
-  return <InventoryToolkit projectId="7" toolkitId={toolkitId ?? ''} search={search} onSearchChange={onSearchChange} />;
+  return <InventoryToolkit projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={toolkitId ?? ''} search={search} onSearchChange={onSearchChange} />;
 }
 
 function mount(path: string, validated = true) {
@@ -105,7 +105,7 @@ describe('the Inventory page under the router', () => {
   it('opens on Graph when the graph holds entities, leaving the default out of the URL', async () => {
     serveToolkits();
     serveInventory();
-    const router = mount('/inventory/42');
+    const router = mount('/inventory/00000042-0000-4000-8001-000000000000');
     await workspaceTab('graph');
     expect((router.state.location.search as Record<string, unknown>)['tab'] ?? '').toBe('');
   });
@@ -113,7 +113,7 @@ describe('the Inventory page under the router', () => {
   it('opens on Sources when the graph is empty, and says no source has been run', async () => {
     serveToolkits();
     serveInventory({ get_stats: EMPTY_STATS });
-    mount('/inventory/42');
+    mount('/inventory/00000042-0000-4000-8001-000000000000');
     await workspaceTab('sources');
     expect(await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 })).toBeVisible();
   });
@@ -122,7 +122,7 @@ describe('the Inventory page under the router', () => {
     serveToolkits();
     const bodies: Array<Record<string, unknown>> = [];
     serveInventory({ search_graph: { query: 'checkout', results: [], total: 120 } }, bodies);
-    mount('/inventory/42?tab=entities&q=checkout&page=2&size=50');
+    mount('/inventory/00000042-0000-4000-8001-000000000000?tab=entities&q=checkout&page=2&size=50');
     await workspaceTab('entities');
     expect(await screen.findByTestId('inventory-search-input')).toHaveValue('checkout');
     await waitFor(() => {
@@ -135,7 +135,7 @@ describe('the Inventory page under the router', () => {
     const bodies: Array<Record<string, unknown>> = [];
     serveInventory({ search_graph: { query: '', results: [], total: 120 } }, bodies);
     // No validator: TanStack parses `page=3` as the number 3 and `type` as a list.
-    mount('/inventory/42?tab=entities&page=3&type=%5B%22class%22%5D', false);
+    mount('/inventory/00000042-0000-4000-8001-000000000000?tab=entities&page=3&type=%5B%22class%22%5D', false);
     await workspaceTab('entities');
     await waitFor(() => {
       expect(bodies.find((body) => body['tool'] === 'search_graph')).toBeDefined();
@@ -148,14 +148,14 @@ describe('the Inventory page under the router', () => {
   it('opens on the default for a tab the workspace does not have', async () => {
     serveToolkits();
     serveInventory();
-    mount('/inventory/42?tab=timeline');
+    mount('/inventory/00000042-0000-4000-8001-000000000000?tab=timeline');
     await workspaceTab('graph');
   });
 
   it('pushes a tab change, so Back returns to the last tab, and replaces a selection', async () => {
     serveToolkits();
     serveInventory();
-    const router = mount('/inventory/42?tab=sources');
+    const router = mount('/inventory/00000042-0000-4000-8001-000000000000?tab=sources');
     await workspaceTab('sources');
 
     await userEvent.click(screen.getByTestId('inventory-tab-entities'));
@@ -179,16 +179,16 @@ describe('the Inventory page under the router', () => {
   it('gives another toolkit a workspace of its own', async () => {
     serveToolkits();
     serveInventory();
-    const router = mount('/inventory/42?tab=sources');
+    const router = mount('/inventory/00000042-0000-4000-8001-000000000000?tab=sources');
     await workspaceTab('sources');
     await userEvent.click(screen.getByTestId('inventory-open-ask'));
     await userEvent.type(await screen.findByTestId('inventory-ask-input'), 'What places orders?');
 
     await act(async () => {
-      await router.navigate({ to: '/inventory/$toolkitId', params: { toolkitId: '43' }, search: { tab: 'sources' } });
+      await router.navigate({ to: '/inventory/$toolkitId', params: { toolkitId: '00000043-0000-4000-8001-000000000000' }, search: { tab: 'sources' } });
     });
     await waitFor(() => {
-      expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('Inventory 43');
+      expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('Inventory 00000043-0000-4000-8001-000000000000');
     });
     // The half-typed question belonged to toolkit 42.
     expect(screen.queryByTestId('inventory-ask-input')).toBeNull();
@@ -198,7 +198,7 @@ describe('the Inventory page under the router', () => {
     restore = atWidth(WIDTHS.phone);
     serveToolkits();
     const invoked = serveInventory();
-    mount('/inventory/42');
+    mount('/inventory/00000042-0000-4000-8001-000000000000');
     await workspaceTab('graph');
     const show = await screen.findByTestId('inventory-graph-show-canvas', undefined, { timeout: 10_000 });
     expect(show).toHaveTextContent('Show graph');
@@ -217,7 +217,7 @@ describe('the Inventory page under the router', () => {
   it('reports a toolkit it cannot read, not an empty graph', async () => {
     serveToolkits();
     serveInventory();
-    mount('/inventory/9999');
+    mount('/inventory/00009999-0000-4000-8001-000000000000');
     expect(await screen.findByTestId('inventory-toolkit-error', undefined, { timeout: 10_000 })).toBeVisible();
     expect(screen.queryByTestId('inventory-workspace')).toBeNull();
   });
@@ -227,7 +227,7 @@ describe('the Inventory page without a router', () => {
   it('keeps its view where it is when nothing holds the URL', async () => {
     serveToolkits();
     serveInventory();
-    renderWithProviders(<InventoryToolkit projectId="7" toolkitId="42" />);
+    renderWithProviders(<InventoryToolkit projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} />);
     await workspaceTab('graph');
     // A tab change is a URL change; with no URL to write, the view stays put
     // rather than failing.

@@ -44,13 +44,13 @@ func (a *aggregateStore) Aggregate(_ context.Context, q AggregateQuery) (Aggrega
 		out.Series = append(out.Series, SeriesPoint{
 			BucketStart: r.OccurredAt.Truncate(q.Bucket), Category: s.Category, Severity: string(s.Severity), Count: 1,
 		})
-		byProject[r.ProjectID.Int64()]++
+		byProject[numberOfTestProject(r.ProjectID)]++
 		if s.Severity == securitysignal.SeverityHigh || s.Severity == securitysignal.SeverityCritical {
 			out.OpenHighSeverity++
 		}
 	}
 	for project, n := range byProject {
-		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: objectids.ProjectIDFromInt64(project), Count: n})
+		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: projectOrNull(objectids.ProjectIDFromTestNumber(uint64(project))), Count: n})
 	}
 	return out, nil
 }
@@ -65,7 +65,7 @@ func aggregateRouter(h *Handler) chi.Router {
 func projectsOf(a Aggregates) map[int64]int64 {
 	out := map[int64]int64{}
 	for _, p := range a.TopProjects {
-		out[p.ProjectID.Int64()] = p.Count
+		out[numberOfTestProjectOrNull(p.ProjectID)] = p.Count
 	}
 	return out
 }
@@ -77,7 +77,7 @@ func TestTheProjectAggregateCountsOnlyThatProject(t *testing.T) {
 	// The fixture's rows are a few minutes before fixtureTime.
 	window := "?since=" + fixtureTime.Add(-time.Hour).Format(time.RFC3339) + "&until=" + fixtureTime.Add(time.Minute).Format(time.RFC3339)
 
-	rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/aggregates"+window)
+	rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/aggregates"+window)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("project aggregate: %d %s", rec.Code, rec.Body.String())
 	}
@@ -85,7 +85,7 @@ func TestTheProjectAggregateCountsOnlyThatProject(t *testing.T) {
 	if projects := projectsOf(got); len(projects) != 1 || projects[7] != 1 {
 		t.Fatalf("project 7's aggregate counts %v, want project 7 only", projects)
 	}
-	if last := store.queries[len(store.queries)-1]; last.ProjectID == nil || *last.ProjectID != 7 {
+	if last := store.queries[len(store.queries)-1]; last.ProjectID == nil || *last.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("the project aggregate asked for partition %v, want 7", last.ProjectID)
 	}
 	if len(got.Series) != 1 || got.Series[0].Category != "prompt" || got.OpenHighSeverity != 1 {
@@ -94,7 +94,7 @@ func TestTheProjectAggregateCountsOnlyThatProject(t *testing.T) {
 
 	// The project surface takes no project_id filter: the partition is the
 	// path's.
-	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/aggregates?project_id=8"); rec.Code != http.StatusBadRequest {
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/aggregates?project_id=00000000-0000-0000-0000-000000000008"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a project_id filter on the project surface: %d, want 400", rec.Code)
 	}
 }
@@ -118,9 +118,43 @@ func TestTheCentralAggregateIncludesThePlatformPartition(t *testing.T) {
 	}
 
 	// project_id=0 narrows to the platform partition only.
-	narrowed := decodeBody[Aggregates](t, get(t, r, "/admin/security_signals/aggregates"+window+"&project_id=0"))
+	narrowed := decodeBody[Aggregates](t, get(t, r, "/admin/security_signals/aggregates"+window+"&project_id=00000000-0000-0000-0000-000000000000"))
 	if p := projectsOf(narrowed); len(p) != 1 || p[0] != 1 {
 		t.Fatalf("project_id=0 counts %v, want the platform partition only", p)
+	}
+}
+
+func TestTheAggregateTakesIncludePlatform(t *testing.T) {
+	base, _, _, _ := threePartitions(t)
+	store := &aggregateStore{fakeStore: base}
+	r := aggregateRouter(NewHandler(store))
+	window := "?since=" + fixtureTime.Add(-time.Hour).Format(time.RFC3339) + "&until=" + fixtureTime.Add(time.Minute).Format(time.RFC3339)
+	project := "00000000-0000-0000-0000-000000000007"
+	for _, tc := range []struct {
+		query    string
+		hasProj  bool
+		platform bool
+		noMatch  bool
+	}{
+		{"", false, false, false},
+		{"&include_platform=true", false, true, false},
+		{"&project_id=" + project, true, false, false},
+		{"&project_id=" + project + "&include_platform=true", true, true, false},
+		{"&project_id=7&include_platform=true", false, true, false},
+	} {
+		if rec := get(t, r, "/admin/security_signals/aggregates"+window+tc.query); rec.Code != http.StatusOK {
+			t.Fatalf("%q = %d", tc.query, rec.Code)
+		}
+		if len(store.queries) == 0 {
+			t.Fatalf("%q: the store was not asked", tc.query)
+		}
+		last := store.queries[len(store.queries)-1]
+		if (last.ProjectID != nil) != tc.hasProj || last.IncludePlatform != tc.platform || last.NoMatch != tc.noMatch {
+			t.Fatalf("%q: project %v include_platform %v no_match %v", tc.query, last.ProjectID, last.IncludePlatform, last.NoMatch)
+		}
+	}
+	if rec := get(t, r, "/admin/security_signals/aggregates"+window+"&include_platform=maybe"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform=maybe = %d, want 400", rec.Code)
 	}
 }
 
@@ -180,12 +214,21 @@ func TestTheAggregateRangeIsBounded(t *testing.T) {
 		"over 90 days":  "?since=" + until.Add(-MaxAggregateRange-time.Second).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339),
 		"until first":   "?since=" + until.Format(time.RFC3339) + "&until=" + until.Add(-time.Hour).Format(time.RFC3339),
 		"bad time":      "?since=yesterday",
-		"bad project":   "?project_id=-1",
 		"since in time": "?since=" + time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 	} {
 		if rec := get(t, r, "/admin/security_signals/aggregates"+query); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", name, rec.Code)
 		}
+	}
+	// A number where the project id is expected answers like an unknown GUID:
+	// nothing counted, and the store is not asked.
+	asked := len(store.queries)
+	rec := get(t, r, "/admin/security_signals/aggregates?project_id=7")
+	if got := decodeBody[Aggregates](t, rec); rec.Code != http.StatusOK || len(got.Series) != 0 || len(got.TopProjects) != 0 || got.OpenHighSeverity != 0 {
+		t.Fatalf("a number as project_id: %d %+v, want 200 and nothing counted", rec.Code, got)
+	}
+	if len(store.queries) != asked {
+		t.Fatal("a number as project_id asked the store")
 	}
 	exactly := "?since=" + until.Add(-MaxAggregateRange).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339)
 	if rec := get(t, r, "/admin/security_signals/aggregates"+exactly); rec.Code != http.StatusOK {

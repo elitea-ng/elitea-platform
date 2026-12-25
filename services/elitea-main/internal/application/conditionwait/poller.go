@@ -376,5 +376,3 @@ func (s *Service) definite(ctx context.Context, target Target, open []TargetWait
 	record.NextPollAt = now.Add(externalwait.SteadyInterval)
 	return decided, true, false, s.store.RecordPoll(ctx, record)
 }
-
-func itoa(value int64) string { return strconv.FormatInt(value, 10) }

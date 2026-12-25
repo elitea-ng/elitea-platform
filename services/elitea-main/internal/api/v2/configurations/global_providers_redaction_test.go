@@ -44,24 +44,24 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 
 	var providerID, modelID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
+		INSERT INTO %s.configuration
 			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
 		VALUES (gen_random_uuid(), $1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
 			'ai_credentials', $2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
-		RETURNING id`, globalScopeProject),
+		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
 		`{"api_base":"https://api.example.com/v1","api_key":"`+redactionMarker+`"}`,
 	).Scan(&providerID); err != nil {
 		t.Fatalf("seed the platform provider: %v", err)
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
+		INSERT INTO %s.configuration
 			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
 		VALUES (gen_random_uuid(), $1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
 			$2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
-		RETURNING id`, globalScopeProject),
+		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
 		`{"name":"r03-model","ai_credentials":{"elitea_title":"r03_marker_provider"}}`,
 	).Scan(&modelID); err != nil {

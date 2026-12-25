@@ -62,7 +62,7 @@ const estimateEvaluationAgentRows = 100
 // predict_blocking case's call is signed. A project without the table reads the
 // log's id as it is.
 func evalAttribution(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (expr, join string, err error) {
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	present, err := relationsPresent(ctx, tx, schema+".eval_case_runs")
 	if err != nil || !present {
 		return "l.execution_id", "", err
@@ -213,7 +213,7 @@ FROM calls`
 func evaluationByAgent(ctx context.Context, tx pgx.Tx, block *estimateEvaluation,
 	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	runsPresent, err := relationsPresent(ctx, tx, schema+".eval_runs")
 	if err != nil {
 		return err

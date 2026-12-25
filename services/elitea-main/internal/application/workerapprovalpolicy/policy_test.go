@@ -49,7 +49,7 @@ type tierStub struct {
 
 func (s *tierStub) AgentRiskTier(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	s.reads.Add(1)
-	return s.tiers[[2]int64{projectID.Int64(), applicationID.Int64()}], s.err
+	return s.tiers[[2]int64{testNumber(projectID), testNumber(applicationID)}], s.err
 }
 
 func agentInput(t *testing.T, application string) []byte {
@@ -63,7 +63,7 @@ func agentInput(t *testing.T, application string) []byte {
 
 func agentCommand() *runtimev1.WorkerCommandV1 {
 	return &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "17",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000017",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -82,7 +82,7 @@ func TestResolverIsAbsentUntilSaved(t *testing.T) {
 	t.Parallel()
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tiers)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tiers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +100,8 @@ func TestResolverCarriesTheRootTier(t *testing.T) {
 		want        string
 		categories  []string
 	}{
-		"high agent":      {`{"id":5}`, "high", "high", []string{"delete", "external_send", "payment"}},
-		"no registry row": {`{"id":5}`, "", "low", []string{}},
+		"high agent":      {`{"id":"00000000-0000-0000-0000-000000000005"}`, "high", "high", []string{"delete", "external_send", "payment"}},
+		"no registry row": {`{"id":"00000000-0000-0000-0000-000000000005"}`, "", "low", []string{}},
 		"ad hoc":          {`{}`, "critical", "low", []string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestResolverCarriesTheRootTier(t *testing.T) {
 
 func TestResolverFailsClosed(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	for name, test := range map[string]struct {
 		settings settingsStub
 		tiers    *tierStub
@@ -216,17 +216,17 @@ func TestAdmitPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	err = admission.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil)
+	err = admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", skipsTheHITL), nil)
 	if refusal := approvalpolicy.Refusal(err); refusal == nil || refusal.Code != approvalpolicy.CodeHITLRequired {
 		t.Fatalf("a high-tier pipeline that skips the hitl node is admitted: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", passesTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", passesTheHITL), nil); err != nil {
 		t.Fatalf("a pipeline with the hitl node is refused: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 6, frozen(t, "pipeline", skipsTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(6), frozen(t, "pipeline", skipsTheHITL), nil); err != nil {
 		t.Fatalf("a low-tier pipeline is refused: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, frozen(t, "react", skipsTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "react", skipsTheHITL), nil); err != nil {
 		t.Fatalf("an agent that is not a pipeline is refused: %v", err)
 	}
 	// The default policy requires no hitl node, and reads no registry.
@@ -235,7 +235,7 @@ func TestAdmitPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := defaults.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads.Load() != 0 {
+	if err := defaults.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads.Load() != 0 {
 		t.Fatalf("the default policy refused (%v) or read the registry (%d)", err, off.reads.Load())
 	}
 }
@@ -251,7 +251,7 @@ func withChild(t *testing.T, agentType, instructions, alias string, child int64)
 			map[string]any{"type": "slack", "toolkit_name": "chat", "name": "chat", "settings": map[string]any{}},
 			map[string]any{
 				"type": "application", "name": alias, "toolkit_name": alias, "agent_type": "pipeline",
-				"settings": map[string]any{"application_id": 40 + child, "application_version_id": child},
+				"settings": map[string]any{"application_id": objectids.ApplicationIDFromTestNumber(uint64(40 + child)), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(uint64(child))},
 			},
 		},
 	})
@@ -290,10 +290,10 @@ func TestAdmitPipelineChildren(t *testing.T) {
 	reader := func(reads *int) ChildVersions {
 		return func(_ context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
 			*reads++
-			if applicationID.Int64() != 40+versionID.Int64() {
+			if testNumber(applicationID) != 40+testNumber(versionID) {
 				return nil, errors.New("wrong identity")
 			}
-			if version, ok := versions[versionID.Int64()]; ok {
+			if version, ok := versions[testNumber(versionID)]; ok {
 				return version, nil
 			}
 			return nil, errors.New("not found")
@@ -317,7 +317,7 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		"an ad hoc agent attaches a high-tier pipeline":       {0, withChild(t, "react", "be helpful", "Sender", 1), true},
 	} {
 		reads := 0
-		err := admission.AdmitPipeline(ctx, 17, objectids.ApplicationIDFromInt64(test.application), test.version, reader(&reads))
+		err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(uint64(test.application)), test.version, reader(&reads))
 		if refused := approvalpolicy.Refusal(err) != nil; refused != test.refused || (!refused && err != nil) {
 			t.Errorf("%s: err = %v, want refused %t", name, err, test.refused)
 		}
@@ -337,22 +337,22 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		"too many levels": withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 4),
 	} {
 		reads := 0
-		if err := admission.AdmitPipeline(ctx, 17, 5, root, reader(&reads)); approvalpolicy.Refusal(err) == nil {
+		if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), root, reader(&reads)); approvalpolicy.Refusal(err) == nil {
 			t.Errorf("%s is admitted: %v", name, err)
 		}
 	}
 	// Three levels below the root are admitted.
 	reads := 0
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 5), reader(&reads)); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 5), reader(&reads)); err != nil {
 		t.Errorf("three levels are refused: %v", err)
 	}
 
 	// A child that cannot be read, and a missing reader, fail the start.
 	reads = 0
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", runsSender, "Sender", 9), reader(&reads)); err == nil || approvalpolicy.Refusal(err) != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", runsSender, "Sender", 9), reader(&reads)); err == nil || approvalpolicy.Refusal(err) != nil {
 		t.Errorf("an unreadable child: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", runsSender, "Sender", 1), nil); err == nil || approvalpolicy.Refusal(err) != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", runsSender, "Sender", 1), nil); err == nil || approvalpolicy.Refusal(err) != nil {
 		t.Errorf("no reader: %v", err)
 	}
 }
@@ -401,7 +401,7 @@ func (s *escalationStub) ApprovalEscalated(_ context.Context, userID int64, exec
 func TestResolverAppliesApprovalEscalations(t *testing.T) {
 	t.Parallel()
 	escalatedAll := []string{"write", "delete", "external_send", "payment", "code_execution"}
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	command := func(root string) *runtimev1.WorkerCommandV1 {
 		c := agentCommand()
@@ -462,7 +462,7 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 // Without a response the policy is the one before E5.14b, byte for byte.
 func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	for _, settings := range []platformconfig.ApprovalPolicySettings{platformconfig.DefaultApprovalPolicySettings(), saved()} {
 		plain, err := NewResolver(settingsStub{settings: settings}, input, tiers)
@@ -489,7 +489,7 @@ func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 
 func TestEscalationReadFailsClosed(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	for name, test := range map[string]struct {
 		escalations EscalationReader
 		principals  PrincipalReader
@@ -528,7 +528,7 @@ func TestEscalatedPolicyNeverAddsRead(t *testing.T) {
 // the run's person: a platform with no response pays one cheap read.
 func TestNoEscalationReadsNoPrincipal(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()}, input, &tierStub{})
 	if err != nil {
 		t.Fatal(err)

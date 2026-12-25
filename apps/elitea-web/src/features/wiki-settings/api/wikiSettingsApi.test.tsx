@@ -27,7 +27,7 @@ describe('useSaveWikiSettings', () => {
     // PATCH the API does not serve.
     let body: Record<string, unknown> | undefined;
     server.use(
-      http.put('/api/v2/elitea_core/tool/prompt_lib/1/42', async ({ request }) => {
+      http.put('/api/v2/elitea_core/tool/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ data: {} });
       }),
@@ -36,8 +36,8 @@ describe('useSaveWikiSettings', () => {
     const { result } = renderHookWithProviders(() => useSaveWikiSettings());
     await act(async () => {
       await result.current.mutateAsync({
-        projectId: 1,
-        toolkitId: 42,
+        projectId: '00000001-0000-4000-8001-000000000000',
+        toolkitId: '00000042-0000-4000-8001-000000000000',
         toolkit: { id: 42, name: 'deepwiki', owner: 'someone' },
         settings: { github_repository: 'acme/notes-service' },
       });
@@ -57,7 +57,7 @@ describe('useDeleteWiki', () => {
     let requests = 0;
     let sentKeys: string[] = [];
     server.use(
-      http.post('/api/v2/artifacts/objects/1/wiki-artifacts:batchDelete', async ({ request }) => {
+      http.post('/api/v2/artifacts/objects/00000001-0000-4000-8001-000000000000/wiki-artifacts:batchDelete', async ({ request }) => {
         requests += 1;
         const body = (await request.json()) as { keys: string[] };
         sentKeys = body.keys;
@@ -69,7 +69,7 @@ describe('useDeleteWiki', () => {
     let outcome;
     await act(async () => {
       outcome = await result.current.mutateAsync({
-        projectId: 1,
+        projectId: '00000001-0000-4000-8001-000000000000',
         keys: ['w/manifest.json', 'w/pages/a.md', 'w/pages/b.md'],
       });
     });
@@ -83,7 +83,7 @@ describe('useDeleteWiki', () => {
     // "Deleted 3/7" as a toast is what this replaces: the caller gets the keys
     // so the screen can say what is still there.
     server.use(
-      http.post('/api/v2/artifacts/objects/1/wiki-artifacts:batchDelete', () =>
+      http.post('/api/v2/artifacts/objects/00000001-0000-4000-8001-000000000000/wiki-artifacts:batchDelete', () =>
         HttpResponse.json({
           // The server's real envelope (BatchDeleteObjects): the field is
           // `failed`, each entry {key, code, message}. This mock once said
@@ -98,7 +98,7 @@ describe('useDeleteWiki', () => {
     const { result } = renderHookWithProviders(() => useDeleteWiki());
     let outcome;
     await act(async () => {
-      outcome = await result.current.mutateAsync({ projectId: 1, keys: ['w/a.md', 'w/b.md'] });
+      outcome = await result.current.mutateAsync({ projectId: '00000001-0000-4000-8001-000000000000', keys: ['w/a.md', 'w/b.md'] });
     });
     expect(outcome).toEqual({ deleted: 1, failed: ['w/b.md'] });
   });
@@ -107,14 +107,14 @@ describe('useDeleteWiki', () => {
     // Accepted alongside `failed` so a change of envelope form never again
     // turns a partial delete silent.
     server.use(
-      http.post('/api/v2/artifacts/objects/1/wiki-artifacts:batchDelete', () =>
+      http.post('/api/v2/artifacts/objects/00000001-0000-4000-8001-000000000000/wiki-artifacts:batchDelete', () =>
         HttpResponse.json({ deleted: [], errors: [{ key: 'w/a.md' }, { key: 'w/b.md' }] }),
       ),
     );
     const { result } = renderHookWithProviders(() => useDeleteWiki());
     let outcome;
     await act(async () => {
-      outcome = await result.current.mutateAsync({ projectId: 1, keys: ['w/a.md', 'w/b.md'] });
+      outcome = await result.current.mutateAsync({ projectId: '00000001-0000-4000-8001-000000000000', keys: ['w/a.md', 'w/b.md'] });
     });
     expect(outcome).toEqual({ deleted: 0, failed: ['w/a.md', 'w/b.md'] });
   });
@@ -122,7 +122,7 @@ describe('useDeleteWiki', () => {
   it('refuses an empty batch rather than reporting a deleted wiki', async () => {
     let requests = 0;
     server.use(
-      http.post('/api/v2/artifacts/objects/1/wiki-artifacts:batchDelete', () => {
+      http.post('/api/v2/artifacts/objects/00000001-0000-4000-8001-000000000000/wiki-artifacts:batchDelete', () => {
         requests += 1;
         return HttpResponse.json({ deleted: [], failed: [] });
       }),
@@ -131,7 +131,7 @@ describe('useDeleteWiki', () => {
     const { result } = renderHookWithProviders(() => useDeleteWiki());
     await act(async () => {
       await expect(
-        result.current.mutateAsync({ projectId: 1, keys: [] }),
+        result.current.mutateAsync({ projectId: '00000001-0000-4000-8001-000000000000', keys: [] }),
       ).rejects.toThrow(/no objects/i);
     });
     // Not sent at all: a request that deletes nothing and reports success
@@ -149,7 +149,7 @@ describe('useDeleteWiki', () => {
     );
     const { result } = renderHookWithProviders(() => useDeleteWiki());
     await act(async () => {
-      await result.current.mutateAsync({ projectId: 1, keys: ['k'], bucket: 'odd bucket/name' });
+      await result.current.mutateAsync({ projectId: '00000001-0000-4000-8001-000000000000', keys: ['k'], bucket: 'odd bucket/name' });
     });
     expect(url).toContain('odd%20bucket%2Fname');
   });

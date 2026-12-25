@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,6 +11,8 @@ import (
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type startResolverStub struct {
@@ -80,9 +81,9 @@ func TestStartServiceResolvesThenAdmitsCurrentUserRequest(t *testing.T) {
 		t.Fatalf("resolver request=%+v want=%+v", resolver.request, request)
 	}
 	wantIdentity := executionapp.AdmissionIdentity{
-		TenantID: "7", ResourceProjectID: "7", ProjectionProjectID: "7", ActorID: "11",
+		TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "11",
 	}
-	if admissions.request.Identity != wantIdentity || admissions.request.ToolkitID != 42 ||
+	if admissions.request.Identity != wantIdentity || admissions.request.ToolkitID != objectids.ToolkitIDFromTestNumber(42) ||
 		admissions.request.Initiator != executiondomain.IndexIngestInitiatorUser ||
 		admissions.request.CorrelationID != request.MessageID ||
 		admissions.request.ClientStreamID != request.StreamID ||
@@ -147,9 +148,9 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 	outcome, err := service.StartScheduledIndexData(
 		context.Background(),
 		ScheduledStartRequest{
-			ProjectID:              7,
+			ProjectID:              objectids.ProjectIDFromTestNumber(7),
 			AttributionActorUserID: 23,
-			ToolkitID:              42,
+			ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 			Inputs:                 inputs,
 			IdempotencyKey:         "index-schedule-v1:stable",
 			CorrelationID:          "index-schedule-v1:stable",
@@ -163,7 +164,7 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 		t.Fatalf("outcome=%+v admission calls=%d", outcome, admissions.calls)
 	}
 	if admissions.request.Identity.ActorID != "23" ||
-		admissions.request.Identity.ResourceProjectID != "7" ||
+		admissions.request.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
 		admissions.request.Initiator != executiondomain.IndexIngestInitiatorSchedule ||
 		admissions.request.IdempotencyKey != "index-schedule-v1:stable" ||
 		admissions.request.CorrelationID != "index-schedule-v1:stable" ||
@@ -178,9 +179,9 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 	replay, err := service.StartScheduledIndexData(
 		context.Background(),
 		ScheduledStartRequest{
-			ProjectID:              7,
+			ProjectID:              objectids.ProjectIDFromTestNumber(7),
 			AttributionActorUserID: 23,
-			ToolkitID:              42,
+			ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 			Inputs:                 inputs,
 			IdempotencyKey:         "index-schedule-v1:stable",
 			CorrelationID:          "index-schedule-v1:stable",
@@ -193,17 +194,16 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 
 func TestStartServiceRejectsInvalidScheduleBeforeAdmission(t *testing.T) {
 	valid := ScheduledStartRequest{
-		ProjectID:              7,
+		ProjectID:              objectids.ProjectIDFromTestNumber(7),
 		AttributionActorUserID: 23,
-		ToolkitID:              42,
+		ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 		Inputs:                 validStartServiceInputs(),
 		IdempotencyKey:         "index-schedule-v1:stable",
 		CorrelationID:          "index-schedule-v1:stable",
 	}
 	tests := map[string]func(*ScheduledStartRequest){
-		"project":     func(value *ScheduledStartRequest) { value.ProjectID = 0 },
+		"project":     func(value *ScheduledStartRequest) { value.ProjectID = objectids.ProjectID{} },
 		"actor":       func(value *ScheduledStartRequest) { value.AttributionActorUserID = 0 },
-		"toolkit":     func(value *ScheduledStartRequest) { value.ToolkitID = math.MaxInt32 + 1 },
 		"idempotency": func(value *ScheduledStartRequest) { value.IdempotencyKey = "" },
 		"correlation": func(value *ScheduledStartRequest) { value.CorrelationID = "" },
 		"inputs": func(value *ScheduledStartRequest) {
@@ -239,8 +239,7 @@ func TestStartServiceRejectsInvalidScheduleBeforeAdmission(t *testing.T) {
 
 func TestStartServiceRejectsInvalidInputBeforeDependencies(t *testing.T) {
 	for name, mutate := range map[string]func(*StartRequest){
-		"invalid request":                func(request *StartRequest) { request.ProjectID = 0 },
-		"toolkit outside current schema": func(request *StartRequest) { request.ToolkitID = math.MaxInt32 + 1 },
+		"invalid request": func(request *StartRequest) { request.ProjectID = objectids.ProjectID{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolver := &startResolverStub{inputs: validStartServiceInputs()}
@@ -347,9 +346,9 @@ func TestNewStartServiceRequiresDependencies(t *testing.T) {
 func validStartServiceRequest() StartRequest {
 	model := "gpt-test"
 	return StartRequest{
-		ProjectID:            7,
+		ProjectID:            objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:          11,
-		ToolkitID:            42,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(42),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		RequestedLLMModel:    &model,
 		RequestedLLMSettings: json.RawMessage(`{"temperature":0.1}`),
@@ -362,7 +361,7 @@ func validStartServiceRequest() StartRequest {
 func validStartServiceInputs() AuthoritativeInputs {
 	model := "gpt-test"
 	return AuthoritativeInputs{
-		ToolkitConfiguration: json.RawMessage(`{"id":42,"type":"github"}`),
+		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000042","type":"github"}`),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		LLMModel:             &model,
 		LLMConfiguration:     json.RawMessage(`{"temperature":0.1}`),

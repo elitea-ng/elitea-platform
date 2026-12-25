@@ -74,7 +74,7 @@ export const AgentAttestationCreate = zod.object({
     .string()
     .regex(agentAttestationCreateSubjectIdRegExp)
     .describe(
-      "The numeric id of an agent or a release; the reference of a toolkit or an index.",
+      "The GUID of an agent or the number of a release; the reference of a toolkit or an index.",
     ),
   attester: zod.string().min(1).max(agentAttestationCreateAttesterMax),
   attester_user_id: zod.int().min(1).optional(),

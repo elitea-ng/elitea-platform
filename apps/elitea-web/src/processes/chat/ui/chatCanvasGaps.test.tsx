@@ -55,7 +55,7 @@ vi.setConfig({ testTimeout: testTimeout(120_000) });
 installCodeMirrorTestPolyfills();
 
 const BASE = '/api/v2';
-const PROJECT = '77';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
 const CONVERSATION = 41;
 const GROUP_ID = 901;
 const GROUP_UUID = 'group-answer-1';

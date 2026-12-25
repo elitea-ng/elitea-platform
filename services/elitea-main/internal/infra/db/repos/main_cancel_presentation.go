@@ -13,7 +13,8 @@ import (
 // mainCancel is why Main cancelled an agent job generation, read once from
 // execution_jobs.cancel_reason (and cancel_cap): at a run cap
 // (cap_reached_presentation.go), for an approval outcome
-// (approval_unattended.go) or for a suspension (suspended_presentation.go).
+// (approval_unattended.go), for a suspension (suspended_presentation.go) or
+// for the switch to GUIDs (upgrade_presentation.go).
 // The zero value is a cancel with no typed reason (a person's Stop, an
 // admin cancel, a retirement), which shows as a plain CANCELLED.
 type mainCancel struct {
@@ -23,11 +24,13 @@ type mainCancel struct {
 	approvalCode string
 	// suspended is an execution_suspended cancel.
 	suspended bool
+	// upgraded is a platform_upgrade cancel: the switch to GUIDs ended the run.
+	upgraded bool
 }
 
 // typed reports whether the cancel has a presentation of its own.
 func (c mainCancel) typed() bool {
-	return c.capName != "" || c.approvalCode != "" || c.suspended
+	return c.capName != "" || c.approvalCode != "" || c.suspended || c.upgraded
 }
 
 // readMainCancel reads why Main cancelled the generation. A database before
@@ -53,6 +56,8 @@ WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Sc
 		return mainCancel{approvalCode: *reason}, nil
 	case SuspensionCancelReason:
 		return mainCancel{suspended: true}, nil
+	case UpgradeCancelReason:
+		return mainCancel{upgraded: true}, nil
 	}
 	return mainCancel{}, nil
 }
@@ -65,6 +70,8 @@ func (c mainCancel) browserData(ctx context.Context, tx sqlExecutor) ([]byte, er
 		return capReachedBrowserData(ctx, tx, c.capName)
 	case c.approvalCode != "":
 		return approvalCancelBrowserData(c.approvalCode)
+	case c.upgraded:
+		return upgradeBrowserData()
 	default:
 		return suspendedBrowserData(ctx, tx)
 	}
@@ -80,6 +87,8 @@ func (c mainCancel) presentResponse(ctx context.Context, tx sqlExecutor, record 
 		return presentApprovalCancelledAgentResponse(ctx, tx, record, c.approvalCode)
 	case c.suspended:
 		return presentSuspendedAgentResponse(ctx, tx, record)
+	case c.upgraded:
+		return presentUpgradedAgentResponse(ctx, tx, record)
 	}
 	return nil
 }

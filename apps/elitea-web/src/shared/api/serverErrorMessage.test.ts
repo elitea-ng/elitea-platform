@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EliteaApiError } from './generated/mutator';
 import { serverErrorMessage, serverErrorOf, serverErrorSentence } from './serverErrorMessage';
 
-const url = 'http://localhost/api/v2/elitea_core/agent_teams/prompt_lib/1';
+const url = 'http://localhost/api/v2/elitea_core/agent_teams/prompt_lib/00000001-0000-4000-8001-000000000000';
 const refusal = (body: unknown, status = 400): EliteaApiError => new EliteaApiError({ kind: 'http', status, url, body });
 
 describe('serverErrorMessage (issue 1848: one reader for every feature)', () => {

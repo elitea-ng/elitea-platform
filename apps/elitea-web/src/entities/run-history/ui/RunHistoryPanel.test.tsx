@@ -38,7 +38,7 @@ const ONE_RUN_LISTING: ConversationListing = {
   total: 1,
   rows: [
     {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'A conversation with the agent',
       created_at: '2026-01-01T00:00:00.000000',
       updated_at: '2026-01-01T00:01:05.000000',
@@ -81,7 +81,7 @@ describe('RunHistoryPanel', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(getListConversationsMockHandler(EMPTY_LISTING));
 
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('No runs yet')).toBeInTheDocument());
     expect(screen.queryByTestId('run-history-row')).not.toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('RunHistoryPanel', () => {
       getListMessageTracesMockHandler(TRACE_LISTING),
     );
 
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     const row = await screen.findByTestId('run-history-row');
     expect(row).toHaveTextContent('A conversation with the agent');
@@ -118,7 +118,7 @@ describe('RunHistoryPanel', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(getListConversationsMockHandler(EMPTY_LISTING));
 
-    renderPanel(<RunHistoryPanel projectId="1" entityName="toolkit" entityId="3" onClose={onClose} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="toolkit" entityId="3" onClose={onClose} />);
 
     await waitFor(() => expect(screen.getByText('No runs yet')).toBeInTheDocument());
     await user.click(screen.getByTestId('run-history-close'));
@@ -130,11 +130,11 @@ describe('RunHistoryPanel', () => {
 it('requests only caller-owned hidden editor Test contexts when Test scope is selected', async () => {
   let query = '';
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get('/api/v2/elitea_core/conversations/prompt_lib/7', ({ request }) => {
+  server.use(http.get('/api/v2/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000', ({ request }) => {
     query = new URL(request.url).search;
     return HttpResponse.json(EMPTY_LISTING);
   }));
-  renderPanel(<RunHistoryPanel projectId="7" entityName="application" entityId="12" editorTest onClose={vi.fn()} />);
+  renderPanel(<RunHistoryPanel projectId={'00000007-0000-4000-8001-000000000000'} entityName="application" entityId="12" editorTest onClose={vi.fn()} />);
   await waitFor(() => expect(query).not.toBe(''));
   const params = new URLSearchParams(query);
   expect(params.get('source')).toBe('editor_test');expect(params.get('hidden')).toBe('only');expect(params.get('mine')).toBe('true');

@@ -35,7 +35,7 @@ describe('ListingLike', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="601" likes={4} isLiked={false} name="Triage" />);
+    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="00000601-0000-4000-8001-000000000000" likes={4} isLiked={false} name="Triage" />);
 
     const button = screen.getByRole('button', { name: 'Like Triage' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -45,7 +45,7 @@ describe('ListingLike', () => {
     await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByTestId('marketplace-like-count')).toHaveTextContent('5');
     expect(paths).toHaveLength(1);
-    expect(paths[0]).toMatch(/\/social\/like\/prompt_lib\/[^/]+\/skill\/601$/);
+    expect(paths[0]).toMatch(/\/social\/like\/prompt_lib\/[^/]+\/skill\/00000601-0000-4000-8001-000000000000$/);
   });
 
   it('likes an agent as an application', async () => {
@@ -57,10 +57,10 @@ describe('ListingLike', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    renderWithQueryAndTheme(<ListingLike kind="agents" entityId="602" likes={0} isLiked={false} name="Helper" />);
+    renderWithQueryAndTheme(<ListingLike kind="agents" entityId="00000602-0000-4000-8001-000000000000" likes={0} isLiked={false} name="Helper" />);
     await userEvent.click(screen.getByRole('button', { name: 'Like Helper' }));
     await waitFor(() => expect(paths).toHaveLength(1));
-    expect(paths[0]).toMatch(/\/application\/602$/);
+    expect(paths[0]).toMatch(/\/application\/00000602-0000-4000-8001-000000000000$/);
   });
 
   it('draws no heart for a listing whose public twin is gone', () => {
@@ -80,7 +80,7 @@ describe('ListingLike', () => {
         HttpResponse.json({ ok: false, error: 'no' }, { status: 500 }),
       ),
     );
-    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="603" likes={2} isLiked={false} name="Triage" />);
+    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="00000603-0000-4000-8001-000000000000" likes={2} isLiked={false} name="Triage" />);
     await userEvent.click(screen.getByRole('button', { name: 'Like Triage' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Your like could not be saved.');
     expect(screen.getByRole('button', { name: 'Like Triage' })).toHaveAttribute('aria-pressed', 'false');

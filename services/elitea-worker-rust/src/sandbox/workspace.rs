@@ -1,4 +1,5 @@
 //! Exact repository content identity. Main owns resource authorization and acquisition.
+use elitea_object_ids::ToolkitId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -43,7 +44,7 @@ pub enum WorkspaceMode {
 #[derive(Clone, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceSelection {
-    pub toolkit_id: i32,
+    pub toolkit_id: ToolkitId,
     pub toolkit_reference_sha256: String,
     pub repository_id: String,
     pub commit: String,
@@ -178,7 +179,7 @@ impl WorkspaceSelection {
     /// Returns `WorkspaceError::Bound` when operator policy limits fail.
     pub fn validate(&self, policy: &WorkspacePolicy) -> Result<()> {
         policy.validate()?;
-        if self.toolkit_id <= 0
+        if !self.toolkit_id.is_valid()
             || !valid_hex(&self.toolkit_reference_sha256, &[64])
             || !valid_hex(&self.commit, &[40, 64])
             || self.repository_id.is_empty()

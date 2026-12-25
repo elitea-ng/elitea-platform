@@ -6,15 +6,15 @@ import { renderWithProviders } from '../__tests__/testUtils';
 import { VersionReplacementModal } from './VersionReplacementModal';
 
 const versions = [
-  { id: 1, name: 'base', created_at: undefined },
-  { id: 2, name: 'v2', created_at: '2026-01-15T00:00:00Z' },
-  { id: 3, name: 'v3', created_at: '2026-02-20T00:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: undefined },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v2', created_at: '2026-01-15T00:00:00Z' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'v3', created_at: '2026-02-20T00:00:00Z' },
 ];
 
 const parents = [
-  { application_id: 10, version_id: 1, application_name: 'My Agent', version_name: 'base' },
-  { application_id: 10, version_id: 1, application_name: 'My Agent', version_name: 'base' }, // duplicate, should be deduplicated
-  { application_id: 11, version_id: 1, application_name: 'Other Agent', version_name: 'base' },
+  { application_id: '00000010-0000-4000-8001-000000000000', version_id: '00000001-0000-4000-8001-000000000000', application_name: 'My Agent', version_name: 'base' },
+  { application_id: '00000010-0000-4000-8001-000000000000', version_id: '00000001-0000-4000-8001-000000000000', application_name: 'My Agent', version_name: 'base' }, // duplicate, should be deduplicated
+  { application_id: '00000011-0000-4000-8001-000000000000', version_id: '00000001-0000-4000-8001-000000000000', application_name: 'Other Agent', version_name: 'base' },
 ];
 
 describe('VersionReplacementModal', () => {
@@ -59,14 +59,14 @@ describe('VersionReplacementModal', () => {
         referencingParents={parents}
         replacementVersions={versions}
         onReplace={onReplace}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
       />,
     );
     // Auto-selects defaultVersionId (2) on open, so Replace becomes enabled immediately.
     const replaceButton = screen.getByRole('button', { name: /Replace & Delete/i });
     expect(replaceButton).toBeEnabled();
     fireEvent.click(replaceButton);
-    expect(onReplace).toHaveBeenCalledWith(2);
+    expect(onReplace).toHaveBeenCalledWith('00000002-0000-4000-8001-000000000000');
   });
 
   it('replaces on Enter keydown, same as clicking Replace & Delete', () => {
@@ -82,11 +82,11 @@ describe('VersionReplacementModal', () => {
         referencingParents={parents}
         replacementVersions={versions}
         onReplace={onReplace}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
       />,
     );
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
-    expect(onReplace).toHaveBeenCalledWith(2);
+    expect(onReplace).toHaveBeenCalledWith('00000002-0000-4000-8001-000000000000');
   });
 
   it('does not replace on Enter keydown while isReplacing is true', () => {
@@ -99,7 +99,7 @@ describe('VersionReplacementModal', () => {
         referencingParents={parents}
         replacementVersions={versions}
         onReplace={onReplace}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         isReplacing
       />,
     );

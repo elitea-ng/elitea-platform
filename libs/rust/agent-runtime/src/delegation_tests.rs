@@ -5,8 +5,18 @@ use serde_json::{Value, json};
 
 use super::*;
 
-fn toolkit(id: u64, name: &str, settings: &Value) -> Value {
-    json!({"id": id, "type": "jira", "toolkit_name": name, "settings": settings})
+/// The toolkit GUID of a fixture number.
+fn tk(n: u128) -> ToolkitId {
+    ToolkitId::from_test_number(n)
+}
+
+/// The application GUID of a fixture number.
+fn app(n: u128) -> ApplicationId {
+    ApplicationId::from_test_number(n)
+}
+
+fn toolkit(id: u128, name: &str, settings: &Value) -> Value {
+    json!({"id": tk(id).to_string(), "type": "jira", "toolkit_name": name, "settings": settings})
 }
 
 fn classes(names: &[&str]) -> BTreeSet<String> {
@@ -288,13 +298,13 @@ fn the_policy_bounds_depth_and_classes() {
 // The run principal's bound (ADR-0044 Amendment 1, #2157).
 
 fn principal(
-    toolkits: &[(u64, Option<&[&str]>)],
+    toolkits: &[(u128, Option<&[&str]>)],
     credentials: Option<&[&str]>,
     data_classes: &[&str],
 ) -> PrincipalBound {
     PrincipalBound::new(
         toolkits.iter().map(|(id, tools)| PrincipalToolkit {
-            id: *id,
+            id: tk(*id),
             tools: tools.map(classes),
         }),
         credentials.map(|references| references.iter().map(|r| (*r).to_owned()).collect()),
@@ -426,7 +436,7 @@ fn the_root_is_its_own_grants_intersected_with_the_principal() {
         .collect();
     assert_eq!(
         keys,
-        ["toolkit:7"],
+        [format!("toolkit:{}", tk(7)).as_str()],
         "the toolkit the principal lacks is gone"
     );
     assert_eq!(
@@ -579,17 +589,23 @@ fn a_callee_within_the_principal_is_unchanged() {
 fn a_built_in_toolkit_with_no_row_is_not_bounded_and_the_limits_hold() {
     let bound = principal(&[], None, &[]);
     assert!(bound.admits_toolkit(None));
-    assert!(!bound.admits_toolkit(Some(3)));
+    assert!(!bound.admits_toolkit(Some(tk(3))));
     let too_many = PrincipalBound::new(
-        (0..=MAX_PRINCIPAL_TOOLKITS as u64).map(|id| PrincipalToolkit { id, tools: None }),
+        (1..=MAX_PRINCIPAL_TOOLKITS as u128 + 1).map(|id| PrincipalToolkit {
+            id: tk(id),
+            tools: None,
+        }),
         None,
         [],
     );
     assert_eq!(too_many, Err(DelegationPolicyError::PrincipalBoundTooLarge));
     // The limit is on distinct entries: a repeated id at the limit is fine.
-    let at_limit = (0..MAX_PRINCIPAL_TOOLKITS as u64)
-        .chain([0])
-        .map(|id| PrincipalToolkit { id, tools: None });
+    let at_limit = (1..=MAX_PRINCIPAL_TOOLKITS as u128)
+        .chain([1])
+        .map(|id| PrincipalToolkit {
+            id: tk(id),
+            tools: None,
+        });
     assert!(PrincipalBound::new(at_limit, None, []).is_ok());
     // A reference is compared without case.
     let cased = principal(&[], Some(&["0192F5E2-AAAA"][..]), &[]);
@@ -677,7 +693,7 @@ fn callee_grant_sets_match_the_shared_vectors() {
 
 /// A policy for a run rooted at agent 2 that carries `grants` (caller 2 unless
 /// the edge says otherwise), each over `tools`.
-fn grant_policy(mode: NarrowingMode, grants: &[(u64, u64, &[Value])]) -> DelegationPolicy {
+fn grant_policy(mode: NarrowingMode, grants: &[(u128, u128, &[Value])]) -> DelegationPolicy {
     let edges = grants
         .iter()
         .enumerate()
@@ -688,8 +704,8 @@ fn grant_policy(mode: NarrowingMode, grants: &[(u64, u64, &[Value])]) -> Delegat
                     .expect("grant");
             (
                 EdgeKey {
-                    caller: *from_id,
-                    callee: *to_id,
+                    caller: app(*from_id),
+                    callee: app(*to_id),
                     kind: EdgeKind::AgentTool,
                 },
                 grant,
@@ -697,7 +713,7 @@ fn grant_policy(mode: NarrowingMode, grants: &[(u64, u64, &[Value])]) -> Delegat
         });
     DelegationPolicy::new(DEFAULT_MAX_DEPTH, mode, [])
         .expect("policy")
-        .with_grants(2, edges)
+        .with_grants(Some(app(2)), edges)
         .expect("grants")
 }
 
@@ -720,7 +736,12 @@ fn a_grant_lets_a_specialist_use_what_its_caller_does_not_hold() {
     let parent = root_scope(policy.clone(), &[]);
     let mut callee = git.to_vec();
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("the grant lets it run");
     assert_eq!(names(&callee), ["Git"]);
     let grant = delegation.evidence.grant.as_ref().expect("grant evidence");
@@ -746,7 +767,12 @@ fn a_grant_lets_a_specialist_use_what_its_caller_does_not_hold() {
     // Without the grant (no edge, or an edge nobody approved) it is refused as before.
     let mut callee = git.to_vec();
     let refused = parent
-        .delegate_edge(Some(5), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(5)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect_err("no grant for the edge Agent2 -> 5");
     assert_eq!(refused.refusal.code(), GRANT_MISSING);
     let mut callee = git.to_vec();
@@ -760,8 +786,13 @@ fn a_grant_lets_a_specialist_use_what_its_caller_does_not_hold() {
     let off = root_scope(DelegationPolicy::default(), &[]);
     let mut callee = git.to_vec();
     assert!(
-        off.delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
-            .is_err()
+        off.delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open
+        )
+        .is_err()
     );
 }
 
@@ -776,7 +807,12 @@ fn what_the_callee_gained_after_approval_is_narrowed_out_and_recorded() {
         toolkit(9, "Database", &json!({})),
     ];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("it still runs");
     assert_eq!(names(&callee), ["Git"], "the new toolkit is narrowed out");
     let narrowed = &delegation.evidence.grant.as_ref().expect("grant").narrowed;
@@ -804,7 +840,12 @@ fn a_newer_callee_with_the_same_or_a_smaller_set_loses_nothing() {
     );
     let mut callee = vec![toolkit(7, "Git", &json!({"selected_tools": ["read"]}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(delegation.evidence.grant.expect("grant").narrowed.len(), 0);
     assert_eq!(callee[0]["settings"]["selected_tools"], json!(["read"]));
@@ -821,7 +862,12 @@ fn the_grant_and_the_caller_union_per_tool_and_a_wider_selection_is_cut() {
     );
     let mut callee = vec![toolkit(7, "Git", &json!({}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(
         callee[0]["settings"]["selected_tools"],
@@ -840,7 +886,12 @@ fn the_grant_and_the_caller_union_per_tool_and_a_wider_selection_is_cut() {
         &json!({"selected_tools": ["read", "delete"]}),
     )];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(callee[0]["settings"]["selected_tools"], json!(["read"]));
     assert!(
@@ -864,7 +915,12 @@ fn a_credential_the_grant_does_not_name_leaves_its_toolkit_out() {
     let parent = root_scope(grant_policy(NarrowingMode::Enforce, &[(2, 1, &named)]), &[]);
     let mut callee = named.to_vec();
     parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("the grant names the credential");
     assert_eq!(names(&callee), ["Git"]);
     // The callee swapped its credential after approval: the toolkit cannot run on it.
@@ -874,7 +930,12 @@ fn a_credential_the_grant_does_not_name_leaves_its_toolkit_out() {
         &json!({"credential_reference_id": "ref-b"}),
     )];
     let delegation = parent
-        .delegate_edge(Some(1), &mut swapped, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut swapped,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs without it");
     assert_eq!(swapped.len(), 0);
     let narrowed = delegation.evidence.grant.expect("grant").narrowed;
@@ -889,33 +950,48 @@ fn the_grant_covers_its_edge_only_and_the_depth_cap_still_applies() {
     let parent = root_scope(policy, &[]);
     let mut callee = git.to_vec();
     let one = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("Agent1");
     // Agent1 (now the caller) delegates to Z (id 3), which holds a database toolkit
     // that neither Agent1 nor the grant of 2 -> 1 covers. No grant for 1 -> 3.
     let mut z = vec![toolkit(9, "Database", &json!({}))];
     let refused = one
         .scope
-        .delegate_edge(Some(3), &mut z, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(Some(app(3)), &mut z, &BTreeSet::new(), &PublicPolicy::Open)
         .expect_err("the grant of 2 -> 1 does not cover 1 -> 3");
     assert_eq!(refused.refusal.code(), GRANT_MISSING);
     // The cap is enforced with a grant.
     let shallow = DelegationPolicy::new(1, NarrowingMode::Enforce, [])
         .expect("policy")
         .with_grants(
-            2,
+            Some(app(2)),
             grant_policy(NarrowingMode::Enforce, &[(2, 1, &git)]).grants,
         )
         .expect("grants");
     let parent = root_scope(shallow, &[]);
     let mut callee = git.to_vec();
     let one = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("depth 1");
     let mut deeper = git.to_vec();
     let refused = one
         .scope
-        .delegate_edge(Some(1), &mut deeper, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut deeper,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect_err("depth 2 is past the cap of 1");
     assert_eq!(refused.refusal.code(), DEPTH_EXCEEDED);
 }
@@ -930,11 +1006,11 @@ fn data_classes_follow_the_caller_and_the_grant() {
     )
     .expect("policy")
     .with_grants(
-        2,
+        Some(app(2)),
         [(
             EdgeKey {
-                caller: 2,
-                callee: 1,
+                caller: app(2),
+                callee: app(1),
                 kind: EdgeKind::AgentTool,
             },
             {
@@ -949,7 +1025,7 @@ fn data_classes_follow_the_caller_and_the_grant() {
     let mut callee = git.to_vec();
     let delegation = parent
         .delegate_edge(
-            Some(1),
+            Some(app(1)),
             &mut callee,
             &classes(&["pii", "internal", "secret"]),
             &PublicPolicy::Open,
@@ -972,7 +1048,7 @@ fn an_unreachable_host_is_refused_with_or_without_a_grant_and_report_records_it(
     let enforce = root_scope(grant_policy(NarrowingMode::Enforce, &[(2, 1, &git)]), &[]);
     let mut callee = git.to_vec();
     let refused = enforce
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &allow)
+        .delegate_edge(Some(app(1)), &mut callee, &BTreeSet::new(), &allow)
         .expect_err("the run's allowlist bounds every callee");
     assert!(matches!(
         refused.refusal,
@@ -985,7 +1061,7 @@ fn an_unreachable_host_is_refused_with_or_without_a_grant_and_report_records_it(
     let report = root_scope(grant_policy(NarrowingMode::Report, &[(2, 1, &git)]), &[]);
     let mut callee = git.to_vec();
     let delegation = report
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &allow)
+        .delegate_edge(Some(app(1)), &mut callee, &BTreeSet::new(), &allow)
         .expect("report records and runs");
     assert!(!delegation.evidence.enforced);
     assert!(delegation.evidence.refusal.is_some());
@@ -1000,7 +1076,12 @@ fn a_scope_cache_key_tells_two_callers_apart() {
     assert_eq!(a.cache_key(), b.cache_key());
     let mut callee = git.to_vec();
     let child = a
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_ne!(child.scope.cache_key(), a.cache_key());
 }
@@ -1027,10 +1108,10 @@ fn a_grant_set_that_is_not_canonical_is_refused() {
         json!("x"),
         json!({"schema": "other", "toolkits": [], "data_classes": null, "egress_hosts": []}),
         json!({"schema": schema, "toolkits": [{"key": "jira", "tools": {"only": []}, "credential": null}], "data_classes": null, "egress_hosts": []}),
-        json!({"schema": schema, "toolkits": [{"key": "toolkit:1", "tools": {"some": []}, "credential": null}], "data_classes": null, "egress_hosts": []}),
-        json!({"schema": schema, "toolkits": [{"key": "toolkit:1", "tools": {"only": [1]}, "credential": null}], "data_classes": null, "egress_hosts": []}),
-        json!({"schema": schema, "toolkits": [{"key": "toolkit:1", "tools": {"only": []}, "credential": ""}], "data_classes": null, "egress_hosts": []}),
-        json!({"schema": schema, "toolkits": [{"key": "toolkit:1", "tools": {"only": null}, "credential": null}], "data_classes": null, "egress_hosts": []}),
+        json!({"schema": schema, "toolkits": [{"key": "toolkit:00000000-0000-0000-0000-000000000001", "tools": {"some": []}, "credential": null}], "data_classes": null, "egress_hosts": []}),
+        json!({"schema": schema, "toolkits": [{"key": "toolkit:00000000-0000-0000-0000-000000000001", "tools": {"only": [1]}, "credential": null}], "data_classes": null, "egress_hosts": []}),
+        json!({"schema": schema, "toolkits": [{"key": "toolkit:00000000-0000-0000-0000-000000000001", "tools": {"only": []}, "credential": ""}], "data_classes": null, "egress_hosts": []}),
+        json!({"schema": schema, "toolkits": [{"key": "toolkit:00000000-0000-0000-0000-000000000001", "tools": {"only": null}, "credential": null}], "data_classes": null, "egress_hosts": []}),
         json!({"schema": schema, "toolkits": [], "data_classes": ["Bad Class"], "egress_hosts": []}),
         json!({"schema": schema, "toolkits": [], "data_classes": null}),
     ] {
@@ -1059,7 +1140,7 @@ fn a_missing_grant_is_a_refused_notice_with_reason_no_grant() {
     let parent = root_scope(grant_policy(NarrowingMode::Enforce, &[]), &[]);
     let refused = parent
         .delegate_edge(
-            Some(1),
+            Some(app(1)),
             &mut git.to_vec(),
             &BTreeSet::new(),
             &PublicPolicy::Open,
@@ -1077,7 +1158,7 @@ fn a_missing_grant_is_a_refused_notice_with_reason_no_grant() {
     );
     assert_eq!(
         notice.value["edge"],
-        json!({"caller_id": 2, "caller_name": "Agent2", "callee_id": 1, "callee_name": "Agent1", "kind": "agent_tool"})
+        json!({"caller_id": app(2).to_string(), "caller_name": "Agent2", "callee_id": app(1).to_string(), "callee_name": "Agent1", "kind": "agent_tool"})
     );
     // The model still reads the same typed refusal.
     assert_eq!(refused.refusal.code(), GRANT_MISSING);
@@ -1087,32 +1168,32 @@ fn a_missing_grant_is_a_refused_notice_with_reason_no_grant() {
 fn pending_only_grants_still_mark_enforcement_and_name_the_root_caller() {
     let policy = DelegationPolicy::new(DEFAULT_MAX_DEPTH, NarrowingMode::Enforce, [])
         .expect("policy")
-        .with_grants(175, [])
+        .with_grants(Some(app(175)), [])
         .expect("empty approved grants");
     assert!(policy.grants_enforced());
-    assert_eq!(policy.root_application_id(), 175);
+    assert_eq!(policy.root_application_id(), Some(app(175)));
 
     let git = [toolkit(7, "Git", &json!({}))];
     let parent = root_scope(policy, &[]);
     let refused = parent
         .delegate_edge(
-            Some(171),
+            Some(app(171)),
             &mut git.to_vec(),
             &BTreeSet::new(),
             &PublicPolicy::Open,
         )
         .expect_err("pending-only edge must be refused");
     let notice = refused.evidence.notice(&notice_context()).expect("notice");
-    assert_eq!(notice.value["edge"]["caller_id"], 175);
-    assert_eq!(notice.value["edge"]["callee_id"], 171);
+    assert_eq!(notice.value["edge"]["caller_id"], app(175).to_string());
+    assert_eq!(notice.value["edge"]["callee_id"], app(171).to_string());
 
     let unenforced = DelegationPolicy::new(DEFAULT_MAX_DEPTH, NarrowingMode::Enforce, [])
         .expect("unenforced policy");
     assert!(!unenforced.grants_enforced());
-    assert_eq!(unenforced.root_application_id(), 0);
+    assert_eq!(unenforced.root_application_id(), None);
     let refused_without_grants = root_scope(unenforced, &[])
         .delegate_edge(
-            Some(171),
+            Some(app(171)),
             &mut git.to_vec(),
             &BTreeSet::new(),
             &PublicPolicy::Open,
@@ -1137,7 +1218,7 @@ fn a_principal_refusal_is_reason_principal_and_never_names_a_grant_to_approve() 
     );
     let refused = caller
         .delegate_edge(
-            Some(1),
+            Some(app(1)),
             &mut vec![toolkit(9, "Repo", &json!({}))],
             &BTreeSet::new(),
             &PublicPolicy::Open,
@@ -1157,7 +1238,12 @@ fn a_depth_refusal_carries_the_depth_and_no_missing_grants() {
         .expect("depth 1");
     let refused = first
         .scope
-        .delegate_edge(Some(3), &mut vec![], &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(3)),
+            &mut vec![],
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect_err("depth 2");
     let notice = refused.evidence.notice(&notice_context()).expect("notice");
     assert_eq!(notice.event, REFUSED_EVENT);
@@ -1180,7 +1266,12 @@ fn drift_is_a_narrowed_notice_and_an_unchanged_callee_is_none() {
         toolkit(9, "Database", &json!({})),
     ];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("it still runs");
     let notice = delegation
         .evidence
@@ -1199,7 +1290,12 @@ fn drift_is_a_narrowed_notice_and_an_unchanged_callee_is_none() {
 
     let mut same = approved.to_vec();
     let unchanged = parent
-        .delegate_edge(Some(1), &mut same, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut same,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert!(unchanged.evidence.notice(&notice_context()).is_none());
 }
@@ -1210,7 +1306,7 @@ fn a_refusal_report_mode_did_not_enforce_shows_no_notice() {
     let parent = root_scope(grant_policy(NarrowingMode::Report, &[]), &[]);
     let delegation = parent
         .delegate_edge(
-            Some(1),
+            Some(app(1)),
             &mut git.to_vec(),
             &BTreeSet::new(),
             &PublicPolicy::Open,
@@ -1232,7 +1328,12 @@ fn a_notice_names_at_most_sixteen_grants_and_counts_them_all() {
         callee.push(toolkit(id, &format!("Extra{id}"), &json!({})));
     }
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     let notice = delegation
         .evidence
@@ -1247,8 +1348,8 @@ fn a_notice_names_at_most_sixteen_grants_and_counts_them_all() {
 
 // --- Allowed targets in the grant (ADR-0044 Amendment 2) -------------------
 
-fn repo_kit(id: u64, settings: &Value) -> Value {
-    json!({"id": id, "type": "github", "toolkit_name": "GitHub", "settings": settings})
+fn repo_kit(id: u128, settings: &Value) -> Value {
+    json!({"id": tk(id).to_string(), "type": "github", "toolkit_name": "GitHub", "settings": settings})
 }
 
 fn repo_digest(settings: &Value) -> String {
@@ -1306,7 +1407,12 @@ fn the_next_run_uses_only_the_approved_targets() {
         &json!({"allowed_targets": ["acme/widgets", "other/tool"]}),
     )];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(
         callee[0]["settings"]["allowed_targets"],
@@ -1319,7 +1425,12 @@ fn the_next_run_uses_only_the_approved_targets() {
     // The callee's list was cleared: it is cut to the approved list.
     let mut callee = vec![repo_kit(7, &json!({}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(
         callee[0]["settings"]["allowed_targets"],
@@ -1340,7 +1451,12 @@ fn a_toolkit_with_no_target_in_common_is_removed_and_never_widened() {
     );
     let mut callee = vec![repo_kit(7, &json!({"allowed_targets": ["other/tool"]}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert!(callee.is_empty(), "{callee:?}");
     assert!(
@@ -1359,7 +1475,12 @@ fn a_pattern_in_the_grant_covers_a_repository_of_the_callee() {
     );
     let mut callee = vec![repo_kit(7, &json!({"allowed_targets": ["acme/widgets"]}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert_eq!(
         callee[0]["settings"]["allowed_targets"],
@@ -1377,7 +1498,12 @@ fn a_toolkit_with_no_list_and_a_grant_with_no_list_run_as_before() {
     );
     let mut callee = vec![repo_kit(7, &json!({"repository": "acme/widgets"}))];
     let delegation = parent
-        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .delegate_edge(
+            Some(app(1)),
+            &mut callee,
+            &BTreeSet::new(),
+            &PublicPolicy::Open,
+        )
         .expect("runs");
     assert!(callee[0]["settings"].get("allowed_targets").is_none());
     assert_eq!(narrowed_targets(delegation), Vec::new());

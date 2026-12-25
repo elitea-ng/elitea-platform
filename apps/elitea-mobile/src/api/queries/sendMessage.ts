@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { ApiError, parseRetryAfter, supportRefOf } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { isSameOriginApiPath } from '@/api/paths';
-import { type ObjectId, isObjectId, objectIdSchema, wireId } from '@/api/ids';
+import { type ObjectId, isObjectId, objectIdSchema } from '@/api/ids';
 
 /**
  * Chat send: `sendChatMessage` (client contract), with the application
@@ -130,7 +130,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
       user_input: request.userInput,
       ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filepath: a.filepath, name: a.name })) } : {}),
     },
-    project_id: wireId(request.projectId),
+    project_id: request.projectId,
     ...(peopleOnly ? {} : { participant_id: request.participantId }),
     conversation_uuid: request.conversationUuid,
     question_id: request.questionId,
@@ -531,7 +531,7 @@ export function prepareRegeneration(request: RegenerationRequest): { request: Re
             },
           }),
     },
-    project_id: wireId(request.projectId),
+    project_id: request.projectId,
     participant_id: request.participantId,
     conversation_uuid: request.conversationUuid,
     question_id: request.questionUuid,

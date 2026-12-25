@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -63,7 +62,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 	if repository == nil || repository.projects == nil || request.Validate() != nil {
 		return agentexecutionapp.CurrentAgentCancelOutcome{}, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
+	projectID, valid := currentAgentDatabaseID(request.ProjectID)
 	if !valid {
 		return agentexecutionapp.CurrentAgentCancelOutcome{}, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
@@ -89,7 +88,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 					ctx,
 					sqlcgen.IsCurrentAgentCancellationReplayParams{
 						ResponseMessageID: request.ResponseMessageID,
-						ProjectID:         int32(projectID),
+						ProjectID:         projectID,
 						ActorUserID:       request.ActorUserID,
 					},
 				)
@@ -102,7 +101,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 				ctx,
 				sqlcgen.CancelCurrentAgentExecutionParams{
 					ResponseMessageID: responseMessageID,
-					ProjectID:         int32(projectID),
+					ProjectID:         projectID,
 					ActorUserID:       request.ActorUserID,
 				},
 			)
@@ -146,7 +145,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 			// control), but on a held conversation it keeps the question
 			// rather than deleting an empty turn (#1507). Nor does it fail
 			// when the hold cannot be read: it keeps the turn then.
-			held := stopKeepsHeldTurn(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), conversationID, row.ExecutionID)
+			held := stopKeepsHeldTurn(ctx, tx, projectID, conversationID, row.ExecutionID)
 			projection, projectionErr := queries.ProjectCurrentAgentStop(
 				ctx,
 				sqlcgen.ProjectCurrentAgentStopParams{
@@ -176,7 +175,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 					return closeErr
 				}
 				// The steering of the deleted turn goes with it, now.
-				return DiscardTurnSteering(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), conversationID, request.ResponseMessageID)
+				return DiscardTurnSteering(ctx, tx, projectID, conversationID, request.ResponseMessageID)
 			}
 			if !projection.Deleted && !projection.Retained && !projection.Salvaged &&
 				!projection.QuestionDeleted {
@@ -262,7 +261,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 		request.Reason == "" || len(request.Reason) > 256 || request.Code == "" {
 		return false, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
+	projectID, valid := currentAgentDatabaseID(request.ProjectID)
 	if !valid {
 		return false, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
@@ -282,7 +281,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			}
 			row, queryErr := queries.CancelCurrentAgentExecution(ctx, sqlcgen.CancelCurrentAgentExecutionParams{
 				ResponseMessageID: responseMessageID,
-				ProjectID:         int32(projectID),
+				ProjectID:         projectID,
 				ActorUserID:       request.ActorUserID,
 			})
 			if errors.Is(queryErr, pgx.ErrNoRows) {
@@ -339,7 +338,7 @@ var _ agentexecutionapp.GovernedRefusalSettler = (*CurrentAgentCancelRepository)
 // the stop's transaction) is logged and answered as held: keeping the rows
 // is the safe direction, and a stop must never fail for the hold lookup.
 func stopKeepsHeldTurn(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationID objectids.ConversationID, executionID string) bool {
-	if conversationID <= 0 {
+	if !conversationID.Valid() {
 		return false
 	}
 	if _, err := tx.Exec(ctx, `SAVEPOINT stop_legal_hold_lookup`); err != nil {
@@ -347,7 +346,7 @@ func stopKeepsHeldTurn(ctx context.Context, tx sqlExecutor, projectID objectids.
 			"execution_id", executionID, "project_id", projectID, "err", err)
 		return true
 	}
-	held, err := conversationHeld(ctx, holdReader{tx}, strconv.FormatInt(projectID.Int64(), 10), conversationID.Int64())
+	held, err := conversationHeld(ctx, holdReader{tx}, projectID.String(), conversationID)
 	if err != nil {
 		slog.WarnContext(ctx, "agent stop: legal hold lookup failed; keeping the turn",
 			"execution_id", executionID, "project_id", projectID, "conversation_id", conversationID, "err", err)

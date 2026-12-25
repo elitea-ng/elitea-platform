@@ -16,6 +16,8 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // recordingToolkitChecker records what it was handed and answers a canned
@@ -61,7 +63,7 @@ func TestAStoredToolkitCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusOK || !result.Success {
 		t.Fatalf("status = %d success = %v, want %d and true", status, result.Success, http.StatusOK)
@@ -80,7 +82,7 @@ func TestAStoredToolkitCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 	if checker.types[0] != "github" {
 		t.Fatalf("the checker was called for type %q, want the STORED type", checker.types[0])
 	}
-	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != 7 {
+	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("the row must be resolved once, against the project the schema was built from: %+v", resolver.requests)
 	}
 }
@@ -95,7 +97,7 @@ func TestAStoredToolkitCredentialTheProviderRefusesIsReportedAsAuthFailed(t *tes
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("a refusal must be 400 with success false, got %d %+v", status, result)
@@ -119,7 +121,7 @@ func TestAStoredToolkitCredentialThatDoesNotResolveIsNeverProbed(t *testing.T) {
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("an unresolvable row must refuse, got %d %+v", status, result)
@@ -143,7 +145,7 @@ func TestAStoredToolkitCheckWithoutItsDependenciesRefusesAndDoesNotPanic(t *test
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			handler := storedCheckHandler(testCase.opts...)
-			result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+			result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 			if result.Success || status != http.StatusBadRequest {
 				t.Fatalf("an uncomposed check must refuse, got %d %+v", status, result)
 			}

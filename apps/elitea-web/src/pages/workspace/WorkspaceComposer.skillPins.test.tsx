@@ -18,11 +18,11 @@ import { WorkspaceComposer } from './WorkspaceComposer';
 
 const SKILLS: ComposerSkill[] = [
   { id: '3', name: 'Style' },
-  { id: '12', name: 'Deploy', project: true },
+  { id: '00000012-0000-4000-8001-000000000000', name: 'Deploy', project: true },
 ];
 
 function Composer({ ipc, conversationId, local }: { ipc: FakeWorkspaceIpc; conversationId: string; local: boolean }): React.JSX.Element {
-  const skillPins = useThreadSkillPins(ipc, 'w1', 7, conversationId, local);
+  const skillPins = useThreadSkillPins(ipc, 'w1', '00000007-0000-4000-8001-000000000000', conversationId, local);
   return (
     <WorkspaceComposer
       ipc={ipc}
@@ -42,7 +42,7 @@ function Composer({ ipc, conversationId, local }: { ipc: FakeWorkspaceIpc; conve
   );
 }
 
-async function mount(ipc: FakeWorkspaceIpc, conversationId = '42', local = true): Promise<void> {
+async function mount(ipc: FakeWorkspaceIpc, conversationId = '00000042-0000-4000-8001-000000000000', local = true): Promise<void> {
   useDesktopLayout.getState().setSession({ workspaceId: 'w1', newThread: () => undefined, togglePlanMode: () => undefined });
   const rootRoute = createRootRoute({ component: () => <Composer ipc={ipc} conversationId={conversationId} local={local} /> });
   const router = createRouter({ routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/x', component: () => null })]), history: createMemoryHistory({ initialEntries: ['/'] }) });
@@ -66,17 +66,17 @@ describe('the "/" menu on a local thread', () => {
     const pin = await screen.findByRole('button', { name: 'Pin to this thread' });
     expect(screen.getAllByRole('button', { name: 'Pin to this thread' })).toHaveLength(1);
     await user.click(pin);
-    await waitFor(() => expect(ipc.calls.pins).toEqual([{ workspaceId: 'w1', conversationId: '42', skillId: 12, pinned: true }]));
+    await waitFor(() => expect(ipc.calls.pins).toEqual([{ workspaceId: 'w1', conversationId: '00000042-0000-4000-8001-000000000000', skillId: '00000012-0000-4000-8001-000000000000', pinned: true }]));
     expect(await screen.findByText('Pinned')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Unpin' }));
-    await waitFor(() => expect(ipc.calls.pins[1]).toEqual({ workspaceId: 'w1', conversationId: '42', skillId: 12, pinned: false }));
+    await waitFor(() => expect(ipc.calls.pins[1]).toEqual({ workspaceId: 'w1', conversationId: '00000042-0000-4000-8001-000000000000', skillId: '00000012-0000-4000-8001-000000000000', pinned: false }));
     expect(await screen.findByRole('button', { name: 'Pin to this thread' })).toBeInTheDocument();
-    expect(await ipc.threadSkills('w1', '42')).toEqual([]);
+    expect(await ipc.threadSkills('w1', '00000042-0000-4000-8001-000000000000')).toEqual([]);
   });
 
   it('shows a pin the host already holds, read when the thread opens', async () => {
     const ipc = createFakeWorkspaceIpc();
-    await ipc.pinThreadSkill('w1', '42', { projectId: 7, skillId: 12 });
+    await ipc.pinThreadSkill('w1', '00000042-0000-4000-8001-000000000000', { projectId: '00000007-0000-4000-8001-000000000000', skillId: '00000012-0000-4000-8001-000000000000' });
     await mount(ipc);
     await userEvent.setup().type(screen.getByRole('textbox'), '/');
     expect(await screen.findByText('Pinned')).toBeInTheDocument();
@@ -103,16 +103,16 @@ describe('the "/" menu on a local thread', () => {
 
   it('lists a pin whose skill is gone so it can be unpinned', async () => {
     const ipc = createFakeWorkspaceIpc();
-    await ipc.pinThreadSkill('w1', '42', { projectId: 7, skillId: 99 });
-    ipc.setPinAvailable('w1', '42', 99, false);
+    await ipc.pinThreadSkill('w1', '00000042-0000-4000-8001-000000000000', { projectId: '00000007-0000-4000-8001-000000000000', skillId: '00000099-0000-4000-8001-000000000000' });
+    ipc.setPinAvailable('w1', '00000042-0000-4000-8001-000000000000', '00000099-0000-4000-8001-000000000000', false);
     await mount(ipc);
     const user = userEvent.setup();
     await user.type(screen.getByRole('textbox'), '/');
-    expect(await screen.findByText('Skill 99 is not available')).toBeInTheDocument();
+    expect(await screen.findByText('Skill 00000099-0000-4000-8001-000000000000 is not available')).toBeInTheDocument();
     // The one Unpin is the stale row's.
     await user.click(await screen.findByRole('button', { name: 'Unpin' }));
-    await waitFor(() => expect(ipc.calls.pins.at(-1)).toEqual({ workspaceId: 'w1', conversationId: '42', skillId: 99, pinned: false }));
-    await waitFor(() => expect(screen.queryByText('Skill 99 is not available')).toBeNull());
+    await waitFor(() => expect(ipc.calls.pins.at(-1)).toEqual({ workspaceId: 'w1', conversationId: '00000042-0000-4000-8001-000000000000', skillId: '00000099-0000-4000-8001-000000000000', pinned: false }));
+    await waitFor(() => expect(screen.queryByText('Skill 00000099-0000-4000-8001-000000000000 is not available')).toBeNull());
   });
 
   it('says so when the thread\u2019s pins cannot be read', async () => {

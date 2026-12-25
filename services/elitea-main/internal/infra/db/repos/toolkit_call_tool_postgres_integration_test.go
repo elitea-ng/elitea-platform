@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -57,17 +58,17 @@ func toolRunSubmitRequest(idempotencyKey, arguments string) toolkitcalltoolapp.S
 	return toolkitcalltoolapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID:            "tenant-postgres",
-			ResourceProjectID:   "1",
-			ProjectionProjectID: "1",
+			ResourceProjectID:   objectids.ProjectIDFromTestNumber(1).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			ActorID:             "7",
 		},
 		IdempotencyKey: idempotencyKey,
 		Inputs: toolkitcalltoolapp.AuthoritativeInputs{
 			ToolkitType: "github",
-			ToolkitID:   19,
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 			ToolName:    "list_issues",
 			Settings: json.RawMessage(
-				`{"id":19,"type":"github","toolkit_name":"gh","settings":{"token":"secret-ref://toolkit/19"}}`),
+				`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"gh","settings":{"token":"secret-ref://toolkit/19"}}`),
 			Arguments:      json.RawMessage(arguments),
 			RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`),
 		},
@@ -263,7 +264,7 @@ func TestPostgresToolkitCallToolAuthorizationIdentityComesFromFrozenSettings(t *
 	}
 	request := toolRunSubmitRequest("authorization", `{}`)
 	request.Inputs.ToolkitType = "mcp"
-	request.Inputs.Settings = json.RawMessage(`{"id":19,"type":"mcp","toolkit_name":"saved","settings":{"url":"https://mcp.example.test/tools"}}`)
+	request.Inputs.Settings = json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","toolkit_name":"saved","settings":{"url":"https://mcp.example.test/tools"}}`)
 	admitted, err := newToolRunAdmissionService(t, repository, "authorization").Submit(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +273,7 @@ func TestPostgresToolkitCallToolAuthorizationIdentityComesFromFrozenSettings(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if expected.ToolkitID != "19" || expected.ToolkitType != "mcp" || expected.ToolkitName != "saved" || expected.ServerURL != "https://mcp.example.test/tools" {
+	if expected.ToolkitID != "00000000-0000-0000-0000-000000000019" || expected.ToolkitType != "mcp" || expected.ToolkitName != "saved" || expected.ServerURL != "https://mcp.example.test/tools" {
 		t.Fatal("authorization subject differs from frozen saved toolkit")
 	}
 }

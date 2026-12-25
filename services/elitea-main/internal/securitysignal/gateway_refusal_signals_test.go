@@ -42,7 +42,7 @@ func gatewayRefusalBody(t *testing.T, typ, route string) []byte {
 	b, err := json.Marshal(map[string]any{
 		"v": 1, "event_id": "6f1d1c9e-2b6a-4f43-9d55-0f6a4c1f2e11", "type": typ, "disposition": "throttled",
 		"confidence": "high", "detector": map[string]string{"component": "gateway-admission", "name": "rate_limit", "type": "rate_limit"},
-		"labels": []string{"code:rate_limit_exceeded"}, "project_id": 42, "stage": "admission", "route": route,
+		"labels": []string{"code:rate_limit_exceeded"}, "project_id": "00000000-0000-0000-0000-000000000042", "stage": "admission", "route": route,
 		"time": time.Now().UTC().Format(time.RFC3339Nano), "origin": "server",
 	})
 	if err != nil {

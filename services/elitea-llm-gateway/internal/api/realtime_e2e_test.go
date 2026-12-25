@@ -192,7 +192,7 @@ func TestRealtimeRouteIsMountedAndBillsATurn(t *testing.T) {
 	url := "ws" + strings.TrimPrefix(srv.URL, "http") +
 		"/llm/v1/realtime?model=gpt-4o-realtime-preview&intent=transcription"
 	conn, resp, err := websocket.Dial(t.Context(), url, &websocket.DialOptions{
-		HTTPHeader: http.Header{headerProjectID: []string{"42"}},
+		HTTPHeader: http.Header{headerProjectID: []string{"00000000-0000-0000-0000-000000000042"}},
 	})
 	if err != nil {
 		status := 0

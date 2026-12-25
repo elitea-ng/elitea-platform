@@ -19,7 +19,7 @@ var entraAgentIDEnv = map[string]string{
 	"ELITEA_ENTRA_AGENT_ID_BLUEPRINT_APP_ID":        "22222222-2222-2222-2222-222222222222",
 	"ELITEA_ENTRA_AGENT_ID_FEDERATED_TOKEN_FILE":    "/var/run/secrets/azure/tokens/azure-identity-token",
 	"ELITEA_ENTRA_AGENT_ID_ALLOWED_RESOURCE_SCOPES": "https://graph.microsoft.com/.default, https://graph.microsoft.com/Sites.Selected",
-	"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS":          "default=dddddddd-0000-4000-8000-000000000004,7=dddddddd-0000-4000-8000-000000000005",
+	"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS":          "default=dddddddd-0000-4000-8000-000000000004,00000000-0000-0000-0000-000000000007=dddddddd-0000-4000-8000-000000000005",
 	"ELITEA_ENTRA_AGENT_ID_IDENTITY_LIMIT":          "200",
 }
 
@@ -45,7 +45,7 @@ func TestEntraAgentIDBuildsNothingWithTheFlagOff(t *testing.T) {
 		func(string) (string, bool) {
 			t.Fatal("the flag-off composition read the environment")
 			return "", false
-		}, nil, nil, slog.Default())
+		}, nil, nil, nil, slog.Default())
 	if err != nil || provider != nil || source != nil {
 		t.Fatalf("flag off built %v %v err=%v", provider, source, err)
 	}
@@ -57,13 +57,13 @@ func TestEntraAgentIDBoot(t *testing.T) {
 	sessions := repos.NewAgentSessions(nil, nil)
 
 	t.Run("no block builds nothing", func(t *testing.T) {
-		provider, source, err := entraAgentIdentityAtBoot(governed, revision, providerOAuthEnv(nil), sessions, nil, slog.Default())
+		provider, source, err := entraAgentIdentityAtBoot(governed, revision, providerOAuthEnv(nil), nil, sessions, nil, slog.Default())
 		if err != nil || provider != nil || source != nil {
 			t.Fatalf("built %v %v err=%v", provider, source, err)
 		}
 	})
 	t.Run("a valid env block builds the provider and the assertion source", func(t *testing.T) {
-		provider, source, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(nil), sessions, nil, slog.Default())
+		provider, source, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(nil), nil, sessions, nil, slog.Default())
 		if err != nil || provider == nil || source == nil {
 			t.Fatalf("built %v %v err=%v", provider, source, err)
 		}
@@ -74,7 +74,7 @@ func TestEntraAgentIDBoot(t *testing.T) {
 	t.Run("a revision without dedicated_agent builds nothing", func(t *testing.T) {
 		other := profile.PolicyRevision{ID: "r2", Document: profile.PolicyDocument{
 			AllowedIdentityModes: []identity.IdentityMode{identity.IdentityModeEliteaNative}}}
-		provider, source, err := entraAgentIdentityAtBoot(profile.GovernedAdmission(other), other, entraAgentIDEnvWith(nil), sessions, nil, slog.Default())
+		provider, source, err := entraAgentIdentityAtBoot(profile.GovernedAdmission(other), other, entraAgentIDEnvWith(nil), nil, sessions, nil, slog.Default())
 		if err != nil || provider != nil || source != nil {
 			t.Fatalf("built %v %v err=%v", provider, source, err)
 		}
@@ -93,7 +93,7 @@ func TestEntraAgentIDBoot(t *testing.T) {
 		"env and file":         {"ELITEA_ENTRA_AGENT_ID_CONFIG_FILE": "/etc/agentid.json"},
 	} {
 		t.Run(name+" refuses boot", func(t *testing.T) {
-			provider, _, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(changes), sessions, nil, slog.Default())
+			provider, _, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(changes), nil, sessions, nil, slog.Default())
 			if !errors.Is(err, profile.ErrBootRefused) || provider != nil {
 				t.Fatalf("booted: %v err=%v", provider, err)
 			}
@@ -103,7 +103,7 @@ func TestEntraAgentIDBoot(t *testing.T) {
 		})
 	}
 	t.Run("a session store is required", func(t *testing.T) {
-		if _, _, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(nil), nil, nil, slog.Default()); !errors.Is(err, profile.ErrBootRefused) {
+		if _, _, err := entraAgentIdentityAtBoot(governed, revision, entraAgentIDEnvWith(nil), nil, nil, nil, slog.Default()); !errors.Is(err, profile.ErrBootRefused) {
 			t.Fatalf("err=%v", err)
 		}
 	})
@@ -125,7 +125,7 @@ func TestEntraAgentIDFileBlock(t *testing.T) {
 		"federated_token_file":"/var/run/secrets/azure/tokens/azure-identity-token",
 		"allowed_resource_scopes":["https://graph.microsoft.com/.default"],
 		"sponsor_groups":{"default":"dddddddd-0000-4000-8000-000000000004"}}}}`
-	provider, source, err := entraAgentIdentityAtBoot(governed, revision, write(t, valid), sessions, nil, slog.Default())
+	provider, source, err := entraAgentIdentityAtBoot(governed, revision, write(t, valid), nil, sessions, nil, slog.Default())
 	if err != nil || provider == nil || source == nil {
 		t.Fatalf("built %v %v err=%v", provider, source, err)
 	}
@@ -140,7 +140,7 @@ func TestEntraAgentIDFileBlock(t *testing.T) {
 		"bad sponsor key":  strings.Replace(valid, `"default"`, `"project-7"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := entraAgentIdentityAtBoot(governed, revision, write(t, body), sessions, nil, slog.Default())
+			_, _, err := entraAgentIdentityAtBoot(governed, revision, write(t, body), nil, sessions, nil, slog.Default())
 			if !errors.Is(err, profile.ErrBootRefused) {
 				t.Fatalf("booted: err=%v", err)
 			}

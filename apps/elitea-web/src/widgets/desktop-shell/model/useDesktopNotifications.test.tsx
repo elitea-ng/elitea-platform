@@ -32,13 +32,13 @@ let rows: ReturnType<typeof row>[];
 beforeEach(() => {
   clearNamespace();
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   installTestEventSource();
   rows = [row(1, 'Earlier run finished')];
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: 7 })),
-    http.get(`${BASE}/notifications/notifications/prompt_lib/7`, () => HttpResponse.json({ rows, total: rows.length })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
   );
 });
 
@@ -79,7 +79,7 @@ describe('useDesktopNotifications', () => {
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
     expect(notices.shown).toEqual([]);
     await waitFor(() => expect(notices.unread).toBe(1));
-    expect(hook.result.current.bell).toEqual({ projectId: '7', hasUnread: true });
+    expect(hook.result.current.bell).toEqual({ projectId: '00000007-0000-4000-8001-000000000000', hasUnread: true });
   });
 
   it('announces a notification that arrives later, its kind as the title', async () => {

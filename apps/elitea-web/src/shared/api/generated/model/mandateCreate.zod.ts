@@ -51,7 +51,7 @@ export const mandateCreateResourceScopesItemMax = 256;
 export const mandateCreateResourceScopesMax = 64;
 
 export const MandateCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
+  tenant_project_id: zod.uuid(),
   kind: zod.string().describe("One of autonomous, delegated_background."),
   agent_binding_id: zod.uuid(),
   subject_user_id: zod

@@ -1,0 +1,49 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  `elitea-migrate upgrade return`, run when an upgrade FAILS and nothing else
+  puts the platform back:
+
+    * Argo CD: a SyncFail hook. The sync stops at PreSync; if the upgrade job
+      died, the old servers would stay stopped.
+    * Helm has no hook for a failed upgrade. The nearest is pre-rollback, which
+      `helm rollback` runs. Helm does not call it for an upgrade that failed by
+      itself; the watchdog CronJob is what covers a Job that died. The hook is
+      here so that a rollback ordered by a person returns the platform first.
+      It never runs on `helm install` or `helm upgrade`.
+
+  `return` is safe to run at any time: it puts the old servers back only while
+  the names of the databases are unchanged. After the swap it holds with exit 7
+  and changes nothing, because a new server may already have written. With no
+  run recorded it does nothing.
+*/ -}}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade-return") }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade-return") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-rollback
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook: SyncFail
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 3600
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: elitea-upgrade
+          operator: In
+          values: [2, 3, 6, 7]
+  template:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-return") | nindent 8 }}
+    spec:
+      {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list "return") "stored" false) | nindent 6 }}
+{{- end }}

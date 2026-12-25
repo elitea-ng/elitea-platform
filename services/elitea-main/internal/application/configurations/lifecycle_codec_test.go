@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"bytes"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.
 		After: &CurrentConfigurationLifecycleSnapshot{
 			ID:          13,
 			UUID:        "761da3f9-8aee-41ea-a9a5-dcaf09cb433f",
-			ProjectID:   2,
+			ProjectID:   objectids.ProjectIDFromTestNumber(2),
 			EliteaTitle: "pov_go_github",
 			Type:        "github",
 			Section:     "credentials",
@@ -48,7 +49,7 @@ func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.
 }
 
 func TestCurrentConfigurationLifecycleCodecRejectsContractDrift(t *testing.T) {
-	valid := `{"schema_version":1,"operation":"configuration_created","actor_id":3,"after":{"id":13,"uuid":"761da3f9-8aee-41ea-a9a5-dcaf09cb433f","project_id":2,"elitea_title":"title","type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":3,"data_available":true,"data":{}}}`
+	valid := `{"schema_version":1,"operation":"configuration_created","actor_id":3,"after":{"id":13,"uuid":"761da3f9-8aee-41ea-a9a5-dcaf09cb433f","project_id":"00000000-0000-0000-0000-000000000002","elitea_title":"title","type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":3,"data_available":true,"data":{}}}`
 	tests := map[string]string{
 		"unknown version": strings.Replace(valid, `"schema_version":1`, `"schema_version":2`, 1),
 		"missing data":    strings.Replace(valid, `,"data":{}`, ``, 1),
@@ -76,7 +77,7 @@ func TestCurrentConfigurationLifecycleCodecPreservesDataAvailability(t *testing.
 				Operation: CurrentConfigurationCreated,
 				ActorID:   3,
 				After: &CurrentConfigurationLifecycleSnapshot{
-					ID: 13, UUID: "configuration", ProjectID: 2,
+					ID: 13, UUID: "configuration", ProjectID: objectids.ProjectIDFromTestNumber(2),
 					EliteaTitle: "title", Type: "github", Section: "credentials",
 					Source: CurrentConfigurationSourceUser, Data: data,
 				},

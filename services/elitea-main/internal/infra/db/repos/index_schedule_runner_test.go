@@ -17,11 +17,11 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 	t.Parallel()
 
 	shared := &scriptedCurrentIndexScheduleSharedQueries{
-		projectIDs: []int32{2, 7},
+		projectIDs: []objectids.ProjectID{pn(2), pn(7)},
 	}
 	projectQueries := &scriptedCurrentIndexScheduleProjectQueries{
 		toolkits: []sqlcgen.ListCurrentIndexScheduleToolkitsRow{{
-			ID:   19,
+			ID:   objectids.ToolkitIDFromTestNumber(19),
 			Type: "github",
 			IndexesMeta: []byte(`{"docs":{"schedules":{"11":{
 				"cron":"0 3 * * *","enabled":true,"created_by":11,
@@ -43,17 +43,17 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	projectIDs, err := catalog.ListProjectPage(context.Background(), 1, 8)
+	projectIDs, err := catalog.ListProjectPage(context.Background(), objectids.ProjectIDFromTestNumber(1), 8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(projectIDs, []objectids.ProjectID{2, 7}) {
+	if !reflect.DeepEqual(projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(2), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("project IDs=%v", projectIDs)
 	}
 	if !reflect.DeepEqual(
 		shared.params,
 		[]sqlcgen.ListCurrentIndexScheduleProjectsParams{{
-			AfterProjectID: 1,
+			AfterProjectID: objectids.ProjectIDFromTestNumber(1),
 			PageLimit:      8,
 		}},
 	) {
@@ -62,24 +62,24 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 
 	toolkits, err := catalog.ListToolkitSchedulePage(
 		context.Background(),
-		7,
-		0,
+		objectids.ProjectIDFromTestNumber(7),
+		objectids.ToolkitIDFromTestNumber(0),
 		8,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projectStore.projectID != 7 ||
+	if projectStore.projectID != objectids.ProjectIDFromTestNumber(7) ||
 		len(toolkits) != 1 ||
-		toolkits[0].ToolkitID != 19 ||
+		toolkits[0].ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		len(toolkits[0].Candidates) != 1 ||
 		toolkits[0].Candidates[0].ScheduleUserID != 11 {
-		t.Fatalf("toolkits=%+v project=%d", toolkits, projectStore.projectID)
+		t.Fatalf("toolkits=%+v project=%s", toolkits, projectStore.projectID)
 	}
 	if !reflect.DeepEqual(
 		projectQueries.listParams,
 		[]sqlcgen.ListCurrentIndexScheduleToolkitsParams{{
-			AfterToolkitID: 0,
+			AfterToolkitID: objectids.ToolkitIDFromTestNumber(0),
 			PageLimit:      8,
 		}},
 	) {
@@ -115,11 +115,11 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	      }
 	    }
 	}`)
-	first, err := currentToolkitScheduleCandidates(7, 9, "github", indexesMeta)
+	first, err := currentToolkitScheduleCandidates(objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "github", indexesMeta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := currentToolkitScheduleCandidates(7, 9, "github", indexesMeta)
+	second, err := currentToolkitScheduleCandidates(objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "github", indexesMeta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 }
 
 type scriptedCurrentIndexScheduleSharedQueries struct {
-	projectIDs []int32
+	projectIDs []objectids.ProjectID
 	err        error
 	params     []sqlcgen.ListCurrentIndexScheduleProjectsParams
 }
@@ -150,7 +150,7 @@ type scriptedCurrentIndexScheduleSharedQueries struct {
 func (queries *scriptedCurrentIndexScheduleSharedQueries) ListCurrentIndexScheduleProjects(
 	_ context.Context,
 	params sqlcgen.ListCurrentIndexScheduleProjectsParams,
-) ([]int32, error) {
+) ([]objectids.ProjectID, error) {
 	queries.params = append(queries.params, params)
 	return queries.projectIDs, queries.err
 }
@@ -171,7 +171,7 @@ func (queries *scriptedCurrentIndexScheduleProjectQueries) ListCurrentIndexSched
 
 func (*scriptedCurrentIndexScheduleProjectQueries) LockCurrentIndexScheduleToolkitMeta(
 	context.Context,
-	int32,
+	objectids.ToolkitID,
 ) ([]byte, error) {
 	return nil, nil
 }
@@ -214,7 +214,7 @@ func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 // a string. It must be a valid candidate, or it is on and never runs.
 func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
 	t.Parallel()
-	candidates, err := currentToolkitScheduleCandidates(17, 9, "artifact", []byte(`{"docs":{"schedules":{"-1":{
+	candidates, err := currentToolkitScheduleCandidates(objectids.ProjectIDFromTestNumber(17), objectids.ToolkitIDFromTestNumber(9), "artifact", []byte(`{"docs":{"schedules":{"-1":{
 		"cron":"32 13 * * *","enabled":true,"created_by":"35","credentials":null,
 		"timezone":"Europe/Kiev","last_run":"2026-12-16T11:29:00Z"
 	}}}}`))

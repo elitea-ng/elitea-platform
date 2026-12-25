@@ -222,7 +222,7 @@ func (g *GovernanceStore) CheckBudget(
 			// PG read failed and NATS is also down ⇒ Block503 (no data).
 			if !natsUp {
 				g.log.Error("governance: snapshot read failed and NATS unavailable",
-					slog.Int64("project_id", projectID.Int64()),
+					slog.String("project_id", projectID.String()),
 					slog.Any("err", snapErr),
 				)
 				return failmode.Decision{
@@ -238,7 +238,7 @@ func (g *GovernanceStore) CheckBudget(
 			// so the caller (handler) can return 503 — enforcement must never
 			// be silently disabled by a transient DB failure.
 			g.log.Error("governance: snapshot read failed; failing closed to deny request",
-				slog.Int64("project_id", projectID.Int64()),
+				slog.String("project_id", projectID.String()),
 				slog.Any("err", snapErr),
 			)
 			return failmode.Decision{

@@ -27,7 +27,7 @@ import { MonitoringManageDialog, type WatchListChange } from './MonitoringManage
 import { MonitoringRunDetailDialog } from './MonitoringRunDetailDialog';
 import { MonitoringRunDialog } from './MonitoringRunDialog';
 import { MonitoringTiles } from './MonitoringTiles';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface MonitoringPanelProps {
   readonly projectId: string;
@@ -97,7 +97,7 @@ function useWatchList(projectId: string, onRunStarted: () => void) {
   };
   const remove = (applicationId: AgentId): void => {
     setRefusal(undefined);
-    unwatch.mutate(wireId(applicationId), { onError: settle });
+    unwatch.mutate(applicationId, { onError: settle });
   };
   /** Removes first, so that a full list has room for what is added. Stops at the first refusal. */
   const save = async (change: WatchListChange): Promise<void> => {

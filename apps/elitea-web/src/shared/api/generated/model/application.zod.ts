@@ -45,8 +45,8 @@ import { Author } from "./author.zod";
 
 export const Application = zod
   .object({
-    id: zod.string(),
-    project_id: zod.string().optional(),
+    id: zod.uuid(),
+    project_id: zod.uuid().optional(),
     name: zod.string(),
     description: zod.string().optional(),
     type: zod.string().optional(),
@@ -66,7 +66,7 @@ export const Application = zod
         'When the agent last changed. ALWAYS present despite the omitempty tag — encoding/json never omits struct types. It used to be the zero sentinel "0001-01-01T00:00:00Z" on every row, because `applications` had no such column and nothing scanned one: migrations/tenant/0134 adds it and every write stamps it inside the statement that makes the change — a rename, a version save, a new version, a version delete and a default-version change (repos/applications.go). A request that changes nothing does not move it.\n',
       ),
     created_by: zod.string().optional(),
-    owner_id: zod.string(),
+    owner_id: zod.uuid(),
     authors: zod.array(Author).optional(),
     is_forked: zod.boolean(),
     meta: zod.record(zod.string(), zod.unknown()).nullable(),

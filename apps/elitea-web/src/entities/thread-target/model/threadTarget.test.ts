@@ -7,7 +7,7 @@ import { isThreadTarget, threadTargetBody, threadTargetDraftOf, threadTargetRefu
 
 /** A refusal as `eliteaFetch` rejects it. */
 function refused(status: number, body: unknown): EliteaApiError {
-  return new EliteaApiError({ kind: 'http', status, url: '/api/v2/pipeline_schedules/prompt_lib/1/7', body });
+  return new EliteaApiError({ kind: 'http', status, url: '/api/v2/pipeline_schedules/prompt_lib/00000001-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', body });
 }
 
 describe('threadTarget', () => {
@@ -26,7 +26,7 @@ describe('threadTarget', () => {
       target_kind: 'workspace_thread',
       conversation_uuid: 'c-1',
       prompt: 'go',
-      grant: { continue_step_limit: true, goal_check: false, sensitive_tools: [{ toolkit_name: 'github', tool_name: 'merge' }], grant_id: '0b6f3c1e-0000-4000-8000-000000000000' },
+      grant: { continue_step_limit: true, goal_check: false, sensitive_tools: [{ toolkit_name: 'github', tool_name: 'merge' }], grant_id: '0b6f3c1e-0000-4000-8001-000000000000' },
     });
     expect(draft.grant).toEqual({ kind: 'set', grant: { continue_step_limit: true, goal_check: false } });
   });

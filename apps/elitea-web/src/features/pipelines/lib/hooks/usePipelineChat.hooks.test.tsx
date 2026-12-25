@@ -42,9 +42,9 @@ function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConv
 
 function baseParams(overrides: Partial<UsePipelineChatParams> = {}): UsePipelineChatParams {
   return {
-    pipelineId: '1',
+    pipelineId: '00000001-0000-4000-8001-000000000000',
     pipelineName: 'My Pipeline',
-    pipelineVersionDetails: { id: 5, welcome_message: 'Hi there' },
+    pipelineVersionDetails: { id: '00000005-0000-4000-8001-000000000000', welcome_message: 'Hi there' },
     projectId: 'p1',
     setFieldValue: vi.fn(),
     onRestoreConversationComplete: vi.fn(),
@@ -72,7 +72,7 @@ describe('usePipelineChat', () => {
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
     expect(result.current.activeConversation).toMatchObject({ source: 'pipeline', isPipelineChat: true, isNew: true });
     expect(result.current.activeParticipantDetails).toMatchObject({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: 'My Pipeline',
       agent_type: 'pipeline',
       project_id: 'p1',
@@ -137,7 +137,7 @@ describe('usePipelineChat', () => {
     await act(async () => {
       resolveCreate({
         data: {
-          id: 99,
+          id: '00000099-0000-4000-8001-000000000000',
           uuid: 'uuid-99',
           chat_history: [],
           participants: [{ id: '2', entityName: 'application', entityMeta: {}, entitySettings: {} }],
@@ -172,7 +172,7 @@ describe('usePipelineChat', () => {
     const { result } = renderHook((p: UsePipelineChatParams) => usePipelineChat(p), {
       wrapper: createWrapper(client),
       // pipelineId is defined ('1') -> not creating a brand new pipeline.
-      initialProps: baseParams({ setFieldValue, pipelineId: '1' }),
+      initialProps: baseParams({ setFieldValue, pipelineId: '00000001-0000-4000-8001-000000000000' }),
     });
 
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
@@ -228,7 +228,7 @@ describe('usePipelineChat', () => {
     // fires on every commit whose deps changed, and React runs every effect once on mount too).
     expect(deleteAllRunNodes).toHaveBeenCalledTimes(1);
 
-    rerender(baseParams({ deleteAllRunNodes, pipelineVersionDetails: { id: 6, welcome_message: 'Hi' } }));
+    rerender(baseParams({ deleteAllRunNodes, pipelineVersionDetails: { id: '00000006-0000-4000-8001-000000000000', welcome_message: 'Hi' } }));
     expect(deleteAllRunNodes).toHaveBeenCalledTimes(2);
   });
 
@@ -251,7 +251,7 @@ describe('usePipelineChat', () => {
       await result.current.onSend({ needsConversationCreation: true, newMessages: [], eventPayload: {} });
     });
 
-    rerender(baseParams({ onError, pipelineVersionDetails: { id: 7, welcome_message: 'Hi' } }));
+    rerender(baseParams({ onError, pipelineVersionDetails: { id: '00000007-0000-4000-8001-000000000000', welcome_message: 'Hi' } }));
 
     // Does not throw, AND is no longer silent: `onError` is now called with a real user-facing
     // message (previously nothing at all was wired for this failure path). The stronger claim —

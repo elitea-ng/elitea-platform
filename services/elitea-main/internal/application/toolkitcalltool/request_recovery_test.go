@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type recoveryStore struct {
@@ -21,7 +23,7 @@ func (s *recoveryStore) FindToolkitCallToolExecution(_ context.Context, scope, k
 func TestRecoverToolRunBeforeExecutionIDReceipt(t *testing.T) {
 	store := &recoveryStore{executionID: "accepted-execution", resultStore: resultStore{state: "RUNNING"}}
 	service := &RunService{settlements: store}
-	request := ResultRequest{ProjectID: 1, ActorUserID: 7, ToolkitID: 19, RequestKey: "browser-request"}
+	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), RequestKey: "browser-request"}
 	result, pending, err := service.ReadToolRun(context.Background(), request)
 	if err != nil || !pending || result.ExecutionID != store.executionID {
 		t.Fatalf("result=%+v pending=%v err=%v", result, pending, err)
@@ -29,7 +31,7 @@ func TestRecoverToolRunBeforeExecutionIDReceipt(t *testing.T) {
 	run := validRequest()
 	run.IdempotencyKey = request.RequestKey
 	key, err := service.idempotencyKey(run, testInputs())
-	if err != nil || store.scope != "1/1/7" || store.key != key {
+	if err != nil || store.scope != objectids.ProjectIDFromTestNumber(1).String()+"/"+objectids.ProjectIDFromTestNumber(1).String()+"/7" || store.key != key {
 		t.Fatalf("admission and lookup identities differ: %v", err)
 	}
 	store.err = ErrToolRunNotFound
@@ -52,11 +54,11 @@ func TestRecoverableKeySeparatesOwnershipAndKeepsInputConflictIdentity(t *testin
 		changed := request
 		switch field {
 		case "project":
-			changed.ProjectID++
+			changed.ProjectID = objectids.ProjectIDFromTestNumber(900)
 		case "actor":
 			changed.ActorUserID++
 		case "toolkit":
-			changed.ToolkitID++
+			changed.ToolkitID = objectids.ToolkitIDFromTestNumber(900)
 		case "key":
 			changed.IdempotencyKey += "-next"
 		}
@@ -78,7 +80,7 @@ func TestRecoverableKeySeparatesOwnershipAndKeepsInputConflictIdentity(t *testin
 			t.Fatalf("accepted invalid key %q", key)
 		}
 	}
-	if (ResultRequest{ProjectID: 1, ActorUserID: 7, ToolkitID: 19, ExecutionID: "execution", RequestKey: "key"}).Validate() == nil {
+	if (ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution", RequestKey: "key"}).Validate() == nil {
 		t.Fatal("accepted two lookup identities")
 	}
 }

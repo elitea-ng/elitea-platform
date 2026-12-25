@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const WorkerEgressRefusedHost = zod
   .object({
-    project_id: zod.int(),
-    agent_id: zod.int().nullable(),
+    project_id: zod.uuid(),
+    agent_id: zod.uuid().nullable(),
     host: zod.string(),
     port: zod.int(),
     reason: zod.string(),

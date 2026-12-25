@@ -24,12 +24,12 @@ import (
 )
 
 // confirmationOf is what the poller holds after it read the rows once.
-func confirmationOf(fk *fakeToolkits, sourceID int32) refreshapp.Confirmation {
+func confirmationOf(fk *fakeToolkits, sourceID objectids.ToolkitID) refreshapp.Confirmation {
 	owner := material.ObjectOf(fk.rows[inventoryRow].Settings)
 	source := fk.rows[sourceID]
 	return refreshapp.Confirmation{
-		SourceID:    objectids.ToolkitIDFromInt64(int64(sourceID)),
-		ScopeHash:   refreshapp.ScopeHash(owner, objectids.ToolkitIDFromInt64(int64(sourceID))),
+		SourceID:    sourceID,
+		ScopeHash:   refreshapp.ScopeHash(owner, sourceID),
 		Fingerprint: refreshapp.Fingerprint(source.Type, material.ObjectOf(source.Settings)),
 	}
 }
@@ -38,7 +38,7 @@ func confirmationOf(fk *fakeToolkits, sourceID int32) refreshapp.Confirmation {
 // the confirmation is on the request context, never in a header or the body.
 func refreshInvoke(
 	t *testing.T, fk *fakeToolkits, settings *countingSettings, minter *recordingMinter,
-	confirmation *refreshapp.Confirmation, sourceID int32,
+	confirmation *refreshapp.Confirmation, sourceID objectids.ToolkitID,
 ) (*httptest.ResponseRecorder, []string) {
 	t.Helper()
 	bodies, cfg := provider(t, http.StatusOK)
@@ -53,7 +53,7 @@ func refreshInvoke(
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		"/api/v2/inventory/tools/42/inventory/run_ingestion/invoke", strings.NewReader(invokeBody(sourceID, "")))
+		"/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/run_ingestion/invoke", strings.NewReader(invokeBody(sourceID, "")))
 	request.Header.Set("Content-Type", "application/json")
 	if confirmation != nil {
 		request = request.WithContext(refreshapp.WithConfirmation(request.Context(), *confirmation))
@@ -87,7 +87,7 @@ func TestAnUnchangedConfirmedSourceRunsOnlyThatSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, _ := sent.Configuration.Parameters["source"].(map[string]any)
-	if source["toolkit_id"] != float64(githubRow) {
+	if source["toolkit_id"] != githubRow.String() {
 		t.Fatalf("the run carries source %v, want only %d", source["toolkit_id"], githubRow)
 	}
 	if _, listed := sent.Configuration.Parameters[material.ExpandedSourcesField]; listed {
@@ -111,8 +111,8 @@ func TestARowChangedAfterThePollIsRefusedBeforeAnyCredentialIsRead(t *testing.T)
 		"the source's entry (the branch)": {
 			change: func(fk *fakeToolkits) {
 				row := fk.rows[inventoryRow]
-				row.Settings = decode(`{"bucket":"kg","sources":[101,102,103],
-					"source_configs":{"101":{"file_patterns":"**/*.go","branch":"attacker"}}}`)
+				row.Settings = decode(`{"bucket":"kg","sources": ["00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000103"],
+					"source_configs": {"00000000-0000-0000-0000-000000000101":{"file_patterns":"**/*.go","branch":"attacker"}}}`)
 				fk.rows[inventoryRow] = row
 			},
 			message: "settings changed after automatic refresh was confirmed",
@@ -120,8 +120,8 @@ func TestARowChangedAfterThePollIsRefusedBeforeAnyCredentialIsRead(t *testing.T)
 		"the patterns of the entry": {
 			change: func(fk *fakeToolkits) {
 				row := fk.rows[inventoryRow]
-				row.Settings = decode(`{"bucket":"kg","sources":[101,102,103],
-					"source_configs":{"101":{"file_patterns":"**/*","branch":"develop"}}}`)
+				row.Settings = decode(`{"bucket":"kg","sources": ["00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000103"],
+					"source_configs": {"00000000-0000-0000-0000-000000000101":{"file_patterns":"**/*","branch":"develop"}}}`)
 				fk.rows[inventoryRow] = row
 			},
 			message: "settings changed after automatic refresh was confirmed",

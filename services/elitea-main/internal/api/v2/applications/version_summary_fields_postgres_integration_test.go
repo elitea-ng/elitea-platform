@@ -41,14 +41,14 @@ func TestHandlerPostgres_VersionSummaryCarriesInstructionsAndMeta(t *testing.T) 
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("summary-fields"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("summary-fields"))
 	applicationID, _ := created["id"].(string)
 	if applicationID == "" {
 		t.Fatalf("create answered no id: %v", created)
 	}
 	baseVersionID, _ := created["version_details"].(map[string]any)["id"].(string)
 
-	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	summary := versionByID(t, fetched, baseVersionID)
 
 	// The field the issue is about. `j14CreateBody` seeds this exact text, and
@@ -93,19 +93,19 @@ func TestHandlerPostgres_VersionSummaryEmptyInstructionsAndMetaAreNotNull(t *tes
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("summary-empty"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("summary-empty"))
 	applicationID, _ := created["id"].(string)
 
 	// `POST /versions/...` with a bare name leaves instructions and meta at
 	// their column defaults — the shape this case is about.
-	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID,
+	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 		map[string]any{"name": "bare"})
 	if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 		t.Fatalf("create second version: %d %s", recorder.Code, recorder.Body.String())
 	}
 	bareVersionID, _ := second["id"].(string)
 
-	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	summary := versionByID(t, fetched, bareVersionID)
 
 	if got := summary["instructions"]; got != "" {

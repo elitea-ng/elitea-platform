@@ -15,10 +15,10 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -43,7 +43,7 @@ func (catalog *importModelCatalog) Get(_ context.Context, query configurationapp
 	return configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{
 			{Name: importModelDefault, ProjectID: query.ProjectID, ContextWindow: &small},
-			{Name: importModelLarge, ProjectID: importModelPublicProject, Shared: true, ContextWindow: &large},
+			{Name: importModelLarge, ProjectID: objectids.ProjectIDFromTestNumber(importModelPublicProject), Shared: true, ContextWindow: &large},
 		},
 		DefaultModelName: &name, DefaultModelProjectID: &project,
 	}, nil
@@ -72,16 +72,16 @@ type importedModelAnswer struct {
 	} `json:"result"`
 }
 
-func storedModel(t *testing.T, pool *pgxpool.Pool, name string) (string, json.Number) {
+func storedModel(t *testing.T, pool *pgxpool.Pool, name string) (string, string) {
 	t.Helper()
 	var raw []byte
-	if err := pool.QueryRow(context.Background(), `SELECT v.llm_settings::text FROM p_1.application_versions v
-		JOIN p_1.applications a ON a.id = v.application_id WHERE a.name = $1`, name).Scan(&raw); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT v.llm_settings::text FROM p_00000000000000000000000000000001.application_versions v
+		JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_id WHERE a.name = $1`, name).Scan(&raw); err != nil {
 		t.Fatalf("read %s's llm_settings: %v", name, err)
 	}
 	var settings struct {
-		ModelName      string      `json:"model_name"`
-		ModelProjectID json.Number `json:"model_project_id"`
+		ModelName      string `json:"model_name"`
+		ModelProjectID string `json:"model_project_id"`
 	}
 	if err := json.Unmarshal(raw, &settings); err != nil {
 		t.Fatalf("decode %s's llm_settings %s: %v", name, raw, err)
@@ -94,7 +94,7 @@ func TestTeamImportPinsEachAgentToAModelOfThisInstall(t *testing.T) {
 	catalog := &importModelCatalog{}
 	router := teamImportRouter(eliteacore.NewHandler(pool, eliteacore.WithImportModelCatalog(catalog)))
 
-	recorder := teamImportPost(t, router, "/elitea_core/team_import/prompt_lib/1", teamDocument(
+	recorder := teamImportPost(t, router, "/elitea_core/team_import/prompt_lib/00000000-0000-0000-0000-000000000001", teamDocument(
 		map[string]any{"name": "Dev team", "lead": "m-lead", "members": []string{"m-lead", "m-large", "m-gone"}},
 		[]map[string]any{
 			// A blueprint member: a reasoning effort, no model.
@@ -123,9 +123,9 @@ func TestTeamImportPinsEachAgentToAModelOfThisInstall(t *testing.T) {
 		defaulted bool
 		requested string
 	}{
-		"Dev Coordinator": {importModelDefault, 1, 262_144, true, ""},
-		"Dev Implementer": {importModelLarge, importModelPublicProject, 1_000_000, false, importModelLarge},
-		"Dev Reviewer":    {importModelDefault, 1, 262_144, true, "retired-model"},
+		"Dev Coordinator": {importModelDefault, objectids.ProjectIDFromTestNumber(1), 262_144, true, ""},
+		"Dev Implementer": {importModelLarge, objectids.ProjectIDFromTestNumber(importModelPublicProject), 1_000_000, false, importModelLarge},
+		"Dev Reviewer":    {importModelDefault, objectids.ProjectIDFromTestNumber(1), 262_144, true, "retired-model"},
 	}
 	if len(answer.Result.Agents) != len(want) {
 		t.Fatalf("imported %d agents, want %d", len(answer.Result.Agents), len(want))
@@ -143,8 +143,8 @@ func TestTeamImportPinsEachAgentToAModelOfThisInstall(t *testing.T) {
 		}
 		// What the run reads: the stored model, by name and project.
 		name, project := storedModel(t, pool, agent.Name)
-		if name != expected.model || project.String() != strconv.Itoa(int(expected.project)) {
-			t.Errorf("%s: stored model %q in project %s, want %q in %d", agent.Name, name, project, expected.model, expected.project)
+		if name != expected.model || project != expected.project.String() {
+			t.Errorf("%s: stored model %q in project %s, want %q in %s", agent.Name, name, project, expected.model, expected.project)
 		}
 	}
 }
@@ -153,7 +153,7 @@ func TestImportWithoutACatalogueKeepsTheFileModelSettings(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := teamImportRouter(eliteacore.NewHandler(pool))
 
-	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", map[string]any{
+	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"applications": []map[string]any{modelAgent("m-solo", "Dev Solo", map[string]any{"model_name": "retired-model"})},
 	})
 	if recorder.Code != http.StatusCreated {
@@ -180,7 +180,7 @@ func TestImportLeavesAPipelinesModelSettingsAlone(t *testing.T) {
 
 	pipeline := modelAgent("m-flow", "Dev Flow", map[string]any{"temperature": 0.2})
 	pipeline["versions"].([]map[string]any)[0]["agent_type"] = "pipeline"
-	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", map[string]any{
+	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"applications": []map[string]any{pipeline, modelAgent("m-solo", "Dev Solo", nil)},
 	})
 	if recorder.Code != http.StatusCreated {

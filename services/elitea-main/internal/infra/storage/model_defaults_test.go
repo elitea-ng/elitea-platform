@@ -40,15 +40,15 @@ func TestCurrentModelDefaultsReaderUsesCurrentProjectPublicAndAdminPrecedence(t 
 		"default_llm_high_tier_model_project_id": "1",
 	}}
 	vaults := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{7: project, 1: public},
-		admin:    admin, projectLoads: map[int64]int{},
+		projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): project, objectids.ProjectIDFromTestNumber(1): public},
+		admin:    admin, projectLoads: map[objectids.ProjectID]int{},
 	}
 	reader, err := NewCurrentModelDefaultsReader(vaults)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defaults, err := reader.Load(context.Background(), 7, 1, configurationapp.CurrentModelSectionLLM)
+	defaults, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestCurrentModelDefaultsReaderUsesCurrentProjectPublicAndAdminPrecedence(t 
 		defaults.HighTier.Public.Name != "" || defaults.HighTier.Public.ProjectID != "1" {
 		t.Fatalf("high-tier defaults=%#v", defaults.HighTier)
 	}
-	if vaults.projectLoads[7] != 1 || vaults.projectLoads[1] != 1 || vaults.adminLoads != 1 {
+	if vaults.projectLoads[objectids.ProjectIDFromTestNumber(7)] != 1 || vaults.projectLoads[objectids.ProjectIDFromTestNumber(1)] != 1 || vaults.adminLoads != 1 {
 		t.Fatalf("vault loads=%#v admin=%d", vaults.projectLoads, vaults.adminLoads)
 	}
 }
@@ -86,11 +86,11 @@ func TestCurrentModelDefaultsReaderPublicEmptyValuesOverrideHiddenAndAdmin(t *te
 		"default_embedding_model_project_id": "99",
 	}}
 	reader := currentModelDefaultsReaderForTest(t, &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{7: project, 1: public}, admin: admin,
-		projectLoads: map[int64]int{},
+		projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): project, objectids.ProjectIDFromTestNumber(1): public}, admin: admin,
+		projectLoads: map[objectids.ProjectID]int{},
 	})
 
-	defaults, err := reader.Load(context.Background(), 7, 1, configurationapp.CurrentModelSectionEmbedding)
+	defaults, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionEmbedding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,18 +121,18 @@ func TestCurrentModelDefaultsReaderLoadsOnlyProjectWhenEveryFieldIsPresent(t *te
 				regular[projectIDKey] = "7"
 			}
 			vaults := &fakeSecretVaultLoader{
-				projects:     map[int64]SecretVault{7: &fakeSecretVault{regular: regular, hidden: map[string]string{}}},
-				projectLoads: map[int64]int{},
+				projects:     map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): &fakeSecretVault{regular: regular, hidden: map[string]string{}}},
+				projectLoads: map[objectids.ProjectID]int{},
 			}
 			reader := currentModelDefaultsReaderForTest(t, vaults)
-			defaults, err := reader.Load(context.Background(), 7, 1, section)
+			defaults, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), section)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if defaults.Model.Project.Name != string(section)+"-model" || defaults.Model.Project.ProjectID != "7" {
 				t.Fatalf("section defaults=%#v", defaults.Model)
 			}
-			if vaults.projectLoads[7] != 1 || vaults.projectLoads[1] != 0 || vaults.adminLoads != 0 {
+			if vaults.projectLoads[objectids.ProjectIDFromTestNumber(7)] != 1 || vaults.projectLoads[objectids.ProjectIDFromTestNumber(1)] != 0 || vaults.adminLoads != 0 {
 				t.Fatalf("unnecessary fallback loads=%#v admin=%d", vaults.projectLoads, vaults.adminLoads)
 			}
 		})
@@ -148,30 +148,30 @@ func TestCurrentModelDefaultsReaderReusesPublicProjectVaultForHiddenFallback(t *
 		},
 	}
 	vaults := &fakeSecretVaultLoader{
-		projects:     map[int64]SecretVault{1: public},
+		projects:     map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(1): public},
 		admin:        &fakeSecretVault{regular: map[string]string{}, hidden: map[string]string{}},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	reader := currentModelDefaultsReaderForTest(t, vaults)
-	defaults, err := reader.Load(context.Background(), 1, 1, configurationapp.CurrentModelSectionTTS)
+	defaults, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionTTS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if defaults.Model.Public.Name != "hidden-voice" || defaults.Model.Public.ProjectID != "1" {
 		t.Fatalf("hidden public fallback=%#v", defaults.Model.Public)
 	}
-	if vaults.projectLoads[1] != 1 || vaults.adminLoads != 1 {
+	if vaults.projectLoads[objectids.ProjectIDFromTestNumber(1)] != 1 || vaults.adminLoads != 1 {
 		t.Fatalf("public vault was loaded more than once: %#v admin=%d", vaults.projectLoads, vaults.adminLoads)
 	}
 }
 
 type currentModelVaultLoaderStub struct {
-	loadProject func(context.Context, int64) (SecretVault, error)
+	loadProject func(context.Context, objectids.ProjectID) (SecretVault, error)
 	loadAdmin   func(context.Context) (SecretVault, error)
 }
 
 func (s *currentModelVaultLoaderStub) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
-	return s.loadProject(ctx, projectID.Int64())
+	return s.loadProject(ctx, projectID)
 }
 
 func (s *currentModelVaultLoaderStub) LoadAdminVault(ctx context.Context) (SecretVault, error) {
@@ -205,14 +205,14 @@ func TestCurrentModelDefaultsReaderSanitizesOperationalFailures(t *testing.T) {
 		{
 			name: "load failure",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) { return nil, canary },
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return nil, canary },
 				loadAdmin:   func(context.Context) (SecretVault, error) { return nil, canary },
 			},
 		},
 		{
 			name: "lookup failure",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) {
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return failingCurrentModelVault{err: canary}, nil
 				},
 				loadAdmin: func(context.Context) (SecretVault, error) { return nil, canary },
@@ -222,7 +222,7 @@ func TestCurrentModelDefaultsReaderSanitizesOperationalFailures(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			reader := currentModelDefaultsReaderForTest(t, test.loader)
-			_, err := reader.Load(context.Background(), 7, 1, configurationapp.CurrentModelSectionLLM)
+			_, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM)
 			if !errors.Is(err, ErrCurrentModelDefaultsUnavailable) || strings.Contains(err.Error(), "canary") {
 				t.Fatalf("error=%v", err)
 			}
@@ -233,7 +233,7 @@ func TestCurrentModelDefaultsReaderSanitizesOperationalFailures(t *testing.T) {
 func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.T) {
 	loads := 0
 	loader := &currentModelVaultLoaderStub{
-		loadProject: func(ctx context.Context, _ int64) (SecretVault, error) {
+		loadProject: func(ctx context.Context, _ objectids.ProjectID) (SecretVault, error) {
 			loads++
 			return nil, ctx.Err()
 		},
@@ -243,7 +243,7 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := reader.Load(canceled, 7, 1, configurationapp.CurrentModelSectionLLM)
+	_, err := reader.Load(canceled, objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM)
 	if !errors.Is(err, context.Canceled) || loads != 0 {
 		t.Fatalf("pre-canceled error=%v loads=%d", err, loads)
 	}
@@ -251,16 +251,16 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 	invalid := []struct {
 		ctx       context.Context
 		projectID objectids.ProjectID
-		publicID  int32
+		publicID  objectids.ProjectID
 		section   configurationapp.CurrentModelSection
 	}{
-		{ctx: nil, projectID: 7, publicID: 1, section: configurationapp.CurrentModelSectionLLM},
-		{ctx: context.Background(), projectID: 0, publicID: 1, section: configurationapp.CurrentModelSectionLLM},
-		{ctx: context.Background(), projectID: 7, publicID: 0, section: configurationapp.CurrentModelSectionLLM},
-		{ctx: context.Background(), projectID: 7, publicID: 1, section: configurationapp.CurrentModelSection("credentials")},
+		{ctx: nil, projectID: objectids.ProjectIDFromTestNumber(7), publicID: objectids.ProjectIDFromTestNumber(1), section: configurationapp.CurrentModelSectionLLM},
+		{ctx: context.Background(), projectID: objectids.ProjectID{}, publicID: objectids.ProjectIDFromTestNumber(1), section: configurationapp.CurrentModelSectionLLM},
+		{ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), publicID: objectids.ProjectID{}, section: configurationapp.CurrentModelSectionLLM},
+		{ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), publicID: objectids.ProjectIDFromTestNumber(1), section: configurationapp.CurrentModelSection("credentials")},
 	}
 	for _, request := range invalid {
-		_, err := reader.Load(request.ctx, request.projectID, objectids.ProjectIDFromInt64(int64(request.publicID)), request.section)
+		_, err := reader.Load(request.ctx, request.projectID, request.publicID, request.section)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentModelCatalogRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}
@@ -270,11 +270,11 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 	}
 
 	deadlineLoader := &currentModelVaultLoaderStub{
-		loadProject: func(context.Context, int64) (SecretVault, error) { return nil, context.DeadlineExceeded },
+		loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return nil, context.DeadlineExceeded },
 		loadAdmin:   func(context.Context) (SecretVault, error) { return nil, context.DeadlineExceeded },
 	}
 	deadlineReader := currentModelDefaultsReaderForTest(t, deadlineLoader)
-	_, err = deadlineReader.Load(context.Background(), 7, 1, configurationapp.CurrentModelSectionLLM)
+	_, err = deadlineReader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("deadline identity=%v", err)
 	}
@@ -311,14 +311,14 @@ func TestCurrentModelDefaultsReaderReadsAnAbsentVaultAsNoDefaults(t *testing.T) 
 		{
 			name: "no vault anywhere",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) { return nil, ErrVaultAbsent },
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return nil, ErrVaultAbsent },
 				loadAdmin:   func(context.Context) (SecretVault, error) { return nil, ErrVaultAbsent },
 			},
 		},
 		{
 			name: "project vault only",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) {
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) {
 					return &fakeSecretVault{regular: map[string]string{}, hidden: map[string]string{}}, nil
 				},
 				loadAdmin: func(context.Context) (SecretVault, error) { return nil, ErrVaultAbsent },
@@ -327,7 +327,7 @@ func TestCurrentModelDefaultsReaderReadsAnAbsentVaultAsNoDefaults(t *testing.T) 
 		{
 			name: "admin vault only",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) { return nil, ErrVaultAbsent },
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return nil, ErrVaultAbsent },
 				loadAdmin: func(context.Context) (SecretVault, error) {
 					return &fakeSecretVault{regular: map[string]string{}, hidden: map[string]string{}}, nil
 				},
@@ -336,7 +336,7 @@ func TestCurrentModelDefaultsReaderReadsAnAbsentVaultAsNoDefaults(t *testing.T) 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader := currentModelDefaultsReaderForTest(t, test.loader)
-			defaults, err := reader.Load(context.Background(), 7, 1, configurationapp.CurrentModelSectionLLM)
+			defaults, err := reader.Load(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM)
 			if err != nil {
 				t.Fatalf("an absent vault must read as no defaults, got %v", err)
 			}
@@ -378,22 +378,22 @@ func TestCurrentModelDefaultsReaderStillFailsOnAnUnreadableVault(t *testing.T) {
 		{
 			name: "project vault will not open",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) { return nil, unreadable },
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return nil, unreadable },
 				loadAdmin:   func(context.Context) (SecretVault, error) { return nil, ErrVaultAbsent },
 			},
 		},
 		{
 			name: "admin vault will not open",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(context.Context, int64) (SecretVault, error) { return empty(), nil },
+				loadProject: func(context.Context, objectids.ProjectID) (SecretVault, error) { return empty(), nil },
 				loadAdmin:   func(context.Context) (SecretVault, error) { return nil, unreadable },
 			},
 		},
 		{
 			name: "public project vault will not open",
 			loader: &currentModelVaultLoaderStub{
-				loadProject: func(_ context.Context, projectID int64) (SecretVault, error) {
-					if projectID == 1 {
+				loadProject: func(_ context.Context, projectID objectids.ProjectID) (SecretVault, error) {
+					if projectID == objectids.ProjectIDFromTestNumber(1) {
 						return nil, unreadable
 					}
 					return empty(), nil
@@ -405,7 +405,7 @@ func TestCurrentModelDefaultsReaderStillFailsOnAnUnreadableVault(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			reader := currentModelDefaultsReaderForTest(t, test.loader)
 			if _, err := reader.Load(
-				context.Background(), 7, 1, configurationapp.CurrentModelSectionLLM,
+				context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM,
 			); !errors.Is(err, ErrCurrentModelDefaultsUnavailable) {
 				t.Fatalf("err=%v", err)
 			}

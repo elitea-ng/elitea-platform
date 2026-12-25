@@ -5,7 +5,8 @@ package breaker_test
 // sentence, the tool's quoted name in it) in any field.
 
 import (
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 
 func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 	trip := breaker.Trip{
-		Key: breaker.AgentKey{ProjectID: 12, ApplicationID: 345}, Tier: agentlifecycle.TierLow,
+		Key: breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(12), ApplicationID: objectids.ApplicationIDFromTestNumber(345)}, Tier: agentlifecycle.TierLow,
 		Rule: breaker.RuleToolFailureStreak, ResumeRequires: safety.ResumeAnyAdmin,
 		Unit: breaker.UnitConsecutiveFailures, Observed: 7, Threshold: 5,
 		ToolName: "search_docs", ExecutionID: "exec-9",
@@ -26,18 +27,18 @@ func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 	// The event AgentBreaker.Trip appends in the suspension's transaction.
 	event := securityaudit.SecurityEvent{
 		ID: "0190a6c8-0000-7000-8000-000000000001", Type: securityaudit.TypeAgentBreaker,
-		TenantProjectID: trip.Key.ProjectID, Action: securitysignal.BreakerTrippedAction,
+		Action:  securitysignal.BreakerTrippedAction,
 		Reasons: trip.AuditReasons(99), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
+		ResourceType: "agent", ResourceID: trip.Key.ApplicationID.String(),
 		ExecutionID: trip.ExecutionID, ToolName: trip.ToolName,
-	}
+	}.InProject(uuid.UUID(trip.Key.ProjectID))
 	signals := securitysignal.DeriveBreakerSignals(event)
 	if len(signals) != 2 || signals[0].Type != securitysignal.TypeBreakerTripped || signals[1].Type != securitysignal.TypeFailureStreak {
 		t.Fatalf("signals = %+v, want the trip and the failure streak", signals)
 	}
 	for _, s := range signals {
-		if s.ProjectID != 12 || s.Target == nil || s.Target.Type != "application" || s.Target.ID != "345" {
-			t.Errorf("%s: project %d target %+v", s.Type, s.ProjectID, s.Target)
+		if s.ProjectID != objectids.ProjectIDFromTestNumber(12) || s.Target == nil || s.Target.Type != "application" || s.Target.ID != trip.Key.ApplicationID.String() {
+			t.Errorf("%s: project %s target %+v", s.Type, s.ProjectID, s.Target)
 		}
 		if s.Disposition != securitysignal.DispositionSuspended || s.Actor.Type != "system" {
 			t.Errorf("%s: disposition %s actor %+v", s.Type, s.Disposition, s.Actor)

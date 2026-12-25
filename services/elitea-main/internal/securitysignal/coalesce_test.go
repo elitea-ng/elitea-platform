@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -94,7 +95,7 @@ func TestWindowKeys(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Registry: r})
 	now := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	person := Entry{Actor: Actor{Type: "user", ID: uuid.NewString()}, Signal: Signal{Type: "test.subject_fixture", DedupKey: "k1:dedup"}}
-	in7, in9 := prepared{projectID: 7}, prepared{projectID: 9}
+	in7, in9 := prepared{projectID: objectids.ProjectIDFromTestNumber(uint64(7))}, prepared{projectID: objectids.ProjectIDFromTestNumber(uint64(9))}
 	w7, err := ing.windowOf(in7, person, now)
 	if err != nil {
 		t.Fatal(err)

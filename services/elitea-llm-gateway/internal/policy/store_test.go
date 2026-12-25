@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeRows is a minimal pgx.Rows over a fixed set of governance rows.
@@ -187,7 +189,7 @@ func TestStartLoadsBeforeReturning(t *testing.T) {
 	defer cancel()
 	s.Start(ctx)
 
-	if _, ok := s.Current().RateLimit(Subject{ProjectID: 1}); !ok {
+	if _, ok := s.Current().RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); !ok {
 		t.Error("Start returned before the first load completed")
 	}
 }

@@ -5,6 +5,7 @@ package mailer
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ const (
 func floorSignal() SecuritySignal {
 	return SecuritySignal{
 		ID: 4711, EventID: "0b0c2d4e-6f70-4182-93a4-b5c6d7e8f901", Type: "platform.control_disabled",
-		Severity: "high", Time: time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC), ProjectID: 0,
+		Severity: "high", Time: time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(0),
 	}
 }
 
@@ -109,7 +110,7 @@ func TestSecuritySignalMailRefusesFieldsOutsideTheirGrammar(t *testing.T) {
 func TestSecuritySignalCarriesNoFreeText(t *testing.T) {
 	want := map[string]reflect.Kind{
 		"ID": reflect.Int64, "EventID": reflect.String, "Type": reflect.String,
-		"Severity": reflect.String, "Time": reflect.Struct, "ProjectID": reflect.Int64,
+		"Severity": reflect.String, "Time": reflect.Struct, "ProjectID": reflect.Array,
 	}
 	typ := reflect.TypeOf(SecuritySignal{})
 	if typ.NumField() != len(want) {
@@ -119,6 +120,10 @@ func TestSecuritySignalCarriesNoFreeText(t *testing.T) {
 		f := typ.Field(i)
 		if k, ok := want[f.Name]; !ok || f.Type.Kind() != k {
 			t.Fatalf("unexpected field %s %s", f.Name, f.Type)
+		}
+		// A GUID is an array of bytes: the project must be the typed id, not any array.
+		if f.Name == "ProjectID" && f.Type != reflect.TypeFor[objectids.ProjectID]() {
+			t.Fatalf("ProjectID is %s, want objectids.ProjectID", f.Type)
 		}
 	}
 }

@@ -17,7 +17,7 @@ import (
 type authToolkitReader struct{}
 
 func (authToolkitReader) GetCurrentToolkit(ctx context.Context, p objectids.ProjectID, a int32, k objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
-	value, found, err := (contextToolkitReader{}).GetCurrentToolkit(ctx, objectids.ProjectIDFromInt64(int64(p)), a, objectids.ToolkitIDFromInt64(int64(k)))
+	value, found, err := (contextToolkitReader{}).GetCurrentToolkit(ctx, p, a, k)
 	value.Type = "mcp"
 	value.Settings["url"] = "https://example.test/"
 	return value, found, err
@@ -35,8 +35,8 @@ func (v referenceValidator) Validate(_ context.Context, reference string, bindin
 	return mcpoauth.TokenReference{Reference: reference, Revision: v.revision}, nil
 }
 func TestAuthorizationRetryBindsReferenceToSavedActorToolkit(t *testing.T) {
-	binding := mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: "https://example.test/"}
-	request := RunRequest{RequestID: "authorization-retry", ProjectID: 7, ActorUserID: 42, ToolkitID: 19, ToolName: "list", Arguments: json.RawMessage(`{}`), MCPAuthorizationReference: strings.Repeat("a", 43)}
+	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: "https://example.test/"}
+	request := RunRequest{RequestID: "authorization-retry", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list", Arguments: json.RawMessage(`{}`), MCPAuthorizationReference: strings.Repeat("a", 43)}
 	resolver, err := NewCurrentAuthoritativeInputResolver(authToolkitReader{}, contextSettings{t}, contextGuardrails{}, WithMCPAuthorization(referenceValidator{binding, 1}))
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestAuthorizationRetryBindsReferenceToSavedActorToolkit(t *testing.T) {
 	if second != repeated {
 		t.Fatal("same authorization retry changed identity")
 	}
-	for _, foreign := range []mcpoauth.TokenBinding{{ProjectID: 8, ActorID: 42, ToolkitID: 19, Resource: binding.Resource}, {ProjectID: 7, ActorID: 43, ToolkitID: 19, Resource: binding.Resource}, {ProjectID: 7, ActorID: 42, ToolkitID: 20, Resource: binding.Resource}, {ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: "https://foreign.test/"}} {
+	for _, foreign := range []mcpoauth.TokenBinding{{ProjectID: objectids.ProjectIDFromTestNumber(8), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: binding.Resource}, {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 43, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: binding.Resource}, {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(20), Resource: binding.Resource}, {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: "https://foreign.test/"}} {
 		resolver.tokens = referenceValidator{foreign, 1}
 		if _, err := resolver.Resolve(context.Background(), request); err == nil {
 			t.Fatal("foreign authorization reference admitted")
@@ -69,7 +69,7 @@ func TestAuthorizationRetryBindsReferenceToSavedActorToolkit(t *testing.T) {
 func TestDecodeAuthorizationResultMatchesSavedToolkit(t *testing.T) {
 	admitted := testAdmitted()
 	admitted.Binding.ToolkitType = "mcp"
-	challenge := &runtimev1.ToolkitAuthorizationRequiredV1{ToolkitName: "saved", ToolkitType: "mcp", ToolkitId: "19", ServerUrl: "https://example.test/"}
+	challenge := &runtimev1.ToolkitAuthorizationRequiredV1{ToolkitName: "saved", ToolkitType: "mcp", ToolkitId: objectids.ToolkitIDFromTestNumber(19).String(), ServerUrl: "https://example.test/"}
 	result := &runtimev1.ToolkitCallToolResultV1{ResultSummary: &runtimev1.ToolkitCallToolSummaryV1{Status: runtimev1.ToolkitCallToolStatusV1_TOOLKIT_CALL_TOOL_STATUS_V1_AUTHORIZATION_REQUIRED, ErrorMessage: executiondomain.ToolkitAuthorizationMessage, AuthorizationRequired: challenge}}
 	encoded, err := proto.Marshal(result)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestDecodeAuthorizationResultMatchesSavedToolkit(t *testing.T) {
 	if err != nil || outcome.Status != RunStatusAuthorizationRequired {
 		t.Fatalf("typed challenge lost: %v", err)
 	}
-	challenge.ToolkitId = "20"
+	challenge.ToolkitId = objectids.ToolkitIDFromTestNumber(20).String()
 	encoded, _ = proto.Marshal(result)
 	if _, err := decodeSettlement(admitted, Settlement{PayloadType: PayloadTypeToolkitCallToolResult, Payload: encoded}); err == nil {
 		t.Fatal("foreign challenge exposed")

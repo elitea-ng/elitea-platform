@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -279,7 +278,7 @@ func (h *Handler) ResolveMCPConnection(
 	if h.pool == nil {
 		return "", nil, false, nil
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return "", nil, false, err
 	}

@@ -52,9 +52,9 @@ package mcp
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -102,7 +102,7 @@ func (h *Handler) ToolsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	current, err := h.registry.ListForProject(ctx, objectids.ProjectIDFromInt64(projectID))
+	current, err := h.registry.ListForProject(ctx, projectID)
 	if err != nil {
 		// A read failure is not an empty project. Answering 200 with `[]` here
 		// would tell the worker that the project has no MCP tools, and the
@@ -117,8 +117,8 @@ func (h *Handler) ToolsList(w http.ResponseWriter, r *http.Request) {
 	// one, and lets the personal entry win a name collision. A user registers a
 	// server in their own project and it follows them into every project they work in.
 	var personal []mcpregistry.Server
-	if personalID := h.personalProjectID(ctx, r); personalID > 0 && personalID != projectID {
-		personal, err = h.registry.ListForProject(ctx, objectids.ProjectIDFromInt64(personalID))
+	if personalID := h.personalProjectID(ctx, r); personalID.Valid() && personalID != projectID {
+		personal, err = h.registry.ListForProject(ctx, personalID)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable,
 				map[string]any{"error": "MCP tool registry read failed"})
@@ -135,26 +135,26 @@ func (h *Handler) ToolsList(w http.ResponseWriter, r *http.Request) {
 // is an ADDITION to the current project's listing, and a user whose personal
 // project cannot be resolved must still receive the servers registered in the
 // project they asked about.
-func (h *Handler) personalProjectID(ctx context.Context, r *http.Request) int64 {
+func (h *Handler) personalProjectID(ctx context.Context, r *http.Request) objectids.ProjectID {
 	if h.personal == nil {
-		return 0
+		return objectids.ProjectID{}
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.ProjectID{}
 	}
 	userID := user.UserID
 	if userID == "" {
 		userID = user.ID
 	}
 	if userID == "" {
-		return 0
+		return objectids.ProjectID{}
 	}
 	resolved, err := h.personal.PersonalProjectID(ctx, userID)
-	if err != nil || resolved <= 0 {
-		return 0
+	if err != nil || !resolved.Valid() {
+		return objectids.ProjectID{}
 	}
-	return int64(resolved)
+	return resolved
 }
 
 // ToolsCall serves `POST /elitea_core/tools_call/default/{projectID}`.
@@ -188,12 +188,7 @@ func (h *Handler) ToolsCall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusNotImplemented, map[string]any{"error": ToolRegistryUnavailableReason})
 }
 
-// parseProjectID accepts only a plain positive integer, which is what the
-// legacy runtime's `<int:project_id>` converter accepts.
-func parseProjectID(raw string) (int64, bool) {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 {
-		return 0, false
-	}
-	return value, true
+// parseProjectID accepts only a project GUID. Any other text names no project.
+func parseProjectID(raw string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](raw)
 }

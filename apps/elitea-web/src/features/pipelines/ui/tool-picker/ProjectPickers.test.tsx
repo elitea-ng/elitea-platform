@@ -40,14 +40,14 @@ describe('Project pickers and AgentVersionSelect', () => {
         if (type === 'pipeline') {
           return HttpResponse.json({
             total: 1,
-            rows: [{ id: 20, name: 'DeployPipe', agent_type: 'pipeline' }],
+            rows: [{ id: '00000020-0000-4000-8001-000000000000', name: 'DeployPipe', agent_type: 'pipeline' }],
           });
         }
         return HttpResponse.json({
           total: 2,
           rows: [
-            { id: 10, name: 'HelperAgent', agent_type: 'classic' },
-            { id: 11, name: 'SwarmAgent', agent_type: 'classic', has_swarm: true },
+            { id: '00000010-0000-4000-8001-000000000000', name: 'HelperAgent', agent_type: 'classic' },
+            { id: '00000011-0000-4000-8001-000000000000', name: 'SwarmAgent', agent_type: 'classic', has_swarm: true },
           ],
         });
       }),
@@ -85,8 +85,8 @@ describe('Project pickers and AgentVersionSelect', () => {
         return HttpResponse.json({
           total: 2,
           rows: [
-            { id: 30, name: 'SixTiers', agent_type: 'classic', agent_subtree_tiers: 6, max_agent_nesting_tiers: 6 },
-            { id: 31, name: 'FiveTiers', agent_type: 'classic', agent_subtree_tiers: 5, max_agent_nesting_tiers: 6 },
+            { id: '00000030-0000-4000-8001-000000000000', name: 'SixTiers', agent_type: 'classic', agent_subtree_tiers: 6, max_agent_nesting_tiers: 6 },
+            { id: '00000031-0000-4000-8001-000000000000', name: 'FiveTiers', agent_type: 'classic', agent_subtree_tiers: 5, max_agent_nesting_tiers: 6 },
           ],
         });
       }),
@@ -115,7 +115,7 @@ describe('Project pickers and AgentVersionSelect', () => {
       http.get(`${BASE}/elitea_core/tools/prompt_lib/${PROJECT_ID}`, () =>
         HttpResponse.json({
           total: 1,
-          rows: [{ id: 5, type: 'github', name: 'GitHub Main', toolkit_name: 'gh_main' }],
+          rows: [{ id: '00000005-0000-4000-8001-000000000000', type: 'github', name: 'GitHub Main', toolkit_name: 'gh_main' }],
         }),
       ),
     );
@@ -132,7 +132,7 @@ describe('Project pickers and AgentVersionSelect', () => {
     await user.click(await findByTestId('tk-picker'));
     await user.click(await findByText('GitHub Main'));
     expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 5, name: 'GitHub Main' }),
+      expect.objectContaining({ id: '00000005-0000-4000-8001-000000000000', name: 'GitHub Main' }),
       'gh_main',
     );
   });
@@ -149,8 +149,8 @@ describe('Project pickers and AgentVersionSelect', () => {
         return HttpResponse.json({
           total: 1,
           rows: isMcp
-            ? [{ id: 8, type: 'mcp', name: 'DocsMCP', toolkit_name: 'docs_mcp', meta: { mcp: true } }]
-            : [{ id: 5, type: 'github', name: 'GitHub', toolkit_name: 'gh' }],
+            ? [{ id: '00000008-0000-4000-8001-000000000000', type: 'mcp', name: 'DocsMCP', toolkit_name: 'docs_mcp', meta: { mcp: true } }]
+            : [{ id: '00000005-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', toolkit_name: 'gh' }],
         });
       }),
     );
@@ -168,7 +168,7 @@ describe('Project pickers and AgentVersionSelect', () => {
 
     await user.click(await findByTestId('multi-picker'));
     await user.click(await findByText('DocsMCP'));
-    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }), 'docs_mcp', true);
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: '00000008-0000-4000-8001-000000000000' }), 'docs_mcp', true);
 
     await user.click(await findByText('GitHub'));
     expect(onRemove).toHaveBeenCalledWith('gh');
@@ -176,13 +176,13 @@ describe('Project pickers and AgentVersionSelect', () => {
 
   it('AgentVersionSelect loads versions and reports missing version error', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/42`, () =>
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000042-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Bot',
           versions: [
-            { id: 1, name: 'v1', created_at: '2026-01-10T00:00:00Z' },
-            { id: 2, name: 'latest', created_at: '2026-02-01T00:00:00Z' },
+            { id: '00000001-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-01-10T00:00:00Z' },
+            { id: '00000002-0000-4000-8001-000000000000', name: 'latest', created_at: '2026-02-01T00:00:00Z' },
           ],
         }),
       ),
@@ -194,7 +194,7 @@ describe('Project pickers and AgentVersionSelect', () => {
         tool={{
           type: 'application',
           name: 'Bot',
-          settings: { application_id: 42, application_version_id: 999 },
+          settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000999-0000-4000-8001-000000000000' },
         }}
         data-testid="version-select"
       />,
@@ -211,13 +211,13 @@ describe('Project pickers and AgentVersionSelect', () => {
     const user = userEvent.setup();
     const onVersionChange = vi.fn();
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/42`, () =>
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000042-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Bot',
           versions: [
-            { id: 1, name: 'base', created_at: '2026-12-01T00:00:00Z' },
-            { id: 2, name: 'v-shallow', created_at: '2026-12-10T00:00:00Z' },
+            { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-12-01T00:00:00Z' },
+            { id: '00000002-0000-4000-8001-000000000000', name: 'v-shallow', created_at: '2026-12-10T00:00:00Z' },
           ],
         }),
       ),
@@ -226,7 +226,7 @@ describe('Project pickers and AgentVersionSelect', () => {
       <AgentVersionSelect
         projectId={PROJECT_ID}
         onVersionChange={onVersionChange}
-        tool={{ type: 'application', name: 'Bot', settings: { application_id: 42, application_version_id: 1 } }}
+        tool={{ type: 'application', name: 'Bot', settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000' } }}
         data-testid="version-select"
       />,
       PROJECT_ID,
@@ -236,7 +236,7 @@ describe('Project pickers and AgentVersionSelect', () => {
     await user.click(combobox);
     expect(await findByRole('option', { name: /base/ })).toBeInTheDocument();
     await user.click(await findByRole('option', { name: /v-shallow/ }));
-    expect(onVersionChange).toHaveBeenCalledWith(42, expect.objectContaining({ id: 2 }));
+    expect(onVersionChange).toHaveBeenCalledWith('00000042-0000-4000-8001-000000000000', expect.objectContaining({ id: '00000002-0000-4000-8001-000000000000' }));
   });
 
   it('ProjectAgentPicker attachedOnly handles attachment & wire shapes without self-disabling or duplicating and filters by search', async () => {
@@ -257,7 +257,7 @@ describe('Project pickers and AgentVersionSelect', () => {
               id: undefined,
               type: 'application',
               name: 'AttachedApp',
-              settings: { application_id: 42 },
+              settings: { application_id: '00000042-0000-4000-8001-000000000000' },
             },
             {
               id: '123',
@@ -293,7 +293,7 @@ describe('Project pickers and AgentVersionSelect', () => {
     expect(queryByText('SubPipe')).not.toBeInTheDocument();
 
     await user.click(getAllByTestId('agent-attached-picker-option')[0]!);
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'AttachedApp', id: 42, isAttached: true }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'AttachedApp', id: '00000042-0000-4000-8001-000000000000', isAttached: true }));
   });
 
   it('ProjectToolkitPicker and ProjectToolkitsMultiPicker attachedOnly filter unused attached items by search', async () => {
@@ -305,8 +305,8 @@ describe('Project pickers and AgentVersionSelect', () => {
         pickerContext={{
           projectId: PROJECT_ID,
           attachedTools: [
-            { id: 1, type: 'github', name: 'GitHub Alpha', toolkit_name: 'gh_alpha' },
-            { id: 2, type: 'jira', name: 'Jira Beta', toolkit_name: 'jira_beta' },
+            { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub Alpha', toolkit_name: 'gh_alpha' },
+            { id: '00000002-0000-4000-8001-000000000000', type: 'jira', name: 'Jira Beta', toolkit_name: 'jira_beta' },
           ],
         }}
         data-testid="tk-attached-picker"
@@ -327,8 +327,8 @@ describe('Project pickers and AgentVersionSelect', () => {
         pickerContext={{
           projectId: PROJECT_ID,
           attachedTools: [
-            { id: 1, type: 'github', name: 'GitHub Alpha', toolkit_name: 'gh_alpha' },
-            { id: 2, type: 'mcp', name: 'Docs MCP', toolkit_name: 'docs_mcp', meta: { mcp: true } },
+            { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub Alpha', toolkit_name: 'gh_alpha' },
+            { id: '00000002-0000-4000-8001-000000000000', type: 'mcp', name: 'Docs MCP', toolkit_name: 'docs_mcp', meta: { mcp: true } },
           ],
         }}
         data-testid="multi-attached-picker"

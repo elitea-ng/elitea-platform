@@ -107,12 +107,14 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return caller{}, false
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "The project does not exist.", "code": "not_found"})
 		return caller{}, false
 	}
-	applicationID, ok := pathID(w, r, "applicationID")
+	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
 	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "The agent does not exist.", "code": "not_found"})
 		return caller{}, false
 	}
 	principal, _ := auth.UserFromContext(r.Context())
@@ -121,9 +123,9 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return caller{}, false
 	}
-	c := caller{projectID: objectids.ProjectIDFromInt64(projectID), applicationID: objectids.ApplicationIDFromInt64(applicationID), userID: userID}
+	c := caller{projectID: projectID, applicationID: applicationID, userID: userID}
 	var err error
-	if c.owner, err = h.store.IsAgentOwner(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), userID); err != nil {
+	if c.owner, err = h.store.IsAgentOwner(r.Context(), projectID, applicationID, userID); err != nil {
 		return caller{}, unavailable(w, r, err)
 	}
 	for permission, held := range map[string]*bool{UpdatePermission: &c.update, DeletePermission: &c.del, ApprovePermission: &c.approve} {

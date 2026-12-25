@@ -63,7 +63,7 @@ type ProjectStoragePolicy struct {
 
 func projectStoragePolicyFromModel(row sqlcgen.EliteaStorageProjectStoragePolicy) ProjectStoragePolicy {
 	return ProjectStoragePolicy{
-		ProjectID:            objectids.ProjectIDFromInt64(row.ProjectID),
+		ProjectID:            row.ProjectID,
 		MaxObjectBytes:       row.MaxObjectBytes,
 		MaxTotalBytes:        row.MaxTotalBytes,
 		RetentionDefaultDays: row.RetentionDefaultDays,
@@ -96,8 +96,8 @@ type artifactObjectQueries interface {
 	DeleteArtifactObjects(context.Context, sqlcgen.DeleteArtifactObjectsParams) (int64, error)
 	SumArtifactBucketBytes(context.Context, int64) (int64, error)
 	CountArtifactBucketObjects(context.Context, int64) (int64, error)
-	SumArtifactProjectBytes(context.Context, int64) (int64, error)
-	GetArtifactProjectStoragePolicy(context.Context, int64) (sqlcgen.EliteaStorageProjectStoragePolicy, error)
+	SumArtifactProjectBytes(context.Context, objectids.ProjectID) (int64, error)
+	GetArtifactProjectStoragePolicy(context.Context, objectids.ProjectID) (sqlcgen.EliteaStorageProjectStoragePolicy, error)
 	ListExpiredArtifactObjects(context.Context, sqlcgen.ListExpiredArtifactObjectsParams) ([]sqlcgen.EliteaStorageObject, error)
 	DeleteArtifactObjectRows(context.Context, []int64) (int64, error)
 }
@@ -252,7 +252,7 @@ func (r *ArtifactObjectsRepository) CountBucketObjects(ctx context.Context, buck
 // project-quota check is the only caller — SumBucketBytes cannot be looped
 // over to produce this; see the plan's S6/S12 notes.
 func (r *ArtifactObjectsRepository) SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
-	sum, err := r.queries.SumArtifactProjectBytes(ctx, projectID.Int64())
+	sum, err := r.queries.SumArtifactProjectBytes(ctx, projectID)
 	if err != nil {
 		return 0, fmt.Errorf("sum artifact project bytes: %w", err)
 	}
@@ -264,7 +264,7 @@ func (r *ArtifactObjectsRepository) SumProjectBytes(ctx context.Context, project
 // the plan: S8's retention-limit check and S12's quota check both rely on
 // this not erroring on absence.
 func (r *ArtifactObjectsRepository) GetProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (ProjectStoragePolicy, error) {
-	row, err := r.queries.GetArtifactProjectStoragePolicy(ctx, projectID.Int64())
+	row, err := r.queries.GetArtifactProjectStoragePolicy(ctx, projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectStoragePolicy{ProjectID: projectID}, nil
 	}

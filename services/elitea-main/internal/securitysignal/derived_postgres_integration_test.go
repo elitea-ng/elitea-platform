@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -55,7 +56,7 @@ func TestWriteDerivedWithholdsOnlyThePersonPendingErasure(t *testing.T) {
 	markErasurePending(t, pool, 32)
 	d := Derived{
 		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), Type: fixtureDerivedType,
-		ProjectID: 7, SubjectType: "user", Subject: subject,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), SubjectType: "user", Subject: subject,
 		Provenance: &SignalProvenance{Kind: "attachment", Author: author},
 		Count:      3, Contributing: []string{uuid.NewString()},
 	}

@@ -108,14 +108,14 @@ func positiveUserID(ref string) int64 {
 // reads versions level by level (CompositionSource, the save-time check's
 // reader) and refuses a closure past workerdelegation.MaxClosureVersions.
 func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID objectids.ProjectID, seeds workerdelegation.ClosureSeeds) ([]objectids.ToolkitID, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	toolkits := map[int64]bool{}
+	toolkits := map[objectids.ToolkitID]bool{}
 	for _, id := range seeds.ToolkitIDs {
-		if id > 0 {
-			toolkits[id.Int64()] = true
+		if id.Valid() {
+			toolkits[id] = true
 		}
 	}
 	source := NewCompositionSource(s.pool, schema)
@@ -167,32 +167,32 @@ func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID o
 	}
 	out := make([]objectids.ToolkitID, 0, len(toolkits))
 	for id := range toolkits {
-		out = append(out, objectids.ToolkitIDFromInt64(id))
+		out = append(out, id)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.ToolkitID.Compare)
 	return out, nil
 }
 
 // versionToolkitIDs reads the toolkits (not attached agents) bound to the
 // agent or pipeline versions.
-func (s *WorkerEgressSources) versionToolkitIDs(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) ([]int64, error) {
+func (s *WorkerEgressSources) versionToolkitIDs(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) ([]objectids.ToolkitID, error) {
 	if len(versionIDs) == 0 {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT tool.id::bigint
+SELECT DISTINCT tool.id
 FROM %[1]s.entity_tool_mapping AS mapping
 JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_type = 'agent'
-  AND mapping.entity_version_id = ANY($1::bigint[])
+  AND mapping.entity_version_id = ANY($1::uuid[])
   AND tool.type <> 'application'`, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the closure's toolkits: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ToolkitID
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("worker delegation: read a closure toolkit: %w", err)
 		}
@@ -244,8 +244,8 @@ func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID obje
 	return hiddenEntities(s, ctx, projectID, userID, toolkitIDs, []string{"toolkit", "mcp"})
 }
 
-func hiddenEntities[T ~int64](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID int64, entityIDs []T, entities []string) ([]T, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+func hiddenEntities[T ~[16]byte](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID int64, entityIDs []T, entities []string) ([]T, error) {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -269,11 +269,11 @@ END::integer`, name+".entity_folders", name+".social_folder_items", name+".folde
 		return nil, errors.New("worker delegation: the project's folder access is partially installed")
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT item.entity_id::bigint
+SELECT DISTINCT item.entity_id
 FROM %[1]s.social_folder_items AS item
 JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
 WHERE item.entity = ANY($3::text[])
-  AND ($1::bigint[] IS NULL OR item.entity_id = ANY($1::bigint[]))
+  AND ($1::uuid[] IS NULL OR item.entity_id = ANY($1::uuid[]))
   AND access.user_id = $2
   AND access.access_level = 'no_access'`, schema), entityIDs, userID, entities)
 	if err != nil {
@@ -307,7 +307,7 @@ func (s *WorkerEgressSources) UsableCredentialReferences(ctx context.Context, pr
 SELECT DISTINCT credential_reference_id::text
 FROM elitea_identity.credential_use_grants
 WHERE tenant_project_id = $1
-  AND toolkit_id = ANY($2::bigint[])
+  AND toolkit_id = ANY($2::uuid[])
   AND state = 'active'
   AND (expires_at IS NULL OR expires_at > clock_timestamp())
   AND 'use' = ANY (capabilities)
@@ -383,15 +383,15 @@ ORDER BY 1, 2`, projectID)
 // ListProjectToolkitIDs lists up to limit toolkit IDs in projectID for Stage 1
 // Orchestrator search-only PrincipalBound assembly.
 func (s *WorkerEgressSources) ListProjectToolkitIDs(ctx context.Context, projectID objectids.ProjectID, limit int) ([]objectids.ToolkitID, error) {
-	if projectID <= 0 || limit <= 0 {
+	if !projectID.Valid() || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT id::bigint
+SELECT id
 FROM %s.elitea_tools
 WHERE type <> 'application'
 ORDER BY id
@@ -402,11 +402,11 @@ LIMIT $1`, schema), limit)
 	defer rows.Close()
 	var ids []objectids.ToolkitID
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("worker delegation: scan project toolkit id: %w", err)
 		}
-		ids = append(ids, objectids.ToolkitIDFromInt64(id))
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("worker delegation: iterate project toolkits: %w", err)

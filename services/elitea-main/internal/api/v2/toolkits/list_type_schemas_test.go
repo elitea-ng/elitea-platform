@@ -284,7 +284,7 @@ func TestToolkitTypeCatalogueFailsLoudlyWhenTheSchemaSourceErrors(t *testing.T) 
 		toolkits.WithArgumentSchemas(failingArgumentSchemas{}),
 	)
 	response := httptest.NewRecorder()
-	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/1", nil))
+	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d, want 500: %s", response.Code, response.Body.String())
@@ -346,7 +346,7 @@ func getToolkitTypeCatalogue(t *testing.T, opts ...toolkits.Option) map[string]a
 	t.Helper()
 	handler := toolkits.NewHandlerWithRepo(&mockRepo{}, opts...)
 	response := httptest.NewRecorder()
-	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/1", nil))
+	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d, want 200: %s", response.Code, response.Body.String())
 	}

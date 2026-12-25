@@ -9,7 +9,7 @@ import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } fr
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { ChatParticipantWire } from '../lib/wire';
-import { wireId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
+import { type ChatId, type ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -18,7 +18,7 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 
 /** A persisted conversation row — loosely typed, no OpenAPI schema exists for this resource (see module doc). */
 export interface ConversationWire {
-  readonly id: string | number;
+  readonly id: string;
   readonly uuid?: string;
   readonly name: string;
   readonly source?: string;
@@ -64,7 +64,7 @@ export function useConversationCreateMutation(): UseMutationResult<ConversationW
 
 export interface ConversationEditParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   readonly name?: string;
   readonly is_private?: boolean;
   readonly [key: string]: unknown;
@@ -88,7 +88,7 @@ export function useConversationEditMutation(): UseMutationResult<ConversationWir
 
 export interface DeleteConversationParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
 }
 
 export async function deleteConversation(params: DeleteConversationParams): Promise<unknown> {
@@ -104,7 +104,7 @@ export function useDeleteConversationMutation(): UseMutationResult<unknown, unkn
 
 export interface ConversationDetailsParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   readonly editor_test_runs?: boolean;
   readonly runs_limit?: number;
   readonly runs_offset?: number;
@@ -183,7 +183,7 @@ export function useUnselectConversationMutation(): UseMutationResult<unknown, un
 
 export interface RegenerateParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   /**
    * Opt into the SSE execution contract (issue #93 — `agent.regenerate.v1`).
    * Sent as the `execution_contract` QUERY parameter and deliberately kept
@@ -307,7 +307,7 @@ export async function continueAgentExecution(params: ContinueAgentExecutionParam
     const request = 'static_pause_id' in body
       ? StaticPipelineRootContinuation.strict().parse(body)
       : StaticPipelineToolsContinuation.strict().parse({ ...body, static_decisions: Array.isArray(body['static_decisions']) ? body['static_decisions'].map(decision => StaticPipelineLeafDecision.strict().parse(decision)) : body['static_decisions'] });
-    if (request.project_id !== wireId(projectId) || request.conversation_uuid !== conversationUuid) throw new Error('Static continuation scope mismatch');
+    if (request.project_id !== projectId || request.conversation_uuid !== conversationUuid) throw new Error('Static continuation scope mismatch');
     const receipt=await continueChatExecution(String(projectId),conversationUuid,request satisfies ChatContinueRequest,{execution_contract:AGENT_CONTINUE_STATIC_CONTRACT});
     const accepted = StaticPipelineContinuationReceipt.strict().parse(receipt.data);
     if (accepted.response_message_id !== request.message_id) throw new Error('Static continuation response mismatch');

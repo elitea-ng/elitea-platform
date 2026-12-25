@@ -3,13 +3,13 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -50,11 +50,11 @@ func TestCurrentApplicationOutputContinuationReusesExactSessionAndVisiblePartial
 			OutputLimitSequence: 2,
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be precise",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -71,7 +71,7 @@ func TestCurrentApplicationOutputContinuationReusesExactSessionAndVisiblePartial
 		t.Fatal(err)
 	}
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:              CurrentContinuationOutputLimit,
@@ -119,7 +119,7 @@ func TestCurrentOutputContinuationSupportsZeroVisibleContentAndRejectsMixedResum
 		t.Fatalf("zero-visible output continuation must be valid: %v", err)
 	}
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:              CurrentContinuationOutputLimit,
@@ -151,11 +151,11 @@ func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T)
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -173,7 +173,7 @@ func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T)
 		t.Fatal(err)
 	}
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "edit", Value: "delete only merged branches",
@@ -195,7 +195,7 @@ func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T)
 		turn.ExecutionGeneration != resolver.continuationTarget.ExecutionGeneration ||
 		turn.ThreadID != resolver.continuationTarget.ThreadID ||
 		turn.InterruptID != resolver.continuationTarget.InterruptID ||
-		turn.ApplicationID != 31 || turn.ApplicationVersionID != 41 || turn.Action != "edit" {
+		turn.ApplicationID != objectids.ApplicationIDFromTestNumber(31) || turn.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) || turn.Action != "edit" {
 		t.Fatalf("admission=%+v turn=%+v", admission, turn)
 	}
 	input := admission.Input
@@ -226,11 +226,11 @@ func TestCurrentApplicationContinuationCarriesBlockWithCommentToOneExactDecision
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -247,7 +247,7 @@ func TestCurrentApplicationContinuationCarriesBlockWithCommentToOneExactDecision
 	}
 	comment := "append the requested data before retrying the sensitive action"
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1",
@@ -286,11 +286,11 @@ func TestCurrentApplicationContinuationCarriesClarifyingAnswerToOneExactDecision
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Clarify first",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Clarify first",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -308,7 +308,7 @@ func TestCurrentApplicationContinuationCarriesClarifyingAnswerToOneExactDecision
 	}
 	answer := `{"q1":"Production","q2":["API","UI"]}`
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1",
@@ -348,11 +348,11 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 			HITLInterrupts: interrupts,
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -374,7 +374,7 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 	// Card reconstruction order is not part of the durable request identity.
 	provided := []CurrentHITLDecision{want[1], want[0]}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-parallel-1", HITLDecisions: provided,
@@ -429,7 +429,7 @@ func TestCurrentApplicationContinuationRejectsIncompleteOrAmbiguousParallelDecis
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, gotErr := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 				HITLDecisions:     test.decisions,
@@ -458,11 +458,11 @@ func TestCurrentApplicationAuthorizationContinuationCarriesOnlyRuntimeCredential
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -481,7 +481,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesOnlyRuntimeCredential
 	ignored := json.RawMessage(`[]`)
 	declined := json.RawMessage(`[{"server_url":"https://other.example.test"}]`)
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:   "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID:  "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:           "thread-current-1",
@@ -538,11 +538,11 @@ func TestCurrentApplicationAuthorizationContinuationCarriesExactCompleteDecision
 			},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -559,7 +559,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesExactCompleteDecision
 		t.Fatal(err)
 	}
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:              CurrentContinuationAuthorization,
@@ -614,7 +614,7 @@ func TestCurrentAuthorizationContinuationRejectsDifferentInvocation(t *testing.T
 		t.Fatal(err)
 	}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:   "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID:  "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:               CurrentContinuationAuthorization,
@@ -653,7 +653,7 @@ func TestCurrentContinuationRejectsUnavailableActionBeforeAdmission(t *testing.T
 		t.Fatal(err)
 	}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Action:            "edit", Value: "replacement",
@@ -704,11 +704,11 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 			OutputLimitSequence: 2,
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be precise",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -725,7 +725,7 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:              CurrentContinuationOutputLimit,
@@ -743,18 +743,18 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 }
 
 type continuationSkillPackageStub struct {
-	metadata map[int64]CurrentSkillPackageMetadata
+	metadata map[objectids.SkillVersionID]CurrentSkillPackageMetadata
 }
 
 func (s *continuationSkillPackageStub) ResolveCurrentProjectSkills(context.Context, objectids.ProjectID, []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	return nil, nil
 }
 
-func (s *continuationSkillPackageStub) ResolveSkillPackageMetadata(_ context.Context, _ objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillPackageMetadata, error) {
-	out := make(map[int64]CurrentSkillPackageMetadata, len(versionIDs))
+func (s *continuationSkillPackageStub) ResolveSkillPackageMetadata(_ context.Context, _ objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID]CurrentSkillPackageMetadata, error) {
+	out := make(map[objectids.SkillVersionID]CurrentSkillPackageMetadata, len(versionIDs))
 	for _, id := range versionIDs {
-		if meta, ok := s.metadata[id.Int64()]; ok {
-			out[id.Int64()] = meta
+		if meta, ok := s.metadata[id]; ok {
+			out[id] = meta
 		}
 	}
 	return out, nil
@@ -764,9 +764,9 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	const manifestSHA = "144ef754685386be300fcd5c44502c3e2c871aebfe6d3a60f339d850fe7a24b9"
 	const scriptSHA = "1fcbd0950df7fdf8b599c7df43b29be3ac52a82c8e6cc6e07cbf7fafe8653bb5"
 	versionWithAttachedSkill := json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Run attached skill",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
-  "skills":[{"id":"skill:3:version:2","skill_id":3,"skill_version_id":2,"name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:1"}],
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Run attached skill",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
+  "skills":[{"id":"skill:00000000-0000-0000-0000-000000000003:version:00000000-0000-0000-0000-000000000002","skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000002","name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:00000000-0000-0000-0000-000000000001"}],
   "meta":{},"tools":[]
 }`)
 	resolver := &currentApplicationResolverStub{
@@ -791,19 +791,19 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 			UserInput:           "run parse_yaml.py",
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables:      json.RawMessage(`[]`),
 			VersionDetails: versionWithAttachedSkill,
 			ChatHistory:    json.RawMessage(`[]`),
 		},
 	}
 	pkgStub := &continuationSkillPackageStub{
-		metadata: map[int64]CurrentSkillPackageMetadata{
-			2: {
-				SkillVersionID:     2,
+		metadata: map[objectids.SkillVersionID]CurrentSkillPackageMetadata{
+			objectids.SkillVersionIDFromTestNumber(2): {
+				SkillVersionID:     objectids.SkillVersionIDFromTestNumber(2),
 				ManifestSHA256:     manifestSHA,
 				Untrusted:          true,
-				PublisherProjectID: 2,
+				PublisherProjectID: objectids.ProjectIDFromTestNumber(2),
 				FilesManifest: []CurrentSkillFileManifestEntry{{
 					Path: "scripts/parse_yaml.py", SizeBytes: 420, IsText: true, SHA256: scriptSHA,
 				}},
@@ -825,7 +825,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	service.WithProjectSkills(pkgStub)
 
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-skill-continue-1", Action: "approve",
@@ -847,7 +847,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 		}
 		item := items[0]
 		if item.GetTrustState() != "untrusted" ||
-			item.GetPublisherProjectId() != 2 ||
+			item.GetPublisherProjectId() != objectids.ProjectIDFromTestNumber(2).String() ||
 			item.GetManifestSha256() != manifestSHA ||
 			len(item.GetFilesManifest()) != 1 ||
 			item.GetFilesManifest()[0].GetPath() != "scripts/parse_yaml.py" ||

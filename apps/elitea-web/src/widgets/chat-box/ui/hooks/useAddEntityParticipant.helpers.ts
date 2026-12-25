@@ -104,7 +104,7 @@ type FetchParticipantDetails = (
 
 /** A conversation the selection had to create because the chat had none yet. */
 export interface CreatedConversation {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uuid?: string;
   /** The attached participant selected while the conversation is created. */
   readonly activeParticipantId?: string;

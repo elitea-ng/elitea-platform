@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeCounter is an in-memory stand-in for the NATS counter stream. It records
@@ -76,7 +78,7 @@ func TestLimiterRefusesOverTheRequestCeiling(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	def := RateLimitDef{Name: "cap", RequestsPerMin: 3}
-	sub := Subject{ProjectID: 7}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}
 
 	for i := 1; i <= 3; i++ {
 		if dec := l.Admit(context.Background(), def, sub, true); !dec.Allowed {
@@ -106,7 +108,7 @@ func TestRecheckDoesNotConsumeARequestSlot(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	def := RateLimitDef{Name: "cap", RequestsPerMin: 2}
-	sub := Subject{ProjectID: 7}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}
 
 	for i := 0; i < 10; i++ {
 		if dec := l.Admit(context.Background(), def, sub, false); !dec.Allowed {
@@ -135,7 +137,7 @@ func TestTokenCeilingIsEnforcedOnTheNextRequest(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	def := RateLimitDef{Name: "tok", TokensPerMin: 1000}
-	sub := Subject{ProjectID: 7}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}
 
 	// The first request is admitted: nothing has been consumed yet.
 	if dec := l.Admit(context.Background(), def, sub, true); !dec.Allowed {
@@ -163,7 +165,7 @@ func TestTokensLandInTheAdmissionWindow(t *testing.T) {
 	// The limiter's own clock has moved on by three minutes.
 	l := newTestLimiter(c, testNow.Add(3*time.Minute))
 	def := RateLimitDef{Name: "tok", TokensPerMin: 1000}
-	sub := Subject{ProjectID: 7}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}
 
 	l.RecordTokens(context.Background(), def, sub, admittedAt, 250)
 
@@ -190,7 +192,7 @@ func TestLimiterFailsOpenAndCountsIt(t *testing.T) {
 	def := RateLimitDef{Name: "cap", RequestsPerMin: 1, TokensPerMin: 1}
 
 	for i := 0; i < 3; i++ {
-		if dec := l.Admit(context.Background(), def, Subject{ProjectID: 7}, true); !dec.Allowed {
+		if dec := l.Admit(context.Background(), def, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}, true); !dec.Allowed {
 			t.Fatalf("the limiter failed CLOSED on a counter outage: %+v", dec)
 		}
 	}
@@ -230,7 +232,7 @@ func TestUnlimitedDefinitionSkipsTheCounter(t *testing.T) {
 
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
-	if dec := l.Admit(context.Background(), RateLimitDef{Name: "empty"}, Subject{ProjectID: 1}, true); !dec.Allowed {
+	if dec := l.Admit(context.Background(), RateLimitDef{Name: "empty"}, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, true); !dec.Allowed {
 		t.Fatal("an unlimited definition refused a request")
 	}
 	c.mu.Lock()
@@ -245,19 +247,19 @@ func TestUnlimitedDefinitionSkipsTheCounter(t *testing.T) {
 func TestRateLimitKeyIsPerProjectAndSubjectSafe(t *testing.T) {
 	t.Parallel()
 
-	if RateLimitKey("cap", 7) == RateLimitKey("cap", 8) {
+	if RateLimitKey("cap", objectids.ProjectIDFromTestNumber(7)) == RateLimitKey("cap", objectids.ProjectIDFromTestNumber(8)) {
 		t.Error("two projects share one bucket; one project's traffic would refuse another's")
 	}
-	got := RateLimitKey("all traffic.>*", 7)
+	got := RateLimitKey("all traffic.>*", objectids.ProjectIDFromTestNumber(7))
 	for _, bad := range []string{".", " ", ">", "*"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("key %q contains %q, which breaks the NATS subject grammar", got, bad)
 		}
 	}
-	if RateLimitKey("", 1) != "unnamed-1" {
-		t.Errorf("an unnamed rule produced %q", RateLimitKey("", 1))
+	if RateLimitKey("", objectids.ProjectIDFromTestNumber(1)) != "unnamed-00000000-0000-0000-0000-000000000001" {
+		t.Errorf("an unnamed rule produced %q", RateLimitKey("", objectids.ProjectIDFromTestNumber(1)))
 	}
-	if len(RateLimitKey(strings.Repeat("x", 500), 1)) > 80 {
+	if len(RateLimitKey(strings.Repeat("x", 500), objectids.ProjectIDFromTestNumber(1))) > 64+1+36 {
 		t.Error("a very long rule name produced an unbounded subject token")
 	}
 }

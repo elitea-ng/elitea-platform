@@ -24,8 +24,8 @@ package eliteacore_test
 // defects already did.
 //
 // The harness is the catalogue mirror's: the production migration chain over
-// two tenants, p_1 (the public project) and p_2 (an ordinary user project).
-// Publishing from p_2 is what makes the catalogue TWIN observable, and the
+// two tenants, p_00000000000000000000000000000001 (the public project) and p_00000000000000000000000000000002 (an ordinary user project).
+// Publishing from p_00000000000000000000000000000002 is what makes the catalogue TWIN observable, and the
 // twin is where the dashboard reads — a fix that stamped the author's own
 // clone and not the twin would leave the dashboard exactly as it was.
 
@@ -73,7 +73,7 @@ func TestPublishResponseNamesTheSourceDraft(t *testing.T) {
 		t.Fatalf("decode publish response %q: %v", recorder.Body.String(), err)
 	}
 
-	want := fmt.Sprintf("%d", fixture.versionID)
+	want := fixture.versionID.String()
 	if response.SourceVersionID != want {
 		t.Errorf("source_version_id = %q, want the draft %q", response.SourceVersionID, want)
 	}
@@ -90,7 +90,7 @@ func TestPublishResponseNamesTheSourceDraft(t *testing.T) {
 	defer cancel()
 	var storedSource string
 	if err := pool.QueryRow(ctx, `
-SELECT meta->>'source_version_id' FROM p_2.application_versions WHERE id = $1`,
+SELECT meta->>'source_version_id' FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`,
 		response.PublicVersionID).Scan(&storedSource); err != nil {
 		t.Fatalf("read the published row's meta: %v", err)
 	}
@@ -133,20 +133,20 @@ func TestPublishStampsThePublisher(t *testing.T) {
 	defer cancel()
 
 	// The author's own clone…
-	if got := publishedByOf(t, ctx, pool, "p_2", response.PublicVersionID); got != publishAttributionActor {
+	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000002", response.PublicVersionID); got != publishAttributionActor {
 		t.Errorf("the author-side clone says published_by = %d, want %d", got, publishAttributionActor)
 	}
 	// …and the catalogue twin, which is the row the dashboard reads. The twin
 	// copies the clone's meta, so a stamp on the clone alone would still leave
 	// the dashboard blank; this is the assertion that says it does not.
-	if got := publishedByOf(t, ctx, pool, "p_1", response.CatalogVersionID); got != publishAttributionActor {
+	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000001", response.CatalogVersionID); got != publishAttributionActor {
 		t.Errorf("the catalogue twin says published_by = %d, want %d", got, publishAttributionActor)
 	}
 	// The category still rides along. The overlay grew a key; the two it
 	// already carried must survive the change.
 	var category string
 	if err := pool.QueryRow(ctx, `
-SELECT meta->>'category' FROM p_1.application_versions WHERE id = $1`,
+SELECT meta->>'category' FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		response.CatalogVersionID).Scan(&category); err != nil {
 		t.Fatalf("read the twin's category: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestPublishWithoutAPrincipalAttributesTheDraftAuthor(t *testing.T) {
 	defer cancel()
 	var authorID int
 	if err := pool.QueryRow(ctx, `
-SELECT author_id FROM p_2.application_versions WHERE id = $1`, fixture.versionID).Scan(&authorID); err != nil {
+SELECT author_id FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, fixture.versionID).Scan(&authorID); err != nil {
 		t.Fatalf("read the seeded author: %v", err)
 	}
 
@@ -208,7 +208,7 @@ SELECT author_id FROM p_2.application_versions WHERE id = $1`, fixture.versionID
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode publish response %q: %v", recorder.Body.String(), err)
 	}
-	if got := publishedByOf(t, ctx, pool, "p_2", response.PublicVersionID); got != authorID {
+	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000002", response.PublicVersionID); got != authorID {
 		t.Errorf("published_by = %d, want the draft's author %d", got, authorID)
 	}
 }
@@ -236,7 +236,7 @@ func publishAttributionPublish(
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%d/%d", fixture.projectID, fixture.versionID)
+	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(fixture.projectID), fixture.versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	principal := auth.User{ID: fmt.Sprintf("%d", userID), UserID: fmt.Sprintf("%d", userID)}

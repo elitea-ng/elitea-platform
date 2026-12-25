@@ -43,7 +43,7 @@ func TestInternalConfigurationListBuildsOnlyBoundedMainFilters(t *testing.T) {
 
 func TestInternalConfigurationCreateUsesAllowlistAndNormalizesTitle(t *testing.T) {
 	body, failure := internalConfigurationWriteBody(map[string]any{
-		"project_id":   json.Number("9"),
+		"project_id":   guidText(9),
 		"elitea_title": "Build_Creds",
 		"label":        "Build credentials",
 		"type":         "open_ai",
@@ -75,7 +75,7 @@ func TestInternalConfigurationUpdateIsPartialAndCannotReplaceIdentityOrType(t *t
 		"shared":       false,
 		"type":         "other",
 		"section":      "other",
-		"project_id":   json.Number("999"),
+		"project_id":   guidText(999),
 		"author_id":    json.Number("999"),
 	}, false)
 	if failure != nil {

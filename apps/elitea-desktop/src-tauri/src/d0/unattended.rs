@@ -28,12 +28,12 @@
 //! without its own wait gets [`RULE_ASK_WAIT`], so the waits bound every
 //! turn of a chain; the platform's chain deadline refuses the next turn.
 
+use elitea_object_ids::ProjectId;
 use std::sync::Arc;
 use std::time::Duration;
 
 use elitea_agent_runtime::step_limit::ContinuePolicy;
 use elitea_local_tools::approvals::Unattended;
-use elitea_object_ids::ProjectId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

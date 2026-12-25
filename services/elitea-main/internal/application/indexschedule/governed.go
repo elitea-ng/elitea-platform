@@ -22,7 +22,6 @@ package indexschedule
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -67,7 +66,7 @@ func (executor *CurrentExecutor) admitMandate(
 	target := runmandate.Target{
 		Origin:          runmandate.OriginIndexSchedule,
 		TenantProjectID: candidate.ProjectID,
-		ResourceID:      strconv.FormatInt(candidate.ToolkitID.Int64(), 10) + ":" + candidate.IndexMetaID,
+		ResourceID:      candidate.ToolkitID.String() + ":" + candidate.IndexMetaID,
 		Cron:            candidate.Schedule.Cron,
 	}
 	admitted, err := executor.gate.AdmitUnattended(ctx, mandateID, target)

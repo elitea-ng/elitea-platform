@@ -14,7 +14,7 @@ import { buildChatStreamContext, buildStartBody } from './useChatBoxSend.helpers
 
 const base = {
   conversationUuid: '3f8a3d4e-2b1c-4c5d-8e9f-0a1b2c3d4e5f',
-  projectId: '1',
+  projectId: '00000001-0000-4000-8001-000000000000',
   llmSettings: undefined,
   modelName: undefined,
   isApplicationTurn: true,

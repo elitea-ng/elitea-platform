@@ -6,7 +6,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -45,14 +44,14 @@ func serveInternalOBOToken(next http.Handler, w http.ResponseWriter, r *http.Req
 		return
 	}
 	rawProject := strings.TrimSpace(scope.Project(r))
-	targetProjectID, err := strconv.ParseInt(rawProject, 10, 64)
-	if err != nil || targetProjectID <= 0 {
+	targetProjectID, ok := objectids.Param[objectids.ProjectID](rawProject)
+	if !ok {
 		logCredentialRefusal(r, source, reasonInternalOBOScope)
 		writeJSONError(w, http.StatusForbidden, errTypePermission, reasonInternalOBOScope,
 			"internal OBO token requires a valid project scope")
 		return
 	}
-	user, oboCtx, err := scope.Validator.ValidateOBO(r.Context(), token, objectids.ProjectIDFromInt64(targetProjectID))
+	user, oboCtx, err := scope.Validator.ValidateOBO(r.Context(), token, targetProjectID)
 	if err != nil {
 		if errors.Is(err, auth.ErrCredentialValidationUnavailable) {
 			logCredentialRefusal(r, source, reasonTokenStoreUnavailable)

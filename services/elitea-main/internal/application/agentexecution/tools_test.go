@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
@@ -55,7 +55,7 @@ func currentAgentModelCatalogForTest(compatible bool) *currentAgentModelCatalogS
 	reasoning := false
 	return &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{{
-			Name: "model", ProjectID: 7, OpenAICompatible: &compatible,
+			Name: "model", ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &compatible,
 			SupportsReasoning: &reasoning,
 		}},
 	}}
@@ -75,7 +75,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 		"available_tools": []any{"search", "read", "write"},
 		"credential": map[string]any{
 			configurationapp.CurrentFrozenConfigurationMarker: true,
-			"configuration_project_id":                        json.Number("7"),
+			"configuration_project_id":                        objectids.ProjectIDFromTestNumber(7).String(),
 			"configuration_type":                              "sharepoint",
 			"configuration_uuid":                              "configuration-1",
 			"token":                                           "{{secret.SHAREPOINT_TOKEN}}",
@@ -83,7 +83,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 	}}
 	names := &currentAgentNameResolverStub{result: "team_docs"}
 	models := currentAgentModelCatalogForTest(true)
-	service, err := NewCurrentApplicationToolSnapshotService(settings, names, models, &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1)
+	service, err := NewCurrentApplicationToolSnapshotService(settings, names, models, &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,13 +91,13 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":19,
+    "id":"00000000-0000-0000-0000-000000000019",
     "type":"sharepoint",
     "name":"Team Docs",
     "description":"Current toolkit",
@@ -118,21 +118,21 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	llmSettings := version["llm_settings"].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	if !validToolID || toolID != 19 || tool["type"] != "sharepoint" ||
+	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
+	if !validToolID || toolID != objectids.ToolkitIDFromTestNumber(19) || tool["type"] != "sharepoint" ||
 		tool["description"] != "Current toolkit" || tool["toolkit_name"] != "team_docs" ||
 		!reflect.DeepEqual(tool["settings"], settings.result) {
 		t.Fatalf("frozen tool=%#v", tool)
 	}
-	modelProjectID, validModelProjectID := positiveCurrentAgentJSONInteger(llmSettings["model_project_id"])
-	if llmSettings["openai_compatible"] != true || !validModelProjectID || modelProjectID != 7 ||
+	modelProjectID, validModelProjectID := currentAgentJSONProjectID(llmSettings["model_project_id"])
+	if llmSettings["openai_compatible"] != true || !validModelProjectID || modelProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		len(models.queries) != 1 || models.queries[0].Section != configurationapp.CurrentModelSectionLLM ||
-		models.queries[0].ProjectID != 7 || models.queries[0].PublicProjectID != 1 ||
+		models.queries[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || models.queries[0].PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		!models.queries[0].IncludeShared {
 		t.Fatalf("llm_settings=%#v queries=%+v", llmSettings, models.queries)
 	}
 	if len(settings.requests) != 1 || settings.requests[0].Mode != configurationapp.CurrentToolkitSettingsReferenceMode ||
-		settings.requests[0].ProjectID != 7 || settings.requests[0].UserID != 11 ||
+		settings.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settings.requests[0].UserID != 11 ||
 		len(names.requests) != 1 || names.requests[0].ToolkitType != "sharepoint" ||
 		!reflect.DeepEqual(names.requests[0].Settings, settings.result) {
 		t.Fatalf("settings=%+v names=%+v", settings.requests, names.requests)
@@ -150,7 +150,7 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 		names,
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -159,11 +159,11 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":52,
+    "id":"00000000-0000-0000-0000-000000000052",
     "type":"mcp",
     "name":"documentation-mcp",
     "description":"Saved external MCP server",
@@ -183,8 +183,8 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 		t.Fatal(err)
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	if !validToolID || toolID != 52 || tool["type"] != "mcp" ||
+	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
+	if !validToolID || toolID != objectids.ToolkitIDFromTestNumber(52) || tool["type"] != "mcp" ||
 		tool["toolkit_name"] != "documentation-mcp" ||
 		!reflect.DeepEqual(tool["settings"], settings.result) ||
 		len(settings.requests) != 1 || settings.requests[0].ToolkitType != "mcp" ||
@@ -201,7 +201,7 @@ func TestCurrentApplicationToolSnapshotOmitsOnlySchemaUnavailableToolkit(t *test
 		names,
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -210,11 +210,11 @@ func TestCurrentApplicationToolSnapshotOmitsOnlySchemaUnavailableToolkit(t *test
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":11,
+    "id":"00000000-0000-0000-0000-000000000011",
     "type":"wikis_Wikis",
     "name":"configurations",
     "settings":{"selected_tools":[]}
@@ -242,7 +242,7 @@ func TestCurrentApplicationToolSnapshotDoesNotHideToolkitDependencyFailure(t *te
 		&currentAgentNameResolverStub{},
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -251,10 +251,10 @@ func TestCurrentApplicationToolSnapshotDoesNotHideToolkitDependencyFailure(t *te
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":19,"type":"github","settings":{}}]
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{}}]
 }`),
 		},
 	)
@@ -271,7 +271,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 		names,
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -279,7 +279,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -288,12 +288,12 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
     "description":"Read-only child agent",
     "author_id":11,
     "participant_id":29,
-    "project_id":7,
+    "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],
-      "application_id":3,
+      "application_id":"00000000-0000-0000-0000-000000000003",
       "selected_tools":[],
-      "application_version_id":4
+      "application_version_id":"00000000-0000-0000-0000-000000000004"
     },
     "id":null,
     "toolkit_name":"release-notes",
@@ -312,9 +312,9 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	toolSettings := tool["settings"].(map[string]any)
-	toolProjectID, validProjectID := positiveCurrentAgentJSONInteger(tool["project_id"])
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(toolSettings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(toolSettings["application_version_id"])
+	toolProjectID, validProjectID := currentAgentJSONProjectID(tool["project_id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](toolSettings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](toolSettings["application_version_id"])
 	// `agent`, not the authored `openai`: normalizeCurrentAgentRuntimeProfile
 	// rewrites the stored direct-agent name to the one the runtime matches on,
 	// for nested references as well as the top level — the runtime applies the
@@ -323,8 +323,8 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	// leaving the child alone would refuse every agent that calls another agent.
 	if tool["type"] != "application" || tool["id"] != nil ||
 		tool["name"] != "release-notes" || tool["toolkit_name"] != "release-notes" ||
-		tool["agent_type"] != "agent" || !validProjectID || toolProjectID != 7 ||
-		!validApplicationID || applicationID != 3 || !validVersionID || versionID != 4 ||
+		tool["agent_type"] != "agent" || !validProjectID || toolProjectID != objectids.ProjectIDFromTestNumber(7) ||
+		!validApplicationID || applicationID != objectids.ApplicationIDFromTestNumber(3) || !validVersionID || versionID != objectids.ApplicationVersionIDFromTestNumber(4) ||
 		len(settings.requests) != 0 || len(names.requests) != 0 {
 		t.Fatalf("tool=%#v settings=%+v names=%+v", tool, settings.requests, names.requests)
 	}
@@ -336,7 +336,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
 		&currentAgentNameResolverStub{},
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -344,7 +344,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -353,12 +353,12 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
     "description":"Current pipeline nesting primitive",
     "author_id":11,
     "participant_id":29,
-    "project_id":7,
+    "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],
-      "application_id":3,
+      "application_id":"00000000-0000-0000-0000-000000000003",
       "selected_tools":[],
-      "application_version_id":4
+      "application_version_id":"00000000-0000-0000-0000-000000000004"
     },
     "id":null,
     "toolkit_name":"release-pipeline",
@@ -390,7 +390,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 		names,
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -398,16 +398,16 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":44,
+    "id":"00000000-0000-0000-0000-000000000044",
     "type":"application",
     "name":"nested-agent",
     "description":null,
     "author_id":11,
-    "settings":{"application_id":3,"application_version_id":4},
+    "settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
     "meta":{},
     "created_at":"2026-08-07T10:00:00Z",
     "toolkit_name":"nested-agent",
@@ -431,11 +431,11 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	toolSettings := tool["settings"].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(toolSettings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(toolSettings["application_version_id"])
-	if !validToolID || toolID != 44 || !validApplicationID || applicationID != 3 ||
-		!validVersionID || versionID != 4 || tool["agent_type"] != "agent" ||
+	toolID, validToolID := jsonAnyID[objectids.ApplicationID](tool["id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](toolSettings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](toolSettings["application_version_id"])
+	if !validToolID || toolID != objectids.ApplicationIDFromTestNumber(44) || !validApplicationID || applicationID != objectids.ApplicationIDFromTestNumber(3) ||
+		!validVersionID || versionID != objectids.ApplicationVersionIDFromTestNumber(4) || tool["agent_type"] != "agent" ||
 		len(settings.requests) != 0 || len(names.requests) != 0 {
 		t.Fatalf("tool=%#v settings=%+v names=%+v", tool, settings.requests, names.requests)
 	}
@@ -443,11 +443,11 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 
 func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings(t *testing.T) {
 	tool := map[string]any{
-		"id": json.Number("44"), "name": "nested-agent", "description": nil,
+		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
 		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 			"credential": "plaintext-must-not-cross-the-worker-boundary",
 		},
 		"meta": map[string]any{}, "variables": []any{}, "is_pinned": false,
@@ -460,19 +460,19 @@ func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings
 
 func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegistry(t *testing.T) {
 	tool := map[string]any{
-		"id": json.Number("44"), "name": "nested-agent", "description": nil,
+		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
 		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 		},
 		"meta": map[string]any{}, "variables": []any{}, "is_pinned": false,
 		"author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 		currentNestedSkillRegistryField: []any{map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 			"application_name": "nested-agent",
 			"skills": []any{map[string]any{
-				"skill_id": json.Number("7"), "name": "Deploy",
+				"skill_id": objectids.SkillIDFromTestNumber(7).String(), "name": "Deploy",
 				"icon_meta": map[string]any{"icon": "deploy"},
 			}},
 		}},
@@ -485,7 +485,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(encoded) != `[{"application_id":3,"application_name":"nested-agent","application_version_id":4,"skills":[{"icon_meta":{"icon":"deploy"},"name":"Deploy","skill_id":7}]}]` ||
+	if string(encoded) != `[{"application_id":"00000000-0000-0000-0000-000000000003","application_name":"nested-agent","application_version_id":"00000000-0000-0000-0000-000000000004","skills":[{"icon_meta":{"icon":"deploy"},"name":"Deploy","skill_id":"00000000-0000-0000-0000-000000000007"}]}]` ||
 		strings.Contains(string(encoded), "instructions") {
 		t.Fatalf("nested skill registry=%s", encoded)
 	}
@@ -501,18 +501,18 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 	base := map[string]any{
 		"type": "application", "name": "child", "description": "",
 		"author_id": json.Number("11"), "participant_id": json.Number("29"),
-		"project_id": json.Number("7"), "id": nil, "toolkit_name": "child",
+		"project_id": objectids.ProjectIDFromTestNumber(7).String(), "id": nil, "toolkit_name": "child",
 		"agent_type": "openai", "created_at": "2026-08-04T10:00:00Z",
 		"settings": map[string]any{
-			"variables": []any{}, "application_id": json.Number("3"),
-			"selected_tools": []any{}, "application_version_id": json.Number("4"),
+			"variables": []any{}, "application_id": objectids.ApplicationIDFromTestNumber(3).String(),
+			"selected_tools": []any{}, "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 		},
 	}
 	tests := []struct {
 		name   string
 		mutate func(map[string]any)
 	}{
-		{name: "cross project", mutate: func(tool map[string]any) { tool["project_id"] = json.Number("8") }},
+		{name: "cross project", mutate: func(tool map[string]any) { tool["project_id"] = objectids.ProjectIDFromTestNumber(8).String() }},
 		{name: "wrong actor", mutate: func(tool map[string]any) { tool["author_id"] = json.Number("12") }},
 		{name: "selected child tools", mutate: func(tool map[string]any) {
 			tool["settings"].(map[string]any)["selected_tools"] = []any{"tool"}
@@ -543,7 +543,7 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 			}
 			service, err := NewCurrentApplicationToolSnapshotService(
 				&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{},
-				currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+				currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -551,7 +551,7 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 			_, err = service.FreezeCurrentApplicationVersion(
 				context.Background(),
 				CurrentApplicationVersionFreezeRequest{
-					ProjectID: 7, ActorUserID: 11, VersionDetails: version,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: version,
 				},
 			)
 			if !errors.Is(err, ErrUnsupportedCurrentAgentStart) {
@@ -564,22 +564,22 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 func TestCurrentApplicationToolSnapshotValidatesConstruction(t *testing.T) {
 	models := currentAgentModelCatalogForTest(false)
 	rails := &currentAgentGuardrailStub{}
-	if service, err := NewCurrentApplicationToolSnapshotService(nil, &currentAgentNameResolverStub{}, models, rails, &currentProjectContextStub{}, 1); err == nil || service != nil {
+	if service, err := NewCurrentApplicationToolSnapshotService(nil, &currentAgentNameResolverStub{}, models, rails, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1)); err == nil || service != nil {
 		t.Fatalf("service=%#v error=%v", service, err)
 	}
-	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, nil, models, rails, &currentProjectContextStub{}, 1); err == nil || service != nil {
+	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, nil, models, rails, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1)); err == nil || service != nil {
 		t.Fatalf("service=%#v error=%v", service, err)
 	}
-	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, nil, rails, &currentProjectContextStub{}, 1); err == nil || service != nil {
+	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, nil, rails, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1)); err == nil || service != nil {
 		t.Fatalf("service=%#v error=%v", service, err)
 	}
 	// The guardrail resolver is required, not optional. A service built without
 	// one would enforce nothing and be indistinguishable from one whose operator
 	// had configured nothing — see CurrentAgentGuardrailResolver.
-	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models, nil, &currentProjectContextStub{}, 1); err == nil || service != nil {
+	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models, nil, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1)); err == nil || service != nil {
 		t.Fatalf("service=%#v error=%v", service, err)
 	}
-	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models, rails, &currentProjectContextStub{}, 0); err == nil || service != nil {
+	if service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models, rails, &currentProjectContextStub{}, objectids.ProjectID{}); err == nil || service != nil {
 		t.Fatalf("service=%#v error=%v", service, err)
 	}
 }
@@ -601,20 +601,20 @@ func TestCurrentApplicationToolSnapshotPreservesProviderAutoMaxTokens(t *testing
 			maxOutputTokens := 32_000
 			models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 				Items: []configurationapp.CurrentModelCatalogItem{{
-					Name: test.modelName, ProjectID: 7, OpenAICompatible: &test.compatible,
+					Name: test.modelName, ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &test.compatible,
 					SupportsReasoning: &test.supportsReasoning, MaxOutputTokens: &maxOutputTokens,
 				}},
 			}}
 			service, err := NewCurrentApplicationToolSnapshotService(
 				&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-				&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+				&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 			)
 			if err != nil {
 				t.Fatal(err)
 			}
 			result, err := service.FreezeCurrentApplicationVersion(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: 7, ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 					VersionDetails: json.RawMessage(fmt.Sprintf(`{"llm_settings":{"model_name":%q,"max_tokens":-1},"tools":[]}`, test.modelName)),
 				},
 			)
@@ -695,20 +695,20 @@ func TestCurrentApplicationToolSnapshotAlwaysCarriesATemperature(t *testing.T) {
 			compatible := true
 			models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 				Items: []configurationapp.CurrentModelCatalogItem{{
-					Name: "model", ProjectID: 7, OpenAICompatible: &compatible,
+					Name: "model", ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &compatible,
 					SupportsReasoning: &test.supportsReasoning,
 				}},
 			}}
 			service, err := NewCurrentApplicationToolSnapshotService(
 				&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-				&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+				&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 			)
 			if err != nil {
 				t.Fatal(err)
 			}
 			result, err := service.FreezeCurrentApplicationVersion(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: 7, ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 					VersionDetails: json.RawMessage(
 						`{"llm_settings":` + test.settings + `,"tools":[]}`,
 					),
@@ -737,19 +737,19 @@ func TestFreezeCurrentApplicationVersionStripsLegacyIntegrationUIDAndOpenAICompa
 	catalogCompatible := false
 	models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{{
-			Name: "model", ProjectID: 7, OpenAICompatible: &catalogCompatible,
+			Name: "model", ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &catalogCompatible,
 		}},
 	}}
 	service, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(), CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(
 				`{"llm_settings":{"model_name":"model","integration_uid":"caller-supplied-uid","openai_compatible":true,"temperature":0.2},"tools":[]}`,
 			),
@@ -794,7 +794,7 @@ func (stub *currentAgentGuardrailStub) ResolveCurrentAgentGuardrails(
 func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) {
 	t.Run("falls back from retired model and stale catalog default, clamping max_tokens", func(t *testing.T) {
 		staleDefault := "also-retired-default"
-		staleProject := objectids.ProjectID(1)
+		staleProject := objectids.ProjectIDFromTestNumber(1)
 		lowTier := true
 		compatible := true
 		maxOutput := 4096
@@ -802,20 +802,20 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 			DefaultModelName:      &staleDefault,
 			DefaultModelProjectID: &staleProject,
 			Items: []configurationapp.CurrentModelCatalogItem{{
-				Name: "shared-fallback", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				Name: "shared-fallback", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, LowTier: &lowTier,
 				OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput,
 			}},
 		}}
 		service, err := NewCurrentApplicationToolSnapshotService(
 			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 		)
 		if err != nil {
 			t.Fatal(err)
 		}
 		result, err := service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired-model","max_tokens":16384},"tools":[]}`),
 			},
 		)
@@ -827,7 +827,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 			t.Fatal(err)
 		}
 		settings := version["llm_settings"].(map[string]any)
-		if settings["model_name"] != "shared-fallback" || settings["model_project_id"] != json.Number("1") {
+		if settings["model_name"] != "shared-fallback" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(1).String() {
 			t.Fatalf("fallback settings = %v", settings)
 		}
 		if maxTokens, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTokens != 4096 {
@@ -837,21 +837,21 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 
 	t.Run("stale catalog default with empty catalog emits typed RefusalModelUnavailable", func(t *testing.T) {
 		staleDefault := "missing-default"
-		staleProject := objectids.ProjectID(1)
+		staleProject := objectids.ProjectIDFromTestNumber(1)
 		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 			DefaultModelName:      &staleDefault,
 			DefaultModelProjectID: &staleProject,
 		}}
 		service, err := NewCurrentApplicationToolSnapshotService(
 			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 		)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired"},"tools":[]}`),
 			},
 		)
@@ -863,14 +863,14 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 	t.Run("invalid max_tokens emits typed RefusalInvalidLLMSettings", func(t *testing.T) {
 		service, err := NewCurrentApplicationToolSnapshotService(
 			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{},
-			currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+			currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 		)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model","max_tokens":0},"tools":[]}`),
 			},
 		)
@@ -884,19 +884,19 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		compatible := true
 		maxOutput := 4096
 		sharedDefault := "foreign-secret"
-		sharedDefaultProj := objectids.ProjectID(99)
+		sharedDefaultProj := objectids.ProjectIDFromTestNumber(99)
 		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 			DefaultModelName:      &sharedDefault,
 			DefaultModelProjectID: &sharedDefaultProj,
 			Items: []configurationapp.CurrentModelCatalogItem{
-				{Name: "foreign-secret", ProjectID: 99, Shared: true, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
-				{Name: "unshared-public", ProjectID: 1, Shared: false, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
-				{Name: "live-authorized", ProjectID: 7, Shared: false, LowTier: &lowTier, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+				{Name: "foreign-secret", ProjectID: objectids.ProjectIDFromTestNumber(99), Shared: true, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+				{Name: "unshared-public", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: false, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+				{Name: "live-authorized", ProjectID: objectids.ProjectIDFromTestNumber(7), Shared: false, LowTier: &lowTier, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
 			},
 		}}
 		service, err := NewCurrentApplicationToolSnapshotService(
 			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 		)
 		if err != nil {
 			t.Fatal(err)
@@ -905,13 +905,13 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		// Direct cross-tenant selection and unshared public model must both be rejected by selectCurrentAgentModel
 		// and fallbackTaskCatalogModel must skip foreign/unshared defaults and land on live-authorized.
 		for _, versionJSON := range []string{
-			`{"llm_settings":{"model_name":"foreign-secret","model_project_id":99,"max_tokens":16384},"model_fallback":true,"tools":[]}`,
-			`{"llm_settings":{"model_name":"unshared-public","model_project_id":1,"max_tokens":16384},"tools":[]}`,
+			`{"llm_settings":{"model_name":"foreign-secret","model_project_id":"00000000-0000-0000-0000-000000000099","max_tokens":16384},"model_fallback":true,"tools":[]}`,
+			`{"llm_settings":{"model_name":"unshared-public","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":16384},"tools":[]}`,
 			`{"llm_settings":{"model_name":"unshared-public","max_tokens":16384},"tools":[]}`,
 		} {
 			frozen, fellBack, freezeErr := service.FreezeCurrentApplicationVersionWithFallback(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: 7, ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 					VersionDetails: json.RawMessage(versionJSON),
 				},
 			)
@@ -929,7 +929,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 				t.Fatalf("model_fallback leaked into frozen payload: %v", decoded)
 			}
 			settings := decoded["llm_settings"].(map[string]any)
-			if settings["model_name"] != "live-authorized" || settings["model_project_id"] != json.Number("7") {
+			if settings["model_name"] != "live-authorized" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(7).String() {
 				t.Fatalf("expected authorized project model live-authorized, got %v", settings)
 			}
 			if maxTok, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTok != 4096 {
@@ -940,8 +940,8 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		// Even without fallback (!fellBack), forged model_fallback=true is stripped and max_tokens is clamped unconditionally.
 		directFrozen, directFellBack, err := service.FreezeCurrentApplicationVersionWithFallback(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: 7, ActorUserID: 11,
-				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":7,"max_tokens":32768},"model_fallback":true,"tools":[]}`),
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":32768},"model_fallback":true,"tools":[]}`),
 			},
 		)
 		if err != nil || directFellBack {

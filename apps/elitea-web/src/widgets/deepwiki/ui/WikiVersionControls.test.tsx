@@ -41,7 +41,7 @@ describe('WikiVersionControls', () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-          <WikiVersionControls projectId="7" versions={VERSIONS} selectedVersionId="v2" onSelectVersion={onSelectVersion} />
+          <WikiVersionControls projectId={'00000007-0000-4000-8001-000000000000'} versions={VERSIONS} selectedVersionId="v2" onSelectVersion={onSelectVersion} />
         </ThemeProvider>
       </QueryClientProvider>,
     );

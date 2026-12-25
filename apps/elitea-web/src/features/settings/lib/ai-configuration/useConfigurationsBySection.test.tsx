@@ -6,7 +6,7 @@
  * section queries produced the same all-empty record as seven empty ones, so
  * a 403 reached the AI-Configuration page as "you have no LLM configurations".
  * A user with a working credential saw that credential disappear.
- * Evidence: `GET /api/v2/configurations/configurations/1?section=llm` answers
+ * Evidence: `GET /api/v2/configurations/configurations/00000001-0000-4000-8001-000000000000?section=llm` answers
  * `403 {"error":"insufficient permissions"}` on a live deployment.
  *
  * A second route into the same false-empty state: with an unresolved project
@@ -41,12 +41,12 @@ describe('useConfigurationsBySection', () => {
   it('reports a refused section as an error, not as an empty project', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, () =>
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
 
-    const { result } = renderHook(() => useConfigurationsBySection('1'), { wrapper });
+    const { result } = renderHook(() => useConfigurationsBySection('00000001-0000-4000-8001-000000000000'), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.error).toBeInstanceOf(EliteaApiError);
@@ -57,16 +57,16 @@ describe('useConfigurationsBySection', () => {
   it('builds the section record when every section resolves', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         const section = new URL(request.url).searchParams.get('section');
         const items = section === 'llm'
-          ? [{ id: 1, project_id: '1', elitea_title: 'OpenAI', label: 'openai', type: 'openai', section: 'llm', shared: false, data: {} }]
+          ? [{ id: 1, project_id: '00000001-0000-4000-8001-000000000000', elitea_title: 'OpenAI', label: 'openai', type: 'openai', section: 'llm', shared: false, data: {} }]
           : [];
         return HttpResponse.json({ items, total: items.length, offset: 0, limit: 200 });
       }),
     );
 
-    const { result } = renderHook(() => useConfigurationsBySection('1'), { wrapper });
+    const { result } = renderHook(() => useConfigurationsBySection('00000001-0000-4000-8001-000000000000'), { wrapper });
 
     await waitFor(() => expect(result.current.data).not.toBeNull());
     expect(result.current.error).toBeNull();

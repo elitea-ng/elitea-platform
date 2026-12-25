@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
@@ -39,8 +41,8 @@ func (h *Handler) checkMediaSourceReadable(ctx context.Context, owner string) bo
 	if owner == publicProjectIDOrDefault() {
 		return true
 	}
-	projectID, err := strconv.Atoi(owner)
-	if err != nil || projectID <= 0 || h.pool == nil {
+	projectID, known := objectids.Param[objectids.ProjectID](owner)
+	if !known || h.pool == nil {
 		return false
 	}
 	user, ok := auth.UserFromContext(ctx)

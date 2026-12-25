@@ -68,7 +68,7 @@ import {
 const API = `${BASE_URL}/api/v2`;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -175,8 +175,8 @@ async function setUpArtifactAgent(page: Page, label: string): Promise<ArtifactAg
 
   const attached = await page.request.patch(`${API}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
     data: {
-      entity_version_id: Number(agent.versionId),
-      entity_id: Number(agent.id),
+      entity_version_id: agent.versionId,
+      entity_id: agent.id,
       entity_type: 'agent',
       has_relation: true,
     },
@@ -198,7 +198,7 @@ async function setUpArtifactAgent(page: Page, label: string): Promise<ArtifactAg
       data: [
         {
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+          entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
         { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

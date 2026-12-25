@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use elitea_agent_runtime::delegation::DelegationScope;
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -29,8 +29,8 @@ const MAX_COMPOSITION_VERSION_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PipelineCheckpointRevision {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) definition_digest: [u8; 32],
 }
 
@@ -67,8 +67,8 @@ type LoadedVersion = (Map<String, Value>, BTreeSet<String>, Option<[u8; 32]>);
 /// Cache key isolating admitted diamond subgraphs by `(application_id, version_id, effective_grant_digest)`.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct AdmittedSubgraphKey {
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     effective_grant_digest: String,
 }
 
@@ -104,12 +104,12 @@ fn admitted_subtree_depth(children: &BTreeMap<String, Arc<AdmittedSavedPipeline>
 struct CompositionAdmission<'a> {
     platform: &'a PlatformClient,
     authority: &'a ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &'a ToolAdmissionPolicy,
-    resolving: BTreeSet<(u64, u64)>,
-    versions: BTreeMap<(u64, u64), LoadedVersion>,
+    resolving: BTreeSet<(ApplicationId, ApplicationVersionId)>,
+    versions: BTreeMap<(ApplicationId, ApplicationVersionId), LoadedVersion>,
     subgraphs: AdmittedSubgraphCache,
-    counted_hops: BTreeSet<(u64, u64)>,
+    counted_hops: BTreeSet<(ApplicationId, ApplicationVersionId)>,
     hops: usize,
     edges: usize,
     version_bytes: usize,
@@ -126,7 +126,7 @@ type AdmissionFuture<'a> = Pin<
 impl CompositionAdmission<'_> {
     async fn load_or_cached_version(
         &mut self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
     ) -> Result<LoadedVersion, NativeAgentAssemblyError> {
         if let Some(loaded) = self.versions.get(&identity) {
             return Ok(loaded.clone());
@@ -161,7 +161,7 @@ impl CompositionAdmission<'_> {
 
     async fn admit_uncached_saved(
         &mut self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         loaded: LoadedVersion,
         fallback: &OrdinaryNoToolProfile,
         depth: usize,
@@ -174,9 +174,7 @@ impl CompositionAdmission<'_> {
         // AdmittedSavedPipeline.version JSON immediately after parsing
         // it into profile.db_action_snapshot (Zeroizing<String>).
         version.remove("db_action_snapshot");
-        let project_id = ProjectId::from_i64(
-            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?,
-        );
+        let project_id = self.project_id;
         profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
         let frozen = FrozenToolSnapshot::from_version_details(&version)
             .map_err(|_| invalid_pipeline_tool_scope())?;
@@ -213,15 +211,15 @@ impl CompositionAdmission<'_> {
 
     fn saved<'a>(
         &'a mut self,
-        identity: (u64, u64),
-        project_id: Option<u64>,
+        identity: (ApplicationId, ApplicationVersionId),
+        project_id: Option<ProjectId>,
         fallback: &'a OrdinaryNoToolProfile,
         depth: usize,
         caller_scope: &'a DelegationScope,
     ) -> AdmissionFuture<'a> {
         Box::pin(async move {
-            if identity.0 == 0
-                || identity.1 == 0
+            if identity.0.is_zero()
+                || identity.1.is_zero()
                 || project_id.is_some_and(|project| project != self.project_id)
             {
                 return Err(invalid_pipeline_tool_scope());
@@ -344,7 +342,7 @@ impl CompositionAdmission<'_> {
 pub(super) async fn admit_root_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &ToolAdmissionPolicy,
     profile: &PipelineExecutionProfile,
     snapshot: &AdmittedToolSnapshot<'_>,
@@ -375,10 +373,10 @@ pub(super) async fn admit_root_composition(
 pub(super) async fn admit_tool_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &ToolAdmissionPolicy,
-    identity: (u64, u64),
-    selected_project_id: Option<u64>,
+    identity: (ApplicationId, ApplicationVersionId),
+    selected_project_id: Option<ProjectId>,
     fallback: &OrdinaryNoToolProfile,
     delegation: &DelegationScope,
 ) -> Result<Arc<AdmittedSavedPipeline>, NativeAgentAssemblyError> {
@@ -620,10 +618,21 @@ mod tests {
         ContextAnswer, ContextCall, ContextRoutes, Routes,
     };
     use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
+    use elitea_object_ids::ToolkitId;
     use serde_json::json;
     use std::fmt::Write as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
+
+    /// The canonical GUID text of test object number `n`.
+    fn guid_text(n: u64) -> String {
+        format!("00000000-0000-0000-0000-{n:012}")
+    }
+
+    /// The number a test GUID was made from, see [`guid_text`].
+    fn guid_number(text: &str) -> Option<u64> {
+        text.strip_prefix("00000000-0000-0000-0000-")?.parse().ok()
+    }
 
     struct FrozenVersions {
         versions: BTreeMap<(u64, u64), Map<String, Value>>,
@@ -634,10 +643,10 @@ mod tests {
     impl ContextRoutes for FrozenVersions {
         async fn answer(&self, call: ContextCall) -> Result<ContextAnswer, tonic::Status> {
             let parts = call.route.split('/').collect::<Vec<_>>();
-            let version = parts.last().and_then(|value| value.parse::<u64>().ok());
+            let version = parts.last().and_then(|value| guid_number(value));
             let application = parts
                 .get(parts.len() - 3)
-                .and_then(|value| value.parse::<u64>().ok());
+                .and_then(|value| guid_number(value));
             let identity = application
                 .zip(version)
                 .ok_or_else(|| tonic::Status::unavailable("fixture"))?;
@@ -647,8 +656,8 @@ mod tests {
                 .get(&identity)
                 .ok_or_else(|| tonic::Status::unavailable("fixture"))?;
             let raw =
-                json!({"schema_version":"elitea.runtime.application-version.v1", "project_id":17,
-                "application_id":identity.0, "version_id":identity.1, "version_details":details})
+                json!({"schema_version":"elitea.runtime.application-version.v1", "project_id": "00000000-0000-0000-0000-000000000017",
+                "application_id":guid_text(identity.0), "version_id":guid_text(identity.1), "version_details":details})
                 .to_string();
             Ok(ContextAnswer::Json(raw.into_bytes()))
         }
@@ -685,9 +694,9 @@ mod tests {
         let tools = child.map_or_else(
             || json!([]),
             |identity| {
-                json!([{"id":44,"type":"application",
+                json!([{"id":guid_text(44),"type":"application",
             "name":"child", "toolkit_name":"child", "agent_type":"pipeline", "author_id":11,
-            "settings":{"application_id":identity.0,"application_version_id":identity.1},
+            "settings":{"application_id":guid_text(identity.0),"application_version_id":guid_text(identity.1)},
             "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"}])
             },
         );
@@ -699,9 +708,9 @@ mod tests {
         let mut tools = Vec::new();
         for (index, identity) in children.iter().enumerate() {
             tools.push(
-                json!({"id":44+index,"type":"application", "name":format!("child_{index}"),
+                json!({"id":guid_text(44 + u64::try_from(index).unwrap()),"type":"application", "name":format!("child_{index}"),
                 "toolkit_name":format!("child_{index}"),"agent_type":"pipeline","author_id":11,
-                "settings":{"application_id":identity.0,"application_version_id":identity.1},
+                "settings":{"application_id":guid_text(identity.0),"application_version_id":guid_text(identity.1)},
                 "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"}),
             );
         }
@@ -749,8 +758,8 @@ mod tests {
                 data_classes: BTreeSet::new(),
                 frozen_definition_sha256: None,
                 revision: PipelineCheckpointRevision {
-                    application_id: 5,
-                    version_id: 6,
+                    application_id: ApplicationId::from_test_number(5),
+                    version_id: ApplicationVersionId::from_test_number(6),
                     definition_digest: [7; 32],
                 },
             };
@@ -784,10 +793,13 @@ mod tests {
         let admitted = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &delegation,
         )
@@ -813,10 +825,13 @@ mod tests {
         let error = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &delegation,
         )
@@ -837,10 +852,13 @@ mod tests {
         let error = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &delegation,
         )
@@ -854,28 +872,35 @@ mod tests {
         assert_eq!(reads.load(Ordering::SeqCst), 3);
     }
 
+    fn edge_grant(
+        id: u64,
+        from: u64,
+        to: u64,
+        tool: &Value,
+    ) -> (
+        elitea_agent_runtime::delegation::EdgeKey,
+        elitea_agent_runtime::delegation::DelegationGrant,
+    ) {
+        use elitea_agent_runtime::delegation::{DelegationGrant, EdgeKey, EdgeKind, GrantSet};
+        let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
+        (
+            EdgeKey {
+                caller: ApplicationId::from_test_number(u128::from(from)),
+                callee: ApplicationId::from_test_number(u128::from(to)),
+                kind: EdgeKind::PipelineNode,
+            },
+            DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
+        )
+    }
+
     #[tokio::test]
     async fn diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants() {
-        use elitea_agent_runtime::delegation::{
-            DelegationGrant, DelegationPolicy, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
-        };
-        let edge_grant = |id: u64, caller: u64, callee: u64, tool: &Value| {
-            let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
-            (
-                EdgeKey {
-                    caller,
-                    callee,
-                    kind: EdgeKind::PipelineNode,
-                },
-                DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
-            )
-        };
+        use elitea_agent_runtime::delegation::{DelegationPolicy, GrantSet, NarrowingMode};
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
         let fallback = fallback();
         let authority = test_runtime_context_authority();
-        let git_tool =
-            json!({"id":70,"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
-        let jira_tool = json!({"id":71,"type":"jira","name":"jira","toolkit_name":"jira","settings":{},"meta":{}});
+        let git_tool = json!({"id":ToolkitId::from_test_number(70),"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
+        let jira_tool = json!({"id":ToolkitId::from_test_number(71),"type":"jira","name":"jira","toolkit_name":"jira","settings":{},"meta":{}});
         let mut shared = version(Some((11, 12)));
         shared
             .get_mut("tools")
@@ -896,7 +921,7 @@ mod tests {
         let same_policy = DelegationPolicy::new(6, NarrowingMode::Enforce, [])
             .unwrap()
             .with_grants(
-                3,
+                Some(ApplicationId::from_test_number(3)),
                 [
                     edge_grant(1, 5, 9, &git_tool),
                     edge_grant(2, 7, 9, &git_tool),
@@ -911,10 +936,13 @@ mod tests {
         let admitted = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &root_scope,
         )
@@ -930,7 +958,7 @@ mod tests {
         let diff_policy = DelegationPolicy::new(6, NarrowingMode::Enforce, [])
             .unwrap()
             .with_grants(
-                3,
+                Some(ApplicationId::from_test_number(3)),
                 [
                     edge_grant(1, 5, 9, &git_tool),
                     edge_grant(2, 7, 9, &jira_tool),
@@ -945,10 +973,13 @@ mod tests {
         let isolated = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &root_scope,
         )
@@ -981,10 +1012,13 @@ mod tests {
         let error = admit_tool_composition(
             &platform,
             &authority,
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &DelegationScope::default(),
         )
@@ -1015,8 +1049,8 @@ mod tests {
                     data_classes: BTreeSet::new(),
                     frozen_definition_sha256: Some([7; 32]),
                     revision: PipelineCheckpointRevision {
-                        application_id: 9,
-                        version_id: 10,
+                        application_id: ApplicationId::from_test_number(9),
+                        version_id: ApplicationVersionId::from_test_number(10),
                         definition_digest: [7; 32],
                     },
                 })
@@ -1067,10 +1101,13 @@ mod tests {
         let admitted = admit_tool_composition(
             &platform,
             &test_runtime_context_authority(),
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &DelegationScope::default(),
         )
@@ -1088,7 +1125,10 @@ mod tests {
                 "delegate/delegate/delegate/delegate/delegate/delegate",
             ]
         );
-        assert_eq!(catalog.descendants["delegate/delegate"].application_id, 7);
+        assert_eq!(
+            catalog.descendants["delegate/delegate"].application_id,
+            ApplicationId::from_test_number(7)
+        );
         assert_eq!(reads.load(Ordering::SeqCst), 7);
     }
 
@@ -1104,10 +1144,13 @@ mod tests {
         let error = admit_tool_composition(
             &platform,
             &test_runtime_context_authority(),
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &delegation,
         )
@@ -1127,10 +1170,13 @@ mod tests {
             admit_tool_composition(
                 &platform,
                 &test_runtime_context_authority(),
-                17,
+                ProjectId::from_test_number(17),
                 &policy,
-                (3, 4),
-                Some(18),
+                (
+                    ApplicationId::from_test_number(3),
+                    ApplicationVersionId::from_test_number(4)
+                ),
+                Some(ProjectId::from_test_number(18)),
                 &fallback,
                 &delegation,
             )
@@ -1142,10 +1188,13 @@ mod tests {
             admit_tool_composition(
                 &platform,
                 &test_runtime_context_authority(),
-                17,
+                ProjectId::from_test_number(17),
                 &policy,
-                (3, 4),
-                Some(17),
+                (
+                    ApplicationId::from_test_number(3),
+                    ApplicationVersionId::from_test_number(4)
+                ),
+                Some(ProjectId::from_test_number(17)),
                 &fallback,
                 &delegation,
             )
@@ -1164,10 +1213,13 @@ mod tests {
         let error = admit_tool_composition(
             &platform,
             &test_runtime_context_authority(),
-            17,
+            ProjectId::from_test_number(17),
             &policy,
-            (3, 4),
-            Some(17),
+            (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
+            Some(ProjectId::from_test_number(17)),
             &fallback,
             &delegation,
         )
@@ -1241,7 +1293,7 @@ mod tests {
         let ok = admit_root_composition(
             &platform,
             &test_runtime_context_authority(),
-            17,
+            ProjectId::from_test_number(17),
             &policy,
             &profile,
             &snapshot,
@@ -1268,7 +1320,7 @@ mod tests {
         let error = admit_root_composition(
             &platform,
             &test_runtime_context_authority(),
-            17,
+            ProjectId::from_test_number(17),
             &policy,
             &profile,
             &snapshot,

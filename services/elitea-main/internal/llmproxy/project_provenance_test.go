@@ -2,6 +2,7 @@ package llmproxy
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -45,7 +46,7 @@ type gatewaySpy struct {
 
 // provenanceStack builds the real /llm chain over a spy gateway. The membership
 // answer is supplied, so the same helper serves both rules.
-func provenanceStack(t *testing.T, spy *gatewaySpy, allow map[int32]bool) http.Handler {
+func provenanceStack(t *testing.T, spy *gatewaySpy, allow map[objectids.ProjectID]bool) http.Handler {
 	t.Helper()
 
 	backend := llmproxytest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +59,7 @@ func provenanceStack(t *testing.T, spy *gatewaySpy, allow map[int32]bool) http.H
 
 	mw := middleware.Project(middleware.ProjectConfig{
 		Resolver:        stubPersonalResolver{id: edgePersonalProject},
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      middleware.NewProjectMembershipWith(stubMemberQuerier{allow: allow}),
 	})
 	return mw(proxyTo(t, backend, "sekret"))
@@ -91,7 +92,7 @@ func TestEdge_UnprovenancedIdentityIsRefusedBeforeTheGateway(t *testing.T) {
 	for name, withIdentity := range cases {
 		t.Run(name, func(t *testing.T) {
 			spy := &gatewaySpy{}
-			stack := provenanceStack(t, spy, map[int32]bool{})
+			stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{})
 
 			req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
 			req = req.WithContext(withIdentity(req.Context()))
@@ -123,7 +124,7 @@ func TestEdge_EveryTrustedProvenanceReachesTheGateway(t *testing.T) {
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
 			spy := &gatewaySpy{}
-			stack := provenanceStack(t, spy, map[int32]bool{})
+			stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{})
 
 			req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
 			user := auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token"}
@@ -138,7 +139,7 @@ func TestEdge_EveryTrustedProvenanceReachesTheGateway(t *testing.T) {
 			if !spy.called {
 				t.Fatal("the gateway was never called")
 			}
-			assertBilledProject(t, spy.headers, "7")
+			assertBilledProject(t, spy.headers, edgePersonalProject.String())
 		})
 	}
 }
@@ -148,10 +149,10 @@ func TestEdge_EveryTrustedProvenanceReachesTheGateway(t *testing.T) {
 // 9999. The caller is not a member of it. The gateway must not receive 9999.
 func TestEdge_PrincipalNameForeignProjectNeverReachesTheGatewayIdentity(t *testing.T) {
 	spy := &gatewaySpy{}
-	stack := provenanceStack(t, spy, map[int32]bool{})
+	stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{})
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
-	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:9999:", AuthType: "token"}
+	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:" + pid(9999).String() + ":", AuthType: "token"}
 	req = withEdgeProvenance(req, user)
 
 	rec := httptest.NewRecorder()
@@ -160,13 +161,13 @@ func TestEdge_PrincipalNameForeignProjectNeverReachesTheGatewayIdentity(t *testi
 	if !spy.called {
 		t.Fatal("the gateway was never called; the refusal must be silent")
 	}
-	if got := spy.headers.Get(HeaderProjectID); got == "9999" {
-		t.Fatal("the gateway billed project 9999, which the principal name asked for")
+	if got := spy.headers.Get(HeaderProjectID); got == pid(9999).String() {
+		t.Fatal("the gateway billed the project the principal name asked for")
 	}
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, spy.headers, "7")
+	assertBilledProject(t, spy.headers, edgePersonalProject.String())
 }
 
 // TestEdge_PrincipalNameMemberProjectReachesTheGatewayIdentity is direction 2
@@ -174,10 +175,10 @@ func TestEdge_PrincipalNameForeignProjectNeverReachesTheGatewayIdentity(t *testi
 // project its name asks for, because it belongs to that project.
 func TestEdge_PrincipalNameMemberProjectReachesTheGatewayIdentity(t *testing.T) {
 	spy := &gatewaySpy{}
-	stack := provenanceStack(t, spy, map[int32]bool{42: true})
+	stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{pid(42): true})
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
-	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:42:", AuthType: "token"}
+	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:" + pid(42).String() + ":", AuthType: "token"}
 	req = withEdgeProvenance(req, user)
 
 	rec := httptest.NewRecorder()
@@ -189,5 +190,5 @@ func TestEdge_PrincipalNameMemberProjectReachesTheGatewayIdentity(t *testing.T) 
 	if !spy.called {
 		t.Fatal("the gateway was never called")
 	}
-	assertBilledProject(t, spy.headers, "42")
+	assertBilledProject(t, spy.headers, pid(42).String())
 }

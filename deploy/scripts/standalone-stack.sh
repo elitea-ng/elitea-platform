@@ -62,7 +62,7 @@
 #   seed-deepwiki-public
 #                DEEPWIKI NATIVE REAL-ENGINE CONVENIENCE, not required for a
 #                working stack: an ANONYMOUS GitHub repository toolkit
-#                (p_90200.configuration 9011, no token) beside the seed's
+#                (configuration 9011 of project e2e-deepwiki, no token) beside the seed's
 #                9010, whose literal token GitHub refuses with 401 even for a
 #                public repository. Run after `seed`.
 #                apps/elitea-web/scripts/deepwiki-real-engine.sh calls it.
@@ -158,6 +158,8 @@ OVERLAY="${STANDALONE_OVERLAY:-}"
 . "${REPO_ROOT}/apps/elitea-web/scripts/lib/compose-detect.sh"
 # shellcheck source=lib/seeded-driver.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seeded-driver.sh"
+# shellcheck source=lib/test-guids.sh
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
 # shellcheck source=lib/seed-pat.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seed-pat.sh"
 # shellcheck source=../../scripts/lib/assertion-floor.sh
@@ -747,7 +749,7 @@ seed_llm_main() {
   # project row whose tenant migrations have not run yet would fail rather than
   # be skipped.
   SEED_WRITERS="$(db_exception seed_llm_writer_identities -tAc \
-      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id
+      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id || ' ' || (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL))::text
          FROM centry.project p
          JOIN public.auth_core__project_user_role pur ON pur.project_id = p.id
          JOIN public.auth_core__project_role pr
@@ -759,10 +761,10 @@ seed_llm_main() {
            ON t.user_id = pur.user_id AND t.uuid IS NOT NULL
           AND t.secret_hash IS NOT NULL
           AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-        WHERE (p.id = 1 OR p.name LIKE 'project\_user\_%'
-               OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::int[]))
+        WHERE (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL) OR p.name LIKE 'project\_user\_%'
+               OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::uuid[]))
           AND EXISTS (SELECT 1 FROM pg_catalog.pg_namespace
-                       WHERE nspname = 'p_' || p.id::text)
+                       WHERE nspname = 'p_' || replace(p.id::text, '-', ''))
         ORDER BY p.id, pur.user_id, t.id" | tr -d '\r')"
   if [ -z "$SEED_WRITERS" ]; then
     echo "ERROR: no project has both a tenant schema and a token that may write" >&2
@@ -783,6 +785,7 @@ seed_llm_main() {
     TARGET="$(printf '%s' "$writer_row" | awk '{print $1}')"
     WRITER_PAT="$(printf '%s' "$writer_row" | awk '{print $2}')"
     WRITER_PAT_ID="$(printf '%s' "$writer_row" | awk '{print $3}')"
+    TARGET_IS_DEFAULT="$(printf '%s' "$writer_row" | awk '{print $4}')"
     [ -n "$TARGET" ] && [ -n "$WRITER_PAT" ] && [ -n "$WRITER_PAT_ID" ] || continue
     TARGET_PROJECTS="${TARGET_PROJECTS} ${TARGET}"
 
@@ -813,7 +816,10 @@ seed_llm_main() {
     # and fail the second — a tenant-isolation fault, not a routing one.
     # deploy/scripts/embedding-path-check.sh asserts both directions.
     PUBLIC_PAIR=""
-    if [ "$TARGET" = "1" ]; then
+    # The public project of this stack is the default project of the install.
+    # The writer query says which row that is: seed-llm makes no other call to
+    # the database.
+    if [ "$TARGET_IS_DEFAULT" = true ]; then
       PUBLIC_PAIR="--public-embedding-pair"
     fi
 
@@ -860,7 +866,7 @@ seed_llm_main() {
     # the same way.
     if [ -n "$EMBEDDING_MODEL" ]; then
       db_exception seed_llm_toolkit_embedding_repair -v ON_ERROR_STOP=1 \
-        -v schema="p_${TARGET}" <<'SQL'
+        -v schema="$(test_schema "${TARGET}")" <<'SQL'
 UPDATE :"schema".elitea_tools AS t
    SET settings = jsonb_set(t.settings, '{embedding_model}', to_jsonb(c.data->>'name'))
   FROM :"schema".configuration AS c
@@ -1393,7 +1399,8 @@ SQL
     # Read the KNOWN LIMIT at the end of this block before concluding that a
     # run which indexes nothing means a broken stack.
     reject_retired_embedding_var
-    TOOLKIT_ID="${INDEX_TOOLKIT_ID:-9002}"
+    # ADR-0068: the toolkit is a GUID; the seed names it by the test GUID of 9002.
+    TOOLKIT_ID="${INDEX_TOOLKIT_ID:-$(test_guid 9002)}"
     # The SAME resolver `seed-llm` uses (#468). This value is a BOOTSTRAP only:
     # the statement below writes it when the row does not exist yet, and leaves
     # an existing name alone.
@@ -1401,21 +1408,21 @@ SQL
     INDEX_TARGETS="$(stack_service_psql \
         -U elitea -d elitea -tAc \
         "SELECT p.id FROM centry.project p
-          WHERE (p.id = 1 OR p.name LIKE 'project\_user\_%'
-                 OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::int[]))
+          WHERE (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL) OR p.name LIKE 'project\_user\_%'
+                 OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::uuid[]))
             AND EXISTS (SELECT 1 FROM pg_catalog.pg_namespace
-                         WHERE nspname = 'p_' || p.id::text)
+                         WHERE nspname = 'p_' || replace(p.id::text, '-', ''))
           ORDER BY p.id" 2>/dev/null | tr -d '\r')"
     if [ -z "$INDEX_TARGETS" ]; then
       echo "ERROR: no tenant schema to seed into. Run: $0 seed" >&2
       exit 1
     fi
     for TARGET in $INDEX_TARGETS; do
-    echo "→ Seeding the index plane into project ${TARGET} (toolkit id ${TOOLKIT_ID})…"
+    echo "→ Seeding the index plane into project ${TARGET} (toolkit ${TOOLKIT_ID})…"
     stack_service_psql \
       -v ON_ERROR_STOP=1 -U elitea -d elitea \
         -v toolkit="$TOOLKIT_ID" -v embedding="$EMBEDDING_MODEL" \
-        -v pid="$TARGET" -v schema="p_${TARGET}" <<'SQL'
+        -v pid="$TARGET" -v schema="$(test_schema "${TARGET}")" <<'SQL'
 -- 1. The embedding model the resolver binds.
 --
 -- `seed-llm` OWNS the model NAME in this row (#468). This statement is a
@@ -1444,7 +1451,7 @@ SQL
 -- uses DisallowUnknownFields, so any extra key is an invalid binding (503).
 INSERT INTO :"schema".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
-SELECT :pid, 'standalone-embedding', 'standalone-embedding', 'embedding_model', 'embedding',
+SELECT :'pid'::uuid, 'standalone-embedding', 'standalone-embedding', 'embedding_model', 'embedding',
        jsonb_build_object('name', :'embedding'), '{}'::jsonb, true, true, 'user', NOW(), NOW()
  WHERE :'embedding' <> ''
 ON CONFLICT (elitea_title) DO UPDATE
@@ -1472,7 +1479,7 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- The SELECT also gates the whole statement: with no embedding row there is no
 -- toolkit either, and the assertion after this block names the missing row.
 INSERT INTO :"schema".elitea_tools (id, name, type, description, owner_id, author_id, meta, settings)
-SELECT :toolkit, 'standalone-artifact-index', 'artifact', 'index plane (#93)', :pid, 1, '{}'::jsonb,
+SELECT :'toolkit'::uuid, 'standalone-artifact-index', 'artifact', 'index plane (#93)', :'pid'::uuid, 1, '{}'::jsonb,
        jsonb_build_object(
            'bucket', 'elitea-artifacts',
            'embedding_model', c.data->>'name')
@@ -1487,12 +1494,12 @@ SQL
     # different must stop here, not in the worker on the first index run.
     SEEDED_EMBEDDING="$(stack_service_psql \
         -U elitea -d elitea -tAc \
-        "SELECT data->>'name' FROM p_${TARGET}.configuration
+        "SELECT data->>'name' FROM $(test_schema "${TARGET:-}").configuration
           WHERE elitea_title = 'standalone-embedding'" 2>/dev/null | tr -d '[:space:]')"
     TOOLKIT_EMBEDDING="$(stack_service_psql \
         -U elitea -d elitea -tAc \
-        "SELECT settings->>'embedding_model' FROM p_${TARGET}.elitea_tools
-          WHERE id = ${TOOLKIT_ID}" 2>/dev/null | tr -d '[:space:]')"
+        "SELECT settings->>'embedding_model' FROM $(test_schema "${TARGET:-}").elitea_tools
+          WHERE id = '${TOOLKIT_ID}'" 2>/dev/null | tr -d '[:space:]')"
     if [ -z "$SEEDED_EMBEDDING" ]; then
       echo "ERROR: project ${TARGET} has no embedding model row, and this step" >&2
       echo "       has no name to write. Run:" >&2
@@ -1514,10 +1521,10 @@ SQL
          WHERE p.name = 'project_user_' || u.id::text
            AND u.email = 'e2e-chat@autotest.local'" 2>/dev/null | tr -d '\r')"
     echo "→ Seeded. Start a run as the driver persona (project ${INDEX_DRIVER_PROJECT:-<none>}):"
-    echo "     POST /api/v2/elitea_core/test_toolkit_tool/prompt_lib/${INDEX_DRIVER_PROJECT:-1}?await_response=false&execution_contract=index.ingest.v1"
-    echo "     {\"toolkit_config\":{\"toolkit_id\":${TOOLKIT_ID}},\"tool_name\":\"index_data\","
+    echo "     POST /api/v2/elitea_core/test_toolkit_tool/prompt_lib/${INDEX_DRIVER_PROJECT:-<project>}?await_response=false&execution_contract=index.ingest.v1"
+    echo "     {\"toolkit_config\":{\"toolkit_id\":\"${TOOLKIT_ID}\"},\"tool_name\":\"index_data\","
     echo "      \"tool_params\":{\"index_name\":\"smoke\"}}"
-    echo "   then GET /api/v2/executions/${INDEX_DRIVER_PROJECT:-1}/{task_id}/events"
+    echo "   then GET /api/v2/executions/${INDEX_DRIVER_PROJECT:-<project>}/{task_id}/events"
     echo
     echo "   An EMPTY bucket reaches"
     echo "     event: index.ingest.completed"
@@ -1561,8 +1568,7 @@ SQL
     ;;
 
   seed-native)
-    # The chat persona's personal project (90100 + its user id, the E2E seed's
-    # rule) carries HAND-LISTED grants, not the central corpus (see the seed's
+    # The chat persona's personal project (named project_user_<its user id> by the E2E seed) carries HAND-LISTED grants, not the central corpus (see the seed's
     # comment on why: shared/0090's backfill skips any pair a project already
     # overrides). The list grants the notification LIST but not the UPDATE a
     # client needs to mark one seen, nor the DELETE the 1.3 notification
@@ -1585,10 +1591,10 @@ DO $$
 BEGIN
   IF NOT EXISTS (
       SELECT 1 FROM public.auth_core__user u
-      JOIN centry.project p ON p.id = 90100 + u.id
+      JOIN centry.project p ON p.name = 'project_user_' || u.id::text
       JOIN public.auth_core__project_role r ON r.project_id = p.id AND r.name = 'admin'
       WHERE u.email = current_setting('native.user')) THEN
-    RAISE EXCEPTION 'seed-native: % has no personal project 90100+id with an admin role; run seed first',
+    RAISE EXCEPTION 'seed-native: % has no personal project (project_user_<id>) with an admin role; run seed first',
       current_setting('native.user');
   END IF;
 END $$;
@@ -1597,7 +1603,8 @@ END $$;
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 SELECT r.project_id, r.id, p.permission
 FROM public.auth_core__user u
-JOIN public.auth_core__project_role r ON r.project_id = 90100 + u.id AND r.name = 'admin'
+JOIN centry.project pp ON pp.name = 'project_user_' || u.id::text
+JOIN public.auth_core__project_role r ON r.project_id = pp.id AND r.name = 'admin'
 CROSS JOIN (VALUES
     ('models.notifications.notification.update'),
     ('models.notifications.notification.delete')
@@ -1605,10 +1612,11 @@ CROSS JOIN (VALUES
 WHERE u.email = current_setting('native.user')
 ON CONFLICT DO NOTHING;
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type)
-SELECT gen_random_uuid(), false, 90100 + u.id, u.id,
+SELECT gen_random_uuid(), false, pp.id, u.id,
        jsonb_build_object('source', 'native-conformance', 'seeded_at', now()),
        'native_conformance'
 FROM public.auth_core__user u
+JOIN centry.project pp ON pp.name = 'project_user_' || u.id::text
 WHERE u.email = current_setting('native.user');
 SQL
     ;;
@@ -1625,19 +1633,24 @@ SQL
     # settings panel (E2E_REAL_ENGINE_CODE_TOOLKIT). Fails loudly when the
     # seed has not run (no tenant schema), rather than leaving the journey
     # to report a missing row as a product defect.
-    echo "→ Seeding the anonymous GitHub repository toolkit (p_90200.configuration 9011)…"
+    # The project is the E2E seed's e2e-deepwiki, the test GUID of 90200; the
+    # configuration keeps its integer id 9011 (ADR-0068).
+    DEEPWIKI_PROJECT="$(test_guid 90200)"
+    DEEPWIKI_SCHEMA="$(test_schema "$DEEPWIKI_PROJECT")"
+    echo "→ Seeding the anonymous GitHub repository toolkit (${DEEPWIKI_SCHEMA}.configuration 9011)…"
     stack_service_psql \
-      -v ON_ERROR_STOP=1 -U elitea -d elitea <<'SQL'
+      -v ON_ERROR_STOP=1 -U elitea -d elitea -v schema="$DEEPWIKI_SCHEMA" -v project="$DEEPWIKI_PROJECT" <<'SQL'
+SELECT set_config('seed.schema', :'schema', false);
 DO $$
 BEGIN
-  IF to_regclass('p_90200.configuration') IS NULL THEN
-    RAISE EXCEPTION 'seed-deepwiki-public: p_90200.configuration does not exist; run seed first';
+  IF to_regclass(current_setting('seed.schema') || '.configuration') IS NULL THEN
+    RAISE EXCEPTION 'seed-deepwiki-public: %.configuration does not exist; run seed first', current_setting('seed.schema');
   END IF;
 END $$;
-INSERT INTO p_90200.configuration
+INSERT INTO :"schema".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9011, 90200, 'e2e-github-public', 'github', 'toolkits',
+    (9011, :'project'::uuid, 'e2e-github-public', 'github', 'toolkits',
      '{"base_url":"https://api.github.com"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -1788,6 +1801,16 @@ SQL
       *) fail "the gateway did not answer /healthz: $(printf '%s' "$gw_health" | tr '\n' ' ' | cut -c1-200)" ;;
     esac
 
+    # Live is not ready. After a start the gateway asks elitea-main which project
+    # is the public one, and it opens the gRPC listener only with the answer. A
+    # restart of elitea-main just before this check makes it ask again.
+    for _ in $(seq 1 30); do
+      case "$(curl -sS "${GW_HEALTH_URL%/healthz}/readyz" 2>&1 || true)" in
+        *'waiting for elitea-main to name the public project'*) sleep 1 ;;
+        *) break ;;
+      esac
+    done
+
     # One-off container on the stack's network with deploy/certs mounted. It
     # needs the openssl CLI, which debian:trixie-slim does not ship.
     gw_probe() {
@@ -1860,10 +1883,10 @@ SQL
       "200 "*interest-cohort*) ok "/docs/ is served by elitea-web through elitea-main (${edge_web%% *})" ;;
       *) fail "/docs/ did not come from elitea-web: ${edge_web}" ;;
     esac
-    edge_mcp="$(edge_probe '/app/1/mcp')"
+    edge_mcp="$(edge_probe "/app/$(test_guid 1)/mcp")"
     case "$edge_mcp" in
-      000*|*interest-cohort*) fail "/app/1/mcp did not reach elitea-main (the MCP carve-out): ${edge_mcp}" ;;
-      *) ok "/app/1/mcp reaches elitea-main, not the SPA (${edge_mcp%% *})" ;;
+      000*|*interest-cohort*) fail "/app/<project>/mcp did not reach elitea-main (the MCP carve-out): ${edge_mcp}" ;;
+      *) ok "/app/<project>/mcp reaches elitea-main, not the SPA (${edge_mcp%% *})" ;;
     esac
     edge_health="$("${edge_curl[@]}" "http://localhost:${PORT}/healthz" 2>/dev/null || true)"
     case "$edge_health" in
@@ -2259,15 +2282,15 @@ sys.stdout.write(reply)
     }
     # One call per line, no loop: EXPECTED_ASSERTIONS counts these call sites.
     runtime_service_probe ArtifactObjectService subapp-callback-client ELITEA_ARTIFACT_SERVICE_CLIENTS elitea-artifact-refusal-bin \
-      "$(runtime_rpc subapp-callback-client elitea/runtime/v1/artifact_object.proto '{"project_id":1}' elitea.runtime.v1.ArtifactObjectService/ListBuckets)"
+      "$(runtime_rpc subapp-callback-client elitea/runtime/v1/artifact_object.proto "{\"project_id\":\"$(test_guid 1)\"}" elitea.runtime.v1.ArtifactObjectService/ListBuckets)"
     runtime_service_probe ArtifactObjectService agent-worker-client ELITEA_ARTIFACT_SERVICE_CLIENTS elitea-artifact-refusal-bin \
-      "$(runtime_rpc agent-worker-client elitea/runtime/v1/artifact_object.proto '{"project_id":1}' elitea.runtime.v1.ArtifactObjectService/ListBuckets)"
+      "$(runtime_rpc agent-worker-client elitea/runtime/v1/artifact_object.proto "{\"project_id\":\"$(test_guid 1)\"}" elitea.runtime.v1.ArtifactObjectService/ListBuckets)"
     runtime_service_probe InternalToolService agent-worker-client ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS elitea-internal-tool-refusal-bin \
-      "$(runtime_rpc agent-worker-client elitea/runtime/v1/internal_tool.proto '{"scope":{"project_id":1,"scope":"applications"}}' elitea.runtime.v1.InternalToolService/ListTools)"
+      "$(runtime_rpc agent-worker-client elitea/runtime/v1/internal_tool.proto "{\"scope\":{\"project_id\":\"$(test_guid 1)\",\"scope\":\"applications\"}}" elitea.runtime.v1.InternalToolService/ListTools)"
     # The Inventory engine's `investigate` source-tool calls (InvokeToolkit)
     # are made under the callback identity.
     runtime_service_probe InternalToolService subapp-callback-client ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS elitea-internal-tool-refusal-bin \
-      "$(runtime_rpc subapp-callback-client elitea/runtime/v1/internal_tool.proto '{"project_id":1,"toolkit_id":"1","tool_name":"probe"}' elitea.runtime.v1.InternalToolService/InvokeToolkit)"
+      "$(runtime_rpc subapp-callback-client elitea/runtime/v1/internal_tool.proto "{\"project_id\":\"$(test_guid 1)\",\"toolkit_id\":\"$(test_guid 1)\",\"tool_name\":\"probe\"}" elitea.runtime.v1.InternalToolService/InvokeToolkit)"
 
     # ── Client identity headers, from inside the network ────────────────────
     # The signed X-Auth-* projection an authenticating edge used to add is gone
@@ -2426,7 +2449,7 @@ except Exception as error:
         # this defect.
         stack_service_psql \
           -q -U elitea -d elitea -c \
-          "DELETE FROM p_${WRITE_PROJECT}.configuration
+          "DELETE FROM $(test_schema "${WRITE_PROJECT:-}").configuration
             WHERE elitea_title IN ('${WRITE_CRED}', '${WRITE_MODEL}', '${WRITE_DANGLING}')" >/dev/null 2>&1 || true
 
         write_configuration() {
@@ -2526,7 +2549,7 @@ except Exception as error:
           *model_not_found*)
             fail "the gateway does not serve the API-created model (#457).
        The row exists, so its status_ok is false or the gateway cannot read it.
-       Check it: SELECT elitea_title, status_ok FROM p_${WRITE_PROJECT}.configuration
+       Check it: SELECT elitea_title, status_ok FROM $(test_schema "${WRITE_PROJECT:-}").configuration
          WHERE elitea_title = '${WRITE_MODEL}';
        Raw: $(printf '%s' "$WRITE_LLM_OUT" | tr '\n' ' ' | cut -c1-200)" ;;
           *) fail "the API-created completion failed: $(printf '%s' "$WRITE_LLM_OUT" | tr '\n' ' ' | cut -c1-200)" ;;
@@ -2549,7 +2572,7 @@ except Exception as error:
         for write_title in "$WRITE_CRED" "$WRITE_MODEL" "$WRITE_DANGLING"; do
           write_id="$(stack_service_psql \
               -U elitea -d elitea -tAc \
-              "SELECT id FROM p_${WRITE_PROJECT}.configuration
+              "SELECT id FROM $(test_schema "${WRITE_PROJECT:-}").configuration
                 WHERE elitea_title = '${write_title}'" 2>/dev/null | tr -d '[:space:]')"
           [ -z "$write_id" ] && continue
           write_code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
@@ -2559,12 +2582,12 @@ except Exception as error:
         done
         write_left="$(stack_service_psql \
             -U elitea -d elitea -tAc \
-            "SELECT count(*) FROM p_${WRITE_PROJECT}.configuration
+            "SELECT count(*) FROM $(test_schema "${WRITE_PROJECT:-}").configuration
               WHERE elitea_title IN ('${WRITE_CRED}', '${WRITE_MODEL}', '${WRITE_DANGLING}')" 2>/dev/null | tr -d '[:space:]')"
         if [ "${write_left:-1}" = "0" ]; then
           ok "the API-created rows were removed through the product's own delete route"
         else
-          fail "${write_left} API-created row(s) stay in p_${WRITE_PROJECT}.configuration after the delete (${write_codes:-no delete was attempted}); a leftover row in the llm section stays a selectable chat model"
+          fail "${write_left} API-created row(s) stay in $(test_schema "${WRITE_PROJECT:-}").configuration after the delete (${write_codes:-no delete was attempted}); a leftover row in the llm section stays a selectable chat model"
         fi
       fi
 
@@ -2579,17 +2602,17 @@ except Exception as error:
       # probed was the one `seed-index` happened to write last.
       CHAT_MODEL_TITLE="$(stack_service_psql \
           -U elitea -d elitea -tAc \
-          "SELECT elitea_title FROM p_${LLM_PROJECT}.configuration
+          "SELECT elitea_title FROM $(test_schema "${LLM_PROJECT:-}").configuration
             WHERE section = 'llm' AND type = 'llm_model' AND status_ok = true
             ORDER BY id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
       CHAT_MODEL_NAME="$(stack_service_psql \
           -U elitea -d elitea -tAc \
-          "SELECT data->>'name' FROM p_${LLM_PROJECT}.configuration
+          "SELECT data->>'name' FROM $(test_schema "${LLM_PROJECT:-}").configuration
             WHERE section = 'llm' AND type = 'llm_model' AND status_ok = true
             ORDER BY id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
       EMB_MODEL_NAME="$(stack_service_psql \
           -U elitea -d elitea -tAc \
-          "SELECT data->>'name' FROM p_${LLM_PROJECT}.configuration
+          "SELECT data->>'name' FROM $(test_schema "${LLM_PROJECT:-}").configuration
             WHERE elitea_title = 'standalone-embedding'" 2>/dev/null | tr -d '[:space:]')"
       # Counted in BOTH directions (#422). A bare `if empty then fail` reported
       # nothing on the normal path, so the count could not tell a run that read
@@ -2744,14 +2767,14 @@ except Exception as error:
       # so on the command line.
       TOOLKIT_EMBEDDING="$(stack_service_psql \
           -U elitea -d elitea -tAc \
-          "SELECT settings->>'embedding_model' FROM p_${LLM_PROJECT}.elitea_tools
+          "SELECT settings->>'embedding_model' FROM $(test_schema "${LLM_PROJECT:-}").elitea_tools
             WHERE name = 'standalone-artifact-index'" 2>/dev/null | tr -d '[:space:]')"
       if [ -z "$TOOLKIT_EMBEDDING" ]; then
         skip "project ${LLM_PROJECT} holds no index toolkit (run: $0 seed-index)"
       elif [ "$TOOLKIT_EMBEDDING" != "$EMB_MODEL_NAME" ]; then
         fail "the index toolkit and the catalogue name two different embedding models (#468).
-       p_${LLM_PROJECT}.configuration data->>'name'           = ${EMB_MODEL_NAME}
-       p_${LLM_PROJECT}.elitea_tools settings.embedding_model = ${TOOLKIT_EMBEDDING}
+       $(test_schema "${LLM_PROJECT:-}").configuration data->>'name'           = ${EMB_MODEL_NAME}
+       $(test_schema "${LLM_PROJECT:-}").elitea_tools settings.embedding_model = ${TOOLKIT_EMBEDDING}
        The index resolver matches on data->>'name', so this run starts, becomes
        durable, and then fails in the worker with a 404.
        Re-run: $0 seed-llm && $0 seed-index"
@@ -2793,8 +2816,8 @@ except Exception as error:
     linked_credential_api_base() {
       standalone_psql_read \
         "SELECT c.data->>'api_base'
-           FROM p_${LLM_PROJECT:-1}.configuration m
-           JOIN p_${LLM_PROJECT:-1}.configuration c
+           FROM $(test_schema "${LLM_PROJECT:-}").configuration m
+           JOIN $(test_schema "${LLM_PROJECT:-}").configuration c
              ON c.section = 'ai_credentials'
             AND c.elitea_title = m.data->'ai_credentials'->>'elitea_title'
           WHERE $1" | tr -d '[:space:]'
@@ -2847,12 +2870,12 @@ except Exception as error:
           ORDER BY t.user_id
           LIMIT 1" 2>/dev/null | tr -d '\r')"
     CHAT_PROJECT="$(printf '%s' "$CHAT_ROW" | awk '{print $3}')"
-    CHAT_PROJECT="${CHAT_PROJECT:-1}"
+    CHAT_PROJECT="${CHAT_PROJECT:-$(test_guid 1)}"
     MISSING_CHAT_TABLES="$(stack_service_psql \
         -U elitea -d elitea -tAc \
         "SELECT string_agg(missing.name, ',')
            FROM (VALUES ('chat_messages_text'),('chat_messages_context'),('chat_message_trace_step')) AS missing(name)
-          WHERE to_regclass('p_${CHAT_PROJECT}.' || missing.name) IS NULL" 2>/dev/null | tr -d '[:space:]')"
+          WHERE to_regclass('$(test_schema "${CHAT_PROJECT:-}").' || missing.name) IS NULL" 2>/dev/null | tr -d '[:space:]')"
     if [ -n "$MISSING_CHAT_TABLES" ]; then
       # Counted as a SKIP, not reported and forgotten (#429). #287 is a filed
       # product gap, and the gap is real — but the statement this check makes is
@@ -2863,7 +2886,7 @@ except Exception as error:
       # An operator who knows about #287 and wants the rest of the check as a
       # gate passes --allow-skips. That is a decision the caller states, not one
       # this script makes on the caller's behalf.
-      echo "  ! BLOCKED by #287 — p_${CHAT_PROJECT} is missing tenant chat tables; agent turns 500 here"
+      echo "  ! BLOCKED by #287 — $(test_schema "${CHAT_PROJECT:-}") is missing tenant chat tables; agent turns 500 here"
       echo "    (missing: $MISSING_CHAT_TABLES)"
       skip "the chat critical path did not run — see the #287 line above"
     else
@@ -2897,13 +2920,13 @@ except Exception as error:
         # reporting a re-seed that changed nothing a consumer will read.
         CHAT_SMOKE_MODEL="$(stack_service_psql \
             -U elitea -d elitea -tAc \
-            "SELECT data->>'name' FROM p_${CHAT_PROJECT}.configuration
+            "SELECT data->>'name' FROM $(test_schema "${CHAT_PROJECT:-}").configuration
               WHERE section = 'llm' AND type = 'llm_model' AND status_ok = true
               ORDER BY id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
         if [ -n "$CHAT_SMOKE_MODEL" ]; then
           echo "  · driving the turn with this stack's chat model '${CHAT_SMOKE_MODEL}'"
         else
-          echo "  · no chat model row in p_${CHAT_PROJECT}; using chat-smoke.py's default"
+          echo "  · no chat model row in $(test_schema "${CHAT_PROJECT:-}"); using chat-smoke.py's default"
         fi
         CHAT_TOKEN="$(seed_pat_bearer standalone_psql_read "${RUNTIME_CERTS}/auth-pat-signing-key" "$CHAT_PAT")"
         set +e

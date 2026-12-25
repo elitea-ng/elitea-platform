@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -162,7 +163,7 @@ func postFile(t *testing.T, router http.Handler, filename string, content []byte
 	}
 	_, _ = part.Write(content)
 	_ = form.Close()
-	request := httptest.NewRequest(http.MethodPost, "/import/1/5", &body)
+	request := httptest.NewRequest(http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/5", &body)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -191,7 +192,7 @@ func TestImportRouteStoresTheFileOrNothing(t *testing.T) {
 			t.Fatalf("a file of %d bytes answered %d, want 413: %s", size, response.Code, response.Body)
 		}
 	}
-	if response := do(t, sourceRouter(repo), http.MethodPost, "/import/1/5", `{}`); response.Code != http.StatusBadRequest {
+	if response := do(t, sourceRouter(repo), http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/5", `{}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("a JSON body answered %d", response.Code)
 	}
 	if repo.calls != 0 {
@@ -203,8 +204,8 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 	t.Parallel()
 	repo := &sourceRepo{}
 	router := sourceRouter(repo)
-	response := do(t, router, http.MethodGet, "/sources/1/9?kind=runs&query=%20canada%20&limit=5&offset=10", "")
-	want := evaluation.CaseTurnFilter{ApplicationID: 9, Kind: evaluation.CaseTurnKindRuns, Query: "canada", Limit: 5, Offset: 10}
+	response := do(t, router, http.MethodGet, "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?kind=runs&query=%20canada%20&limit=5&offset=10", "")
+	want := evaluation.CaseTurnFilter{ApplicationID: objectids.ApplicationIDFromTestNumber(9), Kind: evaluation.CaseTurnKindRuns, Query: "canada", Limit: 5, Offset: 10}
 	if response.Code != http.StatusOK || repo.filter != want {
 		t.Fatalf("list answered %d with the filter %+v", response.Code, repo.filter)
 	}
@@ -212,26 +213,33 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 		t.Errorf("an empty page has no rows array: %s", response.Body)
 	}
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	if response := do(t, router, http.MethodPost, "/promote/1/5", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id || repo.confirmed {
+	if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id || repo.confirmed {
 		t.Fatalf("promote answered %d for %q, confirmed %v", response.Code, repo.messageID, repo.confirmed)
 	}
-	if do(t, router, http.MethodPost, "/promote/1/5", `{"message_id":"`+id+`","confirm_private_copy":true}`); !repo.confirmed {
+	if do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", `{"message_id":"`+id+`","confirm_private_copy":true}`); !repo.confirmed {
 		t.Fatal("the confirmation did not reach the store")
 	}
 
 	repo.calls = 0
 	for _, path := range []string{
-		"/sources/1/0", "/sources/1/x", "/sources/1/9?kind=all", "/sources/1/9?limit=51", "/sources/1/9?limit=0",
-		"/sources/1/9?offset=-1", "/sources/1/9?offset=1001", "/sources/1/9?query=%00",
-		fmt.Sprintf("/sources/1/9?query=%s", strings.Repeat("q", evaluation.MaxCaseTurnQueryRunes+1)),
+		"/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?kind=all", "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?limit=51", "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?limit=0",
+		"/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?offset=-1", "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?offset=1001", "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?query=%00",
+		fmt.Sprintf("/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?query=%s", strings.Repeat("q", evaluation.MaxCaseTurnQueryRunes+1)),
 	} {
 		if response := do(t, router, http.MethodGet, path, ""); response.Code != http.StatusBadRequest {
 			t.Errorf("GET %s answered %d, want 400", path, response.Code)
 		}
 	}
+	// An application that is not a GUID (a number, text, upper case, the nil GUID)
+	// answers like an application nobody has, and never reaches the store.
+	for _, bad := range []string{"9", "x", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		if response := do(t, router, http.MethodGet, "/sources/00000000-0000-0000-0000-000000000001/"+bad, ""); response.Code != http.StatusNotFound {
+			t.Errorf("GET /sources/00000000-0000-0000-0000-000000000001/%s answered %d, want 404", bad, response.Code)
+		}
+	}
 	// Text from the client is refused, not ignored.
 	for _, body := range []string{`{}`, `{"message_id":"7"}`, `{"message_id":"` + id + `","input":"mine"}`} {
-		if response := do(t, router, http.MethodPost, "/promote/1/5", body); response.Code != http.StatusBadRequest {
+		if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", body); response.Code != http.StatusBadRequest {
 			t.Errorf("POST %s answered %d, want 400", body, response.Code)
 		}
 	}

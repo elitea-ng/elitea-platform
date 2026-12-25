@@ -94,7 +94,7 @@ func TestCurrentIndexTypesRoutePreservesUnchangedUIContract(t *testing.T) {
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
 				if principal.UserID != "11" ||
-					mode != auth.PermissionModeDefault || projectID != "7" {
+					mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf(
 						"permission principal=%+v mode=%q project=%q",
 						principal,
@@ -115,16 +115,16 @@ func TestCurrentIndexTypesRoutePreservesUnchangedUIContract(t *testing.T) {
 		response,
 		currentIndexTypesRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/007",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
 			"11",
 		),
 	)
 	if response.Code != http.StatusOK ||
 		response.Header().Get("Content-Type") != "application/json" ||
-		reader.calls != 1 || reader.projectID != 7 || permissionCalls != 1 {
+		reader.calls != 1 || reader.projectID != objectids.ProjectIDFromTestNumber(7) || permissionCalls != 1 {
 		t.Fatalf(
-			"status=%d reader=%d project=%d permission=%d body=%q",
+			"status=%d reader=%d project=%s permission=%d body=%q",
 			response.Code,
 			reader.calls,
 			reader.projectID,
@@ -174,13 +174,13 @@ func TestCurrentIndexTypesRouteAuthenticatesAndAuthorizesBeforeSnapshotRead(
 		{
 			name:       "missing authentication",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:       "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:          "inactive principal",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			// A real suspension carries auth.ErrPrincipalInactive; only that
 			// answer is a 401, because a database fault must not read as one
@@ -192,30 +192,30 @@ func TestCurrentIndexTypesRouteAuthenticatesAndAuthorizesBeforeSnapshotRead(
 		{
 			name:          "permission denied",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			wantStatus:    http.StatusForbidden,
 		},
 		{
-			name:          "zero project denied",
+			name:          "nil GUID project denied",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/0",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000000",
 			authenticated: true,
 			allowed:       true,
 			wantStatus:    http.StatusForbidden,
 		},
 		{
-			name:          "nonnumeric project is not a route",
+			name:          "project that is no GUID answers like an unknown project",
 			method:        http.MethodGet,
 			path:          "/api/v2/elitea_core/index_types/prompt_lib/not-an-id",
 			authenticated: true,
 			allowed:       true,
-			wantStatus:    http.StatusNotFound,
+			wantStatus:    http.StatusForbidden,
 		},
 		{
 			name:          "wrong mode is not exposed",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/default/7",
+			path:          "/api/v2/elitea_core/index_types/default/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			allowed:       true,
 			wantStatus:    http.StatusNotFound,
@@ -223,7 +223,7 @@ func TestCurrentIndexTypesRouteAuthenticatesAndAuthorizesBeforeSnapshotRead(
 		{
 			name:          "post is not exposed",
 			method:        http.MethodPost,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			allowed:       true,
 			wantStatus:    http.StatusMethodNotAllowed,
@@ -317,7 +317,7 @@ func TestCurrentIndexTypesRoutePreservesEmptyCategoriesAndSafeFailure(
 		response,
 		currentIndexTypesRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/7",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
 			"11",
 		),
@@ -355,7 +355,7 @@ func TestCurrentIndexTypesRoutePreservesEmptyCategoriesAndSafeFailure(
 		response,
 		currentIndexTypesRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/7",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
 			"11",
 		),
@@ -436,7 +436,7 @@ func TestCurrentIndexTypesRouteRejectsIncompleteComposition(t *testing.T) {
 		response,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/7",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			nil,
 		),
 	)

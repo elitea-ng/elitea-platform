@@ -23,12 +23,12 @@ import { GovernanceDialog } from '../ui/GovernanceDialog';
 import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
 const CORE = `${BASE}/elitea_core`;
 
 const REGISTRY: AgentRegistryRecord = {
-  project_id: 2,
-  application_id: 7,
+  project_id: '00000002-0000-4000-8001-000000000000',
+  application_id: '00000007-0000-4000-8001-000000000000',
   application_name: 'Audit Agent',
   business_owner_id: 4,
   technical_owner_id: 4,
@@ -49,11 +49,11 @@ const REGISTRY: AgentRegistryRecord = {
 
 const CHANGE: AgentChangeRequest = {
   id: 41,
-  application_id: 7,
+  application_id: '00000007-0000-4000-8001-000000000000',
   kind: 'release',
   state: 'submitted',
   risk_tier: 'medium',
-  candidate_version_id: 11,
+  candidate_version_id: '00000011-0000-4000-8001-000000000000',
   candidate_revision_id: 3,
   version_name: 'v2',
   category: 'Development',
@@ -112,7 +112,7 @@ beforeEach(() => {
     http.get(`${CORE}/release_gates/prompt_lib/:p/:a/:gate`, () =>
       HttpResponse.json({
         id: 12,
-        application_id: 7,
+        application_id: '00000007-0000-4000-8001-000000000000',
         kind: 'change',
         candidate_version_id: 11,
         current_release_id: 5,
@@ -154,7 +154,7 @@ function controls() {
       entityId="7"
       entityName="Audit Agent"
       tab="all"
-      activeVersionId="11"
+      activeVersionId={'00000011-0000-4000-8001-000000000000'}
       activeVersionStatus="draft"
     />
   );
@@ -199,12 +199,12 @@ describe('Publish of a governed agent', () => {
     );
     expect(calls[0]?.body).toEqual({
       kind: 'release',
-      version_id: 11,
+      version_id: '00000011-0000-4000-8001-000000000000',
       version_name: 'v2',
       category: 'Development',
       summary: 'Adds the refund policy.',
     });
-    expect(calls[1]?.url).toContain('/change_requests/prompt_lib/2/7/41/submit');
+    expect(calls[1]?.url).toContain('/change_requests/prompt_lib/00000002-0000-4000-8001-000000000000/7/41/submit');
   });
 
   it('opens the same dialog when a direct publish answers 409 change_request_required', async () => {
@@ -264,7 +264,7 @@ describe('Governance dialog', () => {
       <GovernanceDialog
         open
         projectId={PROJECT}
-        applicationId={7}
+        applicationId={'00000007-0000-4000-8001-000000000000'}
         onClose={() => {}}
       />,
     );
@@ -292,7 +292,7 @@ describe('Governance dialog', () => {
         return HttpResponse.json({
           change_request: { ...CHANGE, state: 'published' },
           complete: true,
-          published: { version_id: 15, release_id: 6, version_name: 'v2' },
+          published: { version_id: '00000015-0000-4000-8001-000000000000', release_id: 6, version_name: 'v2' },
         });
       }),
     );
@@ -338,7 +338,7 @@ describe('Governance dialog', () => {
       <GovernanceDialog
         open
         projectId={PROJECT}
-        applicationId={7}
+        applicationId={'00000007-0000-4000-8001-000000000000'}
         onClose={() => {}}
       />,
     );

@@ -10,10 +10,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
@@ -37,12 +37,12 @@ type SandboxBundleScope struct {
 	key string
 }
 
-func NewSandboxBundleScope(tenant string, project int32) (SandboxBundleScope, error) {
-	if tenant == "" || len(tenant) > 256 || strings.ContainsRune(tenant, 0) || !utf8.ValidString(tenant) || project <= 0 {
+func NewSandboxBundleScope(tenant string, project objectids.ProjectID) (SandboxBundleScope, error) {
+	if tenant == "" || len(tenant) > 256 || strings.ContainsRune(tenant, 0) || !utf8.ValidString(tenant) || !project.Valid() {
 		return SandboxBundleScope{}, ErrContentUnauthorized
 	}
 	digest := sha256.Sum256([]byte(tenant))
-	return SandboxBundleScope{key: hex.EncodeToString(digest[:]) + "/" + strconv.FormatInt(int64(project), 10)}, nil
+	return SandboxBundleScope{key: hex.EncodeToString(digest[:]) + "/" + project.String()}, nil
 }
 
 type sandboxBundleFile struct {

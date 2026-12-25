@@ -14,7 +14,7 @@ import { AnalyticsAgentDetailed } from './AnalyticsAgentDetailed';
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
-const DETAIL_URL = `${BASE}/elitea_core/analytics_agent_detail/prompt_lib/7`;
+const DETAIL_URL = `${BASE}/elitea_core/analytics_agent_detail/prompt_lib/00000007-0000-4000-8001-000000000000`;
 const ZERO_KPIS = {
   unique_users: 0,
   total_project_users: 0,
@@ -44,7 +44,7 @@ describe('AnalyticsAgentDetailed', () => {
     server.use(http.get(DETAIL_URL, async () => new Promise(() => {})));
     const { getByRole } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
@@ -77,7 +77,7 @@ describe('AnalyticsAgentDetailed', () => {
     );
     const { findByText, getByText } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
@@ -97,7 +97,7 @@ describe('AnalyticsAgentDetailed', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
@@ -115,7 +115,7 @@ describe('AnalyticsAgentDetailed', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         agentName="Research Agent"
         dateFrom={RANGE.dateFrom}
@@ -135,7 +135,7 @@ describe('AnalyticsAgentDetailed', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         agentName="Research Agent"
         dateFrom={RANGE.dateFrom}
@@ -161,7 +161,7 @@ describe('AnalyticsAgentDetailed', () => {
     );
     const { findByText, getByText } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
@@ -189,7 +189,7 @@ describe('AnalyticsAgentDetailed', () => {
     const onBack = vi.fn();
     const { findByRole } = renderScreen(
       <AnalyticsAgentDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         applicationId="app1"
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}

@@ -3,20 +3,15 @@ package authsvc
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The runtime's tokens are minted NEW, in the v2 format, with a purpose and
@@ -35,43 +30,43 @@ VALUES
     (8, 'actor-expired@example.test', false),
     (9, 'actor-no-pat@example.test', false),
     (10, 'actor-suspended@example.test', true),
-    (74, 'system_user_42@centry.user', false),
-    (75, 'system_user_43@centry.user', false),
-    (76, 'system_user_44@centry.user', false),
-    (77, 'system_user_45@centry.user', true),
-    (78, 'system_user_46@centry.user', false),
-    (79, 'system_user_47@centry.user', false),
-    (80, 'system_user_48@centry.user', false);
+    (74, 'system_user_00000000-0000-0000-0000-000000000042@centry.user', false),
+    (75, 'system_user_00000000-0000-0000-0000-000000000043@centry.user', false),
+    (76, 'system_user_00000000-0000-0000-0000-000000000044@centry.user', false),
+    (77, 'system_user_00000000-0000-0000-0000-000000000045@centry.user', true),
+    (78, 'system_user_00000000-0000-0000-0000-000000000046@centry.user', false),
+    (79, 'system_user_00000000-0000-0000-0000-000000000047@centry.user', false),
+    (80, 'system_user_00000000-0000-0000-0000-000000000048@centry.user', false);
 
 INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups, create_success, suspended
 ) VALUES
-    (42, 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (43, 'expired-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (44, 'no-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (45, 'suspended-system-user', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (46, 'suspended-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true),
-    (47, 'active-cross-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (48, 'missing-system-role', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false);
+    ('00000000-0000-0000-0000-000000000042', 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000043', 'expired-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000044', 'no-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000045', 'suspended-system-user', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000046', 'suspended-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true),
+    ('00000000-0000-0000-0000-000000000047', 'active-cross-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000048', 'missing-system-role', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false);
 
 INSERT INTO public.auth_core__project_role (id, project_id, name)
 VALUES
-    (142, 42, 'system'),
-    (143, 43, 'system'),
-    (144, 44, 'system'),
-    (145, 45, 'system'),
-    (146, 46, 'system'),
-    (147, 47, 'system'),
-    (148, 48, 'system');
+    (142, '00000000-0000-0000-0000-000000000042', 'system'),
+    (143, '00000000-0000-0000-0000-000000000043', 'system'),
+    (144, '00000000-0000-0000-0000-000000000044', 'system'),
+    (145, '00000000-0000-0000-0000-000000000045', 'system'),
+    (146, '00000000-0000-0000-0000-000000000046', 'system'),
+    (147, '00000000-0000-0000-0000-000000000047', 'system'),
+    (148, '00000000-0000-0000-0000-000000000048', 'system');
 
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES
-    (42, 74, 142),
-    (43, 75, 143),
-    (44, 76, 144),
-    (45, 77, 145),
-    (46, 78, 146),
-    (47, 79, 147);
+    ('00000000-0000-0000-0000-000000000042', 74, 142),
+    ('00000000-0000-0000-0000-000000000043', 75, 143),
+    ('00000000-0000-0000-0000-000000000044', 76, 144),
+    ('00000000-0000-0000-0000-000000000045', 77, 145),
+    ('00000000-0000-0000-0000-000000000046', 78, 146),
+    ('00000000-0000-0000-0000-000000000047', 79, 147);
 
 -- Legacy rows an earlier release wrote. The minter must not use them.
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
@@ -114,14 +109,14 @@ VALUES
 		}
 	}
 
-	if _, err := minter.MintProjectSystemToken(ctx, 44); err != nil {
+	if _, err := minter.MintProjectSystemToken(ctx, objectids.ProjectIDFromTestNumber(44)); err != nil {
 		t.Fatalf("a project whose system identity holds no token row gets one: %v", err)
 	}
-	systemToken, err := minter.MintProjectSystemToken(ctx, 42)
+	systemToken, err := minter.MintProjectSystemToken(ctx, objectids.ProjectIDFromTestNumber(42))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if systemToken.ProjectID() != 42 || systemToken.UserID() != 74 {
+	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != 74 {
 		t.Fatalf("project-system identity = project %d, user %d", systemToken.ProjectID(), systemToken.UserID())
 	}
 	systemPrincipal, err := validator.ValidateToken(ctx, systemToken.Token())
@@ -133,12 +128,12 @@ VALUES
 	}
 	assertPurposeRow(ctx, t, pool, systemPrincipal.TokenID, PurposeProjectSystem, before)
 
-	for _, projectID := range []objectids.ProjectID{45, 46, 48, 49} {
+	for _, projectID := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(45), objectids.ProjectIDFromTestNumber(46), objectids.ProjectIDFromTestNumber(48), objectids.ProjectIDFromTestNumber(49)} {
 		if _, err := minter.MintProjectSystemToken(ctx, projectID); !errors.Is(err, ErrTokenRejected) {
 			t.Fatalf("project %d error = %v, want ErrTokenRejected", projectID, err)
 		}
 	}
-	if userID, err := minter.CheckProjectSystemIdentity(ctx, 42); err != nil || userID != 74 {
+	if userID, err := minter.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromTestNumber(42)); err != nil || userID != 74 {
 		t.Fatalf("CheckProjectSystemIdentity = %d, %v", userID, err)
 	}
 
@@ -197,72 +192,5 @@ SELECT purpose, expires, secret_hash IS NOT NULL FROM public.auth_core__token WH
 
 func newProjectSystemPATTestDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	t.Cleanup(cancel)
-
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-
-	databaseName := fmt.Sprintf("elitea_index_identity_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		_, _ = adminPool.Exec(cleanupCtx,
-			`SELECT pg_terminate_backend(pid)
-			 FROM pg_stat_activity
-			 WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+identifier)
-	})
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// GetActivePATPrincipalByUUID LEFT JOINs elitea_identity.token_project_binding
-	// on every credential validation (ADR-0018). A database without that table
-	// answers every token with 42P01, so the harness applies the REAL migration
-	// rather than a hand-copied projection.
-	bindingMigration, err := platformmigrations.Files.ReadFile("shared/0071_token_project_binding.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(bindingMigration)); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"shared/0369_pat_secret_hash.sql", "shared/0375_pat_purpose.sql"} {
-		body, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

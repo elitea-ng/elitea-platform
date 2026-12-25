@@ -21,18 +21,18 @@ func TestApplicationRelationRefusesNonNumericIDs(t *testing.T) {
 		eliteacore.NewHandler(nil).UpdateApplicationRelation)
 
 	for name, body := range map[string]string{
-		"word application id":    `{"application_id":"abc","version_id":7,"has_relation":true}`,
-		"word version id":        `{"application_id":7,"version_id":"seven","has_relation":true}`,
-		"float string":           `{"application_id":"1.5","version_id":7,"has_relation":true}`,
-		"zero":                   `{"application_id":0,"version_id":7,"has_relation":true}`,
-		"negative string":        `{"application_id":"-3","version_id":7,"has_relation":true}`,
-		"object":                 `{"application_id":{"id":1},"version_id":7,"has_relation":true}`,
-		"missing application id": `{"version_id":7,"has_relation":true}`,
-		"null version id":        `{"application_id":7,"version_id":null,"has_relation":true}`,
+		"word application id":    `{"application_id":"abc","version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"word version id":        `{"application_id":"00000000-0000-0000-0000-000000000007","version_id":"seven","has_relation":true}`,
+		"float string":           `{"application_id":"1.5","version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"zero":                   `{"application_id":"00000000-0000-0000-0000-000000000000","version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"negative string":        `{"application_id":"-3","version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"object":                 `{"application_id":{"id":1},"version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"missing application id": `{"version_id":"00000000-0000-0000-0000-000000000007","has_relation":true}`,
+		"null version id":        `{"application_id":"00000000-0000-0000-0000-000000000007","version_id":null,"has_relation":true}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPatch,
-				"/elitea_core/application_relation/prompt_lib/1/2/3", strings.NewReader(body))
+				"/elitea_core/application_relation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3", strings.NewReader(body))
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusBadRequest {

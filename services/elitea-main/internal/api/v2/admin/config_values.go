@@ -104,6 +104,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -974,6 +975,13 @@ func validateFieldValue(key string, field map[string]any, value any) string {
 		if len(text) > maxConfigValueBytes {
 			return fmt.Sprintf("%q is too long", key)
 		}
+		if format, _ := field["format"].(string); format == "guid" {
+			// Empty is "not chosen". Anything else is the lower-case GUID of an
+			// object: a number or other text names nothing.
+			if _, ok := objectids.Param[objectids.ObjectID](text); !ok && text != "" {
+				return fmt.Sprintf("%q must be a GUID", key)
+			}
+		}
 		if format, _ := field["format"].(string); format == "html" {
 			if reason := validateSplashHTML(key, text); reason != "" {
 				return reason
@@ -1098,8 +1106,14 @@ func validateArrayItems(key string, field map[string]any, entries []any) string 
 	for index, entry := range entries {
 		switch itemType {
 		case "string":
-			if _, ok := entry.(string); !ok {
+			text, ok := entry.(string)
+			if !ok {
 				return fmt.Sprintf("%q[%d] must be a string", key, index)
+			}
+			if format, _ := items["format"].(string); format == "guid" {
+				if _, ok := objectids.Param[objectids.ObjectID](text); !ok {
+					return fmt.Sprintf("%q[%d] must be a GUID", key, index)
+				}
 			}
 		case "integer":
 			// JSON numbers decode as float64. An integer field that was sent

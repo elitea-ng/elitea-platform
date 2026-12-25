@@ -180,7 +180,7 @@ func (h *remoteToolkitHandler) runPlatformTool(
 	case ReplayInProgress:
 		call.outcome = "in_progress"
 		desktopwire.WriteJSON(writer, http.StatusConflict, map[string]any{
-			"ok": false, "error": "remote_toolkit_in_progress", "toolkit_id": 0,
+			"ok": false, "error": "remote_toolkit_in_progress", "toolkit_id": nil,
 			"message": "The call with this Idempotency-Key is still running. Retry later with the same key and body; " +
 				"the retry answers its result once it finishes. It never runs the tool again.",
 		})
@@ -207,7 +207,7 @@ func (h *remoteToolkitHandler) runPlatformTool(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(request.Context()), platformToolTimeout)
 	defer cancel()
 	result, err := h.platform.CallPlatformTool(request.WithContext(ctx), PlatformToolCall{
-		ProjectID: objectids.ProjectIDFromInt64(call.project), ToolkitType: call.toolkitType, ToolName: call.toolName, Arguments: arguments,
+		ProjectID: call.project, ToolkitType: call.toolkitType, ToolName: call.toolName, Arguments: arguments,
 	})
 	if err != nil {
 		release()
@@ -296,7 +296,7 @@ func writePlatformReplay(writer http.ResponseWriter, call *remoteCall, result Pl
 		outcome = "succeeded"
 	}
 	desktopwire.WriteJSON(writer, http.StatusOK, map[string]any{
-		"ok": false, "toolkit_id": 0, "toolkit_type": call.toolkitType, "tool_name": call.toolName,
+		"ok": false, "toolkit_id": nil, "toolkit_type": call.toolkitType, "tool_name": call.toolName,
 		"status": "tool_error", "result_omitted": true, "replayed_status": result.Status,
 		"error": "This call already ran with this Idempotency-Key (it " + outcome + ", HTTP " + strconv.Itoa(result.Status) +
 			"), and its result was too large to keep for a retry. It was not run again.",
@@ -320,7 +320,7 @@ func platformOutcome(result PlatformToolResult) string {
 // shapes a saved toolkit's run answers.
 func platformAnswer(call *remoteCall, result PlatformToolResult) (int, map[string]any) {
 	body := map[string]any{
-		"ok": false, "toolkit_id": 0, "toolkit_type": call.toolkitType, "tool_name": call.toolName,
+		"ok": false, "toolkit_id": nil, "toolkit_type": call.toolkitType, "tool_name": call.toolName,
 	}
 	switch {
 	case result.Disabled:

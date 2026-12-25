@@ -3,12 +3,10 @@ package eliteacore
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
@@ -47,18 +45,18 @@ func legacyApplicationToolsExists(ctx context.Context, q relationQuerier, schema
 	return repos.LegacyApplicationToolsExists(ctx, q, schema)
 }
 
-func listApplicationToolReferences(ctx context.Context, q relationQuerier, schema, parentVersionID string) ([]applicationToolReference, error) {
+func listApplicationToolReferences(ctx context.Context, q relationQuerier, schema string, parentVersionID objectids.ApplicationVersionID) ([]applicationToolReference, error) {
 	return repos.ListApplicationToolReferences(ctx, q, schema, parentVersionID)
 }
 
 // insertApplicationToolReference writes one sub-agent reference: the tool row
 // and its mapping to the parent version. The settings shape is the freeze's
 // contract (freezeCurrentStoredApplicationReference admits exactly
-// {application_id, application_version_id}, as NUMBERS).
+// {application_id, application_version_id}, as GUID strings).
 func insertApplicationToolReference(
 	ctx context.Context, q relationQuerier, schema string,
 	parentVersionID objectids.ApplicationVersionID, name string,
-	childAppID int64, childVersionID objectids.ApplicationVersionID,
+	childAppID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID,
 	ownerProjectID objectids.ProjectID, authorID int64,
 ) error {
 	settingsJSON, err := json.Marshal(map[string]any{
@@ -90,15 +88,23 @@ func insertApplicationToolReference(
 
 // deleteApplicationToolReferences removes sub-agent references from one
 // parent version and returns how many mappings it removed. When childAppID
-// and childVersionID are non-empty only that pair is detached; empty strings
-// detach every sub-agent reference of the version.
+// and childVersionID are set only that pair is detached; the zero ids detach
+// every sub-agent reference of the version.
 //
 // The mapping goes first and the tool row goes second, and the tool row goes
 // ONLY when nothing references it any more: publish CLONES mappings onto the
 // published version reusing the same tool_id, and `entity_tool_mapping.tool_id`
 // cascades on tool deletion — so the old single-statement "delete the tool
 // row" detach silently stripped the child from every published clone as well.
-func deleteApplicationToolReferences(ctx context.Context, q relationQuerier, schema, parentVersionID, childAppID, childVersionID string) (int64, error) {
+func deleteApplicationToolReferences(ctx context.Context, q relationQuerier, schema string, parentVersionID objectids.ApplicationVersionID, childAppID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID) (int64, error) {
+	// The settings hold the ids as GUID text; "" matches every reference.
+	var appText, versionText string
+	if !childAppID.IsZero() {
+		appText = childAppID.String()
+	}
+	if !childVersionID.IsZero() {
+		versionText = childVersionID.String()
+	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`
 		DELETE FROM %s.entity_tool_mapping AS mapping
 		USING %s.elitea_tools AS tool
@@ -109,13 +115,13 @@ func deleteApplicationToolReferences(ctx context.Context, q relationQuerier, sch
 		  AND ($2 = '' OR tool.settings->>'application_id' = $2)
 		  AND ($3 = '' OR %s = $3)
 		RETURNING mapping.tool_id`, schema, schema, applicationToolSettingsVersionSQL),
-		parentVersionID, childAppID, childVersionID)
+		parentVersionID, appText, versionText)
 	if err != nil {
 		return 0, err
 	}
-	toolIDs := []int64{}
+	toolIDs := []objectids.ToolkitID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return 0, err
@@ -155,7 +161,7 @@ func deleteApplicationToolReferences(ctx context.Context, q relationQuerier, sch
 			  AND tool.type = 'application'
 			  AND ($2 = '' OR tool.settings->>'application_id' = $2)
 			  AND ($3 = '' OR %s = $3)`, schema, applicationToolSettingsVersionSQL),
-			parentVersionID, childAppID, childVersionID)
+			parentVersionID, appText, versionText)
 		if err != nil {
 			return removed, err
 		}
@@ -164,35 +170,14 @@ func deleteApplicationToolReferences(ctx context.Context, q relationQuerier, sch
 	return removed, nil
 }
 
-// applicationRelationRequest is the PATCH body, typed so a numeric id is an
-// integer end to end. The previous map[string]any body put ids through
-// fmt.Sprintf("%v", float64), which renders 1234567 as "1.234567e+06" and a
-// missing id as "<nil>" — both refused by Postgres, both surfacing as 500s.
-//
-// The contract (v2.yaml ApplicationRelationUpdateRequest) and the legacy
-// runtime both accept an id as a JSON number OR a numeric string ("42"). A
-// plain *int64 refused the string form with 400, so each id decodes through
-// relationID, which takes either form and still refuses anything else.
+// applicationRelationRequest is the PATCH body, typed so an id is a GUID end
+// to end. The contract (v2.yaml ApplicationRelationUpdateRequest) says
+// `format: uuid`; a number or other text is a malformed body (400), as for any
+// typed body.
 type applicationRelationRequest struct {
-	ApplicationID *relationID `json:"application_id"`
-	VersionID     *relationID `json:"version_id"`
-	HasRelation   bool        `json:"has_relation"`
-}
-
-// relationID is a positive id sent as a JSON number or a numeric string. A
-// JSON null leaves the pointer field nil (encoding/json never calls the
-// method for null), so the "required" check below still sees it as missing.
-type relationID int64
-
-var errInvalidRelationID = errors.New("relation id must be a positive integer or numeric string")
-
-func (id *relationID) UnmarshalJSON(raw []byte) error {
-	value, present, err := decodeOptionalPositiveInt32(raw)
-	if err != nil || !present {
-		return errInvalidRelationID
-	}
-	*id = relationID(value)
-	return nil
+	ApplicationID *objectids.ApplicationID        `json:"application_id"`
+	VersionID     *objectids.ApplicationVersionID `json:"version_id"`
+	HasRelation   bool                            `json:"has_relation"`
 }
 
 // UpdateApplicationRelation attaches (or detaches) the CHILD agent named by
@@ -204,8 +189,8 @@ func (id *relationID) UnmarshalJSON(raw []byte) error {
 // router bound PATCH to the READ handler. Both halves are fixed together.
 func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	childAppID := chi.URLParam(r, "appID")
-	childVersionID := chi.URLParam(r, "versionID")
+	childAppText := chi.URLParam(r, "appID")
+	childVersionText := chi.URLParam(r, "versionID")
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -227,13 +212,17 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		})
 		return
 	}
-	parentVersionID := int64(*body.VersionID)
+	parentVersionID := *body.VersionID
 
-	ownerProjectID, err := strconv.Atoi(projectID)
-	if err != nil || ownerProjectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	ownerProjectID, known := objectids.Param[objectids.ProjectID](projectID)
+	if !known {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
+	// A child id that is not a GUID is an unknown child: the zero id matches
+	// no row, so the lookups below answer as they do for a GUID nobody has.
+	childAppID, _ := objectids.Param[objectids.ApplicationID](childAppText)
+	childVersionID, _ := objectids.Param[objectids.ApplicationVersionID](childVersionText)
 
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -264,7 +253,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 	}
 	// The body names the parent twice. A version of ANOTHER application must
 	// not be edited because a client sent a stale or wrong application_id.
-	if parentApplicationID.Int64() != int64(*body.ApplicationID) {
+	if parentApplicationID != *body.ApplicationID {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "the parent version does not belong to application_id",
 		})
@@ -288,8 +277,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		// The union read, not a bespoke EXISTS: a legacy-migrated tenant can
 		// hold the same reference in the legacy table, and attaching a second
 		// copy on top of it would double the child in every reader.
-		existing, err := listApplicationToolReferences(
-			ctx, transaction, s, strconv.FormatInt(parentVersionID, 10))
+		existing, err := listApplicationToolReferences(ctx, transaction, s, parentVersionID)
 		if err != nil {
 			slog.ErrorContext(ctx, "application relation: duplicate check failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation lookup failed"})
@@ -308,7 +296,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		// FOR SHARE: a re-point of this version (delete with a replacement)
 		// locks it FOR UPDATE, so it cannot move a reference it never walked.
 		var childName string
-		var childAuthorID int
+		var childAuthorID int64
 		var childHasSwarm bool
 		err = transaction.QueryRow(ctx, fmt.Sprintf(`
 			SELECT app.name, version.author_id, %s
@@ -331,35 +319,24 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 			return
 		}
 
-		childAppNumber, err := strconv.ParseInt(childAppID, 10, 64)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid agent id"})
-			return
-		}
-		childVersionNumber, err := strconv.ParseInt(childVersionID, 10, 64)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid agent version id"})
-			return
-		}
-
 		// FU-244: refuse an attach that breaks a composition bound the Worker
 		// enforces (a circular reference, nesting past its tier, depth or scope
 		// bounds, the hop budget, a pausing pipeline under a pipeline's Agent
 		// node), naming the path, instead of letting every run fail later. The
 		// parent is walked as it would be stored, with the new attachment, before
 		// anything is written, under the parent row lock taken above.
-		if refused := h.refuseComposition(ctx, w, transaction, s, parentApplicationID, objectids.ApplicationVersionIDFromInt64(parentVersionID),
+		if refused := h.refuseComposition(ctx, w, transaction, s, parentApplicationID, parentVersionID,
 			applicationcomposition.Attachment{
 				Alias:    childName,
-				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(childAppNumber), VersionID: objectids.ApplicationVersionIDFromInt64(childVersionNumber)},
+				Identity: applicationcomposition.Identity{ApplicationID: childAppID, VersionID: childVersionID},
 			}); refused {
 			return
 		}
 
 		if err := insertApplicationToolReference(
-			ctx, transaction, s, objectids.ApplicationVersionIDFromInt64(parentVersionID), childName,
-			childAppNumber, objectids.ApplicationVersionIDFromInt64(childVersionNumber),
-			objectids.ProjectIDFromInt64(int64(ownerProjectID)), int64(childAuthorID),
+			ctx, transaction, s, parentVersionID, childName,
+			childAppID, childVersionID,
+			ownerProjectID, childAuthorID,
 		); err != nil {
 			slog.ErrorContext(ctx, "application relation: attach failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation write failed"})
@@ -367,14 +344,13 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		}
 		// The attach creates the pending delegation grant of the edge in the
 		// same transaction (ADR-0044 amendment 1, A1.2 rule 2).
-		if err := h.delegationHook(ctx, transaction, true, projectID, parentApplicationID, parentAgentType, objectids.ApplicationIDFromInt64(childAppNumber), objectids.ApplicationVersionIDFromInt64(childVersionNumber)); err != nil {
+		if err := h.delegationHook(ctx, transaction, true, ownerProjectID, parentApplicationID, parentAgentType, childAppID, childVersionID); err != nil {
 			slog.ErrorContext(ctx, "application relation: delegation grant failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation write failed"})
 			return
 		}
 	} else {
-		removed, err := deleteApplicationToolReferences(
-			ctx, transaction, s, strconv.FormatInt(parentVersionID, 10), childAppID, childVersionID)
+		removed, err := deleteApplicationToolReferences(ctx, transaction, s, parentVersionID, childAppID, childVersionID)
 		if err != nil {
 			slog.ErrorContext(ctx, "application relation: detach failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation delete failed"})
@@ -386,8 +362,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such relation on this version"})
 			return
 		}
-		childAppNumber, _ := strconv.ParseInt(childAppID, 10, 64)
-		if err := h.delegationHook(ctx, transaction, false, projectID, parentApplicationID, parentAgentType, objectids.ApplicationIDFromInt64(childAppNumber), 0); err != nil {
+		if err := h.delegationHook(ctx, transaction, false, ownerProjectID, parentApplicationID, parentAgentType, childAppID, objectids.ApplicationVersionID{}); err != nil {
 			slog.ErrorContext(ctx, "application relation: delegation grant revoke failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation delete failed"})
 			return
@@ -400,8 +375,8 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"application_id": childAppID,
-		"version_id":     childVersionID,
+		"application_id": childAppText,
+		"version_id":     childVersionText,
 		"has_relation":   body.HasRelation,
 	})
 }
@@ -410,19 +385,15 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 // the edge from the parent to the child, in the relation's transaction. The
 // edge is a pipeline child when the parent is a pipeline and an agent tool
 // otherwise. Without a composed hook, or a signed-in user, it does nothing.
-func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, projectID string, parentApplicationID objectids.ApplicationID,
+func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, project objectids.ProjectID, parentApplicationID objectids.ApplicationID,
 	parentAgentType string, childApplicationID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID) error {
-	if h.delegation == nil || childApplicationID <= 0 {
-		return nil
-	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
+	if h.delegation == nil || childApplicationID.IsZero() || !project.Valid() {
 		return nil
 	}
 	principal, _ := auth.UserFromContext(ctx)
 	actor, _ := principal.OwningUserID()
 	event := repos.DelegationAttach{
-		ProjectID: objectids.ProjectIDFromInt64(project), CallerID: parentApplicationID.Int64(), CalleeID: childApplicationID.Int64(), CalleeVersionID: childVersionID,
+		ProjectID: project, CallerID: parentApplicationID, CalleeID: childApplicationID, CalleeVersionID: childVersionID,
 		Pipeline: parentAgentType == "pipeline", Actor: actor,
 	}
 	// A savepoint: a grant that cannot be recorded (a read of the callee, an
@@ -466,14 +437,4 @@ func (h *Handler) refuseComposition(ctx context.Context, w http.ResponseWriter, 
 		return true
 	}
 	return false
-}
-
-// jsonNumberIfNumeric turns a stored id string into the NUMBER the freeze's
-// settings contract expects, passing non-numeric input through untouched so a
-// malformed legacy row degrades to the string it actually holds.
-func jsonNumberIfNumeric(value string) any {
-	if number, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return number
-	}
-	return value
 }

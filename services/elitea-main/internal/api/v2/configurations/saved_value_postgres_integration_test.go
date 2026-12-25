@@ -19,7 +19,7 @@ import (
 func TestASavedConfigurationKeepsItsValueWithItsAddress(t *testing.T) {
 	pool := newStoredCheckPool(t)
 	router := storedCheckRouter(t, pool, &fakeConnectionChecker{})
-	list := fmt.Sprintf("/api/v2/configurations/configurations/%d", storedCheckProject)
+	list := fmt.Sprintf("/api/v2/configurations/configurations/%s", storedCheckProject.String())
 	const one, two = "https://one.example.test", "https://two.example.test"
 
 	created := purgeDo(t, router, http.MethodPost, list, map[string]any{
@@ -35,7 +35,7 @@ func TestASavedConfigurationKeepsItsValueWithItsAddress(t *testing.T) {
 	}
 	var saved string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT data->>'access_token' FROM p_%d.configuration WHERE id = $1`, storedCheckProject), row.ID).Scan(&saved); err != nil ||
+		`SELECT data->>'access_token' FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), row.ID).Scan(&saved); err != nil ||
 		!savedvalue.IsSealed(saved) {
 		t.Fatalf("the row holds %q (%v)", saved, err)
 	}
@@ -43,7 +43,7 @@ func TestASavedConfigurationKeepsItsValueWithItsAddress(t *testing.T) {
 		return map[string]any{"base_url": address, "access_token": value}
 	}
 	path := purgeConfigurationPath(row.ID)
-	check := fmt.Sprintf("/api/v2/configurations/check_connection/%d/github", storedCheckProject)
+	check := fmt.Sprintf("/api/v2/configurations/check_connection/%s/github", storedCheckProject.String())
 	for _, step := range []struct {
 		name, method, path string
 		body               any
@@ -96,8 +96,8 @@ func TestAPlatformProviderKeepsItsKeyWithItsAddress(t *testing.T) {
 			})
 			if form.stored != "" {
 				if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-					`UPDATE p_%d.configuration SET data = jsonb_set(data, '{api_key}', to_jsonb($2::text)) WHERE id = $1`,
-					storedCheckProject), id, form.stored); err != nil {
+					`UPDATE %s.configuration SET data = jsonb_set(data, '{api_key}', to_jsonb($2::text)) WHERE id = $1`,
+					schemaOf(storedCheckProject)), id, form.stored); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -160,7 +160,7 @@ func TestAPlatformProviderOfAnOlderReleaseMoves(t *testing.T) {
 		id := createAdminProvider(t, router, map[string]any{
 			"elitea_title": test.name, "type": "vllm", "data": map[string]any{"api_base": "https://one.example.test"}})
 		if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-			`UPDATE p_%d.configuration SET data = $2::jsonb WHERE id = $1`, storedCheckProject), id, test.data); err != nil {
+			`UPDATE %s.configuration SET data = $2::jsonb WHERE id = $1`, schemaOf(storedCheckProject)), id, test.data); err != nil {
 			t.Fatal(err)
 		}
 		path := fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id)
@@ -213,8 +213,8 @@ func TestAProjectProviderCredentialKeepsItsKeyWithItsAddress(t *testing.T) {
 		"data": map[string]any{"api_base": one, "api_key": "typed-value-1"},
 	})
 	saved := sealedReference(t, storedProviderData(t, pool, id), "api_key")
-	list := fmt.Sprintf("/api/v2/configurations/configurations/%d", storedCheckProject)
-	check := fmt.Sprintf("/api/v2/configurations/check_connection/%d/open_ai", storedCheckProject)
+	list := fmt.Sprintf("/api/v2/configurations/configurations/%s", storedCheckProject.String())
+	check := fmt.Sprintf("/api/v2/configurations/check_connection/%s/open_ai", storedCheckProject.String())
 	data := func(address string) map[string]any { return map[string]any{"api_base": address, "api_key": saved} }
 	for _, step := range []struct {
 		name, method, path string

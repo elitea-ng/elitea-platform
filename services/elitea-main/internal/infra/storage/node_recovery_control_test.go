@@ -68,7 +68,7 @@ func TestNodeRecoveryInspectionDoesNotRedeemCredentials(t *testing.T) {
 	data := []byte(`{"frozen":"fixture-definition"}`)
 	digest := sha256.Sum256(data)
 	s, err := NewMaterializingContentServerWithLimits(contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
-		return ContentAuthorization{InspectionOnly: true, ResourceProjectID: "7", InputBundleID: "bundle-1", CapabilityID: "agent.execute.application.v1", SemanticRole: "agent.execution_request", ExpectedDigest: digest, ExpectedLength: int64(len(data)), ExpectedMediaType: "application/json"}, nil
+		return ContentAuthorization{InspectionOnly: true, ResourceProjectID: "00000000-0000-0000-0000-000000000007", InputBundleID: "bundle-1", CapabilityID: "agent.execute.application.v1", SemanticRole: "agent.execution_request", ExpectedDigest: digest, ExpectedLength: int64(len(data)), ExpectedMediaType: "application/json"}, nil
 	}), contentStoreFunc(func(context.Context, string, string, string, string) (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(data)), nil
 	}), contentMaterializerFunc(func(context.Context, ContentAuthorization, []byte, int64) ([]byte, error) {

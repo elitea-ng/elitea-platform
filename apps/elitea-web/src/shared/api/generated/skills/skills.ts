@@ -189,7 +189,7 @@ export type getSkillTrustResponseError = (
 export type getSkillTrustResponse =
   getSkillTrustResponseSuccess | getSkillTrustResponseError;
 
-export const getGetSkillTrustUrl = (projectId: string, skillId: number) => {
+export const getGetSkillTrustUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill_trust/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -206,7 +206,7 @@ export const getGetSkillTrustUrl = (projectId: string, skillId: number) => {
  */
 export const getSkillTrust = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getSkillTrustResponse> => {
   return eliteaFetch<getSkillTrustResponse>(
@@ -220,7 +220,7 @@ export const getSkillTrust = async (
 
 export const getGetSkillTrustQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return [
     `/elitea_core/skill_trust/prompt_lib/${projectId}/${skillId}`,
@@ -238,7 +238,7 @@ export const getGetSkillTrustQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkillTrust>>, TError, TData>
@@ -293,7 +293,7 @@ export function useGetSkillTrust<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkillTrust>>, TError, TData>
@@ -323,7 +323,7 @@ export function useGetSkillTrust<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkillTrust>>, TError, TData>
@@ -353,7 +353,7 @@ export function useGetSkillTrust<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkillTrust>>, TError, TData>
@@ -379,7 +379,7 @@ export function useGetSkillTrust<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkillTrust>>, TError, TData>
@@ -459,7 +459,7 @@ export type trustSkillRevisionResponse =
 
 export const getTrustSkillRevisionUrl = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return `/elitea_core/skill_trust/prompt_lib/${projectId}/${skillId}`;
 };
@@ -477,7 +477,7 @@ export const getTrustSkillRevisionUrl = (
  */
 export const trustSkillRevision = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<trustSkillRevisionResponse> => {
@@ -518,7 +518,7 @@ export const trustSkillRevision = async (
 
 export const getTrustSkillRevisionQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest?: TrustSkillRevisionRequest,
 ) => {
   return [
@@ -539,7 +539,7 @@ export const getTrustSkillRevisionQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options?: {
     query?: Partial<
@@ -608,7 +608,7 @@ export function useTrustSkillRevision<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options: {
     query: Partial<
@@ -643,7 +643,7 @@ export function useTrustSkillRevision<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options?: {
     query?: Partial<
@@ -678,7 +678,7 @@ export function useTrustSkillRevision<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options?: {
     query?: Partial<
@@ -709,7 +709,7 @@ export function useTrustSkillRevision<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   trustSkillRevisionRequest: TrustSkillRevisionRequest,
   options?: {
     query?: Partial<
@@ -786,7 +786,7 @@ export type revokeSkillTrustResponseError = (
 export type revokeSkillTrustResponse =
   revokeSkillTrustResponseSuccess | revokeSkillTrustResponseError;
 
-export const getRevokeSkillTrustUrl = (projectId: string, skillId: number) => {
+export const getRevokeSkillTrustUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill_trust/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -799,7 +799,7 @@ export const getRevokeSkillTrustUrl = (projectId: string, skillId: number) => {
  */
 export const revokeSkillTrust = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<revokeSkillTrustResponse> => {
   return eliteaFetch<revokeSkillTrustResponse>(
@@ -813,7 +813,7 @@ export const revokeSkillTrust = async (
 
 export const getRevokeSkillTrustQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return [
     "DELETE",
@@ -827,7 +827,7 @@ export const getRevokeSkillTrustQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -877,7 +877,7 @@ export function useRevokeSkillTrust<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -906,7 +906,7 @@ export function useRevokeSkillTrust<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -935,7 +935,7 @@ export function useRevokeSkillTrust<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -960,7 +960,7 @@ export function useRevokeSkillTrust<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1353,7 +1353,7 @@ export type listApplicationSkillsResponse =
 
 export const getListApplicationSkillsUrl = (
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
 ) => {
   return `/elitea_core/application_skills/prompt_lib/${projectId}/${appVersionId}`;
 };
@@ -1378,7 +1378,7 @@ export const getListApplicationSkillsUrl = (
  */
 export const listApplicationSkills = async (
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listApplicationSkillsResponse> => {
   return eliteaFetch<listApplicationSkillsResponse>(
@@ -1392,7 +1392,7 @@ export const listApplicationSkills = async (
 
 export const getListApplicationSkillsQueryKey = (
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
 ) => {
   return [
     `/elitea_core/application_skills/prompt_lib/${projectId}/${appVersionId}`,
@@ -1405,7 +1405,7 @@ export const getListApplicationSkillsQueryOptions = <
     N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1459,7 +1459,7 @@ export function useListApplicationSkills<
     N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1488,7 +1488,7 @@ export function useListApplicationSkills<
     N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1517,7 +1517,7 @@ export function useListApplicationSkills<
     N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1542,7 +1542,7 @@ export function useListApplicationSkills<
     N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  appVersionId: number,
+  appVersionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2577,7 +2577,7 @@ export type uploadSkillIconForVersionResponse =
 
 export const getUploadSkillIconForVersionUrl = (
   projectId: string,
-  versionId: number,
+  versionId: string,
 ) => {
   return `/elitea_core/upload_skill_icon/prompt_lib/${projectId}/${versionId}`;
 };
@@ -2596,7 +2596,7 @@ export const getUploadSkillIconForVersionUrl = (
  */
 export const uploadSkillIconForVersion = async (
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<uploadSkillIconForVersionResponse> => {
@@ -2621,7 +2621,7 @@ export const uploadSkillIconForVersion = async (
 
 export const getUploadSkillIconForVersionQueryKey = (
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm?: IconUploadForm,
 ) => {
   return [
@@ -2641,7 +2641,7 @@ export const getUploadSkillIconForVersionQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options?: {
     query?: Partial<
@@ -2704,7 +2704,7 @@ export function useUploadSkillIconForVersion<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options: {
     query: Partial<
@@ -2738,7 +2738,7 @@ export function useUploadSkillIconForVersion<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options?: {
     query?: Partial<
@@ -2772,7 +2772,7 @@ export function useUploadSkillIconForVersion<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options?: {
     query?: Partial<
@@ -2802,7 +2802,7 @@ export function useUploadSkillIconForVersion<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   iconUploadForm: IconUploadForm,
   options?: {
     query?: Partial<
@@ -2879,7 +2879,7 @@ export type bindSkillIconResponseError = (
 export type bindSkillIconResponse =
   bindSkillIconResponseSuccess | bindSkillIconResponseError;
 
-export const getBindSkillIconUrl = (projectId: string, versionId: number) => {
+export const getBindSkillIconUrl = (projectId: string, versionId: string) => {
   return `/elitea_core/upload_skill_icon/prompt_lib/${projectId}/${versionId}`;
 };
 
@@ -2900,7 +2900,7 @@ export const getBindSkillIconUrl = (projectId: string, versionId: number) => {
  */
 export const bindSkillIcon = async (
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<bindSkillIconResponse> => {
@@ -2941,7 +2941,7 @@ export const bindSkillIcon = async (
 
 export const getBindSkillIconQueryKey = (
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest?: SkillIconBindRequest,
 ) => {
   return [
@@ -2961,7 +2961,7 @@ export const getBindSkillIconQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options?: {
     query?: Partial<
@@ -3020,7 +3020,7 @@ export function useBindSkillIcon<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options: {
     query: Partial<
@@ -3050,7 +3050,7 @@ export function useBindSkillIcon<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options?: {
     query?: Partial<
@@ -3080,7 +3080,7 @@ export function useBindSkillIcon<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options?: {
     query?: Partial<
@@ -3106,7 +3106,7 @@ export function useBindSkillIcon<
     | N500Response,
 >(
   projectId: string,
-  versionId: number,
+  versionId: string,
   skillIconBindRequest: SkillIconBindRequest,
   options?: {
     query?: Partial<
@@ -3428,8 +3428,8 @@ export type publishSkillResponse =
 
 export const getPublishSkillUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/publish_skill/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -3445,8 +3445,8 @@ export const getPublishSkillUrl = (
  */
 export const publishSkill = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<publishSkillResponse> => {
@@ -3487,8 +3487,8 @@ export const publishSkill = async (
 
 export const getPublishSkillQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody?: PublishSkillBody,
 ) => {
   return [
@@ -3510,8 +3510,8 @@ export const getPublishSkillQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options?: {
     query?: Partial<
@@ -3576,8 +3576,8 @@ export function usePublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options: {
     query: Partial<
@@ -3609,8 +3609,8 @@ export function usePublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options?: {
     query?: Partial<
@@ -3642,8 +3642,8 @@ export function usePublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options?: {
     query?: Partial<
@@ -3671,8 +3671,8 @@ export function usePublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   publishSkillBody: PublishSkillBody,
   options?: {
     query?: Partial<
@@ -3754,8 +3754,8 @@ export type unpublishSkillResponse =
 
 export const getUnpublishSkillUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/unpublish_skill/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -3768,8 +3768,8 @@ export const getUnpublishSkillUrl = (
  */
 export const unpublishSkill = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unpublishSkillResponse> => {
@@ -3810,8 +3810,8 @@ export const unpublishSkill = async (
 
 export const getUnpublishSkillQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
 ) => {
   return [
@@ -3832,8 +3832,8 @@ export const getUnpublishSkillQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
   options?: {
     query?: Partial<
@@ -3901,8 +3901,8 @@ export function useUnpublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody: undefined | UnpublishSkillBody,
   options: {
     query: Partial<
@@ -3933,8 +3933,8 @@ export function useUnpublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
   options?: {
     query?: Partial<
@@ -3965,8 +3965,8 @@ export function useUnpublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
   options?: {
     query?: Partial<
@@ -3993,8 +3993,8 @@ export function useUnpublishSkill<
     | N500Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   unpublishSkillBody?: UnpublishSkillBody,
   options?: {
     query?: Partial<
@@ -4077,8 +4077,8 @@ export type validateSkillForPublishResponse =
 
 export const getValidateSkillForPublishUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/publish_skill_validate/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -4092,8 +4092,8 @@ export const getValidateSkillForPublishUrl = (
  */
 export const validateSkillForPublish = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<validateSkillForPublishResponse> => {
@@ -4134,8 +4134,8 @@ export const validateSkillForPublish = async (
 
 export const getValidateSkillForPublishQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody?: ValidateSkillForPublishBody,
 ) => {
   return [
@@ -4156,8 +4156,8 @@ export const getValidateSkillForPublishQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options?: {
     query?: Partial<
@@ -4232,8 +4232,8 @@ export function useValidateSkillForPublish<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options: {
     query: Partial<
@@ -4268,8 +4268,8 @@ export function useValidateSkillForPublish<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options?: {
     query?: Partial<
@@ -4304,8 +4304,8 @@ export function useValidateSkillForPublish<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options?: {
     query?: Partial<
@@ -4336,8 +4336,8 @@ export function useValidateSkillForPublish<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   validateSkillForPublishBody: ValidateSkillForPublishBody,
   options?: {
     query?: Partial<
@@ -4590,7 +4590,7 @@ export type getPublicSkillResponseError = (
 export type getPublicSkillResponse =
   getPublicSkillResponseSuccess | getPublicSkillResponseError;
 
-export const getGetPublicSkillUrl = (skillId: number) => {
+export const getGetPublicSkillUrl = (skillId: string) => {
   return `/elitea_core/public_skill/prompt_lib/${skillId}`;
 };
 
@@ -4598,7 +4598,7 @@ export const getGetPublicSkillUrl = (skillId: number) => {
  * @summary Retrieve one public catalog skill and its newest published version
  */
 export const getPublicSkill = async (
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getPublicSkillResponse> => {
   return eliteaFetch<getPublicSkillResponse>(getGetPublicSkillUrl(skillId), {
@@ -4607,7 +4607,7 @@ export const getPublicSkill = async (
   });
 };
 
-export const getGetPublicSkillQueryKey = (skillId: number) => {
+export const getGetPublicSkillQueryKey = (skillId: string) => {
   return [`/elitea_core/public_skill/prompt_lib/${skillId}`] as const;
 };
 
@@ -4615,7 +4615,7 @@ export const getGetPublicSkillQueryOptions = <
   TData = Awaited<ReturnType<typeof getPublicSkill>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getPublicSkill>>, TError, TData>
@@ -4652,7 +4652,7 @@ export function useGetPublicSkill<
   TData = Awaited<ReturnType<typeof getPublicSkill>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getPublicSkill>>, TError, TData>
@@ -4675,7 +4675,7 @@ export function useGetPublicSkill<
   TData = Awaited<ReturnType<typeof getPublicSkill>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getPublicSkill>>, TError, TData>
@@ -4698,7 +4698,7 @@ export function useGetPublicSkill<
   TData = Awaited<ReturnType<typeof getPublicSkill>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getPublicSkill>>, TError, TData>
@@ -4717,7 +4717,7 @@ export function useGetPublicSkill<
   TData = Awaited<ReturnType<typeof getPublicSkill>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getPublicSkill>>, TError, TData>
@@ -4767,7 +4767,7 @@ export type getPublicSkillVersionResponse =
   getPublicSkillVersionResponseSuccess | getPublicSkillVersionResponseError;
 
 export const getGetPublicSkillVersionUrl = (
-  skillId: number,
+  skillId: string,
   versionName: string,
 ) => {
   return `/elitea_core/public_skill/prompt_lib/${skillId}/${versionName}`;
@@ -4777,7 +4777,7 @@ export const getGetPublicSkillVersionUrl = (
  * @summary Retrieve one public catalog skill pinned to a published version name
  */
 export const getPublicSkillVersion = async (
-  skillId: number,
+  skillId: string,
   versionName: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getPublicSkillVersionResponse> => {
@@ -4791,7 +4791,7 @@ export const getPublicSkillVersion = async (
 };
 
 export const getGetPublicSkillVersionQueryKey = (
-  skillId: number,
+  skillId: string,
   versionName: string,
 ) => {
   return [
@@ -4803,7 +4803,7 @@ export const getGetPublicSkillVersionQueryOptions = <
   TData = Awaited<ReturnType<typeof getPublicSkillVersion>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   versionName: string,
   options?: {
     query?: Partial<
@@ -4852,7 +4852,7 @@ export function useGetPublicSkillVersion<
   TData = Awaited<ReturnType<typeof getPublicSkillVersion>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   versionName: string,
   options: {
     query: Partial<
@@ -4880,7 +4880,7 @@ export function useGetPublicSkillVersion<
   TData = Awaited<ReturnType<typeof getPublicSkillVersion>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   versionName: string,
   options?: {
     query?: Partial<
@@ -4908,7 +4908,7 @@ export function useGetPublicSkillVersion<
   TData = Awaited<ReturnType<typeof getPublicSkillVersion>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   versionName: string,
   options?: {
     query?: Partial<
@@ -4932,7 +4932,7 @@ export function useGetPublicSkillVersion<
   TData = Awaited<ReturnType<typeof getPublicSkillVersion>>,
   TError = N400Response | N404Response,
 >(
-  skillId: number,
+  skillId: string,
   versionName: string,
   options?: {
     query?: Partial<
@@ -5458,7 +5458,7 @@ export type exportSkillForkResponseError = (
 export type exportSkillForkResponse =
   exportSkillForkResponseSuccess | exportSkillForkResponseError;
 
-export const getExportSkillForkUrl = (projectId: string, skillId: number) => {
+export const getExportSkillForkUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill_export_fork/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -5469,7 +5469,7 @@ export const getExportSkillForkUrl = (projectId: string, skillId: number) => {
  */
 export const exportSkillFork = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<exportSkillForkResponse> => {
   return eliteaFetch<exportSkillForkResponse>(
@@ -5483,7 +5483,7 @@ export const exportSkillFork = async (
 
 export const getExportSkillForkQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return [
     `/elitea_core/skill_export_fork/prompt_lib/${projectId}/${skillId}`,
@@ -5495,7 +5495,7 @@ export const getExportSkillForkQueryOptions = <
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5542,7 +5542,7 @@ export function useExportSkillFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -5570,7 +5570,7 @@ export function useExportSkillFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5598,7 +5598,7 @@ export function useExportSkillFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5622,7 +5622,7 @@ export function useExportSkillFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5681,8 +5681,8 @@ export type exportSkillVersionForkResponse =
 
 export const getExportSkillVersionForkUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill_export_fork/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -5692,8 +5692,8 @@ export const getExportSkillVersionForkUrl = (
  */
 export const exportSkillVersionFork = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<exportSkillVersionForkResponse> => {
   return eliteaFetch<exportSkillVersionForkResponse>(
@@ -5707,8 +5707,8 @@ export const exportSkillVersionFork = async (
 
 export const getExportSkillVersionForkQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     `/elitea_core/skill_export_fork/prompt_lib/${projectId}/${skillId}/${versionId}`,
@@ -5720,8 +5720,8 @@ export const getExportSkillVersionForkQueryOptions = <
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5775,8 +5775,8 @@ export function useExportSkillVersionFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -5804,8 +5804,8 @@ export function useExportSkillVersionFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5833,8 +5833,8 @@ export function useExportSkillVersionFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5858,8 +5858,8 @@ export function useExportSkillVersionFork<
   TError = N400Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5934,7 +5934,7 @@ export type getSkillResponseError = (
 
 export type getSkillResponse = getSkillResponseSuccess | getSkillResponseError;
 
-export const getGetSkillUrl = (projectId: string, skillId: number) => {
+export const getGetSkillUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -5946,7 +5946,7 @@ export const getGetSkillUrl = (projectId: string, skillId: number) => {
  */
 export const getSkill = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getSkillResponse> => {
   return eliteaFetch<getSkillResponse>(getGetSkillUrl(projectId, skillId), {
@@ -5955,7 +5955,7 @@ export const getSkill = async (
   });
 };
 
-export const getGetSkillQueryKey = (projectId: string, skillId: number) => {
+export const getGetSkillQueryKey = (projectId: string, skillId: string) => {
   return [`/elitea_core/skill/prompt_lib/${projectId}/${skillId}`] as const;
 };
 
@@ -5969,7 +5969,7 @@ export const getGetSkillQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>
@@ -6020,7 +6020,7 @@ export function useGetSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>
@@ -6049,7 +6049,7 @@ export function useGetSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>
@@ -6078,7 +6078,7 @@ export function useGetSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>
@@ -6103,7 +6103,7 @@ export function useGetSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>
@@ -6164,7 +6164,7 @@ export type updateSkillResponseError = (
 export type updateSkillResponse =
   updateSkillResponseSuccess | updateSkillResponseError;
 
-export const getUpdateSkillUrl = (projectId: string, skillId: number) => {
+export const getUpdateSkillUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -6176,7 +6176,7 @@ export const getUpdateSkillUrl = (projectId: string, skillId: number) => {
  */
 export const updateSkill = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateSkillResponse> => {
@@ -6217,7 +6217,7 @@ export const updateSkill = async (
 
 export const getUpdateSkillQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest?: SkillCreateRequest,
 ) => {
   return [
@@ -6232,7 +6232,7 @@ export const getUpdateSkillQueryOptions = <
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -6282,7 +6282,7 @@ export function useUpdateSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options: {
     query: Partial<
@@ -6307,7 +6307,7 @@ export function useUpdateSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -6332,7 +6332,7 @@ export function useUpdateSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -6353,7 +6353,7 @@ export function useUpdateSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -6429,7 +6429,7 @@ export type createSkillVersionResponse =
 
 export const getCreateSkillVersionUrl = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`;
 };
@@ -6444,7 +6444,7 @@ export const getCreateSkillVersionUrl = (
  */
 export const createSkillVersion = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<createSkillVersionResponse> => {
@@ -6485,7 +6485,7 @@ export const createSkillVersion = async (
 
 export const getCreateSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest?: SkillVersionCreateRequest,
 ) => {
   return [
@@ -6501,7 +6501,7 @@ export const getCreateSkillVersionQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options?: {
     query?: Partial<
@@ -6560,7 +6560,7 @@ export function useCreateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options: {
     query: Partial<
@@ -6590,7 +6590,7 @@ export function useCreateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options?: {
     query?: Partial<
@@ -6620,7 +6620,7 @@ export function useCreateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options?: {
     query?: Partial<
@@ -6646,7 +6646,7 @@ export function useCreateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillVersionCreateRequest: SkillVersionCreateRequest,
   options?: {
     query?: Partial<
@@ -6717,7 +6717,7 @@ export type deleteSkillResponseError = (
 export type deleteSkillResponse =
   deleteSkillResponseSuccess | deleteSkillResponseError;
 
-export const getDeleteSkillUrl = (projectId: string, skillId: number) => {
+export const getDeleteSkillUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -6729,7 +6729,7 @@ export const getDeleteSkillUrl = (projectId: string, skillId: number) => {
  */
 export const deleteSkill = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSkillResponse> => {
   return eliteaFetch<deleteSkillResponse>(
@@ -6741,7 +6741,7 @@ export const deleteSkill = async (
   );
 };
 
-export const getDeleteSkillQueryKey = (projectId: string, skillId: number) => {
+export const getDeleteSkillQueryKey = (projectId: string, skillId: string) => {
   return [
     "DELETE",
     `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`,
@@ -6753,7 +6753,7 @@ export const getDeleteSkillQueryOptions = <
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteSkill>>, TError, TData>
@@ -6797,7 +6797,7 @@ export function useDeleteSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteSkill>>, TError, TData>
@@ -6821,7 +6821,7 @@ export function useDeleteSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteSkill>>, TError, TData>
@@ -6845,7 +6845,7 @@ export function useDeleteSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteSkill>>, TError, TData>
@@ -6865,7 +6865,7 @@ export function useDeleteSkill<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteSkill>>, TError, TData>
@@ -6927,7 +6927,7 @@ export type setSkillRelationResponseError = (
 export type setSkillRelationResponse =
   setSkillRelationResponseSuccess | setSkillRelationResponseError;
 
-export const getSetSkillRelationUrl = (projectId: string, skillId: number) => {
+export const getSetSkillRelationUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -6943,7 +6943,7 @@ export const getSetSkillRelationUrl = (projectId: string, skillId: number) => {
  */
 export const setSkillRelation = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setSkillRelationResponse> => {
@@ -6984,7 +6984,7 @@ export const setSkillRelation = async (
 
 export const getSetSkillRelationQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody?: SetSkillRelationBody,
 ) => {
   return [
@@ -6999,7 +6999,7 @@ export const getSetSkillRelationQueryOptions = <
   TError = N400Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options?: {
     query?: Partial<
@@ -7053,7 +7053,7 @@ export function useSetSkillRelation<
   TError = N400Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options: {
     query: Partial<
@@ -7082,7 +7082,7 @@ export function useSetSkillRelation<
   TError = N400Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options?: {
     query?: Partial<
@@ -7111,7 +7111,7 @@ export function useSetSkillRelation<
   TError = N400Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options?: {
     query?: Partial<
@@ -7136,7 +7136,7 @@ export function useSetSkillRelation<
   TError = N400Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   setSkillRelationBody: SetSkillRelationBody,
   options?: {
     query?: Partial<
@@ -7215,8 +7215,8 @@ export type getSkillVersionResponse =
 
 export const getGetSkillVersionUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -7232,8 +7232,8 @@ export const getGetSkillVersionUrl = (
  */
 export const getSkillVersion = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getSkillVersionResponse> => {
   return eliteaFetch<getSkillVersionResponse>(
@@ -7247,8 +7247,8 @@ export const getSkillVersion = async (
 
 export const getGetSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     `/elitea_core/skill/prompt_lib/${projectId}/${skillId}/${versionId}`,
@@ -7265,8 +7265,8 @@ export const getGetSkillVersionQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7330,8 +7330,8 @@ export function useGetSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -7364,8 +7364,8 @@ export function useGetSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7398,8 +7398,8 @@ export function useGetSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7428,8 +7428,8 @@ export function useGetSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7508,8 +7508,8 @@ export type updateSkillVersionResponse =
 
 export const getUpdateSkillVersionUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -7523,8 +7523,8 @@ export const getUpdateSkillVersionUrl = (
  */
 export const updateSkillVersion = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateSkillVersionResponse> => {
@@ -7565,8 +7565,8 @@ export const updateSkillVersion = async (
 
 export const getUpdateSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest?: SkillCreateRequest,
 ) => {
   return [
@@ -7582,8 +7582,8 @@ export const getUpdateSkillVersionQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -7645,8 +7645,8 @@ export function useUpdateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options: {
     query: Partial<
@@ -7676,8 +7676,8 @@ export function useUpdateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -7707,8 +7707,8 @@ export function useUpdateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -7734,8 +7734,8 @@ export function useUpdateSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   skillCreateRequest: SkillCreateRequest,
   options?: {
     query?: Partial<
@@ -7816,8 +7816,8 @@ export type deleteSkillVersionResponse =
 
 export const getDeleteSkillVersionUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -7830,8 +7830,8 @@ export const getDeleteSkillVersionUrl = (
  */
 export const deleteSkillVersion = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSkillVersionResponse> => {
   return eliteaFetch<deleteSkillVersionResponse>(
@@ -7845,8 +7845,8 @@ export const deleteSkillVersion = async (
 
 export const getDeleteSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     "DELETE",
@@ -7860,8 +7860,8 @@ export const getDeleteSkillVersionQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7917,8 +7917,8 @@ export function useDeleteSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -7947,8 +7947,8 @@ export function useDeleteSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7977,8 +7977,8 @@ export function useDeleteSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8003,8 +8003,8 @@ export function useDeleteSkillVersion<
     N400Response | N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8077,8 +8077,8 @@ export type restoreSkillVersionResponse =
 
 export const getRestoreSkillVersionUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill_version_restore/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -8097,8 +8097,8 @@ export const getRestoreSkillVersionUrl = (
  */
 export const restoreSkillVersion = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<restoreSkillVersionResponse> => {
   return eliteaFetch<restoreSkillVersionResponse>(
@@ -8112,8 +8112,8 @@ export const restoreSkillVersion = async (
 
 export const getRestoreSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     "POST",
@@ -8126,8 +8126,8 @@ export const getRestoreSkillVersionQueryOptions = <
   TError = N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8182,8 +8182,8 @@ export function useRestoreSkillVersion<
   TError = N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -8211,8 +8211,8 @@ export function useRestoreSkillVersion<
   TError = N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8240,8 +8240,8 @@ export function useRestoreSkillVersion<
   TError = N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8265,8 +8265,8 @@ export function useRestoreSkillVersion<
   TError = N401Response | N403Response | N404Response | N409Response,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -8336,7 +8336,7 @@ export type setDefaultVersionResponseError = (
 export type setDefaultVersionResponse =
   setDefaultVersionResponseSuccess | setDefaultVersionResponseError;
 
-export const getSetDefaultVersionUrl = (projectId: string, skillId: number) => {
+export const getSetDefaultVersionUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill_default_version/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -8352,7 +8352,7 @@ export const getSetDefaultVersionUrl = (projectId: string, skillId: number) => {
  */
 export const setDefaultVersion = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setDefaultVersionResponse> => {
@@ -8393,7 +8393,7 @@ export const setDefaultVersion = async (
 
 export const getSetDefaultVersionQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest?: SkillSetDefaultVersionRequest,
 ) => {
   return [
@@ -8408,7 +8408,7 @@ export const getSetDefaultVersionQueryOptions = <
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options?: {
     query?: Partial<
@@ -8466,7 +8466,7 @@ export function useSetDefaultVersion<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options: {
     query: Partial<
@@ -8495,7 +8495,7 @@ export function useSetDefaultVersion<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options?: {
     query?: Partial<
@@ -8524,7 +8524,7 @@ export function useSetDefaultVersion<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options?: {
     query?: Partial<
@@ -8549,7 +8549,7 @@ export function useSetDefaultVersion<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   skillSetDefaultVersionRequest: SkillSetDefaultVersionRequest,
   options?: {
     query?: Partial<
@@ -9218,7 +9218,7 @@ export type exportSkillResponseError = (
 export type exportSkillResponse =
   exportSkillResponseSuccess | exportSkillResponseError;
 
-export const getExportSkillUrl = (projectId: string, skillId: number) => {
+export const getExportSkillUrl = (projectId: string, skillId: string) => {
   return `/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}`;
 };
 
@@ -9229,7 +9229,7 @@ export const getExportSkillUrl = (projectId: string, skillId: number) => {
  */
 export const exportSkill = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<exportSkillResponse> => {
   return eliteaFetch<exportSkillResponse>(
@@ -9241,7 +9241,7 @@ export const exportSkill = async (
   );
 };
 
-export const getExportSkillQueryKey = (projectId: string, skillId: number) => {
+export const getExportSkillQueryKey = (projectId: string, skillId: string) => {
   return [
     `/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}`,
   ] as const;
@@ -9257,7 +9257,7 @@ export const getExportSkillQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof exportSkill>>, TError, TData>
@@ -9310,7 +9310,7 @@ export function useExportSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof exportSkill>>, TError, TData>
@@ -9339,7 +9339,7 @@ export function useExportSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof exportSkill>>, TError, TData>
@@ -9368,7 +9368,7 @@ export function useExportSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof exportSkill>>, TError, TData>
@@ -9393,7 +9393,7 @@ export function useExportSkill<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof exportSkill>>, TError, TData>
@@ -9463,8 +9463,8 @@ export type exportSkillVersionResponse =
 
 export const getExportSkillVersionUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -9478,8 +9478,8 @@ export const getExportSkillVersionUrl = (
  */
 export const exportSkillVersion = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<exportSkillVersionResponse> => {
   return eliteaFetch<exportSkillVersionResponse>(
@@ -9493,8 +9493,8 @@ export const exportSkillVersion = async (
 
 export const getExportSkillVersionQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     `/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}/${versionId}`,
@@ -9511,8 +9511,8 @@ export const getExportSkillVersionQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9576,8 +9576,8 @@ export function useExportSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -9610,8 +9610,8 @@ export function useExportSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9644,8 +9644,8 @@ export function useExportSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9674,8 +9674,8 @@ export function useExportSkillVersion<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9759,8 +9759,8 @@ export type listSkillFilesResponse =
 
 export const getListSkillFilesUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return `/elitea_core/skill_files/prompt_lib/${projectId}/${skillId}/${versionId}`;
 };
@@ -9771,8 +9771,8 @@ export const getListSkillFilesUrl = (
  */
 export const listSkillFiles = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listSkillFilesResponse> => {
   return eliteaFetch<listSkillFilesResponse>(
@@ -9786,8 +9786,8 @@ export const listSkillFiles = async (
 
 export const getListSkillFilesQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
 ) => {
   return [
     `/elitea_core/skill_files/prompt_lib/${projectId}/${skillId}/${versionId}`,
@@ -9805,8 +9805,8 @@ export const getListSkillFilesQueryOptions = <
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
@@ -9868,8 +9868,8 @@ export function useListSkillFiles<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
@@ -9899,8 +9899,8 @@ export function useListSkillFiles<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
@@ -9930,8 +9930,8 @@ export function useListSkillFiles<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
@@ -9957,8 +9957,8 @@ export function useListSkillFiles<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
@@ -10038,8 +10038,8 @@ export type getSkillFileResponse =
 
 export const getGetSkillFileUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
@@ -10051,8 +10051,8 @@ export const getGetSkillFileUrl = (
  */
 export const getSkillFile = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getSkillFileResponse> => {
@@ -10067,8 +10067,8 @@ export const getSkillFile = async (
 
 export const getGetSkillFileQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return [
@@ -10087,8 +10087,8 @@ export const getGetSkillFileQueryOptions = <
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -10153,8 +10153,8 @@ export function useGetSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options: {
     query: Partial<
@@ -10185,8 +10185,8 @@ export function useGetSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -10217,8 +10217,8 @@ export function useGetSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -10245,8 +10245,8 @@ export function useGetSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -10328,8 +10328,8 @@ export type putSkillFileResponse =
 
 export const getPutSkillFileUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
@@ -10343,8 +10343,8 @@ export const getPutSkillFileUrl = (
  */
 export const putSkillFile = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -10364,8 +10364,8 @@ export const putSkillFile = async (
 
 export const getPutSkillFileQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody?: PutSkillFileBody,
 ) => {
@@ -10387,8 +10387,8 @@ export const getPutSkillFileQueryOptions = <
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options?: {
@@ -10460,8 +10460,8 @@ export function usePutSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options: {
@@ -10493,8 +10493,8 @@ export function usePutSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options?: {
@@ -10526,8 +10526,8 @@ export function usePutSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options?: {
@@ -10555,8 +10555,8 @@ export function usePutSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   putSkillFileBody: PutSkillFileBody,
   options?: {
@@ -10640,8 +10640,8 @@ export type renameSkillFileResponse =
 
 export const getRenameSkillFileUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
@@ -10652,8 +10652,8 @@ export const getRenameSkillFileUrl = (
  */
 export const renameSkillFile = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -10695,8 +10695,8 @@ export const renameSkillFile = async (
 
 export const getRenameSkillFileQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest?: SkillPackageFileRenameRequest,
 ) => {
@@ -10718,8 +10718,8 @@ export const getRenameSkillFileQueryOptions = <
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options?: {
@@ -10799,8 +10799,8 @@ export function useRenameSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options: {
@@ -10836,8 +10836,8 @@ export function useRenameSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options?: {
@@ -10873,8 +10873,8 @@ export function useRenameSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options?: {
@@ -10906,8 +10906,8 @@ export function useRenameSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
   options?: {
@@ -10995,8 +10995,8 @@ export type deleteSkillFileResponse =
 
 export const getDeleteSkillFileUrl = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
@@ -11007,8 +11007,8 @@ export const getDeleteSkillFileUrl = (
  */
 export const deleteSkillFile = async (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSkillFileResponse> => {
@@ -11023,8 +11023,8 @@ export const deleteSkillFile = async (
 
 export const getDeleteSkillFileQueryKey = (
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
 ) => {
   return [
@@ -11044,8 +11044,8 @@ export const getDeleteSkillFileQueryOptions = <
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -11114,8 +11114,8 @@ export function useDeleteSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options: {
     query: Partial<
@@ -11150,8 +11150,8 @@ export function useDeleteSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -11186,8 +11186,8 @@ export function useDeleteSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -11218,8 +11218,8 @@ export function useDeleteSkillFile<
     | void,
 >(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: string,
+  versionId: string,
   path: string,
   options?: {
     query?: Partial<
@@ -11275,7 +11275,7 @@ export type listAgentsWithSkillResponse =
 
 export const getListAgentsWithSkillUrl = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return `/elitea_core/agents_with_skill/prompt_lib/${projectId}/${skillId}`;
 };
@@ -11288,7 +11288,7 @@ export const getListAgentsWithSkillUrl = (
  */
 export const listAgentsWithSkill = async (
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listAgentsWithSkillResponse> => {
   return eliteaFetch<listAgentsWithSkillResponse>(
@@ -11302,7 +11302,7 @@ export const listAgentsWithSkill = async (
 
 export const getListAgentsWithSkillQueryKey = (
   projectId: string,
-  skillId: number,
+  skillId: string,
 ) => {
   return [
     `/elitea_core/agents_with_skill/prompt_lib/${projectId}/${skillId}`,
@@ -11314,7 +11314,7 @@ export const getListAgentsWithSkillQueryOptions = <
   TError = N400Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -11363,7 +11363,7 @@ export function useListAgentsWithSkill<
   TError = N400Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -11391,7 +11391,7 @@ export function useListAgentsWithSkill<
   TError = N400Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -11419,7 +11419,7 @@ export function useListAgentsWithSkill<
   TError = N400Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -11443,7 +11443,7 @@ export function useListAgentsWithSkill<
   TError = N400Response,
 >(
   projectId: string,
-  skillId: number,
+  skillId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<

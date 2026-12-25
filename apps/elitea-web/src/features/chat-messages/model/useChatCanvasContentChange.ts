@@ -40,7 +40,7 @@ export interface CanvasContentChangePayload {
  * for noticing the mutation).
  */
 export interface ChatConversation {
-  readonly id: string | number;
+  readonly id: string;
   readonly chat_history?: readonly unknown[];
   readonly message_groups?: readonly unknown[];
   readonly updated_at?: string;

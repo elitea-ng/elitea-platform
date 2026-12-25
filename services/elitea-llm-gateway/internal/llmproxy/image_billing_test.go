@@ -95,7 +95,7 @@ func serveImage(t *testing.T, h *Handler, body string, headers map[string]string
 	recorder := requestlog.New(sink, discardLogger())
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -341,7 +341,7 @@ func TestImageBilling_EditAndVariationUseTheSamePricing(t *testing.T) {
 			)
 			req := httptest.NewRequest(http.MethodPost, path, body)
 			req.Header.Set("Content-Type", ct)
-			req.Header.Set(headerProjectID, "42")
+			req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 			rec := httptest.NewRecorder()
 			h.route().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {

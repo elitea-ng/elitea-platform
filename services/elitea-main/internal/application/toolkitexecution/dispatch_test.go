@@ -10,6 +10,8 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type toolkitReadDispatchStoreStub struct {
@@ -142,7 +144,7 @@ func validToolkitReadDispatch() ToolkitExecuteReadDispatch {
 	return ToolkitExecuteReadDispatch{
 		OutboxID: "outbox-1", CommandID: "command-1", ExecutionID: "execution-1",
 		Generation: 1, DispatchOrdinal: 1, TenantID: "tenant-1",
-		ResourceProjectID: "2", ProjectionProjectID: "2", PrincipalRef: "actor-1",
+		ResourceProjectID: objectids.ProjectIDFromTestNumber(2).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(2).String(), PrincipalRef: "actor-1",
 		InputBundleID: "bundle-1", InputBundleVersion: "admission:bundle-1",
 		InputBundleMediaType: executiondomain.InputBundleManifestMediaType, InputBundleByteLength: 512,
 		InputBundleDigest: runtimedomain.SHA256([]byte("manifest")),

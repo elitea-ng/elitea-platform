@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -100,7 +101,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 			}
 			for run := range runs {
 				if _, err := appender.Append(ctx, tx, securitysignal.Entry{
-					EventID: uuid.NewString(), Time: base.Add(time.Duration(run) * time.Minute), ProjectID: 7,
+					EventID: uuid.NewString(), Time: base.Add(time.Duration(run) * time.Minute), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 					Actor:       securitysignal.Actor{Type: "user", ID: surrogate, Role: "subject"},
 					Correlation: &securitysignal.Correlation{CorrelationID: fmt.Sprintf("run-%d-%d", person, run)},
 					Signal:      signal(),
@@ -115,7 +116,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 			summary.Folded = append(summary.Folded, uuid.NewString())
 		}
 		_, err := appender.Append(ctx, tx, securitysignal.Entry{
-			EventID: uuid.NewString(), Time: base.Add(10 * time.Minute), ProjectID: 7,
+			EventID: uuid.NewString(), Time: base.Add(10 * time.Minute), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 			Actor: securitysignal.Actor{Type: "system", ID: "elitea-main"}, Signal: summary,
 		})
 		return err

@@ -85,8 +85,8 @@ func requireRefusal(t *testing.T, err error, code string) {
 // registry lock and the tier check under it) must still finish: it reads
 // everything on the transaction it was given.
 func TestAgentLifecycle_DirectPublishNeedsOneConnection(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 
 	config := pool.Config()
 	config.MaxConns = 1
@@ -117,10 +117,10 @@ func TestAgentLifecycle_DirectPublishNeedsOneConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := store.LockRegistryTx(ctx, tx, 1, 31); err != nil {
+	if err := store.LockRegistryTx(ctx, tx, auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil {
 		t.Fatalf("lock the registry row: %v", err)
 	}
-	if err := store.RecordDirectPublishTx(ctx, tx, agentlifecycle.DirectPublish{ProjectID: 1, ApplicationID: 31}); err != nil {
+	if err := store.RecordDirectPublishTx(ctx, tx, agentlifecycle.DirectPublish{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31)}); err != nil {
 		t.Fatalf("a direct publish on a one-connection pool: %v (a deadline here is the second connection it waited for)", err)
 	}
 }
@@ -130,10 +130,10 @@ func TestAgentLifecycle_DirectPublishNeedsOneConnection(t *testing.T) {
 // proposer violates the CHECK, and a row that names another proposer to
 // dodge it violates the foreign key to the change request's own proposer.
 func TestAgentLifecycle_DatabaseRefusesSelfApproval(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	store := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
-	if _, err := store.Registry(t.Context(), 1, 31); err != nil {
+	if _, err := store.Registry(t.Context(), auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil {
 		t.Fatalf("lazy registry row: %v", err)
 	}
 	var changeID int64
@@ -141,7 +141,7 @@ func TestAgentLifecycle_DatabaseRefusesSelfApproval(t *testing.T) {
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals)
-VALUES (1, 31, 'release', 'submitted', 'medium', 41, 'v2', 'A change.', 7, 1)
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'submitted', 'medium', '00000000-0000-0000-0000-000000000041', 'v2', 'A change.', 7, 1)
 RETURNING id`).Scan(&changeID); err != nil {
 		t.Fatal(err)
 	}
@@ -163,51 +163,51 @@ VALUES ($1, $2, $3)`
 // approval is refused, a direct publish is refused, and another user's
 // approval certifies the published release.
 func TestAgentLifecycle_RecertificationMakerChecker(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
-	release := releaseTestPublish(t, pool, releases, 41, 141, "v1")
+	release := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 141, "v1")
 	store := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 
 	tier := agentlifecycle.TierMedium
-	if _, err := store.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &tier}); err != nil {
+	if _, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &tier}); err != nil {
 		t.Fatalf("raise the tier: %v", err)
 	}
 	low := agentlifecycle.TierLow
-	_, err := store.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &low})
+	_, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &low})
 	requireRefusal(t, err, agentlifecycle.TierLowerCode)
-	requireRefusal(t, store.CheckDirectPublish(ctx, 1, 31), agentlifecycle.ChangeRequiredCode)
+	requireRefusal(t, store.CheckDirectPublish(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31)), agentlifecycle.ChangeRequiredCode)
 
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRecertification,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification,
 		Summary: "Annual review.", ProposedBy: 7,
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	_, err = store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRecertification,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification,
 		Summary: "A second one.", ProposedBy: 8,
 	})
 	requireRefusal(t, err, agentlifecycle.OpenChangeCode)
-	if _, err := store.SubmitChangeRequest(ctx, 1, 31, change.ID, 8); err == nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 8); err == nil {
 		t.Fatal("a non-author submitted the change request")
 	}
-	if _, err := store.SubmitChangeRequest(ctx, 1, 31, change.ID, 7); err != nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	_, err = store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 7})
+	_, err = store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 7})
 	requireRefusal(t, err, agentlifecycle.SelfApprovalCode)
 
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
 	if err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	if !outcome.Complete || outcome.Change.State != agentlifecycle.ChangeApproved || outcome.Change.ReleaseID != release.ID {
 		t.Fatalf("outcome = %+v", outcome)
 	}
-	registry, err := store.Registry(ctx, 1, 31)
+	registry, err := store.Registry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,22 +233,22 @@ func TestAgentLifecycle_RecertificationMakerChecker(t *testing.T) {
 // suspension of source certification, and the admission gate refuses the
 // agent with agent_certification_lapsed. Switching back to warn resumes it.
 func TestAgentLifecycle_LapseSuspendRefusesRuns(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
-	release := releaseTestPublish(t, pool, releases, 41, 141, "v1")
+	release := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 141, "v1")
 	policy := agentlifecycle.DefaultPolicy()
 	policy.LapseAction = agentlifecycle.LapseSuspend
 	store := newLifecycleTestStore(t, pool, policy)
 	ctx := t.Context()
-	if _, err := store.Registry(ctx, 1, 31); err != nil {
+	if _, err := store.Registry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_registry
 SET certification_state = 'certified', certified_release_id = $1, risk_tier = 'medium',
     certified_at = clock_timestamp() - interval '400 days', recertify_by = clock_timestamp() - interval '1 day'
-WHERE tenant_project_id = 1 AND application_id = 31`, release.ID); err != nil {
+WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`, release.ID); err != nil {
 		t.Fatal(err)
 	}
 	suspensions, err := NewExecutionSuspensionRepository(pool)
@@ -268,7 +268,7 @@ WHERE tenant_project_id = 1 AND application_id = 31`, release.ID); err != nil {
 	if summary.Lapsed != 1 || summary.Suspended != 1 {
 		t.Fatalf("summary = %s", summary)
 	}
-	registry, err := store.Registry(ctx, 1, 31)
+	registry, err := store.Registry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,12 +276,12 @@ WHERE tenant_project_id = 1 AND application_id = 31`, release.ID); err != nil {
 		t.Fatalf("registry = %+v", registry)
 	}
 	gate.Invalidate()
-	err = gate.Check(ctx, safety.Subject{ProjectID: 1, ApplicationID: 31})
+	err = gate.Check(ctx, safety.Subject{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	suspended, ok := safety.AsSuspended(err)
 	if !ok || suspended.Code() != safety.CertificationLapsedCode {
 		t.Fatalf("admission = %v, want %s", err, safety.CertificationLapsedCode)
 	}
-	if err := gate.Check(ctx, safety.Subject{ProjectID: 1, ApplicationID: 32}); err != nil {
+	if err := gate.Check(ctx, safety.Subject{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(32)}); err != nil {
 		t.Fatalf("another agent is refused: %v", err)
 	}
 
@@ -298,10 +298,10 @@ WHERE tenant_project_id = 1 AND application_id = 31`, release.ID); err != nil {
 		t.Fatalf("warn pass = %s, %v", summary, err)
 	}
 	gate.Invalidate()
-	if err := gate.Check(ctx, safety.Subject{ProjectID: 1, ApplicationID: 31}); err != nil {
+	if err := gate.Check(ctx, safety.Subject{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31)}); err != nil {
 		t.Fatalf("admission after warn: %v", err)
 	}
-	if registry, err = store.Registry(ctx, 1, 31); err != nil || registry.State != agentlifecycle.StateLapsed {
+	if registry, err = store.Registry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil || registry.State != agentlifecycle.StateLapsed {
 		t.Fatalf("registry after warn = %+v, %v", registry, err)
 	}
 }
@@ -314,7 +314,7 @@ func certifyForTest(t *testing.T, pool *pgxpool.Pool, releaseID int64, state str
 UPDATE elitea_lifecycle.agent_registry
 SET certification_state = $2, certified_release_id = $1,
     certified_at = clock_timestamp() - interval '400 days', recertify_by = clock_timestamp() + $3::interval
-WHERE tenant_project_id = 1 AND application_id = 31`, releaseID, state, recertifyIn.String()); err != nil {
+WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`, releaseID, state, recertifyIn.String()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -334,17 +334,17 @@ func countAction(actions []string, action string) int {
 // gets its agent.certification.suspended event, and that the pass writes
 // no second suspension for it.
 func TestAgentLifecycle_SuspendedEventForCoveredAgent(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
-	release := releaseTestPublish(t, pool, releases, 41, 141, "v1")
+	release := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 141, "v1")
 	ctx := t.Context()
 	warn := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
-	if _, err := warn.Registry(ctx, 1, 31); err != nil {
+	if _, err := warn.Registry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_lifecycle.agent_registry SET risk_tier = 'medium'
-WHERE tenant_project_id = 1 AND application_id = 31`); err != nil {
+WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	certifyForTest(t, pool, release.ID, "certified", -24*time.Hour)
@@ -357,7 +357,7 @@ WHERE tenant_project_id = 1 AND application_id = 31`); err != nil {
 		t.Fatalf("warn pass = %s, %v", summary, err)
 	}
 	manual, err := suspensions.CreateSuspension(ctx, safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 31},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Reason: "Incident.", Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
@@ -375,7 +375,7 @@ WHERE tenant_project_id = 1 AND application_id = 31`); err != nil {
 	}
 	var active int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.execution_suspensions
-WHERE scope = 'agent' AND scope_key = '31' AND resumed_at IS NULL`).Scan(&active); err != nil || active != 1 {
+WHERE scope = 'agent' AND scope_key = '00000000-0000-0000-0000-000000000031' AND resumed_at IS NULL`).Scan(&active); err != nil || active != 1 {
 		t.Fatalf("active suspensions = %d, %v (manual %d)", active, err, manual.ID)
 	}
 }
@@ -385,24 +385,24 @@ WHERE scope = 'agent' AND scope_key = '31' AND resumed_at IS NULL`).Scan(&active
 // deadline and its certification suspension resumed, both audited; and
 // that a tier change moves recertify_by to the new tier's cadence.
 func TestAgentLifecycle_LowerTierWithoutCadenceRecertifies(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
-	release := releaseTestPublish(t, pool, releases, 41, 141, "v1")
+	release := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 141, "v1")
 	ctx := t.Context()
 	policy := agentlifecycle.DefaultPolicy()
 	policy.LapseAction = agentlifecycle.LapseSuspend
 	store := newLifecycleTestStore(t, pool, policy)
 	governance := RegistryActor{UserID: 11, Governance: true}
 	medium := agentlifecycle.TierMedium
-	if _, err := store.UpdateRegistry(ctx, 1, 31, governance, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
+	if _, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), governance, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
 		t.Fatal(err)
 	}
 	certifyForTest(t, pool, release.ID, "certified", 300*24*time.Hour)
 
 	// medium → high: recertify_by is certified_at + 180 days, already past.
 	high := agentlifecycle.TierHigh
-	registry, err := store.UpdateRegistry(ctx, 1, 31, governance, agentlifecycle.RegistryUpdate{Tier: &high})
+	registry, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), governance, agentlifecycle.RegistryUpdate{Tier: &high})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ func TestAgentLifecycle_LowerTierWithoutCadenceRecertifies(t *testing.T) {
 
 	// A recertification is open to a suspended agent at any tier.
 	low := agentlifecycle.TierLow
-	registry, err = store.UpdateRegistry(ctx, 1, 31, governance, agentlifecycle.RegistryUpdate{Tier: &low})
+	registry, err = store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), governance, agentlifecycle.RegistryUpdate{Tier: &low})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func TestAgentLifecycle_LowerTierWithoutCadenceRecertifies(t *testing.T) {
 	}
 	var active int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.execution_suspensions
-WHERE scope = 'agent' AND scope_key = '31' AND resumed_at IS NULL`).Scan(&active); err != nil || active != 0 {
+WHERE scope = 'agent' AND scope_key = '00000000-0000-0000-0000-000000000031' AND resumed_at IS NULL`).Scan(&active); err != nil || active != 0 {
 		t.Fatalf("active suspensions = %d, %v", active, err)
 	}
 	if got := countAction(lifecycleAuditActions(t, pool), agentlifecycle.ActionCertificationCert); got != 2 {
@@ -444,19 +444,19 @@ WHERE scope = 'agent' AND scope_key = '31' AND resumed_at IS NULL`).Scan(&active
 	}
 
 	// A due low-tier agent can still be recertified (one approval).
-	if _, err := store.MarkDue(ctx, 1, 31, 11, "External review."); err != nil {
+	if _, err := store.MarkDue(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), 11, "External review."); err != nil {
 		t.Fatal(err)
 	}
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
 	})
 	if err != nil {
 		t.Fatalf("create at low: %v", err)
 	}
-	if _, err := store.SubmitChangeRequest(ctx, 1, 31, change.ID, 7); err != nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
 		t.Fatalf("submit at low: %v", err)
 	}
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
 	if err != nil || !outcome.Complete {
 		t.Fatalf("approve at low = %+v, %v", outcome, err)
 	}
@@ -481,19 +481,19 @@ func (p *lifecycleTestPublisher) PrecheckCandidate(context.Context, agentlifecyc
 
 func (p *lifecycleTestPublisher) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate agentlifecycle.PublishCandidate) (agentlifecycle.PublishedCandidate, error) {
 	if _, err := tx.Exec(ctx, `
-INSERT INTO p_1.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+INSERT INTO p_00000000000040008000000000000001.application_versions (
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-SELECT 141, application_id, $2, 'published', author_id, gen_random_uuid(), llm_settings, instructions,
+SELECT $3, application_id, $2, 'published', author_id, llm_settings, instructions,
        conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-FROM p_1.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName); err != nil {
+FROM p_00000000000040008000000000000001.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName, objectids.ApplicationVersionIDFromTestNumber(141)); err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
-	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, 1, 31, 141, candidate.VersionID, candidate.VersionName, 7)
+	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, auditedProject, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), candidate.VersionID, candidate.VersionName, 7)
 	if err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
-	return agentlifecycle.PublishedCandidate{ApplicationID: 31, PublishedVersionID: 141,
+	return agentlifecycle.PublishedCandidate{ApplicationID: objectids.ApplicationIDFromTestNumber(31), PublishedVersionID: objectids.ApplicationVersionIDFromTestNumber(141),
 		SourceVersionID: candidate.VersionID, ReleaseID: releaseID, VersionName: candidate.VersionName}, nil
 }
 
@@ -503,7 +503,7 @@ func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, objectids.Pr
 func raiseToMedium(t *testing.T, store *AgentLifecycle) {
 	t.Helper()
 	medium := agentlifecycle.TierMedium
-	if _, err := store.UpdateRegistry(t.Context(), 1, 31, RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
+	if _, err := store.UpdateRegistry(t.Context(), auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
 		t.Fatalf("raise the tier: %v", err)
 	}
 }
@@ -513,8 +513,8 @@ func raiseToMedium(t *testing.T, store *AgentLifecycle) {
 func editAttachment(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE p_1.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
-WHERE entity_version_id = 41 AND tool_id = 51`); err != nil {
+UPDATE p_00000000000040008000000000000001.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
+WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051'`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -524,8 +524,8 @@ WHERE entity_version_id = 41 AND tool_id = 51`); err != nil {
 // although its version row and revisions did not, and that an unchanged
 // candidate publishes.
 func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
 	publisher := &lifecycleTestPublisher{t: t, pool: pool, releases: releases}
 	store := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy(), WithLifecyclePublisher(publisher))
@@ -533,13 +533,13 @@ func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
 	raiseToMedium(t, store)
 	create := func() agentlifecycle.ChangeRequest {
 		change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-			ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRelease, CandidateVersionID: 41,
+			ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRelease, CandidateVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			VersionName: "v1", Summary: "First release.", ProposedBy: 7,
 		})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if _, err := store.SubmitChangeRequest(ctx, 1, 31, change.ID, 7); err != nil {
+		if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
 			t.Fatalf("submit: %v", err)
 		}
 		return change
@@ -551,14 +551,14 @@ func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
 		t.Fatalf("candidate digest = %x, %v", digest, err)
 	}
 	editAttachment(t, pool)
-	_, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 8})
+	_, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
 	requireRefusal(t, err, agentlifecycle.StaleCode)
 
-	if _, err := store.WithdrawChangeRequest(ctx, 1, 31, change.ID, 7, false, ""); err != nil {
+	if _, err := store.WithdrawChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	change = create()
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
 	if err != nil || outcome.Published == nil {
 		t.Fatalf("approve an unchanged candidate = %+v, %v", outcome, err)
 	}
@@ -568,8 +568,8 @@ func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
 // pinned before the publish checks run: an attachment edit while they run
 // answers change_request_stale and leaves the request a draft.
 func TestAgentLifecycle_EditDuringSubmitIsStale(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
 	publisher := &lifecycleTestPublisher{t: t, pool: pool, releases: releases}
 	publisher.onPrecheck = func() { editAttachment(t, pool) }
@@ -577,15 +577,15 @@ func TestAgentLifecycle_EditDuringSubmitIsStale(t *testing.T) {
 	ctx := t.Context()
 	raiseToMedium(t, store)
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRelease, CandidateVersionID: 41,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRelease, CandidateVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		VersionName: "v1", Summary: "First release.", ProposedBy: 7,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.SubmitChangeRequest(ctx, 1, 31, change.ID, 7)
+	_, err = store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7)
 	requireRefusal(t, err, agentlifecycle.StaleCode)
-	got, err := store.GetChangeRequest(ctx, 1, 31, change.ID)
+	got, err := store.GetChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID)
 	if err != nil || got.State != agentlifecycle.ChangeDraft || got.GateID != 0 {
 		t.Fatalf("after a stale submit = %+v, %v", got, err)
 	}
@@ -595,29 +595,29 @@ func TestAgentLifecycle_EditDuringSubmitIsStale(t *testing.T) {
 // recertification certifies the release published at submit, not the one
 // published when it was created.
 func TestAgentLifecycle_RecertificationPinsHeadAtSubmit(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedAgentReleaseFixture(t, pool)
+	pool := newAuditedPool(t)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	releases, _ := newReleaseTestStores(t, pool)
-	releaseTestPublish(t, pool, releases, 41, 141, "v1")
+	releaseTestPublishIn(t, pool, releases, auditedProject, 41, 141, "v1")
 	store := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 	raiseToMedium(t, store)
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: 1, ApplicationID: 31, Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := releaseTestPublish(t, pool, releases, 41, 142, "v2")
-	submitted, err := store.SubmitChangeRequest(ctx, 1, 31, change.ID, 7)
+	second := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 142, "v2")
+	submitted, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7)
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	if submitted.CandidateVersionID != 142 || submitted.CurrentReleaseID != second.ID {
+	if submitted.CandidateVersionID != objectids.ApplicationVersionIDFromTestNumber(142) || submitted.CurrentReleaseID != second.ID {
 		t.Fatalf("submitted candidate = %d, release %d; want 142, %d",
 			submitted.CandidateVersionID, submitted.CurrentReleaseID, second.ID)
 	}
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: 1, ApplicationID: 31, ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
 	if err != nil || outcome.Change.ReleaseID != second.ID {
 		t.Fatalf("approve = %+v, %v", outcome, err)
 	}

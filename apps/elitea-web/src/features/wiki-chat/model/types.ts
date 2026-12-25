@@ -46,7 +46,7 @@ export type ChatCapability = 'ask' | 'research';
 
 /** One entry in a research plan. Opaque: the widget renders whatever it holds. */
 export interface ChatTodo {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly title?: string;
   readonly status?: string;
 }

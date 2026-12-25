@@ -36,7 +36,7 @@ func readConfigurationLifecycleSnapshot(
 	var snapshot configurationapp.CurrentConfigurationLifecycleSnapshot
 	var raw []byte
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT id::integer, uuid::text, project_id::integer, COALESCE(elitea_title, ''), COALESCE(type, ''),
+SELECT id::integer, uuid::text, project_id, COALESCE(elitea_title, ''), COALESCE(type, ''),
        COALESCE(section, ''), label,
        COALESCE(shared, false), COALESCE(status_ok, false), COALESCE(source, ''), author_id::integer, data
 FROM %s.configuration WHERE id = $1`, schema), id).Scan(
@@ -102,7 +102,7 @@ func appendConfigurationLifecycleEventTx(
 	default:
 		return errors.New("configuration lifecycle: no snapshot")
 	}
-	if identity.ProjectID <= 0 || !validCurrentPersistenceUUID(identity.UUID, false) {
+	if !identity.ProjectID.Valid() || !validCurrentPersistenceUUID(identity.UUID, false) {
 		return errors.New("configuration lifecycle: the row has no valid identity")
 	}
 	eventID, err := uuid.NewRandom()
@@ -118,7 +118,7 @@ func appendConfigurationLifecycleEventTx(
 	digest := sha256.Sum256(snapshot)
 	queries := sqlcgen.New(tx)
 	revision, err := queries.GetLatestConfigurationLifecycleRevision(ctx, sqlcgen.GetLatestConfigurationLifecycleRevisionParams{
-		ProjectID: int32(identity.ProjectID.Int64()), ConfigurationUuid: identity.UUID,
+		ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		revision = 0
@@ -129,7 +129,7 @@ func appendConfigurationLifecycleEventTx(
 		return errors.New("configuration lifecycle: the revision is exhausted")
 	}
 	if err := queries.InsertConfigurationLifecycleEvent(ctx, sqlcgen.InsertConfigurationLifecycleEventParams{
-		EventID: eventID.String(), ProjectID: int32(identity.ProjectID.Int64()), ConfigurationUuid: identity.UUID,
+		EventID: eventID.String(), ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
 		Revision: revision + 1, Operation: string(operation), ActorID: int32(actorID),
 		SanitizedSnapshot: snapshot, SnapshotDigest: digest[:],
 	}); err != nil {

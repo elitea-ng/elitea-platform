@@ -5,16 +5,18 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 )
 
-// Status is the state of the GUID keys in the vector store.
+// Status is the state of the move to the GUID keys in the vector store.
 type Status struct {
 	// Equal reports that a pass has ended once and that every project has had a
-	// comparison, after its GUID was last read, that found no point without its
-	// keys but those of a toolkit or agent that is gone.
+	// comparison, after its GUID was last read, in which the old points and the
+	// moved points of every group were equal; only the groups of an object that
+	// is gone are not moved.
 	Equal bool `json:"equal"`
 	// VerifiedSince is the start of the oldest comparison Equal rests on. A
 	// write by a server of the previous release after it can be missed, so the
@@ -27,13 +29,13 @@ type Status struct {
 	// is clean.
 	Projects      int64 `json:"projects"`
 	EqualProjects int64 `json:"equal_projects"`
-	// Stamped counts the points the passes wrote.
+	// Stamped counts the points the passes wrote (copied, or given their GUID).
 	Stamped int64 `json:"stamped"`
-	// UnresolvedPoints counts the points whose toolkit or agent no longer
-	// exists. They hold the project's GUID and no other.
+	// UnresolvedPoints counts the points whose toolkit, agent or wiki no longer
+	// exists (or whose memory label was changed). They are not moved.
 	UnresolvedPoints int64 `json:"unresolved_points"`
 	// OrphanProjects and OrphanPoints count the projects that no longer exist
-	// and still have points, and those points. They get no GUID.
+	// and still have points, and those points. They are not moved.
 	OrphanProjects int64 `json:"orphan_projects"`
 	OrphanPoints   int64 `json:"orphan_points"`
 	// Errors holds the last error of up to 20 projects.
@@ -50,8 +52,8 @@ type Status struct {
 // Words for Proves.
 const (
 	provesNothing = "not complete: at least one project has no clean comparison yet, or the last pass did not end. Read errors and equal_projects."
-	provesEqual   = "every project was compared completely, the oldest comparison starting at verified_since. Points that a server of the previous release wrote after that time are not covered. Ask with --since <time the last such server stopped> before the switch."
-	provesSince   = "every project was compared completely in a comparison that started after since, so no server that stopped before then can have written a point that is missing its keys."
+	provesEqual   = "every project was moved and compared completely, the oldest comparison starting at verified_since. Points that a server of the previous release wrote after that time are not covered. Ask with --since <time the last such server stopped> before the switch."
+	provesSince   = "every project was moved and compared completely in a comparison that started after since, so no server that stopped before then can have written a point that is not moved."
 	provesTooOld  = "not complete for since: at least one project was last compared before it. Run --run --since with the same time."
 )
 
@@ -78,8 +80,8 @@ func (s Status) EqualSince(t time.Time) bool {
 
 // ProjectError is why a project is not equal.
 type ProjectError struct {
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Error     string              `json:"error"`
+	ProjectID int64  `json:"project_id"`
+	Error     string `json:"error"`
 }
 
 // ReadStatus reads the state tables. It does not look at the vector store: a
@@ -119,4 +121,22 @@ SELECT project_id, last_error FROM elitea_runtime.vector_guid_projects
 		return status, fmt.Errorf("vector guids: read the errors: %w", err)
 	}
 	return status, nil
+}
+
+// CountPoints counts the old points of the given projects, over every source
+// and namespace, with the listing that the pass uses. It only reads.
+func CountPoints(ctx context.Context, vectors Vectors, projects []int64) (int64, error) {
+	var total int64
+	for _, id := range projects {
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		response, err := vectors.ListOldKeyGroups(callCtx, &vectorv1.ListOldKeyGroupsRequest{ProjectNumber: wireText(id)})
+		cancel()
+		if err != nil {
+			return 0, fmt.Errorf("vector guids: count the points of project %d: %w", id, err)
+		}
+		for _, group := range response.GetGroups() {
+			total += int64(group.GetPoints())
+		}
+	}
+	return total, nil
 }

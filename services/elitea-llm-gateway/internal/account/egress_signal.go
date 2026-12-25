@@ -50,7 +50,6 @@ import (
 	"context"
 	"net"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -307,10 +306,10 @@ func egressRefusalSignal(projectID string, c credential, exec signalpub.Executio
 	if !ok {
 		return s, false
 	}
-	if owner := positiveID(c.ownerProjectID); owner > 0 {
-		s.Labels = append(s.Labels, signalpub.Label("credential_project:"+strconv.FormatInt(owner, 10)))
+	if owner := projectOf(c.ownerProjectID); owner.Valid() {
+		s.Labels = append(s.Labels, signalpub.Label("credential_project:"+owner.String()))
 	}
-	s.ProjectID = objectids.ProjectIDFromInt64(positiveID(projectID))
+	s.ProjectID = projectOf(projectID)
 	s.ExecutionID = exec
 	if host, err := signalpub.ParseURLHost(egressHostPort(c.apiBase)); err == nil {
 		s.Provenance = &signalpub.Provenance{URLHost: host}
@@ -329,7 +328,7 @@ func egressOverflowSignal(project string, exec signalpub.ExecutionID, at time.Ti
 	}
 	s.Labels = append(s.Labels, signalpub.LabelOverflow)
 	if project != egressOverflowAll {
-		s.ProjectID = objectids.ProjectIDFromInt64(positiveID(project))
+		s.ProjectID = projectOf(project)
 	}
 	s.ExecutionID = exec
 	return s, true
@@ -360,11 +359,12 @@ func egressHostPort(apiBase string) string {
 	return net.JoinHostPort(host, port)
 }
 
-// positiveID parses a decimal id; 0 when it is not a positive integer.
-func positiveID(s string) int64 {
-	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
-	if err != nil || n <= 0 {
-		return 0
+// projectOf parses a project GUID; the zero value (no project) when the text
+// is not a canonical one.
+func projectOf(s string) objectids.ProjectID {
+	id, err := objectids.ParseProjectID(s)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}
 	}
-	return n
+	return id
 }

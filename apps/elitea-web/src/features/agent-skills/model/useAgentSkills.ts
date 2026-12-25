@@ -12,7 +12,7 @@ import {
   switchSkillVersion,
   type AgentSkill,
 } from '../api/agentSkillsApi';
-import { wireId, type SkillId, type VersionId, hasId } from '@elitea/client-core/ids';
+import { hasId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section, as data.
@@ -30,7 +30,7 @@ import { wireId, type SkillId, type VersionId, hasId } from '@elitea/client-core
 export const agentSkillKeys = {
   // The generated hook's key, on purpose: the cache holds the raw envelope
   // for both readers and each applies its own `select`.
-  attached: (projectId: string, appVersionId: VersionId) => getListApplicationSkillsQueryKey(projectId, wireId(appVersionId)),
+  attached: (projectId: string, appVersionId: VersionId) => getListApplicationSkillsQueryKey(projectId, appVersionId),
   picker: (projectId: string, query: string) => ['agent-skills-picker', projectId, query] as const,
 };
 
@@ -59,7 +59,7 @@ export interface AgentSkillsState {
   readonly max: number;
   readonly isFull: boolean;
   readonly attach: UseMutationResult<unknown, Error, AttachVariables>;
-  readonly detach: UseMutationResult<void, Error, number>;
+  readonly detach: UseMutationResult<void, Error, string>;
   /** Pin an attached skill to another of its versions. */
   readonly switchVersion: UseMutationResult<void, Error, SwitchVariables>;
   /** A detach or a version switch is in flight: the cards' controls wait. */
@@ -71,8 +71,8 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: Vers
   const enabled = projectId !== undefined && hasId(appVersionId);
 
   const attachedQuery = useQuery({
-    queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0),
-    queryFn: ({ signal }) => listApplicationSkills(projectId ?? '', wireId(appVersionId ?? 0), { signal }),
+    queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? ''),
+    queryFn: ({ signal }) => listApplicationSkills(projectId ?? '', appVersionId ?? '', { signal }),
     select: selectAttachedSkills,
     enabled,
     // No `retry` override: the app-wide policy (`QUERY_DEFAULT_OPTIONS.retry`)
@@ -80,7 +80,7 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: Vers
   });
 
   const invalidate = (): void => {
-    void queryClient.invalidateQueries({ queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0) });
+    void queryClient.invalidateQueries({ queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? '') });
   };
 
   const switchVersion = useMutation<void, Error, SwitchVariables>({
@@ -96,7 +96,7 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: Vers
 
   const attach = useMutation<unknown, Error, AttachVariables>({
     mutationFn: (variables) =>
-      attachSkill(projectId ?? '', variables.skillId, appVersionId ?? 0, variables.skillVersionId),
+      attachSkill(projectId ?? '', variables.skillId, appVersionId ?? '', variables.skillVersionId),
     // A new change clears the notice of an earlier refused switch, but never a switch still running.
     onMutate: () => {
       if (!switchVersion.isPending) switchVersion.reset();
@@ -104,8 +104,8 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: Vers
     onSuccess: invalidate,
   });
 
-  const detach = useMutation<void, Error, number>({
-    mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? 0),
+  const detach = useMutation<void, Error, string>({
+    mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? ''),
     onMutate: () => {
       if (!switchVersion.isPending) switchVersion.reset();
     },

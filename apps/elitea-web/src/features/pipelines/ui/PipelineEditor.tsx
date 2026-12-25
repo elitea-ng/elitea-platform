@@ -222,7 +222,7 @@ export interface PipelineEditorProps {
   readonly onPipelineDirtyStateChange?: (isDirty: boolean) => void;
   readonly stopRunOnNodeStop?: (stop: boolean) => void;
   readonly activeParticipantId?: string | number | undefined;
-  readonly onAttachmentToolChange?: (pipelineId: string | number | undefined) => void;
+  readonly onAttachmentToolChange?: (pipelineId: string | undefined) => void;
   readonly onConversationStartersChange?: (starters: readonly string[]) => void;
   readonly deps: PipelineEditorDeps;
 }

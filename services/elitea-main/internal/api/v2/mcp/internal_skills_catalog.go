@@ -38,7 +38,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.list",
 		operation:   internalListSkills,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"query":      stringProperty("Optional name or description search."),
 			"limit":      integerRangeProperty("Maximum results; requested IDs can increase this to their count.", 1, 1000),
 			"offset":     integerRangeProperty("Results to skip.", 0, 100000),
@@ -58,7 +58,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.create",
 		operation:   internalCreateSkill,
 		schema: objectSchema(map[string]any{
-			"project_id":  intProperty("Current project ID. The server verifies this value."),
+			"project_id":  guidProperty("Current project ID. The server verifies this value."),
 			"name":        skillNameProperty("Skill name."),
 			"description": boundedStringProperty("Skill description.", 1, entitylimits.MaxDescriptionLength),
 			"versions": map[string]any{
@@ -73,7 +73,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.details",
 		operation:   internalGetSkill,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id": intProperty("Optional version ID belonging to this skill."),
+			"version_id": guidProperty("Optional version ID belonging to this skill."),
 		}, "project_id", "skill_id"),
 	},
 	{
@@ -82,10 +82,10 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.update",
 		operation:   internalUpdateSkill,
 		schema: mergeObjectSchema(skillVersionWriteSchema(false), map[string]any{
-			"project_id":   intProperty("Current project ID. The server verifies this value."),
-			"skill_id":     intProperty("Skill ID."),
+			"project_id":   guidProperty("Current project ID. The server verifies this value."),
+			"skill_id":     guidProperty("Skill ID."),
 			"description":  boundedStringProperty("Optional skill description.", 1, entitylimits.MaxDescriptionLength),
-			"version_id":   intProperty("Update this version with flat name, instructions, tags, and meta fields."),
+			"version_id":   guidProperty("Update this version with flat name, instructions, tags, and meta fields."),
 			"instructions": boundedStringProperty("Version instructions; requires version_id.", 1, skillsapi.SkillInstructionsMaxLength),
 			"tags":         map[string]any{"type": "array", "items": skillTagWriteSchema()},
 			"meta":         map[string]any{"type": "object"},
@@ -98,12 +98,12 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.update",
 		operation:   internalUpdateSkillRelation,
 		schema: objectSchema(map[string]any{
-			"project_id":        intProperty("Current project ID. The server verifies this value."),
-			"skill_id":          intProperty("Skill ID."),
-			"entity_version_id": intProperty("Agent version ID."),
+			"project_id":        guidProperty("Current project ID. The server verifies this value."),
+			"skill_id":          guidProperty("Skill ID."),
+			"entity_version_id": guidProperty("Agent version ID."),
 			"entity_type":       enumProperty("Entity type.", "agent"),
 			"has_relation":      map[string]any{"type": "boolean"},
-			"skill_version_id":  intProperty("Skill version ID. This value is required when linking."),
+			"skill_version_id":  guidProperty("Skill version ID. This value is required when linking."),
 		}, "project_id", "skill_id", "entity_version_id", "has_relation"),
 	},
 	{
@@ -112,8 +112,8 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.applications.details",
 		operation:   internalListAttachedSkills,
 		schema: objectSchema(map[string]any{
-			"project_id":     intProperty("Current project ID. The server verifies this value."),
-			"app_version_id": intProperty("Agent version ID."),
+			"project_id":     guidProperty("Current project ID. The server verifies this value."),
+			"app_version_id": guidProperty("Agent version ID."),
 		}, "project_id", "app_version_id"),
 	},
 	{
@@ -122,7 +122,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.details",
 		operation:   internalListSkillFiles,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id": intProperty("Optional version ID belonging to this skill."),
+			"version_id": guidProperty("Optional version ID belonging to this skill."),
 		}, "project_id", "skill_id"),
 	},
 	{
@@ -131,7 +131,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.details",
 		operation:   internalGetSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id":   intProperty("Optional version ID belonging to this skill."),
+			"version_id":   guidProperty("Optional version ID belonging to this skill."),
 			"path":         boundedStringProperty("Relative POSIX file path under references/, assets/, or scripts/.", 1, skillsapi.MaxPathLength),
 			"offset_bytes": integerMinProperty("Optional byte offset aligned to a UTF-8 character boundary.", 0),
 			"max_bytes":    integerRangeProperty("Maximum UTF-8 bytes to return (4..65536, default 65536).", minMCPSkillReadBytes, maxMCPSkillReadBytes),
@@ -143,7 +143,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.update",
 		operation:   internalPutSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"version_id": guidProperty("Optional draft version ID (defaults to the skill's default version)."),
 			"path":       boundedStringProperty("Relative POSIX path (<=256 bytes, no dotfiles or trailing dots) under scripts/, references/, or assets/.", 1, maxMCPSkillFilePathBytes),
 			"content":    boundedStringProperty("UTF-8 text file content (<=512 KiB; {{secret.NAME}} references only).", 0, maxMCPSkillChangesetFileSize),
 		}, "project_id", "skill_id", "path", "content"),
@@ -154,7 +154,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.update",
 		operation:   internalRenameSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"version_id": guidProperty("Optional draft version ID (defaults to the skill's default version)."),
 			"path":       boundedStringProperty("Existing relative POSIX file path.", 1, skillsapi.MaxPathLength),
 			"new_path":   boundedStringProperty("Destination relative POSIX path (<=256 bytes, no dotfiles or trailing dots) under scripts/, references/, or assets/.", 1, maxMCPSkillFilePathBytes),
 		}, "project_id", "skill_id", "path", "new_path"),
@@ -165,7 +165,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 		permission:  "models.applications.skills.update",
 		operation:   internalDeleteSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
-			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"version_id": guidProperty("Optional draft version ID (defaults to the skill's default version)."),
 			"path":       boundedStringProperty("Relative POSIX file path to delete.", 1, skillsapi.MaxPathLength),
 		}, "project_id", "skill_id", "path"),
 	},
@@ -187,8 +187,8 @@ func internalSkillTools() []Tool {
 
 func skillIdentitySchema() map[string]any {
 	return objectSchema(map[string]any{
-		"project_id": intProperty("Current project ID. The server verifies this value."),
-		"skill_id":   intProperty("Skill ID."),
+		"project_id": guidProperty("Current project ID. The server verifies this value."),
+		"skill_id":   guidProperty("Skill ID."),
 	}, "project_id", "skill_id")
 }
 
@@ -199,7 +199,7 @@ func skillVersionWriteSchema(required bool) map[string]any {
 	}
 	properties := map[string]any{
 		"version": objectSchema(map[string]any{
-			"id":           intProperty("Existing version ID; omission selects the default version."),
+			"id":           guidProperty("Existing version ID; omission selects the default version."),
 			"name":         boundedStringProperty("Version name. The base version cannot be renamed.", 1, 128),
 			"instructions": boundedStringProperty("Skill instructions.", 1, skillsapi.SkillInstructionsMaxLength),
 			"tags":         tags,

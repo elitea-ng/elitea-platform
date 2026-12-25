@@ -40,8 +40,11 @@ const (
 )
 
 // composeLegacyPgvector reads the two variables. It returns the dropper (nil
-// without an admin URL) and the retired switch.
-func composeLegacyPgvector(logger *slog.Logger, lookup func(string) (string, bool)) (*legacypgvector.Dropper, bool, error) {
+// without an admin URL) and the retired switch. The platform database (the
+// querier) holds the table of old project numbers: the legacy server names a
+// project's database by the number the project had before the switch, and the
+// dropper asks that table for it.
+func composeLegacyPgvector(logger *slog.Logger, lookup func(string) (string, bool), platform legacypgvector.Querier) (*legacypgvector.Dropper, bool, error) {
 	rawURL, _ := lookup(legacyPgvectorAdminURLEnv)
 	rawURL = strings.TrimSpace(rawURL)
 	rawRetired, _ := lookup(legacyPgvectorRetiredEnv)
@@ -73,6 +76,10 @@ func composeLegacyPgvector(logger *slog.Logger, lookup func(string) (string, boo
 		}
 		return nil, false, err
 	}
+	if platform == nil {
+		return nil, false, fmt.Errorf("%s needs the platform database to read the old project numbers", legacyPgvectorAdminURLEnv)
+	}
+	dropper = dropper.WithNumbers(legacypgvector.NewNumbers(platform))
 	logger.Info("legacy PgVector server is wired: a deleted project's project_<id> database and role are dropped",
 		"admin_host", dropper.AdminHost(), "admin_database", dropper.AdminDatabase())
 	return dropper, false, nil

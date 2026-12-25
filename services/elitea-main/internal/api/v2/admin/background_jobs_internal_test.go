@@ -104,12 +104,12 @@ func TestBackgroundJobs_NoStoreAnswers503(t *testing.T) {
 
 func TestBackgroundJobs_ServesTheLegacyRowKeys(t *testing.T) {
 	started := time.Date(2026, 9, 7, 10, 0, 0, 0, time.UTC)
-	projectID := int64(7)
+	projectID := objectids.ProjectIDFromTestNumber(7)
 	store := &fakeBackgroundJobs{page: repos.BackgroundJobPage{
 		Total: 1,
 		Rows: []repos.BackgroundJobRow{{
 			TaskID: "exec-1", Kind: repos.BackgroundJobKindIndex, Name: "index.ingest.v1",
-			Status: "RUNNING", StartedAt: &started, ProjectID: new(objectids.ProjectIDFromInt64(projectID)),
+			Status: "RUNNING", StartedAt: &started, ProjectID: new(projectID),
 			Principal: "42", Cancellable: true,
 		}},
 	}}
@@ -150,14 +150,14 @@ func TestBackgroundJobs_ServesTheLegacyRowKeys(t *testing.T) {
 func TestBackgroundJobs_ForwardsEveryFilter(t *testing.T) {
 	store := &fakeBackgroundJobs{}
 	recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(store)), http.MethodGet,
-		"/admin/background_jobs/administration?kind=agent&status=RUNNING&project_id=9&limit=25&offset=50")
+		"/admin/background_jobs/administration?kind=agent&status=RUNNING&project_id=00000000-0000-0000-0000-000000000009&limit=25&offset=50")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
 	}
 	if store.seen.Kind != "agent" || store.seen.Status != "RUNNING" {
 		t.Errorf("filter = %+v, want kind=agent status=RUNNING", store.seen)
 	}
-	if store.seen.ProjectID == nil || *store.seen.ProjectID != 9 {
+	if store.seen.ProjectID == nil || *store.seen.ProjectID != objectids.ProjectIDFromTestNumber(9) {
 		t.Errorf("project filter = %v, want 9", store.seen.ProjectID)
 	}
 	if store.seen.Limit != 25 || store.seen.Offset != 50 {
@@ -165,12 +165,16 @@ func TestBackgroundJobs_ForwardsEveryFilter(t *testing.T) {
 	}
 }
 
-func TestBackgroundJobs_RejectsANonNumericProjectFilter(t *testing.T) {
-	store := &fakeBackgroundJobs{}
-	recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(store)), http.MethodGet,
-		"/admin/background_jobs/administration?project_id=all")
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d: %s", recorder.Code, recorder.Body.String())
+// A number, upper case or other text is no project GUID: it names no project, so
+// the page is empty, as for a GUID nobody has. Never a separate 400.
+func TestBackgroundJobs_AnswersAnEmptyPageForANonGUIDProjectFilter(t *testing.T) {
+	for _, raw := range []string{"all", "7", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		store := &fakeBackgroundJobs{}
+		recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(store)), http.MethodGet,
+			"/admin/background_jobs/administration?project_id="+raw)
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"rows":[]`) {
+			t.Fatalf("project_id=%q: expected 200 with no rows, got %d: %s", raw, recorder.Code, recorder.Body.String())
+		}
 	}
 }
 
@@ -221,11 +225,11 @@ func TestCancelBackgroundJob_EvalReachesTheEvaluationCancel(t *testing.T) {
 	store := &fakeBackgroundJobs{}
 	eval := &fakeEvalCancel{}
 	recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(store), WithEvalRunCancel(eval)),
-		http.MethodPost, "/admin/background_jobs/administration/eval/31:cancel?project_id=7")
+		http.MethodPost, "/admin/background_jobs/administration/eval/31:cancel?project_id=00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if !eval.called || eval.projectID != "7" || eval.runID != "31" {
+	if !eval.called || eval.projectID != "00000000-0000-0000-0000-000000000007" || eval.runID != "31" {
 		t.Fatalf("eval cancel got project=%q run=%q (called=%v), want 7/31", eval.projectID, eval.runID, eval.called)
 	}
 	// And the runtime cancel was NOT reached: one route, two stores, and the
@@ -252,7 +256,7 @@ func TestCancelBackgroundJob_EvalNeedsItsProject(t *testing.T) {
 func TestCancelBackgroundJob_EvalRendersTheTypedConflictOnly(t *testing.T) {
 	typed := &fakeEvalCancel{err: apierr.Conflict("this run is already finished and cannot be cancelled")}
 	recorder := serve(t, newBackgroundJobsRouter(WithEvalRunCancel(typed)), http.MethodPost,
-		"/admin/background_jobs/administration/eval/31:cancel?project_id=7")
+		"/admin/background_jobs/administration/eval/31:cancel?project_id=00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -262,7 +266,7 @@ func TestCancelBackgroundJob_EvalRendersTheTypedConflictOnly(t *testing.T) {
 
 	untyped := &fakeEvalCancel{err: errors.New("dial tcp 10.0.0.1:5432: refused")}
 	recorder = serve(t, newBackgroundJobsRouter(WithEvalRunCancel(untyped)), http.MethodPost,
-		"/admin/background_jobs/administration/eval/31:cancel?project_id=7")
+		"/admin/background_jobs/administration/eval/31:cancel?project_id=00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -299,7 +303,7 @@ func TestCancelBackgroundJob_UnknownKindIs400(t *testing.T) {
 
 func TestCancelBackgroundJob_EvalWithNoStoreIs503(t *testing.T) {
 	recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(&fakeBackgroundJobs{})),
-		http.MethodPost, "/admin/background_jobs/administration/eval/31:cancel?project_id=7")
+		http.MethodPost, "/admin/background_jobs/administration/eval/31:cancel?project_id=00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d: %s", recorder.Code, recorder.Body.String())
 	}

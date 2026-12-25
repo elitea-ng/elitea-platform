@@ -35,7 +35,7 @@ async function settle(): Promise<void> {
 function make(signal = new AbortController().signal) {
   const callbacks = { onText: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
   const transcriber = createSpeechTranscriber({
-    projectId: 3,
+    projectId: '00000003-0000-4000-8001-000000000000',
     model: 'whisper-1',
     language: 'en',
     sampleRate: 24000,
@@ -51,7 +51,7 @@ describe('createSpeechTranscriber', () => {
     transcriber.add(new Float32Array(2400));
 
     expect(uploads).toHaveLength(1);
-    expect(uploads[0]?.request).toMatchObject({ projectId: 3, model: 'whisper-1', language: 'en' });
+    expect(uploads[0]?.request).toMatchObject({ projectId: '00000003-0000-4000-8001-000000000000', model: 'whisper-1', language: 'en' });
     // 44-byte header + 2 bytes per sample.
     expect(uploads[0]?.request.audio.size).toBe(44 + 4800);
 

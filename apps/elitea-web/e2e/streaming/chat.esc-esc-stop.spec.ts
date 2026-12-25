@@ -18,10 +18,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { fillComposer, readStoredAssistantAnswer } from '../fixtures/api';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /** `DELETE /elitea_core/task/prompt_lib/{projectID}/{responseMessageID}`: the cancel. */
-const CANCEL_RE = /\/elitea_core\/task\/prompt_lib\/(\d+)\/([0-9a-f-]+)$/;
+const CANCEL_RE = /\/elitea_core\/task\/prompt_lib\/([0-9a-f-]{36})\/([0-9a-f-]+)$/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'E2E-MOCK-MODEL';
 const SLOW_MARKER = '[[mock:slow]]';
 

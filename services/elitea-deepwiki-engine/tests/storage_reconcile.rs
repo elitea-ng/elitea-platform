@@ -181,7 +181,7 @@ async fn a_late_reconciliation_spares_this_runs_builds() {
     // A build written before 0004: no boot id.
     sqlx::query(
         "INSERT INTO deepwiki_build.builds (build_id, project_id, wiki_id, owner) \
-         VALUES ('pre-0004', 1, 'acme--one--main', 'replica-a')",
+         VALUES ('pre-0004', '00000000-0000-0000-0000-000000000001', 'acme--one--main', 'replica-a')",
     )
     .execute(&pool)
     .await

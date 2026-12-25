@@ -166,7 +166,7 @@ func NewService(store Store, content ContentStore, logger *slog.Logger) (*Servic
 // deterministic per step, so a retried report overwrites its own object
 // instead of leaving an orphan.
 func ContentKey(projectID objectids.ProjectID, runID, stepID string, side Side) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + "/runs/" + url.PathEscape(runID) + "/" + stepID + "/" + string(side)
+	return projectID.String() + "/runs/" + url.PathEscape(runID) + "/" + stepID + "/" + string(side)
 }
 
 // Report validates and stores one report of the claimed run. It returns the

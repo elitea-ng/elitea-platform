@@ -26,14 +26,14 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 					Type:        "github",
 					Section:     "credentials",
 					Shared:      false,
-					ProjectID:   7,
+					ProjectID:   objectids.ProjectIDFromTestNumber(7),
 				},
 				{
 					EliteaTitle: "project_openai",
 					Type:        "openai",
 					Section:     "llm",
 					Shared:      true,
-					ProjectID:   7,
+					ProjectID:   objectids.ProjectIDFromTestNumber(7),
 				},
 			},
 			{
@@ -43,7 +43,7 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 					Type:        "openai",
 					Section:     "llm",
 					Shared:      true,
-					ProjectID:   1,
+					ProjectID:   objectids.ProjectIDFromTestNumber(1),
 				},
 			},
 		},
@@ -54,8 +54,8 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 	items, err := repository.ListCurrentConfigurationOptionCandidates(
 		context.Background(),
 		configurationapp.CurrentConfigurationOptionCandidatesQuery{
-			ProjectID:       7,
-			PublicProjectID: 1,
+			ProjectID:       objectids.ProjectIDFromTestNumber(7),
+			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 			IncludeShared:   true,
 			Types:           []string{"github"},
 			Sections:        []string{"llm"},
@@ -72,14 +72,14 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 			Type:        "github",
 			Section:     "credentials",
 			Shared:      false,
-			ProjectID:   7,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		},
 		{
 			EliteaTitle: "project_openai",
 			Type:        "openai",
 			Section:     "llm",
 			Shared:      true,
-			ProjectID:   7,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		},
 		{
 			EliteaTitle: "public_openai",
@@ -87,13 +87,13 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 			Type:        "openai",
 			Section:     "llm",
 			Shared:      true,
-			ProjectID:   1,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		},
 	}
 	if !reflect.DeepEqual(items, want) {
 		t.Fatalf("items=%#v want=%#v", items, want)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7, 1}) {
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1)}) {
 		t.Fatalf("tenant routing=%v", store.projectIDs)
 	}
 	for _, options := range store.options {
@@ -103,14 +103,14 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 	}
 	wantParams := []sqlcgen.ListCurrentConfigurationOptionCandidatesParams{
 		{
-			ProjectID:  7,
+			ProjectID:  objectids.ProjectIDFromTestNumber(7),
 			Types:      []string{"github"},
 			Sections:   []string{"llm"},
 			SharedOnly: false,
 			LimitRows:  4,
 		},
 		{
-			ProjectID:  1,
+			ProjectID:  objectids.ProjectIDFromTestNumber(1),
 			Types:      []string{"github"},
 			Sections:   []string{"llm"},
 			SharedOnly: true,
@@ -130,7 +130,7 @@ func TestCurrentConfigurationsRepositoryDoesNotDuplicatePublicOptionScope(t *tes
 				Type:        "github",
 				Section:     "credentials",
 				Shared:      false,
-				ProjectID:   1,
+				ProjectID:   objectids.ProjectIDFromTestNumber(1),
 			},
 		}},
 	}
@@ -140,8 +140,8 @@ func TestCurrentConfigurationsRepositoryDoesNotDuplicatePublicOptionScope(t *tes
 	items, err := repository.ListCurrentConfigurationOptionCandidates(
 		context.Background(),
 		configurationapp.CurrentConfigurationOptionCandidatesQuery{
-			ProjectID:       1,
-			PublicProjectID: 1,
+			ProjectID:       objectids.ProjectIDFromTestNumber(1),
+			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 			IncludeShared:   true,
 			Types:           []string{"github"},
 			MaxRows:         10,
@@ -150,7 +150,7 @@ func TestCurrentConfigurationsRepositoryDoesNotDuplicatePublicOptionScope(t *tes
 	if err != nil || len(items) != 1 || items[0].Shared {
 		t.Fatalf("items=%#v err=%v", items, err)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{1}) ||
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}) ||
 		len(queries.optionParams) != 1 ||
 		queries.optionParams[0].SharedOnly {
 		t.Fatalf("routing=%v params=%#v", store.projectIDs, queries.optionParams)
@@ -164,13 +164,13 @@ func TestCurrentConfigurationsRepositoryStopsOptionPrefetchAtGlobalSentinel(t *t
 				EliteaTitle: "first",
 				Type:        "github",
 				Section:     "credentials",
-				ProjectID:   7,
+				ProjectID:   objectids.ProjectIDFromTestNumber(7),
 			},
 			{
 				EliteaTitle: "second",
 				Type:        "github",
 				Section:     "credentials",
-				ProjectID:   7,
+				ProjectID:   objectids.ProjectIDFromTestNumber(7),
 			},
 		}},
 	}
@@ -180,8 +180,8 @@ func TestCurrentConfigurationsRepositoryStopsOptionPrefetchAtGlobalSentinel(t *t
 	items, err := repository.ListCurrentConfigurationOptionCandidates(
 		context.Background(),
 		configurationapp.CurrentConfigurationOptionCandidatesQuery{
-			ProjectID:       7,
-			PublicProjectID: 1,
+			ProjectID:       objectids.ProjectIDFromTestNumber(7),
+			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 			IncludeShared:   true,
 			Types:           []string{"github"},
 			MaxRows:         2,
@@ -190,7 +190,7 @@ func TestCurrentConfigurationsRepositoryStopsOptionPrefetchAtGlobalSentinel(t *t
 	if err != nil || len(items) != 2 {
 		t.Fatalf("items=%#v err=%v", items, err)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7}) || len(queries.optionParams) != 1 {
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) || len(queries.optionParams) != 1 {
 		t.Fatalf("sentinel issued extra query: routing=%v params=%#v", store.projectIDs, queries.optionParams)
 	}
 }
@@ -201,8 +201,8 @@ func TestCurrentConfigurationsRepositoryRejectsInvalidOptionCandidateQueries(t *
 		tooManySelectors[index] = "github"
 	}
 	valid := configurationapp.CurrentConfigurationOptionCandidatesQuery{
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		Types:           []string{"github"},
 		MaxRows:         10,
 	}
@@ -258,8 +258,8 @@ func TestCurrentConfigurationsRepositoryRejectsInvalidOptionCandidateQueries(t *
 
 func TestCurrentConfigurationsRepositoryFailsClosedOnOptionScopeViolations(t *testing.T) {
 	query := configurationapp.CurrentConfigurationOptionCandidatesQuery{
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		Types:           []string{"github"},
 		MaxRows:         10,
@@ -280,7 +280,7 @@ func TestCurrentConfigurationsRepositoryFailsClosedOnOptionScopeViolations(t *te
 			name: "project row from another tenant",
 			queries: &currentConfigurationQueriesStub{
 				optionRowsByCall: [][]sqlcgen.ListCurrentConfigurationOptionCandidatesRow{{
-					{EliteaTitle: "wrong", Type: "github", Section: "credentials", ProjectID: 8},
+					{EliteaTitle: "wrong", Type: "github", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(8)},
 				}},
 			},
 		},
@@ -289,7 +289,7 @@ func TestCurrentConfigurationsRepositoryFailsClosedOnOptionScopeViolations(t *te
 			queries: &currentConfigurationQueriesStub{
 				optionRowsByCall: [][]sqlcgen.ListCurrentConfigurationOptionCandidatesRow{
 					nil,
-					{{EliteaTitle: "private", Type: "github", Section: "credentials", ProjectID: 1}},
+					{{EliteaTitle: "private", Type: "github", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(1)}},
 				},
 			},
 		},
@@ -297,8 +297,8 @@ func TestCurrentConfigurationsRepositoryFailsClosedOnOptionScopeViolations(t *te
 			name: "query exceeds supplied bound",
 			queries: &currentConfigurationQueriesStub{
 				optionRowsByCall: [][]sqlcgen.ListCurrentConfigurationOptionCandidatesRow{{
-					{EliteaTitle: "first", Type: "github", Section: "credentials", ProjectID: 7},
-					{EliteaTitle: "second", Type: "github", Section: "credentials", ProjectID: 7},
+					{EliteaTitle: "first", Type: "github", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(7)},
+					{EliteaTitle: "second", Type: "github", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 				}},
 			},
 		},
@@ -330,7 +330,7 @@ func withCurrentOptionProjectID(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 	projectID int32,
 ) configurationapp.CurrentConfigurationOptionCandidatesQuery {
-	query.ProjectID = objectids.ProjectIDFromInt64(int64(projectID))
+	query.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projectID))
 	return query
 }
 
@@ -338,7 +338,7 @@ func withCurrentOptionPublicProjectID(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 	projectID int32,
 ) configurationapp.CurrentConfigurationOptionCandidatesQuery {
-	query.PublicProjectID = objectids.ProjectIDFromInt64(int64(projectID))
+	query.PublicProjectID = objectids.ProjectIDFromTestNumber(uint64(projectID))
 	return query
 }
 

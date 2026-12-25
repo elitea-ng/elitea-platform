@@ -13,7 +13,7 @@ CREATE SCHEMA elitea_identity;
 CREATE TABLE elitea_identity.token_project_binding (
     token_id   integer PRIMARY KEY
         REFERENCES public.auth_core__token (id) ON DELETE CASCADE,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 

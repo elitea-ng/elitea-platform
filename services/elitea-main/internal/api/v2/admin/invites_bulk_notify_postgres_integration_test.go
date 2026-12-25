@@ -38,13 +38,13 @@ func TestBulkInviteTellsTheNewMembersOnly(t *testing.T) {
 	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 2, $1, role.id FROM public.auth_core__project_role role
-WHERE role.project_id = 2 AND role.name = 'admin'`, second); err != nil {
+SELECT $2::uuid, $1, role.id FROM public.auth_core__project_role role
+WHERE role.project_id = $2::uuid AND role.name = 'admin'`, second, projectOf(2)); err != nil {
 		t.Fatal(err)
 	}
 
 	status, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second, service}, "projects": []int64{1, 2}, "role": "viewer",
+		"users": []int64{first, second, service}, "projects": projectsOf(1, 2), "role": "viewer",
 	})
 	if status != http.StatusOK || summary.Added != 4 {
 		t.Fatalf("status = %d, summary = %+v, want 4 additions", status, summary)
@@ -52,7 +52,7 @@ WHERE role.project_id = 2 AND role.name = 'admin'`, second); err != nil {
 
 	// first is the caller (not told about their own action), second joined
 	// project 1 only, and the service account is refused.
-	want := notifications.UserAddedToProject{ProjectID: 1, RecipientUserID: second, ActorUserID: 1}
+	want := notifications.UserAddedToProject{ProjectID: projectOf(1), RecipientUserID: second, ActorUserID: 1}
 	if len(notifier.project) != 1 || notifier.project[0] != want {
 		t.Fatalf("notifications = %+v, want only %+v", notifier.project, want)
 	}
@@ -60,7 +60,7 @@ WHERE role.project_id = 2 AND role.name = 'admin'`, second); err != nil {
 	// A second run adds nothing and tells nobody.
 	notifier.project = nil
 	if _, again := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second}, "projects": []int64{1, 2}, "role": "viewer",
+		"users": []int64{first, second}, "projects": projectsOf(1, 2), "role": "viewer",
 	}); again.Added != 0 || len(notifier.project) != 0 {
 		t.Fatalf("second run: summary %+v, notifications %+v; want neither", again, notifier.project)
 	}

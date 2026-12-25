@@ -32,7 +32,7 @@ func TestTriggerRotationWithAFailedApprovalSaveChangesNothing(t *testing.T) {
 	h := newHarness(t)
 	installApprovalTables(t, h.pool)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Inbound", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 	minted := h.do(t, http.MethodPost, target, `{"on_approval_required":"notify_and_wait"}`, nil)
 	if minted.Code != http.StatusOK {
 		t.Fatalf("mint: %d %s", minted.Code, minted.Body.String())
@@ -67,7 +67,7 @@ func TestScheduleSaveWithAFailedApprovalSaveChangesNothing(t *testing.T) {
 	h := newHarness(t)
 	installApprovalTables(t, h.pool)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID)
 	if response := h.do(t, http.MethodPut, target,
 		`{"cron":"0 3 * * *","active":true,"on_approval_required":"skip"}`, nil); response.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", response.Code, response.Body.String())
@@ -88,13 +88,13 @@ func TestApprovalActionSaveWithoutTheTableIsSkipped(t *testing.T) {
 	h := newHarness(t) // the tenant corpus only: no shared 0211 tables
 	versionID := seedPipeline(t, h.pool, homeSchema, "Inbound", ownerUserID)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID),
 		`{"on_approval_required":"skip"}`, nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint without the approval tables: %d %s", response.Code, response.Body.String())
 	}
 	schedule := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		`{"cron":"0 3 * * *","active":true,"on_approval_required":"skip"}`, nil)
 	if schedule.Code != http.StatusOK {
 		t.Fatalf("schedule without the approval tables: %d %s", schedule.Code, schedule.Body.String())

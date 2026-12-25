@@ -210,7 +210,7 @@ function toEntityItems(
   showToggle = false,
 ): SubmenuItem[] {
   return list.map((entity, i) => {
-    const item = entity as { id?: string | number; name?: string };
+    const item = entity as { id?: string; name?: string };
     const fallbackLabel = `${kind.charAt(0).toUpperCase()}${kind.slice(1)} ${i + 1}`;
     const state = getState?.(entity);
     return {

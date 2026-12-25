@@ -17,11 +17,11 @@ func startWithSuite(t *testing.T, suite Suite) (*fakeRunRepo, *httpResult) {
 	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{}).WithSuites(suites)
 	r := chi.NewRouter()
 	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
-	body := `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]`
+	body := `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]`
 	if suite.ID != "" {
 		body += `,"suite_id":"` + suite.ID + `"`
 	}
-	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", body+"}")
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body+"}")
 	result := &httpResult{code: response.Code, body: response.Body.String()}
 	if response.Code == http.StatusCreated {
 		if err := json.Unmarshal(response.Body.Bytes(), &result.run); err != nil {
@@ -70,7 +70,7 @@ func TestRunStartWithoutASuiteTakesTheLibraryDefaults(t *testing.T) {
 	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
 	r := chi.NewRouter()
 	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
-	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	var run Run
 	if err := json.Unmarshal(response.Body.Bytes(), &run); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestSuiteEditAfterStartDoesNotChangeTheRun(t *testing.T) {
 	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{}).WithSuites(suites)
 	r := chi.NewRouter()
 	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
-	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite_id":"4"}`)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"],"suite_id":"4"}`)
 	var run Run
 	if err := json.Unmarshal(response.Body.Bytes(), &run); err != nil {
 		t.Fatal(err)
@@ -235,8 +235,8 @@ func startCodeWithSuite(t *testing.T, queue *codeEnqueuer, suite Suite) (*fakeRu
 	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue).WithSuites(suites)
 	r := chi.NewRouter()
 	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
-	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["8"],"suite_id":"`+suite.ID+`"}`)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["8"],"suite_id":"`+suite.ID+`"}`)
 	return repo, response.Code, response.Body.String()
 }
 

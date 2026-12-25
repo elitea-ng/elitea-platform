@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { capText, displayValue, providerFields, toolkitFields, waitOf, type ToolStep } from '@/features/chat/toolActivity';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Tool history of a reloaded conversation (client contract 1.1):
@@ -105,7 +105,7 @@ export async function fetchMessageTraces(
   for (let page = 0; page < MAX_TRACE_PAGES; page++) {
     const { data, response } = await client.GET('/elitea_core/message_traces/prompt_lib/{project_id}/{conversation_id}', {
       params: {
-        path: { project_id: String(projectId), conversation_id: wireId(conversationId) },
+        path: { project_id: projectId, conversation_id: conversationId },
         query: { kind: 'tool_call', message_group_ids: ids.join(','), limit: TRACE_PAGE, offset: page * TRACE_PAGE },
       },
       signal,
@@ -145,7 +145,7 @@ export async function fetchMessageTraceDetail(
   signal?: AbortSignal,
 ): Promise<TraceDetail | null> {
   const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-    params: { path: { project_id: String(projectId), step_id: stepId }, query: { message_group_id: messageGroupId } },
+    params: { path: { project_id: projectId, step_id: stepId }, query: { message_group_id: messageGroupId } },
     signal,
   });
   if (!response.ok) {
@@ -172,23 +172,23 @@ export function useMessageTraces(
 ) {
   const key = groupIds.join(',');
   return useQuery({
-    queryKey: [...queryKeys.traces(projectId ?? 0), conversationId ?? 0, key],
+    queryKey: [...queryKeys.traces(projectId), conversationId, key],
     enabled: enabled && projectId !== null && conversationId !== null && groupIds.length > 0,
     staleTime: 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchMessageTraces(projectId as number, conversationId as number, groupIds, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchMessageTraces(requireId(projectId), requireId(conversationId), groupIds, sessionApiClient(), signal),
   });
 }
 
 export function useMessageTraceDetail(projectId: ObjectId | null, step: Pick<PersistedToolStep, 'traceId' | 'messageGroupId'> | null) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'trace', step?.traceId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'trace', step?.traceId ?? null],
     enabled: projectId !== null && step !== null,
     // Tool I/O is kept no longer than it is looked at.
     gcTime: 30_000,
     retry: false,
     queryFn: ({ signal }) =>
-      fetchMessageTraceDetail(projectId as number, step!.traceId, step!.messageGroupId, sessionApiClient(), signal),
+      fetchMessageTraceDetail(requireId(projectId), step!.traceId, step!.messageGroupId, sessionApiClient(), signal),
   });
 }
 
@@ -209,7 +209,7 @@ export async function fetchCitedEntities(
   const out: { toolkitId: string; name: string }[] = [];
   for (const step of steps.filter((s) => s.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE).slice(0, MAX_CITATION_STEPS)) {
     const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-      params: { path: { project_id: String(projectId), step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
+      params: { path: { project_id: projectId, step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
       signal,
     });
     if (!response.ok) continue;
@@ -224,10 +224,10 @@ export async function fetchCitedEntities(
 export function useCitedEntities(projectId: ObjectId | null, steps: readonly PersistedToolStep[], enabled: boolean) {
   const inventory = steps.filter((step) => step.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE);
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'cited-entities', inventory.map((step) => step.traceId).join(',')],
+    queryKey: [...queryKeys.projectRoot(projectId), 'cited-entities', inventory.map((step) => step.traceId).join(',')],
     enabled: enabled && projectId !== null && inventory.length > 0,
     staleTime: Infinity,
     retry: false,
-    queryFn: ({ signal }) => fetchCitedEntities(projectId as number, inventory, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchCitedEntities(requireId(projectId), inventory, sessionApiClient(), signal),
   });
 }

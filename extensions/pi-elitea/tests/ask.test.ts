@@ -8,6 +8,7 @@ import {
   AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, TOKEN, capturedStream, captured, chunk, failed, finished, node, startElitea, type FakeElitea, type Run,
 } from "./support/elitea.ts";
 import { json } from "./support/stub.ts";
+import { OTHER_PROJECT, THIRD_PROJECT, CHAT } from "./support/ids.ts";
 
 async function withElitea(run: Run | undefined, body: (elitea: FakeElitea) => Promise<void>) {
   const elitea = await startElitea(run);
@@ -48,7 +49,7 @@ test("ask: the send names the conversation's participant row, not the agent id",
     assert.equal(elitea.sent[0].participant_id, PARTICIPANT);
     assert.deepEqual(elitea.sent[0].payload, { user_input: "What is the\nmeaning of life?" });
     const [create] = elitea.bodies("/conversations/");
-    assert.equal(create.name, "Pi ask — agent #5: What is the meaning of life?");
+    assert.equal(create.name, `Pi ask — agent #${AGENT}: What is the meaning of life?`);
     assert.equal(create.is_private, true);
     assert.equal(create.client_request_id, elitea.sent[0].question_id);
   });
@@ -132,7 +133,7 @@ for (const [worker, name] of [["rust", "sensitive_hitl_interrupt"], ["rust", "hi
       assert.ok(details.reason);
       assert.equal(details.resumeHint, `elitea_ask_resume conversationId=${CONVERSATION} answerId=${ANSWER}`);
       assert.match(text, /did not fail/);
-      assert.ok(text.includes(`${elitea.origin}/app/${PROJECT}/chat/311`));
+      assert.ok(text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
       assert.equal(elitea.bodies("/continue_predict/").length, 0);
     });
   });
@@ -296,7 +297,7 @@ test("ask: an agent that is not in the created conversation is an error before a
       json(res, 201, { id: "1", uuid: CONVERSATION, participants: [{ id: 1, entity_name: "user", entity_meta: { id: AGENT } }] });
       return true;
     };
-    await assert.rejects(() => ask(elitea), /Agent #5 is not in the new conversation/);
+    await assert.rejects(() => ask(elitea), new RegExp(`Agent #${AGENT} is not in the new conversation`));
     assert.equal(elitea.sent.length, 0);
   });
 });
@@ -304,20 +305,19 @@ test("ask: an agent that is not in the created conversation is an error before a
 test("describeOutcome: server text cannot carry terminal control sequences", () => {
   const outcome = {
     state: "answered" as const, text: "a\u001b[2Jb\u202ec\r\nd",
-    ref: { projectId: 1, conversationUuid: CONVERSATION, messageId: ANSWER, executionId: "e" },
+    ref: { projectId: OTHER_PROJECT, conversationUuid: CONVERSATION, messageId: ANSWER, executionId: "e" },
   };
   const { text } = describeOutcome(outcome, "https://elitea.example.com");
   assert.ok(text.startsWith("a\\u{1b}[2Jb\\u{202e}c\nd"));
 });
 
 test("webLink: names the project, so the web app opens the right one", () => {
-  assert.equal(webLink("https://elitea.example.com/", { projectId: 3, conversationUuid: CONVERSATION }), `https://elitea.example.com/app/3/chat/${CONVERSATION}`);
+  assert.equal(webLink("https://elitea.example.com/", { projectId: THIRD_PROJECT, conversationUuid: CONVERSATION }), `https://elitea.example.com/app/${THIRD_PROJECT}/chat/${CONVERSATION}`);
 });
 
-test("requireAgent takes a whole number or a GUID and refuses the rest", async () => {
+test("requireAgent takes a GUID and refuses the rest; an old number is told to use the GUID", async () => {
   const { requireAgent } = await import("../src/ask-tools.ts");
-  const guid = "3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b";
-  assert.equal(requireAgent(7), 7);
-  assert.equal(requireAgent(guid.toUpperCase()), guid);
+  assert.equal(requireAgent(AGENT.toUpperCase()), AGENT);
   for (const bad of [0, -1, 1.5, "", "abc", null, undefined, {}]) assert.throws(() => requireAgent(bad));
+  for (const old of [7, "7"]) assert.throws(() => requireAgent(old), /old agent number.*GUID/);
 });

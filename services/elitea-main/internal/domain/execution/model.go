@@ -311,7 +311,7 @@ func (b IndexIngestBinding) Validate(bundle InputBundle) error {
 		!validIndexMetaText(b.IndexMetaCorrelationID, MaxIndexMetaCorrelationBytes) ||
 		!validOptionalIndexMetaText(b.ClientStreamID, MaxIndexMetaCorrelationBytes) ||
 		!validOptionalIndexMetaText(b.ClientMessageID, MaxIndexMetaCorrelationBytes) ||
-		b.ToolkitID <= 0 || b.IndexName == "" || len(b.IndexName) > 256 || !b.Initiator.Valid() {
+		!b.ToolkitID.Valid() || b.IndexName == "" || len(b.IndexName) > 256 || !b.Initiator.Valid() {
 		return ErrInvalidInputBundle
 	}
 	if b.SIOEvent != "" && b.SIOEvent != "chat_predict" && b.SIOEvent != "test_toolkit_tool" {
@@ -417,7 +417,7 @@ type ToolkitCallToolBinding struct {
 }
 
 func (b ToolkitCallToolBinding) Validate(bundle InputBundle) error {
-	if b.ToolkitType == "" || b.ToolName == "" || b.ToolkitID <= 0 ||
+	if b.ToolkitType == "" || b.ToolName == "" || !b.ToolkitID.Valid() ||
 		b.SettingsEntryID == "" || b.ArgumentsEntryID == "" ||
 		b.SettingsEntryID == b.ArgumentsEntryID ||
 		!validIndexMetaText(b.ToolkitType, MaxSafeCommandStringBytes) ||
@@ -498,7 +498,7 @@ type ToolkitAvailableToolsBinding struct {
 }
 
 func (b ToolkitAvailableToolsBinding) Validate(bundle InputBundle) error {
-	if b.ToolkitID <= 0 || !validIndexMetaText(b.ToolkitType, MaxSafeCommandStringBytes) || !validOptionalIndexMetaText(b.ToolkitVersion, MaxSafeCommandStringBytes) || b.SettingsEntryID == "" || len(bundle.Entries) != 2 {
+	if !b.ToolkitID.Valid() || !validIndexMetaText(b.ToolkitType, MaxSafeCommandStringBytes) || !validOptionalIndexMetaText(b.ToolkitVersion, MaxSafeCommandStringBytes) || b.SettingsEntryID == "" || len(bundle.Entries) != 2 {
 		return ErrInvalidInputBundle
 	}
 	entry, found := bundle.entryByID(b.SettingsEntryID)

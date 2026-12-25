@@ -39,7 +39,7 @@ func NewCachedLeases(next LeaseReader) *CachedLeases {
 func (c *CachedLeases) ClaimLive(ctx context.Context, binding Binding) (bool, error) {
 	key := binding.ClaimID + "\x00" + binding.ExecutionID + "\x00" +
 		strconv.FormatUint(binding.Generation, 10) + "\x00" + hex.EncodeToString(binding.FenceToken) + "\x00" +
-		strconv.FormatInt(binding.ProjectID.Int64(), 10) + "\x00" + strconv.FormatInt(binding.UserID, 10) + "\x00" +
+		binding.ProjectID.String() + "\x00" + strconv.FormatInt(binding.UserID, 10) + "\x00" +
 		strconv.FormatInt(binding.TokenID, 10)
 	now := c.now()
 	c.mu.Lock()

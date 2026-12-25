@@ -7,13 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 type fixedTracingAccess bool
 
-func (allowed fixedTracingAccess) CanManageTracing(context.Context, int64, int64) (bool, error) {
+func (allowed fixedTracingAccess) CanManageTracing(context.Context, objectids.ProjectID, int64) (bool, error) {
 	return bool(allowed), nil
 }
 
@@ -48,7 +49,7 @@ func TestAvailableConcealsTracingTypesForAnUnauthorizedProjectActor(t *testing.T
 		t.Run(test.name, func(t *testing.T) {
 			handler := NewHandler(nil)
 			handler.tracingAccess = fixedTracingAccess(test.allowed)
-			request := httptest.NewRequest(http.MethodGet, "/available/?project_id=7", nil)
+			request := httptest.NewRequest(http.MethodGet, "/available/?project_id=00000000-0000-0000-0000-000000000007", nil)
 			request = request.WithContext(auth.ContextWithUser(
 				request.Context(), auth.User{ID: "41", UserID: "41"},
 			))

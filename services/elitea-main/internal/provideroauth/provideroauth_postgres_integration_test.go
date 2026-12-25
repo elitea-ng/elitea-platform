@@ -14,8 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,6 +26,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -38,14 +39,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
 	oauthURLEnv    = "ELITEA_TEST_DATABASE_URL"
 	oauthBootstrap = "../infra/db/migrations/001_initial.sql"
 
-	tTenant  = int64(7)
 	tUser    = int64(11)
 	tBinding = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 	tTarget  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22"
@@ -66,11 +65,6 @@ func newOAuthDatabase(t *testing.T) *pgxpool.Config {
 		t.Skipf("set %s to run the provider OAuth integration test", oauthURLEnv)
 	}
 	oauthTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(oauthBootstrap)
-		if err != nil {
-			oauthTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -79,9 +73,7 @@ func newOAuthDatabase(t *testing.T) *pgxpool.Config {
 			return
 		}
 		defer admin.Close()
-		oauthTemplate, oauthTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		oauthTemplate, oauthTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, oauthTemplateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -234,7 +226,10 @@ const tRedirect = "http://127.0.0.1:9/api/v2/credential_consent/jira:callback"
 // tCloudID is the cloud id of the acme site on the mock gateway (#1464).
 const tCloudID = "11223344-a1b2-c3d4-e5f6-77889900aabb"
 
-var tKey = GrantKey{TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Provider: "jira", TargetBindingID: tTarget, SubjectUserID: tUser, AgentBindingID: tBinding}
+// tTenant is a version 4 GUID: the audit chain of a project refuses any other.
+var tTenant = objectids.V4FromTestNumber[objectids.ProjectID](7)
+
+var tKey = GrantKey{TenantProjectID: tTenant, Provider: "jira", TargetBindingID: tTarget, SubjectUserID: tUser, AgentBindingID: tBinding}
 
 // replica is one Main process: its own pool, grants, leases, coordinator
 // and token source.
@@ -488,8 +483,8 @@ func newTestConsent(t *testing.T, pool *pgxpool.Pool, client *Client) *Consent {
 	t.Helper()
 	c, err := NewConsent(ConsentConfig{
 		Grants: newTestGrants(t, pool), Clients: []*Client{client},
-		Targets:  fixedTargets{tTarget: {ID: tTarget, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net"}},
-		Bindings: fixedBindings{tBinding: {ID: tBinding, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), State: agentidentity.BindingActive}},
+		Targets:  fixedTargets{tTarget: {ID: tTarget, TenantProjectID: tTenant, ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net"}},
+		Bindings: fixedBindings{tBinding: {ID: tBinding, TenantProjectID: tTenant, State: agentidentity.BindingActive}},
 	})
 	require.NoError(t, err)
 	return c
@@ -499,7 +494,7 @@ func asUser(user int64) Authorize {
 	return func(context.Context, objectids.ProjectID) (int64, error) { return user, nil }
 }
 
-var tStart = StartRequest{UserID: tUser, Provider: "jira", TenantProjectID: objectids.ProjectIDFromInt64(tTenant), AgentBindingID: tBinding, TargetBindingID: tTarget}
+var tStart = StartRequest{UserID: tUser, Provider: "jira", TenantProjectID: tTenant, AgentBindingID: tBinding, TargetBindingID: tTarget}
 
 // Acceptance: the consent flow stores the grant; a bad, expired, reused or
 // foreign state is refused; the verifier and the exact redirect URI reach
@@ -530,7 +525,7 @@ func TestConsentFlow(t *testing.T) {
 		_, err := consent.Start(ctx, r)
 		require.ErrorIs(t, note(err), ErrTargetNotFound)
 		r = tStart
-		r.TenantProjectID = 8
+		r.TenantProjectID = objectids.V4FromTestNumber[objectids.ProjectID](8)
 		_, err = consent.Start(ctx, r)
 		require.ErrorIs(t, note(err), ErrTargetNotFound)
 		r = tStart
@@ -546,7 +541,7 @@ func TestConsentFlow(t *testing.T) {
 		state := provider.authorize(t, started.AuthorizationURL, "code-1")
 		result, err := consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-1"}, asUser(tUser))
 		require.NoError(t, err)
-		require.Equal(t, tTenant, result.TenantProjectID.Int64())
+		require.Equal(t, tTenant, result.TenantProjectID)
 		require.Equal(t, tBinding, result.AgentBindingID)
 		require.Equal(t, tTarget, result.TargetBindingID)
 

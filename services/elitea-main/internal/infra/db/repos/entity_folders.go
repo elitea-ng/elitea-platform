@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
@@ -37,7 +38,7 @@ const entityFolderOrder = `ORDER BY f.position DESC, f.created_at ASC, f.id ASC`
 // agent that gained a pipeline version), no longer counts as inside it.
 func entityFolderColumns(s string, kind entityfolders.Kind) string {
 	return fmt.Sprintf(`f.id::text, f.name, f.position, COALESCE(f.created_by::text, ''), f.created_at, f.updated_at,
-	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.entity_id), '{}')::int[]`,
+	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.entity_id), '{}')::uuid[]`,
 		s, entityLiveSQL(s, kind, "i.entity_id"))
 }
 
@@ -45,7 +46,7 @@ func scanEntityFolder(row pgx.Row, kind entityfolders.Kind) (entityfolders.Folde
 	f := entityfolders.Folder{Kind: kind}
 	err := row.Scan(&f.ID, &f.Name, &f.Position, &f.CreatedBy, &f.CreatedAt, &f.UpdatedAt, &f.ItemIDs)
 	if f.ItemIDs == nil {
-		f.ItemIDs = []int{}
+		f.ItemIDs = []objectids.ObjectID{}
 	}
 	return f, err
 }
@@ -202,7 +203,9 @@ const mcpToolkitSQL = `(t.type = 'mcp' OR left(t.type, 4) = 'mcp_' OR COALESCE(t
 // int32RowID parses a folder id from a path or body. A value outside 32 bits cannot
 // name a row, so it is "not found" and never reaches the integer column.
 func int32RowID(raw string) (int, bool) {
-	if !isNumericRowID(raw) {
+	// A folder keeps its integer id (ADR-0068 leaves project_folders alone), so
+	// the text must be digits only: isNumericRowID now means "a GUID".
+	if !isDecimalRowID(raw) {
 		return 0, false
 	}
 	n, err := strconv.Atoi(raw)
@@ -212,7 +215,7 @@ func int32RowID(raw string) (int, bool) {
 	return n, true
 }
 
-func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind entityfolders.Kind, entityID int, folderID *string, place entityfolders.Placement) error {
+func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind entityfolders.Kind, entityID objectids.ObjectID, folderID *string, place entityfolders.Placement) error {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -224,7 +227,7 @@ func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind ent
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT `+entityLiveSQL(s, kind, "$1::int"), entityID).Scan(&exists); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+entityLiveSQL(s, kind, "$1::uuid"), entityID).Scan(&exists); err != nil {
 		return fmt.Errorf("entity folders: move: %w", err)
 	}
 	if !exists {
@@ -275,7 +278,7 @@ func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind ent
 // is ignored. When the neighbours are adjacent integers, or the new position
 // would leave a 32-bit integer, the folder's other items are respaced by one gap
 // first, inside the caller's transaction, keeping their order.
-func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID, entityID int, place entityfolders.Placement) (int, error) {
+func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID int, entityID objectids.ObjectID, place entityfolders.Placement) (int, error) {
 	siblings, err := folderSiblings(ctx, tx, s, kind, folderID, entityID)
 	if err != nil {
 		return 0, err
@@ -324,7 +327,7 @@ func placedPosition(siblings []folders.Folder, above, below string) (int, bool) 
 }
 
 // folderSiblings is the folder's other items, in display order.
-func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID, entityID int) ([]folders.Folder, error) {
+func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID int, entityID objectids.ObjectID) ([]folders.Folder, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT entity_id, position FROM %s.project_folder_items
 		WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3 ORDER BY position DESC, entity_id ASC`, s),
 		folderID, string(kind), entityID)
@@ -334,11 +337,12 @@ func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders
 	defer rows.Close()
 	var siblings []folders.Folder
 	for rows.Next() {
-		var id, position int
+		var id objectids.ObjectID
+		var position int
 		if err := rows.Scan(&id, &position); err != nil {
 			return nil, fmt.Errorf("entity folders: move: %w", err)
 		}
-		siblings = append(siblings, folders.Folder{ID: strconv.Itoa(id), Position: &position})
+		siblings = append(siblings, folders.Folder{ID: id.String(), Position: &position})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("entity folders: move: %w", err)
@@ -348,11 +352,11 @@ func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders
 
 // neighbourID is a neighbour as the id string positions are looked up by: ""
 // when absent or the moved entity itself, a 400 when it is not in the folder.
-func neighbourID(id *int, entityID int, siblings []folders.Folder) (string, error) {
+func neighbourID(id *objectids.ObjectID, entityID objectids.ObjectID, siblings []folders.Folder) (string, error) {
 	if id == nil || *id == entityID {
 		return "", nil
 	}
-	want := strconv.Itoa(*id)
+	want := id.String()
 	for i := range siblings {
 		if siblings[i].ID == want {
 			return want, nil
@@ -363,7 +367,7 @@ func neighbourID(id *int, entityID int, siblings []folders.Folder) (string, erro
 
 // Pinned is the ids the caller pinned in the list, whose entities still are of
 // the kind.
-func (r *EntityFoldersRepo) Pinned(ctx context.Context, projectID string, kind entityfolders.Kind) ([]int, error) {
+func (r *EntityFoldersRepo) Pinned(ctx context.Context, projectID string, kind entityfolders.Kind) ([]objectids.ObjectID, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return nil, err
@@ -382,9 +386,9 @@ func (r *EntityFoldersRepo) Pinned(ctx context.Context, projectID string, kind e
 		return nil, fmt.Errorf("entity folders: pinned: %w", err)
 	}
 	defer rows.Close()
-	ids := []int{}
+	ids := []objectids.ObjectID{}
 	for rows.Next() {
-		var id int
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("entity folders: pinned: %w", err)
 		}
@@ -395,7 +399,7 @@ func (r *EntityFoldersRepo) Pinned(ctx context.Context, projectID string, kind e
 
 // SetPin pins or unpins the entity for the caller. Pinning an entity that is
 // not of the kind is a 404; unpinning never is (a stale pin can always go).
-func (r *EntityFoldersRepo) SetPin(ctx context.Context, projectID string, kind entityfolders.Kind, entityID int, pinned bool) error {
+func (r *EntityFoldersRepo) SetPin(ctx context.Context, projectID string, kind entityfolders.Kind, entityID objectids.ObjectID, pinned bool) error {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -410,12 +414,12 @@ func (r *EntityFoldersRepo) SetPin(ctx context.Context, projectID string, kind e
 		}
 		return nil
 	}
-	visible, args, err := r.pinVisibility(ctx, s, kind, "$3::int", actor, []any{actor, string(kind), entityID})
+	visible, args, err := r.pinVisibility(ctx, s, kind, "$3::uuid", actor, []any{actor, string(kind), entityID})
 	if err != nil {
 		return err
 	}
 	ct, err := r.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s.project_entity_pins (user_id, entity_kind, entity_id)
-		SELECT $1, $2::varchar, $3::int WHERE `+entityLiveSQL(s, kind, "$3::int")+visible+`
+		SELECT $1, $2::varchar, $3::uuid WHERE `+entityLiveSQL(s, kind, "$3::uuid")+visible+`
 		ON CONFLICT DO NOTHING`, s), args...)
 	if err != nil {
 		return fmt.Errorf("entity folders: pin: %w", err)

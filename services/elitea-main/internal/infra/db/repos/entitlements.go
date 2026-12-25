@@ -80,7 +80,7 @@ func NewEntitlements(pool *pgxpool.Pool) *Entitlements {
 // grantsSQL produces one row per (user, scope, role, capability, granted_via).
 //
 // $1 permissions, $2 capabilities (parallel), $3 owner capabilities,
-// $4 user id (0 = all), $5 project id (0 = all), $6 user ids (NULL = all).
+// $4 user id (0 = all), $5 project id (nil GUID = all), $6 user ids (NULL = all).
 const grantsSQL = `
 WITH cap_map AS (
     SELECT m.permission, m.capability FROM unnest($1::text[], $2::text[]) AS m(permission, capability)
@@ -92,15 +92,15 @@ platform_assignment AS (
     WHERE r.mode <> 'default'
       AND ($4::bigint = 0 OR ur.user_id = $4::bigint)
       AND ($6::bigint[] IS NULL OR ur.user_id = ANY($6::bigint[]))
-      AND $5::bigint = 0
+      AND $5::uuid = '00000000-0000-0000-0000-000000000000'::uuid
 ),
 project_assignment AS (
-    SELECT a.user_id::bigint AS user_id, a.project_id::bigint AS project_id, pr.id::bigint AS role_id, pr.name AS role_name
+    SELECT a.user_id::bigint AS user_id, a.project_id, pr.id::bigint AS role_id, pr.name AS role_name
     FROM public.auth_core__project_user_role AS a
     JOIN public.auth_core__project_role AS pr ON pr.id = a.role_id AND pr.project_id = a.project_id
     WHERE ($4::bigint = 0 OR a.user_id = $4::bigint)
       AND ($6::bigint[] IS NULL OR a.user_id = ANY($6::bigint[]))
-      AND ($5::bigint = 0 OR a.project_id = $5::bigint)
+      AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.project_id = $5::uuid)
 ),
 own_rows AS (
     SELECT DISTINCT a.user_id, a.project_id
@@ -119,14 +119,14 @@ project_permission AS (
     WHERE NOT EXISTS (SELECT 1 FROM own_rows AS o WHERE o.user_id = a.user_id AND o.project_id = a.project_id)
 ),
 grants AS (
-    SELECT a.user_id, 1 AS scope_order, 'platform'::text AS scope_type, a.mode::text AS scope_id, 0::bigint AS scope_sort,
-           ('Platform (' || a.mode || ')')::text AS scope_name, 0::bigint AS project_id, true AS scope_active,
+    SELECT a.user_id, 1 AS scope_order, 'platform'::text AS scope_type, a.mode::text AS scope_id,
+           ('Platform (' || a.mode || ')')::text AS scope_name, '00000000-0000-0000-0000-000000000000'::uuid AS project_id, true AS scope_active,
            a.role_name::text AS role, a.role_id, m.capability, rp.permission::text AS permission, 'role'::text AS granted_via
     FROM platform_assignment AS a
     LEFT JOIN (public.auth_core__role_permission AS rp JOIN cap_map AS m ON m.permission = rp.permission)
       ON rp.role_id = a.role_id
     UNION ALL
-    SELECT a.user_id, 2, 'project', a.project_id::text, a.project_id,
+    SELECT a.user_id, 2, 'project', a.project_id::text,
            COALESCE(p.name, '')::text, a.project_id, COALESCE(NOT p.suspended, false),
            a.role_name::text, a.role_id, m.capability, pp.permission::text, 'role'
     FROM project_assignment AS a
@@ -134,7 +134,7 @@ grants AS (
     LEFT JOIN (project_permission AS pp JOIN cap_map AS m ON m.permission = pp.permission)
       ON pp.user_id = a.user_id AND pp.project_id = a.project_id AND pp.role_id = a.role_id
     UNION ALL
-    SELECT o.user_id, 3, 'agent', reg.application_id::text, reg.application_id,
+    SELECT o.user_id, 3, 'agent', reg.application_id::text,
            '', reg.tenant_project_id, COALESCE(NOT p.suspended, false),
            o.role, 0::bigint, oc.capability, NULL::text, 'owner'
     FROM elitea_lifecycle.agent_registry AS reg
@@ -145,7 +145,7 @@ grants AS (
     WHERE o.user_id IS NOT NULL
       AND ($4::bigint = 0 OR o.user_id = $4::bigint)
       AND ($6::bigint[] IS NULL OR o.user_id = ANY($6::bigint[]))
-      AND ($5::bigint = 0 OR reg.tenant_project_id = $5::bigint)
+      AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR reg.tenant_project_id = $5::uuid)
 )
 SELECT g.user_id, COALESCE(u.email, ''), COALESCE(u.name, ''), NOT u.suspended,
        g.scope_type, g.scope_id, g.scope_name, g.project_id, g.scope_active,
@@ -154,9 +154,15 @@ SELECT g.user_id, COALESCE(u.email, ''), COALESCE(u.name, ''), NOT u.suspended,
        g.granted_via
 FROM grants AS g
 JOIN public.auth_core__user AS u ON u.id = g.user_id
-GROUP BY g.user_id, u.email, u.name, u.suspended, g.scope_order, g.scope_type, g.scope_id, g.scope_sort,
+GROUP BY g.user_id, u.email, u.name, u.suspended, g.scope_order, g.scope_type, g.scope_id,
          g.scope_name, g.project_id, g.scope_active, g.role, g.role_id, g.capability, g.granted_via
-ORDER BY g.user_id, g.scope_order, g.project_id, g.scope_sort, g.scope_id, g.role, COALESCE(g.capability, '')`
+ORDER BY g.user_id, g.scope_order, g.scope_name, g.project_id, g.scope_id, g.role, COALESCE(g.capability, '')`
+
+// agentKey names one registry agent: its project and its own id.
+type agentKey struct {
+	project objectids.ProjectID
+	agent   objectids.ApplicationID
+}
 
 type entitlementQueryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -188,7 +194,7 @@ func scanEntitlementGrant(rows pgx.Rows) (entitlements.Grant, error) {
 // (project, application), narrowed to one project and to the agents the
 // listed accounts own (nil: every account). A project whose tenant schema is
 // missing is skipped: the name is a display field.
-func agentNames(ctx context.Context, q entitlementQueryer, filter EntitlementFilter, userIDs []int64) (map[[2]int64]string, error) {
+func agentNames(ctx context.Context, q entitlementQueryer, filter EntitlementFilter, userIDs []int64) (map[agentKey]string, error) {
 	var owners any // NULL: every owner
 	if userIDs != nil {
 		owners = userIDs
@@ -197,20 +203,20 @@ func agentNames(ctx context.Context, q entitlementQueryer, filter EntitlementFil
 		owners = []int64{filter.UserID}
 	}
 	rows, err := q.Query(ctx, `
-SELECT tenant_project_id, array_agg(application_id ORDER BY application_id)
+SELECT tenant_project_id, array_agg(application_id)
 FROM elitea_lifecycle.agent_registry
 WHERE (business_owner_id IS NOT NULL OR technical_owner_id IS NOT NULL)
-  AND ($1::bigint = 0 OR tenant_project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR tenant_project_id = $1::uuid)
   AND ($2::bigint[] IS NULL OR business_owner_id = ANY($2::bigint[]) OR technical_owner_id = ANY($2::bigint[]))
 GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: registry agents: %w", err)
 	}
-	byProject := map[int64][]int64{}
+	byProject := map[objectids.ProjectID][]objectids.ApplicationID{}
 	for rows.Next() {
 		var (
-			project int64
-			ids     []int64
+			project objectids.ProjectID
+			ids     []objectids.ApplicationID
 		)
 		if err := rows.Scan(&project, &ids); err != nil {
 			rows.Close()
@@ -222,9 +228,9 @@ GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("entitlements: registry agents: %w", err)
 	}
-	names := map[[2]int64]string{}
+	names := map[agentKey]string{}
 	for project, ids := range byProject {
-		schema, err := tenantschema.QuoteInt(project)
+		schema, err := tenantschema.Quote(project.String())
 		if err != nil {
 			continue
 		}
@@ -237,20 +243,20 @@ GROUP BY tenant_project_id`, filter.ProjectID, owners)
 		if present == nil {
 			continue
 		}
-		result, err := q.Query(ctx, fmt.Sprintf(`SELECT id::bigint, COALESCE(name, '') FROM %s.applications WHERE id = ANY($1::bigint[])`, schema), ids)
+		result, err := q.Query(ctx, fmt.Sprintf(`SELECT id, COALESCE(name, '') FROM %s.applications WHERE id = ANY($1)`, schema), ids)
 		if err != nil {
 			return nil, fmt.Errorf("entitlements: agent names: %w", err)
 		}
 		for result.Next() {
 			var (
-				id   int64
+				id   objectids.ApplicationID
 				name string
 			)
 			if err := result.Scan(&id, &name); err != nil {
 				result.Close()
 				return nil, fmt.Errorf("entitlements: agent names: %w", err)
 			}
-			names[[2]int64{project, id}] = name
+			names[agentKey{project, id}] = name
 		}
 		result.Close()
 		if err := result.Err(); err != nil {
@@ -260,13 +266,15 @@ GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	return names, nil
 }
 
-func nameAgent(g *entitlements.Grant, names map[[2]int64]string) {
+func nameAgent(g *entitlements.Grant, names map[agentKey]string) {
 	if g.ScopeType != entitlements.ScopeAgent {
 		return
 	}
-	var id int64
-	_, _ = fmt.Sscan(g.ScopeID, &id)
-	g.ScopeName = names[[2]int64{g.ProjectID.Int64(), id}]
+	id, ok := objectids.Param[objectids.ApplicationID](g.ScopeID)
+	if !ok {
+		return
+	}
+	g.ScopeName = names[agentKey{g.ProjectID, id}]
 }
 
 func (s *Entitlements) ready() error {
@@ -514,14 +522,14 @@ func (s *Entitlements) attachGrants(ctx context.Context, users []entitlements.Us
 const groupsSQL = `
 WITH grp AS (
     SELECT ('platform-role-' || r.id)::text AS id, r.id::bigint AS role_id, 'platform'::text AS scope_type,
-           r.mode::text AS scope_id, ('Platform (' || r.mode || ')')::text AS scope_name, 0::bigint AS project_id,
+           r.mode::text AS scope_id, ('Platform (' || r.mode || ')')::text AS scope_name, '00000000-0000-0000-0000-000000000000'::uuid AS project_id,
            true AS scope_active, r.name::text AS role,
            ('Platform (' || r.mode || ') / ' || r.name)::text AS display_name, 1 AS kind
     FROM public.auth_core__role AS r
     WHERE r.mode <> 'default'
     UNION ALL
     SELECT ('project-role-' || pr.id)::text, pr.id::bigint, 'project', pr.project_id::text,
-           COALESCE(p.name, '')::text, pr.project_id::bigint, COALESCE(NOT p.suspended, false), pr.name::text,
+           COALESCE(p.name, '')::text, pr.project_id, COALESCE(NOT p.suspended, false), pr.name::text,
            (COALESCE(NULLIF(p.name, ''), 'Project ' || pr.project_id) || ' / ' || pr.name)::text, 2
     FROM public.auth_core__project_role AS pr
     LEFT JOIN centry.project AS p ON p.id = pr.project_id

@@ -53,16 +53,16 @@ func TestEveryRouteForwardsToItsProviderPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ method, path, want string }{
-		{http.MethodGet, "/x/slots/1", "/slots"},
-		{http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", "/tools/Wikis/generate_wiki/invoke"},
-		{http.MethodGet, "/x/invocations/1/Wikis/generate_wiki/inv-1", "/tools/Wikis/generate_wiki/invocations/inv-1"},
-		{http.MethodDelete, "/x/invocations/1/Wikis/generate_wiki/inv-1", "/tools/Wikis/generate_wiki/invocations/inv-1"},
+		{http.MethodGet, "/x/slots/00000000-0000-0000-0000-000000000001", "/slots"},
+		{http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", "/tools/Wikis/generate_wiki/invoke"},
+		{http.MethodGet, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/inv-1", "/tools/Wikis/generate_wiki/invocations/inv-1"},
+		{http.MethodDelete, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/inv-1", "/tools/Wikis/generate_wiki/invocations/inv-1"},
 	} {
 		got = nil
 		if w := do(h, c.method, c.path, "all"); w.Code != http.StatusOK {
 			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
-		if len(got) != 1 || got[0].path != c.want || got[0].project != "1" || got[0].user != "7" {
+		if len(got) != 1 || got[0].path != c.want || got[0].project != "00000000-0000-0000-0000-000000000001" || got[0].user != "7" {
 			t.Fatalf("%s %s forwarded %+v, want %s for project 1 user 7", c.method, c.path, got, c.want)
 		}
 	}
@@ -75,16 +75,16 @@ func TestPollingIsReadingAndCancellingIsInvoking(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A reader may poll but not cancel; an invoker may cancel.
-	if w := do(h, http.MethodGet, "/x/invocations/1/Wikis/t/inv-1", "reader"); w.Code != http.StatusOK {
+	if w := do(h, http.MethodGet, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/t/inv-1", "reader"); w.Code != http.StatusOK {
 		t.Fatalf("a reader could not poll: %d", w.Code)
 	}
-	if w := do(h, http.MethodDelete, "/x/invocations/1/Wikis/t/inv-1", "reader"); w.Code != http.StatusForbidden {
+	if w := do(h, http.MethodDelete, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/t/inv-1", "reader"); w.Code != http.StatusForbidden {
 		t.Fatalf("a reader cancelled: %d", w.Code)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/t/invoke", "reader"); w.Code != http.StatusForbidden {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/t/invoke", "reader"); w.Code != http.StatusForbidden {
 		t.Fatalf("a reader invoked: %d", w.Code)
 	}
-	if w := do(h, http.MethodGet, "/x/slots/1", ""); w.Code != http.StatusUnauthorized {
+	if w := do(h, http.MethodGet, "/x/slots/00000000-0000-0000-0000-000000000001", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("no credential reached the hop: %d", w.Code)
 	}
 	if len(got) != 1 {
@@ -99,13 +99,13 @@ func TestAnInvokeOverrideServesThePostBehindTheSameGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/t/invoke", "all"); w.Code != http.StatusAccepted {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/t/invoke", "all"); w.Code != http.StatusAccepted {
 		t.Fatalf("the override did not serve the invoke: %d", w.Code)
 	}
 	if len(got) != 0 {
 		t.Fatal("the override was forwarded as well")
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/t/invoke", "reader"); w.Code != http.StatusForbidden {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/t/invoke", "reader"); w.Code != http.StatusForbidden {
 		t.Fatalf("the override bypassed the guard: %d", w.Code)
 	}
 }
@@ -126,7 +126,7 @@ func TestAdmissionRefusesTheInvokeAndNothingElse(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		w := do(h, http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", "all")
+		w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", "all")
 		if w.Code != http.StatusServiceUnavailable {
 			t.Fatalf("a refused invoke answered %d, want 503", w.Code)
 		}
@@ -153,9 +153,9 @@ func TestAdmissionRefusesTheInvokeAndNothingElse(t *testing.T) {
 		// work; it must not blind or strand a run that was already accepted.
 		got = nil
 		for _, r := range []struct{ method, path string }{
-			{http.MethodGet, "/x/slots/1"},
-			{http.MethodGet, "/x/invocations/1/Wikis/generate_wiki/inv-1"},
-			{http.MethodDelete, "/x/invocations/1/Wikis/generate_wiki/inv-1"},
+			{http.MethodGet, "/x/slots/00000000-0000-0000-0000-000000000001"},
+			{http.MethodGet, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/inv-1"},
+			{http.MethodDelete, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/inv-1"},
 		} {
 			if w := do(h, r.method, r.path, "all"); w.Code != http.StatusOK {
 				t.Fatalf("%s %s answered %d while the provider was refused", r.method, r.path, w.Code)
@@ -179,7 +179,7 @@ func TestAnAdmittedInvokeAndANilHookBothForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", "all"); w.Code != http.StatusOK {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", "all"); w.Code != http.StatusOK {
 		t.Fatalf("an admitted invoke answered %d", w.Code)
 	}
 	if len(got) != 1 || got[0].path != "/tools/Wikis/generate_wiki/invoke" {
@@ -196,7 +196,7 @@ func TestAnAdmittedInvokeAndANilHookBothForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", "all"); w.Code != http.StatusServiceUnavailable {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", "all"); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("the override bypassed admission: %d", w.Code)
 	}
 	if overridden != 0 {
@@ -213,10 +213,10 @@ func TestAnAdmittedInvokeAndANilHookBothForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", ""); w.Code != http.StatusUnauthorized {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("an unauthenticated invoke answered %d, want 401", w.Code)
 	}
-	if w := do(h, http.MethodPost, "/x/tools/1/Wikis/generate_wiki/invoke", "reader"); w.Code != http.StatusForbidden {
+	if w := do(h, http.MethodPost, "/x/tools/00000000-0000-0000-0000-000000000001/Wikis/generate_wiki/invoke", "reader"); w.Code != http.StatusForbidden {
 		t.Fatalf("an unpermitted invoke answered %d, want 403", w.Code)
 	}
 	if asked != 0 {

@@ -140,7 +140,7 @@ func (a permissionCheckerAdapter) HasProjectPermission(
 		ctx,
 		auth.User{ID: id, UserID: id},
 		auth.PermissionModeDefault,
-		strconv.FormatInt(projectID.Int64(), 10),
+		projectID.String(),
 	)
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -42,8 +41,8 @@ func WithDelegationGoverned(governed func(context.Context) bool) DelegationGrant
 // DelegationAttach is an attachment written in the caller's transaction.
 type DelegationAttach struct {
 	ProjectID       objectids.ProjectID
-	CallerID        int64
-	CalleeID        int64
+	CallerID        objectids.ApplicationID
+	CalleeID        objectids.ApplicationID
 	CalleeVersionID objectids.ApplicationVersionID
 	// Pipeline is true when the caller is a pipeline: the edge is then a
 	// pipeline child, and an agent tool otherwise.
@@ -68,7 +67,7 @@ func (s *DelegationGrants) AttachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil || s.callees == nil || attach.Actor <= 0 {
 		return nil
 	}
-	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, objectids.ApplicationIDFromInt64(attach.CalleeID), attach.CalleeVersionID)
+	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, attach.CalleeID, attach.CalleeVersionID)
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil // the attach itself refuses a version that does not exist
 	}
@@ -96,7 +95,7 @@ func (s *DelegationGrants) DetachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(attach.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(attach.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -108,7 +107,7 @@ JOIN %s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %s.application_versions AS version ON version.id = mapping.entity_version_id
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application'
   AND version.application_id = $1 AND tool.settings ->> 'application_id' = $2`, schema, schema, schema),
-		attach.CallerID, strconv.FormatInt(attach.CalleeID, 10)).Scan(&remaining); err != nil {
+		attach.CallerID, attach.CalleeID.String()).Scan(&remaining); err != nil {
 		return fmt.Errorf("delegation grants: count the remaining attachments: %w", err)
 	}
 	if remaining > 0 {

@@ -48,7 +48,7 @@ export const BulkInviteResult = zod
     user_email: zod
       .string()
       .describe("Empty when the id resolved to no account."),
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     project_name: zod
       .string()
       .describe("Empty when the id resolved to no project."),

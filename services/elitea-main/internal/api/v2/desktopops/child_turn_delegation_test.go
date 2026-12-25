@@ -27,15 +27,15 @@ func (s delegationSettings) Get(context.Context) (platformconfig.DelegationSetti
 	return s.DelegationSettings, nil
 }
 
-type delegationCallees map[int64]dg.Callee
+type delegationCallees map[objectids.ApplicationID]dg.Callee
 
 func (c delegationCallees) Snapshot(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.ApplicationVersionID) (dg.Callee, error) {
-	return c[applicationID.Int64()], nil
+	return c[applicationID], nil
 }
 
 type delegationGrants []dg.Grant
 
-func (g delegationGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []int64) ([]dg.Grant, error) {
+func (g delegationGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []objectids.ApplicationID) ([]dg.Grant, error) {
 	return g, nil
 }
 
@@ -62,10 +62,10 @@ func (f *narrowingStarts) StartCurrentApplication(ctx context.Context, request a
 func edgeHandler(t *testing.T, evaluator *delegationedge.Evaluator) (*childTurnHandler, *narrowingStarts, *fakeChildStore) {
 	t.Helper()
 	starts := &narrowingStarts{version: json.RawMessage(
-		`{"tools":[{"id":2,"type":"jira","toolkit_name":"Jira","settings":{"selected_tools":["read","delete"]}}]}`)}
+		`{"tools":[{"id":"00000000-0000-0000-0000-000000000002","type":"jira","toolkit_name":"Jira","settings":{"selected_tools":["read","delete"]}}]}`)}
 	store := &fakeChildStore{}
 	h := newChildTurnHandler(ChildTurnDependencies{
-		Start: starts, Authorizer: &fakeChildAuthorizer{}, Turns: &fakeTurns{turn: localturn.LiveTurn{ApplicationID: 11, VersionID: 12}},
+		Start: starts, Authorizer: &fakeChildAuthorizer{}, Turns: &fakeTurns{turn: localturn.LiveTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}},
 		Store: store, Audit: &recordedAudit{}, Limiter: failurelimit.New(100, 60),
 		Delegation: evaluator,
 	})
@@ -77,8 +77,8 @@ func evaluatorFor(t *testing.T, grants delegationGrants) *delegationedge.Evaluat
 	evaluator, err := delegationedge.New(
 		delegationSettings{platformconfig.DelegationSettings{Stored: true, Mode: platformconfig.DelegationEnforce}},
 		delegationCallees{
-			11: {Name: "Supervisor", Set: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:1", Tools: dg.Tools{Mode: dg.ToolsAllExcept}}}}},
-			21: {Name: "Reader", Set: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:2", Tools: dg.Tools{Mode: dg.ToolsOnly, Names: []string{"delete", "read"}}}}}},
+			objectids.ApplicationIDFromTestNumber(11): {Name: "Supervisor", Set: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:00000000-0000-0000-0000-000000000001", Tools: dg.Tools{Mode: dg.ToolsAllExcept}}}}},
+			objectids.ApplicationIDFromTestNumber(21): {Name: "Reader", Set: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:00000000-0000-0000-0000-000000000002", Tools: dg.Tools{Mode: dg.ToolsOnly, Names: []string{"delete", "read"}}}}}},
 		},
 		grants)
 	if err != nil {
@@ -114,8 +114,8 @@ func TestChildStartWithoutAGrantIsRefusedWithTheNoticeAndStartsNothing(t *testin
 }
 
 func TestChildStartWithAStaleGrantIsNarrowedAndAnswersTheNotice(t *testing.T) {
-	grant := dg.Grant{ID: 5, Edge: dg.Edge{CallerEntityID: 11, CalleeEntityID: 21, Kind: dg.EdgeAgentTool}, State: dg.StateStale,
-		GrantSet: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:2", Tools: dg.Tools{Mode: dg.ToolsOnly, Names: []string{"read"}}}}}}
+	grant := dg.Grant{ID: 5, Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(11), CalleeEntityID: objectids.ApplicationIDFromTestNumber(21), Kind: dg.EdgeAgentTool}, State: dg.StateStale,
+		GrantSet: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:00000000-0000-0000-0000-000000000002", Tools: dg.Tools{Mode: dg.ToolsOnly, Names: []string{"read"}}}}}}
 	h, starts, _ := edgeHandler(t, evaluatorFor(t, delegationGrants{grant}))
 	response := callChild(h, http.MethodPost, childStartURL, childBody("read PROJ-1", "k1"))
 	if response.Code != http.StatusAccepted {

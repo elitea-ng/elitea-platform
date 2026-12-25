@@ -118,8 +118,8 @@ func TestInboundTriggerRecordsAPipelineRunTrackerRow(t *testing.T) {
 	if got.ProjectID != homeProject {
 		t.Errorf("ProjectID = %q, want %q", got.ProjectID, homeProject)
 	}
-	if got.VersionID.Int64() != versionID {
-		t.Errorf("VersionID = %d, want %d", got.VersionID, versionID)
+	if got.VersionID != versionID {
+		t.Errorf("VersionID = %s, want %s", got.VersionID, versionID)
 	}
 	if got.ConversationUUID != conversationUUID {
 		t.Errorf("ConversationUUID = %q, want %q", got.ConversationUUID, conversationUUID)
@@ -152,7 +152,7 @@ func TestScheduleFireRecordsAPipelineRunTrackerRowWithScheduleOrigin(t *testing.
 	if runs[0].Origin != pipelinetriggers.OriginSchedule {
 		t.Errorf("Origin = %q, want %q", runs[0].Origin, pipelinetriggers.OriginSchedule)
 	}
-	if runs[0].VersionID.Int64() != versionID {
-		t.Errorf("VersionID = %d, want %d", runs[0].VersionID, versionID)
+	if runs[0].VersionID != versionID {
+		t.Errorf("VersionID = %s, want %s", runs[0].VersionID, versionID)
 	}
 }

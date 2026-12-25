@@ -593,8 +593,8 @@ func TestRunStartBindsACodeDimensionToTheCodeEngineAndHidesItsCode(t *testing.T)
 	queue := &codeEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["8"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["8"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -625,8 +625,8 @@ func TestRunStartRefusesACodeDimensionWithTheReasonWhenThereIsNoSandbox(t *testi
 	queue := &codeEnqueuer{unavailable: ReasonNoCodeSandbox}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["8"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["8"]}`)
 	if response.Code != http.StatusNotImplemented {
 		t.Fatalf("code = %d, want 501: %s", response.Code, response.Body.String())
 	}
@@ -653,7 +653,7 @@ func TestScorecardListsAGapOnlyForACodeRunOnADeploymentWithoutTheSandbox(t *test
 			t.Parallel()
 			repo, _ := codeRun()
 			router := runRouter(t, repo, dimensionLibrary{}, &codeEnqueuer{unavailable: scenario.unavailable})
-			response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/1/1", "")
+			response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 			var body struct {
 				Unavailable []capabilityGap `json:"unavailable"`
 			}
@@ -676,7 +676,7 @@ func TestRunResponsesNeverCarryAValidationScript(t *testing.T) {
 
 	repo, _ := codeRun()
 	router := runRouter(t, repo, dimensionLibrary{}, &codeEnqueuer{})
-	for _, path := range []string{"/eval_run/prompt_lib/1/1", "/eval_runs/prompt_lib/1", "/eval_results/prompt_lib/1/1"} {
+	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/1", "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1"} {
 		response := call(t, router, http.MethodGet, path, "")
 		if strings.Contains(response.Body.String(), `"code":"result`) || strings.Contains(response.Body.String(), `Ref`) {
 			t.Errorf("%s carries the validation script: %s", path, response.Body.String())

@@ -3,12 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
-	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/netip"
 	"net/url"
 	"os"
@@ -16,6 +11,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const compiledPGDSNEnv = "ELITEA_COMPILED_SNAPSHOT_PG_FIXTURE_DSN"
@@ -163,8 +165,8 @@ func (f *compiledPGFixture) capture(t *testing.T, tenant, seed string) domain.Sn
 	d.SnapshotKeySHA256, _ = d.Binding.Key()
 	descriptor, _ := domain.SnapshotJSON(d)
 	digest, _ := domain.SnapshotJobDigest("compile", d.Binding, "")
-	c := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: tenant, ProjectID: 1}, Key: d.SnapshotKeySHA256, Root: domain.SnapshotContentSHA256(descriptor), DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotContentSHA256([]byte("original-compile-" + seed)), CompilationRequestDigest: digest, CompilationRuntimeID: "fixture-runtime-" + seed, CompilationLeaseEpoch: 3, CurrentLeaseLive: true}
-	_, err = f.pool.Exec(f.ctx, `INSERT INTO elitea_runtime.sandbox_jobs(tenant_id,project_id,job_key,request_digest,phase,owner_id,lease_epoch,lease_until,runtime_id,compiled_purpose,compiled_snapshot_key,compiled_base_request_digest,compiled_descriptor_json,compiled_export_verified,compiled_export_lease_epoch) VALUES($1,$2,$3,$4,'dispatched','fixture-compiler',3,clock_timestamp()+interval '1 minute',$5,'compile',$6,$7,$8,true,3)`, tenant, int32(1), snapshotBytes(c.CompilationJobKey), snapshotBytes(digest), c.CompilationRuntimeID, snapshotBytes(c.Key), snapshotBytes(d.Binding.BasePreparedRequestSHA256), descriptor)
+	c := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: tenant, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Key: d.SnapshotKeySHA256, Root: domain.SnapshotContentSHA256(descriptor), DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotContentSHA256([]byte("original-compile-" + seed)), CompilationRequestDigest: digest, CompilationRuntimeID: "fixture-runtime-" + seed, CompilationLeaseEpoch: 3, CurrentLeaseLive: true}
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO elitea_runtime.sandbox_jobs(tenant_id,project_id,job_key,request_digest,phase,owner_id,lease_epoch,lease_until,runtime_id,compiled_purpose,compiled_snapshot_key,compiled_base_request_digest,compiled_descriptor_json,compiled_export_verified,compiled_export_lease_epoch) VALUES($1,$2,$3,$4,'dispatched','fixture-compiler',3,clock_timestamp()+interval '1 minute',$5,'compile',$6,$7,$8,true,3)`, tenant, c.Scope.ProjectID, snapshotBytes(c.CompilationJobKey), snapshotBytes(digest), c.CompilationRuntimeID, snapshotBytes(c.Key), snapshotBytes(d.Binding.BasePreparedRequestSHA256), descriptor)
 	if err != nil {
 		t.Fatal("create original fixture compile:", err)
 	}

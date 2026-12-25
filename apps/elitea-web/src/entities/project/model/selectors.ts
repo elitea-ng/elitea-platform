@@ -15,7 +15,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
  * both sides to string for the same effect without a loose-equality lint
  * violation.
  */
-export function isPublicProject(projectId: ProjectId | string, publicProjectId: ProjectId | string): boolean {
+export function isPublicProject(projectId: ProjectId, publicProjectId: ProjectId): boolean {
   return String(projectId) === String(publicProjectId);
 }
 

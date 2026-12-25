@@ -2,17 +2,25 @@ package agentteams
 
 import (
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
+
+func project(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
+func application(n uint64) objectids.ApplicationID {
+	return objectids.ApplicationIDFromTestNumber(n)
+}
+func version(n uint64) objectids.ApplicationVersionID {
+	return objectids.ApplicationVersionIDFromTestNumber(n)
+}
 
 func members(n int) []Member {
 	out := make([]Member, n)
 	for i := range out {
-		out[i] = Member{ApplicationID: objectids.ApplicationIDFromInt64(int64(i + 1)), ProjectID: 1, VersionID: objectids.ApplicationVersionIDFromInt64(int64(10 + i)), Name: " Agent "}
+		out[i] = Member{ApplicationID: application(uint64(i + 1)), ProjectID: project(1), VersionID: version(uint64(10 + i)), Name: " Agent "}
 	}
 	return out
 }
@@ -38,8 +46,8 @@ func TestNormalizeRefusesEveryBrokenRule(t *testing.T) {
 		"long description":    {Name: "x", Description: strings.Repeat("d", MaxDesc+1), Members: members(1)},
 		"no members":          {Name: "x"},
 		"too many":            {Name: "x", Members: members(MaxMembers + 1)},
-		"zero id":             {Name: "x", Members: []Member{{ApplicationID: 0, ProjectID: 1, VersionID: 1}}},
-		"twice":               {Name: "x", Members: []Member{{ApplicationID: 1, ProjectID: 1, VersionID: 1}, {ApplicationID: 1, ProjectID: 1, VersionID: 2}}},
+		"zero id":             {Name: "x", Members: []Member{{ProjectID: project(1), VersionID: version(1)}}},
+		"twice":               {Name: "x", Members: []Member{{ApplicationID: application(1), ProjectID: project(1), VersionID: version(1)}, {ApplicationID: application(1), ProjectID: project(1), VersionID: version(2)}}},
 		"lead without policy": {Name: "x", Lead: 1, Members: members(1)},
 		"lead out of range":   {Name: "x", Policy: turntaking.PolicyLead, Lead: 3, Members: members(2)},
 		"lead missing":        {Name: "x", Policy: turntaking.PolicyLead, Members: members(2)},
@@ -55,7 +63,7 @@ func TestNormalizeRefusesEveryBrokenRule(t *testing.T) {
 }
 
 func TestTheSameAgentFromTwoProjectsIsTwoMembers(t *testing.T) {
-	team := Team{Name: "x", Members: []Member{{ApplicationID: 1, ProjectID: 1, VersionID: 1}, {ApplicationID: 1, ProjectID: 2, VersionID: 1}}}
+	team := Team{Name: "x", Members: []Member{{ApplicationID: application(1), ProjectID: project(1), VersionID: version(1)}, {ApplicationID: application(1), ProjectID: project(2), VersionID: version(1)}}}
 	if err := team.Normalize(); err != nil {
 		t.Fatal(err)
 	}

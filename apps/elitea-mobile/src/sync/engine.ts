@@ -26,12 +26,12 @@ import type { ObjectId } from '@/api/ids';
  * - No answer (offline, timeout, aborted): `offline`; the cursor is kept.
  */
 
-export interface ScopeSpec<Row> {
+export interface ScopeSpec<Row, TId = number> {
   scope: string;
   projectId: ObjectId;
-  fetch(cursor: string): Promise<DeltaPage<Row>>;
+  fetch(cursor: string): Promise<DeltaPage<Row, TId>>;
   /** Writes one page (tombstones, then rows) at generation `gen`. */
-  apply(tx: SqlExecutor, page: DeltaPage<Row>, gen: number): Promise<void>;
+  apply(tx: SqlExecutor, page: DeltaPage<Row, TId>, gen: number): Promise<void>;
   /** Deletes this list's rows written before generation `gen` (end of a full resync). */
   sweep(tx: SqlExecutor, gen: number): Promise<void>;
 }
@@ -84,9 +84,9 @@ function isNoAnswer(error: unknown): boolean {
   return isApiError(error) && (error.kind === 'network' || error.kind === 'timeout' || error.kind === 'aborted');
 }
 
-export async function syncScope<Row>(
+export async function syncScope<Row, TId = number>(
   db: Db,
-  spec: ScopeSpec<Row>,
+  spec: ScopeSpec<Row, TId>,
   options: { now?: () => number; maxPages?: number } = {},
 ): Promise<SyncOutcome> {
   const now = options.now ?? Date.now;
@@ -102,7 +102,7 @@ export async function syncScope<Row>(
 
   while (pages < maxPages) {
     const cursor = state.cursor ?? FULL_SYNC_CURSOR;
-    let page: DeltaPage<Row>;
+    let page: DeltaPage<Row, TId>;
     try {
       page = await spec.fetch(cursor);
     } catch (error) {
@@ -152,6 +152,6 @@ export async function syncScope<Row>(
 }
 
 /** Tombstone ids, for `apply` implementations. */
-export function tombstoneIds(tombstones: readonly Tombstone[]): ObjectId[] {
+export function tombstoneIds<TId = number>(tombstones: readonly Tombstone<TId>[]): TId[] {
   return tombstones.map((t) => t.id);
 }

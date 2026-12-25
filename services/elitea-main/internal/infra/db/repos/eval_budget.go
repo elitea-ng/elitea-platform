@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // projectBudgetExhaustedSQL answers whether an ENFORCED project budget has no
@@ -41,8 +42,8 @@ WHERE pb.project_id = $1`
 // orchestrator. A database with no budget tables, or no row for the project,
 // has no enforced budget.
 func (r *EvalRunsRepo) ProjectBudgetExhausted(ctx context.Context, projectID string) (bool, error) {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id < 1 {
+	id, err := objectids.ParseProjectID(projectID)
+	if err != nil || !id.Valid() {
 		return false, fmt.Errorf("eval budget: bad project id %q", projectID)
 	}
 	var present bool
@@ -58,7 +59,7 @@ func (r *EvalRunsRepo) ProjectBudgetExhausted(ctx context.Context, projectID str
 	now := time.Now().UTC()
 	periodStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	var exhausted bool
-	err = r.pool.QueryRow(ctx, projectBudgetExhaustedSQL, id, strconv.FormatInt(id, 10), periodStart).Scan(&exhausted)
+	err = r.pool.QueryRow(ctx, projectBudgetExhaustedSQL, id, id.String(), periodStart).Scan(&exhausted)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil

@@ -39,6 +39,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
@@ -417,7 +418,7 @@ func newMigratedPool(t *testing.T) *pgxpool.Pool {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 	// The naive-clock probe the dbtest template installs, after the last
@@ -642,3 +643,20 @@ WHERE ub.project_id = $1 AND ub.user_id = $2`
 		}
 	})
 }
+
+// newConvertedPool is a database of the converted (GUID) catalog, made as a
+// fresh install makes it: the migrations of this corpus, then the switch. A test
+// of server code (it resolves a permission, reads a policy) runs on it, because
+// the server reads GUIDs; a test of the migrations themselves keeps
+// newMigratedPool, which holds the numbers of before the switch.
+func newConvertedPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return dbtest.New(t).Pool
+}
+
+// projectOne is the GUID of the project that the bootstrap schema makes, as a
+// converted database names it (the test GUID of number 1).
+const projectOne = "00000000-0000-0000-0000-000000000001"
+
+// projectGUID is the GUID a converted catalogue gives the project of a test number.
+func projectGUID(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }

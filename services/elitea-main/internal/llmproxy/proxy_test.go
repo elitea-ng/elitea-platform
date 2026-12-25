@@ -115,7 +115,7 @@ func TestProxy_ForwardsAndInjectsIdentity(t *testing.T) {
 	p := proxyTo(t, backend, "sekret")
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"x"}`))
-	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: 7})
+	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: pid(7)})
 	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()
 
@@ -124,7 +124,7 @@ func TestProxy_ForwardsAndInjectsIdentity(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if gotHeaders.Get(HeaderProjectID) != "7" {
+	if gotHeaders.Get(HeaderProjectID) != pid(7).String() {
 		t.Errorf("gateway got project %q, want 7", gotHeaders.Get(HeaderProjectID))
 	}
 	if !verifyIdentitySignature(gotHeaders, []byte("sekret")) {
@@ -149,13 +149,13 @@ func TestProxy_StripsClientSpoofedIdentity(t *testing.T) {
 	// Spoof attempt: attacker injects a different project ID and a forged signature.
 	req.Header.Set(HeaderProjectID, "999")
 	req.Header.Set(HeaderSignature, "sha256=deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
-	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: 7})
+	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: pid(7)})
 	req = req.WithContext(ctx)
 
 	p.ServeHTTP(httptest.NewRecorder(), req)
 
 	// The spoofed project must be replaced with the edge-resolved project.
-	if gotHeaders.Get(HeaderProjectID) != "7" {
+	if gotHeaders.Get(HeaderProjectID) != pid(7).String() {
 		t.Errorf("gateway saw project %q, want 7 (spoof not stripped)", gotHeaders.Get(HeaderProjectID))
 	}
 

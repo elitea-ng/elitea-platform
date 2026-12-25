@@ -63,7 +63,7 @@ func forgetRemovedProjectEgressSightings(
 	ctx context.Context, exec sightingsExec,
 	before, after *configurationapp.CurrentConfigurationLifecycleSnapshot,
 ) error {
-	if before == nil || before.Type != workerEgressConfigurationType || before.ProjectID <= 0 {
+	if before == nil || before.Type != workerEgressConfigurationType || !before.ProjectID.Valid() {
 		return nil
 	}
 	kept := map[string]bool{}
@@ -86,8 +86,8 @@ func forgetRemovedProjectEgressSightings(
 	}
 	_, err := exec.Exec(ctx, `
 DELETE FROM elitea_lifecycle.permission_trimming_observed
-WHERE tenant_project_id = $1 AND application_id = 0 AND item_kind = 'egress_host' AND item_key = ANY($2::text[])`,
-		int64(before.ProjectID), removed)
+WHERE tenant_project_id = $1 AND application_id = '00000000-0000-0000-0000-000000000000'::uuid AND item_kind = 'egress_host' AND item_key = ANY($2::text[])`,
+		before.ProjectID, removed)
 	return err
 }
 
@@ -105,7 +105,7 @@ func ForgetPlatformEgressSightingsTx(ctx context.Context, exec sightingsExec, al
 	}
 	_, err := exec.Exec(ctx, `
 DELETE FROM elitea_lifecycle.permission_trimming_observed
-WHERE tenant_project_id = 0 AND application_id = 0 AND item_kind = 'egress_host'
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000000'::uuid AND application_id = '00000000-0000-0000-0000-000000000000'::uuid AND item_kind = 'egress_host'
   AND NOT (item_key = ANY($1::text[]))`, keep)
 	return err
 }

@@ -156,7 +156,7 @@ ON CONFLICT (project_id) DO UPDATE SET
 				return err
 			}
 		}
-		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), strconv.FormatInt(projectID.Int64(), 10), "",
+		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), projectID.String(), "",
 			fmt.Sprintf("auto_hire:%t", policy.AutoHireEnabled), fmt.Sprintf("auto_dismiss:%t", policy.AutoDismissEnabled),
 			fmt.Sprintf("auto_feedback:%t", policy.AutoFeedbackEnabled),
 			fmt.Sprintf("rules:%d", len(policy.Rules)), fmt.Sprintf("grace_days:%d", policy.GraceDays),
@@ -201,7 +201,7 @@ WHERE project_id = $1 AND status IN ('pending', 'flagged', 'held')`, projectID, 
 
 func lockPolicyProject(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_workforce_policy:%d", projectID))
+		fmt.Sprintf("elitea_workforce_policy:%s", projectID))
 	return err
 }
 
@@ -273,10 +273,10 @@ func (s *AgentWorkforce) ListAutomaticActions(ctx context.Context, projectID obj
 	rows, err := s.pool.Query(ctx, `
 SELECT `+actionColumns+`, count(*) OVER ()
 FROM elitea_lifecycle.agent_automatic_actions AS a
-WHERE a.project_id = $1 AND ($2::bigint = 0 OR a.application_id = $2)
+WHERE a.project_id = $1 AND ($2::uuid IS NULL OR a.application_id = $2)
   AND ($3 = '' OR ($3 = 'open' AND a.status IN ('pending', 'flagged', 'held')) OR a.status = $3)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $4 OFFSET $5`, projectID, filter.ApplicationID, filter.Status, limit, max(filter.Offset, 0))
+LIMIT $4 OFFSET $5`, projectID, nullableID(filter.ApplicationID), filter.Status, limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, 0, fmt.Errorf("agent workforce: list the automatic actions: %w", err)
 	}
@@ -295,13 +295,13 @@ LIMIT $4 OFFSET $5`, projectID, filter.ApplicationID, filter.Status, limit, max(
 		return nil, 0, fmt.Errorf("agent workforce: list the automatic actions: %w", err)
 	}
 	if len(out) > 0 {
-		ids := make([]int64, 0, len(out))
+		ids := make([]objectids.ApplicationID, 0, len(out))
 		for _, action := range out {
-			ids = append(ids, action.ApplicationID.Int64())
+			ids = append(ids, action.ApplicationID)
 		}
 		names := applicationNames(ctx, s.pool, projectID, ids)
 		for i := range out {
-			out[i].ApplicationName = names[out[i].ApplicationID.Int64()]
+			out[i].ApplicationName = names[out[i].ApplicationID]
 		}
 	}
 	return out, total, nil
@@ -319,7 +319,7 @@ func (s *AgentWorkforce) readAction(ctx context.Context, q lifecycleQuerier, pro
 	if err != nil {
 		return AutomaticAction{}, fmt.Errorf("agent workforce: read the automatic action: %w", err)
 	}
-	action.ApplicationName = applicationNames(ctx, q, projectID, []int64{action.ApplicationID.Int64()})[action.ApplicationID.Int64()]
+	action.ApplicationName = applicationNames(ctx, q, projectID, []objectids.ApplicationID{action.ApplicationID})[action.ApplicationID]
 	return action, nil
 }
 
@@ -397,7 +397,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, action.Applica
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.auto_hire_"+verb, personRef(actor.UserID), actionRef(action.ID), "",
-			"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
+			"agent:"+action.ApplicationID.String(), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -442,7 +442,7 @@ WHERE project_id = $1 AND id = $2 AND status IN ('proposed', 'asked_owner')`,
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.policy_objected", personRef(actor.UserID), actionRef(action.ID), "",
-			"rule:"+action.Rule, "agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
+			"rule:"+action.Rule, "agent:"+action.ApplicationID.String(), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -484,7 +484,7 @@ WHERE auto_hire_enabled OR auto_dismiss_enabled ORDER BY project_id`)
 	if err != nil {
 		return PolicySummary{}, fmt.Errorf("agent workforce: list the policies: %w", err)
 	}
-	projects, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	projects, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 	if err != nil {
 		return PolicySummary{}, fmt.Errorf("agent workforce: list the policies: %w", err)
 	}
@@ -497,8 +497,8 @@ WHERE auto_hire_enabled OR auto_dismiss_enabled ORDER BY project_id`)
 			return summary, err
 		}
 		summary.Projects++
-		if err := s.projectPass(ctx, objectids.ProjectIDFromInt64(projectID), &summary); err != nil {
-			failed = append(failed, fmt.Errorf("project %d: %w", projectID, err))
+		if err := s.projectPass(ctx, projectID, &summary); err != nil {
+			failed = append(failed, fmt.Errorf("project %s: %w", projectID, err))
 		}
 	}
 	return summary, errors.Join(failed...)
@@ -535,7 +535,7 @@ func (s *AgentWorkforce) projectPass(ctx context.Context, projectID objectids.Pr
 
 type hireCandidate struct {
 	id       int64
-	proposer int64
+	proposer objectids.ApplicationID
 	forUser  int64
 	digest   string
 	draft    map[string]any
@@ -682,7 +682,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 			"suggested_tier": agentworkforce.SuggestedTier(evidence.ToolCategories), "owner_id": candidate.forUser,
 			"probation_until": until, "unpublished": true, "tools_bound": 0,
 		}
-		action, err := s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
+		action, err := s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
 			"", candidate.id, agentworkforce.ActionApplied, &until, record, true)
 		if err != nil {
 			return err
@@ -693,7 +693,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 			return err
 		}
 		if err := s.append(ctx, tx, policy.ProjectID, "agent.workforce.auto_hired", policyRef(agentworkforce.RuleAutoHire),
-			actionRef(action.ID), "", "agent:"+strconv.FormatInt(applicationID, 10), "evidence:"+action.EvidenceDigest); err != nil {
+			actionRef(action.ID), "", "agent:"+applicationID.String(), "evidence:"+action.EvidenceDigest); err != nil {
 			return err
 		}
 		hired, notice = true, action
@@ -720,13 +720,13 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 // version's avatar pack when it names a default avatar
 // (agentmedia.PackForAvatarKey, #1949, the same mapping the person's create
 // from the same proposal applies); any other key leaves the default look.
-func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, candidate hireCandidate) (int64, error) {
-	if _, err := tenantschema.QuoteInt(projectID.Int64()); err != nil {
-		return 0, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
+func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, candidate hireCandidate) (objectids.ApplicationID, error) {
+	if _, err := tenantschema.Quote(projectID.String()); err != nil {
+		return objectids.ApplicationID{}, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
 	author, err := ownership.NewUserID(candidate.forUser)
 	if err != nil {
-		return 0, agentworkforce.Refuse(agentworkforce.InvalidCode, "The proposal names no person to serve.")
+		return objectids.ApplicationID{}, agentworkforce.Refuse(agentworkforce.InvalidCode, "The proposal names no person to serve.")
 	}
 	name := strings.TrimSpace(stringOf(candidate.draft["name"]))
 	if name == "" {
@@ -757,7 +757,7 @@ func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projec
 	memory := agentmemory.DefaultNew
 	memory.Write = agentmemory.WriteReview
 	created, err := createApplicationTx(ctx, tx, applications.CreateRequest{
-		ProjectID:   strconv.FormatInt(projectID.Int64(), 10),
+		ProjectID:   projectID.String(),
 		Name:        name,
 		Description: description,
 		AuthorID:    author,
@@ -782,11 +782,11 @@ func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projec
 		},
 	})
 	if err != nil {
-		return 0, fmt.Errorf("agent workforce: create the hired agent: %w", err)
+		return objectids.ApplicationID{}, fmt.Errorf("agent workforce: create the hired agent: %w", err)
 	}
-	applicationID, err := strconv.ParseInt(created.ID, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("agent workforce: create the hired agent: id %q: %w", created.ID, err)
+	applicationID, ok := objectids.Param[objectids.ApplicationID](created.ID)
+	if !ok {
+		return objectids.ApplicationID{}, fmt.Errorf("agent workforce: create the hired agent: id %q is not an application id", created.ID)
 	}
 	return applicationID, nil
 }
@@ -900,7 +900,7 @@ LEFT JOIN LATERAL (
     WHERE scope = 'agent' AND project_id = $1 AND scope_key = registry.application_id::text AND resumed_at IS NULL
     ORDER BY id LIMIT 1) AS suspension ON true
 WHERE registry.tenant_project_id = $1 AND registry.lifecycle_state = 'active'
-ORDER BY registry.application_id`, projectID)
+ORDER BY registry.created_at, registry.application_id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: list the active agents: %w", err)
 	}
@@ -930,8 +930,8 @@ ORDER BY registry.application_id`, projectID)
 	}
 	for i := range agents {
 		agent := &agents[i]
-		agent.LegalHold = projectHeld || heldAgents[agent.ApplicationID.Int64()]
-		if card, ok := cards[agent.ApplicationID.Int64()]; ok {
+		agent.LegalHold = projectHeld || heldAgents[agent.ApplicationID.String()]
+		if card, ok := cards[agent.ApplicationID]; ok {
 			if day, err := time.Parse("2006-01-02", card.Day[:min(len(card.Day), 10)]); err == nil && now.Sub(day) <= 48*time.Hour {
 				agent.card = card
 			}
@@ -942,24 +942,28 @@ ORDER BY registry.application_id`, projectID)
 
 // legalHolds answers whether an active legal hold covers the whole project
 // and which of its agents one covers (legalHold for every agent at once).
-func legalHolds(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID) (bool, map[int64]bool, error) {
-	agents := map[int64]bool{}
+func legalHolds(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID) (bool, map[string]bool, error) {
+	// The agents are keyed by the text of their identity: the GUID of a hold made
+	// after the switch, or the number of an older one (holdOnProject says why).
+	agents := map[string]bool{}
 	project := false
 	rows, err := q.Query(ctx, `
-SELECT scope = 'project', COALESCE(agent_id, 0) FROM elitea_runtime.legal_holds
-WHERE released_at IS NULL AND project_id = $1 AND scope IN ('project', 'agent')`, projectID)
+SELECT h.scope = 'project', h.agent_guid::text, h.agent_id::text FROM elitea_runtime.legal_holds h
+WHERE h.released_at IS NULL AND `+holdOnProject("h", "$1::uuid::text")+` AND h.scope IN ('project', 'agent')`, projectID)
 	if err == nil {
 		for rows.Next() {
 			var (
-				whole bool
-				agent int64
+				whole      bool
+				guid, text *string
 			)
-			if err = rows.Scan(&whole, &agent); err != nil {
+			if err = rows.Scan(&whole, &guid, &text); err != nil {
 				break
 			}
 			project = project || whole
-			if agent > 0 {
-				agents[agent] = true
+			for _, key := range []*string{guid, text} {
+				if key != nil {
+					agents[*key] = true
+				}
 			}
 		}
 		rows.Close()
@@ -972,7 +976,7 @@ WHERE released_at IS NULL AND project_id = $1 AND scope IN ('project', 'agent')`
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
-		return false, map[int64]bool{}, nil
+		return false, map[string]bool{}, nil
 	}
 	return false, nil, fmt.Errorf("agent workforce: read the legal holds: %w", err)
 }
@@ -1103,7 +1107,7 @@ WHERE project_id = $1 AND id = $2`, agent.ProjectID, proposal.ID, "Applied by th
 		return nil, fmt.Errorf("agent workforce: record the policy decision: %w", err)
 	}
 	if err := s.append(ctx, tx, agent.ProjectID, "agent.workforce.policy_applied", policyRef(rule), proposalRef(proposal.ID), "",
-		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+strconv.FormatInt(agent.ApplicationID.Int64(), 10)); err != nil {
+		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+agent.ApplicationID.String()); err != nil {
 		return nil, err
 	}
 	return suspensions, nil
@@ -1268,7 +1272,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, note); err != n
 		return fmt.Errorf("agent workforce: hold the action: %w", err)
 	}
 	return s.append(ctx, tx, action.ProjectID, "agent.workforce.policy_held", policyRef(action.Rule), actionRef(action.ID), "",
-		"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10))
+		"agent:"+action.ApplicationID.String())
 }
 
 /* ── orphans ───────────────────────────────────────────────────────────── */
@@ -1289,7 +1293,7 @@ func (s *AgentWorkforce) orphanPass(ctx context.Context, policy WorkforcePolicy,
 	if err != nil {
 		return fmt.Errorf("agent workforce: find the orphaned agents: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ApplicationID])
 	if err != nil {
 		return err
 	}
@@ -1297,7 +1301,7 @@ func (s *AgentWorkforce) orphanPass(ctx context.Context, policy WorkforcePolicy,
 		var action AutomaticAction
 		flagged := false
 		err := s.inTx(ctx, func(tx pgx.Tx) error {
-			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), true)
+			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, applicationID, true)
 			if err != nil {
 				return err
 			}
@@ -1314,13 +1318,13 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, applica
 			evidence := map[string]any{
 				"business_owner_id": agent.BusinessOwnerID, "technical_owner_id": agent.TechnicalOwnerID, "watch_on": due,
 			}
-			if action, err = s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
+			if action, err = s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
 				string(agentworkforce.StageWatch), 0, agentworkforce.ActionFlagged, &due, evidence, false); err != nil {
 				return err
 			}
 			flagged = true
 			return s.append(ctx, tx, policy.ProjectID, "agent.workforce.orphan_flagged", policyRef(agentworkforce.RuleOrphan),
-				actionRef(action.ID), "", "agent:"+strconv.FormatInt(applicationID, 10), "evidence:"+action.EvidenceDigest)
+				actionRef(action.ID), "", "agent:"+applicationID.String(), "evidence:"+action.EvidenceDigest)
 		})
 		if err != nil {
 			return err
@@ -1346,7 +1350,7 @@ WHERE r.tenant_project_id = $1 AND r.lifecycle_state = 'active' AND r.orphaned_s
   AND NOT EXISTS (SELECT 1 FROM elitea_lifecycle.agent_automatic_actions AS a
                   WHERE a.project_id = r.tenant_project_id AND a.application_id = r.application_id
                     AND a.kind = 'orphan' AND a.status IN ('flagged', 'pending', 'held'))
-ORDER BY r.application_id`
+ORDER BY r.created_at, r.application_id`
 
 // unflagOrphansSQL clears orphaned_since of the agents that have an owner in
 // the project again and no open orphan action.

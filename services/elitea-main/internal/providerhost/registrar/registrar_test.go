@@ -42,7 +42,7 @@ func (f *fakeStore) RecordHealth(_ context.Context, project objectids.ProjectID,
 		provider string
 		healthy  bool
 		detail   string
-	}{project.Int64(), provider, healthy, detail})
+	}{testNumber(project), provider, healthy, detail})
 	return nil
 }
 
@@ -91,7 +91,7 @@ func newRegistrar(t *testing.T, p *provider, store registrar.Store, interval tim
 	}
 	t.Cleanup(func() { _ = hop.Close() })
 	r, err := registrar.New(p.cfg, "TEST_PLATFORM_GRPC_TARGET", store, registrar.Options{
-		ProjectID: 7, Actor: "facade:test", Interval: interval, Timeout: 2 * time.Second,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Actor: "facade:test", Interval: interval, Timeout: 2 * time.Second,
 		Provider: hop.Client(),
 	}, nil)
 	if err != nil {
@@ -111,7 +111,7 @@ func TestOnceRegistersTheDescriptorUnderThePublicProjectAndRecordsHealth(t *test
 		t.Fatalf("registrations %d", len(store.registrations))
 	}
 	reg := store.registrations[0]
-	if reg.ProjectID != 7 || reg.ProviderID != "deepwiki" || reg.Actor != "facade:test" || string(reg.Manifest) != p.descriptor {
+	if reg.ProjectID != objectids.ProjectIDFromTestNumber(7) || reg.ProviderID != "deepwiki" || reg.Actor != "facade:test" || string(reg.Manifest) != p.descriptor {
 		t.Fatalf("%+v", reg)
 	}
 	// The origin is the gRPC listener, grpcs://host:port.
@@ -132,7 +132,7 @@ func TestOnceRegistersTheDescriptorUnderThePublicProjectAndRecordsHealth(t *test
 		t.Fatalf("%d requests", len(p.seen))
 	}
 	for _, h := range p.seen {
-		if !strings.HasPrefix(h.Get("X-Elitea-Identity-Signature"), "sha256=") || h.Get("X-Elitea-Project-Id") != "7" {
+		if !strings.HasPrefix(h.Get("X-Elitea-Identity-Signature"), "sha256=") || h.Get("X-Elitea-Project-Id") != objectids.ProjectIDFromTestNumber(7).String() {
 			t.Fatalf("unsigned read: %v", h)
 		}
 	}
@@ -241,17 +241,17 @@ func TestRunRetriesAProviderThatIsDownAtBoot(t *testing.T) {
 }
 
 func TestNewRefusesWhatItCannotRegisterWith(t *testing.T) {
-	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", nil, registrar.Options{ProjectID: 1}, nil); err == nil {
+	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", nil, registrar.Options{ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil); err == nil {
 		t.Fatal("no store accepted")
 	}
-	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", &fakeStore{}, registrar.Options{ProjectID: 0}, nil); err == nil {
+	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", &fakeStore{}, registrar.Options{ProjectID: objectids.ProjectID{}}, nil); err == nil {
 		t.Fatal("no project accepted")
 	}
-	if _, err := registrar.New(facade.Config{Target: "https://p:8080"}, "X", &fakeStore{}, registrar.Options{ProjectID: 1}, nil); err == nil {
+	if _, err := registrar.New(facade.Config{Target: "https://p:8080"}, "X", &fakeStore{}, registrar.Options{ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil); err == nil {
 		t.Fatal("a URL target (the retired BASE_URL) accepted")
 	}
 	// The registrar dials nothing of its own: it rides the facade's client.
-	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", &fakeStore{}, registrar.Options{ProjectID: 1}, nil); err == nil {
+	if _, err := registrar.New(facade.Config{Target: "p:9443"}, "X", &fakeStore{}, registrar.Options{ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil); err == nil {
 		t.Fatal("no provider client accepted")
 	}
 }

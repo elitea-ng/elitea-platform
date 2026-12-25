@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"os"
 	"strings"
@@ -109,7 +110,7 @@ func nativeRPCFixture(t *testing.T) (*sandboxRPCFixture, *ContentServer, context
 	require.NoError(t, err)
 	request, err := hex.DecodeString(bundle.record.Preparation)
 	require.NoError(t, err)
-	fixture := &sandboxRPCFixture{store: store, backend: backend, scope: scope, signer: private, service: service, claims: &runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: "tenant-a", ProjectId: 2, ExecutionId: "exec", ActivationId: "node", RequestDigest: request, SubmitterWorkloadIdentity: "dns:worker.test", Audience: "dns:sandbox.test", Generation: 1, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), DependencyBundleSha256: root}}
+	fixture := &sandboxRPCFixture{store: store, backend: backend, scope: scope, signer: private, service: service, claims: &runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: "tenant-a", ProjectId: objectids.ProjectIDFromTestNumber(2).String(), ExecutionId: "exec", ActivationId: "node", RequestDigest: request, SubmitterWorkloadIdentity: "dns:worker.test", Audience: "dns:sandbox.test", Generation: 1, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), DependencyBundleSha256: root}}
 	return fixture, (&ContentServer{}).WithSandboxBundles(service), contentPeerContext(context.Background(), sandboxPeer(t, "sandbox.test")), bundle
 }
 

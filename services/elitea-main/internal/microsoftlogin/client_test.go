@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"testing"
@@ -34,7 +35,7 @@ func refusalCode(t *testing.T, err error) string {
 func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 	ctx := context.Background()
 	t.Run("a custom credential signs in with its own client at an Entra authority", func(t *testing.T) {
-		c, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, 7, customOutlook())
+		c, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), customOutlook())
 		require.NoError(t, err)
 		require.Equal(t, AppCustom, c.appRef)
 		require.Equal(t, fixtureClient, c.clientID)
@@ -42,28 +43,28 @@ func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 		require.ElementsMatch(t, []string{"offline_access", "Mail.Read", "openid", "profile"}, c.scopes)
 	})
 	t.Run("a registry-less deployment still signs a custom credential in", func(t *testing.T) {
-		_, err := unitService(t, nil).resolveClient(ctx, 7, customOutlook())
+		_, err := unitService(t, nil).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), customOutlook())
 		require.NoError(t, err)
 	})
 	t.Run("custom app switched off refuses a custom credential", func(t *testing.T) {
-		_, err := unitService(t, &fakeApps{customAllow: false}).resolveClient(ctx, 7, customOutlook())
+		_, err := unitService(t, &fakeApps{customAllow: false}).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), customOutlook())
 		require.Equal(t, CodeCustomAppsDisabled, refusalCode(t, err))
 	})
 	t.Run("a default app reference with no registry is refused, never replaced by a client", func(t *testing.T) {
 		credential := defaultAppOutlook()
 		credential.Data["client_id"] = fixtureClient
 		credential.Data["oauth_discovery_endpoint"] = "https://login.microsoftonline.com/" + fixtureTenant
-		_, err := unitService(t, nil).resolveClient(ctx, 7, credential)
+		_, err := unitService(t, nil).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), credential)
 		require.Equal(t, CodeAppsUnavailable, refusalCode(t, err))
 	})
 	t.Run("a registry refusal keeps its stable code", func(t *testing.T) {
 		apps := &fakeApps{customAllow: true, err: &microsoftapps.ResolveError{Code: microsoftapps.CodeProjectNotServed, Message: "no"}}
-		_, err := unitService(t, apps).resolveClient(ctx, 7, defaultAppOutlook())
+		_, err := unitService(t, apps).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), defaultAppOutlook())
 		require.Equal(t, microsoftapps.CodeProjectNotServed, refusalCode(t, err))
 	})
 	t.Run("a registry read failure is not a refusal", func(t *testing.T) {
 		apps := &fakeApps{customAllow: true, err: errors.New("db down")}
-		_, err := unitService(t, apps).resolveClient(ctx, 7, defaultAppOutlook())
+		_, err := unitService(t, apps).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), defaultAppOutlook())
 		require.Error(t, err)
 		var refusal *Refusal
 		require.False(t, errors.As(err, &refusal))
@@ -76,7 +77,7 @@ func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 		credential := Credential{ID: credentialID, Type: "dataverse", Data: map[string]any{
 			"oauth_app_id": "bbbbbbbb-0000-4000-8000-000000000002", "tenant_id": fixtureTenant, "url": "https://org.crm.dynamics.com",
 		}}
-		c, err := unitService(t, apps).resolveClient(ctx, 7, credential)
+		c, err := unitService(t, apps).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), credential)
 		require.NoError(t, err)
 		require.Equal(t, fixtureTenant, apps.requests[0].TenantID)
 		require.Contains(t, c.scopes, "https://org.crm.dynamics.com/user_impersonation")
@@ -84,14 +85,14 @@ func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 	t.Run("a custom client id must be a GUID", func(t *testing.T) {
 		credential := customOutlook()
 		credential.Data["client_id"] = "not-a-guid"
-		_, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, 7, credential)
+		_, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), credential)
 		require.Equal(t, CodeClientInvalid, refusalCode(t, err))
 	})
 	t.Run("a credential that is not delegated or not Microsoft", func(t *testing.T) {
 		sharePointAppOnly := Credential{ID: credentialID, Type: "sharepoint", Data: map[string]any{"client_id": fixtureClient}}
-		_, err := unitService(t, nil).resolveClient(ctx, 7, sharePointAppOnly)
+		_, err := unitService(t, nil).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), sharePointAppOnly)
 		require.Equal(t, CodeNotDelegated, refusalCode(t, err))
-		_, err = unitService(t, nil).resolveClient(ctx, 7, Credential{ID: credentialID, Type: "github"})
+		_, err = unitService(t, nil).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), Credential{ID: credentialID, Type: "github"})
 		require.Equal(t, CodeNotMicrosoft, refusalCode(t, err))
 	})
 	t.Run("a sharepoint delegated credential asks for its own scopes", func(t *testing.T) {
@@ -99,7 +100,7 @@ func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 			"client_id": fixtureClient, "oauth_discovery_endpoint": "https://login.microsoftonline.com/" + fixtureTenant,
 			"scopes": []any{"Sites.Read.All"},
 		}}
-		c, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, 7, credential)
+		c, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), credential)
 		require.NoError(t, err)
 		require.Equal(t, []string{"Sites.Read.All", "openid", "profile"}, c.scopes)
 	})
@@ -107,7 +108,7 @@ func TestResolveClientAppliesEveryRuleOfTheDecision(t *testing.T) {
 		credential := Credential{ID: credentialID, Type: "sharepoint", Data: map[string]any{
 			"client_id": fixtureClient, "oauth_discovery_endpoint": "https://adfs.example.com/adfs",
 		}}
-		_, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, 7, credential)
+		_, err := unitService(t, &fakeApps{customAllow: true}).resolveClient(ctx, objectids.ProjectIDFromTestNumber(7), credential)
 		require.Equal(t, CodeAuthorityInvalid, refusalCode(t, err))
 	})
 }
@@ -123,7 +124,7 @@ func TestTheOutlookAndTeamsListsHaveOneSource(t *testing.T) {
 func TestSealedValuesAreBoundToTheirRow(t *testing.T) {
 	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{1}, 32)))
 	require.NoError(t, err)
-	base := binding{userID: 1, projectID: 2, credentialID: credentialID, credType: "outlook", appRef: "custom",
+	base := binding{userID: 1, projectID: objectids.ProjectIDFromTestNumber(2), credentialID: credentialID, credType: "outlook", appRef: "custom",
 		clientKind: "web", fingerprint: fingerprint(fixtureClient), authority: "https://login.microsoftonline.com/t", scope: "Mail.Read"}
 	expires := time.Now().UTC().Truncate(time.Microsecond)
 	aad := handoffAAD{handoffDigest: digestOf("handoff", "h"), stateDigest: digestOf("state", "s"), tid: "t", oid: "o", expiresAt: expires, binding: base}
@@ -134,7 +135,7 @@ func TestSealedValuesAreBoundToTheirRow(t *testing.T) {
 
 	for name, mutate := range map[string]func(*handoffAAD){
 		"user":        func(a *handoffAAD) { a.userID = 9 },
-		"project":     func(a *handoffAAD) { a.projectID = 9 },
+		"project":     func(a *handoffAAD) { a.projectID = objectids.ProjectIDFromTestNumber(9) },
 		"credential":  func(a *handoffAAD) { a.credentialID = "other" },
 		"app":         func(a *handoffAAD) { a.appRef = "bbbbbbbb-0000-4000-8000-000000000002" },
 		"client":      func(a *handoffAAD) { a.fingerprint = fingerprint("other") },

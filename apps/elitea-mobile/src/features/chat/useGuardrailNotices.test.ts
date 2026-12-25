@@ -8,6 +8,7 @@ import { readGuardrailNotices, turnAsksForNotices, turnNotices } from '@/feature
 import type { LiveTurn } from '@/features/chat/turnController';
 import { setCredential, setSession } from '@/state/session';
 import { __resetStoredBlockedNoticesForTests, storedNoticeRun, useStoredBlockedNotices } from '@/features/chat/useStoredBlockedNotices';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -20,30 +21,30 @@ const found: RunNotices = { notices: [notice], blocked: [] };
 describe('readGuardrailNotices (issue 2012)', () => {
   it('asks once more when the first read is empty (the verdict was not written yet)', async () => {
     const fetcher = jest.fn().mockResolvedValueOnce(NO_RUN_NOTICES).mockResolvedValueOnce(found);
-    expect(await readGuardrailNotices(7, 'run-1', new AbortController().signal, fetcher)).toEqual(found);
+    expect(await readGuardrailNotices(gid(7), 'run-1', new AbortController().signal, fetcher)).toEqual(found);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('asks once, not forever, and does not ask again after a found notice', async () => {
     const empty = jest.fn().mockResolvedValue(NO_RUN_NOTICES);
-    expect(await readGuardrailNotices(7, 'run-1', new AbortController().signal, empty)).toEqual(NO_RUN_NOTICES);
+    expect(await readGuardrailNotices(gid(7), 'run-1', new AbortController().signal, empty)).toEqual(NO_RUN_NOTICES);
     expect(empty).toHaveBeenCalledTimes(2);
     const hit = jest.fn().mockResolvedValue(found);
-    await readGuardrailNotices(7, 'run-1', new AbortController().signal, hit);
+    await readGuardrailNotices(gid(7), 'run-1', new AbortController().signal, hit);
     expect(hit).toHaveBeenCalledTimes(1);
   });
 
   it('a blocked notice alone is a found answer: no second read', async () => {
     const blockedOnly: RunNotices = { notices: [], blocked: [{ kind: 'cap_reached', reported: false }] };
     const fetcher = jest.fn().mockResolvedValue(blockedOnly);
-    expect(await readGuardrailNotices(7, 'run-1', new AbortController().signal, fetcher)).toEqual(blockedOnly);
+    expect(await readGuardrailNotices(gid(7), 'run-1', new AbortController().signal, fetcher)).toEqual(blockedOnly);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('stops when the turn view goes away', async () => {
     const controller = new AbortController();
     const fetcher = jest.fn().mockImplementation(async () => { controller.abort(); return NO_RUN_NOTICES; });
-    await readGuardrailNotices(7, 'run-1', controller.signal, fetcher);
+    await readGuardrailNotices(gid(7), 'run-1', controller.signal, fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
@@ -114,16 +115,16 @@ describe('a stored failed answer reads its notices again, bounded (ADR-0058 E6.6
   it('reads a run once: a second answer view of the same run is served from memory', async () => {
     const reference = 'a3b4c5d6e7f8091a2b3c4d5e6f708192';
     const reader = jest.fn().mockResolvedValue({ notices: [], blocked: [{ kind: 'access_denied', reference, reported: true }] } satisfies RunNotices);
-    const first = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const first = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     await waitFor(() => expect(first.result.current).toEqual([{ kind: 'access_denied', reference, reported: true }]));
-    const second = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const second = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     expect(second.result.current).toEqual([{ kind: 'access_denied', reference, reported: true }]);
     expect(reader).toHaveBeenCalledTimes(1);
   });
 
   it('asks nothing for an answer without a mapped failure', async () => {
     const reader = jest.fn().mockResolvedValue(NO_RUN_NOTICES);
-    const view = await renderHook(() => useStoredBlockedNotices(7, stored({ failure: undefined }), reader));
+    const view = await renderHook(() => useStoredBlockedNotices(gid(7), stored({ failure: undefined }), reader));
     expect(view.result.current).toEqual([]);
     expect(reader).not.toHaveBeenCalled();
   });
@@ -131,8 +132,8 @@ describe('a stored failed answer reads its notices again, bounded (ADR-0058 E6.6
   it('shares one read between two rows of the same run that mount together', async () => {
     let answer: (found: RunNotices) => void = () => undefined;
     const reader = jest.fn().mockReturnValue(new Promise<RunNotices>((resolve) => { answer = resolve; }));
-    const a = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
-    const b = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const a = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
+    const b = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     expect(reader).toHaveBeenCalledTimes(1);
     answer({ notices: [], blocked: [{ kind: 'access_denied', reported: false }] });
     await waitFor(() => expect(a.result.current).toEqual([{ kind: 'access_denied', reported: false }]));
@@ -142,11 +143,11 @@ describe('a stored failed answer reads its notices again, bounded (ADR-0058 E6.6
   it('records the answer of a row that scrolled away mid-read, and remembers an empty answer', async () => {
     let answer: (found: RunNotices) => void = () => undefined;
     const reader = jest.fn().mockReturnValue(new Promise<RunNotices>((resolve) => { answer = resolve; }));
-    const gone = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const gone = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     await gone.unmount();
     answer(NO_RUN_NOTICES);
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
-    const back = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const back = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     expect(back.result.current).toEqual([]);
     expect(reader).toHaveBeenCalledTimes(1);
   });
@@ -154,21 +155,21 @@ describe('a stored failed answer reads its notices again, bounded (ADR-0058 E6.6
   it('forgets every read on sign-out, so another session never sees this one\'s reference', async () => {
     setCredential({ kind: 'pat', token: 't' });
     const reader = jest.fn().mockResolvedValue({ notices: [], blocked: [{ kind: 'access_denied', reference: 'a3b4c5d6e7f8091a2b3c4d5e6f708192', reported: true }] } satisfies RunNotices);
-    const first = await renderHook(() => useStoredBlockedNotices(7, stored(), reader));
+    const first = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), reader));
     await waitFor(() => expect(first.result.current).toHaveLength(1));
     await first.unmount();
     setSession({ credential: null });
     setCredential({ kind: 'pat', token: 'u' });
-    const next = await renderHook(() => useStoredBlockedNotices(7, stored(), jest.fn().mockReturnValue(new Promise<RunNotices>(() => undefined))));
+    const next = await renderHook(() => useStoredBlockedNotices(gid(7), stored(), jest.fn().mockReturnValue(new Promise<RunNotices>(() => undefined))));
     expect(next.result.current).toEqual([]);
   });
 
   it('shows the cap stop of a stored answer at once, before the route answers, and without a run', async () => {
     const reader = jest.fn().mockReturnValue(new Promise<RunNotices>(() => undefined));
     const capped = { code: 'CAP_REACHED', cap: 'max_tool_calls', notice: { kind: 'cap_reached', reported: false } } as const;
-    const view = await renderHook(() => useStoredBlockedNotices(7, stored({ failure: capped }), reader));
+    const view = await renderHook(() => useStoredBlockedNotices(gid(7), stored({ failure: capped }), reader));
     expect(view.result.current).toEqual([{ kind: 'cap_reached', reported: false }]);
-    const noRun = await renderHook(() => useStoredBlockedNotices(7, stored({ failure: capped, runId: undefined }), reader));
+    const noRun = await renderHook(() => useStoredBlockedNotices(gid(7), stored({ failure: capped, runId: undefined }), reader));
     expect(noRun.result.current).toEqual([{ kind: 'cap_reached', reported: false }]);
     expect(reader).toHaveBeenCalledTimes(1);
   });

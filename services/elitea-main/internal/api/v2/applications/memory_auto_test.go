@@ -38,19 +38,19 @@ func TestMemoryAutoIsLimitedToTheAgentsRiskTier(t *testing.T) {
 		app     string
 		refused bool
 	}{
-		{"high tier, auto", agentlifecycle.TierHigh, "auto", "9", true},
-		{"critical tier, auto", agentlifecycle.TierCritical, "auto", "9", true},
-		{"medium tier, auto", agentlifecycle.TierMedium, "auto", "9", false},
-		{"low tier, auto", agentlifecycle.TierLow, "auto", "9", false},
-		{"high tier, attended", agentlifecycle.TierHigh, "auto_attended", "9", false},
-		{"high tier, review", agentlifecycle.TierHigh, "review", "9", false},
+		{"high tier, auto", agentlifecycle.TierHigh, "auto", "00000000-0000-0000-0000-000000000009", true},
+		{"critical tier, auto", agentlifecycle.TierCritical, "auto", "00000000-0000-0000-0000-000000000009", true},
+		{"medium tier, auto", agentlifecycle.TierMedium, "auto", "00000000-0000-0000-0000-000000000009", false},
+		{"low tier, auto", agentlifecycle.TierLow, "auto", "00000000-0000-0000-0000-000000000009", false},
+		{"high tier, attended", agentlifecycle.TierHigh, "auto_attended", "00000000-0000-0000-0000-000000000009", false},
+		{"high tier, review", agentlifecycle.TierHigh, "review", "00000000-0000-0000-0000-000000000009", false},
 		{"a create is low, auto", agentlifecycle.TierCritical, "auto", "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := (&Handler{}).WithMemoryAutoGate(memoryAutoGateStub{limit: agentlifecycle.TierMedium, tier: tc.tier})
 			rec := httptest.NewRecorder()
-			ok := h.checkMemoryAuto(rec, httptest.NewRequest(http.MethodPut, "/", nil), "7", tc.app, memoryBody(tc.write))
+			ok := h.checkMemoryAuto(rec, httptest.NewRequest(http.MethodPut, "/", nil), "00000000-0000-0000-0000-000000000007", tc.app, memoryBody(tc.write))
 			if ok == tc.refused {
 				t.Fatalf("ok = %v, want %v", ok, !tc.refused)
 			}
@@ -73,7 +73,7 @@ func TestMemoryAutoIsLimitedToTheAgentsRiskTier(t *testing.T) {
 
 func TestMemoryAutoWithoutAGateAcceptsAnyTier(t *testing.T) {
 	rec := httptest.NewRecorder()
-	if !(&Handler{}).checkMemoryAuto(rec, httptest.NewRequest(http.MethodPut, "/", nil), "7", "9", memoryBody("auto")) {
+	if !(&Handler{}).checkMemoryAuto(rec, httptest.NewRequest(http.MethodPut, "/", nil), "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000009", memoryBody("auto")) {
 		t.Fatalf("a handler without a gate refused: %s", rec.Body.String())
 	}
 }

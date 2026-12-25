@@ -35,7 +35,6 @@ package run
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"strings"
 	"time"
 
@@ -68,24 +67,19 @@ const (
 	labelToolkit = "toolkit"
 )
 
-// idLabel is an id as a label: the same text for 70, 70.0 (JSON decoded) and
-// "70". Empty when the value names no id.
+// idLabel is an id as a label: its canonical GUID text. Empty when the value
+// names no id (a number, other text and the nil GUID name none), which a
+// deletion reads as "every project" or "every toolkit", the safe side.
 func idLabel(value any) string {
-	switch v := value.(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case float64:
-		return strconv.FormatInt(int64(v), 10)
-	case int:
-		return strconv.Itoa(v)
-	case int32:
-		return strconv.FormatInt(int64(v), 10)
-	case int64:
-		return strconv.FormatInt(v, 10)
-	case json.Number:
-		return v.String()
+	text, ok := value.(string)
+	if !ok {
+		return ""
 	}
-	return ""
+	id, err := objectids.ParseProjectID(text)
+	if err != nil || !id.Valid() {
+		return ""
+	}
+	return id.String()
 }
 
 // AttachManager hands the runner the host's invocation registry (spi.Server
@@ -166,7 +160,7 @@ func (r *Runner) DeleteToolkit(ctx context.Context, projectID objectids.ProjectI
 		return nil, spi.Failf(spi.KindRuntime, "this host has no Inventory engine, so there is no graph to delete")
 	}
 	if !projectID.Valid() || !toolkitID.Valid() {
-		return nil, spi.Failf(spi.KindValue, "project %d, toolkit %d: both must be positive ids", projectID, toolkitID)
+		return nil, spi.Failf(spi.KindValue, "project %s, toolkit %s: both must be canonical GUIDs", projectID, toolkitID)
 	}
 	project, toolkit := projectID.String(), toolkitID.String()
 	// The stop fence lives until the deletion returns.
@@ -176,7 +170,7 @@ func (r *Runner) DeleteToolkit(ctx context.Context, projectID objectids.ProjectI
 		return nil, err
 	}
 	document, err := r.callPlatformTool(ctx, r.DeleteGraph, DeleteGraphTool, map[string]any{
-		"project_id": int32(projectID), "application_id": int32(toolkitID),
+		"project_id": projectID.String(), "application_id": toolkitID.String(),
 	})
 	if err != nil {
 		return nil, err
@@ -201,7 +195,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectI
 		return nil, spi.Failf(spi.KindRuntime, "this host has no Inventory engine, so there is no graph to delete")
 	}
 	if !projectID.Valid() {
-		return nil, spi.Failf(spi.KindValue, "%d is not a project id", projectID)
+		return nil, spi.Failf(spi.KindValue, "%s is not a project id", projectID)
 	}
 	// The stop fence lives until the deletion returns.
 	ctx, done := spi.WithFenceScope(ctx)
@@ -210,7 +204,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectI
 		return nil, err
 	}
 	document, err := r.callPlatformTool(ctx, r.DeleteProjectGraphs, DeleteProjectGraphsTool, map[string]any{
-		"project_id": int32(projectID),
+		"project_id": projectID.String(),
 	})
 	if err != nil {
 		return nil, err
@@ -224,9 +218,9 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectI
 	perToolkit, _ := document["by_toolkit"].([]any)
 	for _, entry := range perToolkit {
 		counts, _ := entry.(map[string]any)
-		if id, ok := spi.JSONID(counts["toolkit_id"]); ok {
+		if id, ok := spi.JSONToolkitID(counts["toolkit_id"]); ok {
 			deletion.ToolkitGraphs = append(deletion.ToolkitGraphs, spi.ToolkitGraphDeletion{
-				ToolkitID: objectids.ToolkitIDFromInt64(id), Removed: graphRemoved(counts),
+				ToolkitID: id, Removed: graphRemoved(counts),
 			})
 		}
 	}

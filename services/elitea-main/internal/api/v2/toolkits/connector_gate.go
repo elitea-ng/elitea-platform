@@ -21,7 +21,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -58,11 +57,11 @@ func (f bothFilters) Allows(toolkitType string) bool {
 	return f.first.Allows(toolkitType) && f.second.Allows(toolkitType)
 }
 
-func numericProject(projectID string) int64 {
-	value, err := strconv.ParseInt(strings.TrimSpace(projectID), 10, 64)
-	if err != nil || value <= 0 {
-		return 0
-	}
+// projectOf reads the project of a route as a GUID. Text that is not one
+// canonical GUID names no project: the zero id, which the connector view and
+// the type policy answer with their defaults.
+func projectOf(projectID string) objectids.ProjectID {
+	value, _ := objectids.Param[objectids.ProjectID](strings.TrimSpace(projectID))
 	return value
 }
 
@@ -73,7 +72,7 @@ func (h *Handler) catalogueFilter(ctx context.Context, surface, projectID string
 	if h == nil || h.connectors == nil {
 		return policy
 	}
-	view, err := h.connectors.ForProject(ctx, objectids.ProjectIDFromInt64(numericProject(projectID)), false)
+	view, err := h.connectors.ForProject(ctx, projectOf(projectID), false)
 	if err != nil {
 		slog.ErrorContext(ctx, "connector catalogue: read failed; offering platform-internal types only",
 			"surface", surface, "project_id", projectID, "err", err)
@@ -101,7 +100,7 @@ func (h *Handler) refuseUnapprovedTarget(
 	if h == nil || h.connectors == nil || strings.TrimSpace(toolkitType) == "" {
 		return false
 	}
-	view, err := h.connectors.ForProject(r.Context(), objectids.ProjectIDFromInt64(numericProject(projectID)), false)
+	view, err := h.connectors.ForProject(r.Context(), projectOf(projectID), false)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "connector catalogue: read failed; refusing the write",
 			"surface", surface, "project_id", projectID, "err", err)

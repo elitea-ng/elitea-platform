@@ -13,6 +13,7 @@ import { readHandoff } from '@/features/intents/intentHandoff';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { AGENT, OTHER_PROJECT, OTHER_VERSION, VERSION, gid } from '@/test/ids';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -58,16 +59,16 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 // The active project: Alice's personal project in the capture.
 jest.mock('@/features/projects/useProjectSelection', () => ({
   useProjectSelection: () => ({
-    projectId: 90501,
-    project: { id: 90501, name: 'project_user_8', suspended: false },
+    projectId: require('@/test/ids').gid(90501),
+    project: { id: require('@/test/ids').gid(90501), name: 'project_user_8', suspended: false },
     noProject: false,
     isLoading: false,
     error: null,
   }),
 }));
-jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => 90501 }));
+jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => require('@/test/ids').gid(90501) }));
 
-const P = 90501;
+const P = gid(90501);
 const LIST = '/elitea_core/public_applications/prompt_lib';
 const CREATE = `/elitea_core/conversations/prompt_lib/${P}`;
 const ADD = `/elitea_core/participants/prompt_lib/${P}/${createdConversation.uuid}`;
@@ -76,7 +77,7 @@ function install(contract: '1.1' | '1.3'): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   server.on('GET', LIST, { status: 200, body: publicList });
-  server.on('GET', '/elitea_core/public_application/prompt_lib/2/v1', { status: 200, body: publicDetail });
+  server.on('GET', `/elitea_core/public_application/prompt_lib/${AGENT}/v1`, { status: 200, body: publicDetail });
   server.on('POST', CREATE, { status: 201, body: createdConversation });
   server.on('POST', ADD, { status: 200, body: addedPublicAgent });
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(contract === '1.3' ? discoveryDocument13() : discoveryDocument11()) });
@@ -234,8 +235,8 @@ describe('Discover list', () => {
   it('a row opens the agent', async () => {
     install('1.3');
     await openCatalogue();
-    await fireEvent.press(screen.getByTestId('public-agent-2'));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/discover/[id]', params: { id: '2' } });
+    await fireEvent.press(screen.getByTestId(`public-agent-${AGENT}`));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/discover/[id]', params: { id: AGENT } });
   });
 });
 
@@ -244,7 +245,7 @@ describe('Agent details', () => {
     const server = install('1.3');
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     expect(screen.getByText('Elitea Travel Planner')).toBeTruthy();
     expect(screen.getByText('Agent · version v1')).toBeTruthy();
@@ -252,13 +253,13 @@ describe('Agent details', () => {
     expect(screen.getByText('What can you do?')).toBeTruthy();
     expect(screen.getByText('The conversation is created in My project.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Start a chat in My project' }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '9' } }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: createdConversation.id } }));
     const writes = server.requests.filter((r) => r.method === 'POST');
     expect(writes.map((r) => r.url.pathname)).toEqual([`/api/v2${CREATE}`, `/api/v2${ADD}`]);
     expect(JSON.parse(writes[1].body!)[0]).toEqual({
       entity_name: 'application',
-      entity_meta: { id: 2, project_id: 1, name: 'Elitea Travel Planner' },
-      entity_settings: { version_id: 2 },
+      entity_meta: { id: AGENT, project_id: OTHER_PROJECT, name: 'Elitea Travel Planner' },
+      entity_settings: { version_id: VERSION },
     });
   });
 
@@ -266,13 +267,13 @@ describe('Agent details', () => {
     install('1.3');
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     await fireEvent.press(await screen.findByTestId('starter-1'));
     await waitFor(() => expect(mockReplace).toHaveBeenCalled());
     const target = mockReplace.mock.calls[0][0] as { pathname: string; params: { id: string; intent: string } };
     expect(target.pathname).toBe('/c/[id]');
-    expect(target.params.id).toBe('9');
+    expect(target.params.id).toBe(createdConversation.id);
     expect(readHandoff(target.params.intent)).toEqual({ agent: null, prefill: 'Give me three ideas' });
   });
 
@@ -280,7 +281,7 @@ describe('Agent details', () => {
     const server = install('1.3');
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     const starter = await screen.findByTestId('starter-1');
     const button = screen.getByTestId('start-public-chat');
@@ -300,7 +301,7 @@ describe('Agent details', () => {
     server.on('POST', CREATE, { status: 403, body: { error: 'forbidden' } });
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     await fireEvent.press(screen.getByTestId('start-public-chat'));
     expect(await screen.findByText("You can't start conversations in this project.")).toBeTruthy();
@@ -313,7 +314,7 @@ describe('Agent details', () => {
     server.on('DELETE', `/elitea_core/conversation/prompt_lib/${P}/`, 'network_error');
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     const invalidate = jest.spyOn(queries, 'invalidateQueries');
     await fireEvent.press(screen.getByTestId('start-public-chat'));
@@ -324,10 +325,10 @@ describe('Agent details', () => {
 
   it('works without details (getPublicApplication failing)', async () => {
     const server = install('1.3');
-    server.on('GET', '/elitea_core/public_application/prompt_lib/2/v1', { status: 404, body: { error: 'application not found' } });
+    server.on('GET', `/elitea_core/public_application/prompt_lib/${AGENT}/v1`, { status: 404, body: { error: 'application not found' } });
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     await waitFor(() => expect(server.requests.some((r) => r.url.pathname.includes('/public_application/'))).toBe(true));
     expect(screen.queryByText('Start with')).toBeNull();
@@ -336,10 +337,10 @@ describe('Agent details', () => {
 
   it('follows the catalogue when it refetches underneath: a republished version is the one the chat pins', async () => {
     const server = install('1.3');
-    server.on('GET', '/elitea_core/public_application/prompt_lib/2/v2', { status: 404, body: { error: 'application not found' } });
+    server.on('GET', `/elitea_core/public_application/prompt_lib/${AGENT}/v2`, { status: 404, body: { error: 'application not found' } });
     const list = await openCatalogue();
     await list.unmount();
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     expect(screen.getByText('Agent · version v1')).toBeTruthy();
     // Settled: nothing else on the page re-renders it from here on.
@@ -353,7 +354,7 @@ describe('Agent details', () => {
               ...data,
               pages: data.pages.map((page) => ({
                 ...page,
-                agents: page.agents.map((a) => (a.id === 2 ? { ...a, versionId: 5, versionName: 'v2' } : a)),
+                agents: page.agents.map((a) => (a.id === AGENT ? { ...a, versionId: OTHER_VERSION, versionName: 'v2' } : a)),
               })),
             },
       );
@@ -362,12 +363,12 @@ describe('Agent details', () => {
     await fireEvent.press(screen.getByTestId('start-public-chat'));
     await waitFor(() => expect(mockReplace).toHaveBeenCalled());
     const add = server.requests.find((r) => r.method === 'POST' && r.url.pathname === `/api/v2${ADD}`);
-    expect(JSON.parse(add!.body!)[0].entity_settings).toEqual({ version_id: 5 });
+    expect(JSON.parse(add!.body!)[0].entity_settings).toEqual({ version_id: OTHER_VERSION });
   });
 
   it('shows the agent once the catalogue arrives (opened before the list of this project was loaded)', async () => {
     install('1.3');
-    mockParams = { id: '2' };
+    mockParams = { id: AGENT };
     await render(withQueries(<PublicAgentScreen />));
     expect(screen.getByText('Agent not found')).toBeTruthy();
     await act(async () => {
@@ -382,7 +383,7 @@ describe('Agent details', () => {
 
   it('an agent not in the loaded catalogue reads as not found', async () => {
     install('1.3');
-    mockParams = { id: '77' };
+    mockParams = { id: gid(77) };
     await render(withQueries(<PublicAgentScreen />));
     expect(screen.getByText('Agent not found')).toBeTruthy();
     await fireEvent.press(screen.getByText('Back to Marketplace'));

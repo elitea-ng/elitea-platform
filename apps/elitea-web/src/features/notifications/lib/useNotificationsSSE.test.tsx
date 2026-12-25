@@ -51,17 +51,17 @@ afterEach(() => {
 describe('useNotificationsSSE', () => {
   it('subscribes to the project-scoped Go SSE route with credentials', () => {
     const queryClient = new QueryClient();
-    renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     expect(registry.getOpen()).toHaveLength(1);
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/notifications/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/notifications/events/prompt_lib/00000007-0000-4000-8001-000000000000');
     expect(registry.getSources()[0]?.withCredentials).toBe(true);
   });
 
   it('calls onNotify for every notifications_notify event', () => {
     const queryClient = new QueryClient();
     const onNotify = vi.fn();
-    renderHook(() => useNotificationsSSE('7', onNotify), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', onNotify), { wrapper: wrapper(queryClient) });
 
     act(() => {
       registry.emit('notifications_notify');
@@ -73,7 +73,7 @@ describe('useNotificationsSSE', () => {
   it('invalidates every notifications query on notifications_ready', () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-    renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     act(() => {
       registry.emit('notifications_ready');
@@ -84,7 +84,7 @@ describe('useNotificationsSSE', () => {
   it('does not treat notifications_ready as a notify (the two events are not interchangeable)', () => {
     const queryClient = new QueryClient();
     const onNotify = vi.fn();
-    renderHook(() => useNotificationsSSE('7', onNotify), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', onNotify), { wrapper: wrapper(queryClient) });
 
     act(() => {
       registry.emit('notifications_ready');
@@ -100,27 +100,27 @@ describe('useNotificationsSSE', () => {
     });
     expect(registry.getSources()).toHaveLength(0);
 
-    rerender('7');
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/notifications/events/prompt_lib/7');
+    rerender('00000007-0000-4000-8001-000000000000');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/notifications/events/prompt_lib/00000007-0000-4000-8001-000000000000');
   });
 
   it('opens nothing when the runtime config never resolved (missing vite_server_url)', () => {
     setConfig(undefined);
     const queryClient = new QueryClient();
-    renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
     expect(registry.getSources()).toHaveLength(0);
   });
 
   it('closes the stream on unmount', () => {
     const queryClient = new QueryClient();
-    const { unmount } = renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    const { unmount } = renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
     unmount();
     expect(registry.getOpen()).toHaveLength(0);
   });
 
   it('keeps one stream open across re-renders with an unstable onNotify identity', () => {
     const queryClient = new QueryClient();
-    const { rerender } = renderHook(() => useNotificationsSSE('7', () => undefined), { wrapper: wrapper(queryClient) });
+    const { rerender } = renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', () => undefined), { wrapper: wrapper(queryClient) });
     rerender();
     rerender();
     expect(registry.getSources()).toHaveLength(1);
@@ -130,14 +130,14 @@ describe('useNotificationsSSE', () => {
     const queryClient = new QueryClient();
     const { rerender } = renderHook((projectId: string) => useNotificationsSSE(projectId, vi.fn()), {
       wrapper: wrapper(queryClient),
-      initialProps: '7',
+      initialProps: '00000007-0000-4000-8001-000000000000',
     });
-    rerender('9');
+    rerender('00000009-0000-4000-8001-000000000000');
 
     const sources = registry.getSources();
     expect(sources).toHaveLength(2);
     expect(sources[0]?.closed).toBe(true);
-    expect(sources[1]?.url).toBe('/api/v2/notifications/events/prompt_lib/9');
+    expect(sources[1]?.url).toBe('/api/v2/notifications/events/prompt_lib/00000009-0000-4000-8001-000000000000');
   });
 });
 
@@ -168,7 +168,7 @@ describe('useNotificationsSSE — reconnect', () => {
 
   it('reopens a failed stream after the shared backoff, resuming from the last event id', () => {
     const queryClient = new QueryClient();
-    renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     act(() => {
       registry.emit('notifications_notify', '', '12');
@@ -186,7 +186,7 @@ describe('useNotificationsSSE — reconnect', () => {
     // reads a missing cursor as "start from the high-water mark". Without
     // the query cursor every notification sent while the stream was down
     // would be skipped.
-    expect(sources[1]?.url).toBe('/api/v2/notifications/events/prompt_lib/7?cursor=12');
+    expect(sources[1]?.url).toBe('/api/v2/notifications/events/prompt_lib/00000007-0000-4000-8001-000000000000?cursor=12');
   });
 
   // The `error` event also fires on a mid-stream drop, where the browser is
@@ -195,7 +195,7 @@ describe('useNotificationsSSE — reconnect', () => {
   // manufactures the very 429 the reconnect exists to survive.
   it('does not reopen while the browser is reconnecting by itself', () => {
     const queryClient = new QueryClient();
-    renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     act(() => {
       registry.drop();
@@ -210,7 +210,7 @@ describe('useNotificationsSSE — reconnect', () => {
   it('reports streamDead once the four attempts are spent, and warns exactly once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const queryClient = new QueryClient();
-    const { result } = renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    const { result } = renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     expect(result.current.streamDead).toBe(false);
     for (const delay of [1_000, 2_000, 4_000, 8_000]) {
@@ -236,7 +236,7 @@ describe('useNotificationsSSE — reconnect', () => {
   // failure must not inherit a spent budget.
   it('restarts the attempt budget after a stream opens', () => {
     const queryClient = new QueryClient();
-    const { result } = renderHook(() => useNotificationsSSE('7', vi.fn()), { wrapper: wrapper(queryClient) });
+    const { result } = renderHook(() => useNotificationsSSE('00000007-0000-4000-8001-000000000000', vi.fn()), { wrapper: wrapper(queryClient) });
 
     for (const delay of [1_000, 2_000, 4_000]) {
       act(() => {
@@ -295,7 +295,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
   }
 
   it('reports connecting, then connected once the stream opens', () => {
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     expect(status.result.current).toBe('connecting');
     act(() => {
       registry.emit('open');
@@ -304,7 +304,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
   });
 
   it('reports reconnecting on a browser-driven drop, and connected again on reopen', () => {
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     act(() => {
       registry.emit('open');
       registry.drop();
@@ -317,7 +317,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
   });
 
   it('reports reconnecting while a failed stream waits for its scheduled reopen', () => {
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     act(() => {
       registry.emit('open');
       registry.fail();
@@ -334,7 +334,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
 
   it('reports offline once every reconnect attempt is spent', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     for (const delay of [1_000, 2_000, 4_000, 8_000]) {
       act(() => {
         registry.fail();
@@ -367,7 +367,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
 
   it('revives a dead stream when the tab becomes visible again, and ignores events while it is alive', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     act(() => {
       registry.emit('open');
       window.dispatchEvent(new Event('online'));
@@ -434,7 +434,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
 
   it('reports nothing in a runtime without EventSource, so the dot hides instead of sticking on "Connecting…"', () => {
     registry.restore();
-    const { status } = renderWithStatus('7');
+    const { status } = renderWithStatus('00000007-0000-4000-8001-000000000000');
     expect(status.result.current).toBe('idle');
   });
 
@@ -442,7 +442,7 @@ describe('useNotificationsSSE — connection indicator reporting', () => {
     const { stream, status } = renderWithStatus(undefined);
     expect(status.result.current).toBe('idle');
 
-    stream.rerender({ id: '7' });
+    stream.rerender({ id: '00000007-0000-4000-8001-000000000000' });
     act(() => {
       registry.emit('open');
     });

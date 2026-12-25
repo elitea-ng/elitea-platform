@@ -843,6 +843,11 @@ nats:
         namespace: ""
       - name: elitea-inventory
         namespace: ""
+      # The pre-upgrade Job of the upgrade to GUIDs (templates/upgrade) counts the
+      # budget counters and clears the command streams as the gateway and
+      # runtime identities, so it needs the port.
+      - name: elitea-upgrade
+        namespace: ""
       - name: nats-bootstrap
         namespace: ""
     # Raw NetworkPolicyPeer entries appended to the 4222 rule, for a client the
@@ -2350,11 +2355,12 @@ objectInit:
   nodeSelector: {}
   tolerations: []
 
-# Apply the native ADK history to the separate agent-state database.
-# Keep this credential separate from the main database credential.
+# The separate agent-state database, in scope of the upgrade (templates/upgrade).
+# The upgrade Job applies the native ADK history to it, as the Job of its own
+# used to, and copies and converts it with the platform database. Keep this
+# credential separate from the main database credential.
 agentStateMigrations:
   enabled: false
-  serviceAccountName: ""
   # The worker's DSN (usually worker.materialSecretName /
   # agent-checkpoint-connection). Without ownerDatabaseSecret the Job migrates
   # as this role, which then owns the agent-state tables.
@@ -2382,15 +2388,87 @@ agentStateMigrations:
   ownerDatabaseSecret:
     name: ""
     key: ""
-  backoffLimit: 3
-  activeDeadlineSeconds: 600
+
+# ── The upgrade to GUIDs (ADR-0068, Amendment 2; templates/upgrade) ─────────
+#
+# `elitea-migrate upgrade` is the migrate Job of this chart (main.migrations).
+# On a database of an older release it stops the old servers from outside,
+# copies the database inside PostgreSQL, converts the COPY, checks it, swaps the
+# names, and opens the platform in the post-upgrade Job. A failed check before
+# the swap puts the old servers back by itself. A new install and a database
+# that is already converted go through it in seconds, with none of the rights
+# below. There is no preparation release, no flag and no manual step.
+#
+# Rights it needs, ONLY while a conversion runs:
+#   * a PostgreSQL role that may CREATE DATABASE and is a member of the owner
+#     role of the database: `database` below (the dbInit Secret by default);
+#   * on Kubernetes, the Role of templates/upgrade/rbac.yaml: scale the
+#     Deployments, suspend the CronJobs, pause the KEDA ScaledObjects, end
+#     running Jobs and read pods, in the release namespace;
+#   * disk: about 2.5 times the size of the database while it runs. Free disk
+#     cannot be read through SQL, so the Job cannot refuse on it.
+#
+# Kubernetes 1.29 or later (the Job carries elitea-vector as a native sidecar).
+# Do not use `helm upgrade --atomic`, --rollback-on-failure or Argo CD
+# auto-rollback with it: an old image refuses to start on a converted database.
+upgrade:
+  database:
+    # The administrator DSN: a role that may CREATE DATABASE, as a member of the
+    # owner role. Empty: the Secret of dbInit.database (its key). REQUIRED when
+    # dbInit.enabled is false: the render fails without it.
+    adminExistingSecret: ""
+    adminKey: ""
+  # The Kubernetes API server, for the fence. Needed only with
+  # networkPolicy.enabled below.
+  kubernetesApi:
+    # The API server's endpoint addresses, each with its prefix:
+    #   kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes
+    # e.g. ["10.0.0.2/32"]. The chart cannot know them.
+    egress: []
+    # The endpoints' port: 6443 on many clusters, 443 on others.
+    ports: [443, 6443]
+    # Cilium cannot match the API server with an ipBlock: true adds a
+    # CiliumNetworkPolicy with the kube-apiserver entity instead.
+    cilium: false
+  # An egress NetworkPolicy for the upgrade pods, for a namespace with an egress
+  # default-deny (opt-in, like natsBootstrap.networkPolicy). It opens DNS,
+  # PostgreSQL (networkPolicies.egressPeers.postgresql), NATS, the bundled
+  # Qdrant and the API server. The object store and any other destination go in
+  # extraEgress (raw NetworkPolicyEgressRule entries).
+  networkPolicy:
+    enabled: false
+    extraEgress: []
+  # The resources of every upgrade workload (the container "elitea-upgrade").
+  # The conversion runs 8 units at once, the object copy runs 32 workers, and the
+  # self-check starts a whole elitea-main, so this is not the size of the old
+  # DDL-only migrate Job. A pod that is killed for memory exits 137 and is
+  # resumed once, so size it with room. The vector sidecar has its own.
   resources:
     requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
       cpu: "1"
-      memory: 512Mi
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # How long the old database and the old names are kept after the upgrade
+  # finished, before the cleanup removes them.
+  keepDays: 14
+  window:
+    # The longest window (from the first stop of a server to the end of the
+    # swap). The program returns the platform to the old state when the rest of
+    # the work cannot fit.
+    maxSeconds: 14400
+  drain:
+    # How long to wait for runs that are still going before the servers stop.
+    # What is left is ended on the copy.
+    runsSeconds: 600
+  # A job that died and never came back: every five minutes it puts the old
+  # servers back when no instance holds the run and the heartbeat is stale.
+  watchdog:
+    schedule: "*/5 * * * *"
+  # Removes the old databases, names, keys and counters after keepDays.
+  cleanup:
+    schedule: "17 3 * * *"
 
 
 # Settings that belong to the DEPLOYMENT rather than to any one component.
@@ -2410,15 +2488,23 @@ platform:
   # sets a component key keeps working while the values AGREE; two that disagree
   # stop `helm template` — see `elitea.aiProjectId` in templates/_helpers.tpl.
   #
-  # It must name a project that EXISTS: it becomes the PostgreSQL schema name
-  # `p_<id>`, so an id with no schema fails every shared-credential read.
+  # The value is the GUID of the project (ADR-0068), in lower case with dashes.
+  # On a NEW installation the first project ("Default Project") takes this GUID,
+  # so you can set it before the first start (use any new GUID). Left empty, the
+  # first project is the public project, as it always was: the upgrade job
+  # stores its GUID in the database. elitea-main reads it there, and the LLM
+  # gateway asks elitea-main for it. Nothing needs to be done. On an UPGRADE of an existing database nothing is
+  # renamed: the value must be the GUID of a project that exists, or the old
+  # number of a platform that named its project by number, which the upgrade job
+  # translates once. An old number in the gateway key is translated by elitea-main
+  # at start (the setting can then be changed to the GUID or removed). The SPA gets
+  # the id from the server.
   #
   # EMPTY by default, and empty is a real state rather than a missing one. With
   # `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main REFUSES to start when
   # `ELITEA_AI_PROJECT_ID` is present at all
-  # (cmd/elitea-main/configurations_config.go), so a default that invented "1"
-  # would stop a default install. The SPA still falls back to "1" when nothing
-  # names a project, which is what every reference deployment here uses.
+  # (cmd/elitea-main/configurations_config.go), so a default here would stop a
+  # default install. The default of the empty setting is stored in the database.
   aiProjectId: ""
 
 
@@ -3846,7 +3932,7 @@ main:
     #     display_name: Acme Assistant
     #     redirect_uris: ["com.example.acme:/oauth/callback"]
     #     # Optional: this app's oldest served version (it can only raise
-    #     # the deployment-wide minimum) and a per-client switch (false
+    #     # the deployment-wide minimum, which is never below 2.0.0) and a per-client switch (false
     #     # refuses this client's sign-in only; default true).
     #     min_client_version: 2.0.0
     #     enabled: true
@@ -5881,38 +5967,47 @@ main:
   tenantOwnerPool:
     enabled: true
 
-  # Kubernetes execution path for the versioned migration corpus
-  # (services/elitea-main/migrations/{shared,tenant}, applied by the separate
-  # cmd/elitea-migrate binary already built into this chart's image) — distinct
-  # from the dev-only boot bootstrap (bootstrapLegacySchema /
+  # The migrate Job of this chart: `elitea-migrate upgrade`, the ONE automatic
+  # upgrade to GUIDs (ADR-0068, Amendment 2). Its templates are
+  # templates/upgrade/. It applies the versioned migration corpus
+  # (services/elitea-main/migrations/{shared,tenant}, and the agent-state
+  # history, which a Job of its own used to apply) and, on a database of an
+  # older release, converts it to GUIDs; see the `upgrade` block below.
+  # Distinct from the dev-only boot bootstrap (bootstrapLegacySchema /
   # ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA in cmd/elitea-main, which this does NOT
-  # touch or replace). Runs as a pre-install/pre-upgrade Helm hook Job so it
-  # completes — or the release aborts — before any Deployment pods roll; see
-  # templates/migrate-job.yaml for the full ordering-guarantee explanation.
+  # touch or replace).
+  #
+  # Runs as a pre-install/pre-upgrade Helm hook Job (Argo CD: PreSync) so it
+  # completes, or the release aborts, before any Deployment pod rolls. The
+  # post-install/post-upgrade Job `upgrade-open` starts the platform again after
+  # a conversion. `enabled: false` turns the WHOLE upgrade off: nothing migrates
+  # and nothing converts.
   migrations:
     enabled: true
-    # Empty means the namespace default ServiceAccount. The chart's own
-    # ServiceAccount cannot be used here: this Job is a pre-install hook and that
-    # object is created later in the release, so naming it makes a FIRST install
-    # fail with "error looking up service account ... not found". Set this only
-    # when the database credential comes from a bound identity (cloud IAM auth),
-    # and provision that ServiceAccount outside this chart so it exists when the
-    # hook runs.
+    # Empty means the ServiceAccount of the upgrade, which the chart makes as a
+    # hook (templates/upgrade/rbac.yaml) with the rights to scale its own
+    # release. Set it only when the credentials come from a bound identity
+    # (cloud IAM database auth, a keyless bucket): the pods then run as it, the
+    # chart binds the same Role to it, and you provision it outside this chart so
+    # it exists when the hook runs (a FIRST install runs the Job before the
+    # release's own objects exist).
     serviceAccountName: ""
-    # -all-tenants applies the shared history, then the tenant history for every
-    # existing project. Both cmd/elitea-migrate flags are idempotent —
-    # already-applied migration files are skipped — so re-running on every
-    # upgrade is safe.
-    args:
-      - -all-tenants
     image:
       # Empty means "use .Values.image.repository/.tag" (the Deployment's own
       # image) — the normal case, since cmd/elitea-migrate ships in that same
       # image. Only set these to pin the migration step to a different tag.
       repository: ""
       tag: ""
-    backoffLimit: 3
-    activeDeadlineSeconds: 600
+    # One more try after a failure before the window (exit 1). A refusal (3),
+    # a return to the old state (6) and a held platform (7) never try again.
+    backoffLimit: 1
+    # Large on purpose. The program keeps its own bounds (upgrade.window,
+    # upgrade.drain) and returns the platform when they run out; a short
+    # deadline here would kill the Job in the middle of a window. Give
+    # `helm upgrade` a --timeout that fits (the log of the survey step prints
+    # one). The Job gets a longer deadline by itself when upgrade.window and
+    # upgrade.drain need one.
+    activeDeadlineSeconds: 86400
     resources:
       requests:
         cpu: 100m
@@ -6100,23 +6195,16 @@ web:
     VITE_BASE_URI: "/app/"
     VITE_SOCKET_SERVER: ""
     VITE_SOCKET_PATH: "/socket.io"
-    # DERIVED from `platform.aiProjectId`, and "1" when nothing names a project.
-    # Empty here is not a safe placeholder: the SPA decides "is this the public
-    # project?" by string comparison against this value
-    # (entities/project/model/selectors.ts, routes/-guards/publicProject.ts), so
-    # "" makes every such check false: the public-project route guard never
-    # matches, `include_shared` inverts, public agent listing goes dark — with
-    # no error and no failing probe. "1" is the chart's rendered fallback; the
-    # compose stacks use "99" instead, because their seeded or hand-loaded
-    # working project is 1 (see the elitea-web service in
-    # deploy/docker-compose.standalone-full.yml for why).
+    # DERIVED from `platform.aiProjectId` (a GUID), and empty when nothing names
+    # a project. The SPA decides "is this the public project?" by string
+    # comparison against this value (entities/project/model/selectors.ts,
+    # routes/-guards/publicProject.ts), so a GUID of the wrong project makes
+    # the public-project route guard match the wrong page.
     #
-    # UNSET here rather than "1", so `platform.aiProjectId` can fill it. Stating
-    # "1" in the chart's own defaults would make every deployment whose public
-    # project is not 1 a disagreement the operator has to resolve by editing two
-    # places — which is the problem this key was one of three copies of.
-    # templates/web/configmap.yaml renders "1" when nothing names a project, so
-    # the rendered default is unchanged.
+    # UNSET here, so `platform.aiProjectId` can fill it. Stating a GUID in the
+    # chart's own defaults would make every deployment a disagreement the
+    # operator has to resolve by editing two places — which is the problem this
+    # key was one of three copies of.
     #
     # The SPA now PREFERS the id elitea-main publishes on `platform_settings`
     # and keeps this as the fallback for a deployment too old to send that key
@@ -6896,13 +6984,9 @@ llmGateway:
     # templates/_helpers.tpl). The two services must name the same project or
     # the gateway will serve a different model set from the one the UI offers.
     #
-    # Leaving THIS key empty while elitea-main names a project is the state that
-    # keeps issue #316 inert on Kubernetes: the UI offers the shared models and
-    # the gateway then finds no credential for them. Set both or neither.
-    #
-    # Empty (the default) keeps the old project-local behaviour: no shared models.
-    # It is empty rather than "1" on purpose — an id naming a schema that does not
-    # exist would make every credential read fail.
+    # Empty (the default): the gateway asks elitea-main at its start and uses the
+    # same public project (the first project unless one is named), so the two
+    # services cannot disagree. It is not ready until elitea-main answers.
     #
     # The caller's own rows always win over a shared row of the same name, and the
     # public project is read ONLY for rows flagged shared = true.

@@ -38,7 +38,7 @@ import type { LegalHold, LegalHoldCreate, RetentionPolicy } from '@/shared/api/g
 
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 const retentionKeys = {
   all: ['admin', 'retention'] as const,
@@ -137,7 +137,7 @@ export function useSetProjectOverride(): UseMutationResult<
   const invalidate = useInvalidateRetention();
   return useMutation({
     mutationFn: async ({ draft, reason }) => {
-      await setProjectRetentionOverride(encodeURIComponent(draft.dataClass), wireId(draft.projectId), {
+      await setProjectRetentionOverride(encodeURIComponent(draft.dataClass), draft.projectId, {
         max_age_days: draft.maxAgeDays,
         ...reasonFields('PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       });
@@ -158,7 +158,7 @@ export function useDeleteProjectOverride(): UseMutationResult<
       // Falling back to the platform maximum can shorten the retention.
       await deleteProjectRetentionOverride(
         encodeURIComponent(dataClass),
-        wireId(projectId),
+        projectId,
         reasonHeaders('DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       );
     },

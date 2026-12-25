@@ -8,6 +8,7 @@ import { wipeStoredWorkspace } from '@/security/endSession';
 import { DEVICE_KEYS, SECURE_KEYS, bindWorkspace, setSecureItemIn } from '@/security/secureStorage';
 import { __resetRegistryForTests } from '@/security/workspaceRegistry';
 import { TEST_WORKSPACE, registryValue, type FakeSecureStore } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-file-system', () => {
@@ -75,7 +76,7 @@ const fake = jest.requireMock<FakeSecureStore>('expo-secure-store');
 
 const OTHER = 'bbbbbbbbbbbb';
 const OTHER_ORIGIN = 'https://other.example.org';
-const STILL = `/api/v2/agent_media/7/${'a'.repeat(64)}.png`;
+const STILL = `/api/v2/agent_media/${gid(7)}/${'a'.repeat(64)}.png`;
 const BYTES = new Uint8Array([1, 2, 3]);
 
 beforeEach(() => {
@@ -90,8 +91,8 @@ afterEach(() => jest.restoreAllMocks());
 
 it('names a file only for a pack url', () => {
   expect(agentMediaFileName(`${FIXTURE_ORIGIN}${STILL}`)).toBe(`${'a'.repeat(64)}.png`);
-  expect(agentMediaFileName(`${FIXTURE_ORIGIN}/api/v2/agent_media/7/${'a'.repeat(64)}.svg`)).toBeNull();
-  expect(agentMediaFileName(`${FIXTURE_ORIGIN}/api/v2/agent_media/7/../../x.png`)).toBeNull();
+  expect(agentMediaFileName(`${FIXTURE_ORIGIN}/api/v2/agent_media/${gid(7)}/${'a'.repeat(64)}.svg`)).toBeNull();
+  expect(agentMediaFileName(`${FIXTURE_ORIGIN}/api/v2/agent_media/${gid(7)}/../../x.png`)).toBeNull();
   expect(agentMediaFileName(`${FIXTURE_ORIGIN}/icons/x.png`)).toBeNull();
 });
 
@@ -138,11 +139,11 @@ it('deletes the temporary files an earlier run left in the folder, once, before 
   const stale = `${directory}/${'b'.repeat(64)}.png.abc123.part`;
   files.set(stale, BYTES);
   // Swept already in this run: a later write leaves it.
-  agentMediaFiles.store(`${FIXTURE_ORIGIN}/api/v2/agent_media/7/${'c'.repeat(64)}.png`, BYTES);
+  agentMediaFiles.store(`${FIXTURE_ORIGIN}/api/v2/agent_media/${gid(7)}/${'c'.repeat(64)}.png`, BYTES);
   expect(files.has(stale)).toBe(true);
   // A new run: the first write sweeps the folder, and the stored files stay.
   resetPartFileSweepForTests();
-  agentMediaFiles.store(`${FIXTURE_ORIGIN}/api/v2/agent_media/7/${'d'.repeat(64)}.png`, BYTES);
+  agentMediaFiles.store(`${FIXTURE_ORIGIN}/api/v2/agent_media/${gid(7)}/${'d'.repeat(64)}.png`, BYTES);
   expect(files.has(stale)).toBe(false);
   expect(files.has(stored)).toBe(true);
 });

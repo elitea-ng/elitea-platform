@@ -25,6 +25,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/inventory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/inventory/run"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fixtureHarness is the shared harness driving the fixture table rather than
@@ -46,7 +48,7 @@ func expandedSource(extra map[string]any) map[string]any {
 		params[key] = value
 	}
 	return map[string]any{
-		"configuration": map[string]any{"parameters": map[string]any{"project_id": 7, "application_id": 3}},
+		"configuration": map[string]any{"parameters": map[string]any{"project_id": "00000000-0000-0000-0000-000000000007", "application_id": "00000000-0000-0000-0000-000000000003"}},
 		"parameters":    params,
 	}
 }
@@ -54,7 +56,7 @@ func expandedSource(extra map[string]any) map[string]any {
 // read builds a body for a read tool: no source, merged parameters only.
 func read(params map[string]any) map[string]any {
 	return map[string]any{
-		"configuration": map[string]any{"parameters": map[string]any{"project_id": 7, "application_id": 3}},
+		"configuration": map[string]any{"parameters": map[string]any{"project_id": "00000000-0000-0000-0000-000000000007", "application_id": "00000000-0000-0000-0000-000000000003"}},
 		"parameters":    params,
 	}
 }
@@ -248,7 +250,7 @@ func TestASourceWithNoIdStillProducesANamedCheckpoint(t *testing.T) {
 		{"type only", map[string]any{"type": "github"}, "github"},
 		{"id only", map[string]any{"id": 9}, "9"},
 		{"neither", map[string]any{"repository": "x/y"}, "fixture-source"},
-		{"toolkit_id", map[string]any{"toolkit_id": 4}, "4"},
+		{"toolkit_id", map[string]any{"toolkit_id": "00000000-0000-0000-0000-000000000004"}, "00000000-0000-0000-0000-000000000004"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -264,7 +266,7 @@ func TestASourceWithNoIdStillProducesANamedCheckpoint(t *testing.T) {
 func TestTheFixtureDoesNotIngestWithoutAnExpandedSource(t *testing.T) {
 	h := fixtureHarness(t)
 	body, err := h.invoke("inventory", "inventory", "run_ingestion",
-		map[string]any{"parameters": map[string]any{"toolkit_id": 12}})
+		map[string]any{"parameters": map[string]any{"toolkit_id": "00000000-0000-0000-0000-000000000012"}})
 	if err == nil {
 		t.Fatal("an unexpanded ingest call was served")
 	}
@@ -571,14 +573,14 @@ func toString(value any) string {
 // leaves the project stuck in deprovisioning.
 func TestTheFixtureAnswersGraphDeletionsWithNothingRemoved(t *testing.T) {
 	runner := run.NewFixtureRunner(spi.Settings{}, 0)
-	toolkit, err := runner.DeleteToolkit(context.Background(), 7, 11)
+	toolkit, err := runner.DeleteToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("DeleteToolkit: %v", err)
 	}
 	if toolkit.Deleted || toolkit.Removed != (spi.GraphDeletion{}) {
 		t.Fatalf("DeleteToolkit = %+v, want nothing deleted", toolkit)
 	}
-	project, err := runner.DeleteProject(context.Background(), 7)
+	project, err := runner.DeleteProject(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}

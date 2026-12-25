@@ -39,7 +39,7 @@ func newForgeCredentialResolver(expander forgeExpander) workspacehandoff.ForgeCr
 
 func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, projectID objectids.ProjectID, userID int64,
 	credential workspacehandoff.ForgeCredential, unsecret bool) (map[string]any, error) {
-	if projectID <= 0 || projectID > math.MaxInt32 || userID <= 0 || userID > math.MaxInt32 ||
+	if !projectID.Valid() || userID <= 0 || userID > math.MaxInt32 ||
 		!workspacehandoff.ValidForgeCredential(credential) {
 		return nil, workspacehandoff.ErrForgeCredentialInvalid
 	}
@@ -49,7 +49,7 @@ func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, pro
 		Payload: map[string]any{key: map[string]any{
 			"elitea_title": credential.EliteaTitle, "private": credential.Private,
 		}},
-		CurrentProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		CurrentProjectID: projectID,
 		UserID:           &user,
 		Unsecret:         unsecret,
 	})

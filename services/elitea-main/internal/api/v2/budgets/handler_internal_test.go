@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The period MUST match the gateway's billingPeriodStart exactly. The
@@ -258,10 +260,10 @@ func TestDecodeBudgetWriteAcceptsCurrencyCaseInsensitively(t *testing.T) {
 // across projects on the accumulator's (scope, scope_id, period_start) key, so
 // one member's spend in two projects would land on one row.
 func TestUserBudgetScopeIDIsProjectQualified(t *testing.T) {
-	if got := userBudgetScopeID(7, 42); got != "7:42" {
-		t.Fatalf("scope id = %q, want 7:42", got)
+	if got := userBudgetScopeID(objectids.ProjectIDFromTestNumber(7), 42); got != "00000000-0000-0000-0000-000000000007:42" {
+		t.Fatalf("scope id = %q, want the project GUID and the user", got)
 	}
-	if userBudgetScopeID(7, 42) == userBudgetScopeID(8, 42) {
+	if userBudgetScopeID(objectids.ProjectIDFromTestNumber(7), 42) == userBudgetScopeID(objectids.ProjectIDFromTestNumber(8), 42) {
 		t.Fatal("the same user in two projects produced one accumulator key")
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newCorpus(sharedSQL, tenantSQL string) fstest.MapFS {
@@ -33,7 +35,7 @@ func TestFingerprintIsStableForTheSameInputs(t *testing.T) {
 	spec := Spec{
 		Files:   newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);"),
 		Seed:    "CREATE SCHEMA seed;",
-		Tenants: []int64{1},
+		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 	}
 	if first, second := fingerprint(t, spec), fingerprint(t, spec); first != second {
 		t.Fatalf("fingerprint is not stable: %s then %s", first, second)
@@ -44,7 +46,7 @@ func TestFingerprintChangesWithEveryInput(t *testing.T) {
 	base := Spec{
 		Files:   newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);"),
 		Seed:    "CREATE SCHEMA seed;",
-		Tenants: []int64{1},
+		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 	}
 	reference := fingerprint(t, base)
 
@@ -93,7 +95,7 @@ func TestFingerprintChangesWithEveryInput(t *testing.T) {
 			spec: Spec{
 				Files:   base.Files,
 				Seed:    base.Seed,
-				Tenants: []int64{1, 2},
+				Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)},
 			},
 		},
 	}
@@ -108,8 +110,8 @@ func TestFingerprintChangesWithEveryInput(t *testing.T) {
 
 func TestFingerprintIgnoresTenantOrder(t *testing.T) {
 	files := newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);")
-	ascending := fingerprint(t, Spec{Files: files, Seed: "x", Tenants: []int64{1, 2}})
-	descending := fingerprint(t, Spec{Files: files, Seed: "x", Tenants: []int64{2, 1}})
+	ascending := fingerprint(t, Spec{Files: files, Seed: "x", Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)}})
+	descending := fingerprint(t, Spec{Files: files, Seed: "x", Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(2), objectids.ProjectIDFromTestNumber(1)}})
 	if ascending != descending {
 		t.Fatalf("tenant order changed the fingerprint: %s and %s", ascending, descending)
 	}
@@ -119,7 +121,7 @@ func TestTemplateNameCarriesThePrefixAndTheFingerprint(t *testing.T) {
 	spec := Spec{
 		Files:   newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);"),
 		Seed:    "CREATE SCHEMA seed;",
-		Tenants: []int64{1},
+		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 	}
 	name, err := spec.TemplateName()
 	if err != nil {
@@ -139,7 +141,7 @@ func TestTemplateNameCarriesThePrefixAndTheFingerprint(t *testing.T) {
 }
 
 func TestFingerprintRejectsAnInvalidCorpus(t *testing.T) {
-	spec := Spec{Files: fstest.MapFS{}, Seed: "x", Tenants: []int64{1}}
+	spec := Spec{Files: fstest.MapFS{}, Seed: "x", Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}}
 	if _, err := spec.Fingerprint(); err == nil {
 		t.Fatalf("fingerprint accepted a corpus with no shared history")
 	}
@@ -183,5 +185,32 @@ func TestAFreshScratchNameIsNotStale(t *testing.T) {
 	// A build cannot outlive its own deadline, so the sweep must never reach it.
 	if staleScratchAge <= buildDeadline {
 		t.Fatalf("staleScratchAge %v is not above buildDeadline %v", staleScratchAge, buildDeadline)
+	}
+}
+
+func TestConvertedFingerprintIsStableAndSeparateFromTheHistoryOnes(t *testing.T) {
+	converted := fingerprint(t, ConvertedSpec())
+	if again := fingerprint(t, ConvertedSpec()); converted != again {
+		t.Fatalf("the converted fingerprint changed between two reads: %s %s", converted, again)
+	}
+	if without := fingerprint(t, Spec{Converted: true, WithoutNaiveClockProbe: true}); without == converted {
+		t.Fatal("the naive clock probe is not part of the converted fingerprint")
+	}
+	plain := fingerprint(t, Spec{Files: newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);")})
+	if plain == converted {
+		t.Fatal("a history template and the converted template share a name")
+	}
+}
+
+func TestDatabaseDSNKeepsTheFormOfTheConnectionString(t *testing.T) {
+	for in, want := range map[string]string{
+		"postgres://u:p@h:5432/postgres?sslmode=disable&timezone=America%2FToronto": "postgres://u:p@h:5432/x?sslmode=disable&timezone=America%2FToronto",
+		"host=h port=5432 user=u dbname=postgres sslmode=disable":                   "host=h port=5432 user=u dbname=x sslmode=disable",
+		"host=h user=u": "host=h user=u dbname=x",
+	} {
+		got, err := databaseDSN(in, "x")
+		if err != nil || got != want {
+			t.Errorf("databaseDSN(%q) = %q, %v; want %q", in, got, err, want)
+		}
 	}
 }

@@ -34,17 +34,17 @@ describe('useChatModelSettings', () => {
     let participantBody: unknown;
     let conversationBody: unknown;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, async ({ request }) => {
         participantBody = await request.json();
         return HttpResponse.json({ entity_settings: participantBody });
       }),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, async ({ request }) => {
         conversationBody = await request.json();
-        return HttpResponse.json({ id: '5', name: 'Conversation', meta: (conversationBody as { meta?: unknown }).meta });
+        return HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Conversation', meta: (conversationBody as { meta?: unknown }).meta });
       }),
     );
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       meta: { persona: 'qa', steps_limit: 12 },
       participants: [{
         id: 'p-user',
@@ -52,18 +52,18 @@ describe('useChatModelSettings', () => {
         entity_meta: { id: 9 },
         entity_settings: {
           variables: { locale: 'en' },
-          llm_settings: { model_name: 'gpt-5.4-mini', model_project_id: '77', temperature: 0.2, max_tokens: 4000 },
+          llm_settings: { model_name: 'gpt-5.4-mini', model_project_id: '00000077-0000-4000-8001-000000000000', temperature: 0.2, max_tokens: 4000 },
         },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
     expect(result.current.settings).toMatchObject({
       model_name: 'gpt-5.4-mini',
-      model_project_id: 77,
+      model_project_id: '00000077-0000-4000-8001-000000000000',
       temperature: 0.2,
       max_tokens: 4000,
       steps_limit: 12,
@@ -80,7 +80,7 @@ describe('useChatModelSettings', () => {
       variables: { locale: 'en' },
       llm_settings: {
         model_name: 'gpt-5.4-mini',
-        model_project_id: 77,
+        model_project_id: '00000077-0000-4000-8001-000000000000',
         temperature: 0.8,
         max_tokens: 2048,
       },
@@ -97,7 +97,7 @@ describe('useChatModelSettings', () => {
     const writes = vi.fn();
     let catalogueServed = false;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, async ({ request }) => {
         const body = await request.json() as { llm_settings: Record<string, unknown> };
         writes(body.llm_settings);
         const settings = body.llm_settings;
@@ -106,24 +106,24 @@ describe('useChatModelSettings', () => {
         }
         return HttpResponse.json({ entity_settings: body });
       }),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
-      http.get(`${BASE}/configurations/models/77`, () => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000' })),
+      http.get(`${BASE}/configurations/models/00000077-0000-4000-8001-000000000000`, () => {
         catalogueServed = true;
-        return HttpResponse.json({ items: [{ name: 'gpt-5.4', project_id: 1, default: true }], default_model_name: '' });
+        return HttpResponse.json({ items: [{ name: 'gpt-5.4', project_id: '00000001-0000-4000-8001-000000000000', default: true }], default_model_name: '' });
       }),
     );
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: 1, temperature: 0.6 } },
+        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
       { wrapper },
     );
 
@@ -148,7 +148,7 @@ describe('useChatModelSettings', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -170,11 +170,11 @@ describe('useChatModelSettings', () => {
     // model_project_id to the chat's project 77 made the picker look for it in
     // 77, find nothing and show "None".
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: {} }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -184,28 +184,28 @@ describe('useChatModelSettings', () => {
 
   it('keeps a saved shared model with its own project', () => {
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'gpt-shared', model_project_id: 1 } },
+        entity_settings: { llm_settings: { model_name: 'gpt-shared', model_project_id: '00000001-0000-4000-8001-000000000000' } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
-    expect(result.current.settings).toMatchObject({ model_name: 'gpt-shared', model_project_id: 1 });
+    expect(result.current.settings).toMatchObject({ model_name: 'gpt-shared', model_project_id: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('does not inject default temperature when reasoning_effort is set or selected model supports reasoning', async () => {
     server.use(
-      http.get(`${BASE}/configurations/models/77`, () =>
+      http.get(`${BASE}/configurations/models/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { name: 'global.openai.gpt-6-luna', project_id: 1, default: true, supports_reasoning: true },
+            { name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', default: true, supports_reasoning: true },
           ],
           default_model_name: 'global.openai.gpt-6-luna',
         }),
@@ -221,7 +221,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -230,7 +230,7 @@ describe('useChatModelSettings', () => {
 
     const freshReasoning = { isNew: true };
     const { result: freshResult } = renderHook(
-      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
     await waitFor(() => expect(freshResult.current.settings).not.toHaveProperty('temperature'));
@@ -238,10 +238,10 @@ describe('useChatModelSettings', () => {
 
   it('falls back to catalog default and strips incompatible temperature when saved model is retired', async () => {
     server.use(
-      http.get(`${BASE}/configurations/models/77`, () =>
+      http.get(`${BASE}/configurations/models/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { name: 'global.openai.gpt-6-luna', project_id: 1, default: true, supports_reasoning: true },
+            { name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', default: true, supports_reasoning: true },
           ],
           default_model_name: 'global.openai.gpt-6-luna',
         }),
@@ -253,25 +253,25 @@ describe('useChatModelSettings', () => {
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 } },
+        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
     await waitFor(() => expect(result.current.settings['model_name']).toBe('global.openai.gpt-6-luna'));
-    expect(result.current.settings['model_project_id']).toBe(1);
+    expect(result.current.settings['model_project_id']).toBe('00000001-0000-4000-8001-000000000000');
     expect(result.current.settings['temperature']).toBeNull();
   });
 
   it('preserves temperature: null without injecting DEFAULT_TEMPERATURE when falling back to a sampling-restricted model with supports_reasoning false', async () => {
     server.use(
-      http.get(`${BASE}/configurations/models/77`, () =>
+      http.get(`${BASE}/configurations/models/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { name: 'claude-sonnet-5', project_id: 1, default: true, supports_reasoning: false },
+            { name: 'claude-sonnet-5', project_id: '00000001-0000-4000-8001-000000000000', default: true, supports_reasoning: false },
           ],
           default_model_name: 'claude-sonnet-5',
         }),
@@ -283,16 +283,16 @@ describe('useChatModelSettings', () => {
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 } },
+        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
     await waitFor(() => expect(result.current.settings['model_name']).toBe('claude-sonnet-5'));
-    expect(result.current.settings['model_project_id']).toBe(1);
+    expect(result.current.settings['model_project_id']).toBe('00000001-0000-4000-8001-000000000000');
     expect(result.current.settings['temperature']).toBeNull();
   });
 
@@ -300,27 +300,27 @@ describe('useChatModelSettings', () => {
     let catalogueServed = false;
     let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, async ({ request }) => {
         participantBody = await request.json() as typeof participantBody;
         return HttpResponse.json({ entity_settings: participantBody });
       }),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
-      http.get(`${BASE}/configurations/models/77`, () => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000' })),
+      http.get(`${BASE}/configurations/models/00000077-0000-4000-8001-000000000000`, () => {
         catalogueServed = true;
-        return HttpResponse.json({ items: [{ name: 'global.openai.gpt-5.6-terra', project_id: 1, default: true }], default_model_name: '' });
+        return HttpResponse.json({ items: [{ name: 'global.openai.gpt-5.6-terra', project_id: '00000001-0000-4000-8001-000000000000', default: true }], default_model_name: '' });
       }),
     );
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'global.openai.gpt-5.6-terra', model_project_id: 1, temperature: 0.6 } },
+        entity_settings: { llm_settings: { model_name: 'global.openai.gpt-5.6-terra', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -341,18 +341,18 @@ describe('useChatModelSettings', () => {
   it('keeps the temperature beside reasoning effort off', async () => {
     let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, async ({ request }) => {
         participantBody = await request.json() as typeof participantBody;
         return HttpResponse.json({ entity_settings: participantBody });
       }),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000' })),
     );
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -367,18 +367,18 @@ describe('useChatModelSettings', () => {
   it('brings the default temperature back when the effort returns to off', async () => {
     let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, async ({ request }) => {
         participantBody = await request.json() as typeof participantBody;
         return HttpResponse.json({ entity_settings: participantBody });
       }),
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000' })),
     );
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: null } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -392,11 +392,11 @@ describe('useChatModelSettings', () => {
 
   it('does not seed a temperature beside a saved reasoning effort', () => {
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
       { wrapper },
     );
 
@@ -405,22 +405,22 @@ describe('useChatModelSettings', () => {
 
   it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, () =>
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/p-user`, () =>
         HttpResponse.json({ error: 'temperature is not allowed together with reasoning_effort' }, { status: 400 }),
       ),
     );
     const onError = vi.fn();
     const activeConversation = {
-      id: '5',
+      id: '00000005-0000-4000-8001-000000000000',
       participants: [{
         id: 'p-user',
         entity_name: 'user',
         entity_meta: { id: 9 },
-        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: 1, reasoning_effort: 'medium' } },
+        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: '00000001-0000-4000-8001-000000000000', reasoning_effort: 'medium' } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
       { wrapper },
     );
 

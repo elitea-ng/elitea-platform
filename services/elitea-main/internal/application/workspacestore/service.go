@@ -96,7 +96,7 @@ type Service struct {
 	maxPushChain int
 
 	mu           sync.Mutex
-	orphanCursor int64
+	orphanCursor objectids.ProjectID
 	names        sync.Map
 	// publishing holds the publish in flight per thread in this process
 	// (decision 15): an identical retry waits for it and shares its result;
@@ -171,7 +171,7 @@ func (s *Service) objectRef(ctx context.Context, projectID objectids.ProjectID, 
 	if err != nil {
 		return storage.ObjectRef{}, err
 	}
-	return storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), name, key)
+	return storage.NewObjectRef(projectID.String(), name, key)
 }
 
 // requireWriter loads the thread and checks the caller may write in it at
@@ -298,7 +298,7 @@ func (s *Service) RequestUpload(ctx context.Context, request UploadRequest) (Upl
 		}
 		answer.Multipart = &Multipart{
 			UploadID: value, PartSize: PartSize, PartURLs: urls,
-			CompleteURL: UploadCompleteRoutePrefix + strconv.FormatInt(request.Thread.ProjectID.Int64(), 10) + "/" + grantID,
+			CompleteURL: UploadCompleteRoutePrefix + request.Thread.ProjectID.String() + "/" + grantID,
 		}
 	case capabilities.Presign:
 		options := storage.PutOptions{ContentType: MediaType, ContentLength: request.Bytes}
@@ -315,7 +315,7 @@ func (s *Service) RequestUpload(ctx context.Context, request UploadRequest) (Upl
 	default:
 		// The ADR-0016 streaming facade: the client PUTs the bytes to Main,
 		// which streams them to the store under the same grant.
-		answer.PutURL = ObjectRoutePrefix + strconv.FormatInt(request.Thread.ProjectID.Int64(), 10) + "/" +
+		answer.PutURL = ObjectRoutePrefix + request.Thread.ProjectID.String() + "/" +
 			request.Thread.ConversationUUID + "/" + request.SHA256
 		answer.Headers = map[string]string{"Content-Type": MediaType}
 	}
@@ -501,7 +501,7 @@ type CompletedPart struct {
 // CompleteUpload finishes a multipart grant.
 // uploadID must be the one the grant answered.
 func (s *Service) CompleteUpload(ctx context.Context, projectID objectids.ProjectID, caller Caller, grantID, uploadID string, parts []CompletedPart) error {
-	if projectID <= 0 || !validCaller(caller) || !ValidUUID(grantID) || uploadID == "" || len(parts) == 0 || len(parts) > 10000 {
+	if !projectID.Valid() || !validCaller(caller) || !ValidUUID(grantID) || uploadID == "" || len(parts) == 0 || len(parts) > 10000 {
 		return ErrInvalid
 	}
 	grant, ok, err := s.repo.ReadGrant(ctx, projectID, grantID)
@@ -637,7 +637,7 @@ func (s *Service) publish(ctx context.Context, request PublishRequest) (PublishR
 	// connection, so a contended thread never parks connections. Across
 	// replicas the transaction's lock timeout gives ErrThreadBusy, and the
 	// retry converges on the replay path.
-	key := strconv.FormatInt(request.Thread.ProjectID.Int64(), 10) + "/" + request.Thread.ConversationUUID
+	key := request.Thread.ProjectID.String() + "/" + request.Thread.ConversationUUID
 	// err starts as errPublishInterrupted: if publishOnce panics, a waiter
 	// sees a failure and runs on its own, never a zero result as success.
 	mine := &inflightPublish{signature: publishSignature(request), done: make(chan struct{}), err: errPublishInterrupted}
@@ -925,7 +925,7 @@ func (s *Service) readURL(ctx context.Context, thread Thread, segment SegmentRow
 		}
 		return url, expires, nil
 	}
-	return ObjectRoutePrefix + strconv.FormatInt(thread.ProjectID.Int64(), 10) + "/" + thread.ConversationUUID + "/" +
+	return ObjectRoutePrefix + thread.ProjectID.String() + "/" + thread.ConversationUUID + "/" +
 		segment.SHA256, expires, nil
 }
 
@@ -1001,7 +1001,7 @@ const maxPrefixPages = 10
 func deletePrefix(
 	ctx context.Context, store storage.ObjectStore, projectID objectids.ProjectID, bucketName, prefix string, keep func(storage.ObjectInfo) bool,
 ) (bool, error) {
-	bucket, err := storage.NewBucketRef(strconv.FormatInt(projectID.Int64(), 10), bucketName)
+	bucket, err := storage.NewBucketRef(projectID.String(), bucketName)
 	if err != nil {
 		return false, ErrInvalid
 	}
@@ -1019,7 +1019,7 @@ func deletePrefix(
 			if !keep(object) {
 				continue
 			}
-			ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucketName, object.Key)
+			ref, err := storage.NewObjectRef(projectID.String(), bucketName, object.Key)
 			if err != nil {
 				continue
 			}
@@ -1066,7 +1066,7 @@ const purgeBatch = 200
 // a sweep of the project's `t/` prefix in each physical store, which keeps any
 // key another project's row names.
 func (s *Service) PurgeProject(ctx context.Context, projectID objectids.ProjectID) error {
-	if projectID <= 0 || projectID > 2147483647 {
+	if !projectID.Valid() {
 		return ErrInvalid
 	}
 	var failures []error
@@ -1095,7 +1095,7 @@ func (s *Service) PurgeProject(ctx context.Context, projectID objectids.ProjectI
 			if err != nil {
 				return errors.Join(append(failures, err)...)
 			}
-			ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), name, row.ObjectKey)
+			ref, err := storage.NewObjectRef(projectID.String(), name, row.ObjectKey)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("workspace store: segment %d: %w", row.ID, err))
 				continue
@@ -1139,15 +1139,15 @@ func (s *Service) purgeBucketName(ctx context.Context, projectID objectids.Proje
 // call, and answers how many it purged. A delete run by a replica that did not
 // yet know the workspace step finishes its journal row without it; this finds
 // what it left. The rows of the other workspace tables are the caller's.
-func (s *Service) PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error) {
+func (s *Service) PurgeOrphanedProjects(ctx context.Context, limit int) ([]objectids.ProjectID, error) {
 	ids, err := s.repo.ProjectsWithUnpurgedSegments(ctx, limit)
 	if err != nil {
 		return nil, err
 	}
-	done := []int64{}
+	done := []objectids.ProjectID{}
 	var failures []error
 	for _, id := range ids {
-		if err := s.PurgeProject(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
+		if err := s.PurgeProject(ctx, id); err != nil {
 			failures = append(failures, err)
 			continue
 		}
@@ -1266,7 +1266,7 @@ func (s *Service) sweepOrphans(ctx context.Context, now time.Time) (int, error) 
 		return 0, err
 	}
 	// The cursor walks every project over successive sweeps, then wraps.
-	next := int64(0)
+	var next objectids.ProjectID
 	if len(projects) == maxOrphanProjects {
 		next = projects[len(projects)-1]
 	}
@@ -1275,17 +1275,17 @@ func (s *Service) sweepOrphans(ctx context.Context, now time.Time) (int, error) 
 	s.mu.Unlock()
 	deleted := 0
 	for _, projectID := range projects {
-		name, err := s.bucketName(ctx, objectids.ProjectIDFromInt64(projectID))
+		name, err := s.bucketName(ctx, projectID)
 		if err != nil {
 			return deleted, err
 		}
 		for _, physical := range s.buckets.all() {
 			var keepErr error
-			_, err := deletePrefix(ctx, physical.Store, objectids.ProjectIDFromInt64(projectID), name, "t/", func(object storage.ObjectInfo) bool {
+			_, err := deletePrefix(ctx, physical.Store, projectID, name, "t/", func(object storage.ObjectInfo) bool {
 				if keepErr != nil || object.LastModified.IsZero() || now.Sub(object.LastModified) < OrphanGrace {
 					return false
 				}
-				live, err := s.repo.KeyHasLiveObject(ctx, objectids.ProjectIDFromInt64(projectID), object.Key)
+				live, err := s.repo.KeyHasLiveObject(ctx, projectID, object.Key)
 				if err != nil {
 					keepErr = err
 					return false
@@ -1328,7 +1328,7 @@ func (s *Service) ThreadBytes(ctx context.Context, thread Thread) (int64, error)
 
 // ProjectBytes answers the size of a project's live cloud copies.
 func (s *Service) ProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
-	if projectID <= 0 || projectID > 2147483647 {
+	if !projectID.Valid() {
 		return 0, ErrInvalid
 	}
 	return s.repo.ProjectWorkspaceBytes(ctx, projectID)

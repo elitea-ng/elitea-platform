@@ -90,7 +90,7 @@ func TestToolkitTypeAddsItsImplicitHosts(t *testing.T) {
 	}
 
 	call := &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "7",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000007",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{
 			ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{ToolkitType: "figma", SettingsEntryId: "settings"},

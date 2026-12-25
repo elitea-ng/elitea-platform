@@ -87,7 +87,7 @@ describe('MemorySummarization — disable gating', () => {
       (
         <Formik<SettingsProfileFormValues> initialValues={values} onSubmit={() => undefined}>
           <MemorySummarization
-            models={[{ name: 'gpt-6-luna', project_id: 1, display_name: 'GPT-6-luna' }]}
+            models={[{ name: 'gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', display_name: 'GPT-6-luna' }]}
             onAutoSaveRequested={onAutoSaveRequested}
           />
         </Formik>

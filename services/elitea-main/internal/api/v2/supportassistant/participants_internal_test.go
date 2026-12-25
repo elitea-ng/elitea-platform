@@ -12,7 +12,9 @@ package supportassistant
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -65,11 +67,29 @@ func (f *fakeChatStore) AddParticipant(
 	entityMeta, _ := body["entity_meta"].(map[string]any)
 	entitySettings, _ := body["entity_settings"].(map[string]any)
 	name, _ := body["entity_name"].(string)
+	// A stored participant is JSON read back, so typed ids are text there.
 	f.participants = append(f.participants, conversations.Participant{
 		ID: f.nextID, EntityName: name,
-		EntityMeta: entityMeta, EntitySettings: entitySettings,
+		EntityMeta: throughJSON(entityMeta), EntitySettings: throughJSON(entitySettings),
 	})
 	return nil
+}
+
+// throughJSON is what the database hands back for a document that was written:
+// the typed ids are their canonical text and the numbers are float64.
+func throughJSON(document map[string]any) map[string]any {
+	if document == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		panic(err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(encoded, &back); err != nil {
+		panic(err)
+	}
+	return back
 }
 
 func (f *fakeChatStore) UpdateEntitySettings(
@@ -94,37 +114,37 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
 		{ID: 1, EntityName: userEntityName, EntityMeta: map[string]any{"id": float64(11)}},
-		{ID: 2, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": float64(99), "project_id": float64(7)}},
-		{ID: 3, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": float64(31), "project_id": float64(8)}},
-		{ID: 4, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": float64(31), "project_id": float64(7)},
-			EntitySettings: map[string]any{"version_id": "41"}},
+		{ID: 2, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(99), "project_id": projectText(7)}},
+		{ID: 3, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(8)}},
+		{ID: 4, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)},
+			EntitySettings: map[string]any{"version_id": versionText(41)}},
 	}}
 	handler.chat = store
 
-	id, settings, found, err := handler.findAgentParticipant(context.Background(), "7", "1", 31, 7)
+	id, settings, found, err := handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
 	if id != 4 {
 		t.Fatalf("participant = %d, want 4: a different agent or a different project answered", id)
 	}
-	if settings["version_id"] != "41" {
+	if settings["version_id"] != versionText(41) {
 		t.Fatalf("the stored settings did not come back: %+v", settings)
 	}
 
 	// A participant written before an operator set a project id still names the
 	// same agent, so an ABSENT project matches.
 	store.participants = []conversations.Participant{
-		{ID: 9, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": float64(31)}},
+		{ID: 9, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31)}},
 	}
-	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", 31, 7); !found || id != 9 {
+	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != 9 {
 		t.Fatalf("a participant with no project id was not matched: id=%d found=%v", id, found)
 	}
 
 	// A read failure is a failure, not "no agent" — answering "not found" would
 	// attach a SECOND participant on every transient error.
 	store.listErr = errors.New("read failed")
-	if _, _, _, err := handler.findAgentParticipant(context.Background(), "7", "1", 31, 7); err == nil {
+	if _, _, _, err := handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); err == nil {
 		t.Fatal("a failed participants read reported no agent instead of an error")
 	}
 }
@@ -139,7 +159,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 	handler.chat = store
 
 	for range 3 {
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", 7, 11); err != nil {
+		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 	}
@@ -151,7 +171,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 		t.Fatalf("entity_name = %v, want %q", body["entity_name"], userEntityName)
 	}
 	meta, _ := body["entity_meta"].(map[string]any)
-	if meta["id"] != int64(11) || meta["project_id"] != int64(7) {
+	if meta["id"] != int64(11) || meta["project_id"] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("entity_meta = %+v, want the caller and the support project", meta)
 	}
 }
@@ -160,17 +180,17 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 // routes answer 503 before reaching here; this is the second line.
 func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	handler := NewHandler(nil)
-	if err := handler.ensureUserParticipant(context.Background(), "7", "1", 7, 11); !errors.Is(err, errChatStoreUnavailable) {
+	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	_, err := handler.resolveAnsweringVersion(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31})
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)})
 	if !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	if _, err := handler.attachAgentParticipant(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}, "1",
-		agentVersion{ID: 41}); !errors.Is(err, errChatStoreUnavailable) {
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41)}); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 }
@@ -184,7 +204,7 @@ func TestAnAgentProjectThatIsNotTheSupportProjectIsRefused(t *testing.T) {
 	handler.chat = store
 
 	_, err := handler.resolveAnsweringVersion(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentProjectID: 8, AgentID: 31})
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentProjectID: objectids.ProjectIDFromTestNumber(8), AgentID: objectids.ApplicationIDFromTestNumber(31)})
 	if !errors.Is(err, errAgentProjectNotSupportProject) {
 		t.Fatalf("err = %v, want errAgentProjectNotSupportProject", err)
 	}
@@ -197,7 +217,7 @@ func TestAnAgentProjectThatIsNotTheSupportProjectIsRefused(t *testing.T) {
 
 // THE MERGE FORCES ONLY WHAT THE RESOLVER READS, and defaults the rest.
 func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
-	wanted := agentEntitySettings(agentVersion{ID: 41, AgentType: "openai"})
+	wanted := agentEntitySettings(agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
 
 	for name, testCase := range map[string]struct {
 		current    map[string]any
@@ -207,27 +227,34 @@ func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
 		"an empty document is filled": {
 			current: map[string]any{}, wantChange: true,
 			check: func(t *testing.T, merged map[string]any) {
-				if merged["version_id"] != "41" || merged["agent_type"] != "openai" {
+				if merged["version_id"] != versionText(41) || merged["agent_type"] != "openai" {
 					t.Fatalf("merged = %+v", merged)
 				}
 			},
 		},
 		"a stale version is corrected": {
-			current:    map[string]any{"version_id": "40", "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
+			current:    map[string]any{"version_id": versionText(40), "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
 			wantChange: true,
 			check: func(t *testing.T, merged map[string]any) {
-				if merged["version_id"] != "41" {
-					t.Fatalf("version_id = %v, want 41", merged["version_id"])
+				if merged["version_id"] != versionText(41) {
+					t.Fatalf("version_id = %v, want %s", merged["version_id"], versionText(41))
 				}
 			},
 		},
-		"a numeric version id is the same value": {
+		// A version is a GUID after the switch (ADR-0068): a number left in a
+		// mapping from before it is no version of this agent and is corrected.
+		"a numeric version id is a stale one": {
 			current:    map[string]any{"version_id": float64(41), "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
-			wantChange: false,
+			wantChange: true,
+			check: func(t *testing.T, merged map[string]any) {
+				if merged["version_id"] != versionText(41) {
+					t.Fatalf("version_id = %v, want %s", merged["version_id"], versionText(41))
+				}
+			},
 		},
 		"keys this package does not own survive": {
 			current: map[string]any{
-				"version_id": "41", "agent_type": "openai",
+				"version_id": versionText(41), "agent_type": "openai",
 				"variables": []any{}, "icon_meta": map[string]any{},
 				"llm_settings": map[string]any{"temperature": 0.1},
 			},
@@ -235,7 +262,7 @@ func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
 		},
 		"a conversation's own variables are not reset": {
 			current: map[string]any{
-				"version_id": "41", "agent_type": "openai",
+				"version_id": versionText(41), "agent_type": "openai",
 				"variables": []any{map[string]any{"name": "tone", "value": "brief"}},
 				"icon_meta": map[string]any{},
 			},
@@ -271,8 +298,8 @@ func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
 // read simply did not have.
 func TestAnEmptyResolvedValueDoesNotOverwriteAStoredOne(t *testing.T) {
 	merged, changed := mergeAgentEntitySettings(
-		map[string]any{"version_id": "41", "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
-		agentEntitySettings(agentVersion{ID: 41, AgentType: ""}))
+		map[string]any{"version_id": versionText(41), "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
+		agentEntitySettings(agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: ""}))
 	if changed {
 		t.Fatalf("an empty agent_type rewrote the mapping: %+v", merged)
 	}
@@ -358,7 +385,7 @@ func resolvedRequest(method, path, body string, settings platformconfig.SupportA
 // distinct causes, which the route can only render as a 502 — "the support
 // agent is broken". Each case below is one the user can act on.
 func TestPredictRefusesABadRequestBeforeItReachesTheRun(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	oversized := strings.Repeat("a", maxAgentUserInput+1)
 
 	for name, testCase := range map[string]struct {
@@ -392,7 +419,7 @@ func TestAnOversizedBodyIsReportedAsTooLarge(t *testing.T) {
 	body := `{"content":"` + strings.Repeat("b", int(maxPredictBody)+16) + `"}`
 	recorder := httptest.NewRecorder()
 	handler.Predict(recorder, resolvedRequest(http.MethodPost, "/predict/"+sampleUUID, body,
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}))
 	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -401,7 +428,7 @@ func TestAnOversizedBodyIsReportedAsTooLarge(t *testing.T) {
 // PREDICT REFUSES WITHOUT THE DEPENDENCIES IT NEEDS, with 503 rather than a nil
 // dereference.
 func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	recorder := httptest.NewRecorder()
 	NewHandler(nil).Predict(recorder,
 		resolvedRequest(http.MethodPost, "/predict/"+sampleUUID, `{}`, settings))
@@ -423,7 +450,7 @@ func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
 // AN UNAUTHENTICATED CALLER IS 401 ON EVERY GATED HANDLER, and a caller whose
 // principal owns no user is the same answer.
 func TestGatedHandlersRefuseAnUnusableCaller(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	for name, request := range map[string]*http.Request{
 		"no user": httptest.NewRequest(http.MethodGet, "/conversations/", nil),
 		"no owning user": withUser(httptest.NewRequest(http.MethodGet, "/conversations/", nil),
@@ -443,7 +470,7 @@ func TestGatedHandlersRefuseAnUnusableCaller(t *testing.T) {
 // CREATE REFUSES A BODY IT CANNOT READ AND A NAME IT CANNOT STORE, before it
 // writes anything.
 func TestCreateRefusesAnUnusableName(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	for name, testCase := range map[string]struct {
 		body string
 		want int
@@ -485,11 +512,12 @@ func TestPaginationHintsAreClamped(t *testing.T) {
 // A PROJECT ID THAT IS NOT A PROJECT ID GIVES A SCHEMA THAT CANNOT EXIST, so
 // the statement fails closed instead of reading another tenant.
 func TestAnUnusableProjectIDGivesAnImpossibleSchema(t *testing.T) {
-	if got := tenantSchema(7); got != `"p_7"` {
-		t.Fatalf("tenantSchema(7) = %s", got)
+	want := `"p_00000000000000000000000000000007"`
+	if got := tenantSchema(objectids.ProjectIDFromTestNumber(7)); got != want {
+		t.Fatalf("tenantSchema(7) = %s, want %s", got, want)
 	}
-	if got := tenantSchema(-1); !strings.Contains(got, "invalid") {
-		t.Fatalf("tenantSchema(-1) = %s, want an impossible schema", got)
+	if got := tenantSchema(objectids.ProjectID{}); !strings.Contains(got, "invalid") {
+		t.Fatalf("tenantSchema(zero) = %s, want an impossible schema", got)
 	}
 }
 
@@ -544,3 +572,8 @@ func (refusingStart) StartCurrentApplication(
 	return agentexecutionapp.CurrentApplicationStartOutcome{},
 		errors.New("the run must not be reached")
 }
+
+// The canonical text of the test ids, as a stored participant document holds them.
+func agentText(n uint64) string   { return objectids.ApplicationIDFromTestNumber(n).String() }
+func projectText(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }
+func versionText(n uint64) string { return objectids.ApplicationVersionIDFromTestNumber(n).String() }

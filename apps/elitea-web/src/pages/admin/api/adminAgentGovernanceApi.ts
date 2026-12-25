@@ -44,7 +44,7 @@ import type {
   MandateCreate,
 } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
-import { wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId } from '@elitea/client-core/ids';
 
 export type {
   AgentIdentityBinding,
@@ -89,7 +89,7 @@ function stateParam(state: string): { state?: string } {
 }
 
 function projectParam(projectId: ProjectId | undefined) {
-  return projectId === undefined ? {} : { tenant_project_id: wireId(projectId) };
+  return projectId === undefined ? {} : { tenant_project_id: projectId };
 }
 
 /**
@@ -105,7 +105,7 @@ function refresh(queryClient: QueryClient): Promise<void> {
 
 export function useAgentIdentities(filter: GovernanceFilter, enabled = true) {
   return useQuery({
-    queryKey: [...KEY, 'identities', filter.projectId ?? 0, filter.state],
+    queryKey: [...KEY, 'identities', filter.projectId ?? '', filter.state],
     enabled,
     queryFn: async (): Promise<AgentIdentityBinding[]> =>
       unwrapList(
@@ -146,13 +146,13 @@ export function useAgentIdentityAction() {
 /** The external identities of one agent, for the create form. */
 export function useExternalIdentityChoices(projectId: ProjectId | undefined, applicationId: AgentId | undefined) {
   return useQuery({
-    queryKey: [...KEY, 'external', projectId ?? 0, applicationId ?? 0],
+    queryKey: [...KEY, 'external', projectId ?? '', applicationId ?? ''],
     enabled: projectId !== undefined && applicationId !== undefined,
     queryFn: async (): Promise<ExternalAgentIdentity[]> =>
       unwrapList(
         await listExternalAgentIdentities({
           ...projectParam(projectId),
-          ...(applicationId === undefined ? {} : { application_id: wireId(applicationId) }),
+          ...(applicationId === undefined ? {} : { application_id: applicationId }),
           limit: GOVERNANCE_LIST_LIMIT,
         }),
         'listExternalAgentIdentities',
@@ -165,7 +165,7 @@ export function useExternalIdentityChoices(projectId: ProjectId | undefined, app
 /** The grants of ONE project: the route has no cross-project list. */
 export function useCredentialGrants(filter: GovernanceFilter) {
   return useQuery({
-    queryKey: [...KEY, 'grants', filter.projectId ?? 0, filter.state],
+    queryKey: [...KEY, 'grants', filter.projectId ?? '', filter.state],
     enabled: filter.projectId !== undefined,
     queryFn: async (): Promise<CredentialUseGrant[]> =>
       unwrapList(
@@ -215,7 +215,7 @@ export function useCredentialReferenceChoices(projectId: ProjectId) {
     queryKey: [...KEY, 'references', projectId],
     queryFn: async (): Promise<CredentialReferenceChoice[]> =>
       unwrapList<CredentialReference>(
-        await listCredentialReferences({ project_id: wireId(projectId), limit: GOVERNANCE_LIST_LIMIT }),
+        await listCredentialReferences({ project_id: projectId, limit: GOVERNANCE_LIST_LIMIT }),
         'listCredentialReferences',
       ).map(({ id, provider_type, target_identity, target_binding_id, state }) => ({
         id,
@@ -231,7 +231,7 @@ export function useCredentialReferenceChoices(projectId: ProjectId) {
 
 export function useMandates(filter: GovernanceFilter) {
   return useQuery({
-    queryKey: [...KEY, 'mandates', filter.projectId ?? 0, filter.state],
+    queryKey: [...KEY, 'mandates', filter.projectId ?? '', filter.state],
     queryFn: async (): Promise<Mandate[]> =>
       unwrapList(
         await listMandates({ ...projectParam(filter.projectId), ...stateParam(filter.state), limit: GOVERNANCE_LIST_LIMIT }),

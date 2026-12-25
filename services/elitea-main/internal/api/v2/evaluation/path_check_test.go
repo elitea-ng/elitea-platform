@@ -195,7 +195,7 @@ func TestPathResultScoresByCodeAndNamesTheBrokenRule(t *testing.T) {
 func pathRun(mode string) (*recordingRepo, RunRef) {
 	repo, run := twoCaseRun()
 	app, by := 4, 7
-	run.ApplicationID, run.CreatedBy, run.ExecutionMode = new(objectids.ApplicationIDFromInt64(int64(app))), &by, mode
+	run.ApplicationID, run.CreatedBy, run.ExecutionMode = new(objectids.ApplicationIDFromTestNumber(uint64(int64(app)))), &by, mode
 	one := 1.0
 	run.Snapshot.Dimensions = map[string]SnapshotDimension{
 		"9": {Name: "Expected path", ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter},

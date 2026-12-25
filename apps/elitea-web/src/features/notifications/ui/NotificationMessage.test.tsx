@@ -28,13 +28,13 @@ describe('NotificationMessage', () => {
       <NotificationMessage
         notification={notification({
           meta: { message: '[Chat]() was updated', conversationId: 'c1' },
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
         })}
       />,
     );
     const link = screen.getByRole('link', { name: 'Chat' });
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link.getAttribute('href')).toContain('/7/chat/c1');
+    expect(link.getAttribute('href')).toContain('/00000007-0000-4000-8001-000000000000/chat/c1');
   });
 
   it('renders the server sentence of chat_user_added with the conversation as the link (issue 3706)', () => {
@@ -47,13 +47,13 @@ describe('NotificationMessage', () => {
             conversationName: 'Release plan',
             initiatorName: 'Alice',
           },
-          projectId: '21',
+          projectId: '00000021-0000-4000-8001-000000000000',
         })}
       />,
     );
     expect(screen.getByText(/Alice added you to/)).toHaveTextContent('Alice added you to Release plan in the QA TEAM project.');
     const link = screen.getByRole('link', { name: 'Release plan' });
-    expect(link.getAttribute('href')).toContain('/21/chat/11111111-2222-3333-4444-555555555555');
+    expect(link.getAttribute('href')).toContain('/00000021-0000-4000-8001-000000000000/chat/11111111-2222-3333-4444-555555555555');
   });
 
   it('renders the server sentence of a project invite with the project as the link to its chats (issue 3707)', () => {
@@ -62,13 +62,13 @@ describe('NotificationMessage', () => {
         notification={notification({
           eventType: 'user_was_added_to_some_project_as_teammate',
           meta: { message: 'You have been added to [QA TEAM]() project.', projectName: 'QA TEAM' },
-          projectId: '21',
+          projectId: '00000021-0000-4000-8001-000000000000',
         })}
       />,
     );
     expect(screen.getByText(/You have been added to/)).toHaveTextContent('You have been added to QA TEAM project.');
     const link = screen.getByRole('link', { name: 'QA TEAM' });
-    expect(link.getAttribute('href')).toMatch(/\/21\/chat$/);
+    expect(link.getAttribute('href')).toMatch(/\/00000021-0000-4000-8001-000000000000\/chat$/);
   });
 
   it('renders a platform notification (no project) with a link that names no project (issue 2485)', () => {
@@ -119,7 +119,7 @@ describe('NotificationMessage', () => {
       <NotificationMessage
         notification={notification({
           meta: { message: '[Chat]() updated', conversationId: 'c1' },
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
         })}
         onCloseNotificationList={onClose}
       />,

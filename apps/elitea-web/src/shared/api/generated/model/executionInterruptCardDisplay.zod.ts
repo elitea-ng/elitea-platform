@@ -50,8 +50,6 @@ export const executionInterruptCardDisplayToolNameMax = 512;
 
 export const executionInterruptCardDisplayToolkitNameMax = 512;
 
-export const executionInterruptCardDisplayToolkitIdMax = 9007199254740991;
-
 export const executionInterruptCardDisplayToolkitTypeMax = 128;
 
 export const executionInterruptCardDisplayActionLabelMax = 512;
@@ -103,9 +101,7 @@ export const ExecutionInterruptCardDisplay = zod
       .max(executionInterruptCardDisplayToolkitNameMax)
       .optional(),
     toolkit_id: zod
-      .int()
-      .min(1)
-      .max(executionInterruptCardDisplayToolkitIdMax)
+      .uuid()
       .optional()
       .describe(
         "The frozen toolkit of a delegated sign-in card (FU-250). Only a card that names it can be authorized; a card raised before it offers Skip only.",

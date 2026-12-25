@@ -27,7 +27,7 @@ const VERSION_PUT = '*/elitea_core/version/prompt_lib/:projectId/:applicationId/
 
 function importedAgent() {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'Factory Triage',
     description: 'Imported from a blueprint',
     icon: '',
@@ -36,7 +36,7 @@ function importedAgent() {
     versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Triage issues.',
@@ -52,7 +52,7 @@ beforeEach(() => {
     getGetApplicationMockHandler(importedAgent()),
     editorGrants(),
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Driver', avatar: '' })),
-    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
   );
 });
 
@@ -60,7 +60,7 @@ afterEach(() => resetGeneratedClient());
 
 /** Opens the editor, edits the description and clicks Save. */
 async function editAndSave(): Promise<void> {
-  renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+  renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
   const user = userEvent.setup();
   await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: testTimeout(5_000) });
   await user.type(screen.getByTestId('agent-description-input'), '!');
@@ -75,7 +75,7 @@ describe('EditApplication — an agent with a drawn default still (issue 4110)',
     server.use(
       http.put(VERSION_PUT, async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
     );
     await editAndSave();
@@ -118,7 +118,7 @@ describe('EditApplication — an agent with a drawn default still (issue 4110)',
         HttpResponse.json({ error: 'forbidden' }, { status: 403 }),
       ),
     );
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: testTimeout(5_000) });
     const field = screen.getByTestId('agent-meta-run-caps-max-tool-calls');

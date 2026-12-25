@@ -56,9 +56,9 @@ import { skipWhenIndexTypesAbsent } from '../../fixtures/deployment';
 import { BASE_URL } from '../../../playwright.config';
 
 /** The rail's list request. */
-const INDEX_META_LIST_RE = /\/elitea_core\/index_meta\/prompt_lib\/\d+\/[^/]+$/;
+const INDEX_META_LIST_RE = /\/elitea_core\/index_meta\/prompt_lib\/[0-9a-f-]{36}\/[^/]+$/;
 /** The configuration PUT this change adds. */
-const INDEX_CONFIG_PUT_RE = /\/elitea_core\/index_meta\/prompt_lib\/\d+\/[^/]+\/[^/]+\/configuration$/;
+const INDEX_CONFIG_PUT_RE = /\/elitea_core\/index_meta\/prompt_lib\/[0-9a-f-]{36}\/[^/]+\/[^/]+\/configuration$/;
 /** The run dispatch — what "Reindex" and the reindex half of "Save & Reindex" fire. */
 const INDEX_RUN_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\//;
 

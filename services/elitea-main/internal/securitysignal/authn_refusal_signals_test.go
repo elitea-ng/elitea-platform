@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -130,7 +131,7 @@ func TestAFloodNamingOnePersonIsAggregatedAndNeverNamesThemTheActor(t *testing.T
 
 func TestAccountIsTargetIsRefusedBesideAnotherTarget(t *testing.T) {
 	in := validInput()
-	in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+	in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 	in.Actor = InputActor{Type: "unknown", Role: "subject"}
 	in.AccountIdentifier, in.AccountIsTarget = "person@example.test", true
 	if err := checkInputShape(in); err != nil {

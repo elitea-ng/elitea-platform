@@ -88,7 +88,7 @@ func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
 		return frozen, fellBack, nil
 	}
 	err = service.pipelineApproval.AdmitPipeline(
-		ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), applicationID, frozen,
+		ctx, request.ProjectID, applicationID, frozen,
 		service.pipelineChildVersions(request.ProjectID, request.ActorUserID),
 	)
 	if err != nil {
@@ -107,7 +107,7 @@ func (service *CurrentApplicationStartService) pipelineChildVersions(projectID o
 		return nil
 	}
 	return func(ctx context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
-		saved, err := service.pipelineChildren.ReadPipelineChildVersion(ctx, objectids.ProjectIDFromInt64(int64(projectID)), applicationID, versionID)
+		saved, err := service.pipelineChildren.ReadPipelineChildVersion(ctx, projectID, applicationID, versionID)
 		if err != nil {
 			return nil, err
 		}

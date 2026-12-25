@@ -41,7 +41,7 @@ func TestAnExfilURLVerdictRowHoldsNoURL(t *testing.T) {
 		}
 	}
 	db := &recordingExecer{}
-	if err := NewStore(db).WriteBatch(context.Background(), []Record{{ProjectID: "42", Route: "/llm/v1/chat/completions", Guardrails: verdicts}}); err != nil {
+	if err := NewStore(db).WriteBatch(context.Background(), []Record{{ProjectID: "00000000-0000-0000-0000-000000000042", Route: "/llm/v1/chat/completions", Guardrails: verdicts}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(db.args) != 2 {

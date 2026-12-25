@@ -61,7 +61,7 @@
 //! resume_turns (workspace_id TEXT PRIMARY KEY, turn_id TEXT, origin TEXT,
 //!         user_id INTEGER, conversation_id TEXT /* JSON */,
 //!         conversation_uuid TEXT NULL, project_id, application_id,
-//!         version_id INTEGER, mode TEXT /* build | plan | bypass | full_auto */,
+//!         version_id TEXT /* GUIDs */, mode TEXT /* build | plan | bypass | full_auto */,
 //!         grant_json TEXT NULL, chain_root_execution_id TEXT NULL,
 //!         continuation_index INTEGER, kind TEXT NULL, execution_id TEXT,
 //!         last_committed_execution_id TEXT NULL, request TEXT NULL,
@@ -69,12 +69,12 @@
 //!         started_at, updated_at, deadline_at INTEGER /* Unix ms */,
 //!         transcript TEXT NULL /* the goal check's turns, ≤ 32 KiB */)
 //! take_back_threads (conversation_uuid TEXT PRIMARY KEY, origin TEXT,
-//!         user_id INTEGER, workspace_id TEXT, project_id INTEGER,
+//!         user_id INTEGER, workspace_id TEXT, project_id TEXT /* GUID */,
 //!         title TEXT NULL, created_at INTEGER /* Unix ms */,
 //!         noticed TEXT NULL /* the last notice shown for it */,
 //!         phase TEXT NULL /* reclaim_pending | reclaimed: the take-back began */)
 //! thread_skill_pins (origin TEXT, user_id INTEGER, workspace_id TEXT,
-//!         conversation_id TEXT, project_id INTEGER, skill_id INTEGER,
+//!         conversation_id TEXT, project_id TEXT, skill_id TEXT /* GUIDs */,
 //!         pinned_at INTEGER /* Unix ms */,
 //!         PRIMARY KEY (origin, user_id, workspace_id, conversation_id, project_id, skill_id))
 //! thread_settings (origin TEXT, user_id INTEGER, workspace_id TEXT,
@@ -106,6 +106,7 @@
 //! restart. A send writes it; the take-back (or the thread coming back any
 //! other way) deletes it. Its writes are rare and synchronous.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -114,7 +115,6 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use rusqlite::{Connection, OpenFlags, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -126,7 +126,7 @@ use crate::error::HostError;
 
 pub const FILE_NAME: &str = "threads.sqlite";
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 /// A string inside one event's payload is cut to this many bytes.
 pub const MAX_EVENT_STRING: usize = 16 * 1024;
 /// One turn's stored events, in payload bytes.
@@ -197,9 +197,9 @@ CREATE TABLE IF NOT EXISTS resume_turns (
     user_id INTEGER NOT NULL,
     conversation_id TEXT NOT NULL,
     conversation_uuid TEXT,
-    project_id INTEGER NOT NULL,
-    application_id INTEGER NOT NULL,
-    version_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    application_id TEXT NOT NULL,
+    version_id TEXT NOT NULL,
     mode TEXT NOT NULL,
     grant_json TEXT,
     chain_root_execution_id TEXT,
@@ -225,7 +225,7 @@ CREATE TABLE IF NOT EXISTS take_back_threads (
     origin TEXT NOT NULL,
     user_id INTEGER NOT NULL,
     workspace_id TEXT NOT NULL,
-    project_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
     title TEXT,
     created_at INTEGER NOT NULL,
     noticed TEXT,
@@ -242,8 +242,8 @@ CREATE TABLE IF NOT EXISTS thread_skill_pins (
     user_id INTEGER NOT NULL,
     workspace_id TEXT NOT NULL,
     conversation_id TEXT NOT NULL,
-    project_id INTEGER NOT NULL,
-    skill_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    skill_id TEXT NOT NULL,
     pinned_at INTEGER NOT NULL,
     PRIMARY KEY (origin, user_id, workspace_id, conversation_id, project_id, skill_id)
 );
@@ -260,6 +260,17 @@ CREATE TABLE IF NOT EXISTS thread_settings (
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (origin, user_id, workspace_id, conversation_id)
 );
+";
+
+/// The tables of a store written before the ids were GUIDs (schema 8), dropped when it is
+/// opened by this version. `events` goes first: it refers to `turns`.
+const DROP_ALL: &str = "
+DROP TABLE IF EXISTS events;
+DROP TABLE IF EXISTS turns;
+DROP TABLE IF EXISTS resume_turns;
+DROP TABLE IF EXISTS take_back_threads;
+DROP TABLE IF EXISTS thread_skill_pins;
+DROP TABLE IF EXISTS thread_settings;
 ";
 
 /// How a pin request ended.
@@ -279,6 +290,18 @@ pub struct ThreadSkillPin {
     pub skill_id: SkillId,
 }
 
+/// Reads the id (canonical GUID text) in column `index`.
+fn id_at<T: std::str::FromStr>(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<T> {
+    let text: String = row.get(index)?;
+    text.parse().map_err(|_| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            "not a GUID".into(),
+        )
+    })
+}
+
 const TAKE_BACK_SELECT: &str = "SELECT conversation_uuid, origin, user_id, workspace_id,
     project_id, title, created_at, noticed, phase FROM take_back_threads";
 
@@ -290,7 +313,7 @@ fn take_back_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TakeBackRecord> {
             user_id: row.get(2)?,
         },
         workspace_id: row.get(3)?,
-        project_id: ProjectId::from_i64(row.get(4)?),
+        project_id: id_at(row, 4)?,
         title: row.get(5)?,
         created_at: row.get(6)?,
         noticed: row.get(7)?,
@@ -365,7 +388,7 @@ pub struct ResumeRecord {
     /// The running turn.
     pub turn_id: String,
     pub owner: Owner,
-    /// The conversation's id as the UI sent it (a number or a UUID).
+    /// The conversation's id as the UI sent it (a GUID).
     pub conversation_id: Value,
     pub conversation_uuid: Option<String>,
     pub project_id: ProjectId,
@@ -1524,8 +1547,8 @@ impl HistoryStore {
                         owner.user_id,
                         workspace_id,
                         target_id,
-                        held.project_id.as_i64(),
-                        held.skill_id.as_i64(),
+                        held.project_id.to_string(),
+                        held.skill_id.to_string(),
                         now_ms()
                     ],
                 )?;
@@ -1633,9 +1656,9 @@ impl HistoryStore {
                         conversation_id: serde_json::from_str(&conversation)
                             .unwrap_or(Value::String(conversation)),
                         conversation_uuid: row.get(5)?,
-                        project_id: ProjectId::from_i64(row.get(6)?),
-                        application_id: ApplicationId::from_i64(row.get(7)?),
-                        version_id: ApplicationVersionId::from_i64(row.get(8)?),
+                        project_id: id_at(row, 6)?,
+                        application_id: id_at(row, 7)?,
+                        version_id: id_at(row, 8)?,
                         mode: ResumeMode::parse(&mode),
                         grant: json(row.get(10)?),
                         chain_root_execution_id: row.get(11)?,
@@ -1692,7 +1715,7 @@ impl HistoryStore {
                     record.owner.origin,
                     record.owner.user_id,
                     record.workspace_id,
-                    record.project_id.as_i64(),
+                    record.project_id.to_string(),
                     record.title,
                     record.created_at,
                     record.noticed,
@@ -1848,8 +1871,8 @@ impl HistoryStore {
                     owner.user_id,
                     workspace_id,
                     conversation,
-                    pin.project_id.as_i64(),
-                    pin.skill_id.as_i64(),
+                    pin.project_id.to_string(),
+                    pin.skill_id.to_string(),
                     now_ms()
                 ],
             )?;
@@ -1884,7 +1907,7 @@ impl HistoryStore {
                         owner.user_id,
                         workspace_id,
                         spelling,
-                        skill_id.as_i64()
+                        skill_id.to_string()
                     ],
                 )?;
             }
@@ -2363,9 +2386,9 @@ fn apply_resume(conn: &Connection, write: ResumeWrite) -> rusqlite::Result<()> {
                     record.owner.user_id,
                     record.conversation_id.to_string(),
                     record.conversation_uuid,
-                    record.project_id.as_i64(),
-                    record.application_id.as_i64(),
-                    record.version_id.as_i64(),
+                    record.project_id.to_string(),
+                    record.application_id.to_string(),
+                    record.version_id.to_string(),
                     record.mode.stored(),
                     text(record.grant.as_ref()),
                     record.chain_root_execution_id,
@@ -2556,8 +2579,8 @@ fn read_pins(
             params![owner.origin, owner.user_id, workspace_id, spelling],
             |row| {
                 Ok(ThreadSkillPin {
-                    project_id: ProjectId::from_i64(row.get(0)?),
-                    skill_id: SkillId::from_i64(row.get(1)?),
+                    project_id: id_at(row, 0)?,
+                    skill_id: id_at(row, 1)?,
                 })
             },
         )?;
@@ -2765,47 +2788,18 @@ fn migrate(conn: &Connection) -> Result<(), HostError> {
                  {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not create the thread history", &e)),
-        // 2 (ADR-0034): turns imported from the cloud executor. 3 (#1229):
-        // the images a turn carried. 4 (ADR-0045 decision 7): the resume
-        // records. 5 (ADR-0045 decision 8): the take-back records.
-        1 => conn
+        // 8 (ADR-0068, contract 2.0): the ids of projects, agents, versions, skills and chats
+        // are GUIDs. Every table of an older store is keyed by or holds an old number, and
+        // none can be read again, so the tables are dropped and made new in one step: the
+        // first start with this version clears the local thread history (the stored turns and
+        // their events, the resume and take-back records, the skills pinned to a thread and a
+        // thread's own settings). The threads themselves are on the server, which holds
+        // their messages. Nothing outside this file is touched.
+        1..=7 => conn
             .execute_batch(&format!(
-                "BEGIN; ALTER TABLE turns ADD COLUMN turn_origin TEXT NOT NULL DEFAULT 'local'; \
-                 ALTER TABLE turns ADD COLUMN images TEXT NOT NULL DEFAULT '[]'; \
-                 {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} {THREAD_SKILL_PINS_SCHEMA} \
-                 {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(|e| storage("could not upgrade the thread history", &e)),
-        2 => conn
-            .execute_batch(&format!(
-                "BEGIN; ALTER TABLE turns ADD COLUMN images TEXT NOT NULL DEFAULT '[]'; \
-                 {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} {THREAD_SKILL_PINS_SCHEMA} \
-                 {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(|e| storage("could not upgrade the thread history", &e)),
-        3 => conn
-            .execute_batch(&format!(
-                "BEGIN; {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} {THREAD_SKILL_PINS_SCHEMA} \
-                 {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(|e| storage("could not upgrade the thread history", &e)),
-        4 => conn
-            .execute_batch(&format!(
-                "BEGIN; {TAKE_BACK_SCHEMA} {THREAD_SKILL_PINS_SCHEMA} \
-                 {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(|e| storage("could not upgrade the thread history", &e)),
-        // 6 (#2183): the skills pinned to a thread.
-        5 => conn
-            .execute_batch(&format!(
-                "BEGIN; {THREAD_SKILL_PINS_SCHEMA} {THREAD_SETTINGS_SCHEMA} \
+                "BEGIN; {DROP_ALL} {SCHEMA} {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} \
+                 {THREAD_SKILL_PINS_SCHEMA} {THREAD_SETTINGS_SCHEMA} \
                  PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(|e| storage("could not upgrade the thread history", &e)),
-        // 7 (issue 3130): a thread's own settings (Respect AGENTS.md).
-        6 => conn
-            .execute_batch(&format!(
-                "BEGIN; {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not upgrade the thread history", &e)),
         SCHEMA_VERSION => Ok(()),
@@ -3061,6 +3055,7 @@ impl EventEmitter for TurnTap {
 mod tests {
     use super::*;
     use crate::d0::events::VecEmitter;
+    use crate::testutil::{guid, guid_text};
     use rusqlite::OptionalExtension as _;
     use serde_json::json;
 
@@ -3150,8 +3145,8 @@ mod tests {
     }
 
     #[test]
-    fn a_turns_images_are_kept_as_thumbnails_and_an_older_store_upgrades() {
-        let (root, store) = store();
+    fn a_turns_images_are_kept_as_thumbnails() {
+        let (_root, store) = store();
         let mut turn = new_turn(owner(1), "t1", "42");
         turn.images = vec![StoredImage {
             name: "shot.png".into(),
@@ -3164,18 +3159,6 @@ mod tests {
         let turns = store.thread(&owner(1), "w1", "42").unwrap();
         assert_eq!(turns[0].images, turn.images);
         assert!(turns[1].images.is_empty());
-        // A store written before images (schema 2) gains the column.
-        store
-            .with("downgrade", |c| {
-                c.execute_batch("ALTER TABLE turns DROP COLUMN images; PRAGMA user_version = 2;")
-            })
-            .unwrap();
-        drop(store);
-        let reopened =
-            Arc::new(HistoryStore::open(&root.path().join("ai.elitea.desktop")).unwrap());
-        let turns = reopened.thread(&owner(1), "w1", "42").unwrap();
-        assert_eq!(turns.len(), 2);
-        assert!(turns[0].images.is_empty());
     }
 
     #[test]
@@ -3825,8 +3808,10 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         play(&store, new_turn(owner(1), "t1", "42"));
-        for id in [3, 1] {
-            store.thread_skill_pin(&me, "w1", "42", pin(id), 5).unwrap();
+        for id in [3_u128, 1] {
+            store
+                .thread_skill_pin(&me, "w1", "42", pin(guid(id)), 5)
+                .unwrap();
         }
         let none = HashSet::new();
         let unmapped = HashMap::new();
@@ -3841,19 +3826,15 @@ mod tests {
             )
             .unwrap();
         assert_eq!(copied, ThreadCopy::Copied(1));
-        let forked: Vec<i64> = store
+        let forked: Vec<SkillId> = store
             .thread_skill_pins(&me, "w1", "50")
             .unwrap()
             .iter()
-            .map(|held| held.skill_id.as_i64())
+            .map(|held| held.skill_id)
             .collect();
-        assert_eq!(forked, vec![3, 1], "same pins, same order");
+        assert_eq!(forked, vec![guid(3), guid(1)], "same pins, same order");
         // The source keeps its own, and the two are independent afterwards.
-        assert!(
-            store
-                .thread_skill_unpin(&me, "w1", "50", SkillId::from_i64(3))
-                .unwrap()
-        );
+        assert!(store.thread_skill_unpin(&me, "w1", "50", guid(3)).unwrap());
         assert_eq!(store.thread_skill_pins(&me, "w1", "42").unwrap().len(), 2);
     }
 
@@ -3972,11 +3953,11 @@ mod tests {
             workspace_id: "w1".into(),
             turn_id: turn_id.into(),
             owner: owner(1),
-            conversation_id: json!(42),
+            conversation_id: json!(guid_text(42)),
             conversation_uuid: Some("uuid-42".into()),
-            project_id: ProjectId::from_i64(1),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            project_id: guid(1),
+            application_id: guid(5),
+            version_id: guid(9),
             mode: ResumeMode::Bypass,
             grant: root.map(|_| json!({"grant_id": "g", "continue_step_limit": true})),
             chain_root_execution_id: root.map(str::to_owned),
@@ -4248,7 +4229,7 @@ mod tests {
             conversation_uuid: "c0ffee00-0000-4000-8000-000000000001".into(),
             owner: owner(1),
             workspace_id: "w1".into(),
-            project_id: ProjectId::from_i64(1),
+            project_id: guid(1),
             title: Some("Fix the login test".into()),
             created_at: 10,
             noticed: None,
@@ -4276,8 +4257,67 @@ mod tests {
         assert!(store.take_back_records(&owner(1)).unwrap().is_empty());
     }
 
+    /// ADR-0068: a store of the previous version (schema 7, old number ids) opens. The first
+    /// start clears the thread history and the file is usable at once.
     #[test]
-    fn a_version_4_history_gains_the_take_back_table() {
+    fn a_store_of_the_previous_version_opens_and_is_cleared() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("ai.elitea.desktop");
+        {
+            let store = Arc::new(HistoryStore::open(&dir).unwrap());
+            play(&store, new_turn(owner(1), "t1", "42"));
+            store
+                .thread_skill_pin(&owner(1), "w1", "42", pin(guid(5)), 5)
+                .unwrap();
+            store
+                .set_thread_respects_agents_md(&owner(1), "w1", "42", false)
+                .unwrap();
+            store.flush();
+            // The file as the previous version left it: schema 7, a number as the project.
+            store
+                .with("previous version", |c| {
+                    c.execute_batch(
+                        "UPDATE thread_skill_pins SET project_id = '7', skill_id = '12'; \
+                         PRAGMA user_version = 7;",
+                    )
+                })
+                .unwrap();
+        }
+        let store = Arc::new(HistoryStore::open(&dir).unwrap());
+        let version: i64 = store
+            .with("v", |c| {
+                c.query_row("PRAGMA user_version", [], |r| r.get(0))
+            })
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert!(store.thread(&owner(1), "w1", "42").unwrap().is_empty());
+        assert!(
+            store
+                .thread_skill_pins(&owner(1), "w1", "42")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .thread_respects_agents_md(&owner(1), "w1", "42")
+                .unwrap()
+        );
+        // It works as a new file: a GUID is stored and read back unchanged.
+        store
+            .thread_skill_pin(&owner(1), "w1", "42", pin(guid(5)), 5)
+            .unwrap();
+        let held = store.thread_skill_pins(&owner(1), "w1", "42").unwrap();
+        assert_eq!(held, vec![pin(guid(5))]);
+        let text: String = store
+            .with("text", |c| {
+                c.query_row("SELECT skill_id FROM thread_skill_pins", [], |r| r.get(0))
+            })
+            .unwrap();
+        assert_eq!(text, guid_text(5));
+    }
+
+    #[test]
+    fn a_version_4_history_is_cleared_and_keeps_its_take_back_table() {
         let dir = tempfile::tempdir().unwrap();
         {
             let store = HistoryStore::open(dir.path()).unwrap();
@@ -4389,10 +4429,10 @@ mod tests {
         );
     }
 
-    fn pin(number: i64) -> ThreadSkillPin {
+    fn pin(skill_id: SkillId) -> ThreadSkillPin {
         ThreadSkillPin {
-            project_id: ProjectId::from_i64(7),
-            skill_id: SkillId::from_i64(number),
+            project_id: guid(7),
+            skill_id,
         }
     }
 
@@ -4401,38 +4441,36 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         assert!(store.thread_skill_pins(&me, "w1", "42").unwrap().is_empty());
-        for id in [3, 1, 2] {
+        for id in [3_u128, 1, 2] {
             assert_eq!(
-                store.thread_skill_pin(&me, "w1", "42", pin(id), 3).unwrap(),
+                store
+                    .thread_skill_pin(&me, "w1", "42", pin(guid(id)), 3)
+                    .unwrap(),
                 PinOutcome::Pinned
             );
         }
         assert_eq!(
-            store.thread_skill_pin(&me, "w1", "42", pin(1), 3).unwrap(),
+            store
+                .thread_skill_pin(&me, "w1", "42", pin(guid(1)), 3)
+                .unwrap(),
             PinOutcome::Already,
             "a skill is pinned once, even at the bound"
         );
         assert_eq!(
-            store.thread_skill_pin(&me, "w1", "42", pin(9), 3).unwrap(),
+            store
+                .thread_skill_pin(&me, "w1", "42", pin(guid(9)), 3)
+                .unwrap(),
             PinOutcome::Full
         );
-        let held: Vec<i64> = store
+        let held: Vec<SkillId> = store
             .thread_skill_pins(&me, "w1", "42")
             .unwrap()
             .iter()
-            .map(|held| held.skill_id.as_i64())
+            .map(|held| held.skill_id)
             .collect();
-        assert_eq!(held, vec![3, 1, 2], "oldest first");
-        assert!(
-            store
-                .thread_skill_unpin(&me, "w1", "42", SkillId::from_i64(1))
-                .unwrap()
-        );
-        assert!(
-            !store
-                .thread_skill_unpin(&me, "w1", "42", SkillId::from_i64(1))
-                .unwrap()
-        );
+        assert_eq!(held, vec![guid(3), guid(1), guid(2)], "oldest first");
+        assert!(store.thread_skill_unpin(&me, "w1", "42", guid(1)).unwrap());
+        assert!(!store.thread_skill_unpin(&me, "w1", "42", guid(1)).unwrap());
         assert_eq!(store.thread_skill_pins(&me, "w1", "42").unwrap().len(), 2);
     }
 
@@ -4441,11 +4479,13 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         let other = ThreadSkillPin {
-            project_id: ProjectId::from_i64(8),
-            skill_id: SkillId::from_i64(12),
+            project_id: guid(8),
+            skill_id: guid(12),
         };
         assert_eq!(
-            store.thread_skill_pin(&me, "w1", "42", pin(12), 5).unwrap(),
+            store
+                .thread_skill_pin(&me, "w1", "42", pin(guid(12)), 5)
+                .unwrap(),
             PinOutcome::Pinned
         );
         // Skill 12 of another project is another skill, and its own bound.
@@ -4455,7 +4495,7 @@ mod tests {
         );
         assert_eq!(
             store.thread_skill_pins(&me, "w1", "42").unwrap(),
-            vec![pin(12), other]
+            vec![pin(guid(12)), other]
         );
     }
 
@@ -4463,7 +4503,7 @@ mod tests {
     fn pins_belong_to_one_account_workspace_and_thread() {
         let (_root, store) = store();
         store
-            .thread_skill_pin(&owner(1), "w1", "42", pin(1), 5)
+            .thread_skill_pin(&owner(1), "w1", "42", pin(guid(1)), 5)
             .unwrap();
         assert!(
             store
@@ -4490,14 +4530,16 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         // Pinned by id before any turn, read by the UUID the turns know it by.
-        store.thread_skill_pin(&me, "w1", "42", pin(5), 5).unwrap();
+        store
+            .thread_skill_pin(&me, "w1", "42", pin(guid(5)), 5)
+            .unwrap();
         play(&store, new_turn(me.clone(), "t1", "42"));
         let by_uuid = store.thread_skill_pins(&me, "w1", "uuid-42").unwrap();
-        assert_eq!(by_uuid, vec![pin(5)]);
+        assert_eq!(by_uuid, vec![pin(guid(5))]);
         // Unpinning by the other spelling removes it.
         assert!(
             store
-                .thread_skill_unpin(&me, "w1", "uuid-42", SkillId::from_i64(5))
+                .thread_skill_unpin(&me, "w1", "uuid-42", guid(5))
                 .unwrap()
         );
         assert!(store.thread_skill_pins(&me, "w1", "42").unwrap().is_empty());
@@ -4508,13 +4550,17 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         play(&store, new_turn(me.clone(), "t1", "42"));
-        store.thread_skill_pin(&me, "w1", "42", pin(5), 5).unwrap();
-        store.thread_skill_pin(&me, "w1", "43", pin(6), 5).unwrap();
+        store
+            .thread_skill_pin(&me, "w1", "42", pin(guid(5)), 5)
+            .unwrap();
+        store
+            .thread_skill_pin(&me, "w1", "43", pin(guid(6)), 5)
+            .unwrap();
         store.delete_thread(&me, "w1", "42").unwrap();
         assert!(store.thread_skill_pins(&me, "w1", "42").unwrap().is_empty());
         assert_eq!(
             store.thread_skill_pins(&me, "w1", "43").unwrap(),
-            vec![pin(6)]
+            vec![pin(guid(6))]
         );
         store.delete_workspace("w1").unwrap();
         assert!(store.thread_skill_pins(&me, "w1", "43").unwrap().is_empty());
@@ -4594,7 +4640,7 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_six_file_gains_the_settings_table() {
+    fn a_schema_six_file_is_cleared_and_its_settings_table_works() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ai.elitea.desktop");
         drop(HistoryStore::open(&dir).unwrap());
@@ -4614,7 +4660,7 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_five_file_gains_the_pins_table() {
+    fn a_schema_five_file_is_cleared_and_its_pins_table_works() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ai.elitea.desktop");
         drop(HistoryStore::open(&dir).unwrap());
@@ -4624,7 +4670,7 @@ mod tests {
         drop(conn);
         let store = HistoryStore::open(&dir).unwrap();
         store
-            .thread_skill_pin(&owner(1), "w1", "42", pin(1), 5)
+            .thread_skill_pin(&owner(1), "w1", "42", pin(guid(1)), 5)
             .unwrap();
         assert_eq!(
             store

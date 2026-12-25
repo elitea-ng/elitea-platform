@@ -3,9 +3,8 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
@@ -19,7 +18,7 @@ type projectVaultHeaderSecrets struct {
 }
 
 func (s projectVaultHeaderSecrets) ReadMCPHeaderSecret(ctx context.Context, projectID objectids.ProjectID, name string) (string, bool, error) {
-	value, err := s.vault.ResolveSecretValue(ctx, strconv.FormatInt(projectID.Int64(), 10), "{{secret."+name+"}}")
+	value, err := s.vault.ResolveSecretValue(ctx, projectID.String(), "{{secret."+name+"}}")
 	if errors.Is(err, v2secrets.ErrSecretNotFound) || errors.Is(err, v2secrets.ErrVaultAbsent) ||
 		errors.Is(err, v2secrets.ErrSecretNotString) {
 		return "", false, nil

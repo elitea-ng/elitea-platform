@@ -42,10 +42,10 @@ import (
 // scriptedRemoverFunc is an application engine with nothing behind it: its
 // delete runs the function. The tests wire it as the Inventory engine, whose
 // step is the LAST of a run, so the base steps before it finish first.
-type scriptedRemoverFunc func(ctx context.Context, projectID int64) (string, error)
+type scriptedRemoverFunc func(ctx context.Context, projectID objectids.ProjectID) (string, error)
 
 func (f scriptedRemoverFunc) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	return f(ctx, projectID.Int64())
+	return f(ctx, projectID)
 }
 
 func newScriptedProvisioner(t *testing.T, pool *pgxpool.Pool, remover projectprovisioning.ApplicationDataRemover, logger *slog.Logger) *projectprovisioning.Provisioner {
@@ -57,7 +57,7 @@ func newScriptedProvisioner(t *testing.T, pool *pgxpool.Pool, remover projectpro
 	return projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), logger, options...)
 }
 
-func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovisioning.Provisioner, name string) int64 {
+func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 	t.Helper()
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
@@ -65,7 +65,7 @@ func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovi
 	if err != nil {
 		t.Fatalf("provision %q: %v (steps=%+v)", name, err, result.Steps)
 	}
-	return result.ProjectID.Int64()
+	return result.ProjectID
 }
 
 // The credentials die atomically with the row. HandOffCleanup stops Deprovision
@@ -83,7 +83,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 		projectprovisioning.WithArtifactBuckets(buckets))
 	projectID := provisionPlain(ctx, t, provisioner, "Identity Dies With The Row")
-	email := fmt.Sprintf("system_user_%d@centry.user", projectID)
+	email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 
 	var userID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
@@ -106,7 +106,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 		t.Fatalf("seed a token lifecycle row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.callback_token_grant
-(token_id, provider, tool, project_id, owner_toolkit_id) VALUES ($1, 'inventory', 'investigate', $2, 1)`, tokenID, projectID); err != nil {
+(token_id, provider, tool, project_id, owner_toolkit_id) VALUES ($1, 'inventory', 'investigate', $2, '00000000-0000-0000-0000-000000000001')`, tokenID, projectID); err != nil {
 		t.Fatalf("seed a callback token grant: %v", err)
 	}
 	dependents := func() (count int) {
@@ -124,10 +124,10 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 		for dest, query := range map[*int]string{
 			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = %d`, userID),
 			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = %d`, userID),
-			&memberships: fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = %d`, projectID),
-			&roles:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = %d`, projectID),
-			&bindings:    fmt.Sprintf(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE project_id = %d`, projectID),
-			&vault:       fmt.Sprintf(`SELECT count(*) FROM centry.secrets_key WHERE id = 'project-%d'`, projectID),
+			&memberships: fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = '%s'`, projectID),
+			&roles:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = '%s'`, projectID),
+			&bindings:    fmt.Sprintf(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE project_id = '%s'`, projectID),
+			&vault:       fmt.Sprintf(`SELECT count(*) FROM centry.secrets_key WHERE id = 'project-%s'`, projectID),
 		} {
 			if err := pool.QueryRow(ctx, query).Scan(dest); err != nil {
 				t.Fatal(err)
@@ -140,7 +140,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 			tokens, users, memberships, roles, bindings, vault)
 	}
 
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.HandOffCleanup())
+	result, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.HandOffCleanup())
 	if err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
@@ -158,7 +158,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 		t.Fatalf("journal = %+v, want an open row leased to the background run, none closed", entry)
 	}
 	var schema bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, fmt.Sprintf("p_%d", projectID)).Scan(&schema); err != nil || !schema {
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, projectSchemaName(projectID)).Scan(&schema); err != nil || !schema {
 		t.Fatalf("the tenant schema is gone before the journal ran: exists=%v err=%v", schema, err)
 	}
 	if len(result.Pending) != 3 {
@@ -195,7 +195,7 @@ func (g *gatedBuckets) TeardownProjectBuckets(ctx context.Context, _ string) err
 }
 
 // waitForJournalComplete polls until the journal row of the project is complete.
-func waitForJournalComplete(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
+func waitForJournalComplete(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
@@ -203,13 +203,13 @@ func waitForJournalComplete(ctx context.Context, t *testing.T, pool *pgxpool.Poo
 		if err := pool.QueryRow(ctx,
 			`SELECT completed_at IS NOT NULL FROM centry.project_deletions WHERE project_id = $1`, projectID,
 		).Scan(&completed); err != nil {
-			t.Fatalf("read the journal of project %d: %v", projectID, err)
+			t.Fatalf("read the journal of project %s: %v", projectID, err)
 		}
 		if completed {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the journal of project %d did not complete: %+v", projectID, readJournal(ctx, t, pool, projectID))
+			t.Fatalf("the journal of project %s did not complete: %+v", projectID, readJournal(ctx, t, pool, projectID))
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
@@ -222,7 +222,7 @@ func TestBookkeepingSurvivesTheCleanupDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	store := scriptedRemoverFunc(func(ctx context.Context, _ int64) (string, error) {
+	store := scriptedRemoverFunc(func(ctx context.Context, _ objectids.ProjectID) (string, error) {
 		// Blocks until the run's deadline, and then a little past it.
 		<-ctx.Done()
 		time.Sleep(300 * time.Millisecond)
@@ -232,7 +232,7 @@ func TestBookkeepingSurvivesTheCleanupDeadline(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Deadline Bookkeeping")
 	projectprovisioning.SetCleanupTimeoutForTest(t, 1500*time.Millisecond)
 
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+	result, err := provisioner.Deprovision(ctx, projectID)
 	if !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("err = %v, want ErrApplicationDataNotRemoved from the run that hit its deadline", err)
 	}
@@ -265,14 +265,14 @@ func TestTwoReconcilersNeverRunTheSameRow(t *testing.T) {
 
 	var (
 		mu       sync.Mutex
-		running  = map[int64]int{}
-		maxSeen  = map[int64]int{}
-		runs     = map[int64]int{}
-		entered  = make(chan int64, 8)
+		running  = map[objectids.ProjectID]int{}
+		maxSeen  = map[objectids.ProjectID]int{}
+		runs     = map[objectids.ProjectID]int{}
+		entered  = make(chan objectids.ProjectID, 8)
 		release  = make(chan struct{})
 		released atomic.Bool
 	)
-	store := scriptedRemoverFunc(func(ctx context.Context, projectID int64) (string, error) {
+	store := scriptedRemoverFunc(func(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 		mu.Lock()
 		running[projectID]++
 		runs[projectID]++
@@ -289,7 +289,7 @@ func TestTwoReconcilersNeverRunTheSameRow(t *testing.T) {
 		return "deleted", nil
 	})
 	provisioner := newScriptedProvisioner(t, pool, store, nil)
-	for _, id := range []int{9001, 9002, 9003} {
+	for _, id := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9001), objectids.ProjectIDFromTestNumber(9002), objectids.ProjectIDFromTestNumber(9003)} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup, created_at)
 VALUES ($1, '{"apps":["inventory"],"done":{"artifact_buckets":true,"project_schema":true}}', now() - interval '1 hour')`, id); err != nil {
@@ -325,7 +325,7 @@ VALUES ($1, '{"apps":["inventory"],"done":{"artifact_buckets":true,"project_sche
 	// Each reconciler is inside the slow step of its own row.
 	first, second := <-entered, <-entered
 	if first == second {
-		t.Fatalf("both reconcilers entered row %d", first)
+		t.Fatalf("both reconcilers entered row %s", first)
 	}
 	// Only the two rows being worked are leased; the third waits unleased.
 	var leased int
@@ -339,12 +339,12 @@ VALUES ($1, '{"apps":["inventory"],"done":{"artifact_buckets":true,"project_sche
 	close(release)
 	wg.Wait()
 
-	for _, id := range []int64{9001, 9002, 9003} {
+	for _, id := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9001), objectids.ProjectIDFromTestNumber(9002), objectids.ProjectIDFromTestNumber(9003)} {
 		if runs[id] != 1 || maxSeen[id] != 1 {
-			t.Errorf("row %d: runs=%d maxConcurrent=%d, want one run", id, runs[id], maxSeen[id])
+			t.Errorf("row %s: runs=%d maxConcurrent=%d, want one run", id, runs[id], maxSeen[id])
 		}
 		if entry := readJournal(ctx, t, pool, id); !entry.Completed || entry.Attempts != 1 {
-			t.Errorf("row %d: journal = %+v, want complete after one run", id, entry)
+			t.Errorf("row %s: journal = %+v, want complete after one run", id, entry)
 		}
 	}
 }
@@ -364,7 +364,7 @@ func TestAmbiguousCommit(t *testing.T) {
 			}
 			return errors.New("connection reset after commit")
 		})
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+		result, err := provisioner.Deprovision(ctx, projectID)
 		if err != nil {
 			t.Fatalf("a commit that was applied was reported as a failure: %v", err)
 		}
@@ -385,7 +385,7 @@ func TestAmbiguousCommit(t *testing.T) {
 		projectprovisioning.SetCommitForTest(provisioner, func(context.Context, pgx.Tx) error {
 			return errors.New("connection reset before commit")
 		})
-		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+		_, err := provisioner.Deprovision(ctx, projectID)
 		if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 			t.Fatalf("err = %v, want ErrProjectNotRemoved", err)
 		}
@@ -403,17 +403,17 @@ func TestRedeleteOfAReusedId(t *testing.T) {
 	defer cancel()
 
 	provisioner := newScriptedProvisioner(t, pool, nil, nil)
-	insertProject := func(id int64) {
+	insertProject := func(id objectids.ProjectID) {
 		t.Helper()
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
-			id, fmt.Sprintf("Reused %d", id)); err != nil {
-			t.Fatalf("insert project %d: %v", id, err)
+			id, fmt.Sprintf("Reused %s", id)); err != nil {
+			t.Fatalf("insert project %s: %v", id, err)
 		}
 	}
 
 	t.Run("a complete row is reopened", func(t *testing.T) {
-		const id = 9100
+		id := objectids.ProjectIDFromTestNumber(9100)
 		insertProject(id)
 		if _, err := provisioner.Deprovision(ctx, id); err != nil {
 			t.Fatalf("first delete: %v", err)
@@ -440,7 +440,7 @@ func TestRedeleteOfAReusedId(t *testing.T) {
 	})
 
 	t.Run("an incomplete row refuses the decision", func(t *testing.T) {
-		const id = 9101
+		id := objectids.ProjectIDFromTestNumber(9101)
 		insertProject(id)
 		if _, err := pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{"done":{}}')`, id); err != nil {
 			t.Fatal(err)

@@ -11,15 +11,19 @@ package gateway
 // from `scope`, or from the top level of `data` when `scope` is absent or
 // empty (governanceScope):
 //
-//   - The fields are lists of positive whole-number ids, at most
+//   - `agent_ids` and `project_ids` are lists of GUID strings in the canonical
+//     lower-case form, and `user_ids` a list of positive whole numbers. One
+//     entry that is not what its list holds refuses the row, as the gateway
+//     refuses it at load: dropping it would apply the entry more widely than
+//     it was authored. `agent_ids` and `user_ids` are at most
 //     maxThrottleScopeIDs long. The gateway uses the same bound.
 //   - Only a rate_limit entry may carry them, and a guardrail entry may carry
 //     `scope.agent_ids` (ADR-0043 decision 1). No other type reads them, so on
 //     another type they would apply the entry more widely than authored.
 //   - `scope.agent_ids` needs exactly one `scope.project_ids` entry. Agent ids
 //     are application ids, and application ids are per project.
-//   - Every id must exist: each agent in that project's applications table and
-//     each user in public.auth_core__user. A throttle on an id that does not
+//   - Every agent and user must exist: each agent in that project's applications
+//     table and each user in public.auth_core__user. A throttle on an id that does not
 //     exist never matches a request.
 
 import (
@@ -30,10 +34,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -54,7 +57,7 @@ type throttleScope struct {
 // level of data get the same checks as inside `scope`.
 func parseThrottleScope(data map[string]any) (throttleScope, error) {
 	scope := governanceScope(data)
-	agents, err := throttleIDList[objectids.ApplicationID](scope, "agent_ids")
+	agents, err := scopeGUIDList[objectids.ApplicationID](scope, "agent_ids", "an agent", maxThrottleScopeIDs)
 	if err != nil {
 		return throttleScope{}, err
 	}
@@ -62,13 +65,9 @@ func parseThrottleScope(data map[string]any) (throttleScope, error) {
 	if err != nil {
 		return throttleScope{}, err
 	}
-	var projects []objectids.ProjectID
-	if raw, ok := scope["project_ids"].([]any); ok {
-		for _, v := range raw {
-			if id, ok := wholeID(v); ok {
-				projects = append(projects, objectids.ProjectIDFromInt64(id))
-			}
-		}
+	projects, err := scopeGUIDList[objectids.ProjectID](scope, "project_ids", "a project", 0)
+	if err != nil {
+		return throttleScope{}, err
 	}
 	return throttleScope{projectIDs: projects, agentIDs: agents, userIDs: users}, nil
 }
@@ -98,6 +97,40 @@ func throttleIDList[T ~int64](scope map[string]any, key string) ([]T, error) {
 		if !seen[id] {
 			seen[id] = true
 			out = append(out, T(id))
+		}
+	}
+	return out, nil
+}
+
+// scopeGUIDList reads a scope list of GUIDs: each entry is the canonical text
+// of one id and nothing else. A number, other text and the nil GUID are
+// refused, so a row written before the switch, with numbers, is refused too
+// and never reads as a wider scope. Duplicates are dropped. limit 0 is no
+// bound.
+func scopeGUIDList[T ~[16]byte](scope map[string]any, key, noun string, limit int) ([]T, error) {
+	value, present := scope[key]
+	if !present || value == nil {
+		return nil, nil
+	}
+	raw, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("scope.%s must be a list of ids", key)
+	}
+	if limit > 0 && len(raw) > limit {
+		return nil, fmt.Errorf("scope.%s names %d ids; the limit is %d. Use a project rate limit instead",
+			key, len(raw), limit)
+	}
+	out := make([]T, 0, len(raw))
+	seen := map[T]bool{}
+	for _, v := range raw {
+		text, isText := v.(string)
+		id, ok := objectids.Param[T](text)
+		if !isText || !ok {
+			return nil, fmt.Errorf("scope.%s entry %v is not the GUID of %s", key, v, noun)
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
 		}
 	}
 	return out, nil
@@ -165,14 +198,14 @@ func (h *GovernanceHandler) checkThrottleIDsExist(ctx context.Context, w http.Re
 		}
 	}
 	if len(ts.agentIDs) > 0 {
-		schema, err := tenantschema.QuoteInt(ts.projectIDs[0].Int64())
+		schema, err := tenantschema.Quote(ts.projectIDs[0].String())
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "scope.project_ids does not name a valid project")
 			return false
 		}
 		var found int64
 		if err := h.db.QueryRow(ctx,
-			`SELECT count(*) FROM `+schema+`.applications WHERE id = ANY($1::bigint[])`, ts.agentIDs,
+			`SELECT count(*) FROM `+schema+`.applications WHERE id = ANY($1::uuid[])`, ts.agentIDs,
 		).Scan(&found); err != nil {
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "42P01" {

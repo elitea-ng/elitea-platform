@@ -123,7 +123,7 @@ func TestRealtimeEchoThroughTheRealHandler(t *testing.T) {
 	srv := startTestServer(t, pki, signingHandler(realtimeTestSecret, api.NewRouter(h)), nil)
 	client := dialTestClient(t, srv, pki.clientTLS(t, "elitea-main"))
 
-	ctx := metadata.AppendToOutgoingContext(testContext(t), "x-elitea-project-id", "42")
+	ctx := metadata.AppendToOutgoingContext(testContext(t), "x-elitea-project-id", "00000000-0000-0000-0000-000000000042")
 	stream, gotHead := openRealtime(t, client, ctx, handshake("model=gpt-4o-realtime-preview"))
 	if gotHead.GetStatusCode() != http.StatusSwitchingProtocols || headerOf(gotHead, "Sec-WebSocket-Protocol") != "realtime" {
 		t.Fatalf("head = %v, want 101 with the realtime subprotocol", gotHead)

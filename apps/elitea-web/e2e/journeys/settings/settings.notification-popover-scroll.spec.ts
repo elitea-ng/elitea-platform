@@ -20,7 +20,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 
-const LIST_PATH_RE = /\/api\/v2\/notifications\/notifications\/prompt_lib\/\d+/;
+const LIST_PATH_RE = /\/api\/v2\/notifications\/notifications\/prompt_lib\/[0-9a-f-]{36}/;
 
 interface MockRow {
   readonly id: number;

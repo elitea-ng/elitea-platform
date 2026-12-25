@@ -2258,7 +2258,7 @@ async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_i
 async fn configured_materializer_keeps_served_tools_from_mixed_sdk_selection() {
     let version = json!({
         "tools":[{
-            "id":1,
+            "id":"00000000-0000-0000-0000-000000000001",
             "type":"github",
             "toolkit_name":"configurations",
             "settings":settings(
@@ -2302,7 +2302,7 @@ async fn omitted_selected_tools_are_reported_by_name() {
     use super::{IndexToolSupport, IndexToolsWithheld, left_out_toolkits_notice_text};
     let version = json!({
         "tools":[{
-            "id":1,
+            "id":"00000000-0000-0000-0000-000000000001",
             "type":"github",
             "toolkit_name":"repo",
             "settings":settings(
@@ -2368,7 +2368,7 @@ async fn policy_blocked_tools_have_their_own_cause_and_stay_out_of_the_model_not
     use super::{IndexToolSupport, IndexToolsWithheld, left_out_toolkits_notice_text};
     let version = json!({
         "tools":[{
-            "id":1, "type":"github", "toolkit_name":"repo",
+            "id":"00000000-0000-0000-0000-000000000001", "type":"github", "toolkit_name":"repo",
             "settings":settings(
                 &json!({
                     "configuration_type":"github",
@@ -3039,7 +3039,7 @@ async fn a_blank_repository_is_refused_with_the_setting_to_edit_not_a_bare_failu
     };
     assert_eq!(error.fault(), GitHubConfigFault::Repository);
     let version = json!({"tools":[{
-        "id":7,"type":"github","toolkit_name":"Agent1 GitHub","settings":form
+        "id":"00000000-0000-0000-0000-000000000007","type":"github","toolkit_name":"Agent1 GitHub","settings":form
     }]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("GitHub snapshot")

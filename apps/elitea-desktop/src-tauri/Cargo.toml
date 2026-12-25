@@ -1,6 +1,6 @@
 [package]
 name = "elitea-desktop"
-version = "0.1.0"
+version = "2.0.0"
 description = "The desktop client: a Tauri host around the elitea-web desktop build (ADR-0029)"
 edition = "2024"
 rust-version = "1.99"
@@ -186,6 +186,8 @@ elitea-browser-driver-linux = { path = "browser-driver-linux", features = ["taur
 rustix = { version = "1", features = ["fs", "process"] }
 
 [dev-dependencies]
+# `from_test_number` for readable GUIDs in fixtures.
+elitea-object-ids = { path = "../../../libs/rust/object-ids", features = ["fixtures"] }
 tempfile = "3"
 # Paused time: the approval waits (30 and 15 minutes) are tested without waiting.
 tokio = { version = "1", features = ["test-util"] }

@@ -95,7 +95,7 @@ Main derives every field from original admission and the exact latest stored nod
 Browser selectors cannot supply grants, job identities, effects, digests, proof objects or content paths.
 binding_sha256 hashes canonical WholeCodeBinding bytes and binds every original metadata field.
 `execution_id` is exactly32lowercasehex. Other digest and activation fields are nonzero64lowercasehex.
-`project_id`, generation, claim attempt and lease epoch are positive. All numeric fields fit signed64bits.
+`project_id` is a canonical GUID (lower case, dashes, not all zero), signed as that text. Generation, claim attempt and lease epoch are positive. All numeric fields fit signed64bits.
 Node attempt is1..16. Journal revision is positive. Graph step may be zero.
 Use existing node ID and graph thread bounds. Reject controls and U+2028/U+2029 in graph threads.
 Certificate identities are nonempty and at most256bytes. Reject controls and whitespace.

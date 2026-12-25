@@ -113,7 +113,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	store := &currentNotificationStoreStub{
 		count: 1,
 		notifications: []notificationapp.Notification{{
-			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42,
+			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42,
 			Meta: json.RawMessage(`{"message":"Budget index completed"}`), EventType: "budget_threshold",
 			CreatedAt: createdAt, UpdatedAt: &updatedAt,
 		}},
@@ -165,7 +165,7 @@ func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *t
 	createdAt := time.Date(2026, time.July, 31, 17, 50, 0, 123456000, time.UTC)
 	store := &currentNotificationStoreStub{notification: notificationapp.Notification{
 		ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", IsSeen: true,
-		ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42, Meta: json.RawMessage(`{"message":"Generic activity"}`),
+		ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{"message":"Generic activity"}`),
 		EventType: "arbitrary_activity", CreatedAt: createdAt, UpdatedAt: &createdAt,
 	}}
 	handler := &currentNotificationAPIHandler{store: store}
@@ -235,12 +235,12 @@ func TestCurrentNotificationRouteBindsEveryMethodToCurrentPermission(t *testing.
 		path       string
 		permission string
 		body       string
-	}{{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7?only_total=true", CurrentNotificationsListPermission, ""},
-		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/7", CurrentNotificationUpdatePermission, `{"ids":[],"is_seen":true}`},
-		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/7", CurrentNotificationDeletePermission, `{"ids":[]}`},
-		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/7/15", CurrentNotificationDetailsPermission, ""},
-		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/7/15", CurrentNotificationUpdatePermission, ""},
-		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/7/15", CurrentNotificationDeletePermission, ""},
+	}{{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007?only_total=true", CurrentNotificationsListPermission, ""},
+		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", CurrentNotificationUpdatePermission, `{"ids":[],"is_seen":true}`},
+		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", CurrentNotificationDeletePermission, `{"ids":[]}`},
+		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationDetailsPermission, ""},
+		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationUpdatePermission, ""},
+		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationDeletePermission, ""},
 	}
 	for _, test := range tests {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
@@ -261,7 +261,7 @@ func TestCurrentNotificationRouteBindsEveryMethodToCurrentPermission(t *testing.
 func TestCurrentNotificationRouteRejectsCrossProjectPermission(t *testing.T) {
 	store := &currentNotificationStoreStub{}
 	route := newCurrentNotificationAPITestRoute(t, store, "different.permission")
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil)
 	authtest.SignIn(request, "42")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()

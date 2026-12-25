@@ -21,7 +21,7 @@ import ChatBox from './ChatBox';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000001626';
-const EVENTS_URL = '/api/v2/executions/2/exec-1626/events';
+const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec-1626/events';
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a1';
 const GENERATION = '00000000-0000-4000-8000-0000000016b1';
 
@@ -29,14 +29,14 @@ const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { u
 const AGENT = {
   id: '901',
   entity_name: 'application',
-  entity_meta: { id: 143, project_id: '2', name: 'Classic Agent' },
-  entity_settings: { version_id: '164', agent_type: 'agent' },
+  entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Classic Agent' },
+  entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'agent' },
 };
 const PIPELINE = {
   id: '902',
   entity_name: 'application',
-  entity_meta: { id: 144, project_id: '2', name: 'ETL Pipeline' },
-  entity_settings: { version_id: '165', agent_type: 'pipeline' },
+  entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'ETL Pipeline' },
+  entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
 };
 
 let registry: TestEventSourceRegistry;
@@ -52,9 +52,9 @@ beforeEach(() => {
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/elitea_core/application/prompt_lib/2/:id', ({ params }) => {
+    http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
       const isPipeline = params['id'] === '144';
-      const versionId = isPipeline ? '165' : '164';
+      const versionId = isPipeline ? '00000165-0000-4000-8001-000000000000' : '00000164-0000-4000-8001-000000000000';
       return HttpResponse.json({
         id: Number(params['id']),
         name: isPipeline ? 'ETL Pipeline' : 'Classic Agent',
@@ -67,7 +67,7 @@ beforeEach(() => {
         },
       });
     }),
-    http.post(`*/elitea_core/messages/prompt_lib/2/${UUID}`, async ({ request }) => {
+    http.post(`*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
       startBodies.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({
         execution_id: 'exec-1626',
@@ -76,17 +76,17 @@ beforeEach(() => {
         events_url: EVENTS_URL,
       });
     }),
-    http.get('*/configurations/models/2', () =>
-      HttpResponse.json({ items: [{ name: 'fixture-model', project_id: '2', default: true }], default_model_name: 'fixture-model' }),
+    http.get('*/configurations/models/00000002-0000-4000-8001-000000000000', () =>
+      HttpResponse.json({ items: [{ name: 'fixture-model', project_id: '00000002-0000-4000-8001-000000000000', default: true }], default_model_name: 'fixture-model' }),
     ),
-    http.get('*/elitea_core/index_types/prompt_lib/2', () =>
+    http.get('*/elitea_core/index_types/prompt_lib/00000002-0000-4000-8001-000000000000', () =>
       HttpResponse.json({ items: [], total: 0, document_types: { pdf: 'application/pdf' } }),
     ),
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
-    http.get('*/elitea_core/message_traces/prompt_lib/2/:id', () =>
+    http.get('*/elitea_core/message_traces/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () =>
       HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false }),
     ),
-    http.get('*/elitea_core/message_feedback/prompt_lib/2/:id', () => HttpResponse.json({ likes: 0, dislikes: 0 })),
+    http.get('*/elitea_core/message_feedback/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ likes: 0, dislikes: 0 })),
   );
 });
 
@@ -102,13 +102,13 @@ afterEach(() => {
 function renderChat(participant: Record<string, unknown>) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const socketClient = createTestSocketClient();
-  const conversation = { id: 1626, uuid: UUID, name: 'Test chat', participants: [USER, participant], message_groups: [] };
+  const conversation = { id: '00001626-0000-4000-8001-000000000000', uuid: UUID, name: 'Test chat', participants: [USER, participant], message_groups: [] };
   function Root(): ReactElement {
     return (
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-            <ChatBox projectId="2" conversation={{ active: conversation }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '6', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>
@@ -117,7 +117,7 @@ function renderChat(participant: Record<string, unknown>) {
   const router = createRouter({
     routeTree: createRootRoute({ component: Root }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => '2' } },
+    context: { auth: { getSelectedProjectId: () => '00000002-0000-4000-8001-000000000000' } },
   });
   return render(<RouterProvider router={router} />);
 }
@@ -187,14 +187,14 @@ it('fails closed during cold-open load for an application lacking entity_setting
   let gate = createDeferredResolver();
   let currentType: 'pipeline' | 'agent' = 'pipeline';
   server.use(
-    http.get('*/elitea_core/application/prompt_lib/2/244', async () => {
+    http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000244-0000-4000-8001-000000000000', async () => {
       await gate.wait();
       return HttpResponse.json({
         id: 244,
         name: currentType === 'pipeline' ? 'Delayed Pipeline' : 'Delayed Agent',
-        versions: [{ id: '265', name: 'base' }],
+        versions: [{ id: '00000265-0000-4000-8001-000000000000', name: 'base' }],
         version_details: {
-          id: '265',
+          id: '00000265-0000-4000-8001-000000000000',
           agent_type: currentType,
           meta: { internal_tools: [] },
           tools: [],
@@ -206,8 +206,8 @@ it('fails closed during cold-open load for an application lacking entity_setting
   const UNTYPED_TARGET = {
     id: '903',
     entity_name: 'application',
-    entity_meta: { id: 244, project_id: '2', name: 'Delayed Target' },
-    entity_settings: { version_id: '265' },
+    entity_meta: { id: '00000244-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Delayed Target' },
+    entity_settings: { version_id: '00000265-0000-4000-8001-000000000000' },
   };
 
   // Cold open: while application details are still pending, Run to completion is NOT offered,

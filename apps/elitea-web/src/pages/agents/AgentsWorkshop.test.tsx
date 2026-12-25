@@ -23,7 +23,7 @@ interface Row {
 }
 
 const ROWS: readonly Row[] = [
-  { id: '1', name: 'Draft agent', status: 'draft' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Draft agent', status: 'draft' },
   { id: '2', name: 'Published agent', status: 'published' },
   { id: '3', name: 'Second draft', status: 'draft' },
 ];
@@ -50,7 +50,7 @@ function page(rows: readonly Row[], facets = { statuses: { draft: 2, published: 
 }
 
 beforeEach(() => {
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
@@ -73,7 +73,7 @@ afterEach(() => {
 
 describe('AgentsWorkshop (ADR-0051 M1)', () => {
   it('shows the status as a badge in text on every card', async () => {
-    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const cards = await screen.findAllByTestId('entity-card');
     expect(cards).toHaveLength(3);
@@ -81,7 +81,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
   });
 
   it('offers only the status and origin values that occur, with the server counts', async () => {
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-facet-statuses-draft')).toHaveTextContent('Draft (2)');
     expect(screen.getByTestId('agent-facet-statuses-published')).toHaveTextContent('Published (1)');
@@ -94,7 +94,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
   });
 
   it('names every sidebar section as a group for screen readers (Status, Origin, Sort, View)', async () => {
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     for (const name of ['Status', 'Origin', 'Sort', 'View']) {
       expect(await screen.findByRole('group', { name })).toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       }),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('agent-facet-statuses-draft'));
 
@@ -126,7 +126,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
   it('T5: the summary bar shows the active status filter and clears it when the sidebar is closed', async () => {
     const user = userEvent.setup();
     // No side panel in the tree: the sidebar is closed, so the summary bar carries the filter.
-    const { router } = renderAgentsRoute(<Applications />, '/agents/all?statuses=draft', { projectId: '9' });
+    const { router } = renderAgentsRoute(<Applications />, '/agents/all?statuses=draft', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const bar = await screen.findByTestId('agent-summary-bar');
     await waitFor(() => expect(within(bar).getByTestId('agent-summary-chip-statuses-draft')).toHaveTextContent('Status: Draft'));
@@ -141,7 +141,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
 
   it('keeps New agent one click away in the summary bar', async () => {
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
     const visited: string[] = [];
     router.subscribe('onBeforeNavigate', (event) => visited.push(event.toLocation.pathname));
 
@@ -152,7 +152,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
   });
 
   it('hides the summary bar while the sidebar is open beside the page', async () => {
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-list-sidebar');
     expect(screen.queryByTestId('agent-summary-bar')).toBeNull();
@@ -160,7 +160,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
 
   it('selects cards with ⌘-click and offers Add tag, Export and Delete in the selection section', async () => {
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const cards = await screen.findAllByTestId('entity-card');
     await user.keyboard('{Meta>}');
@@ -187,7 +187,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       }),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const cards = await screen.findAllByTestId('entity-card');
     await user.click(within(cards[0] as HTMLElement).getByRole('checkbox'));
@@ -199,7 +199,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
   });
 
   it('puts every list control in the List tab: search, New agent, Import, sort and the view switch', async () => {
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
@@ -211,7 +211,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
 
   it('opens the sidebar and focuses its search with the / key', async () => {
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-search-input');
     await user.keyboard('/');
@@ -232,7 +232,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       }),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(screen.getAllByTestId('entity-card')).toHaveLength(40));
     await user.click(await screen.findByRole('button', { name: 'Load more' }));
@@ -253,7 +253,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     );
     const user = userEvent.setup();
     const statuses = encodeURIComponent(JSON.stringify(['draft', 'published']));
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, `/agents/all?statuses=${statuses}`, { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, `/agents/all?statuses=${statuses}`, { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(seen).toContain('draft,published'));
     expect(await screen.findByTestId('agent-facet-statuses-draft')).toHaveAttribute('aria-pressed', 'true');
@@ -272,7 +272,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       ),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const cards = await screen.findAllByTestId('entity-card');
     await user.click(within(cards[0] as HTMLElement).getByRole('checkbox'));
@@ -291,13 +291,13 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     server.use(
       getGetCurrentAuthorMockHandler({ id: 5, email: 'me@example.com', name: 'Me' } as never),
       getGetApplicationMockHandler({
-        id: '1',
+        id: '00000001-0000-4000-8001-000000000000',
         name: 'Draft agent',
         description: '',
         icon: '',
         owner_id: 'user-1',
         created_at: '2026-01-01T00:00:00Z',
-        versions: [{ id: '11', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z', is_default: true }],
+        versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z', is_default: true }],
       }),
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => {
         creates += 1;
@@ -309,7 +309,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       }),
     );
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const cards = await screen.findAllByTestId('entity-card');
     expect(cards[0]).toHaveAttribute('data-variant', 'rich');
@@ -318,9 +318,9 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     // A double-click makes one conversation, not two.
     await user.dblClick(chat);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/9/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000009-0000-4000-8001-000000000000/chat/77'));
     expect(creates).toBe(1);
-    expect(JSON.stringify(participants)).toContain('"version_id":"11"');
+    expect(JSON.stringify(participants)).toContain('"version_id":"00000011-0000-4000-8001-000000000000"');
   });
 
   // Issue 3134: the Teams mode names itself and offers team actions, not agent ones.
@@ -334,7 +334,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       ]),
       http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     );
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-teams-empty')).toHaveTextContent('No teams yet');
     expect(await screen.findByTestId('teams-create')).toHaveTextContent('New team');
@@ -356,7 +356,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
         { name: 'models.applications.export_import.export', enabled: true },
       ]),
     );
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
@@ -373,7 +373,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       ]),
       http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     );
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-teams-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('teams-import-button')).toBeNull();
@@ -390,7 +390,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
       ]),
       http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     );
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('teams-create')).toBeInTheDocument();
     expect(screen.queryByTestId('teams-blueprints-open')).toBeNull();

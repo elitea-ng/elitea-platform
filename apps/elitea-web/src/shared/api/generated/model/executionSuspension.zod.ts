@@ -50,11 +50,11 @@ export const ExecutionSuspension = zod
       .string()
       .describe("One of platform, project, agent, toolkit_type."),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("Set for the project and agent scopes."),
     application_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The agent (its application id in its project). Set for the agent scope.",

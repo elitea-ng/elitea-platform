@@ -55,7 +55,7 @@ export const ListAdminAgentRegistryParams = zod.object({
   tier: AgentRiskTier.optional(),
   state: AgentCertificationState.optional(),
   owner_id: zod.int().min(1).optional(),
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
   limit: zod
     .int()
     .min(listAdminAgentRegistryParamsLimitMin)

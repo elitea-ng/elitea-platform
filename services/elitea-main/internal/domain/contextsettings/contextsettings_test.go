@@ -76,17 +76,17 @@ func TestResolveHonoursAStoredFalse(t *testing.T) {
 // summary_llm_settings.
 func TestResolveFlattensTheSummarizationDefaults(t *testing.T) {
 	name := "gpt-4o-mini"
-	projectID := 3
+	projectID := objectids.ProjectIDFromTestNumber(3)
 	target := 1024
 	resolved := contextsettings.Resolve(nil, contextsettings.UserDefaults{
 		Summarization: &contextsettings.Summarization{
 			SummaryModelName:      &name,
-			SummaryModelProjectID: new(objectids.ProjectIDFromInt64(int64(projectID))),
+			SummaryModelProjectID: &projectID,
 			TargetSummaryTokens:   &target,
 		},
 	})
 	settings := resolved.SummaryLLMSettings
-	if settings["model_name"] != name || settings["model_project_id"] != projectID ||
+	if settings["model_name"] != name || settings["model_project_id"] != projectID.String() ||
 		settings["max_tokens"] != target {
 		t.Fatalf("summary_llm_settings = %v, want the three flattened defaults", settings)
 	}

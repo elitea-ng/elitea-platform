@@ -37,13 +37,13 @@ function Composer(): ReactNode {
   const chatInput = useRef<ComponentRef<typeof NewChatInput>>(null);
   const state = useChatBoxState({
     activeParticipant: undefined, participants: [], userId: '2', conversationStarters: [], isAgentsPage: false,
-    chatInput, projectId: '7', activeParticipantVersions: undefined,
+    chatInput, projectId: '00000007-0000-4000-8001-000000000000', activeParticipantVersions: undefined,
   });
   return (
     <>
       <ChatBoxPopups
         {...buildChatBoxPopupsProps({
-          state, onChangeParticipant: undefined, existingParticipants: [], projectId: '7',
+          state, onChangeParticipant: undefined, existingParticipants: [], projectId: '00000007-0000-4000-8001-000000000000',
           onSelectUser: vi.fn(), onSelectTool: vi.fn(), onAddParticipant,
         })}
       />

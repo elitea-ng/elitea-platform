@@ -201,10 +201,10 @@ A rollback is refused with 400 when the reason is longer than 200 characters, wi
     "event_type": "api",
     "action": "application_release.rolled_back",
     "user_id": 4,
-    "project_id": 7,
+    "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
     "entity_type": "application_release",
     "entity_id": 12,
-    "entity_name": "application:31 from release:15 reason: regression in the summary step",
+    "entity_name": "application:3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f from release:15 reason: regression in the summary step",
     "status_code": 200
   }
   ```
@@ -338,12 +338,12 @@ All paths are under `/api/v2/elitea_core`, with `{p}` the project id and `{app}`
 Create an API token for a service user that holds `lifecycle.attestations.write` in the project, then have your GRC tool call:
 
 ```bash
-curl -X POST "$ELITEA_URL/api/v2/elitea_core/agent_attestations/prompt_lib/7" \
+curl -X POST "$ELITEA_URL/api/v2/elitea_core/agent_attestations/prompt_lib/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{
         "kind": "model_risk",
         "subject_type": "agent",
-        "subject_id": "31",
+        "subject_id": "3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f",
         "attester": "Model Risk Committee",
         "valid_until": "2027-10-29T00:00:00Z",
         "evidence_url": "https://grc.example.com/reviews/MR-2291",
@@ -351,7 +351,7 @@ curl -X POST "$ELITEA_URL/api/v2/elitea_core/agent_attestations/prompt_lib/7" \
       }'
 ```
 
-To mark an agent due from an ML-monitoring tool, call `POST agent_registry/prompt_lib/7/31/mark_due` with `{"reason": "output drift above threshold"}`.
+To mark an agent due from an ML-monitoring tool, call `POST agent_registry/prompt_lib/<project GUID>/<agent GUID>/mark_due` with `{"reason": "output drift above threshold"}`.
 
 ## Governance evidence
 

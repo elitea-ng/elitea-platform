@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -146,13 +147,13 @@ func TestMutationUpdateAppliesTheDescriptionRule(t *testing.T) {
 	service := &CurrentConfigurationMutationService{normalizer: CurrentPoVDataNormalizer{}}
 	schema := map[string]any{"properties": map[string]any{}}
 
-	normalized, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, 7, 1,
+	normalized, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), 1,
 		"llm_model", schema, map[string]any{"name": "m", "description": " Short "})
 	if err != nil || normalized["description"] != "Short" {
 		t.Fatalf("normalized = %v, err = %v", normalized, err)
 	}
 
-	_, err = service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, 7, 1,
+	_, err = service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), 1,
 		"llm_model", schema, map[string]any{"name": "m", "description": strings.Repeat("x", 41)})
 	var mutationErr *CurrentConfigurationMutationError
 	if !errors.As(err, &mutationErr) || mutationErr.Field != "data.description" {
@@ -187,15 +188,15 @@ func TestPinnedModelSchemaDeclaresTheDescription(t *testing.T) {
 
 func TestModelCatalogueCarriesTheDescriptionForLLMOnly(t *testing.T) {
 	description := "Fast"
-	item := CurrentModelCatalogItem{Name: "m", ProjectID: 7, Description: &description}
+	item := CurrentModelCatalogItem{Name: "m", ProjectID: objectids.ProjectIDFromTestNumber(7), Description: &description}
 	llm := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1, ProjectItems: []CurrentModelCatalogItem{item},
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), ProjectItems: []CurrentModelCatalogItem{item},
 	})
 	if len(llm.Items) != 1 || llm.Items[0].Description == nil || *llm.Items[0].Description != "Fast" {
 		t.Fatalf("llm items = %+v, want the description", llm.Items)
 	}
 	embedding := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
-		Section: CurrentModelSectionEmbedding, ProjectID: 7, PublicProjectID: 1, ProjectItems: []CurrentModelCatalogItem{item},
+		Section: CurrentModelSectionEmbedding, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), ProjectItems: []CurrentModelCatalogItem{item},
 	})
 	if len(embedding.Items) != 1 || embedding.Items[0].Description != nil {
 		t.Fatalf("embedding items = %+v, want no description", embedding.Items)

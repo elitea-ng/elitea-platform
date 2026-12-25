@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -16,13 +15,13 @@ import (
 // trustedSkillPublishers reads the projects an administrator trusts as skill
 // publishers (`skill_publishing.trusted_skill_publisher_project_ids`). An
 // unreadable setting trusts nobody: a failure must never read as trusted.
-func trustedSkillPublishers(ctx context.Context, pool *pgxpool.Pool) map[int64]struct{} {
+func trustedSkillPublishers(ctx context.Context, pool *pgxpool.Pool) map[objectids.ProjectID]struct{} {
 	values, err := platformconfig.Load(ctx, pool, platformconfig.SectionSkillPublishing)
 	if err != nil {
 		return nil
 	}
-	ids := values.Ints(platformconfig.KeyTrustedSkillPublisherProjectIDs)
-	trusted := make(map[int64]struct{}, len(ids))
+	ids := platformconfig.ObjectIDs[objectids.ProjectID](values, platformconfig.KeyTrustedSkillPublisherProjectIDs)
+	trusted := make(map[objectids.ProjectID]struct{}, len(ids))
 	for _, id := range ids {
 		trusted[id] = struct{}{}
 	}
@@ -34,33 +33,33 @@ func trustedSkillPublishers(ctx context.Context, pool *pgxpool.Pool) map[int64]s
 // the state a skill list row and a skill read carry, so no client asks once per
 // row. A skill with no base version has no entry. Trust applies to the base
 // text, the same text the trust routes name by revision.
-func skillTrustStates(ctx context.Context, pool *pgxpool.Pool, schema, projectID string, ids []int64) (map[int64]skills.SkillTrust, error) {
-	states := make(map[int64]skills.SkillTrust, len(ids))
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if len(ids) == 0 || err != nil || project <= 0 {
+func skillTrustStates(ctx context.Context, pool *pgxpool.Pool, schema, projectID string, ids []objectids.SkillID) (map[objectids.SkillID]skills.SkillTrust, error) {
+	states := make(map[objectids.SkillID]skills.SkillTrust, len(ids))
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if len(ids) == 0 || !ok {
 		return states, nil
 	}
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
 SELECT skill_id, COALESCE(meta ->> 'parent_project_id', ''), COALESCE(instructions, '')
-FROM %s.skill_versions WHERE skill_id = ANY($1::bigint[]) AND name = 'base'`, schema), ids)
+FROM %s.skill_versions WHERE skill_id = ANY($1::uuid[]) AND name = 'base'`, schema), ids)
 	if err != nil {
 		return nil, fmt.Errorf("skill trust states: read lineage: %w", err)
 	}
 	defer rows.Close()
-	text := make(map[int64]string, len(ids))
+	text := make(map[objectids.SkillID]string, len(ids))
 	publishers := trustedSkillPublishers(ctx, pool)
 	for rows.Next() {
-		var id int64
+		var id objectids.SkillID
 		var parent, instructions string
 		if err := rows.Scan(&id, &parent, &instructions); err != nil {
 			return nil, fmt.Errorf("skill trust states: scan lineage: %w", err)
 		}
-		publisher, foreign := domain.Foreign(parent, objectids.ProjectIDFromInt64(project))
+		publisher, foreign := domain.Foreign(parent, project)
 		state := skills.SkillTrust{Foreign: foreign, State: "not_required"}
 		if foreign {
 			state.State = "untrusted"
-			if publisher > 0 {
-				state.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
+			if publisher.Valid() {
+				state.PublisherProjectID = &publisher
 			}
 			if domain.PublisherTrusted(publisher, publishers) {
 				// An administrator trusts this publisher: no per-project review is asked for.
@@ -77,19 +76,19 @@ FROM %s.skill_versions WHERE skill_id = ANY($1::bigint[]) AND name = 'base'`, sc
 	if len(text) == 0 {
 		return states, nil
 	}
-	foreignIDs := make([]int64, 0, len(text))
+	foreignIDs := make([]objectids.SkillID, 0, len(text))
 	for id := range text {
 		foreignIDs = append(foreignIDs, id)
 	}
 	trusted, err := pool.Query(ctx, fmt.Sprintf(`
-SELECT skill_id, revision FROM %s.skill_trust WHERE skill_id = ANY($1::bigint[]) AND revoked_at IS NULL`, schema), foreignIDs)
+SELECT skill_id, revision FROM %s.skill_trust WHERE skill_id = ANY($1::uuid[]) AND revoked_at IS NULL`, schema), foreignIDs)
 	if err != nil {
 		return nil, fmt.Errorf("skill trust states: read trust: %w", err)
 	}
 	defer trusted.Close()
-	active := map[int64][]string{}
+	active := map[objectids.SkillID][]string{}
 	for trusted.Next() {
-		var id int64
+		var id objectids.SkillID
 		var revision string
 		if err := trusted.Scan(&id, &revision); err != nil {
 			return nil, fmt.Errorf("skill trust states: scan trust: %w", err)
@@ -110,10 +109,10 @@ SELECT skill_id, revision FROM %s.skill_trust WHERE skill_id = ANY($1::bigint[])
 }
 
 // withTrust sets Trust on each of items that has a state.
-func withTrust(items []skills.Skill, states map[int64]skills.SkillTrust) {
+func withTrust(items []skills.Skill, states map[objectids.SkillID]skills.SkillTrust) {
 	for i := range items {
-		id, err := strconv.ParseInt(items[i].ID, 10, 64)
-		if err != nil {
+		id, ok := objectids.Param[objectids.SkillID](items[i].ID)
+		if !ok {
 			continue
 		}
 		if state, ok := states[id]; ok {

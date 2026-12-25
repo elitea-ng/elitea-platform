@@ -39,7 +39,7 @@ jest.mock('expo-router', () => {
     }
     return p.options?.headerRight?.() ?? null;
   };
-  return { useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen }, router: { replace: jest.fn() } };
+  return { useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/api/__fixtures__/chat13').CAPTURE.conversationId }), Stack: { Screen }, router: { replace: jest.fn() } };
 });
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -75,7 +75,7 @@ jest.mock('expo-file-system', () => {
 });
 
 const P = CAPTURE.projectId;
-const ROUTE = `/elitea_core/conversation_export/prompt_lib/${P}/3`;
+const ROUTE = `/elitea_core/conversation_export/prompt_lib/${P}/${CAPTURE.conversationId}`;
 const md = (status = 200) => ({ status, raw: new TextEncoder().encode(exportMarkdown), headers: exportHeaders });
 
 beforeEach(() => {
@@ -95,18 +95,18 @@ describe('exportConversation (captured)', () => {
   it('reads the Markdown document and names the file from Content-Disposition', async () => {
     const server = fakeServer();
     server.on('GET', ROUTE, md());
-    await expect(fetchTranscriptMarkdown(P, '3', server.client)).resolves.toEqual({ markdown: exportMarkdown, fileName: 'Quick_wins_capture.md' });
+    await expect(fetchTranscriptMarkdown(P, CAPTURE.conversationId, server.client)).resolves.toEqual({ markdown: exportMarkdown, fileName: 'Quick_wins_capture.md' });
     expect(server.requests[0].url.searchParams.get('format')).toBe('md');
   });
 
   it('a 400 is a conversation too long for one document (never a truncated export)', async () => {
     const server = fakeServer();
     server.on('GET', ROUTE, { status: 400, body: exportBadFormat }, { status: 403, body: {} }, { status: 404, body: {} });
-    const tooLong = await fetchTranscriptMarkdown(P, '3', server.client).catch((e: unknown) => e);
+    const tooLong = await fetchTranscriptMarkdown(P, CAPTURE.conversationId, server.client).catch((e: unknown) => e);
     expect(tooLong).toMatchObject({ reason: 'too_long' });
     expect(exportErrorText(tooLong)).toMatch(/web app/);
-    await expect(fetchTranscriptMarkdown(P, '3', server.client)).rejects.toMatchObject({ reason: 'not_allowed' });
-    await expect(fetchTranscriptMarkdown(P, '3', server.client)).rejects.toMatchObject({ reason: 'not_available' });
+    await expect(fetchTranscriptMarkdown(P, CAPTURE.conversationId, server.client)).rejects.toMatchObject({ reason: 'not_allowed' });
+    await expect(fetchTranscriptMarkdown(P, CAPTURE.conversationId, server.client)).rejects.toMatchObject({ reason: 'not_available' });
   });
 
   it('file names are one safe segment', () => {
@@ -133,7 +133,7 @@ describe('shareTranscript', () => {
         throw new Error('sheet failed');
       },
     };
-    await expect(shareTranscript(P, '3', deps)).rejects.toThrow('sheet failed');
+    await expect(shareTranscript(P, CAPTURE.conversationId, deps)).rejects.toThrow('sheet failed');
     expect(order).toEqual([
       'sweep',
       `write Quick_wins_capture.md ${exportMarkdown.length}`,
@@ -146,7 +146,7 @@ describe('shareTranscript', () => {
     const rnShare = jest.spyOn(Share, 'share');
     const shareAsync = jest.mocked(Sharing.shareAsync);
     shareAsync.mockClear();
-    await shareTranscript(P, '3', {
+    await shareTranscript(P, CAPTURE.conversationId, {
       platform: 'android',
       sweep: () => {},
       fetchTranscript: async () => ({ markdown: exportMarkdown, fileName: 'Quick_wins_capture.md' }),
@@ -171,15 +171,15 @@ describe('shareTranscript', () => {
         order.push('share');
       },
     };
-    await shareTranscript(P, '3', deps);
-    await expect(shareTranscript(P, '3', { ...deps, share: async () => Promise.reject(new Error('no target')) })).rejects.toThrow('no target');
+    await shareTranscript(P, CAPTURE.conversationId, deps);
+    await expect(shareTranscript(P, CAPTURE.conversationId, { ...deps, share: async () => Promise.reject(new Error('no target')) })).rejects.toThrow('no target');
     expect(order).toEqual(['sweep', 'share', 'sweep']);
   });
 
   it('share-out revoked while the transcript downloads: nothing is written or shared', async () => {
     const writeTemp = jest.fn();
     const share = jest.fn();
-    const error = await shareTranscript(P, '3', {
+    const error = await shareTranscript(P, CAPTURE.conversationId, {
       sweep: () => {},
       fetchTranscript: async () => {
         setPolicy({ ...STRICT_DEFAULTS, allow_share_out: false }, 'server');
@@ -201,7 +201,7 @@ describe('shareTranscript', () => {
     setSession({ workspaceId: 'w1' });
     const writeTemp = jest.fn();
     const share = jest.fn();
-    const error = await shareTranscript(P, '3', {
+    const error = await shareTranscript(P, CAPTURE.conversationId, {
       sweep: () => {},
       fetchTranscript: async () => {
         setSession(patch);
@@ -218,7 +218,7 @@ describe('shareTranscript', () => {
   it('writes nothing when the server refuses', async () => {
     const writeTemp = jest.fn();
     await expect(
-      shareTranscript(P, '3', { sweep: () => {}, fetchTranscript: async () => Promise.reject(new ExportError('too_long')), writeTemp }),
+      shareTranscript(P, CAPTURE.conversationId, { sweep: () => {}, fetchTranscript: async () => Promise.reject(new ExportError('too_long')), writeTemp }),
     ).rejects.toBeInstanceOf(ExportError);
     expect(writeTemp).not.toHaveBeenCalled();
   });
@@ -237,8 +237,8 @@ describe('Export in the thread header', () => {
   function install(contract: '1.1' | '1.3'): FakeServer {
     const server = fakeServer();
     globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: conversationDetail13 });
-    server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`, { status: 200, body: conversationDetail13 });
+    server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${CAPTURE.conversationId}`, { status: 200, body: { total: 0, rows: [] } });
     server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
     server.on('GET', ROUTE, md());
     setWorkspaceInfo({

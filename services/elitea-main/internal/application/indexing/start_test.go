@@ -5,14 +5,16 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestStartRequestValidateAndClone(t *testing.T) {
 	model := "gpt-test"
 	request := StartRequest{
-		ProjectID:            7,
+		ProjectID:            objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:          11,
-		ToolkitID:            19,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       []byte(`{"index_name":"docs"}`),
 		RequestedLLMModel:    &model,
 		RequestedLLMSettings: []byte(`{"temperature":0.1}`),
@@ -36,14 +38,14 @@ func TestStartRequestValidateAndClone(t *testing.T) {
 
 func TestStartRequestRejectsUnboundedOrNonObjectInputs(t *testing.T) {
 	valid := StartRequest{
-		ProjectID:            1,
+		ProjectID:            objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:          2,
-		ToolkitID:            3,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(3),
 		ToolParameters:       []byte(`{"index_name":"docs"}`),
 		RequestedLLMSettings: []byte(`{}`),
 	}
 	tests := []StartRequest{
-		func() StartRequest { value := valid; value.ProjectID = 0; return value }(),
+		func() StartRequest { value := valid; value.ProjectID = objectids.ProjectID{}; return value }(),
 		func() StartRequest { value := valid; value.ToolParameters = []byte(`{}`); return value }(),
 		func() StartRequest { value := valid; value.ToolParameters = []byte(`[]`); return value }(),
 		func() StartRequest { value := valid; value.RequestedLLMSettings = []byte(`null`); return value }(),
@@ -77,9 +79,9 @@ func TestStartRequestRejectsUnboundedOrNonObjectInputs(t *testing.T) {
 
 func TestStartRequestAcceptsCurrentOneToThirtyTwoRuneIndexNames(t *testing.T) {
 	valid := StartRequest{
-		ProjectID:            1,
+		ProjectID:            objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:          2,
-		ToolkitID:            3,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(3),
 		RequestedLLMSettings: []byte(`{}`),
 	}
 	for _, name := range []string{"a", strings.Repeat("x", MaxCurrentIndexNameRunes), "індекс"} {

@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -49,7 +50,7 @@ func (f *fakeVerifiedSkillReader) GetVersionFileVerified(
 	maxBytes uint32,
 	allowBinary bool,
 ) (v2skills.VerifiedSkillFileSlice, error) {
-	if projectID != "7" || skillID != "1" || versionID != "1" {
+	if projectID != "00000000-0000-0000-0000-000000000007" || skillID != "00000000-0000-0000-0000-000000000001" || versionID != "00000000-0000-0000-0000-000000000001" {
 		return v2skills.VerifiedSkillFileSlice{}, apierr.NotFound("skill version not found")
 	}
 	if expectedManifestSHA256 == "" || expectedManifestSHA256 != f.manifestSHA {
@@ -102,7 +103,7 @@ func (f *fakeVerifiedSkillReader) GetVersionFileVerified(
 type skillPermResolver struct{}
 
 func (skillPermResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
-	if projectID == "7" && user.UserID == "11" {
+	if projectID == "00000000-0000-0000-0000-000000000007" && user.UserID == "11" {
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
 	}
 	return auth.PermissionResolution{}, nil
@@ -123,7 +124,7 @@ func (skillRunTokenValidator) ValidateRunToken(_ context.Context, token, audienc
 	if audience != runtoken.AudienceArtifacts || token != "elmrt_skill_p7" {
 		return auth.User{}, runtoken.Binding{}, errors.New("invalid run token")
 	}
-	return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 7, ExecutionID: "exec-7"}, nil
+	return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
 }
 
 func startWithSkillHandler(t *testing.T, pki *grpcauthtest.PKI, skillHandler http.Handler) string {
@@ -188,9 +189,9 @@ func TestReadSkillFileEndToEndThroughInternalSkillRoute(t *testing.T) {
 
 	t.Run("reads text slice with query params preserved", func(t *testing.T) {
 		resp, err := tools.ReadSkillFile(bearer(context.Background(), "elmrt_skill_p7"), &runtimev1.ReadSkillFileRequestV1{
-			ProjectId:      7,
-			SkillId:        1,
-			SkillVersionId: 1,
+			ProjectId:      "00000000-0000-0000-0000-000000000007",
+			SkillId:        "00000000-0000-0000-0000-000000000001",
+			SkillVersionId: "00000000-0000-0000-0000-000000000001",
 			ManifestSha256: manifest,
 			Path:           "references/guide.md",
 			OffsetBytes:    2,
@@ -209,9 +210,9 @@ func TestReadSkillFileEndToEndThroughInternalSkillRoute(t *testing.T) {
 
 	t.Run("reads binary file only when allow_binary is true", func(t *testing.T) {
 		resp, err := tools.ReadSkillFile(bearer(context.Background(), "elmrt_skill_p7"), &runtimev1.ReadSkillFileRequestV1{
-			ProjectId:      7,
-			SkillId:        1,
-			SkillVersionId: 1,
+			ProjectId:      "00000000-0000-0000-0000-000000000007",
+			SkillId:        "00000000-0000-0000-0000-000000000001",
+			SkillVersionId: "00000000-0000-0000-0000-000000000001",
 			ManifestSha256: manifest,
 			Path:           "assets/template-banner.png",
 			AllowBinary:    true,
@@ -227,9 +228,9 @@ func TestReadSkillFileEndToEndThroughInternalSkillRoute(t *testing.T) {
 	t.Run("manifest drift propagates 409 refusal", func(t *testing.T) {
 		var trailer metadata.MD
 		_, err := tools.ReadSkillFile(bearer(context.Background(), "elmrt_skill_p7"), &runtimev1.ReadSkillFileRequestV1{
-			ProjectId:      7,
-			SkillId:        1,
-			SkillVersionId: 1,
+			ProjectId:      "00000000-0000-0000-0000-000000000007",
+			SkillId:        "00000000-0000-0000-0000-000000000001",
+			SkillVersionId: "00000000-0000-0000-0000-000000000001",
 			ManifestSha256: strings.Repeat("b", 64),
 			Path:           "references/guide.md",
 		}, grpc.Trailer(&trailer))
@@ -246,9 +247,9 @@ func TestReadSkillFileEndToEndThroughInternalSkillRoute(t *testing.T) {
 	t.Run("rejects traversal and query/fragment smuggling", func(t *testing.T) {
 		for _, badPath := range []string{"references/guide.md?foo=1", "references/guide.md#frag", "../references/guide.md", "references/%2e%2e/x"} {
 			_, err := tools.ReadSkillFile(bearer(context.Background(), "elmrt_skill_p7"), &runtimev1.ReadSkillFileRequestV1{
-				ProjectId:      7,
-				SkillId:        1,
-				SkillVersionId: 1,
+				ProjectId:      "00000000-0000-0000-0000-000000000007",
+				SkillId:        "00000000-0000-0000-0000-000000000001",
+				SkillVersionId: "00000000-0000-0000-0000-000000000001",
 				ManifestSha256: manifest,
 				Path:           badPath,
 			})

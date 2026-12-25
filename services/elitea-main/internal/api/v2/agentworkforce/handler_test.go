@@ -52,7 +52,7 @@ func (f *fakeStore) ListProposals(context.Context, objectids.ProjectID, repos.Wo
 func serve(t *testing.T, store *fakeStore, manager bool, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	handler := NewHandler(store, func(_ *http.Request, projectID, permission string) (bool, error) {
-		return manager && projectID == "7" && permission == ManagePermission, nil
+		return manager && projectID == objectids.ProjectIDFromTestNumber(7).String() && permission == ManagePermission, nil
 	})
 	router := chi.NewRouter()
 	router.Get(ProposalsPath, handler.List)
@@ -69,61 +69,86 @@ func serve(t *testing.T, store *fakeStore, manager bool, method, path, body stri
 
 func TestProposeCarriesTheManagerFlagAndTheInput(t *testing.T) {
 	store := &fakeStore{}
-	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals",
-		`{"application_id":9,"stage":"demote","rationale":"poor","narrowing":{"remove_lead":true}}`)
+	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals",
+		`{"application_id":"00000000-0000-0000-0000-000000000009","stage":"demote","rationale":"poor","narrowing":{"remove_lead":true}}`)
 	if got.Code != http.StatusCreated {
 		t.Fatalf("status %d %s", got.Code, got.Body)
 	}
-	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != 4 || store.proposed.ApplicationID != 9 ||
+	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != 4 || store.proposed.ApplicationID != objectids.ApplicationIDFromTestNumber(9) ||
 		store.proposed.Input.Stage != agentworkforce.StageDemote || !store.proposed.Input.Narrowing.RemoveLead {
 		t.Fatalf("proposed %+v", store.proposed)
 	}
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals", `{"application_id":9,"stage":"watch","rationale":"x","extra":1}`); got.Code != http.StatusBadRequest {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals", `{"application_id":"00000000-0000-0000-0000-000000000009","stage":"watch","rationale":"x","extra":1}`); got.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown field: %d", got.Code)
 	}
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals", `{"stage":"watch","rationale":"x"}`); got.Code != http.StatusBadRequest {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals", `{"stage":"watch","rationale":"x"}`); got.Code != http.StatusBadRequest {
 		t.Fatalf("no application: %d", got.Code)
 	}
 }
 
 func TestDecisionsMapRefusalsAndAcceptAnEmptyBody(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals/3/approve", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", ""); got.Code != http.StatusOK {
 		t.Fatalf("empty body: %d %s", got.Code, got.Body)
 	}
 	if store.decided.ProposalID != 3 || store.decided.Actor.Manager {
 		t.Fatalf("decided %+v", store.decided)
 	}
-	serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals/3/approve", `{"confirm_nested":true,"note":"ok"}`)
+	serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", `{"confirm_nested":true,"note":"ok"}`)
 	if !store.decided.ConfirmNested || store.decided.Note != "ok" || !store.decided.Actor.Manager {
 		t.Fatalf("decided %+v", store.decided)
 	}
 	store.refuse = &agentworkforce.Refusal{Code: agentworkforce.ConfirmNestedCode, Message: "confirm", Detail: map[string]any{"nested_by": []int{1}}}
-	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals/3/approve", "")
+	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", "")
 	var body map[string]any
 	_ = json.Unmarshal(got.Body.Bytes(), &body)
 	if got.Code != http.StatusConflict || body["code"] != agentworkforce.ConfirmNestedCode || body["nested_by"] == nil {
 		t.Fatalf("refusal %d %v", got.Code, body)
 	}
 	store.refuse = agentworkforce.Refuse(agentworkforce.ForbiddenCode, "no")
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/agents/9/reinstate", ""); got.Code != http.StatusForbidden {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/reinstate", ""); got.Code != http.StatusForbidden {
 		t.Fatalf("forbidden: %d", got.Code)
 	}
 }
 
 func TestAppealDecisionAndListValidation(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/7/proposals/3/appeal/decide", `{"grant":true}`); got.Code != http.StatusOK || !store.appeal.Grant {
+	if got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/appeal/decide", `{"grant":true}`); got.Code != http.StatusOK || !store.appeal.Grant {
 		t.Fatalf("appeal %d %+v", got.Code, store.appeal)
 	}
-	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/7/proposals?status=open", ""); got.Code != http.StatusBadRequest {
+	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=open", ""); got.Code != http.StatusBadRequest {
 		t.Fatalf("status=open: %d", got.Code)
 	}
-	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/7/proposals?status=all&application_id=9", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=all&application_id=00000000-0000-0000-0000-000000000009", ""); got.Code != http.StatusOK {
 		t.Fatalf("status=all: %d", got.Code)
 	}
-	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/x/proposals", ""); got.Code != http.StatusBadRequest {
+	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/x/proposals", ""); got.Code != http.StatusNotFound {
 		t.Fatalf("bad project: %d", got.Code)
+	}
+}
+
+// A number, upper case, the nil GUID, an empty id and a GUID nobody has in the
+// address answer the same: the same status and the same body.
+func TestAMalformedAgentIdAnswersLikeAnUnknownOne(t *testing.T) {
+	const project = "00000000-0000-0000-0000-000000000007"
+	unknown := "00000000-0000-0000-0000-000000000099"
+	for _, tail := range []string{"", "/impact"} {
+		want := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+project+"/agents/"+unknown+tail)
+		if want.Code != http.StatusNotFound {
+			t.Fatalf("an unknown agent%s: %d %s", tail, want.Code, want.Body)
+		}
+		for _, bad := range []string{"9", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000", "x"} {
+			got := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+project+"/agents/"+bad+tail)
+			if got.Code != want.Code || got.Body.String() != want.Body.String() {
+				t.Errorf("agent %q%s: %d %s, want %d %s", bad, tail, got.Code, got.Body, want.Code, want.Body)
+			}
+		}
+		for _, bad := range []string{"1", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+			got := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+bad+"/agents/"+unknown+tail)
+			if got.Code != want.Code || got.Body.String() != want.Body.String() {
+				t.Errorf("project %q%s: %d %s, want %d %s", bad, tail, got.Code, got.Body, want.Code, want.Body)
+			}
+		}
 	}
 }
 
@@ -132,9 +157,14 @@ type readStore struct {
 	fakeStore
 	ownerID int64
 	read    []string
+	// gone: no agent exists; Agent answers the refusal of the repository.
+	gone bool
 }
 
 func (f *readStore) Agent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceAgent, error) {
+	if f.gone {
+		return repos.WorkforceAgent{}, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist.")
+	}
 	return repos.WorkforceAgent{ApplicationID: applicationID, BusinessOwnerID: f.ownerID, State: "active"}, nil
 }
 
@@ -144,12 +174,15 @@ func (f *readStore) Scorecards(context.Context, objectids.ProjectID, objectids.A
 }
 
 func (f *readStore) Impact(context.Context, objectids.ProjectID, objectids.ApplicationID) (repos.WorkforceImpact, error) {
+	if f.gone {
+		return repos.WorkforceImpact{}, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist.")
+	}
 	f.read = append(f.read, "impact")
 	return repos.WorkforceImpact{}, nil
 }
 
 func (f *readStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error) {
-	return repos.WorkforceProposal{ID: proposalID, ApplicationID: 9, Rationale: "secret"}, nil
+	return repos.WorkforceProposal{ID: proposalID, ApplicationID: objectids.ApplicationIDFromTestNumber(9), Rationale: "secret"}, nil
 }
 
 func (f *readStore) ListProposals(context.Context, objectids.ProjectID, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
@@ -180,11 +213,11 @@ func serveRead(t *testing.T, store *readStore, manager bool, path string) *httpt
 // managers and the agent's owner, not by everyone who can list agents.
 func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	reads := []string{
-		"/agent_workforce/prompt_lib/7/agents/9/scorecards",
-		"/agent_workforce/prompt_lib/7/agents/9/impact",
-		"/agent_workforce/prompt_lib/7/proposals/3",
-		"/agent_workforce/prompt_lib/7/proposals?application_id=9",
-		"/agent_workforce/prompt_lib/7/proposals",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/scorecards",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/impact",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?application_id=00000000-0000-0000-0000-000000000009",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals",
 	}
 	for _, path := range reads {
 		stranger := &readStore{ownerID: 5}
@@ -209,7 +242,7 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	}
 	// The ladder state stays visible; the scorecard does not.
 	stranger := &readStore{ownerID: 5}
-	got := serveRead(t, stranger, false, "/agent_workforce/prompt_lib/7/agents/9")
+	got := serveRead(t, stranger, false, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009")
 	var view map[string]any
 	_ = json.Unmarshal(got.Body.Bytes(), &view)
 	if got.Code != http.StatusOK || view["scorecard"] != nil || len(stranger.read) != 0 {

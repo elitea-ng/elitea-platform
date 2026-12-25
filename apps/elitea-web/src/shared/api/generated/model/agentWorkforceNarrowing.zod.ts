@@ -51,7 +51,7 @@ export const agentWorkforceNarrowingToolkitTypeCeilingMax = 50;
 export const AgentWorkforceNarrowing = zod
   .object({
     remove_toolkit_ids: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .max(agentWorkforceNarrowingRemoveToolkitIdsMax)
       .optional(),
     memory_review: zod

@@ -8,7 +8,8 @@ package personalproject_test
 
 import (
 	"context"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,13 +19,13 @@ import (
 
 func seedProjectRow(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) string {
 	t.Helper()
-	var id int64
+	var id objectids.ProjectID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO centry.project (name, owner_id, plugins, create_success)
 		 VALUES ($1, $2, '{}', true) RETURNING id`, name, ownerID).Scan(&id); err != nil {
 		t.Fatalf("seed project %q: %v", name, err)
 	}
-	return strconv.FormatInt(id, 10)
+	return id.String()
 }
 
 func TestIsOwnPersonalProject(t *testing.T) {
@@ -54,7 +55,11 @@ func TestIsOwnPersonalProject(t *testing.T) {
 		{"personal name, other owner", renamed, owner, false},
 		{"personal name, owner is not the name's user", renamed, other, false},
 		{"name of another user id", squatted, other, false},
-		{"unknown project", "999999", owner, false},
+		{"unknown project", objectids.ProjectIDFromTestNumber(999999).String(), owner, false},
+		{"a number", "999999", owner, false},
+		{"upper case", strings.ToUpper(personal), owner, false},
+		{"the nil GUID", "00000000-0000-0000-0000-000000000000", owner, false},
+		{"empty", "", owner, false},
 		{"malformed project id", "x7", owner, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

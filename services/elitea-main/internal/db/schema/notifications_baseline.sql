@@ -12,7 +12,7 @@ CREATE TABLE centry.notifications (
     is_seen boolean NOT NULL,
     -- shared/0316_notifications_platform_scope.sql: NULL is a platform
     -- notification that no project owns (issue 2485).
-    project_id integer,
+    project_id uuid,
     user_id integer NOT NULL,
     meta jsonb NOT NULL,
     event_type varchar NOT NULL,

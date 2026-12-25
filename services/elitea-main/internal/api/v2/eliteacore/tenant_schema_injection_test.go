@@ -27,6 +27,9 @@ var injectionProjectIDs = []string{
 	"abc",
 	"-1",
 	"1 OR 1=1",
+	"1",
+	"00000000-0000-0000-0000-000000000001\"; DROP TABLE centry.project; --",
+	"00000000-0000-0000-0000-00000000000g",
 }
 
 // schemaFirstHandlers are the handlers that resolve the tenant schema before
@@ -42,6 +45,19 @@ func schemaFirstHandlers(h *eliteacore.Handler) map[string]http.HandlerFunc {
 		"ApplicationRelation": h.ApplicationRelation,
 		"GetCollection":       h.GetCollection,
 	}
+}
+
+// refusalStatus is what each handler answers to a project id that is no GUID
+// (guide 14.4: such an id answers like an unknown project, 404). Either way the
+// id reaches no statement, which is what the test below measures.
+func refusalStatus(handler string) int {
+	// The category taxonomy is global (ADR-0068): the handler reads no schema
+	// from the path, so the id reaches no statement and the answer is the same
+	// for every id. The body checks below still apply.
+	if handler == "AgentCategories" {
+		return http.StatusOK
+	}
+	return http.StatusNotFound
 }
 
 // TestHandlersRefuseAProjectIDThatLeavesTheIdentifier is the handler-level
@@ -67,12 +83,12 @@ func TestHandlersRefuseAProjectIDThatLeavesTheIdentifier(t *testing.T) {
 				w := httptest.NewRecorder()
 				handler(w, newRequest(http.MethodGet, "/", map[string]string{
 					"projectID":     projectID,
-					"applicationID": "1",
-					"versionID":     "1",
-					"collectionID":  "1",
+					"applicationID": projectOf(1).String(),
+					"versionID":     projectOf(1).String(),
+					"collectionID":  projectOf(1).String(),
 				}, nil))
 
-				assertStatus(t, w, http.StatusBadRequest)
+				assertStatus(t, w, refusalStatus(name))
 
 				body := w.Body.String()
 				// The refusal must not echo the caller's text back, and it must
@@ -88,7 +104,7 @@ func TestHandlersRefuseAProjectIDThatLeavesTheIdentifier(t *testing.T) {
 }
 
 // TestHandlersAcceptARealProjectID proves the refusal is not simply "refuse
-// everything": a plain decimal project id still reaches the query, which with
+// everything": a project GUID still reaches the query, which with
 // a nil pool means it gets past validation rather than being answered 400.
 func TestHandlersAcceptARealProjectID(t *testing.T) {
 	for name, handler := range schemaFirstHandlers(newHandler()) {
@@ -101,14 +117,14 @@ func TestHandlersAcceptARealProjectID(t *testing.T) {
 
 			w := httptest.NewRecorder()
 			handler(w, newRequest(http.MethodGet, "/", map[string]string{
-				"projectID":     "1",
-				"applicationID": "1",
-				"versionID":     "1",
-				"collectionID":  "1",
+				"projectID":     projectOf(1).String(),
+				"applicationID": projectOf(1).String(),
+				"versionID":     projectOf(1).String(),
+				"collectionID":  projectOf(1).String(),
 			}, nil))
 
-			if w.Code == http.StatusBadRequest {
-				t.Errorf("%s refused project id 1, which is a real project id: %s", name, w.Body.String())
+			if w.Code == http.StatusBadRequest || w.Code == http.StatusNotFound {
+				t.Errorf("%s refused a real project GUID: %s", name, w.Body.String())
 			}
 		})
 	}

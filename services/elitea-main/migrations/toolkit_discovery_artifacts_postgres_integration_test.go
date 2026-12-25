@@ -9,7 +9,6 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"io"
 	"net/url"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"sync"
@@ -23,9 +22,9 @@ import (
 // This test applies the authoritative migration corpus to an isolated database.
 // It exercises real PostgreSQL locks and retries, without worker or HTTP traffic.
 func TestToolkitDiscoveryArtifactAtomicReplayAndFencing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx := context.Background()
-	project := seedToolRunProject(t, pool)
+	project := seedConvertedToolRunProject(t, pool)
 	bundle := seedToolRunInputBundle(t, pool, project)
 	require.NoError(t, insertToolRunExecutionJob(ctx, pool, "discovery", "toolkit.available_tools.v1", project, bundle))
 	settings := []byte(`{"selected_tools":[]}`)
@@ -61,7 +60,7 @@ func TestToolkitDiscoveryArtifactAtomicReplayAndFencing(t *testing.T) {
 	bundleHash := sha256.Sum256([]byte("manifest"))
 	commandBytes, err := proto.Marshal(&runtimev1.WorkerCommandV1{
 		CommandId: "discovery:command", ExecutionId: "discovery", Generation: 1, TenantId: "tenant-1",
-		ResourceProjectId: strconv.FormatInt(project, 10), ProjectionProjectId: strconv.FormatInt(project, 10), CapabilityId: "toolkit.available_tools.v1",
+		ResourceProjectId: project, ProjectionProjectId: project, CapabilityId: "toolkit.available_tools.v1",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: bundle, Digest: &runtimev1.DigestV1{Algorithm: runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256, Value: bundleHash[:]}},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitAvailableTools{ToolkitAvailableTools: &runtimev1.ToolkitAvailableToolsCommandV1{ToolkitType: "mcp_records", SettingsEntryId: "settings"}},
 	})

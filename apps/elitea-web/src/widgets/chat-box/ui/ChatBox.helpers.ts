@@ -16,11 +16,11 @@ import type { CreatedParticipantChannel, NewChatTemplateRequest } from '@/shared
 import type { ChatBoxHandlerDeps } from './hooks/useChatBoxHandlers';
 import type { UseChatBoxDataParams } from './hooks/useChatBoxData';
 import type { UseChatBoxStateParams } from './hooks/useChatBoxState';
-import type { ChatId, ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 
 /** `ChatBox`'s `activeConversation` prop shape — defined here (not in `ChatBox.tsx`) so the several `ChatBox.helpers.ts` builder functions that read it (`buildChatBoxDataParams`/`buildChatBoxHandlerDeps`/etc.) don't need a reverse import back into `ChatBox.tsx`. */
 export interface ChatBoxActiveConversation {
-  readonly id?: string | number; readonly uuid?: string; readonly name?: string;
+  readonly id?: string; readonly uuid?: string; readonly name?: string;
   readonly isNew?: boolean; readonly participants?: unknown[];
   readonly message_groups?: MessageGroupWire[];
   readonly isPlayback?: boolean; readonly isSending?: boolean;
@@ -41,8 +41,8 @@ export function buildUserParticipant(
 }
 
 /** Builds `createConversation`'s `{id, uuid}` result under `exactOptionalPropertyTypes`. */
-export function pickIdAndUuid(created: { readonly id?: string | number; readonly uuid?: string }): {
-  readonly id?: string | number;
+export function pickIdAndUuid(created: { readonly id?: string; readonly uuid?: string }): {
+  readonly id?: string;
   readonly uuid?: string;
 } {
   return {
@@ -99,7 +99,7 @@ function buildMeta(metaWire: Record<string, unknown> | null | undefined): Partic
 function buildEntitySettings(entitySettingsWire: Record<string, unknown> | null | undefined): Participant['entitySettings'] {
   if (!entitySettingsWire) return undefined;
   const versionIdWire = entitySettingsWire['version_id'];
-  const versionId = typeof versionIdWire === 'string' || typeof versionIdWire === 'number' ? versionIdWire : undefined;
+  const versionId = parseObjectId(versionIdWire) ?? undefined;
   const llmSettingsWire = entitySettingsWire['llm_settings'];
   return {
     ...optField('llmSettings', llmSettingsWire !== undefined && llmSettingsWire !== null ? (llmSettingsWire as Record<string, unknown>) : undefined),

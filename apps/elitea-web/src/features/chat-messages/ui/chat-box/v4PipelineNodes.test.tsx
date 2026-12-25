@@ -273,10 +273,10 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     //    reloaded Code node lazily hydrates resultPreview from trace detail without overwriting toolOutputs with errorMessage
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/7/201', () =>
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/201', () =>
         HttpResponse.json({ id: 201, message_group_id: 9, kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
       ),
-      http.get('*/elitea_core/message_trace/prompt_lib/7/202', () =>
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/202', () =>
         HttpResponse.json({ id: 202, message_group_id: 9, kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
       ),
     );
@@ -322,7 +322,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     const lazyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={lazyClient}>
-        <TraceStepDetailProvider projectId="7">
+        <TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}>
           <ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />
         </TraceStepDetailProvider>
       </QueryClientProvider>,

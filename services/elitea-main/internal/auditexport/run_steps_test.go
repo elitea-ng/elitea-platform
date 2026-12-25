@@ -18,7 +18,7 @@ func runStepRecord(t *testing.T, mutate func(*runevidence.Record)) runevidence.R
 	app, release := int64(11), int64(12)
 	r := runevidence.Record{
 		ID: 301, RunID: "exec-1", Seq: 2, StepID: "0192f0c1-7b6e-7c3a-8f00-0000000000a2", Generation: 1,
-		ProjectID: 42, ApplicationID: new(objectids.ApplicationIDFromInt64(app)), ReleaseID: &release, DefinitionDigest: bytes.Repeat([]byte{0xab}, 32),
+		ProjectID: testProject(42), ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(app))), ReleaseID: &release, DefinitionDigest: bytes.Repeat([]byte{0xab}, 32),
 		Kind: runevidence.KindToolCall, Actor: "agent:0192f0c1-7b6e-7c3a-8f00-0000000000b1",
 		NodeID: "node-1", Name: "search", ToolkitID: "17", StartedAt: at, EndedAt: at.Add(time.Second),
 		Summary: []byte(`{"status":"ok"}`),
@@ -57,7 +57,7 @@ func TestRunStepMapperOutputConformsToSchema(t *testing.T) {
 	for name, record := range records {
 		t.Run(name, func(t *testing.T) {
 			if err := validate(t, schema, FromRunStep(record)); err != nil {
-				t.Fatalf("run step does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("run step does not conform to elitea.audit.v2: %v", err)
 			}
 		})
 	}

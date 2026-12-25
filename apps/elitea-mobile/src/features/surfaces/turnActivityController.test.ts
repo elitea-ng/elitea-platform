@@ -12,8 +12,9 @@ import {
 } from '@/features/surfaces/turnActivityController';
 import { APPROXIMATE_TEXT, GENERIC_TITLE, type TurnActivityProps } from '@/features/surfaces/turnActivityModel';
 import type { NotificationPreview } from '@/security/policy';
+import { gid } from '@/test/ids';
 
-const KEY = '7:0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e';
+const KEY = `${gid(7)}:0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e`;
 
 class FakeTurn implements TurnHandle {
   state: LiveTurn;
@@ -141,7 +142,7 @@ it('starts only once a turn has run for five seconds, with a link to its thread'
   expect(env.started).toHaveLength(0);
   env.advance(1);
   expect(env.started).toHaveLength(1);
-  expect(env.started[0]!.url).toBe('elitea://surface/c/0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e?ws=aaaaaaaaaaaa&p=7');
+  expect(env.started[0]!.url).toBe(`elitea://surface/c/0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e?ws=aaaaaaaaaaaa&p=${gid(7)}`);
   expect(env.started[0]!.props).toMatchObject({ phase: 'working', title: GENERIC_TITLE, approximate: false });
 });
 
@@ -201,7 +202,7 @@ it('ends when the answer finishes, fails or pauses for a decision', () => {
   expect((env.started[0]!.ended!.policy as { after: Date }).after.getTime()).toBe(env.now + DONE_LINGER_MS);
 
   const paused = new FakeTurn({ phase: 'streaming' });
-  env.add(paused, '7:aaaaaaaa-0000-4000-8000-000000000002');
+  env.add(paused, `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000002`);
   env.advance(START_AFTER_MS);
   paused.set({ phase: 'paused', pause: { kind: 'hitl', shape: 'single', interrupts: [], threadId: null, messageId: 'm' } as never });
   expect(env.started[1]!.ended).toMatchObject({ props: { phase: 'waiting', detail: 'Waiting for your decision' } });
@@ -266,7 +267,7 @@ it('a queued (offline) turn gets none', () => {
 it('caps the number of activities', () => {
   const env = setup();
   env.controller.start();
-  for (let i = 1; i <= 3; i++) env.add(new FakeTurn({ phase: 'streaming' }), `7:aaaaaaaa-0000-4000-8000-00000000000${i}`);
+  for (let i = 1; i <= 3; i++) env.add(new FakeTurn({ phase: 'streaming' }), `${gid(7)}:aaaaaaaa-0000-4000-8000-00000000000${i}`);
   env.advance(START_AFTER_MS);
   expect(env.started).toHaveLength(2);
 });
@@ -320,12 +321,12 @@ it('a lingering activity of a turn that left memory still ends at once on endAll
   expect(env.started[0]!.ended?.policy).toBe('immediate');
 
   const done = new FakeTurn({ phase: 'streaming' });
-  env.add(done, '7:aaaaaaaa-0000-4000-8000-000000000009');
+  env.add(done, `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000009`);
   env.advance(START_AFTER_MS);
   done.set({ phase: 'done', content: 'answer' });
-  env.remove('7:aaaaaaaa-0000-4000-8000-000000000009');
+  env.remove(`${gid(7)}:aaaaaaaa-0000-4000-8000-000000000009`);
   env.advance(DONE_LINGER_MS);
-  env.add(new FakeTurn({ phase: 'sending' }), '7:aaaaaaaa-0000-4000-8000-000000000010');
+  env.add(new FakeTurn({ phase: 'sending' }), `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000010`);
   expect(env.controller.activeCount).toBe(0);
 });
 
@@ -374,11 +375,11 @@ it('lingering activities count towards the cap until their dismissal date', () =
   env.controller.start();
   const a = new FakeTurn({ phase: 'streaming' });
   const b = new FakeTurn({ phase: 'streaming' });
-  env.add(a, '7:aaaaaaaa-0000-4000-8000-000000000001');
-  env.add(b, '7:aaaaaaaa-0000-4000-8000-000000000002');
+  env.add(a, `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000001`);
+  env.add(b, `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000002`);
   env.advance(START_AFTER_MS);
   a.set(PAUSE);
-  env.add(new FakeTurn({ phase: 'streaming' }), '7:aaaaaaaa-0000-4000-8000-000000000003');
+  env.add(new FakeTurn({ phase: 'streaming' }), `${gid(7)}:aaaaaaaa-0000-4000-8000-000000000003`);
   env.advance(START_AFTER_MS);
   expect(env.started).toHaveLength(2);
   expect(env.controller.activeCount).toBe(2);

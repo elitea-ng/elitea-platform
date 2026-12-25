@@ -18,11 +18,12 @@ package api
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	scimapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
@@ -73,7 +74,7 @@ func TestSharedChatViewIsReachableWithoutAuthentication(t *testing.T) {
 	router := sharedChatRouter()
 
 	authenticated := httptest.NewRequest(http.MethodGet,
-		"/api/v2/elitea_core/shared_chat_links/prompt_lib/1/2", nil)
+		"/api/v2/elitea_core/shared_chat_links/prompt_lib/00000000-0000-0000-0000-000000000001/2", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, authenticated)
 	if rec.Code != http.StatusUnauthorized {
@@ -116,9 +117,9 @@ func TestSharedChatOwnerRoutesRequireAuthentication(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/shared_chat_links/prompt_lib/1/2"},
-		{http.MethodPost, "/api/v2/elitea_core/shared_chat_links/prompt_lib/1/2"},
-		{http.MethodDelete, "/api/v2/elitea_core/shared_chat_link/prompt_lib/1/2/3"},
+		{http.MethodGet, "/api/v2/elitea_core/shared_chat_links/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+		{http.MethodPost, "/api/v2/elitea_core/shared_chat_links/prompt_lib/00000000-0000-0000-0000-000000000001/2"},
+		{http.MethodDelete, "/api/v2/elitea_core/shared_chat_link/prompt_lib/00000000-0000-0000-0000-000000000001/2/3"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader("{}"))

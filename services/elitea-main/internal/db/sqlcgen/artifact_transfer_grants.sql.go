@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -53,13 +54,13 @@ type ClaimExpiredArtifactTransferGrantsParams struct {
 }
 
 type ClaimExpiredArtifactTransferGrantsRow struct {
-	ID        string             `db:"id" json:"id"`
-	ProjectID int64              `db:"project_id" json:"project_id"`
-	BucketID  int64              `db:"bucket_id" json:"bucket_id"`
-	Key       string             `db:"key" json:"key"`
-	Method    string             `db:"method" json:"method"`
-	UploadID  *string            `db:"upload_id" json:"upload_id"`
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ID        string              `db:"id" json:"id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID  int64               `db:"bucket_id" json:"bucket_id"`
+	Key       string              `db:"key" json:"key"`
+	Method    string              `db:"method" json:"method"`
+	UploadID  *string             `db:"upload_id" json:"upload_id"`
+	ExpiresAt pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
 }
 
 // Claims a bounded batch of expired, unconsumed grants for the retention
@@ -137,7 +138,7 @@ INSERT INTO elitea_storage.transfer_grants (
     id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at
 ) VALUES (
-    $1::text::uuid, $2::bigint, $3::bigint,
+    $1::text::uuid, $2, $3::bigint,
     $4::text, $5::text, $6::text,
     $7::bigint, $8::text, $9::bytea,
     $10::text, $11::timestamptz
@@ -147,33 +148,33 @@ RETURNING id::text AS id, project_id, bucket_id, key, method, content_type, max_
 `
 
 type CreateArtifactTransferGrantParams struct {
-	ID          string             `db:"id" json:"id"`
-	ProjectID   int64              `db:"project_id" json:"project_id"`
-	BucketID    int64              `db:"bucket_id" json:"bucket_id"`
-	Key         string             `db:"key" json:"key"`
-	Method      string             `db:"method" json:"method"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	MaxBytes    int64              `db:"max_bytes" json:"max_bytes"`
-	DigestAlg   *string            `db:"digest_alg" json:"digest_alg"`
-	Digest      []byte             `db:"digest" json:"digest"`
-	UploadID    *string            `db:"upload_id" json:"upload_id"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ID          string              `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	Key         string              `db:"key" json:"key"`
+	Method      string              `db:"method" json:"method"`
+	ContentType string              `db:"content_type" json:"content_type"`
+	MaxBytes    int64               `db:"max_bytes" json:"max_bytes"`
+	DigestAlg   *string             `db:"digest_alg" json:"digest_alg"`
+	Digest      []byte              `db:"digest" json:"digest"`
+	UploadID    *string             `db:"upload_id" json:"upload_id"`
+	ExpiresAt   pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
 }
 
 type CreateArtifactTransferGrantRow struct {
-	ID          string             `db:"id" json:"id"`
-	ProjectID   int64              `db:"project_id" json:"project_id"`
-	BucketID    int64              `db:"bucket_id" json:"bucket_id"`
-	Key         string             `db:"key" json:"key"`
-	Method      string             `db:"method" json:"method"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	MaxBytes    int64              `db:"max_bytes" json:"max_bytes"`
-	DigestAlg   *string            `db:"digest_alg" json:"digest_alg"`
-	Digest      []byte             `db:"digest" json:"digest"`
-	UploadID    *string            `db:"upload_id" json:"upload_id"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID          string              `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	Key         string              `db:"key" json:"key"`
+	Method      string              `db:"method" json:"method"`
+	ContentType string              `db:"content_type" json:"content_type"`
+	MaxBytes    int64               `db:"max_bytes" json:"max_bytes"`
+	DigestAlg   *string             `db:"digest_alg" json:"digest_alg"`
+	Digest      []byte              `db:"digest" json:"digest"`
+	UploadID    *string             `db:"upload_id" json:"upload_id"`
+	ExpiresAt   pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
+	ConsumedAt  pgtype.Timestamptz  `db:"consumed_at" json:"consumed_at"`
+	CreatedAt   pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 // id::text/RETURNING id::text: transfer_grants.id is a native uuid column;
@@ -219,7 +220,7 @@ const getArtifactTransferGrant = `-- name: GetArtifactTransferGrant :one
 SELECT id::text AS id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at, consumed_at, created_at
 FROM elitea_storage.transfer_grants
-WHERE id = $1::text::uuid AND project_id = $2::bigint
+WHERE transfer_grants.id = $1::text::uuid AND transfer_grants.project_id = $2
   -- A workspace-store grant (ADR-0034) is not an artifact grant: the artifact
   -- routes answer it as absent.
   AND NOT EXISTS (SELECT 1 FROM elitea_storage.buckets b
@@ -227,24 +228,24 @@ WHERE id = $1::text::uuid AND project_id = $2::bigint
 `
 
 type GetArtifactTransferGrantParams struct {
-	ID        string `db:"id" json:"id"`
-	ProjectID int64  `db:"project_id" json:"project_id"`
+	ID        string              `db:"id" json:"id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 type GetArtifactTransferGrantRow struct {
-	ID          string             `db:"id" json:"id"`
-	ProjectID   int64              `db:"project_id" json:"project_id"`
-	BucketID    int64              `db:"bucket_id" json:"bucket_id"`
-	Key         string             `db:"key" json:"key"`
-	Method      string             `db:"method" json:"method"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	MaxBytes    int64              `db:"max_bytes" json:"max_bytes"`
-	DigestAlg   *string            `db:"digest_alg" json:"digest_alg"`
-	Digest      []byte             `db:"digest" json:"digest"`
-	UploadID    *string            `db:"upload_id" json:"upload_id"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID          string              `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	Key         string              `db:"key" json:"key"`
+	Method      string              `db:"method" json:"method"`
+	ContentType string              `db:"content_type" json:"content_type"`
+	MaxBytes    int64               `db:"max_bytes" json:"max_bytes"`
+	DigestAlg   *string             `db:"digest_alg" json:"digest_alg"`
+	Digest      []byte              `db:"digest" json:"digest"`
+	UploadID    *string             `db:"upload_id" json:"upload_id"`
+	ExpiresAt   pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
+	ConsumedAt  pgtype.Timestamptz  `db:"consumed_at" json:"consumed_at"`
+	CreatedAt   pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 // Scoped by project_id, not just id: grant IDs are unguessable UUIDs, but
@@ -282,19 +283,19 @@ WHERE id = $1::text::uuid
 `
 
 type GetArtifactTransferGrantByIDRow struct {
-	ID          string             `db:"id" json:"id"`
-	ProjectID   int64              `db:"project_id" json:"project_id"`
-	BucketID    int64              `db:"bucket_id" json:"bucket_id"`
-	Key         string             `db:"key" json:"key"`
-	Method      string             `db:"method" json:"method"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	MaxBytes    int64              `db:"max_bytes" json:"max_bytes"`
-	DigestAlg   *string            `db:"digest_alg" json:"digest_alg"`
-	Digest      []byte             `db:"digest" json:"digest"`
-	UploadID    *string            `db:"upload_id" json:"upload_id"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID          string              `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	Key         string              `db:"key" json:"key"`
+	Method      string              `db:"method" json:"method"`
+	ContentType string              `db:"content_type" json:"content_type"`
+	MaxBytes    int64               `db:"max_bytes" json:"max_bytes"`
+	DigestAlg   *string             `db:"digest_alg" json:"digest_alg"`
+	Digest      []byte              `db:"digest" json:"digest"`
+	UploadID    *string             `db:"upload_id" json:"upload_id"`
+	ExpiresAt   pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
+	ConsumedAt  pgtype.Timestamptz  `db:"consumed_at" json:"consumed_at"`
+	CreatedAt   pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 // Unscoped by project_id, unlike GetArtifactTransferGrant above — used only
@@ -346,10 +347,10 @@ type ListExpiredArtifactGrantStagingParams struct {
 }
 
 type ListExpiredArtifactGrantStagingRow struct {
-	ID        string `db:"id" json:"id"`
-	ProjectID int64  `db:"project_id" json:"project_id"`
-	BucketID  int64  `db:"bucket_id" json:"bucket_id"`
-	Key       string `db:"key" json:"key"`
+	ID        string              `db:"id" json:"id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID  int64               `db:"bucket_id" json:"bucket_id"`
+	Key       string              `db:"key" json:"key"`
 }
 
 // The presigned single-shot grants whose staging object may still exist

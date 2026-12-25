@@ -14,7 +14,7 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 		{"application_variables", "application_version_id", "application_versions"},
 		{"application_version_tag_association", "version_id", "application_versions"},
 	} {
-		query := fmt.Sprintf("ALTER TABLE p_1.%s DROP CONSTRAINT %s_%s_fkey, ADD FOREIGN KEY (%s) REFERENCES p_1.%s(id)", constraint.table, constraint.table, constraint.column, constraint.column, constraint.parent)
+		query := fmt.Sprintf("ALTER TABLE p_00000000000000000000000000000001.%s DROP CONSTRAINT %s_%s_fkey, ADD FOREIGN KEY (%s) REFERENCES p_00000000000000000000000000000001.%s(id)", constraint.table, constraint.table, constraint.column, constraint.column, constraint.parent)
 		if _, err := pool.Exec(testContext(t), query); err != nil {
 			t.Fatal(err)
 		}
@@ -26,28 +26,28 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 	app := createTestApplication(t, repo, "doomed", 1, &applications.Version{Name: "base"})
 	versionID := app.Versions[0].ID
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO p_1.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'k', 'v', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'k', 'v', now() AT TIME ZONE 'UTC')`,
 		versionID); err != nil {
 		t.Fatalf("seed variable: %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, `CREATE TABLE p_1.delete_blocker (application_id bigint REFERENCES p_1.applications(id))`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.delete_blocker (application_id uuid REFERENCES p_00000000000000000000000000000001.applications(id))`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.delete_blocker VALUES ($1)`, app.ID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.delete_blocker VALUES ($1)`, app.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Delete(ctx, testProjectID, app.ID); err == nil {
 		t.Fatal("blocked deletion unexpectedly succeeded")
 	}
 	var retained int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_variables WHERE application_version_id = $1`, versionID).Scan(&retained); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_variables WHERE application_version_id = $1`, versionID).Scan(&retained); err != nil {
 		t.Fatal(err)
 	}
 	if retained != 1 {
 		t.Fatal("failed deletion removed owned variables")
 	}
-	if _, err := pool.Exec(ctx, `DROP TABLE p_1.delete_blocker`); err != nil {
+	if _, err := pool.Exec(ctx, `DROP TABLE p_00000000000000000000000000000001.delete_blocker`); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Delete(ctx, testProjectID, app.ID); err != nil {
@@ -55,9 +55,9 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 	}
 
 	for label, query := range map[string]string{
-		"applications":          `SELECT COUNT(*) FROM p_1.applications WHERE id = $1`,
-		"application_versions":  `SELECT COUNT(*) FROM p_1.application_versions WHERE application_id = $1`,
-		"application_variables": `SELECT COUNT(*) FROM p_1.application_variables WHERE application_version_id IN (SELECT id FROM p_1.application_versions WHERE application_id = $1)`,
+		"applications":          `SELECT COUNT(*) FROM p_00000000000000000000000000000001.applications WHERE id = $1`,
+		"application_versions":  `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`,
+		"application_variables": `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_variables WHERE application_version_id IN (SELECT id FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1)`,
 	} {
 		var count int
 		if err := pool.QueryRow(ctx, query, app.ID).Scan(&count); err != nil {

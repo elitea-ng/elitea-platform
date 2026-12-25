@@ -47,7 +47,7 @@ export const markAgentProposalCreatedBodyMemorySeedsItemMin = 0;
 export const markAgentProposalCreatedBodyMemorySeedsMax = 20;
 
 export const MarkAgentProposalCreatedBody = zod.object({
-  application_id: zod.int().min(1),
+  application_id: zod.uuid(),
   memory_seeds: zod
     .array(zod.int().min(markAgentProposalCreatedBodyMemorySeedsItemMin))
     .max(markAgentProposalCreatedBodyMemorySeedsMax)

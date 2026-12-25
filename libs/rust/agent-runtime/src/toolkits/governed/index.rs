@@ -22,6 +22,7 @@
 
 use std::sync::Arc;
 
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value};
 
 use super::adapters::{atlassian_settings, with_credential};
@@ -109,7 +110,7 @@ pub struct IndexCredentialSpec<'a> {
     /// The toolkit's name, for a consent requirement's text.
     pub toolkit_name: &'a str,
     /// The toolkit id Main froze the credential for.
-    pub toolkit_id: i64,
+    pub toolkit_id: ToolkitId,
     /// The claimed toolkit settings. A credential they carry is removed.
     pub settings: &'a Map<String, Value>,
     /// The `index_data` arguments, as the run reads them. Their digest is
@@ -124,7 +125,7 @@ impl GovernedOperationClient {
     /// # Errors
     ///
     /// [`GovernedError::ToolkitNotGovernable`] when no adapter or no index
-    /// operation governs the type, or the toolkit id is not positive; the
+    /// operation governs the type, or the toolkit id is the nil GUID; the
     /// redemption's [`GovernedError`] (a denial, an unavailable broker, a
     /// target, expiry or material refusal); a consent requirement is
     /// [`GovernedError::CredentialDenied`] with `AUTHORIZATION_REQUIRED`.
@@ -139,7 +140,7 @@ impl GovernedOperationClient {
         );
         let operation_id =
             index_operation(spec.toolkit_type).ok_or(GovernedError::ToolkitNotGovernable)?;
-        if spec.toolkit_id <= 0 {
+        if !spec.toolkit_id.is_valid() {
             return Err(GovernedError::ToolkitNotGovernable);
         }
         let target = adapter.configured_target(spec.settings)?;
@@ -249,7 +250,7 @@ mod tests {
         IndexCredentialSpec {
             toolkit_type,
             toolkit_name: "jira-prod",
-            toolkit_id: 21,
+            toolkit_id: ToolkitId::from_test_number(21),
             settings,
             arguments,
         }
@@ -284,7 +285,7 @@ mod tests {
         let call = &calls[0];
         assert_eq!(call.operation_id, "jira.issue.search");
         assert_eq!(call.tool_call_id, INDEX_TOOL_CALL_ID);
-        assert_eq!(call.toolkit_id, 21);
+        assert_eq!(call.toolkit_id, ToolkitId::from_test_number(21));
         assert_eq!(call.resource_ref, "");
         assert_eq!(call.credential_reference_id, "");
         let expected =

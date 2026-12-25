@@ -65,9 +65,11 @@ const EVIDENCE_READ = 'runs.evidence.read';
  * be worse (a refusal raises an access.authz_denied signal about the
  * viewer), so the self-read stays the only question asked.
  */
-function useMemberReadsEvidence(projectId: ProjectId, skip: boolean): boolean | undefined {
-  const query = usePermissionList(String(projectId), { query: { enabled: !skip && hasId(projectId) } });
+function useMemberReadsEvidence(projectId: ProjectId | null, skip: boolean): boolean | undefined {
+  const query = usePermissionList(projectId ?? '', { query: { enabled: !skip && hasId(projectId) } });
   if (skip) return true;
+  // A signal of the platform names no project, so nobody reads it as a member of one.
+  if (projectId === null) return false;
   if (query.data === undefined) return undefined;
   const list = unwrapBody(query.data);
   return (Array.isArray(list) ? (list as Permission[]) : []).some((entry) => entry.enabled && entry.name === EVIDENCE_READ);
@@ -149,10 +151,10 @@ interface ReadProps {
 
 function useEvidenceRead({ detail, reference, member: known, mayCentral }: ReadProps) {
   const member = known === true;
-  const resolve = useResolveEvidence(member ? detail.project_id : undefined);
+  const resolve = useResolveEvidence(member ? (detail.project_id ?? undefined) : undefined);
   const [asking, setAsking] = useState(false);
   const run = member ? (detail.correlation.execution_id ?? undefined) : undefined;
-  const steps = useRunSteps(member ? detail.project_id : undefined, run);
+  const steps = useRunSteps(member ? (detail.project_id ?? undefined) : undefined, run);
   const read = (reasonCode: AccessReasonCode | undefined): void =>
     resolve.mutate({ reference, reasonCode }, { onSuccess: () => setAsking(false) });
   const error = resolve.isError

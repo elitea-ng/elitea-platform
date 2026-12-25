@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func testBrowserViewClient(t *testing.T) (*BrowserViewClient, ed25519.PublicKey)
 func testBrowserViewSession() browsersession.Session {
 	name := browsersession.NameFor("0123456789abcdef0123456789abcdef")
 	return browsersession.Session{
-		SessionID: name, ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 4, TenantID: "1", ProjectID: 5,
+		SessionID: name, ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 4, TenantID: "1", ProjectID: objectids.ProjectIDFromTestNumber(5),
 		OwnerActorID: "7", SupervisorAudience: "dns:browser", State: browsersession.StateLive,
 		Spec: browsersession.Spec{Revision: 1, Name: name, Engine: 1, CPUMillis: 1000, MemoryBytes: 1 << 30, WallSeconds: 600, MaxPages: 3},
 	}
@@ -60,7 +61,7 @@ func TestBrowserViewGrantIsTheSupervisorsJobGrant(t *testing.T) {
 			t.Fatal(err)
 		}
 		digest := browsersession.ViewDigest(session.Spec, control)
-		if claims.GetRevision() != 1 || claims.GetCancelOnly() || claims.GetTenantId() != "1" || claims.GetProjectId() != 5 ||
+		if claims.GetRevision() != 1 || claims.GetCancelOnly() || claims.GetTenantId() != "1" || claims.GetProjectId() != objectids.ProjectIDFromTestNumber(5).String() ||
 			claims.GetExecutionId() != session.ExecutionID || claims.GetActivationId() != session.SessionID ||
 			!bytes.Equal(claims.GetRequestDigest(), digest[:]) || claims.GetSubmitterWorkloadIdentity() != "spiffe://elitea/main" ||
 			claims.GetAudience() != "dns:browser" || claims.GetGeneration() != 4 ||
@@ -82,7 +83,7 @@ func TestBrowserViewGrantRefusals(t *testing.T) {
 		"a spec of another session":  func(s *browsersession.Session) { s.Spec.Name = browsersession.NameFor("other") },
 		"no generation":              func(s *browsersession.Session) { s.Generation = 0 },
 		"no tenant":                  func(s *browsersession.Session) { s.TenantID = "" },
-		"no project":                 func(s *browsersession.Session) { s.ProjectID = 0 },
+		"no project":                 func(s *browsersession.Session) { s.ProjectID = objectids.ProjectIDFromTestNumber(0) },
 		"a malformed spec":           func(s *browsersession.Session) { s.Spec.Revision = 2 },
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -58,7 +58,14 @@ export const LIST_PATH = 'services/elitea-main/migrations/id_columns.json';
 const MIGRATIONS = 'services/elitea-main/migrations/';
 const FIRST_MIGRATION = 'services/elitea-main/internal/infra/db/migrations/';
 const OPENAPI = 'services/elitea-main/api/openapi/v2.yaml';
-const SCHEMA_HOMES = ['libs/go/tenantschema/', 'services/elitea-main/internal/infra/db/tenantschema/'];
+// guidswitch is the command that renames the schemas, so it reads both forms of the name.
+const SCHEMA_HOMES = [
+  'libs/go/tenantschema/',
+  'services/elitea-main/internal/infra/db/tenantschema/',
+  'services/elitea-main/internal/guidswitch/',
+  // The command of the upgrade reads the schemas of the database it converts, which still has the old names.
+  'services/elitea-main/cmd/elitea-migrate/',
+];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 
 // Which kinds fail a pull request; the others print a warning and exit 0. The
@@ -686,13 +693,23 @@ export const CLOSED_RUST = [
 const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
 const MCP = 'services/elitea-main/internal/api/v2/mcp';
 const API = 'services/elitea-main/internal/api/v2';
+const UPGRADE = 'the upgrade to GUIDs works on the old numbers of a database that is not converted yet';
+const AUDIT_V1 = 'a chain of the audit log that was written under a number (schema v1) is verified with that number; the chains of GUIDs use ProjectGUID';
+const AUDIT_ROW_NUMBER = 'a row of the audit log that was written under a project number (before shared 0432) is read with that number: ProjectGUID is the project of a row after the switch, and the sources that still hold numbers move with #4475';
+const CANVAS_VERSION = 'the id of a row of chat_canvas_versions, an object that keeps its number (id_columns.json: stays)';
 const REPOS = 'services/elitea-main/internal/infra/db/repos';
 const LISTING_VERSION = 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)';
 const CATALOGUE = 'the id names the public catalogue agent or skill, or its catalogue version, by the listing or install kind beside it, and no one id type fits';
 const WIRE = 'the id is carried as a uint64 by the scope library wire messages (SourceReference, SourceWire), and their canonical bytes pin it';
 const AUDIT_ROW = 'the id is the one of an audit row, which names its object by the EntityType beside it';
 const MARKET = 'services/elitea-main/internal/marketplace';
+const LEDGER_OLD_FORM = 'a row of the signal ledger that was chained before the switch is verified with the number it was hashed with; new rows use the GUID fields';
+const SIGNALS = 'services/elitea-main/internal/securitysignal';
 export const EXCEPTIONS = [
+  { file: `${SIGNALS}/epoch_link.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/ledger.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/hold.go`, name: 'LegacyAgentID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/hold.go`, name: 'LegacyActorAgentID', reason: LEDGER_OLD_FORM },
   { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
   { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
   { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND },
@@ -710,6 +727,29 @@ export const EXCEPTIONS = [
   { file: `${REPOS}/code_source_saved_child.go`, name: 'VersionID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
   { file: `${REPOS}/execution_source_definitions.go`, name: 'VersionID', reason: 'the id is read from the application JSON and compared with the uint64 id of the scope library wire message (SourceReference)' },
   { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
+  // Numbers on purpose (ADR-0068, decision 1 of the server guide): the code of the upgrade works on the OLD numbers
+  // of a database that is not converted yet, and a chain of the audit log that was written under numbers is verified
+  // with the numbers it was written under.
+  ...['ProjectID', 'projectID'].flatMap((name) => [
+    { file: 'services/elitea-main/internal/guids/guids.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/legacypgvector/legacypgvector.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/storage/guidnames/guidnames.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/storage/guidnames/status.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/transport/runtimegrpc/vectorintrospection/server.go', name, reason: UPGRADE },
+  ]),
+  { file: 'services/elitea-main/internal/transport/runtimegrpc/vectorintrospection/server.go', name: 'toolkitID', reason: UPGRADE },
+  { file: 'services/elitea-main/internal/application/runevidence/record.go', name: 'ProjectID', reason: 'LegacyIDs are the two numbers that a step hashed before ids became GUIDs: the hash of an old row is checked with them' },
+  { file: 'services/elitea-main/internal/application/runevidence/record.go', name: 'ApplicationID', reason: 'LegacyIDs are the two numbers that a step hashed before ids became GUIDs: the hash of an old row is checked with them' },
+  { file: 'services/elitea-main/internal/infra/vectorguids/pass.go', name: 'projectID', reason: UPGRADE },
+  { file: 'services/elitea-main/internal/infra/vectorguids/status.go', name: 'ProjectID', reason: UPGRADE },
+  { file: 'services/elitea-main/internal/auditexport/event.go', name: 'ProjectID', reason: AUDIT_ROW_NUMBER },
+  { file: 'services/elitea-main/internal/auditexport/event.go', name: 'TenantProjectID', reason: AUDIT_ROW_NUMBER },
+  { file: 'services/elitea-main/internal/auditexport/relay.go', name: 'projectID', reason: AUDIT_ROW_NUMBER },
+  ...['versionID', 'canvasVersionID'].map((name) => ({ file: `${REPOS}/conversations.go`, name, reason: CANVAS_VERSION })),
+  ...['TenantProjectID', 'tenantProjectID'].flatMap((name) => [
+    { file: 'services/elitea-main/internal/securityaudit/event.go', name, reason: AUDIT_V1 },
+    { file: 'services/elitea-main/internal/securityaudit/verify.go', name, reason: AUDIT_V1 },
+  ]),
   { file: `${MARKET}/attach.go`, name: 'ToolkitID', reason: 'a binding names a project toolkit for a toolkit or MCP requirement and a project skill for a skill requirement, by the requirement kind' },
   { file: `${MARKET}/attach.go`, name: 'listingVersionID', reason: LISTING_VERSION },
   { file: `${MARKET}/feedback.go`, name: 'VersionID', reason: LISTING_VERSION },
@@ -745,16 +785,22 @@ export const EXCEPTIONS = [
   { file: 'services/elitea-main/internal/auditexport/relay.go', name: 'entityID', reason: AUDIT_ROW },
 ];
 
-const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
+// `ancestor` is the chain of agents that launched a delegated run (active_ancestor_ids): a list of agent ids.
+// `owner`, `parent`, `source`, `target` stay out: they name users, rows and counts as often as objects.
+const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor)';
 // A number that belongs to another product is not one of our ids. Its name must
 // say so, which is also the way out for a contributor who needs one.
 const OTHER_PRODUCT =
   /(?:ado|azure|bitbucket|carrier|confluence|devops|external|figma|github|gitlab|jira|mcp_?client|pull_?request|qtest|rally|salesforce|sentry|service_?now|sharepoint|slack|sonar|telegram|testio|testrail|xray|zephyr)/i;
 const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
+// A marketplace listing and its versions stay as they are (ADR-0068, decision 1):
+// `listing_version_id` ends in `version_id` and is not the version of an agent.
+// Only that name: a `listing_agent_id` is still the id of an agent.
+const LISTING = /listing_?version_?ids?$/i;
 
 /** isObjectID: the name is an id of an object that moves to a GUID. */
 export function isObjectID(name) {
-  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name);
+  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name) && !LISTING.test(name);
 }
 
 // ---------------------------------------------------------------------------
@@ -1096,7 +1142,7 @@ const CLOSED_ADVICE = [
   `The ids of this package are typed, and the check does not accept a number for one, wherever the line is.`,
   `Use the type of the object from libs/go/objectids (ProjectID, ...) or libs/rust/object-ids (ProjectId, ...), parse it`,
   `once at the edge with its Parse function, and hand it on as that type. Where the code you call still takes a`,
-  `number, convert at the call with Int64() (Rust: as_i64()). Do not turn the id into text to pass this check. The method of an`,
+  `number, convert at the call with Int64() (Go). Rust has no number form: hand on the typed id. Do not turn the id into text to pass this check. The method of an`,
   `interface (a port to application or repository code) is not read: it changes with its implementation.`,
 ];
 
@@ -1136,10 +1182,10 @@ export function advice(kind, added) {
       return [
         `An id of a project, chat, agent, version, toolkit, skill or team is text after the switch (ADR-0068).`,
         `Number(), parseInt() and arithmetic turn a GUID into NaN, and "> 0" is false for it.`,
-        `  - Read an id from a link, a route, a saved file or a payload with parseObjectId (digit text becomes`,
-        `    the number, a GUID stays) or idOrNone (a number above zero or text that is not empty).`,
+        `  - Read an id from a link, a route, a saved file or a payload with parseObjectId (a GUID or nothing:`,
+        `    digit text is dropped) or idOrNone.`,
         `  - Test that an id is set with hasId and compare two ids with sameId.`,
-        `  - Pass an id to a generated API function with wireId. All of them are in libs/ts/client-core/src/ids.`,
+        `  - Pass an id to a generated API function as it is. All of them are in libs/ts/client-core/src/ids.`,
         `  - If the number belongs to another product, say so in the name (jiraProjectId).`,
       ];
     default:

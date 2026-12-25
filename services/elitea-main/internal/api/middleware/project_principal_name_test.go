@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -16,15 +17,15 @@ import (
 // The project ids are the ids the issue names. The caller's own project is a
 // third number, so an assertion cannot pass by accident: a test that named the
 // caller's own project would pass whether or not the name is honoured.
-const (
+var (
 	// namedForeignProject is the project the name asks for, and the caller is
 	// not a member of it.
-	namedForeignProject = 9999
+	namedForeignProject = pid(9999)
 	// namedOwnProject is the project the name asks for, and the caller IS a
 	// member of it.
-	namedOwnProject = 42
+	namedOwnProject = pid(42)
 	// nameCallerProject is the caller's own project, from the resolver.
-	nameCallerProject = 7
+	nameCallerProject = pid(7)
 )
 
 // nameRequest builds an authenticated /llm request whose principal name asks
@@ -46,7 +47,7 @@ func runNamed(
 	var invoked bool
 	mw := Project(ProjectConfig{
 		Resolver:        resolver,
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      membership,
 	})
 	rec := httptest.NewRecorder()
@@ -58,17 +59,17 @@ func runNamed(
 // name asks for project 9999. The caller is not a member of 9999. The resolved
 // project must not be 9999.
 func TestPrincipalName_ForeignProjectIsRefused(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}
 	resolver := &fakeResolver{id: nameCallerProject}
 
 	rec, seen, invoked := runNamed(
 		NewProjectMembershipWith(queries),
 		resolver,
-		nameRequest(":system:project:9999:"),
+		nameRequest(systemProjectUserName(pid(9999))),
 	)
 
 	if seen.ProjectID == namedForeignProject {
-		t.Fatalf("billed project %d, which the principal name asked for and the caller may not use",
+		t.Fatalf("billed project %s, which the principal name asked for and the caller may not use",
 			namedForeignProject)
 	}
 	if rec.Code != http.StatusOK {
@@ -78,13 +79,13 @@ func TestPrincipalName_ForeignProjectIsRefused(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != nameCallerProject {
-		t.Errorf("billed project = %d, want the caller's own project %d", seen.ProjectID, nameCallerProject)
+		t.Errorf("billed project = %s, want the caller's own project %s", seen.ProjectID, nameCallerProject)
 	}
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
 	if queries.calls[0].UserID != 11 || queries.calls[0].ProjectID != namedForeignProject {
-		t.Errorf("membership asked for user %d project %d, want user 11 project %d",
+		t.Errorf("membership asked for user %d project %s, want user 11 project %s",
 			queries.calls[0].UserID, queries.calls[0].ProjectID, namedForeignProject)
 	}
 }
@@ -93,13 +94,13 @@ func TestPrincipalName_ForeignProjectIsRefused(t *testing.T) {
 // name asks for project 42. The caller is a member of 42. The legacy system
 // project-user behaviour is unchanged.
 func TestPrincipalName_MemberProjectIsBilled(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{namedOwnProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{namedOwnProject: true}}
 	resolver := &fakeResolver{id: nameCallerProject}
 
 	rec, seen, invoked := runNamed(
 		NewProjectMembershipWith(queries),
 		resolver,
-		nameRequest(":system:project:42:"),
+		nameRequest(systemProjectUserName(pid(42))),
 	)
 
 	if rec.Code != http.StatusOK {
@@ -109,7 +110,7 @@ func TestPrincipalName_MemberProjectIsBilled(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != namedOwnProject {
-		t.Errorf("billed project = %d, want the named project %d", seen.ProjectID, namedOwnProject)
+		t.Errorf("billed project = %s, want the named project %s", seen.ProjectID, namedOwnProject)
 	}
 	if resolver.called {
 		t.Error("resolver must not be called for an admitted system project-user name")
@@ -126,7 +127,7 @@ func TestPrincipalName_MembershipErrorIsRefused(t *testing.T) {
 	rec, seen, invoked := runNamed(
 		NewProjectMembershipWith(queries),
 		resolver,
-		nameRequest(":system:project:9999:"),
+		nameRequest(systemProjectUserName(pid(9999))),
 	)
 
 	if seen.ProjectID == namedForeignProject {
@@ -136,7 +137,7 @@ func TestPrincipalName_MembershipErrorIsRefused(t *testing.T) {
 		t.Fatalf("status = %d invoked = %v, want 200 and true", rec.Code, invoked)
 	}
 	if seen.ProjectID != nameCallerProject {
-		t.Errorf("billed project = %d, want the caller's own project %d", seen.ProjectID, nameCallerProject)
+		t.Errorf("billed project = %s, want the caller's own project %s", seen.ProjectID, nameCallerProject)
 	}
 }
 
@@ -144,12 +145,12 @@ func TestPrincipalName_MembershipErrorIsRefused(t *testing.T) {
 // property of the owning user. A token principal whose owner is unknown cannot
 // be checked, so its name cannot name a project.
 func TestPrincipalName_UnresolvedOwnerIsRefused(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{namedForeignProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{namedForeignProject: true}}
 	resolver := &fakeResolver{id: nameCallerProject}
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	// AuthType "token" with no UserID: OwningUserID refuses to answer.
-	user := auth.User{ID: "900", TokenID: "900", Name: ":system:project:9999:", AuthType: "token"}
+	user := auth.User{ID: "900", TokenID: "900", Name: systemProjectUserName(pid(9999)), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	_, seen, _ := runNamed(NewProjectMembershipWith(queries), resolver, req)

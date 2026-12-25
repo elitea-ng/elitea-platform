@@ -25,7 +25,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // roleUseFormSessions stands in for the Form plane's cookie reader: every
@@ -77,15 +76,8 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	// The token row's admin_access (shared 0265), a scoped token of user
-	// 1, and user 2, the account the requests suspend.
-	body, err := platformmigrations.Files.ReadFile("shared/0265_token_admin_access.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("apply 0265: %v", err)
-	}
+	// The token row's admin_access, a scoped token of user 1, and user 2, the
+	// account the requests suspend.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING;
@@ -148,7 +140,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		response := httptest.NewRecorder()
 		step.serve(response)
 		if response.Code != http.StatusOK {
-			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s", step.name, response.Code, response.Body.String())
+			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s (%s)", step.name, response.Code, response.Body.String(), userGrants(pool))
 		}
 	}
 	flushCtx, flushCancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
@@ -252,19 +244,6 @@ func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	for _, file := range []string{
-		"shared/0183_security_audit_outbox.sql",
-		"shared/0206_audit_events_chain.sql",
-		"shared/0260_admin_role_grants.sql",
-	} {
-		body, err := platformmigrations.Files.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING`); err != nil {
@@ -317,7 +296,15 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&events);
 	if events != 1 {
 		t.Fatalf("admin.access.changed events = %d, want 1", events)
 	}
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	// The event is chained under the key of its own partition: a platform event
+	// since the switch is the nil GUID's chain, not the number 0.
+	var partition string
+	if err := pool.QueryRow(ctx, `
+SELECT partition_key FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&partition); err != nil {
+		t.Fatal(err)
+	}
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, partition, 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 1 {
 		t.Fatalf("security audit verify = %+v, %v", report, err)
 	}

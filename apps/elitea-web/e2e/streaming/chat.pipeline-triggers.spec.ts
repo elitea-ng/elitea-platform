@@ -75,7 +75,7 @@ import {
 } from '../fixtures/pipelineTriggers';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** A per-run marker the offline mock echoes back, so an answer can be tied to the run that asked for it. */
 function marker(stem: string): string {
@@ -153,7 +153,7 @@ async function openEditorTestChat(page: Page, pipeline: CreatedPipeline): Promis
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );
@@ -227,8 +227,8 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     const admitted = (await posted.json()) as {
       execution_id?: string;
       conversation_id?: string;
-      project_id?: number;
-      version_id?: number;
+      project_id?: string;
+      version_id?: string;
       events_url?: string;
     };
     expect(admitted.execution_id, 'the admission names the execution').toBeTruthy();

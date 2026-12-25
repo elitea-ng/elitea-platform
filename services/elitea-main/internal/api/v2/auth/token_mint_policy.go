@@ -231,14 +231,14 @@ func authorizeMintCredential(
 // authorizeMintScope applies the "never wider than the caller" half, once the
 // requested binding is known. A caller whose credential is bound to a project
 // mints only a token bound to that project.
-func authorizeMintScope(kind mintCredential, user identity.User, requested *int64) *tokenMintRefusal {
+func authorizeMintScope(kind mintCredential, user identity.User, requested *objectids.ProjectID) *tokenMintRefusal {
 	if user.TokenProjectID == nil {
 		return nil
 	}
-	if requested != nil && objectids.ProjectIDFromInt64(*requested) == *user.TokenProjectID {
+	if requested != nil && *requested == *user.TokenProjectID {
 		return nil
 	}
-	bound := objectids.ProjectIDFromInt64((*user.TokenProjectID).Int64())
+	bound := *user.TokenProjectID
 	return &tokenMintRefusal{
 		Code:           CodeWiderThanCaller,
 		Message:        "your sign-in is limited to one project, so the new token must be bound to that same project",

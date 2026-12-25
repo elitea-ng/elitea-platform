@@ -24,8 +24,8 @@ func TestAutoHireCopiesTheListingsAvatarAsThePersonThePolicyActsFor(t *testing.T
 	ctx := context.Background()
 
 	media := newMediaStore()
-	still := putMedia(t, media, "9", color.White)
-	thinking := putMedia(t, media, "9", color.Black)
+	still := putMedia(t, media, projectOf(9).String(), color.White)
+	thinking := putMedia(t, media, projectOf(9).String(), color.Black)
 	packBytes, err := json.Marshal(avatarPack(still, thinking))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ UPDATE elitea_marketplace.listing_versions
 	// which is what the wizard's hire does with the caller.
 	readable := func(ctx context.Context, owner string) bool {
 		user, ok := auth.UserFromContext(ctx)
-		return ok && user.ID == "11" && owner == "9"
+		return ok && user.ID == "11" && owner == projectOf(9).String()
 	}
 	j.store.WithListingHirer(eliteacore.NewHandler(j.pool,
 		eliteacore.WithPublishGovernor(j.lifecycle),
@@ -50,7 +50,7 @@ UPDATE elitea_marketplace.listing_versions
 		eliteacore.WithMediaSourceReadable(readable)))
 
 	for i, user := range []int{11, 12, 13} {
-		j.hire(4+i%2, 700+int64(i), j.v2)
+		j.hire(4+i%2, app(uint64(700+i)), j.v2)
 		status, body := j.post(user, 4+i%2, "marketplace_feedback", map[string]any{"rating": []int{5, 4, 4}[i], "version_id": j.v2, "body": "Fine."})
 		if status != http.StatusCreated {
 			t.Fatalf("review by %d = %d %v", user, status, body)
@@ -64,16 +64,19 @@ UPDATE elitea_marketplace.listing_versions
 		t.Fatalf("the policy pass hired %v (%v)", summary, err)
 	}
 	_, _, _, applied := j.proposalRow(id)
-	app, _ := applied["application_id"].(float64)
+	app, ok := applied["application_id"].(string)
+	if !ok {
+		t.Fatalf("the applied record has no application id: %v", applied)
+	}
 
 	var pack string
-	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_3.application_versions WHERE application_id = $1`, int64(app)).Scan(&pack); err != nil {
+	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_00000000000000000000000000000003.application_versions WHERE application_id = $1::uuid`, app).Scan(&pack); err != nil {
 		t.Fatal(err)
 	}
 	if pack == "" {
 		t.Fatal("the automatic hire has no avatar pack")
 	}
-	if strings.Contains(pack, "/9/") || !media.has("3", fileOf(still)) || !media.has("3", fileOf(thinking)) {
+	if strings.Contains(pack, projectOf(9).String()) || !media.has(projectOf(3).String(), fileOf(still)) || !media.has(projectOf(3).String(), fileOf(thinking)) {
 		t.Fatalf("the files were not copied into project 3: %s", pack)
 	}
 }

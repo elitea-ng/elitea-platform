@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,7 +62,7 @@ func NewEvalRuntimeStore(pool *pgxpool.Pool, logger *slog.Logger) (*EvalRuntimeS
 }
 
 func evalSchemaOf(projectID objectids.ProjectID) (string, error) {
-	return tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	return tenantschema.Quote(projectID.String())
 }
 
 // PrepareConversation creates the five rows a turn needs, in one transaction
@@ -93,9 +92,9 @@ func (s *EvalRuntimeStore) PrepareConversation(
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema), name, actorUserID, string(meta), EvalConversationSource,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema), name, actorUserID, string(meta), EvalConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
 		return "", 0, fmt.Errorf("create conversation: %w", err)
 	}
@@ -193,7 +192,7 @@ func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID obj
 	ctx = context.WithoutCancel(ctx)
 	var id objectids.ConversationID
 	if err := s.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid AND source = $2`, schema),
+		`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid AND source = $2`, schema),
 		conversationUUID, EvalConversationSource).Scan(&id); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			s.logger.Warn("evaluation: read the validation conversation failed", "conversation_uuid", conversationUUID, "error", err)
@@ -263,9 +262,9 @@ WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
 func (s *EvalRuntimeStore) StepCount(ctx context.Context, projectID objectids.ProjectID, executionID string) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
-SELECT count(*) FROM elitea_runtime.run_steps
-WHERE run_id = $1 AND project_id = $2
-  AND kind IN ('model_call', 'tool_call', 'retrieval', 'delegation')`, executionID, projectID).Scan(&count)
+SELECT count(*) FROM elitea_runtime.run_steps AS s
+WHERE s.run_id = $1 AND EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id AND h.project_id = $2)
+  AND s.kind IN ('model_call', 'tool_call', 'retrieval', 'delegation')`, executionID, projectID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count run steps: %w", err)
 	}

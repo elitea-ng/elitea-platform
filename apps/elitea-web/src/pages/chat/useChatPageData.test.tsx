@@ -24,8 +24,8 @@ import { nameToReplace } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 
 const BASE = '/api/v2';
-const PROJECT = '77';
-const CONVERSATION = '5';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
+const CONVERSATION = '00000005-0000-4000-8001-000000000000';
 
 const MESSAGE_ROWS = [{ id: 'm1' }, { id: 'm2' }];
 
@@ -110,7 +110,7 @@ describe('useChatPageData', () => {
       authorHandler(),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         detailsServed += 1;
-        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { version_id: detailsServed } }] });
+        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { served: detailsServed } }] });
       }),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         messagesServed += 1;
@@ -127,7 +127,7 @@ describe('useChatPageData', () => {
     // What an agent's version switch does (participantApi: invalidate the details only).
     await client.invalidateQueries({ queryKey: ['conversation', 'details', PROJECT, CONVERSATION] });
 
-    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { version_id: 2 } }]));
+    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { served: 2 } }]));
     expect(messagesServed).toBe(1);
     expect(result.current.activeConversation?.message_groups).toBe(before);
   });

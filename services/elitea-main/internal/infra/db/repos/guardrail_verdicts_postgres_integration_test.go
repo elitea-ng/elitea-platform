@@ -6,6 +6,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -20,9 +21,9 @@ func TestGuardrailVerdictsReadByRunAndProject(t *testing.T) {
 INSERT INTO gateway.guardrail_verdicts
        (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome,
         fail_mode, labels, findings, max_score, latency_ms, runs)
-VALUES (3, 8, 'exec-gv-1', '/llm/v1/chat/completions', 'output', 'no-secrets', 'secrets', 'secrets', 'mask', 'masked',
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gv-1', '/llm/v1/chat/completions', 'output', 'no-secrets', 'secrets', 'secrets', 'mask', 'masked',
         'closed', '{github-token}', 1, 0, 4, 3),
-       (4, 8, 'exec-gv-1', '/llm/v1/chat/completions', 'input', 'other-project', 'secrets', 'secrets', 'block', 'pass',
+       ('00000000-0000-0000-0000-000000000004', 8, 'exec-gv-1', '/llm/v1/chat/completions', 'input', 'other-project', 'secrets', 'secrets', 'block', 'pass',
         'closed', '{}', 0, 0, 1, 1)`); err != nil {
 		t.Fatalf("seed verdicts: %v", err)
 	}
@@ -31,7 +32,7 @@ VALUES (3, 8, 'exec-gv-1', '/llm/v1/chat/completions', 'output', 'no-secrets', '
 VALUES ('output', 'mask', 'leaked', 'closed')`); err == nil {
 		t.Fatal("an unknown outcome was stored")
 	}
-	verdicts, err := store.GuardrailVerdicts(ctx, 3, "exec-gv-1", 10)
+	verdicts, err := store.GuardrailVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), "exec-gv-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,14 +58,14 @@ func TestGuardrailNoticeVerdictsKeepOnlyWhatTheChatReports(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.guardrail_verdicts
        (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels)
-VALUES (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}'),
-       (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'audit', 'regex', 'regex', 'flag', 'flagged', 'open', '{x}'),
-       (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'ok', 'pii', 'personal_data', 'mask', 'pass', 'closed', '{}'),
-       (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'cloud', 'azure', 'azure_content_safety', 'block', 'error_closed', 'closed', '{detector_error}'),
-       (4, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'other', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}'),
+       ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'audit', 'regex', 'regex', 'flag', 'flagged', 'open', '{x}'),
+       ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'ok', 'pii', 'personal_data', 'mask', 'pass', 'closed', '{}'),
+       ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'cloud', 'azure', 'azure_content_safety', 'block', 'error_closed', 'closed', '{detector_error}'),
+       ('00000000-0000-0000-0000-000000000004', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'other', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}')`); err != nil {
 		t.Fatalf("seed verdicts (the warn action and warned outcome need migration 0247): %v", err)
 	}
-	got, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-gn-1", 10)
+	got, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ VALUES (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii
 		t.Fatalf("notices = %+v", got)
 	}
 	// Another user of the same project reads nothing of this run.
-	if other, err := store.GuardrailNoticeVerdicts(ctx, 3, 9, "exec-gn-1", 10); err != nil || len(other) != 0 {
+	if other, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 9, "exec-gn-1", 10); err != nil || len(other) != 0 {
 		t.Fatalf("another user's notices = %+v, %v", other, err)
 	}
 	// Many requests aggregate into one group per entry, with the distinct labels,
@@ -80,16 +81,16 @@ VALUES (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii
 	for i := 0; i < 30; i++ {
 		if _, err := pool.Exec(ctx, `INSERT INTO gateway.guardrail_verdicts
 (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels)
-VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'pii', 'pii', 'personal_data', 'mask', 'masked', 'closed', $1)`, []string{"email", "iban"}[i%2:i%2+1]); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-2', '/llm', 'input', 'pii', 'pii', 'personal_data', 'mask', 'masked', 'closed', $1)`, []string{"email", "iban"}[i%2:i%2+1]); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO gateway.guardrail_verdicts
 (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels)
-VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}')`); err != nil {
 		t.Fatal(err)
 	}
-	grouped, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-gn-2", 5)
+	grouped, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-2", 5)
 	if err != nil || len(grouped) != 2 {
 		t.Fatalf("grouped = %+v, %v", grouped, err)
 	}
@@ -114,20 +115,20 @@ func TestGuardrailVerdictReadsCountADuplicateEventIDOnce(t *testing.T) {
 	ctx := context.Background()
 	const seed = `INSERT INTO gateway.guardrail_verdicts
 (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
-VALUES (3, 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid)`
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid)`
 	for _, id := range []any{"6f1c2a4e-0000-4000-8000-000000000001", "6f1c2a4e-0000-4000-8000-000000000001", nil, nil} {
 		if _, err := pool.Exec(ctx, seed, id); err != nil {
 			t.Fatalf("seed verdicts (event_id needs migration 0302): %v", err)
 		}
 	}
-	listed, err := store.GuardrailVerdicts(ctx, 3, "exec-dup-1", 10)
+	listed, err := store.GuardrailVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), "exec-dup-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(listed) != 3 {
 		t.Fatalf("listed %d verdicts, want 3 (the duplicate once, both id-less rows)", len(listed))
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-dup-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-dup-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestGuardrailNoticeVerdictsKeepTheEarliestEventIDs(t *testing.T) {
 	ctx := context.Background()
 	const seed = `INSERT INTO gateway.guardrail_verdicts
 (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id, occurred_at)
-VALUES (3, 8, 'exec-many-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid,
+VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-many-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid,
         now() - make_interval(secs => $2))`
 	// The earliest event has the LARGEST id in text order.
 	first := "ffffffff-0000-4000-8000-000000000000"
@@ -161,7 +162,7 @@ VALUES (3, 8, 'exec-many-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'blo
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-many-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-many-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

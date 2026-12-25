@@ -28,7 +28,7 @@ describe('usePipelineChatMessaging', () => {
         projectId: 'p1',
         source: 'pipeline',
         adapter: baseAdapter(),
-        activeConversationId: 1,
+        activeConversationId: '00000001-0000-4000-8001-000000000000',
         setActiveConversation: () => {},
         setActiveParticipant: () => {},
       }),
@@ -48,7 +48,7 @@ describe('usePipelineChatMessaging', () => {
         projectId: 'proj-current',
         source: 'pipeline',
         adapter: baseAdapter(),
-        activeConversationId: 1,
+        activeConversationId: '00000001-0000-4000-8001-000000000000',
         setActiveConversation: () => {},
         setActiveParticipant: () => {},
       }),
@@ -67,7 +67,7 @@ describe('usePipelineChatMessaging', () => {
         projectId: 'p1',
         source: 'pipeline',
         adapter: baseAdapter(),
-        activeConversationId: 1,
+        activeConversationId: '00000001-0000-4000-8001-000000000000',
         setActiveConversation: () => {},
         setActiveParticipant: () => {},
       }),
@@ -224,7 +224,7 @@ describe('usePipelineChatMessaging', () => {
     expect(result.current.isLoadingConversation).toBe(true);
 
     await act(async () => {
-      resolveCreate({ data: { id: 99, uuid: 'uuid-99', chat_history: [], participants: [{ ...PARTICIPANT, id: '999' }] } });
+      resolveCreate({ data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', chat_history: [], participants: [{ ...PARTICIPANT, id: '999' }] } });
       await sendPromise;
     });
 

@@ -50,7 +50,7 @@ func purgeStoredSecretName(t *testing.T, pool *pgxpool.Pool, id int) string {
 	t.Helper()
 	var reference string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT data->>'api_key' FROM p_%d.configuration WHERE id = $1`, storedCheckProject), id).
+		`SELECT data->>'api_key' FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), id).
 		Scan(&reference); err != nil {
 		t.Fatalf("read the stored reference: %v", err)
 	}
@@ -81,7 +81,7 @@ func purgeDo(t *testing.T, router http.Handler, method, target string, body any)
 }
 
 func purgeConfigurationPath(id int) string {
-	return fmt.Sprintf("/api/v2/configurations/configuration/%d/%d", storedCheckProject, id)
+	return fmt.Sprintf("/api/v2/configurations/configuration/%s/%d", storedCheckProject.String(), id)
 }
 
 func TestDeletingAConfigurationPurgesItsHiddenSecret(t *testing.T) {
@@ -120,31 +120,31 @@ func TestDeletingAConfigurationKeepsAStillReferencedSecret(t *testing.T) {
 			case "configuration":
 				seedModel(t, pool, "copy", map[string]any{"token": reference}, false)
 			case "toolkit":
-				// 001_initial.sql creates p_N.elitea_tools.
+				// The tenant schema carries p_N.elitea_tools; owner_id is the project's GUID.
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO p_%d.elitea_tools (name, type, owner_id, author_id, created_at, settings)
-					VALUES ('gh', 'github', 1, 1, (now() AT TIME ZONE 'UTC'),
+					INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at, settings)
+					VALUES ('gh', 'github', $2::uuid, 1, (now() AT TIME ZONE 'UTC'),
 						jsonb_build_object('access_token', $1::text))`,
-					storedCheckProject), reference); err != nil {
+					schemaOf(storedCheckProject)), reference, storedCheckProject); err != nil {
 					t.Fatalf("seed the toolkit row: %v", err)
 				}
 			case "participant":
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO p_%d.chat_participants (uuid, entity_name, entity_meta)
+					INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
 					VALUES (gen_random_uuid(), 'toolkit',
 						jsonb_build_object('settings', jsonb_build_object('token', $1::text)))`,
-					storedCheckProject), reference); err != nil {
+					schemaOf(storedCheckProject)), reference); err != nil {
 					t.Fatalf("seed the participant row: %v", err)
 				}
 			case "unknown table":
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					CREATE TABLE p_%d.some_later_snapshot (id serial PRIMARY KEY, body json NOT NULL)`,
-					storedCheckProject)); err != nil {
+					CREATE TABLE %s.some_later_snapshot (id serial PRIMARY KEY, body json NOT NULL)`,
+					schemaOf(storedCheckProject))); err != nil {
 					t.Fatalf("create the table: %v", err)
 				}
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO p_%d.some_later_snapshot (body) VALUES (json_build_object('nested', json_build_array($1::text)))`,
-					storedCheckProject), "Bearer "+reference); err != nil {
+					INSERT INTO %s.some_later_snapshot (body) VALUES (json_build_object('nested', json_build_array($1::text)))`,
+					schemaOf(storedCheckProject)), "Bearer "+reference); err != nil {
 					t.Fatalf("seed the snapshot row: %v", err)
 				}
 			}

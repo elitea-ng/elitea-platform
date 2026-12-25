@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestMemoryAutoGateWithoutPoolIsOff(t *testing.T) {
@@ -19,7 +21,7 @@ func TestMemoryAutoGateThatCouldNotBeBuiltFailsClosed(t *testing.T) {
 	if _, err := gate.MaxTier(context.Background()); err == nil {
 		t.Fatal("MaxTier answered without an error")
 	}
-	if _, err := gate.AgentTier(context.Background(), 1, 2); err == nil {
+	if _, err := gate.AgentTier(context.Background(), testProject1, objectids.ApplicationIDFromTestNumber(2)); err == nil {
 		t.Fatal("AgentTier answered without an error")
 	}
 }

@@ -11,6 +11,7 @@ use crate::{
     },
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use elitea_object_ids::ProjectId;
 use ring::signature;
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +30,7 @@ pub(crate) struct OriginalCodeIntentClaims {
     pub(crate) schema: String,
     pub(crate) purpose: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) execution_id: String,
     pub(crate) original_generation: u64,
     pub(crate) claim_id: String,
@@ -59,7 +60,7 @@ pub(crate) struct OriginalCodeIntentClaims {
 pub(crate) struct CodeRecoveryGrantClaims {
     pub(crate) schema: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) execution_id: String,
     pub(crate) original_generation: u64,
     pub(crate) claim_id: String,

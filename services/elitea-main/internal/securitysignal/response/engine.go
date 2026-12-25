@@ -158,7 +158,7 @@ func (e *Engine) RunOnce(ctx context.Context) (Result, error) {
 	return res, errors.Join(evalErr, sweepErr)
 }
 
-const (
+var (
 	tryLockSQL    = `SELECT pg_try_advisory_xact_lock($1)`
 	readCursorSQL = `
 SELECT recorded_at FROM elitea_runtime.security_signal_response_cursor WHERE id = 1 FOR UPDATE`
@@ -170,7 +170,7 @@ UPDATE elitea_runtime.security_signal_response_cursor SET recorded_at = greatest
 	// The committed derived rows from the cursor minus the overlap that no
 	// pass evaluated yet.
 	derivedPageSQL = `
-SELECT s.event_id::text, s.signal_type, s.project_id, s.recorded_at, s.canonical
+SELECT s.event_id::text, s.signal_type, ` + securitysignal.RowProjectSQL("s") + `, s.recorded_at, s.canonical
   FROM elitea_runtime.security_signals AS s
  WHERE s.recorded_at >= $1::timestamptz
    AND s.category = 'derived'
@@ -526,14 +526,14 @@ func auditEvent(r Response, phase string, operatorID int64, at time.Time) securi
 	}
 	e := securityaudit.SecurityEvent{
 		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
-		Type: securityaudit.TypeUserRestriction, Time: at.UTC(), TenantProjectID: r.CauseProjectID,
+		Type: securityaudit.TypeUserRestriction, Time: at.UTC(),
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: principal,
 		ResourceType: "user", ResourceID: strconv.FormatInt(r.TargetUserID, 10),
 	}
 	if r.TargetUserID <= 0 {
 		e.ResourceID = ""
 	}
-	return e
+	return e.InProject(uuid.UUID(r.CauseProjectID))
 }
 
 var auditNamespace = uuid.MustParse("9d2c4e71-3b8a-5f06-a1d7-4e6c2b9f8a15")
@@ -679,8 +679,8 @@ func (e *Engine) overdue(ctx context.Context, now time.Time) (int64, error) {
 }
 
 // reviewedSQL reads the signal an operator acts on.
-const reviewedSQL = `
-SELECT s.event_id::text, s.project_id, s.canonical FROM elitea_runtime.security_signals AS s
+var reviewedSQL = `
+SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `, s.canonical FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid AND s.signal_type <> 'chain.epoch_link'`
 
 // StartManual starts an operator's response from a signal: the same guards

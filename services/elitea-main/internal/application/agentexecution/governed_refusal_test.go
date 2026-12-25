@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type governedRefusalSettlerStub struct {
@@ -37,11 +39,11 @@ func governedRefusalContinuationService(t *testing.T, admissionErr error, settle
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -61,7 +63,7 @@ func governedRefusalContinuationService(t *testing.T, admissionErr error, settle
 
 func governedRefusalContinuationRequest() CurrentContinuationRequest {
 	return CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-governed-1", Action: "approve",
@@ -82,7 +84,7 @@ func TestCurrentContinuationRefusedByGovernedAdmissionSettlesThePause(t *testing
 		{name: "settlement failed", settlerErr: errors.New("database unavailable")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			refusal := &GovernedCredentialAdmissionError{Code: "credential_grant_missing", ToolkitID: 5}
+			refusal := &GovernedCredentialAdmissionError{Code: "credential_grant_missing", ToolkitID: objectids.ToolkitIDFromTestNumber(5)}
 			settler := &governedRefusalSettlerStub{settled: test.settled, err: test.settlerErr}
 			service := governedRefusalContinuationService(t, refusal, settler)
 			request := governedRefusalContinuationRequest()
@@ -95,7 +97,7 @@ func TestCurrentContinuationRefusedByGovernedAdmissionSettlesThePause(t *testing
 				t.Fatalf("settlements=%d", len(settler.requests))
 			}
 			got := settler.requests[0]
-			if got.ProjectID != 7 || got.ActorUserID != 11 ||
+			if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 11 ||
 				got.ResponseMessageID != request.ResponseMessageID || got.Code != "credential_grant_missing" ||
 				!strings.Contains(got.Reason, "revoked") || len(got.Reason) > 256 {
 				t.Fatalf("settlement=%+v", got)

@@ -1,3 +1,4 @@
+use elitea_object_ids::ToolkitId;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -232,7 +233,7 @@ struct ParallelApplicationProbeTool {
 #[async_trait]
 impl Tool for ParallelApplicationProbeTool {
     fn name(&self) -> &'static str {
-        "elitea_agent_17_v_9"
+        "elitea_agent_d1cb96ca83e55dc7b5dafb61"
     }
 
     fn description(&self) -> &'static str {
@@ -332,13 +333,13 @@ fn parallel_application_call_response() -> LlmResponse {
             role: "model".to_owned(),
             parts: vec![
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Olivia Lovelace"}),
                     id: Some("application-call-1".to_owned()),
                     thought_signature: None,
                 },
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Sasha Grey"}),
                     id: Some("application-call-2".to_owned()),
                     thought_signature: None,
@@ -423,8 +424,14 @@ async fn invocation_local_session_runs_one_real_adk_turn_and_projects_the_exact_
             assert_eq!(value["content"], "native response");
             assert_eq!(value["stream_id"], "conversation-1");
             assert_eq!(value["message_id"], "message-1");
-            assert_eq!(value["response_metadata"]["project_id"], 17);
-            assert_eq!(value["response_metadata"]["chat_project_id"], 9);
+            assert_eq!(
+                value["response_metadata"]["project_id"],
+                "00000000-0000-0000-0000-000000000017"
+            );
+            assert_eq!(
+                value["response_metadata"]["chat_project_id"],
+                "00000000-0000-0000-0000-000000000009"
+            );
         }
     }
     assert_eq!(
@@ -968,7 +975,7 @@ async fn application_only_agent_dispatches_repeated_participant_calls_concurrent
     let mut applications = ApplicationToolPresentationCatalog::default();
     applications
         .insert(
-            "elitea_agent_17_v_9".to_owned(),
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
             "Full Name Resolver".to_owned(),
             "agent".to_owned(),
         )
@@ -2874,10 +2881,10 @@ fn session_definition_lineage_is_request_independent_and_application_version_sco
     .expect("continued application plan");
     assert_eq!(first.definition_digest(), continued.definition_digest());
 
-    first_request
-        .payload
-        .application
-        .insert("version_id".to_owned(), json!(23));
+    first_request.payload.application.insert(
+        "version_id".to_owned(),
+        json!("00000000-0000-0000-0000-000000000023"),
+    );
     let changed_profile =
         OrdinaryNoToolProfile::validate(&first_request).expect("changed application profile");
     let changed = OrdinaryNativeAgentPlan::from_authorized(
@@ -3269,7 +3276,7 @@ async fn a_fresh_session_is_seeded_with_a_notice_for_every_skipped_application_c
 #[allow(clippy::too_many_lines)] // One ordered fixture: materialize, assemble, then both notices.
 async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "tracker",
         "settings": {
@@ -3393,7 +3400,7 @@ async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
 #[tokio::test]
 async fn a_toolkit_without_its_credential_is_named_and_the_turn_assembles() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "qa5-tk-bad",
         "settings": {"selected_tools": ["search_using_jql"]}
@@ -5096,7 +5103,7 @@ async fn wait_toolsets(
     ))
     .with_external_waits(waits.clone());
     let version = json!({"tools": [{
-        "id": 31, "type": "github", "toolkit_name": "team-github",
+        "id": "00000000-0000-0000-0000-000000000031", "type": "github", "toolkit_name": "team-github",
         "settings": {
             "github_configuration": {
                 "configuration_type": "github",
@@ -5178,7 +5185,7 @@ fn assert_wait_card(frames: &[Value]) -> String {
             "node_name": "external_condition_wait",
             "tool_name": "wait_for_ci",
             "toolkit_name": "team-github",
-            "toolkit_id": 31,
+            "toolkit_id": "00000000-0000-0000-0000-000000000031",
             "available_actions": ["continue"],
             "wait_id": WAIT_ID,
             "resume_strategy": "root",
@@ -5253,7 +5260,7 @@ async fn an_admitted_wait_pauses_after_the_other_calls_and_resumes_with_its_resu
     let interrupt_id = assert_wait_card(&frames);
     let asked = host.asked.lock().expect("asked").clone();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].toolkit_id, 31);
+    assert_eq!(asked[0].toolkit_id, ToolkitId::from_test_number(31));
     assert_eq!(asked[0].tool_call_id, "call-wait");
     Box::pin(resume_wait(request, profile, sessions, &interrupt_id)).await;
 }

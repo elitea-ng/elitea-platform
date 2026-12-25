@@ -368,7 +368,7 @@ func (r *IndexRegistryRepository) withinTx(ctx context.Context, fn func(sqlExecu
 func lockIndexName(ctx context.Context, q sqlExecutor, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string) error {
 	_, err := q.Exec(ctx,
 		`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		fmt.Sprintf("index_registry:%d:%d:%s", projectID, toolkitID, name),
+		fmt.Sprintf("index_registry:%s:%s:%s", projectID, toolkitID, name),
 	)
 	return err
 }
@@ -382,10 +382,10 @@ func (r *IndexRegistryRepository) InitializeRegistryRun(ctx context.Context, run
 		return err
 	}
 	return r.withinTx(ctx, func(q sqlExecutor) error {
-		if err := lockIndexName(ctx, q, objectids.ProjectIDFromInt64(int64(run.ProjectID)), objectids.ToolkitIDFromInt64(int64(run.ToolkitID)), run.IndexName); err != nil {
+		if err := lockIndexName(ctx, q, run.ProjectID, run.ToolkitID, run.IndexName); err != nil {
 			return fmt.Errorf("lock index registry name: %w", err)
 		}
-		existing, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(run.ProjectID)), objectids.ToolkitIDFromInt64(int64(run.ToolkitID)), run.IndexName)
+		existing, found, err := lockLiveRegistryRowByName(ctx, q, run.ProjectID, run.ToolkitID, run.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
@@ -418,13 +418,13 @@ func (r *IndexRegistryRepository) ApplyRegistryTerminal(ctx context.Context, ter
 		return err
 	}
 	return r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(terminal.ProjectID)), objectids.ToolkitIDFromInt64(int64(terminal.ToolkitID)), terminal.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, terminal.ProjectID, terminal.ToolkitID, terminal.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
 		if !found {
 			tombstoned, err := registryRunTombstoned(
-				ctx, q, objectids.ProjectIDFromInt64(int64(terminal.ProjectID)), terminal.ExecutionID, int64(terminal.Generation),
+				ctx, q, terminal.ProjectID, terminal.ExecutionID, int64(terminal.Generation),
 			)
 			if err != nil {
 				return fmt.Errorf("look up deleted index registry row: %w", err)
@@ -464,17 +464,12 @@ func (r *IndexRegistryRepository) StopRegistryRun(
 	if err := request.Validate(); err != nil {
 		return false, err
 	}
-	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID.Int64())
-	if !ok {
-		return false, indexingapp.ErrInvalidCurrentIndexCancel
-	}
-	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID.Int64())
-	if !ok {
+	if !request.ProjectID.Valid() || !request.ToolkitID.Valid() {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}
 	changed := false
 	err := r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), request.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, request.ProjectID, request.ToolkitID, request.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
@@ -508,12 +503,12 @@ func (r *IndexRegistryRepository) VerifyRegistryManualStop(
 	}
 	var indexID string
 	err := r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(stop.ProjectID)), objectids.ToolkitIDFromInt64(int64(stop.ToolkitID)), stop.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, stop.ProjectID, stop.ToolkitID, stop.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
 		if !found {
-			tombstoned, err := registryRunTombstoned(ctx, q, objectids.ProjectIDFromInt64(int64(stop.ProjectID)), stop.ExecutionID, int64(stop.Generation))
+			tombstoned, err := registryRunTombstoned(ctx, q, stop.ProjectID, stop.ExecutionID, int64(stop.Generation))
 			if err != nil {
 				return fmt.Errorf("look up deleted index registry row: %w", err)
 			}
@@ -696,7 +691,7 @@ FROM (
                -- failed rows can never push a searchable index past the cap.
                ORDER BY (COALESCE(embedding_model, '') = ''), created_at, index_id) AS position
     FROM elitea_runtime.index_registry
-    WHERE project_id = $1 AND toolkit_id = ANY($2::integer[]) AND deleted_at IS NULL
+    WHERE project_id = $1 AND toolkit_id = ANY($2::uuid[]) AND deleted_at IS NULL
 ) AS listed
 WHERE position <= $3
 ORDER BY toolkit_id, position`, projectID, toolkitIDs, indexcatalog.MaxEntries+1)

@@ -5,6 +5,7 @@
 //! `activate_pipeline_postgres` for one claim attempt, run the pipeline through
 //! the production runner, and resume through the production text continuation.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -30,13 +31,6 @@ pub(super) const APP: &str = "elitea-agent-v1";
 pub(super) const USER: &str = "user-1";
 pub(super) const SESSION: &str = "session-1";
 pub(super) const ROOT: &str = "pipeline-root";
-pub(super) const CHECKPOINT_MIGRATION: &str = concat!(
-    include_str!("../../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
-    "\n",
-    include_str!(
-        "../../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
-    ),
-);
 
 pub(super) async fn run(
     definition: &PipelineDefinition,
@@ -221,8 +215,8 @@ pub(super) async fn activate(
     .expect("activate session writer");
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         definition.definition_digest(),
         SESSION.to_owned(),

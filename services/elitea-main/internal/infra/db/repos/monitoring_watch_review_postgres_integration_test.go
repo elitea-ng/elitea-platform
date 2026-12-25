@@ -22,32 +22,32 @@ import (
 func TestGrantAgainAfterThePlatformSwitchWasCycledWritesANewRow(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	old, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "", time.Time{})
+	old, changed, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 7, "", time.Time{})
 	if err != nil || !changed {
 		t.Fatalf("first grant: %+v changed = %v err = %v", old, changed, err)
 	}
 	// The switch is turned on again after the grant.
 	since := time.Now()
-	renewed, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "", since)
+	renewed, changed, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 7, "", since)
 	if err != nil || !changed || renewed.ID <= old.ID {
 		t.Fatalf("a grant the switch cycle voided was not renewed: %+v changed = %v err = %v", renewed, changed, err)
 	}
 	// A grant newer than the switch is the state the project is in: a second
 	// request changes nothing.
-	again, changed, err := store.AppendConsent(t.Context(), 1, "granted", 8, "", since)
+	again, changed, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 8, "", since)
 	if err != nil || changed || again.ID != renewed.ID {
 		t.Fatalf("a grant that counts was written twice: %+v changed = %v err = %v", again, changed, err)
 	}
 }
 
 func (f *monitoringFixture) foldersDenying(viewer int, applicationIDs ...int) {
-	f.exec(`CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_1.entity_folders (id, entity_type) VALUES (91, 'agent');
-INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, ` + strconv.Itoa(viewer) + `, 'no_access');`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id uuid NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000040008000000000000001.entity_folders (id, entity_type) VALUES (91, 'agent');
+INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, ` + strconv.Itoa(viewer) + `, 'no_access');`)
 	for i, id := range applicationIDs {
-		f.exec(`INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'agent', $2)`, 900+i, id)
+		f.exec(`INSERT INTO p_00000000000040008000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'agent', $2)`, 900+i, objectids.ApplicationIDFromTestNumber(uint64(id)))
 	}
 }
 
@@ -57,48 +57,48 @@ INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) V
 func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	f.applications("p_1", 401, 402)
+	f.applications("p_00000000000040008000000000000001", 401, 402)
 	f.foldersDenying(8, 402)
 	// A project admin who sees both agents watches both.
 	for _, id := range []int64{401, 402} {
-		if _, _, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), "live", 7, 25); err != nil {
+		if _, _, err := store.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(id)), "live", 7, 25); err != nil {
 			t.Fatalf("admin 7 watches %d: %v", id, err)
 		}
 	}
-	names := func(viewer int64) []int64 {
-		list, err := store.ListWatchedFor(t.Context(), 1, viewer)
+	names := func(viewer int64) []objectids.ApplicationID {
+		list, err := store.ListWatchedFor(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), viewer)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var ids []int64
+		var ids []objectids.ApplicationID
 		for _, w := range list {
-			ids = append(ids, w.ApplicationID.Int64())
+			ids = append(ids, w.ApplicationID)
 		}
 		return ids
 	}
 	if got := names(7); len(got) != 2 {
 		t.Fatalf("a person with no denial sees %v, want both", got)
 	}
-	if got := names(8); len(got) != 1 || got[0] != 401 {
+	if got := names(8); len(got) != 1 || got[0] != objectids.ApplicationIDFromTestNumber(401) {
 		t.Fatalf("a person denied the folder of agent 402 sees %v, want only 401", got)
 	}
 	// The server's own view (the run starter) lists both.
-	if all, err := store.ListWatched(t.Context(), 1); err != nil || len(all) != 2 {
+	if all, err := store.ListWatched(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1)); err != nil || len(all) != 2 {
 		t.Fatalf("the server view lists %+v err = %v", all, err)
 	}
 	// The denied person cannot watch it (and is not told it exists), nor take it off.
-	if _, _, err := store.SaveAgent(t.Context(), 1, 402, "history", 8, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
+	if _, _, err := store.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(402), "history", 8, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
 		t.Fatalf("a person denied the agent watched it: %v", err)
 	}
-	if removed, err := store.RemoveAgent(t.Context(), 1, 402, 8); err != nil || removed {
+	if removed, err := store.RemoveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(402), 8); err != nil || removed {
 		t.Fatalf("a person denied the agent removed it: removed = %v err = %v", removed, err)
 	}
 	var mode string
-	f.scan(&mode, `SELECT mode FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 AND application_id = 402`)
+	f.scan(&mode, `SELECT mode FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000402'`)
 	if mode != "live" {
 		t.Fatalf("the mode of the hidden agent changed to %q", mode)
 	}
-	if removed, err := store.RemoveAgent(t.Context(), 1, 402, 7); err != nil || !removed {
+	if removed, err := store.RemoveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(402), 7); err != nil || !removed {
 		t.Fatalf("a person who sees the agent could not remove it: removed = %v err = %v", removed, err)
 	}
 }
@@ -109,7 +109,7 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	for _, project := range []int64{1, 2} {
-		if _, _, err := store.AppendConsent(t.Context(), objectids.ProjectID(project), "granted", 7, "", time.Time{}); err != nil {
+		if _, _, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)), "granted", 7, "", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,17 +124,17 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 				t.Fatal(err)
 			}
 		}
-		if _, err := tx.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = 1`); err != nil {
+		if _, err := tx.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001'`); err != nil {
 			return err
 		}
 		return tx.Commit(t.Context())
 	}
-	for _, setting := range []string{"", "project:2", "project:", "run:1"} {
+	for _, setting := range []string{"", "project:" + objectids.V4FromTestNumber[objectids.ProjectID](2).String(), "project:", "run:1"} {
 		if err := try(setting); err == nil {
 			t.Fatalf("a delete under the setting %q was admitted", setting)
 		}
 	}
-	if err := try("project:1"); err != nil {
+	if err := try("project:" + objectids.V4FromTestNumber[objectids.ProjectID](1).String()); err != nil {
 		t.Fatalf("the delete of project 1 naming project 1: %v", err)
 	}
 	var left int

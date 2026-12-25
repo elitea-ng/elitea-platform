@@ -47,9 +47,9 @@ import { expectStoredAssistantAnswer } from '../fixtures/api';
  * against a project this persona never opens, so the id is read back from the
  * app's own requests instead.
  */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
 
 /**
  * The model `seed-llm` seeds into every personal project.
@@ -198,7 +198,7 @@ test('the chat loop works end to end: send, stream, persist, reload', async ({ p
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversation = (await createdResponse.json()) as { id?: string; name?: string };
-  expect(conversation.id, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+  expect(conversation.id, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
   expect(conversation.name, 'the conversation is named after the question that opened it').toBe(prompt);
 
   const startResponse = await started;
@@ -208,7 +208,7 @@ test('the chat loop works end to end: send, stream, persist, reload', async ({ p
   // documented signal that a backend serves no replay stream — on this stack it
   // must be present, or the UI silently fell back to a socket that cannot work.
   expect(startBody.events_url, 'the start response must carry the stream to read').toMatch(
-    /^\/api\/v2\/executions\/\d+\/[0-9a-f]+\/events$/,
+    /^\/api\/v2\/executions\/[0-9a-f-]{36}\/[0-9a-f]+\/events$/,
   );
 
   const streamResponse = await streamed;

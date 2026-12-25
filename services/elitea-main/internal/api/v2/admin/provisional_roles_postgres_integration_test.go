@@ -132,7 +132,7 @@ func TestAnElevatedBulkInviteIsProvisional(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 
 	recorder := adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": []int{2}, "role": "editor"})
+		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "editor"})
 	expectStatus(t, recorder, http.StatusOK)
 	var summary struct {
 		Added   int `json:"added"`
@@ -145,7 +145,7 @@ func TestAnElevatedBulkInviteIsProvisional(t *testing.T) {
 	if summary.Added != 1 || len(summary.Results) != 1 || !summary.Results[0].Provisional {
 		t.Fatalf("summary = %s, want one provisional addition", recorder.Body.String())
 	}
-	if names := storedRoleNames(t, env.pool, 2, int64(plain)); len(names) != 0 {
+	if names := storedRoleNames(t, env.pool, projectOf(2), int64(plain)); len(names) != 0 {
 		t.Fatalf("the target holds %v standing in project 2, want none", names)
 	}
 	if n := provisionalRows(t, env.pool, provisionalgrants.KindMembership, plain); n != 1 {

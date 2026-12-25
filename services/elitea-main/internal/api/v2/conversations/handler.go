@@ -1412,7 +1412,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 		return nil
 	}
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return apierr.BadRequest("invalid project id")
 	}
 
@@ -1628,8 +1628,8 @@ func defaultEntityProjectID(body map[string]any, projectID string) {
 	if existing, present := entityMeta["project_id"]; present && existing != nil {
 		return
 	}
-	if numeric, err := strconv.Atoi(projectID); err == nil {
-		entityMeta["project_id"] = numeric
+	if project, ok := objectids.Param[objectids.ProjectID](projectID); ok {
+		entityMeta["project_id"] = project.String()
 	}
 }
 
@@ -1799,12 +1799,13 @@ func (h *Handler) UpdateEntitySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if participant != nil && participant.EntityName == "application" && fmt.Sprint(participant.EntityMeta["project_id"]) != publicproject.IDString() {
-			versionID := body["version_id"]
-			if versionID == nil {
-				versionID = body["id"]
+			rawVersion := body["version_id"]
+			if rawVersion == nil {
+				rawVersion = body["id"]
 			}
+			versionID, versionErr := participantVersion(rawVersion)
 			pool, _ := h.pool.(*pgxpool.Pool)
-			if h.llmSettingsDiffer(r.Context(), pool, projectID, versionID, settings) {
+			if versionErr != nil || h.llmSettingsDiffer(r.Context(), pool, projectID, versionID, settings) {
 				apierr.Write(w, apierr.BadRequest("LLM settings override is only allowed for published agents from agent studio"))
 				return
 			}
@@ -1843,23 +1844,19 @@ func (h *Handler) UpdateEntitySettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"entity_settings": body})
 }
 
-func (h *Handler) llmSettingsDiffer(ctx context.Context, pool *pgxpool.Pool, projectID string, versionID, llmSettings any) bool {
+func (h *Handler) llmSettingsDiffer(ctx context.Context, pool *pgxpool.Pool, projectID string, versionID *objectids.ApplicationVersionID, llmSettings any) bool {
 	incoming, err := normalizeParticipantLLM(llmSettings, false)
 	if err != nil {
 		return true
 	}
 	baseline := map[string]any{}
 	if versionID != nil {
-		vid, err := participantPositiveID(versionID)
-		if err != nil {
-			return true
-		}
 		s, err := tenantschema.Quote(projectID)
 		if err != nil || pool == nil {
 			return true
 		}
 		var raw []byte
-		if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings FROM %s.application_versions WHERE id=$1`, s), vid).Scan(&raw); err != nil {
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings FROM %s.application_versions WHERE id=$1`, s), objectids.PG(*versionID)).Scan(&raw); err != nil {
 			return true
 		}
 		if len(raw) > 0 && string(raw) != "null" {
@@ -2124,7 +2121,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	}
 
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return apierr.BadRequest("invalid project id")
 	}
 
@@ -2424,7 +2421,7 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 		return
 	}
 	project, parseErr := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if parseErr != nil || project <= 0 {
+	if parseErr != nil || !project.Valid() {
 		return
 	}
 	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)

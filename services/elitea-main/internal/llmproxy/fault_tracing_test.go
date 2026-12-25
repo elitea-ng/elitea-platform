@@ -51,7 +51,7 @@ func TestGatewayClient_PropagatesSupportRefAndOTelMetadata(t *testing.T) {
 	req.Header.Set(httperr.SupportRefHeader, "sr-forged-00000000")
 	ctx := trace.ContextWithSpanContext(req.Context(), sc)
 	ctx = faults.WithSupportRef(ctx, "sr-aabbccddeeff0011")
-	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: 7})
+	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: pid(7)})
 
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, req.WithContext(ctx))
@@ -119,7 +119,7 @@ func TestProxy_FaultLogsCarrySupportRefAndNoSecrets(t *testing.T) {
 		strings.NewReader(`{"messages":[{"role":"user","content":"`+secretPrompt+`"}]}`))
 	req.Header.Set("Authorization", "Bearer "+secretToken)
 	ctx := faults.WithSupportRef(req.Context(), "sr-1122334455667788")
-	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: 7})
+	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: pid(7)})
 
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, req.WithContext(ctx))
@@ -156,7 +156,7 @@ type tracingExecutionVerifierStub struct {
 }
 
 func (s tracingExecutionVerifierStub) VerifyExecution(_ context.Context, projectID, _, _, _, executionID string) (bool, error) {
-	return s.allow && projectID == "7" && executionID == "exec-worker-9988", nil
+	return s.allow && projectID == pid(7).String() && executionID == "exec-worker-9988", nil
 }
 
 func TestProxy_BindsVerifiedExecutionIDAsSupportRef(t *testing.T) {
@@ -178,7 +178,7 @@ func TestProxy_BindsVerifiedExecutionIDAsSupportRef(t *testing.T) {
 	req.Header.Set(HeaderExecutionID, "exec-worker-9988")
 	// Even when middleware already stamped a random sr-*, verified execution_id binds support_ref.
 	ctx := faults.WithSupportRef(req.Context(), "sr-random-middleware")
-	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: 7})
+	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: pid(7)})
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: "11"})
 
 	rec := httptest.NewRecorder()

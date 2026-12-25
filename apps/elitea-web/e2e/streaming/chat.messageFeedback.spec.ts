@@ -37,8 +37,8 @@ const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 /** `ChatBox` names the conversation after the FIRST question, truncated to 50 chars. */
 const MAX_NAME = 50;
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 function uniqueToken(tag: string): string {
   return `AUTOTEST${tag}${Date.now().toString(36).toUpperCase()}`;
@@ -95,7 +95,7 @@ test('rating a real assistant message persists, upserts, and reads back through 
     projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
     expect(projectId, 'the conversation must belong to a project').not.toBe('');
     conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-    expect(conversationId).toMatch(/^\d+$/);
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
     const startResponse = await started;
     expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);
@@ -180,7 +180,7 @@ test('rating a real assistant message persists, upserts, and reads back through 
     expect(afterRetractBody).toEqual(retractedBody);
 
     // ── 5. voting on a message this project never had is a 404 ─────────
-    const unknownUuid = '00000000-0000-4000-8000-000000000000';
+    const unknownUuid = '00000000-0000-4000-8001-000000000000';
     const refused = await page.request.post(
       `${API_BASE}/elitea_core/message_feedback/prompt_lib/${projectId}/${unknownUuid}`,
       { data: { rating: 1 } },

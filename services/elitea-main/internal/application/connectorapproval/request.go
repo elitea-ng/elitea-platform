@@ -44,7 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -356,17 +356,17 @@ func normalizeDraft(draft Draft, inventory bool) (Draft, string, error) {
 	draft.Target = target
 
 	projects := make([]objectids.ProjectID, 0, len(draft.ProjectIDs))
-	seen := map[int64]bool{}
+	seen := map[objectids.ProjectID]bool{}
 	for _, id := range draft.ProjectIDs {
-		if id <= 0 {
-			return Draft{}, "", invalid("project ids are positive integers")
+		if !id.Valid() {
+			return Draft{}, "", invalid("project ids are GUIDs")
 		}
-		if !seen[id.Int64()] {
-			seen[id.Int64()] = true
+		if !seen[id] {
+			seen[id] = true
 			projects = append(projects, id)
 		}
 	}
-	sort.Slice(projects, func(i, j int) bool { return projects[i] < projects[j] })
+	slices.SortFunc(projects, objectids.ProjectID.Compare)
 	if draft.PlatformWide && len(projects) > 0 {
 		return Draft{}, "", invalid("a platform-wide request names no projects")
 	}

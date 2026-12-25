@@ -1,5 +1,5 @@
 /** `elitea ask` and `elitea resume`: ask an agent and follow the run, resuming a lost stream. */
-import { parseObjectId, type ObjectId } from "./core/ids.ts";
+import { isOldNumberId, parseObjectId, type ObjectId } from "./core/ids.ts";
 import { ApiError } from "./core/api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, createConversation, newQuestionId, sendQuestion, webLink } from "./core/ask.ts";
 import { safeLine, safeText } from "./core/safe-text.ts";
@@ -24,7 +24,11 @@ function timeoutOf(value: string | undefined): number {
 function agentOf(value: string | undefined): ObjectId {
   const id = parseObjectId(value);
   if (id === null) {
-    throw new UsageError("elitea ask <agent> <question>: the agent is its id (see the agent's page in the web app).");
+    throw new UsageError(
+      isOldNumberId(value)
+        ? `elitea ask <agent> <question>: ${value} is an old agent number, which the platform no longer accepts. Use the agent's GUID (see the agent's page in the web app).`
+        : "elitea ask <agent> <question>: the agent is its id, a GUID (see the agent's page in the web app).",
+    );
   }
   return id;
 }

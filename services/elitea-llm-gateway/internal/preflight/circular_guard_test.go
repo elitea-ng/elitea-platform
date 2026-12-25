@@ -20,6 +20,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/preflight"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestCircularRoutingGuard_LoopContained is the §2.6 guard-#2 integration gate.
@@ -28,12 +30,12 @@ func TestCircularRoutingGuard_LoopContained(t *testing.T) {
 
 	secret := []byte("circular-guard-secret")
 	const (
-		projectID     = 9005
-		projectIDStr  = "9005"
+		projectIDStr  = "00000000-0000-0000-0000-000000009005"
 		userID        = "user-circular"
 		tenantID      = "tenant-circular"
 		hardLimitNano = int64(100) * failmode.NanoUSD // generous — budget must NOT be the blocker
 	)
+	projectID := objectids.ProjectIDFromTestNumber(9005)
 
 	router := preflight.NewMockRouter(preflight.MockRouterConfig{
 		InputTokens:  10,

@@ -8,6 +8,8 @@
 package config
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -15,7 +17,10 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
 const (
@@ -371,16 +376,19 @@ type Config struct {
 	// caller's own rows, so a platform-published model and its credential
 	// resolve for every project (issue #316).
 	//
-	// 0 means UNSET, and unset disables the second scope completely: the gateway
-	// then reads p_{caller} only, exactly as it did before. This default is
-	// deliberate — an id naming a schema that does not exist would make every
-	// credential read fail, so an operator opts in.
+	// The zero value means UNSET. The gateway then asks elitea-main for the
+	// public project at its start (ResolvePublicProject): the first project,
+	// unless elitea-main names another one. Both services read one meaning of
+	// an empty setting.
 	//
 	// This is operator configuration, NOT request data. It must never come from
 	// a header: the value selects a second schema to read, so a request-supplied
 	// value would let a caller name any project and read its rows. See
 	// DECISIONS.md ("Shared/public project scope").
 	PublicProjectID objectids.ProjectID
+	// PublicProjectNumber is an old project number that ELITEA_AI_PROJECT_ID still
+	// holds. ResolvePublicProject replaces it with what the upgrade stored.
+	PublicProjectNumber string
 
 	// RealtimeBudgetRecheck is how often a live realtime session re-asks the
 	// budget gate (LLM_REALTIME_BUDGET_RECHECK_SEC). See
@@ -471,11 +479,94 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	publicProject, err := PublicProjectIDFromEnv(os.LookupEnv)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := fromEnvDefaults()
+	cfg.PublicProjectID = publicProject
+	if !publicProject.Valid() {
+		if raw, _ := os.LookupEnv(publicProjectEnv); oldNumberForm.MatchString(strings.TrimSpace(raw)) {
+			cfg.PublicProjectNumber = strings.TrimSpace(raw)
+		}
+	}
 	cfg.CredentialCacheTTL = ttl
 	cfg.ExpectedReplicas = replicas
 	cfg.FirstPartyEngines = engines
 	return cfg, nil
+}
+
+// publicProjectEnv names the public project (a named constant, so
+// scripts/env-drift-check.sh sees the read).
+const publicProjectEnv = "ELITEA_AI_PROJECT_ID"
+
+// PublicProjectIDFromEnv reads ELITEA_AI_PROJECT_ID strictly. Unset, empty and
+// an old number give the zero value: ResolvePublicProject then asks elitea-main.
+// Any other value must be the canonical GUID of the project (lower case, with
+// dashes). Other text and the nil GUID are refused at start, because a value
+// that reads as "unset" would hide a mistake without a word.
+func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.ProjectID, error) {
+	raw, ok := lookup(publicProjectEnv)
+	if !ok || raw == "" {
+		return objectids.ProjectID{}, nil
+	}
+	if oldNumberForm.MatchString(strings.TrimSpace(raw)) {
+		return objectids.ProjectID{}, nil // an old number: ResolvePublicProject translates it with what the upgrade stored
+	}
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}, fmt.Errorf("%s must be the canonical GUID of the public project "+
+			"(lower case, with dashes), and it is %q", publicProjectEnv, raw)
+	}
+	return id, nil
+}
+
+var oldNumberForm = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+
+// PublicProjectAsker is the part of elitea-main's ProviderCredentialService
+// that settles the public project. The gateway reads nothing in centry (its
+// database role has no right there), so it asks the server.
+type PublicProjectAsker interface {
+	GetPublicProject(ctx context.Context, in *gatewayv1.GetPublicProjectRequest, opts ...grpc.CallOption) (*gatewayv1.GetPublicProjectResponse, error)
+}
+
+// PublicProjectResolution says how the public project was settled.
+type PublicProjectResolution struct {
+	// ID is the project, the zero id when there is none.
+	ID objectids.ProjectID
+	// Message is a plain sentence for the log, empty when there is nothing to say.
+	Message string
+}
+
+// ResolvePublicProject settles the public project the way elitea-main does,
+// because elitea-main answers: for an empty ELITEA_AI_PROJECT_ID its own public
+// project (the first project, when nothing was set), for an old number the GUID
+// that the upgrade to GUIDs stored, and an error when nothing translates it.
+// Main and the gateway never name two projects. A GUID in the environment wins
+// and needs no call.
+func ResolvePublicProject(ctx context.Context, cfg Config, asker PublicProjectAsker) (PublicProjectResolution, error) {
+	if cfg.PublicProjectID.Valid() {
+		return PublicProjectResolution{ID: cfg.PublicProjectID}, nil
+	}
+	if asker == nil {
+		return PublicProjectResolution{}, errors.New("no way to ask elitea-main for the public project")
+	}
+	response, err := asker.GetPublicProject(ctx, &gatewayv1.GetPublicProjectRequest{Value: cfg.PublicProjectNumber})
+	if err != nil {
+		return PublicProjectResolution{}, fmt.Errorf("ask elitea-main for the public project: %w", err)
+	}
+	if response.GetProjectId() == "" {
+		return PublicProjectResolution{Message: response.GetNote()}, nil
+	}
+	id, err := objectids.ParseProjectID(response.GetProjectId())
+	if err != nil || !id.Valid() {
+		return PublicProjectResolution{}, fmt.Errorf("elitea-main answered %q, which is no project GUID", response.GetProjectId())
+	}
+	message := response.GetNote()
+	if message == "" && cfg.PublicProjectNumber == "" {
+		message = publicProjectEnv + " is not set; the gateway uses the public project of elitea-main, the first project unless it is named"
+	}
+	return PublicProjectResolution{ID: id, Message: message}, nil
 }
 
 // firstPartyEnginesEnv names the trusted engine list (a named constant, so
@@ -592,7 +683,6 @@ func fromEnvDefaults() Config {
 		LoopBreakerThreshold: signedIntOr("LLM_LOOP_BREAKER_THRESHOLD", 0),
 		LoopBreakerWindow:    plainMillisOr("LLM_LOOP_BREAKER_WINDOW_MS", 0),
 		LoopBreakerOpenFor:   secondsOr("LLM_LOOP_BREAKER_OPEN_SEC", 0),
-		PublicProjectID:      objectids.ProjectIDFromInt64(int64(intOr("ELITEA_AI_PROJECT_ID", 0))),
 
 		RealtimeBudgetRecheck:  secondsOr("LLM_REALTIME_BUDGET_RECHECK_SEC", DefaultRealtimeBudgetRecheck),
 		GovernanceRefresh:      secondsOr("LLM_GOVERNANCE_REFRESH_SEC", DefaultGovernanceRefresh),
@@ -643,9 +733,8 @@ func strictBoolOr(key string, def bool) bool {
 }
 
 // PublicProjectIDString returns the configured public project id as the string
-// the schema-name builders take, or "" when the scope is unset. intOr already
-// rejects a non-numeric or non-positive value, so the result is always either
-// "" or a positive decimal integer.
+// the schema-name builders take, or "" when the scope is unset. The result is
+// always either "" or the canonical GUID text of the project.
 func (c Config) PublicProjectIDString() string {
 	if !c.PublicProjectID.Valid() {
 		return ""

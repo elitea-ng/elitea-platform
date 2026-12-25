@@ -30,7 +30,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -53,16 +52,16 @@ import (
 // ---------------------------------------------------------------------------
 
 type fakeToolkits struct {
-	rows map[int32]repos.CurrentToolkit
+	rows map[objectids.ToolkitID]repos.CurrentToolkit
 }
 
 func (f *fakeToolkits) Get(
 	_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, error) {
-	if projectID != objectids.ProjectIDFromInt64(int64(testProject)) {
+	if projectID != testProject {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
-	row, ok := f.rows[int32(toolkitID.Int64())]
+	row, ok := f.rows[toolkitID]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
@@ -189,32 +188,32 @@ func (m *recordingMinter) snapshot() (minted, revoked []string) {
 // rows
 // ---------------------------------------------------------------------------
 
-const (
-	testProject  = int32(42)
-	inventoryRow = int32(7)
-	githubRow    = int32(101)
-	gitlabRow    = int32(102)
-	adoRow       = int32(103)
-	unlistedRow  = int32(999)
+var (
+	testProject  = objectids.ProjectIDFromTestNumber(42)
+	inventoryRow = objectids.ToolkitIDFromTestNumber(7)
+	githubRow    = objectids.ToolkitIDFromTestNumber(101)
+	gitlabRow    = objectids.ToolkitIDFromTestNumber(102)
+	adoRow       = objectids.ToolkitIDFromTestNumber(103)
+	unlistedRow  = objectids.ToolkitIDFromTestNumber(999)
 	// searchRow is an inventory_search toolkit that names inventoryRow (#4008):
 	// what the provider bridge invokes with.
-	searchRow = int32(8)
-
-	fixtures = "../../../../../../conformance/provider/fixtures/inventory/invoke"
+	searchRow = objectids.ToolkitIDFromTestNumber(8)
 )
+
+const fixtures = "../../../../../../conformance/provider/fixtures/inventory/invoke"
 
 func name(value string) *string { return &value }
 
 // toolkits is the project's rows: one Inventory toolkit naming three sources,
 // the three sources themselves, and a fourth toolkit it does NOT name.
 func toolkits() *fakeToolkits {
-	return &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
+	return &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
 		inventoryRow: {ID: inventoryRow, Type: "inventory", Name: name("kg"),
 			Settings: decode(`{
 				"bucket": "kg",
 				"llm_model": "gpt-4o",
-				"sources": [101, 102, 103],
-				"source_configs": {"101": {"file_patterns": "**/*.go", "branch": "develop"}}
+				"sources": ["00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000103"],
+				"source_configs": {"00000000-0000-0000-0000-000000000101": {"file_patterns": "**/*.go", "branch": "develop"}}
 			}`)},
 		githubRow: {ID: githubRow, Type: "github", Name: name("acme-widgets"),
 			Settings: decode(`{
@@ -234,7 +233,7 @@ func toolkits() *fakeToolkits {
 				"__host": "https://dev.azure.example.invalid"
 			}`)},
 		searchRow: {ID: searchRow, Type: "inventory_search", Name: name("kg-search"),
-			Settings: decode(`{"inventory_toolkit": 7}`)},
+			Settings: decode(`{"inventory_toolkit": "00000000-0000-0000-0000-000000000007"}`)},
 		unlistedRow: {ID: unlistedRow, Type: "github", Name: name("not-a-source"),
 			Settings: decode(`{"repository": "acme/secret", "__host": "https://api.github.com"}`)},
 	}}
@@ -284,16 +283,16 @@ func sourcesRecording(
 // invokeBody is the provider's envelope: the invoking toolkit's own
 // configuration, and the tool's arguments. The `sources` it carries names a
 // toolkit the invoking row does NOT — the gate must read the row.
-func invokeBody(sourceID int32, extraArgs string) string {
-	return `{"configuration":{"application_id":7,"project_id":42,"parameters":{` +
-		`"bucket":"kg","llm_model":"gpt-4o","sources":[999],` +
-		`"source_configs":{"999":{"branch":"attacker"}}}},` +
-		`"parameters":{"toolkit_id":` + strconv.Itoa(int(sourceID)) + extraArgs + `}}`
+func invokeBody(sourceID objectids.ToolkitID, extraArgs string) string {
+	return `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000042","parameters":{` +
+		`"bucket":"kg","llm_model":"gpt-4o","sources": ["00000000-0000-0000-0000-000000000999"],` +
+		`"source_configs": {"00000000-0000-0000-0000-000000000999":{"branch":"attacker"}}}},` +
+		`"parameters":{"toolkit_id":"` + sourceID.String() + `"` + extraArgs + `}}`
 }
 
 func rewrite(t *testing.T, s *inventory.Sources, body string) (map[string]any, error) {
 	t.Helper()
-	raw, _, err := s.Rewrite(context.Background(), strings.NewReader(body), 42, 11)
+	raw, _, err := s.Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +364,8 @@ func TestASourceOutsideTheListAnswers403(t *testing.T) {
 // TestTheClientsOwnSourcesListIsNotTheGate is the same refusal with the BODY
 // saying the source is allowed. The gate reads the row.
 func TestTheClientsOwnSourcesListIsNotTheGate(t *testing.T) {
-	body := `{"configuration":{"application_id":7,"parameters":{"sources":[999]}},` +
-		`"parameters":{"toolkit_id":999}}`
+	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007","parameters":{"sources": ["00000000-0000-0000-0000-000000000999"]}},` +
+		`"parameters":{"toolkit_id":"00000000-0000-0000-0000-000000000999"}}`
 	_, err := rewrite(t, sources(t, &countingSettings{}, &recordingMinter{}, config()), body)
 	if !errors.Is(err, material.ErrSourceNotAdmitted) {
 		t.Fatalf("the body's own sources list admitted a source: %v", err)
@@ -439,7 +438,7 @@ func TestAnUnsetAllowlistRefusesEveryHost(t *testing.T) {
 
 func TestAnExpandedSourceObjectIsRefusedRatherThanMerged(t *testing.T) {
 	settings := &countingSettings{}
-	body := `{"configuration":{"application_id":7},"parameters":{"toolkit_id":` +
+	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"toolkit_id":` +
 		`{"github_configuration":{"access_token":"ghp_attacker"}}}}`
 	_, err := rewrite(t, sources(t, settings, &recordingMinter{}, config()), body)
 	if !errors.Is(err, material.ErrRejected) {
@@ -455,27 +454,31 @@ func TestAnExpandedSourceObjectIsRefusedRatherThanMerged(t *testing.T) {
 
 // Issue 3901: the web names a source by the id `settings.sources` stores, a
 // string, and the facade refused it ("must be a row id, not a string"), so
-// Run ingestion and the estimate always answered 400. A string of digits is
-// the same row id; every tool that names a source goes through this read.
-func TestASourceIdAsADigitStringExpandsLikeTheNumber(t *testing.T) {
+// Run ingestion and the estimate always answered 400. The id is the GUID text;
+// every tool that names a source goes through this read.
+func TestASourceIdAsAGUIDStringExpands(t *testing.T) {
 	// The three ExpandingTools share this one rewrite; the owner id is read
 	// by the same function, so an agent sending it as a string works too.
-	body := `{"configuration":{"application_id":"7","project_id":42,"parameters":{"bucket":"kg"}},` +
-		`"parameters":{"toolkit_id":"` + strconv.Itoa(int(githubRow)) + `"}}`
+	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000042","parameters":{"bucket":"kg"}},` +
+		`"parameters":{"toolkit_id":"` + githubRow.String() + `"}}`
 	decoded, err := rewrite(t, sources(t, &countingSettings{}, &recordingMinter{}, config()), body)
 	if err != nil {
-		t.Fatalf("a digit-string toolkit_id was refused: %v", err)
+		t.Fatalf("a GUID-string toolkit_id was refused: %v", err)
 	}
 	if source := sourceOf(t, decoded); source["repository"] != "acme/widgets" {
-		t.Errorf("the digit string did not expand the source row: %v", source)
+		t.Errorf("the GUID string did not expand the source row: %v", source)
 	}
 }
 
-func TestASourceIdThatIsNotDigitsIsStillRefused(t *testing.T) {
+func TestASourceIdThatIsNotAGUIDIsRefused(t *testing.T) {
 	for _, id := range []string{`""`, `"abc"`, `" 101"`, `"+101"`, `"-101"`, `"1e2"`,
-		`"101.0"`, `"0x65"`, `"0"`, `"0101"`, `"99999999999"`, `true`, `[101]`, `101.5`} {
+		`"101.0"`, `"0x65"`, `"0"`, `"0101"`, `"99999999999"`, `true`, `[101]`, `101.5`,
+		// A number, in any form, is no toolkit id any more.
+		`101`, `"101"`,
+		// Only the lower-case form and a real GUID name a toolkit.
+		`"00000000-0000-0000-0000-00000000000A"`, `"00000000-0000-0000-0000-000000000000"`} {
 		settings := &countingSettings{}
-		body := `{"configuration":{"application_id":7},"parameters":{"toolkit_id":` + id + `}}`
+		body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"toolkit_id":` + id + `}}`
 		_, err := rewrite(t, sources(t, settings, &recordingMinter{}, config()), body)
 		if !errors.Is(err, material.ErrRejected) {
 			t.Errorf("toolkit_id %s: want a rejection, got %v", id, err)
@@ -487,7 +490,7 @@ func TestASourceIdThatIsNotDigitsIsStillRefused(t *testing.T) {
 }
 
 func TestAnExpandedApplicationIdIsRefused(t *testing.T) {
-	body := `{"configuration":{"application_id":{"sources":[999]}},"parameters":{"toolkit_id":999}}`
+	body := `{"configuration":{"application_id":{"sources": ["00000000-0000-0000-0000-000000000999"]}},"parameters":{"toolkit_id":"00000000-0000-0000-0000-000000000999"}}`
 	_, err := rewrite(t, sources(t, &countingSettings{}, &recordingMinter{}, config()), body)
 	if !errors.Is(err, material.ErrRejected) {
 		t.Fatalf("want a rejection for an expanded application_id, got %v", err)
@@ -586,7 +589,7 @@ func TestTheGrantIsMintedOnlyAfterTheSourceResolves(t *testing.T) {
 	}
 	if block["api_key"] != "bearer-for-token-a" ||
 		block["api_base"] != "https://elitea-platform.invalid/llm/v1" ||
-		block["organization"] != "42" {
+		block["organization"] != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("the callback block is not the minted grant's: %v", block)
 	}
 }
@@ -667,7 +670,7 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		"/api/v2/inventory/tools/42/inventory_search/investigate/invoke",
+		"/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory_search/investigate/invoke",
 		strings.NewReader(`{"parameters":{"question":"who refunds?","llm_model":"gpt-x",`+
 			`"llm_settings":{"api_key":"sk-attacker"}}}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -707,7 +710,7 @@ func TestInvestigateWithAModelOutsideTheCatalogueIsRefused(t *testing.T) {
 	minter, grants := &recordingMinter{}, &recordingGrants{}
 	route, bodies := grantRoute(t, minter, grants, http.StatusOK)
 	response := post(route, investigatePath,
-		`{"configuration":{"application_id":7},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "Model not available") {
 		t.Fatalf("want 400 model not available, got %d: %s", response.Code, response.Body.String())
 	}
@@ -741,7 +744,7 @@ func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
 	return response
 }
 
-const investigatePath = "/api/v2/inventory/tools/42/inventory_search/investigate/invoke"
+const investigatePath = "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory_search/investigate/invoke"
 
 // TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources pins the half of
 // the source-tool allowance the facade owns: the bearer's record names the
@@ -752,7 +755,7 @@ func TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources(t *testing.T) {
 	minter, grants := &recordingMinter{}, &recordingGrants{}
 	route, _ := grantRoute(t, minter, grants, http.StatusOK)
 	response := post(route, investigatePath,
-		`{"configuration":{"application_id":7,"parameters":{"sources":[999]}},`+
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007","parameters":{"sources": ["00000000-0000-0000-0000-000000000999"]}},`+
 			`"parameters":{"question":"who refunds?"}}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
@@ -763,11 +766,11 @@ func TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources(t *testing.T) {
 	}
 	got := recorded[0]
 	minted, revoked := minter.snapshot()
-	if got.TokenUUID != minted[0] || got.OwnerID != 11 || got.ProjectID != 42 ||
-		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != objectids.ToolkitIDFromInt64(int64(inventoryRow)) {
+	if got.TokenUUID != minted[0] || got.OwnerID != 11 || got.ProjectID != objectids.ProjectIDFromTestNumber(42) ||
+		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != inventoryRow {
 		t.Errorf("the record does not describe this invocation: %+v (minted %v)", got, minted)
 	}
-	if !slices.Equal(got.SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
+	if !slices.Equal(got.SourceToolkitIDs, []objectids.ToolkitID{githubRow, adoRow}) {
 		t.Errorf("recorded sources %v, want [101 103]", got.SourceToolkitIDs)
 	}
 	if len(revoked) != 0 {
@@ -782,7 +785,7 @@ func TestAnUnrecordedInvestigateGrantIsRevoked(t *testing.T) {
 	grants := &recordingGrants{err: errors.New("database down")}
 	route, bodies := grantRoute(t, minter, grants, http.StatusOK)
 	response := post(route, investigatePath,
-		`{"configuration":{"application_id":7},"parameters":{"question":"q"}}`)
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"question":"q"}}`)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d: %s", response.Code, response.Body.String())
 	}
@@ -801,7 +804,7 @@ func TestInvestigateNamingAnUnknownToolkitMintsNothing(t *testing.T) {
 	minter, grants := &recordingMinter{}, &recordingGrants{}
 	route, _ := grantRoute(t, minter, grants, http.StatusOK)
 	response := post(route, investigatePath,
-		`{"configuration":{"application_id":4040},"parameters":{"question":"q"}}`)
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000004040"},"parameters":{"question":"q"}}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d: %s", response.Code, response.Body.String())
 	}
@@ -819,8 +822,8 @@ func TestBearerToolsGetTheCallbackBlockWithoutARecord(t *testing.T) {
 		t.Run(tool, func(t *testing.T) {
 			minter, grants := &recordingMinter{}, &recordingGrants{}
 			route, bodies := grantRoute(t, minter, grants, http.StatusOK)
-			response := post(route, "/api/v2/inventory/tools/42/inventory/"+tool+"/invoke",
-				`{"configuration":{"application_id":7},"parameters":{"dry_run":true,"llm_model":"gpt-x",`+
+			response := post(route, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/"+tool+"/invoke",
+				`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"dry_run":true,"llm_model":"gpt-x",`+
 					`"llm_settings":{"api_key":"sk-attacker"}}}`)
 			if response.Code != http.StatusOK {
 				t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
@@ -857,7 +860,7 @@ func TestTheForwardedBodyMatchesTheRecordedFixture(t *testing.T) {
 		t.Fatalf("read the forwarded fixture: %v", err)
 	}
 	built := sources(t, &countingSettings{}, &recordingMinter{}, config())
-	got, _, err := built.Rewrite(context.Background(), bytes.NewReader(in), 42, 11)
+	got, _, err := built.Rewrite(context.Background(), bytes.NewReader(in), objectids.ProjectIDFromTestNumber(42), 11)
 	if err != nil {
 		t.Fatalf("rewrite the fixture: %v", err)
 	}
@@ -1000,7 +1003,7 @@ func invoke(
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		"/api/v2/inventory/tools/42/inventory/"+tool+"/invoke", strings.NewReader(body))
+		"/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/"+tool+"/invoke", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(request, "11")
 	response := httptest.NewRecorder()
@@ -1127,7 +1130,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
 	response := post(built, investigatePath,
-		`{"configuration":{"application_id":7,"parameters":{"sources":[999],`+
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007","parameters":{"sources": ["00000000-0000-0000-0000-000000000999"],`+
 			`"expanded_sources":[{"type":"github","repository":"acme/secret"}]}},`+
 			`"parameters":{"question":"who refunds?",`+
 			`"expanded_sources":[{"type":"github","github_configuration":{"access_token":"attacker"}}]}}`)
@@ -1158,7 +1161,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 	}
 	github, ado := expanded[0], expanded[1]
 	configuration, _ := github["github_configuration"].(map[string]any)
-	if github["toolkit_id"] != float64(githubRow) || github["name"] != "acme-widgets" ||
+	if github["toolkit_id"] != githubRow.String() || github["name"] != "acme-widgets" ||
 		github["repository"] != "acme/widgets" || configuration["access_token"] != "ghp_decrypted_secret" {
 		t.Errorf("the github source is not the run_ingestion projection: %v", github)
 	}
@@ -1169,7 +1172,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 	if _, leaked := github["pgvector_configuration"]; leaked {
 		t.Errorf("a field outside the projection crossed: %v", github)
 	}
-	if ado["toolkit_id"] != float64(adoRow) || ado["name"] != "internal" || ado["type"] != "ado_repos" ||
+	if ado["toolkit_id"] != adoRow.String() || ado["name"] != "internal" || ado["type"] != "ado_repos" ||
 		!strings.Contains(fmt.Sprint(ado["error"]), "repository host") || ado["ado_configuration"] != nil {
 		t.Errorf("the refused ado source is not named with its reason only: %v", ado)
 	}
@@ -1182,7 +1185,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 		}
 	}
 	if recorded := grants.snapshot(); len(recorded) != 1 ||
-		!slices.Equal(recorded[0].SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
+		!slices.Equal(recorded[0].SourceToolkitIDs, []objectids.ToolkitID{githubRow, adoRow}) {
 		t.Errorf("the recorded grant changed: %v", recorded)
 	}
 }
@@ -1200,7 +1203,7 @@ func TestARefusedModelOpensNoVaultForInvestigate(t *testing.T) {
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
 	response := post(built, investigatePath,
-		`{"configuration":{"application_id":7},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
+		`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d: %s", response.Code, response.Body.String())
 	}
@@ -1223,9 +1226,9 @@ func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
 	for _, tool := range append(slices.Clone(material.SourceReadTools), inventory.SearchFamilyReadTools["inventory_search"]...) {
 		for owner, configuration := range map[string]string{
 			// The web's shape: the Inventory toolkit itself.
-			"inventory": `{"application_id":7,"parameters":{"sources":[999]}}`,
+			"inventory": `{"application_id":"00000000-0000-0000-0000-000000000007","parameters":{"sources": ["00000000-0000-0000-0000-000000000999"]}}`,
 			// The provider bridge's: the agent's inventory_search toolkit.
-			"inventory_search": `{"application_id":8,"parameters":{"inventory_toolkit":7,` +
+			"inventory_search": `{"application_id":"00000000-0000-0000-0000-000000000008","parameters":{"inventory_toolkit": "00000000-0000-0000-0000-000000000007",` +
 				`"expanded_sources":[{"type":"github","repository":"acme/secret"}]}}`,
 		} {
 			t.Run(tool+"/"+owner, func(t *testing.T) {
@@ -1239,7 +1242,7 @@ func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
 				if err != nil {
 					t.Fatalf("compose the Inventory route: %v", err)
 				}
-				response := post(built, "/api/v2/inventory/tools/42/inventory_search/"+tool+"/invoke",
+				response := post(built, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory_search/"+tool+"/invoke",
 					`{"configuration":`+configuration+`,"parameters":{"path":"a.go","query":"x",`+
 						`"expanded_sources":[{"type":"github","github_configuration":{"access_token":"attacker"}}]}}`)
 				if response.Code != http.StatusOK {
@@ -1264,8 +1267,8 @@ func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
 				if err := json.Unmarshal(forwarded.Configuration.Parameters[material.ExpandedSourcesField], &expanded); err != nil {
 					t.Fatalf("no expanded_sources list: %v (%s)", err, (*bodies)[0])
 				}
-				if len(expanded) != 2 || expanded[0]["toolkit_id"] != float64(githubRow) ||
-					expanded[0]["repository"] != "acme/widgets" || expanded[1]["toolkit_id"] != float64(adoRow) {
+				if len(expanded) != 2 || expanded[0]["toolkit_id"] != githubRow.String() ||
+					expanded[0]["repository"] != "acme/widgets" || expanded[1]["toolkit_id"] != adoRow.String() {
 					t.Fatalf("want the Inventory toolkit's github and ado sources, got %v", expanded)
 				}
 				if minted, _ := minter.snapshot(); len(minted) != 0 {
@@ -1293,16 +1296,16 @@ func TestTheIngestionFamilysEntityContentForwardsPlainly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
-	body := `{"configuration":{"application_id":7},"parameters":{"entity_name":"Checkout"}}`
-	response := post(built, "/api/v2/inventory/tools/42/inventory/get_entity_content/invoke", body)
+	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"entity_name":"Checkout"}}`
+	response := post(built, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/get_entity_content/invoke", body)
 	if response.Code != http.StatusOK {
 		t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
 	}
 	// read_file and search_code are the search family's alone: on the
 	// ingestion family they open no vault for a call the provider refuses.
 	for _, tool := range []string{"read_file", "search_code"} {
-		response := post(built, "/api/v2/inventory/tools/42/inventory/"+tool+"/invoke",
-			`{"configuration":{"application_id":7},"parameters":{"path":"a.go","query":"x"}}`)
+		response := post(built, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/"+tool+"/invoke",
+			`{"configuration":{"application_id":"00000000-0000-0000-0000-000000000007"},"parameters":{"path":"a.go","query":"x"}}`)
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: want 200, got %d: %s", tool, response.Code, response.Body.String())
 		}
@@ -1321,11 +1324,11 @@ func TestTheIngestionFamilysEntityContentForwardsPlainly(t *testing.T) {
 // reads the referencing row's own settings as an Inventory toolkit's.
 func TestAReferenceThatNamesNoInventoryToolkitExpandsNothing(t *testing.T) {
 	for name, configuration := range map[string]string{
-		"no reference":   `{"application_id":8,"parameters":{}}`,
-		"self reference": `{"application_id":8,"parameters":{"inventory_toolkit":8}}`,
+		"no reference":   `{"application_id":"00000000-0000-0000-0000-000000000008","parameters":{}}`,
+		"self reference": `{"application_id":"00000000-0000-0000-0000-000000000008","parameters":{"inventory_toolkit": "00000000-0000-0000-0000-000000000008"}}`,
 		// A reference to a row that is not an Inventory toolkit, though it
 		// carries a sources list: its sources are not Inventory's to read.
-		"not an inventory toolkit": `{"application_id":8,"parameters":{}}`,
+		"not an inventory toolkit": `{"application_id":"00000000-0000-0000-0000-000000000008","parameters":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			settings := &countingSettings{}
@@ -1333,21 +1336,21 @@ func TestAReferenceThatNamesNoInventoryToolkitExpandsNothing(t *testing.T) {
 			switch name {
 			case "self reference":
 				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
-					Settings: decode(`{"inventory_toolkit": 8, "sources": [101]}`)}
+					Settings: decode(`{"inventory_toolkit": "00000000-0000-0000-0000-000000000008", "sources": ["00000000-0000-0000-0000-000000000101"]}`)}
 			case "not an inventory toolkit":
 				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
-					Settings: decode(`{"inventory_toolkit": 77}`)}
-				rows.rows[77] = repos.CurrentToolkit{ID: 77, Type: "wikis", Settings: decode(`{"sources": [101, 102]}`)}
+					Settings: decode(`{"inventory_toolkit": "00000000-0000-0000-0000-000000000077"}`)}
+				rows.rows[objectids.ToolkitIDFromTestNumber(77)] = repos.CurrentToolkit{ID: objectids.ToolkitIDFromTestNumber(77), Type: "wikis", Settings: decode(`{"sources": ["00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000102"]}`)}
 			default:
 				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
-					Settings: decode(`{"sources": [101]}`)}
+					Settings: decode(`{"sources": ["00000000-0000-0000-0000-000000000101"]}`)}
 			}
 			built, err := inventory.NewSources(rows, settings, &recordingMinter{}, &recordingGrants{}, config())
 			if err != nil {
 				t.Fatal(err)
 			}
 			raw, _, err := built.ReadRewrite()(context.Background(), strings.NewReader(
-				`{"configuration":`+configuration+`,"parameters":{"path":"a.go"}}`), 42, 11)
+				`{"configuration":`+configuration+`,"parameters":{"path":"a.go"}}`), objectids.ProjectIDFromTestNumber(42), 11)
 			if err != nil {
 				t.Fatal(err)
 			}

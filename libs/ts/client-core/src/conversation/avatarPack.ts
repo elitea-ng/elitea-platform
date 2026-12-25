@@ -24,7 +24,7 @@ export const AVATAR_SLOTS: readonly AvatarSlotName[] = ['still', ...Object.value
 export type AvatarSlotName = 'still' | AgentState;
 
 /** The url every pack media file has; anything else is not shown. */
-const MEDIA_URL = /^\/api\/v2\/agent_media\/[1-9][0-9]{0,17}\/[0-9a-f]{64}\.(png|jpg|webp|svg|mp4|webm)$/;
+const MEDIA_URL = /^\/api\/v2\/agent_media\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/[0-9a-f]{64}\.(png|jpg|webp|svg|mp4|webm)$/;
 
 export interface AvatarPackSlot {
   readonly url: string;

@@ -7,8 +7,8 @@ SELECT target.id, mapping.entity_type, mapping.skill_id, mapping.skill_version_i
 FROM application_versions AS source
 JOIN application_versions AS target ON target.application_id = source.application_id
 JOIN entity_skill_mapping AS mapping ON mapping.entity_version_id = source.id
-WHERE source.id = sqlc.arg(source_version_id)::integer
-  AND target.id = sqlc.arg(target_version_id)::text::integer
+WHERE source.id = sqlc.arg(source_version_id)
+  AND target.id = sqlc.arg(target_version_id)
   AND source.id <> target.id
 ORDER BY mapping.id;
 
@@ -17,9 +17,9 @@ ORDER BY mapping.id;
 -- name: DeleteApplicationVersionWithSkills :one
 WITH deleted AS (
     DELETE FROM application_versions
-    WHERE application_id = sqlc.arg(application_id)::text::integer
-      AND id = sqlc.arg(version_id)::text::integer
-    RETURNING id, application_id
+    WHERE application_versions.application_id = sqlc.arg(application_id)
+      AND application_versions.id = sqlc.arg(version_id)
+    RETURNING application_versions.id, application_versions.application_id
 ), deleted_skills AS (
     DELETE FROM entity_skill_mapping
     WHERE entity_version_id IN (SELECT id FROM deleted)

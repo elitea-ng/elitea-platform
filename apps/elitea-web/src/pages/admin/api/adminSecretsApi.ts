@@ -16,12 +16,12 @@
  * |---|---|---|
  * | list | `[{name, secret_name, is_default}]` | `[{name, secret: "******"}]` |
  * | read one | `{name, secret_name, value, is_hidden}` | `{secret: "<value>"｜null}` |
- * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/administration/0/{name}` `{secret}` |
- * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/administration/0/{name}` `{secret:{old_name, value}}` |
+ * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/administration/<nil GUID>/{name}` `{secret}` |
+ * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/administration/<nil GUID>/{name}` `{secret:{old_name, value}}` |
  *
- * The `0` in every administration path is a PLACEHOLDER. The legacy admin
- * handlers take a `project_id` parameter and ignore it entirely, and admin_ui
- * has always sent `0`; `services/elitea-main/internal/api/v2/secrets/admin.go`
+ * The nil GUID in every administration path is a PLACEHOLDER (the contract types the
+ * segment as a GUID). The admin handlers take a `project_id` parameter and ignore it
+ * entirely; `services/elitea-main/internal/api/v2/secrets/admin.go`
  * ignores it the same way. It is kept because the route shape is the legacy one
  * and inventing a different one is what #137 cost.
  *
@@ -54,7 +54,7 @@ const ADMIN_MODE = 'administration';
  * The ignored `project_id` segment. See this module's header — it is the legacy
  * route shape, not a project reference, and the server never keys on it.
  */
-const IGNORED_PROJECT_SEGMENT = '0';
+const IGNORED_PROJECT_SEGMENT = '00000000-0000-0000-0000-000000000000';
 
 const LIST_URL = `/secrets/secrets/${ADMIN_MODE}/${IGNORED_PROJECT_SEGMENT}`;
 

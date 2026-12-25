@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,8 +24,8 @@ func TestCurrentIndexCancellationRepositoryBindsExactActiveTarget(t *testing.T) 
 		t.Fatal(err)
 	}
 	request := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
@@ -38,22 +37,22 @@ func TestCurrentIndexCancellationRepositoryBindsExactActiveTarget(t *testing.T) 
 		t.Fatalf("query calls=%d want=1", len(database.calls))
 	}
 	call := database.calls[0]
-	wantArguments := []any{request.ExecutionID, int32(7), int32(9), request.IndexName}
+	wantArguments := []any{request.ExecutionID, request.ProjectID, request.ToolkitID, request.IndexName}
 	if !reflect.DeepEqual(call.args, wantArguments) {
 		t.Fatalf("query arguments=%#v want=%#v", call.args, wantArguments)
 	}
 	for _, predicate := range []string{
 		"job.execution_id = $1::text",
-		"job.tenant_id = ($2::integer)::text",
-		"job.resource_project_id = $2::integer",
-		"job.projection_project_id = $2::integer",
+		"job.tenant_id = job.resource_project_id::text",
+		"job.resource_project_id = $2",
+		"job.projection_project_id = $2",
 		"job.capability_id = 'index.ingest.v1'",
 		"job.desired_state = 'RUNNING'",
 		"job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')",
 		"ingest.execution_id = job.execution_id",
 		"ingest.generation = job.generation",
 		"ingest.capability_id = job.capability_id",
-		"ingest.toolkit_id = $3::integer",
+		"ingest.toolkit_id = $3",
 		"ingest.index_name = $4::text",
 		"SET index_manual_stop_requested_at = clock_timestamp()",
 		"index_manual_cleanup_status = 'PENDING'",
@@ -89,8 +88,8 @@ func TestCurrentIndexCancellationRepositoryPreservesIdempotentNoTransition(t *te
 	transitioned, err := repository.RequestCurrentIndexCancellation(
 		context.Background(),
 		indexingapp.CurrentIndexCancelRequest{
-			ProjectID:   7,
-			ToolkitID:   9,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 			IndexName:   "documents",
 			ExecutionID: "0123456789abcdef0123456789abcdef",
 		},
@@ -104,15 +103,15 @@ func TestCurrentIndexCancellationRepositoryRejectsBeforeQuery(t *testing.T) {
 	t.Parallel()
 
 	valid := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
 	for name, request := range map[string]indexingapp.CurrentIndexCancelRequest{
 		"empty":            {},
-		"project overflow": withCancelProjectID(valid, math.MaxInt32+1),
-		"toolkit overflow": withCancelToolkitID(valid, math.MaxInt32+1),
+		"project nil GUID": withCancelProjectID(valid, objectids.ProjectID{}),
+		"toolkit nil GUID": withCancelToolkitID(valid, objectids.ToolkitID{}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			database := &currentIndexCancelDB{row: scriptedRow{values: []any{true}}}
@@ -143,9 +142,9 @@ func withCancelProjectID(
 
 func withCancelToolkitID(
 	request indexingapp.CurrentIndexCancelRequest,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 ) indexingapp.CurrentIndexCancelRequest {
-	request.ToolkitID = objectids.ToolkitIDFromInt64(toolkitID)
+	request.ToolkitID = toolkitID
 	return request
 }
 

@@ -146,8 +146,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 ) error {
 	if recorder == nil || recorder.toolkits == nil || recorder.history == nil ||
 		recorder.notifications == nil || recorder.now == nil || ctx == nil ||
-		candidate.ProjectID <= 0 || candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID <= 0 || candidate.ToolkitID > math.MaxInt32 ||
+		!candidate.ProjectID.Valid() || !candidate.ToolkitID.Valid() ||
 		candidate.Schedule.CreatedBy <= 0 || candidate.Schedule.CreatedBy > math.MaxInt32 ||
 		occurrence.IsZero() {
 		return indexscheduleapp.ErrInvalidScheduleFailure
@@ -180,7 +179,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	if err := recorder.history.RecordScheduledFailure(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(int32(candidate.ProjectID))), objectids.ToolkitIDFromInt64(int64(int32(candidate.ToolkitID))),
+		candidate.ProjectID, candidate.ToolkitID,
 		effect.IndexMetaID, effect.EffectID, effect.SafeReason, effect.OccurredAt,
 	); err != nil {
 		return err

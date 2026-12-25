@@ -31,7 +31,7 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { LOCAL_WORK_SOURCE, localWorkMeta } from '@/shared/lib/localWork';
-import { parseObjectId, wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -58,24 +58,24 @@ export interface ThreadAgent {
   participantId: number;
   applicationId: AgentId;
   name: string;
-  /** The version the participant is pinned to; 0 for an unpinned one (it runs its agent's default version, #1926). */
-  versionId: VersionId;
+  /** The version the participant is pinned to; `null` for an unpinned one (it runs its agent's default version, #1926). */
+  versionId: VersionId | null;
   cloud: boolean;
 }
 
 /** A conversation participant as its detail lists it. */
 interface DetailParticipant {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: string;
   readonly entity_meta?: { readonly id?: string | number; readonly name?: unknown; readonly [key: string]: unknown };
   readonly entity_settings?: { readonly [key: string]: unknown };
   readonly meta?: { readonly [key: string]: unknown };
 }
 
-/** A participant's pinned version: 0 when unpinned (no `version_id`, or null, #1926); `undefined` when unreadable. */
-function pinnedVersionOf(participant: DetailParticipant): VersionId | undefined {
+/** A participant's pinned version: `null` when unpinned (no `version_id`, #1926); `undefined` when unreadable. */
+function pinnedVersionOf(participant: DetailParticipant): VersionId | null | undefined {
   const pin = participant.entity_settings?.['version_id'];
-  if (pin === undefined || pin === null || pin === 0 || pin === '0') return 0;
+  if (pin === undefined || pin === null) return null;
   return parseObjectId(pin) ?? undefined;
 }
 
@@ -92,7 +92,7 @@ export function threadAgentsOf(participants: readonly DetailParticipant[] | unde
   return (participants ?? []).flatMap((participant): ThreadAgent[] => {
     const participantId = Number(participant.id);
     const applicationId = parseObjectId(participant.entity_meta?.id);
-    // An unpinned participant is an agent of the thread too: version 0.
+    // An unpinned participant is an agent of the thread too: it has no version.
     const versionId = pinnedVersionOf(participant);
     if (participant.entity_name !== 'application' || !positiveId(participantId) || applicationId === null || versionId === undefined) return [];
     return [{ participantId, applicationId, name: participantNameOf(participant), versionId, cloud: participant.entity_settings?.['executor'] === 'cloud' }];
@@ -161,9 +161,9 @@ export interface EnsureConversationInput extends ConversationAgent {
 export function companionParticipant(projectId: ProjectId, companion: CompanionAgent) {
   return {
     entity_name: 'application',
-    entity_meta: { id: wireId(companion.applicationId), name: companion.applicationName, project_id: wireId(projectId) },
+    entity_meta: { id: companion.applicationId, name: companion.applicationName, project_id: projectId },
     entity_settings: {
-      version_id: wireId(companion.versionId),
+      version_id: companion.versionId,
       // A team's member is added as Teams → Start adds it: its type is the version's own, not written here.
       ...(companion.agentType === '' ? {} : { agent_type: companion.agentType }),
       variables: [],
@@ -179,8 +179,8 @@ export function agentParticipants(userId: string | number, agent: ConversationAg
     { entity_name: 'user', entity_meta: { id: Number(userId) } },
     {
       entity_name: 'application',
-      entity_meta: { id: wireId(agent.applicationId), name: agent.applicationName, project_id: wireId(agent.projectId) },
-      entity_settings: { version_id: wireId(agent.versionId), agent_type: agent.agentType, variables: [], icon_meta: {} },
+      entity_meta: { id: agent.applicationId, name: agent.applicationName, project_id: agent.projectId },
+      entity_settings: { version_id: agent.versionId, agent_type: agent.agentType, variables: [], icon_meta: {} },
     },
   ];
 }
