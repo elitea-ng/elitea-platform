@@ -333,15 +333,15 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	exec(`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProjectOf(140))
 	insertRefusal(t, pool, old, reconcileID(40), 140, 429, "rate_limit_error")
 
-	var alive int64
+	var alive objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('alive@example.test', 'alive') RETURNING id`).Scan(&alive); err != nil {
 		t.Fatal(err)
 	}
-	const erased = 987654 // no account: deleted
-	insertRow := func(id string, project int, user int64) {
+	erased := objectids.UserIDFromTestNumber(987654) // no account: deleted
+	insertRow := func(id string, project int, user objectids.UserID) {
 		t.Helper()
 		exec(`INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, error_code, event_id)
-			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), objectids.UserIDFromTestNumber(uint64(user)), id)
+			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), user, id)
 	}
 	insertRow(reconcileID(41), 141, alive)
 	insertRow(reconcileID(42), 142, erased)
@@ -364,9 +364,9 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	if heads != 0 {
 		t.Fatal("reconcile started the deleted project's chain again")
 	}
-	mapped := func(user int64) bool {
+	mapped := func(user objectids.UserID) bool {
 		var ok bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, objectids.UserIDFromTestNumber(uint64(user))).Scan(&ok); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, user).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok

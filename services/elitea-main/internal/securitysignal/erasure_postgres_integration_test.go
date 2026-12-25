@@ -61,7 +61,7 @@ VALUES ($1, 'acknowledged', 'other', $2, $3) RETURNING id`,
 
 type reviewRow struct {
 	note      *string
-	reviewer  *int64
+	reviewer  *objectids.UserID
 	surrogate *string
 }
 

@@ -132,7 +132,8 @@ func TestAdminRoleGrantsProjectionMatchesTheMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", adminRoleGrantsMigration, err)
 	}
-	migration := adminRoleGrantsTable(t, string(body))
+	// The projection is the catalog after the switch: people are GUIDs there.
+	migration := strings.ReplaceAll(adminRoleGrantsTable(t, string(body)), "user_id integer", "user_id uuid")
 	projection := adminRoleGrantsTable(t, dbschema.AuthCoreBaselineSQLCProjection)
 	if migration != projection {
 		t.Fatalf("auth_core_baseline.sql's admin_role_grants differs from %s:\nmigration:  %s\nprojection: %s",

@@ -576,13 +576,13 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	var person *int64
+	var person *objectids.UserID
 	var reason *string
 	if err := pool.QueryRow(ctx, `SELECT user_id, end_reason FROM elitea_auth.form_sessions WHERE id_hash = repeat('e', 64)`).
 		Scan(&person, &reason); err != nil {
 		t.Fatal(err)
 	}
-	if person == nil || *person != 41 || reason == nil || *reason != EndRevoked {
+	if person == nil || *person != objectids.UserIDFromTestNumber(41) || reason == nil || *reason != EndRevoked {
 		t.Fatalf("the previous release's row after the deactivation: person %v, end %v; want 41, revoked", person, reason)
 	}
 

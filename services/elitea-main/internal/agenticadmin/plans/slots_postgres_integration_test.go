@@ -115,7 +115,7 @@ func (h *harness) staged(id string) int {
 func (h *harness) slotRows(id string) []string {
 	h.t.Helper()
 	rows, err := h.pool.Query(context.Background(), `
-		SELECT action, COALESCE(entity_name, ''), user_id IS NOT NULL, COALESCE(via, ''), COALESCE(mcp_client, '')
+		SELECT action, COALESCE(entity_name, ''), user_guid IS NOT NULL, COALESCE(via, ''), COALESCE(mcp_client, '')
 		  FROM centry.audit_events WHERE plan_id = $1 AND entity_type = $2 ORDER BY id`, id, slots.EntityType)
 	if err != nil {
 		h.t.Fatal(err)

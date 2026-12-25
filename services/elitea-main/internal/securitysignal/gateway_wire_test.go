@@ -140,7 +140,7 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 		{"unknown provenance kind", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"web page"},"origin"`, 1), "provenance"},
 		{"plain digest", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"attachment","digest":"abc"},"origin"`, 1), "provenance"},
 		{"no time", subject, id, strings.Replace(good, `"time":"2026-12-04T10:11:12Z",`, "", 1), "time"},
-		{"negative user", subject, id, strings.Replace(good, `"origin"`, `"user_id":-1,"origin"`, 1), "id"},
+		{"a number as the user", subject, id, strings.Replace(good, `"origin"`, `"user_id":7,"origin"`, 1), "json"},
 		{"unknown stage", subject, id, strings.Replace(good, `"origin"`, `"stage":"prompt","origin"`, 1), "stage"},
 		{"bad locator", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":9,"end":1}`, 1), "locator"},
 		{"locator step outside the header rule", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":1,"end":9,"step":"a b"}`, 1), "locator"},
@@ -272,8 +272,8 @@ func TestDecodeGatewaySignalRefusesAUserThatCannotBeRead(t *testing.T) {
 		t.Fatalf("the first case has no user to replace: %s", c.Body)
 	}
 	for name, user := range map[string]string{
-		"an old number": `"user_id":"00000000-0000-0000-0000-000000000007"`,
-		"number text":   `"user_id":"00000000-0000-0000-0000-000000000007"`,
+		"an old number": `"user_id":7`,
+		"number text":   `"user_id":"7"`,
 		"upper case":    `"user_id":"0000000A-0000-0000-0000-000000000007"`,
 		"the nil GUID":  `"user_id":"00000000-0000-0000-0000-000000000000"`,
 	} {

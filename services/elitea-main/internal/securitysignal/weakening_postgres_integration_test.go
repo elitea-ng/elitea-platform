@@ -63,7 +63,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
 				return err
 			}
 		}
-		return signalconfig.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, saved, "7")
+		return signalconfig.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, saved, "00000000-0000-0000-0000-000000000007")
 	}); err != nil {
 		t.Fatalf("save %v: %v", values, err)
 	}

@@ -318,7 +318,7 @@ func TestCoalesceOneRowPerPersonPerDay(t *testing.T) {
 	// Day two: one more row per person.
 	signin(objectids.UserIDFromTestNumber(11), day.Add(24*time.Hour), nil)
 	signin(objectids.UserIDFromTestNumber(12), day.Add(47*time.Hour), nil)
-	want := map[string]int{"11/2026-12-02": 1, "12/2026-12-02": 1, "11/2026-12-03": 1, "12/2026-12-03": 1}
+	want := map[string]int{"00000000-0000-0000-0000-000000000011/2026-12-02": 1, "00000000-0000-0000-0000-000000000012/2026-12-02": 1, "00000000-0000-0000-0000-000000000011/2026-12-03": 1, "00000000-0000-0000-0000-000000000012/2026-12-03": 1}
 	if fmt.Sprint(firsts) != fmt.Sprint(want) {
 		t.Fatalf("first rows %v, want %v", firsts, want)
 	}

@@ -919,9 +919,9 @@ INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
     (120, '00000000-0000-0000-0000-000000000012', 'models.applications.index_meta.details'),
     (121, '00000000-0000-0000-0000-000000000012', 'models.promptlib_shared.search'),
     -- Current baseline: 202602261000_permission_consolidation grants this to viewer.
-    (122, 12, 'models.applications.task.delete'),
-    (130, 13, 'models.applications.tool.patch'),
-    (140, 14, 'models.applications.tool.patch');
+    (122, '00000000-0000-0000-0000-000000000012', 'models.applications.task.delete'),
+    (130, '00000000-0000-0000-0000-000000000013', 'models.applications.tool.patch'),
+    (140, '00000000-0000-0000-0000-000000000014', 'models.applications.tool.patch');
 INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
     (200, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013'),
     (201, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000014');

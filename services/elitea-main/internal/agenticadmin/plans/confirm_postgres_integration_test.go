@@ -140,7 +140,7 @@ func TestTheConfirmationHoldsForItsPersonClientTokenAndContentOnly(t *testing.T)
 	if _, err := h.apply(again, plan.ID); !errors.Is(err, plans.ErrOtherClient) {
 		t.Fatalf("another token: %v", err)
 	}
-	for column, value := range map[string]string{"client_id": "other.client", "token_id": "999999", "person_id": "999999"} {
+	for column, value := range map[string]string{"client_id": "other.client", "token_id": "999999", "person_id": "00000000-0000-0000-0000-000000999999"} {
 		h.exec(`UPDATE elitea_auth.admin_plan_confirmations SET ` + column + ` = '` + value + `'`)
 		if _, err := h.apply(p, plan.ID); !errors.Is(err, plans.ErrConfirmationRequired) {
 			t.Fatalf("a confirmation of another %s: %v", column, err)

@@ -270,7 +270,7 @@ const (
 const (
 	reconcileVerdictQuery = `
 SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE 0 END,
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(v.execution_id, ''), v.route, v.stage, v.detector_type, v.outcome, v.labels
   FROM gateway.guardrail_verdicts v
  WHERE v.occurred_at >= $1 AND v.occurred_at < $2
@@ -284,7 +284,7 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0
  LIMIT $5`
 	reconcileRefusalQuery = `
 SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(r.execution_id, ''), r.route, r.error_code, COALESCE(r.duration_ms, 0)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400

@@ -315,7 +315,7 @@ func TestAnAdminPassesEveryDefaultModeGate(t *testing.T) {
 // operator at each of these gates, and the operator could not grant their way
 // out: the admin write APIs are themselves gated on strings in this list.
 func TestAnAdministrationAdminPassesEveryAdminPanelGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 1, "admin")
 
 	resolution := resolveAdministrationModeFor(t, pool, "1")
@@ -362,7 +362,7 @@ func TestAViewerIsRefusedTheRestrictedGates(t *testing.T) {
 // 0060 seeds an administration `viewer` role and grants it nothing. 0082 keeps
 // it that way. So the operator's panel refuses a viewer at every gate.
 func TestAnAdministrationViewerIsRefusedEveryAdminPanelGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 2, "viewer")
 
 	resolution := resolveAdministrationModeFor(t, pool, "2")
@@ -472,7 +472,7 @@ func resolveAdministrationModeFor(t *testing.T, pool *pgxpool.Pool, userID strin
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
 		ctx,
-		auth.User{ID: userID, UserID: userID, CredentialKind: auth.CredentialKindSession},
+		auth.User{ID: seededUserText(pool, userID), UserID: seededUserText(pool, userID), CredentialKind: auth.CredentialKindSession},
 		auth.PermissionModeAdministration,
 		"",
 	)
