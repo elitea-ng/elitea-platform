@@ -157,7 +157,7 @@ func TestPutSuiteLooseningNeedsGovernance(t *testing.T) {
 	marked := func() *fakeGates {
 		min := 70.0
 		return &fakeGates{put: []releasegate.SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true,
-			Criteria: []releasegate.Criterion{{DimensionID: "7", Kind: releasegate.CriterionThreshold, MinScore: &min}}}}}
+			Criteria: []releasegate.Criterion{{DimensionID: "00000000-0000-0000-0000-000000000007", Kind: releasegate.CriterionThreshold, MinScore: &min}}}}}
 	}
 	serveWith := func(gates *fakeGates, governor Governor, governance bool) http.Handler {
 		handler := NewHandler(gates, WithGovernance(governor, func(*http.Request) (bool, error) { return governance, nil }))

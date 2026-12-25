@@ -332,7 +332,7 @@ func TestGateFailuresNameTheDimensionNotItsID(t *testing.T) {
 			t.Errorf("failure texts do not say %q:\n%s", want, messages)
 		}
 	}
-	if strings.Contains(messages, "dimension 43") || strings.Contains(messages, "dimension 44") {
+	if strings.Contains(messages, "dimension "+oid(43)) || strings.Contains(messages, "dimension "+oid(44)) {
 		t.Errorf("a failure still names a dimension by id:\n%s", messages)
 	}
 
@@ -341,7 +341,7 @@ func TestGateFailuresNameTheDimensionNotItsID(t *testing.T) {
 		Suite:     SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(44), 70)}},
 		Candidate: finished(10, ok(oid(1), oid(44), 50, nil)),
 	}})
-	if len(failures) != 1 || !strings.Contains(failures[0].Message, "dimension 44 scored") {
+	if len(failures) != 1 || !strings.Contains(failures[0].Message, "dimension "+oid(44)+" scored") {
 		t.Errorf("without a name the text keeps the id: %v", failures)
 	}
 }

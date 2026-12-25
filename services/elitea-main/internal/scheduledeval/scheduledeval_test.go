@@ -132,17 +132,17 @@ func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunSta
 	s.inputs = append(s.inputs, input)
 	s.actors = append(s.actors, *actor)
 	s.agents = append(s.agents, *agent)
-	id := int64(100 + len(s.inputs))
+	id := objectids.ObjectIDFromTestNumber(uint64(100 + len(s.inputs)))
 	dataset, err := objectids.ParseObjectID(input.DatasetID)
 	if err != nil {
 		return evaluation.Run{}, err
 	}
-	s.store.runs[input.UUID] = Run{ID: objectids.ObjectIDFromTestNumber(uint64(id)), DatasetID: dataset, Version: Version{
+	s.store.runs[input.UUID] = Run{ID: id, DatasetID: dataset, Version: Version{
 		ID: *input.ApplicationVersionID, Instructions: agent.Instructions, ModelName: agent.ModelName}}
 	if s.loseAnswer {
 		return evaluation.Run{}, errors.New("the answer was lost")
 	}
-	return evaluation.Run{ID: strconv.FormatInt(id, 10)}, nil
+	return evaluation.Run{ID: id.String()}, nil
 }
 
 // datasets answers the datasets of the runs that started, in order.

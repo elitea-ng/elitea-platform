@@ -101,12 +101,12 @@ func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 	}
 	request := completer.requests[0]
 	prompt := request.Messages[1].Content
-	for _, want := range []string{"be helpful", "too vague", "the agent said 11", "Go is a language", "Does it help?"} {
+	for _, want := range []string{"be helpful", "too vague", "the agent said " + oid(11), "Go is a language", "Does it help?"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not carry %q:\n%s", want, prompt)
 		}
 	}
-	if strings.Contains(prompt, "the agent said 12") {
+	if strings.Contains(prompt, "the agent said "+oid(12)) {
 		t.Error("a case that met its target was sent as a miss")
 	}
 	// The reviewer has to see which cases a fix is for (issue 4158), and the
@@ -294,9 +294,9 @@ func TestOrchestratorRecordsAgentLatencyAndTimeouts(t *testing.T) {
 	}
 	// Typed signals: a gateway 504 or 408, and a gRPC deadline.
 	for name, err := range map[string]error{
-		"504": fmt.Errorf("predict: %w", &predict.GatewayStatusError{Status: 504}),
-		"408": &predict.GatewayStatusError{Status: 408},
-		"grpc":   status.Error(codes.DeadlineExceeded, "slow"),
+		"504":  fmt.Errorf("predict: %w", &predict.GatewayStatusError{Status: 504}),
+		"408":  &predict.GatewayStatusError{Status: 408},
+		"grpc": status.Error(codes.DeadlineExceeded, "slow"),
 	} {
 		if agentTurnEvidence(time.Second, err)["agent_timed_out"] != true {
 			t.Errorf("%s was not flagged as a timeout", name)

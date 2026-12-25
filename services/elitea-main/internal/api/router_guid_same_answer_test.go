@@ -37,6 +37,7 @@ var guidParams = map[string]bool{
 	"skillID": true, "skill_id": true,
 	"toolkitID": true, "toolkit_id": true,
 	"team_id": true, "teamID": true,
+	"configID": true, "ruleID": true,
 }
 
 // notGUID are spellings that must read as an unknown GUID: an old number, zero,
