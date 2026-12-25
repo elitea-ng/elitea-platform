@@ -1007,9 +1007,11 @@ impl GitCheckpoints {
     /// reftable format (`git init --ref-format=reftable`), else `None`. Such a
     /// repository has no loose ref files and no `packed-refs`: the refs and
     /// their reflogs live in the tables there (#2317).
+    /// A link is not followed: the sandboxed git may write this directory.
     fn reftable(&self) -> Option<PathBuf> {
         let dir = self.repo.common_dir().join("reftable");
-        dir.is_dir().then_some(dir)
+        let real = std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir());
+        real.then_some(dir)
     }
 
     /// Remove checkpoint ref `name` from a reftable repository with
