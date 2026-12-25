@@ -1,0 +1,12 @@
+./internal/api/v2/codingmeta
+./internal/api/v2/connectorrequests
+./internal/api/v2/contextmgr
+./internal/api/v2/contextviews
+./internal/api/v2/conversationskills
+./internal/api/v2/credentialconsent
+./internal/api/v2/credentialgovernance
+./internal/api/v2/credentialgrants
+./internal/api/v2/credentialprobe
+./internal/api/v2/credentialreferences
+./internal/api/v2/credentialreview
+./internal/api/v2/dbactions
