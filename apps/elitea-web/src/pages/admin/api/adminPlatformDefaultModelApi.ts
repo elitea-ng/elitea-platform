@@ -65,7 +65,7 @@ export interface PlatformDefaultUsage {
  */
 const platformDefaultKeys = {
   all: [...platformModelKeys.all, 'default'] as const,
-  usage: (id: number) => [...platformModelKeys.all, 'default', 'usage', id] as const,
+  usage: (id: string) => [...platformModelKeys.all, 'default', 'usage', id] as const,
 };
 
 /** Fills what an absent or partial body leaves out. */
@@ -116,10 +116,10 @@ export function useSavePlatformDefaultModel(): UseMutationResult<PlatformDefault
  * is about to be confirmed. `undefined` reads nothing.
  */
 export function usePlatformModelDefaultUsage(
-  id: number | undefined,
+  id: string | undefined,
 ): UseQueryResult<PlatformDefaultUsage, Error> {
   return useQuery({
-    queryKey: platformDefaultKeys.usage(id ?? 0),
+    queryKey: platformDefaultKeys.usage(id ?? ''),
     enabled: id !== undefined,
     queryFn: async (): Promise<PlatformDefaultUsage> => {
       const body = unwrapBody(

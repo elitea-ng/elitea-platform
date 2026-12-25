@@ -72,8 +72,8 @@ export interface ToolActionDraft {
   toolOutputs?: unknown;
   toolMeta?: Record<string, unknown>;
   /** See `traceStepIdentity` — set only on a step rebuilt from a trace row. */
-  traceStepId?: number;
-  traceMessageGroupId?: number;
+  traceStepId?: string;
+  traceMessageGroupId?: string;
   created_at: string;
   ended_at: string;
   timestamp: string;

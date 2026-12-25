@@ -90,7 +90,7 @@ export interface ConfigurationTypeDescriptor {
 
 /** One row of `getConfigurationsList`/`getConfigurationDetail` — a credential INSTANCE. Maps 1:1 to `entities/credential`'s `Credential` after `normalizeCredential` (see `../lib/normalizeCredential.ts`). */
 export interface ConfigurationWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uid?: string;
   readonly uuid?: string;
   readonly type: string;
@@ -298,7 +298,7 @@ export async function createConfiguration(
 
 export async function getConfigurationDetail(
   projectId: ProjectId,
-  configId: string | number,
+  configId: string,
   signal?: AbortSignal,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configuration/${projectId}/${configId}`, withSignal(signal));
@@ -346,7 +346,7 @@ export interface UpdateConfigurationBody {
 
 export async function updateConfiguration(
   projectId: ProjectId,
-  configId: string | number,
+  configId: string,
   body: UpdateConfigurationBody,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configuration/${projectId}/${configId}`, {
@@ -360,7 +360,7 @@ export async function updateConfiguration(
 
 export async function deleteConfiguration(
   projectId: ProjectId,
-  configId: string | number,
+  configId: string,
 ): Promise<unknown> {
   return fetchData<unknown>(`/configurations/configuration/${projectId}/${configId}`, { method: 'DELETE' });
 }
@@ -374,7 +374,7 @@ export interface StoredConnectionCheckResult { readonly success?: boolean; reado
 export interface StoredConnectionCheckRow extends StoredConnectionCheckResult { readonly id: string; readonly unsupported?: boolean; }
 
 /** POST /configurations/check_stored_connection/{projectId}/{configId} — re-tests an already-stored config; no body (unlike `testConfigurationConnection`, which must send the not-yet-persisted candidate payload). */
-export async function checkStoredConfigurationConnection(projectId: ProjectId, configId: string | number): Promise<StoredConnectionCheckResult> {
+export async function checkStoredConfigurationConnection(projectId: ProjectId, configId: string): Promise<StoredConnectionCheckResult> {
   return fetchData<StoredConnectionCheckResult>(`/configurations/check_stored_connection/${projectId}/${configId}`, { method: 'POST' });
 }
 
@@ -388,6 +388,6 @@ export async function batchCheckStoredConfigurationConnections(projectId: Projec
 }
 
 /** POST /configurations/revalidate/{projectId}/{configId} — returns the configuration row, same shape as `updateConfiguration`; no body. */
-export async function revalidateConfiguration(projectId: ProjectId, configId: string | number): Promise<ConfigurationWire> {
+export async function revalidateConfiguration(projectId: ProjectId, configId: string): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/revalidate/${projectId}/${configId}`, { method: 'POST' });
 }

@@ -169,7 +169,7 @@ function placeholderProject(id: string): AdminProjectRow {
   return {
     id,
     name: t('pages.admin.platformModels.field.projectById', 'Project {{id}}', { id }),
-    owner_id: 0,
+    owner_id: '',
     owner_name: '',
     admin_names: [],
     status: 'active',

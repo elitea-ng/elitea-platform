@@ -1,3 +1,4 @@
+import { sameId } from '@elitea/client-core/ids';
 import { ChatParticipantType } from '@/shared/lib/chat';
 import { ROLES } from '@/shared/lib/enums';
 
@@ -40,13 +41,7 @@ export function convertTime(time: string): string {
 /**
  * Match a participant (or `users[]` author) row against an id a message states.
  *
- * String-normalised on BOTH sides, because both spellings are wire truth: the
- * Go payloads state participant ids as NUMBERS — `author_participant_id` and
- * `sent_to_id` on the transcript rows, and the ids on the participants payload
- * alike — while the socket-era payloads carried STRINGS. That is why
- * `MessageAuthorWire.id` and `MessageGroupWire.author_participant_id`/
- * `sent_to_id` are all declared `string | number` in `./wire`. A strict `===`
- * across the two spellings resolves NO participant, silently.
+ * Both are participant GUIDs.
  *
  * Its failure is not cosmetic, because one comparison governs a whole
  * identity: the author lookup decides `name`, `avatar` AND `userId` together,
@@ -62,11 +57,10 @@ export function convertTime(time: string): string {
  * `features/chat-messages/lib/chatStreamMessageSyncFrames.ts`.
  */
 export function isParticipant(
-  participantId: string | number | undefined,
-  statedId: string | number | undefined,
+  participantId: string | undefined,
+  statedId: string | undefined,
 ): boolean {
-  if (participantId === undefined || statedId === undefined) return false;
-  return String(participantId) === String(statedId);
+  return sameId(participantId, statedId);
 }
 
 // ── convertToUserQuestion (lines 35-82) ────────────────────────────────────
@@ -178,13 +172,7 @@ export function normaliseUserMessage(
 
 /**
  * Match a message-group row against a row id another row states — a DIFFERENT id family from
- * `isParticipant` above (chat_message_group ROW ids), normalised for its own measured reason:
- * ONE payload spells the same id BOTH ways. `GET /elitea_core/messages/prompt_lib/{p}/{c}`
- * answers the question `{"id": "1121"}` and its answer `{"id": "1122", "reply_to_id": 1121}`
- * (measured, project 90106 conversation 471) — Go serialises `Message.ID` as a STRING
- * (`strconv.Itoa` of the row id) and `ReplyToID` as `*int`, conversations/handler.go:41,57. The
- * other producer, `ListMessageGroups`, numbers both; hence `string | number` on all three fields
- * in `./wire`. Not cosmetic: `questionId` is how `ChatMessageList`'s `canDeleteAiMessage` finds
+ * `isParticipant` above (message GUIDs). Not cosmetic: `questionId` is how `ChatMessageList`'s `canDeleteAiMessage` finds
  * the question an answer replies to, to check the reader wrote it — unresolved, it finds no
  * question, reads no `userId`, and refuses delete on every answer of a reloaded conversation.
  *
@@ -192,9 +180,13 @@ export function normaliseUserMessage(
  * hardening: under `===`, `undefined === undefined` is TRUE, so an answer stating no reply
  * linked itself to whatever row stated no id.
  */
-function isMessageRow(rowId: string | number | undefined, statedId: string | number | undefined): boolean {
-  if (rowId === undefined || statedId === undefined) return false;
-  return String(rowId) === String(statedId);
+function isMessageRow(rowId: string | undefined, statedId: string | undefined): boolean {
+  return sameId(rowId, statedId);
+}
+
+/** The items of a message by their stored place; items without one keep the order the server sent. */
+export function inItemOrder<T extends { readonly order_index?: number }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
 }
 
 /** `foundQuestion` lookup + `question_id` resolution (lines 127, 295). */
@@ -203,7 +195,7 @@ function resolveQuestionId(messageGroup: MessageGroupWire, messageGroups: readon
     (item) => isMessageRow(item.id, messageGroup.reply_to_id) || isMessageRow(item.id, messageGroup.question_id),
   );
   if (!foundQuestion) return undefined;
-  return foundQuestion.uuid || String(foundQuestion.id);
+  return foundQuestion.uuid || foundQuestion.id;
 }
 
 /**
@@ -299,7 +291,7 @@ export function normaliseAssistantMessage(
     id: messageGroup.uuid,
     role: ROLES.Assistant,
     content: messageGroup.is_streaming ? '...' : messageGroup.content,
-    messageItems: [...messageItems].sort((a, b) => a.id - b.id),
+    messageItems: inItemOrder(messageItems),
     createdAt,
     isSummarized,
     references,

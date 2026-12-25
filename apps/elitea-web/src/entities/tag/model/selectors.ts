@@ -1,6 +1,15 @@
 import type { Tag } from './types';
 
 /**
+ * A tag that has no row yet: a person typed its name, or a control adds it. The server matches tags by
+ * name when it stores them, so only the id of a stored tag (a GUID) is sent; `new:<name>` is a key for
+ * the lists of this client and never looks like a server id.
+ */
+export function newTag(name: string): Tag {
+  return { id: `new:${name}`, name, data: null };
+}
+
+/**
  * Alphabetical name sort, case-insensitive.
  * apps/elitea-ui/src/hooks/useSearch.jsx:45;
  * apps/elitea-ui/src/pages/Common/Components/TagEditor.jsx:44 —
@@ -18,7 +27,7 @@ export function sortTagsByName(tags: readonly Tag[]): Tag[] {
  * different caches in the old app; do not collapse them into one.
  */
 export function dedupeTagsById(tags: readonly Tag[]): Tag[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const result: Tag[] = [];
   for (const tag of tags) {
     if (seen.has(tag.id)) continue;

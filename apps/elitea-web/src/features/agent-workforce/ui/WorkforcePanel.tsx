@@ -19,17 +19,16 @@ import { agentStateLabel, canReinstate, workforceRefusal } from '../lib/workforc
 import { useAgentProposals, useScorecards, useWorkforceActions, useWorkforceAgent } from '../model/useAgentWorkforce';
 import { ProposalRow } from './ProposalRow';
 import { ProposeStageDialog } from './ProposeStageDialog';
-import { hasId, type AgentId } from '@elitea/client-core/ids';
+import { hasId, idOrNone, type AgentId, type UserId } from '@elitea/client-core/ids';
 
 export interface WorkforcePanelProps {
   readonly projectId: string | undefined;
   readonly applicationId: AgentId | undefined;
 }
 
-function useCurrentUserId(): number | undefined {
+function useCurrentUserId(): UserId | undefined {
   const author = useGetCurrentAuthor();
-  const id = Number((author.data?.data as SocialAuthorProfile | undefined)?.id);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return idOrNone((author.data?.data as SocialAuthorProfile | undefined)?.id);
 }
 
 function percent(rate: number): string {
@@ -163,7 +162,7 @@ function ScorecardSection({ card, trend }: { readonly card: AgentScorecard | nul
   );
 }
 
-function ProposalsSection({ projectId, state, callerId }: { readonly projectId: string; readonly state: AgentWorkforceAgent; readonly callerId: number | undefined }): ReactNode {
+function ProposalsSection({ projectId, state, callerId }: { readonly projectId: string; readonly state: AgentWorkforceAgent; readonly callerId: string | undefined }): ReactNode {
   const proposals = useAgentProposals(projectId, state.application_id, true);
   const rows = proposals.data?.rows ?? [];
   return (

@@ -6,7 +6,7 @@ import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 
 /** The id of each participant's newest answer in the list. */
 export function newestAnswerByParticipant(chatHistory: readonly ChatMessage[]): ReadonlySet<string> {
-  const newest = new Map<number, string>();
+  const newest = new Map<string, string>();
   for (const message of chatHistory) {
     if (message.role !== 'user' && message.authorParticipantId !== undefined) newest.set(message.authorParticipantId, message.id);
   }

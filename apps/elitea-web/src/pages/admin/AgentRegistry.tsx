@@ -40,7 +40,7 @@ function when(value: string | null): string {
   return value === null ? '—' : new Date(value).toLocaleDateString();
 }
 
-function owner(id: number | null): string {
+function owner(id: string | null): string {
   return id === null ? '—' : String(id);
 }
 

@@ -17,7 +17,7 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
-import { futureInstant, objectIdText, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
+import { futureInstant, objectIdText, scopeList, scopesFit } from './agentGovernanceModel';
 import { useAgentIdentities, type MandateCreate } from './api/adminAgentGovernanceApi';
 import type { ProjectId } from '@elitea/client-core/ids';
 
@@ -40,9 +40,9 @@ function startField(form: MandateForm, expires: string): { not_before?: string }
 }
 
 /** The user a delegated mandate names; an autonomous one names none. `null` is a value the form refuses. */
-function subjectField(form: MandateForm): { subject_user_id?: number } | null {
+function subjectField(form: MandateForm): { subject_user_id?: string } | null {
   if (form.kind !== 'delegated_background') return {};
-  const user = positiveId(form.user);
+  const user = objectIdText(form.user);
   return user === undefined ? null : { subject_user_id: user };
 }
 
@@ -144,7 +144,7 @@ function AuthorityFields({ form, onChange }: PartProps): ReactNode {
           size="small"
           fullWidth
           value={form.user}
-          error={form.user.trim() !== '' && positiveId(form.user) === undefined}
+          error={form.user.trim() !== '' && objectIdText(form.user) === undefined}
           label={t('pages.admin.agentMandates.field.user', 'User id')}
           onChange={(event) => onChange({ user: event.target.value })}
           slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'agent-mandate-user' } }}

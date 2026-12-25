@@ -6,27 +6,24 @@
  * Split out of `useChatBoxSend.helpers.ts`, which is at its §3.5 length budget.
  */
 import { FLOOR_POLICY, MAX_ADDRESSED, floorOf, isPeopleOnly } from '@elitea/client-core/conversation';
+import { parseObjectId, type ParticipantId } from '@elitea/client-core/ids';
 
-/** A positive integer participant id, from a number or its decimal string; `undefined` otherwise. */
-export function positiveParticipantId(raw: unknown): number | undefined {
-  if (raw === undefined || raw === null || raw === '') return undefined;
-  const numeric = Number(raw);
-  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
+/** The participant id a value holds: a GUID; `undefined` for anything else. */
+export function participantIdOf(raw: unknown): ParticipantId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }
-
-const positiveId = positiveParticipantId;
 
 /**
  * The participant an unaddressed message goes to, with its id read ONCE
  * (issue 1859): the send, the stream identity, the attachments gate and
- * "To:" all read `participantId`, so a row whose id is `0` or not numeric
+ * "To:" all read `participantId`, so a row whose id is not a GUID
  * has no id for every one of them alike.
  */
 export interface ResolvedTarget {
   /** The raw participant row (an agent, the conversation's model, a user, or unresolved). */
   readonly participant: unknown;
-  /** Its positive integer id (`positiveParticipantId`); `undefined` without one. */
-  readonly participantId: number | undefined;
+  /** Its id (`participantIdOf`); `undefined` without one. */
+  readonly participantId: string | undefined;
 }
 
 /** No target: nothing picked and nothing to resolve to. */
@@ -36,7 +33,7 @@ export const NO_TARGET: ResolvedTarget = { participant: undefined, participantId
 export function resolvedTarget(participant: unknown): ResolvedTarget {
   if (participant === undefined) return NO_TARGET;
   const id = typeof participant === 'object' && participant !== null && 'id' in participant ? participant.id : undefined;
-  return { participant, participantId: positiveId(id) };
+  return { participant, participantId: participantIdOf(id) };
 }
 
 /**
@@ -58,14 +55,14 @@ export function leadParticipantOf(meta: unknown, participants: readonly unknown[
 
 /**
  * The addressed participant ids a composer payload carries (`addressedTo`):
- * positive integers, each once, at most `MAX_ADDRESSED`. Anything else is
+ * GUIDs, each once, at most `MAX_ADDRESSED`. Anything else is
  * dropped, as the start route would refuse the whole message for it.
  */
-export function addressedIdsOf(raw: unknown): number[] {
+export function addressedIdsOf(raw: unknown): ParticipantId[] {
   if (!Array.isArray(raw)) return [];
-  const ids: number[] = [];
+  const ids: string[] = [];
   for (const value of raw) {
-    const id = positiveId(value);
+    const id = participantIdOf(value);
     if (id !== undefined && !ids.includes(id)) ids.push(id);
     if (ids.length === MAX_ADDRESSED) break;
   }
@@ -73,13 +70,13 @@ export function addressedIdsOf(raw: unknown): number[] {
 }
 
 /**
- * Whether a composer payload is for people alone: it carries mentions (`userIds` as positive integers, or
+ * Whether a composer payload is for people alone: it carries mentions (`userIds`, or
  * `isMentioningEveryone`) and addresses no agent (`addressedTo`). Main decides the same from the start body, so a
  * message this answers `true` for is stored and starts no turn: the send opens no stream and shows no pending answer.
  */
 export function isPeopleOnlyPayload(payload: Readonly<Record<string, unknown>>): boolean {
   const raw = payload['userIds'];
-  const mentionedUserIds = Array.isArray(raw) ? raw.filter((value) => positiveId(value) !== undefined) : [];
+  const mentionedUserIds = Array.isArray(raw) ? raw.filter((value) => participantIdOf(value) !== undefined) : [];
   return isPeopleOnly({ mentionedUserIds, mentionsEveryone: payload['isMentioningEveryone'] === true, addressedTo: addressedIdsOf(payload['addressedTo']) });
 }
 
@@ -89,7 +86,7 @@ export function isPeopleOnlyPayload(payload: Readonly<Record<string, unknown>>):
  * keep the turn (Main cannot tell a pick from the sticky `participant_id`). Only an application participant is an
  * agent: a picked model is not addressable and does not turn a message to people into a model turn.
  */
-export function addressedWithPick(addressedTo: readonly number[] | undefined, picked: unknown, mentions: { readonly userIds?: readonly unknown[] | undefined; readonly everyone?: boolean | undefined }, participants: readonly unknown[] | undefined): readonly number[] | undefined {
+export function addressedWithPick(addressedTo: readonly ParticipantId[] | undefined, picked: unknown, mentions: { readonly userIds?: readonly unknown[] | undefined; readonly everyone?: boolean | undefined }, participants: readonly unknown[] | undefined): readonly ParticipantId[] | undefined {
   const forPeople = isPeopleOnly({ mentionedUserIds: mentions.userIds, mentionsEveryone: mentions.everyone, addressedTo });
   const id = forPeople ? pickedAgentId(picked) : undefined;
   // Only an agent of THIS conversation: Main refuses an addressee that is not one (422), which would drop the whole message.
@@ -98,13 +95,13 @@ export function addressedWithPick(addressedTo: readonly number[] | undefined, pi
 }
 
 /** The id of a picked application participant (an agent); `undefined` for a model, a person or nothing. */
-function pickedAgentId(picked: unknown): number | undefined {
+function pickedAgentId(picked: unknown): ParticipantId | undefined {
   const row = (picked ?? {}) as { readonly id?: unknown; readonly entity_name?: unknown; readonly entityName?: unknown };
-  return (row.entity_name ?? row.entityName) === 'application' ? positiveId(row.id) : undefined;
+  return (row.entity_name ?? row.entityName) === 'application' ? participantIdOf(row.id) : undefined;
 }
 
 /** The start body's `addressed_to`, present only when the message addresses someone. */
-export function addressedField(payload: Readonly<Record<string, unknown>>): { addressed_to?: number[] } {
+export function addressedField(payload: Readonly<Record<string, unknown>>): { addressed_to?: ParticipantId[] } {
   const ids = addressedIdsOf(payload['addressedTo']);
   return ids.length > 0 ? { addressed_to: ids } : {};
 }
@@ -117,9 +114,9 @@ export function startParticipantId(input: {
   readonly isApplicationTurn: boolean;
   readonly redirected: boolean;
   readonly payloadParticipantId: unknown;
-  readonly targetParticipantId: number | undefined;
-}): number | undefined {
-  const own = input.isApplicationTurn && !input.redirected ? positiveId(input.payloadParticipantId) : undefined;
+  readonly targetParticipantId: string | undefined;
+}): ParticipantId | undefined {
+  const own = input.isApplicationTurn && !input.redirected ? participantIdOf(input.payloadParticipantId) : undefined;
   return own ?? input.targetParticipantId;
 }
 
@@ -130,7 +127,7 @@ export function startParticipantId(input: {
  * turn to that agent too, so the contract (`agent.execute.application.v1`)
  * and `participant_id` match the agent that answers.
  */
-export function targetForAddressed(target: ResolvedTarget, participants: readonly unknown[] | undefined, addressed: readonly number[]): ResolvedTarget {
+export function targetForAddressed(target: ResolvedTarget, participants: readonly unknown[] | undefined, addressed: readonly ParticipantId[]): ResolvedTarget {
   const first = addressed[0];
   if (first === undefined) return target;
   if (target.participantId !== undefined && addressed.includes(target.participantId)) return target;

@@ -20,6 +20,7 @@ import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 
 import { FLOOR_POLICY, floorOf, type AddressableAgent } from '@elitea/client-core/conversation';
+import { idOrNone, sameId } from '@elitea/client-core/ids';
 import { t } from '@/shared/i18n';
 
 import type { ResolvedTarget } from './hooks/useChatBoxSend.floor';
@@ -59,7 +60,7 @@ export interface ChatBoxFloorTargetProps extends FloorTargetInput {
 }
 
 function participantOf(participants: readonly unknown[] | undefined, agent: AddressableAgent): unknown {
-  return (participants ?? []).find((row) => Number((row as { readonly id?: unknown } | null)?.id) === agent.participantId);
+  return (participants ?? []).find((row) => sameId(idOrNone((row as { readonly id?: unknown } | null)?.id), agent.participantId));
 }
 
 export function ChatBoxFloorTarget(props: ChatBoxFloorTargetProps): ReactNode {

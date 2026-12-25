@@ -6,18 +6,6 @@
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import type { VersionId } from '@elitea/client-core/ids';
 
-/**
- * The placeholder id a tag typed in the editor carries.
- *
- * `entities/tag`'s `Tag` requires `id` and `data`, and a tag the user has just
- * typed has neither — the server matches by NAME on write
- * (`VersionWriteRequest.tags`, api/openapi/v2.yaml), which is why
- * `AgentTagEditor`'s own doc comment already describes a negative placeholder
- * for exactly this case. Every tag this hook rebuilds from stored names gets
- * one, since the draft keeps names and not rows.
- */
-export const TAG_PLACEHOLDER_ID = -1;
-
 interface DraftVariable {
   readonly name: string;
   readonly value: string;

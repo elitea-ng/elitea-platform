@@ -24,6 +24,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { addressedTo, firstAnswerer, floorOf } from '@elitea/client-core/conversation';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { conversationApi } from '@/entities/conversation';
 import { convertConversationToChatHistory, useBuilderResultRefresh, useChatStreamTransport, type ChatMessage, type ConversationDetails } from '@/features/chat-messages';
 import { getExecutionTokens } from '@/features/mcps';
@@ -74,7 +75,7 @@ export interface CloudChatInput {
 }
 
 interface AgentParticipant {
-  id: number;
+  id: string;
   name: string | undefined;
 }
 
@@ -82,8 +83,8 @@ interface AgentParticipant {
 function agentParticipant(participants: readonly unknown[] | undefined): AgentParticipant | undefined {
   for (const raw of participants ?? []) {
     const row = raw as { id?: unknown; entity_name?: unknown; name?: unknown };
-    const id = Number(row.id);
-    if (row.entity_name === 'application' && Number.isInteger(id) && id > 0) return { id, name: typeof row.name === 'string' ? row.name : undefined };
+    const id = idOrNone(row.id);
+    if (row.entity_name === 'application' && id !== undefined) return { id, name: typeof row.name === 'string' ? row.name : undefined };
   }
   return undefined;
 }
@@ -93,17 +94,16 @@ function agentParticipant(participants: readonly unknown[] | undefined): AgentPa
  * `turntaking.RouteMessage`): the agents it names are `addressed_to`, and the start names the first of them, else the
  * lead (`meta.floor`), else `fallback` (the thread's first agent). One agent: `fallback`, no address.
  */
-export function cloudRoute(text: string, participants: readonly unknown[] | undefined, meta: unknown, fallback: number): { participant_id: number; addressed_to?: number[] } {
+export function cloudRoute(text: string, participants: readonly unknown[] | undefined, meta: unknown, fallback: string): { participant_id: string; addressed_to?: string[] } {
   const agents = threadAgentsOf(participants as Parameters<typeof threadAgentsOf>[0]);
   if (agents.length < 2) return { participant_id: fallback };
   const addressed = addressedTo(text, agents);
-  const first = firstAnswerer(addressed, floorOf(meta), agents, fallback);
-  const participant = first > 0 ? first : fallback;
+  const participant = firstAnswerer(addressed, floorOf(meta), agents, fallback) ?? fallback;
   return addressed.length > 0 ? { participant_id: participant, addressed_to: addressed } : { participant_id: participant };
 }
 
 /** `cloudRoute` over the thread as last read (its participants and `meta`). */
-function cloudRouter(conversation: { readonly participants?: readonly unknown[]; readonly meta?: unknown } | undefined): (text: string, fallback: number) => ReturnType<typeof cloudRoute> {
+function cloudRouter(conversation: { readonly participants?: readonly unknown[]; readonly meta?: unknown } | undefined): (text: string, fallback: string) => ReturnType<typeof cloudRoute> {
   return (text, fallback) => cloudRoute(text, conversation?.participants, conversation?.meta, fallback);
 }
 

@@ -25,7 +25,7 @@ import type { AgentId } from '@elitea/client-core/ids';
 export interface ChangeRequestDetailProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
-  readonly changeRequestId: number;
+  readonly changeRequestId: string;
 }
 
 export function ChangeRequestDetail({

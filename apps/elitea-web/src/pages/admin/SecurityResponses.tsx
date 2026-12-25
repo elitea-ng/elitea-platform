@@ -36,7 +36,7 @@ import { signalTime } from './securitySignalLabels';
 interface EndProps {
   readonly response: SecuritySignalResponse;
   readonly writable: boolean;
-  readonly onEnd: (id: number) => void;
+  readonly onEnd: (id: string) => void;
   readonly busy: boolean;
 }
 
@@ -101,7 +101,7 @@ export function AdminSecurityResponses(): ReactNode {
   const list = useSecuritySignalResponses();
   const writable = !reviewGate(useSignalActions()).disabled;
   const end = adminWritableWhen('security-signals', writable).guard(useEndSecuritySignalResponse());
-  const [ending, setEnding] = useState<number | null>(null);
+  const [ending, setEnding] = useState<string | null>(null);
   const cols = columns({ writable, busy: end.isPending, onEnd: (id) => { setEnding(id); end.mutate(id); } });
   const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (

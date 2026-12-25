@@ -24,7 +24,7 @@ import { floorOf, metaWithLead } from '@elitea/client-core/conversation';
 import { conversationApi } from '@/entities/conversation';
 import { t } from '@/shared/i18n';
 import { toParticipant, useChatBoxLlmSettingsDialog } from '@/widgets/chat-box';
-import type { ChatId } from '@elitea/client-core/ids';
+import { idOrNone, sameId, type ChatId, type ParticipantId } from '@elitea/client-core/ids';
 
 export interface UseConversationLeadParams {
   readonly projectId: string | undefined;
@@ -33,10 +33,10 @@ export interface UseConversationLeadParams {
 }
 
 export interface UseConversationLeadResult {
-  /** The lead's participant id; 0 with no lead. */
-  readonly leadParticipantId: number;
-  /** Makes `participantId` the lead; 0 clears it. */
-  readonly setLead: (participantId: number) => Promise<void>;
+  /** The lead's participant id; `undefined` with no lead. */
+  readonly leadParticipantId: ParticipantId | undefined;
+  /** Makes `participantId` the lead; `undefined` clears it. */
+  readonly setLead: (participantId: ParticipantId | undefined) => Promise<void>;
   readonly isSaving: boolean;
 }
 
@@ -44,10 +44,10 @@ export function useConversationLead({ projectId, conversationId, meta }: UseConv
   const queryClient = useQueryClient();
   const { mutateAsync: editConversation, isPending } = conversationApi.useEdit();
   // The value just written, shown until the conversation read catches up.
-  const [written, setWritten] = useState<{ readonly meta: unknown; readonly lead: number } | undefined>(undefined);
+  const [written, setWritten] = useState<{ readonly meta: unknown; readonly lead: ParticipantId | undefined } | undefined>(undefined);
   const leadParticipantId = written !== undefined && written.meta === meta ? written.lead : floorOf(meta).leadParticipantId;
 
-  const setLead = useCallback(async (participantId: number) => {
+  const setLead = useCallback(async (participantId: ParticipantId | undefined) => {
     if (projectId === undefined || conversationId === undefined) return;
     await editConversation({ projectId, id: conversationId, meta: metaWithLead(meta, participantId) });
     setWritten({ meta, lead: floorOf(metaWithLead(meta, participantId)).leadParticipantId });
@@ -59,11 +59,11 @@ export function useConversationLead({ projectId, conversationId, meta }: UseConv
 
 /** "Model in this thread…" for one agent row (#3145): the participant's model settings dialog. */
 function useParticipantModelDialog(projectId: string | undefined, conversationId: ChatId | undefined, participants: readonly unknown[] | undefined) {
-  const [participantId, setParticipantId] = useState<number | null>(null);
-  const raw = participantId === null ? undefined : (participants ?? []).find((row) => Number((row as { readonly id?: unknown } | null)?.id) === participantId);
+  const [participantId, setParticipantId] = useState<string | null>(null);
+  const raw = participantId === null ? undefined : (participants ?? []).find((row) => sameId(idOrNone((row as { readonly id?: unknown } | null)?.id), participantId));
   const llm = useChatBoxLlmSettingsDialog({ projectId, conversationId, participant: toParticipant(raw) });
   const { onEdit } = llm;
-  const open = useCallback((id: number) => {
+  const open = useCallback((id: string) => {
     setParticipantId(id);
     onEdit();
   }, [onEdit]);
@@ -77,7 +77,7 @@ function useParticipantModelDialog(projectId: string | undefined, conversationId
 export function useAgentLeadSlot(
   projectId: string | undefined,
   conversation: { readonly id?: string; readonly isNew?: boolean; readonly meta?: unknown; readonly participants?: readonly unknown[] } | undefined,
-): { renderAgentLead?: (props: { conversationId: ChatId; participantId: number }) => ReactNode; dialog: ReactNode } {
+): { renderAgentLead?: (props: { conversationId: ChatId; participantId: string }) => ReactNode; dialog: ReactNode } {
   const conversationId = conversation?.isNew === true ? undefined : conversation?.id;
   const { leadParticipantId, setLead, isSaving } = useConversationLead({ projectId, conversationId, meta: conversation?.meta });
   const model = useParticipantModelDialog(projectId, conversationId, conversation?.participants);
@@ -86,7 +86,7 @@ export function useAgentLeadSlot(
   return useMemo(() => (severalAgents
     ? {
         dialog,
-        renderAgentLead: ({ participantId }: { participantId: number }) => (
+        renderAgentLead: ({ participantId }: { participantId: string }) => (
           <AgentLeadControl
             participantId={participantId}
             leadParticipantId={leadParticipantId}
@@ -105,9 +105,9 @@ export function hasSeveralAgents(participants: readonly unknown[] | undefined): 
 }
 
 export interface AgentLeadControlProps {
-  readonly participantId: number;
-  readonly leadParticipantId: number;
-  readonly onSetLead: (participantId: number) => void;
+  readonly participantId: string;
+  readonly leadParticipantId: ParticipantId | undefined;
+  readonly onSetLead: (participantId: ParticipantId | undefined) => void;
   readonly disabled?: boolean;
   /** "Model in this thread…": the agent's model settings in this conversation (#3145); absent before it exists. */
   readonly onModel?: (() => void) | undefined;
@@ -118,7 +118,7 @@ export function AgentLeadControl({ participantId, leadParticipantId, onSetLead, 
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const isLead = participantId === leadParticipantId;
   const stop = (event: MouseEvent) => { event.stopPropagation(); };
-  const choose = (next: number) => (event: MouseEvent) => {
+  const choose = (next: ParticipantId | undefined) => (event: MouseEvent) => {
     event.stopPropagation();
     setAnchor(null);
     onSetLead(next);
@@ -139,7 +139,7 @@ export function AgentLeadControl({ participantId, leadParticipantId, onSetLead, 
       </IconButton>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} onClick={stop}>
         {isLead ? (
-          <MenuItem onClick={choose(0)} data-testid="participant-lead-clear">{t('chat.lead.clear', 'Clear lead')}</MenuItem>
+          <MenuItem onClick={choose(undefined)} data-testid="participant-lead-clear">{t('chat.lead.clear', 'Clear lead')}</MenuItem>
         ) : (
           <MenuItem onClick={choose(participantId)} data-testid="participant-lead-make">{t('chat.lead.make', 'Make lead')}</MenuItem>
         )}

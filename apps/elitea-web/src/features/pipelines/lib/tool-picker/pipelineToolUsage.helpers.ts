@@ -211,7 +211,7 @@ export function groupAttachmentsByKind({
         .filter(
           (tool) =>
             getAttachmentKind(tool) === kind &&
-            (tool.id === undefined || !hiddenToolIds.includes(tool.id)),
+            (tool.tool_id === undefined || !hiddenToolIds.includes(tool.tool_id)),
         )
         .map((tool) => ({
           key: `${getAttachmentRefKey(tool, getToolkitName)}:${String(tool.id ?? tool.settings?.application_id ?? '')}`,

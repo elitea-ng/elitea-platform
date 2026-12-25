@@ -69,7 +69,7 @@ function RuleRow({ rule, onEdit, onToggleEnabled }: { rule: HttpActionRule } & P
         </Typography>
       </TableCell>
       <TableCell>
-        {rule.configuration_id === 0 ? t('entities.httpActionRule.table.noCredential', 'None') : rule.configuration_id}
+        {rule.configuration_id === null ? t('entities.httpActionRule.table.noCredential', 'None') : rule.configuration_id}
       </TableCell>
       <TableCell>{replayLabel(rule.replay)}</TableCell>
       <TableCell>

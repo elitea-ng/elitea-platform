@@ -12,7 +12,7 @@ import type { ApplicationVersionDetail as ApplicationVersionDetailWire } from '@
 import type { AgentToolAssociation } from '../lib/types';
 
 import { buildVersionValidationKey, useApplicationsStore, type VersionValidationEntry } from './applicationsStore';
-import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`.
@@ -93,7 +93,8 @@ export interface UseManualValidateApplicationVersionInput {
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
   readonly tools: readonly AgentToolAssociation[] | undefined;
-  readonly toolId: ToolkitId | undefined;
+  /** The association row's number (`AgentToolAssociation.id`). */
+  readonly toolId: number | undefined;
   /** Baseline default: `true`. */
   readonly needValidateTheWholeAgent?: boolean;
 }
@@ -101,7 +102,7 @@ export interface UseManualValidateApplicationVersionInput {
 /** What the caller should do with its own form state after `doValidateVersion` resolves — see the module doc comment's "no Formik" note and `model/types.ts`'s established "plain data out, caller owns the form mechanism" convention. */
 export type ManualValidateOutcome =
   | { readonly kind: 'skipped' }
-  | { readonly kind: 'availableToolsPatch'; readonly toolId: ToolkitId; readonly availableTools: readonly unknown[] }
+  | { readonly kind: 'availableToolsPatch'; readonly toolId: number; readonly availableTools: readonly unknown[] }
   | { readonly kind: 'toolsReplacement'; readonly tools: readonly AgentToolAssociation[] };
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
@@ -120,7 +121,7 @@ async function validateSubApplicationIfPresent(
 function resolveManualValidateOutcome(
   detailTools: readonly AgentToolAssociation[],
   dirty: boolean,
-  toolId: ToolkitId | undefined,
+  toolId: number | undefined,
 ): ManualValidateOutcome {
   if (dirty && toolId !== undefined) {
     const availableTools = detailTools.find((tool) => tool.id !== toolId)?.settings?.available_tools ?? [];
@@ -131,7 +132,7 @@ function resolveManualValidateOutcome(
 
 function findSubApplication(
   tools: readonly AgentToolAssociation[] | undefined,
-  toolId: ToolkitId | undefined,
+  toolId: number | undefined,
 ): AgentToolAssociation | undefined {
   return tools?.find(
     (tool) =>
@@ -250,7 +251,8 @@ export interface UseToolValidationInfoInput {
   readonly applicationId: AgentId | undefined;
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
-  readonly toolId: ToolkitId | undefined;
+  /** The association row's number (`AgentToolAssociation.id`). */
+  readonly toolId: number | undefined;
 }
 
 /** Port of `useToolValidationInfo` — single-tool read of the same store. */

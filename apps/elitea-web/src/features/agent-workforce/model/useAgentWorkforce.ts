@@ -107,17 +107,17 @@ export function useWorkforceActions(projectId: string | undefined, applicationId
   const decideMutation = useMutation<
     AgentWorkforceProposal,
     Error,
-    { readonly proposalId: number; readonly decision: WorkforceDecision; readonly note: string; readonly confirmNested: boolean }
+    { readonly proposalId: string; readonly decision: WorkforceDecision; readonly note: string; readonly confirmNested: boolean }
   >({
     mutationFn: ({ proposalId, decision, note, confirmNested }) =>
       decide(project, proposalId, decision, { ...(note === '' ? {} : { note }), ...(confirmNested ? { confirm_nested: true } : {}) }),
     onSuccess: invalidate,
   });
-  const ownerTextMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: number; readonly kind: 'comment' | 'appeal'; readonly text: string }>({
+  const ownerTextMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: string; readonly kind: 'comment' | 'appeal'; readonly text: string }>({
     mutationFn: ({ proposalId, kind, text }) => (kind === 'comment' ? comment(project, proposalId, text) : appeal(project, proposalId, text)),
     onSuccess: invalidate,
   });
-  const appealDecisionMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: number; readonly grant: boolean; readonly note: string }>({
+  const appealDecisionMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: string; readonly grant: boolean; readonly note: string }>({
     mutationFn: ({ proposalId, grant, note }) => decideAppeal(project, proposalId, grant, note),
     onSuccess: invalidate,
   });

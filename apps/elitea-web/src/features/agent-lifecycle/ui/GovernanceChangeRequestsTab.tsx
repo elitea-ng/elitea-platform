@@ -36,7 +36,7 @@ export interface GovernanceChangeRequestsTabProps {
 
 export function GovernanceChangeRequestsTab({ projectId, applicationId }: GovernanceChangeRequestsTabProps): ReactNode {
   const list = useChangeRequests(projectId, applicationId);
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<string>();
   if (projectId === undefined || applicationId === undefined) {
     return (
       <Typography variant="bodyMedium">
@@ -87,8 +87,8 @@ function ChangeRequestTable({
   onSelect,
 }: {
   readonly rows: readonly AgentChangeRequest[];
-  readonly selected: number | undefined;
-  readonly onSelect: (id: number) => void;
+  readonly selected: string | undefined;
+  readonly onSelect: (id: string) => void;
 }): ReactNode {
   return (
     <Table
@@ -113,7 +113,7 @@ function ChangeRequestTable({
             data-testid={`change-request-row-${row.id}`}
           >
             <TableCell>
-              #{row.id} {changeRequestKindLabel(row.kind)}
+              {changeRequestKindLabel(row.kind)}
             </TableCell>
             <TableCell>{changeRequestStateLabel(row.state)}</TableCell>
             <TableCell>{row.version_name === '' ? '—' : row.version_name}</TableCell>
@@ -146,7 +146,7 @@ function StartRecertification({
 }: {
   readonly projectId: string;
   readonly applicationId: AgentId;
-  readonly onStarted: (id: number) => void;
+  readonly onStarted: (id: string) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState('');

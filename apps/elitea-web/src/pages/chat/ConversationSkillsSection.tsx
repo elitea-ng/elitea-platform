@@ -52,7 +52,7 @@ export interface ConversationSkillsSectionProps {
   /** The caller may not write to the conversation (a read-only view): the section lists, and changes nothing. */
   readonly readOnly?: boolean;
   /** The name of a person of the conversation by user id, so a row can say who pinned it. */
-  readonly personName?: (userId: number) => string | undefined;
+  readonly personName?: (userId: string) => string | undefined;
 }
 
 interface SkillRow {

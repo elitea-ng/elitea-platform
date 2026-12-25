@@ -31,7 +31,7 @@ export interface EditAgentParticipantSettings {
 }
 
 export interface EditAgentParticipant {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string };
   readonly entity_settings?: EditAgentParticipantSettings;
 }

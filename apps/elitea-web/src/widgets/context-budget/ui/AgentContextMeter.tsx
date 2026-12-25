@@ -30,7 +30,7 @@ export interface AgentContextMeterProps {
   readonly projectId: ProjectId | undefined;
   readonly conversationId: ChatId | undefined;
   /** The agent's chat participant id (the participant row's `id`). */
-  readonly participantId: number | undefined;
+  readonly participantId: string | undefined;
 }
 
 export function AgentContextMeter({ projectId, conversationId, participantId }: AgentContextMeterProps): ReactNode {

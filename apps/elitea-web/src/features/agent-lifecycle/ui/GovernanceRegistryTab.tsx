@@ -17,7 +17,7 @@ import { t } from '@/shared/i18n';
 import { useUpdateAgentRegistry } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { RISK_TIERS, certificationStateLabel, formatUser, formatWhen, tierLabel } from './governanceLabels';
-import type { AgentId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The Registry tab: who owns the agent, its risk tier, what it is for and
@@ -65,8 +65,8 @@ interface RegistryFormState {
 
 function initialState(record: AgentRegistryRecord): RegistryFormState {
   return {
-    businessOwner: record.business_owner_id === null ? '' : String(record.business_owner_id),
-    technicalOwner: record.technical_owner_id === null ? '' : String(record.technical_owner_id),
+    businessOwner: record.business_owner_id ?? '',
+    technicalOwner: record.technical_owner_id ?? '',
     tier: record.risk_tier,
     intendedUse: record.intended_use,
     outOfScope: record.out_of_scope_use,
@@ -74,10 +74,9 @@ function initialState(record: AgentRegistryRecord): RegistryFormState {
   };
 }
 
-/** An owner field: blank clears the owner (0 on the wire). */
-function ownerValue(value: string): number {
-  const parsed = Number(value.trim());
-  return value.trim() === '' || !Number.isInteger(parsed) || parsed < 0 ? 0 : parsed;
+/** An owner field: blank clears the owner (null on the wire); `undefined` for text that is not an id. */
+function ownerValue(value: string): string | null | undefined {
+  return value.trim() === '' ? null : (parseObjectId(value.trim()) ?? undefined);
 }
 
 function parseDataClasses(value: string): string[] {
@@ -90,8 +89,10 @@ function parseDataClasses(value: string): string[] {
 /** The fields that differ from the stored record, and nothing else. */
 function registryChanges(before: RegistryFormState, after: RegistryFormState): AgentRegistryUpdate {
   const update: AgentRegistryUpdate = {};
-  if (after.businessOwner !== before.businessOwner) update.business_owner_id = ownerValue(after.businessOwner);
-  if (after.technicalOwner !== before.technicalOwner) update.technical_owner_id = ownerValue(after.technicalOwner);
+  const businessOwner = ownerValue(after.businessOwner);
+  const technicalOwner = ownerValue(after.technicalOwner);
+  if (after.businessOwner !== before.businessOwner && businessOwner !== undefined) update.business_owner_id = businessOwner;
+  if (after.technicalOwner !== before.technicalOwner && technicalOwner !== undefined) update.technical_owner_id = technicalOwner;
   if (after.tier !== before.tier) update.risk_tier = after.tier as AgentRiskTier;
   if (after.intendedUse !== before.intendedUse) update.intended_use = after.intendedUse;
   if (after.outOfScope !== before.outOfScope) update.out_of_scope_use = after.outOfScope;
@@ -113,6 +114,8 @@ function RegistryForm({
   const save = useUpdateAgentRegistry(projectId, applicationId);
   const changes = registryChanges(initial, form);
   const dirty = Object.keys(changes).length > 0;
+  const badOwner = { business: ownerValue(form.businessOwner) === undefined, technical: ownerValue(form.technicalOwner) === undefined };
+  const ownerHelp = t('features.agentLifecycle.registry.ownerInvalid', 'Not a user id. Paste the id from the Users page, or leave the field blank.');
   const field = (name: keyof RegistryFormState) => ({
     value: form[name],
     onChange: (event: { target: { value: string } }) => setForm({ ...form, [name]: event.target.value }),
@@ -137,13 +140,17 @@ function RegistryForm({
           label={t('features.agentLifecycle.registry.businessOwner', 'Business owner (user id)')}
           {...fields.businessOwner}
           size="small"
-          slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'registry-business-owner' } }}
+          error={badOwner.business}
+          helperText={badOwner.business ? ownerHelp : undefined}
+          slotProps={{ htmlInput: { 'data-testid': 'registry-business-owner' } }}
         />
         <TextField
           label={t('features.agentLifecycle.registry.technicalOwner', 'Technical owner (user id)')}
           {...fields.technicalOwner}
           size="small"
-          slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'registry-technical-owner' } }}
+          error={badOwner.technical}
+          helperText={badOwner.technical ? ownerHelp : undefined}
+          slotProps={{ htmlInput: { 'data-testid': 'registry-technical-owner' } }}
         />
         <TextField
           select
@@ -190,7 +197,7 @@ function RegistryForm({
       <Box>
         <Button
           variant="contained"
-          disabled={!dirty || save.isPending}
+          disabled={!dirty || badOwner.business || badOwner.technical || save.isPending}
           onClick={() => save.mutate(changes)}
           data-testid="registry-save"
         >

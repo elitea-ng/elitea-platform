@@ -125,7 +125,7 @@ interface LlmProviderSecret {
 }
 
 export interface LlmProvider {
-  readonly id: number;
+  readonly id: string;
   readonly uuid: string;
   readonly elitea_title: string;
   readonly label: string;
@@ -239,7 +239,7 @@ export function useCreateAdminLlmProvider(): UseMutationResult<void, Error, Reas
 export function useUpdateAdminLlmProvider(): UseMutationResult<
   void,
   Error,
-  Reasoned<{ id: number; draft: Partial<LlmProviderDraft> }>
+  Reasoned<{ id: string; draft: Partial<LlmProviderDraft> }>
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -265,7 +265,7 @@ export function useUpdateAdminLlmProvider(): UseMutationResult<
  * — they live in one schema per project — so the dialog says so rather than
  * reporting a number it would have to invent.
  */
-export function useDeleteAdminLlmProvider(): UseMutationResult<void, Error, Reasoned<{ id: number }>> {
+export function useDeleteAdminLlmProvider(): UseMutationResult<void, Error, Reasoned<{ id: string }>> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }) => {
@@ -319,9 +319,9 @@ function asProviderCheckResult(body: unknown): LlmProviderCheckResult | undefine
  * `isError` is exactly the signal for "the check could not be run" as
  * distinct from "the check ran and failed".
  */
-export function useCheckAdminLlmProvider(): UseMutationResult<LlmProviderCheckResult, Error, number> {
+export function useCheckAdminLlmProvider(): UseMutationResult<LlmProviderCheckResult, Error, string> {
   return useMutation({
-    mutationFn: async (id: number): Promise<LlmProviderCheckResult> => {
+    mutationFn: async (id: string): Promise<LlmProviderCheckResult> => {
       try {
         const body = unwrapBody(
           await eliteaFetch<unknown>(`${PROVIDERS_URL}/${String(id)}/check`, { method: 'POST' }),
@@ -372,10 +372,10 @@ function asRevalidateResult(body: unknown): LlmProviderRevalidateResult {
  * row (its endpoint, its settings, its secrets) came from the listing, and
  * revalidation does not touch any of it.
  */
-export function useRevalidateAdminLlmProvider(): UseMutationResult<LlmProviderRevalidateResult, Error, number> {
+export function useRevalidateAdminLlmProvider(): UseMutationResult<LlmProviderRevalidateResult, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number): Promise<LlmProviderRevalidateResult> =>
+    mutationFn: async (id: string): Promise<LlmProviderRevalidateResult> =>
       asRevalidateResult(
         unwrapBody(await eliteaFetch<unknown>(`${PROVIDERS_URL}/${String(id)}/revalidate`, { method: 'POST' })),
       ),

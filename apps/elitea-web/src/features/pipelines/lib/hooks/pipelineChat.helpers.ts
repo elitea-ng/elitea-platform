@@ -1,3 +1,4 @@
+import { idOrNone } from '@elitea/client-core/ids';
 import { ROLES, WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import type { Participant } from '@/entities/participant';
 
@@ -19,7 +20,7 @@ import type { ChatPipelineVersionDetails, ChatConversation, ChatHistoryMessage }
 // this app) — same duplication `applicationChat.helpers.ts` already made
 // for the identical baseline functions.
 
-export function getWelcomeMessage(welcomeMessage: string, participantId?: string | number | null): ChatHistoryMessage {
+export function getWelcomeMessage(welcomeMessage: string, participantId?: string | null): ChatHistoryMessage {
   return {
     id: WELCOME_MESSAGE_ID,
     role: ROLES.Assistant,
@@ -33,7 +34,7 @@ export function getWelcomeMessage(welcomeMessage: string, participantId?: string
 
 export function getInitialChatHistory(
   welcomeMessage: string | undefined,
-  participantId?: string | number | null,
+  participantId?: string | null,
 ): ChatHistoryMessage[] {
   if (welcomeMessage) {
     return [getWelcomeMessage(welcomeMessage, participantId)];
@@ -123,8 +124,8 @@ function conversationIdOf(activeConversation: ChatConversation | null): string {
   return activeConversation?.id ?? '';
 }
 
-function numericParticipantId(activeParticipant: Participant | null): number {
-  return typeof activeParticipant?.id === 'string' ? Number(activeParticipant.id) : 0;
+function participantIdOf(activeParticipant: Participant | null): string {
+  return idOrNone(activeParticipant?.id) ?? '';
 }
 
 function switchVersionId(
@@ -175,7 +176,7 @@ export function buildSwitchVersionInput(
   return {
     projectId: projectId ?? '',
     conversationId: conversationIdOf(activeConversation),
-    participantId: numericParticipantId(activeParticipant),
+    participantId: participantIdOf(activeParticipant),
     activeEntitySettings: activeParticipant?.entitySettings as Readonly<Record<string, unknown>> | undefined,
     versionId: switchVersionId(activeConversation, activeParticipant, pipelineVersionDetails),
     variables: pipelineVersionDetails?.variables,

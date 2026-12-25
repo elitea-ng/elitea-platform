@@ -112,7 +112,7 @@ export function isSkippedContainerParticipant(participant: Participant): boolean
  * left behind, so it is the one function here that accepts both shapes.
  */
 interface ParticipantWireRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: string;
   /**
    * Open shapes, not the two keys this predicate happens to read: a wire row

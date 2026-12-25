@@ -30,12 +30,6 @@ export interface AuditExportResult {
   readonly truncated: boolean;
 }
 
-function optionalInteger(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) ? parsed : undefined;
-}
-
 /**
  * The table's sort as the export's. The trace view sorts traces, not spans:
  * its columns are not the export's, which keeps the server's default (newest
@@ -65,8 +59,8 @@ function auditExportParams(
   if (filters.tab) params.tab = filters.tab;
   if (filters.eventTypes) params.event_type = filters.eventTypes;
   if (filters.onlyErrors) params.is_error = 'true';
-  const userId = optionalInteger(filters.userId);
-  if (userId !== undefined) params.user_id = userId;
+  const userId = parseObjectId(filters.userId?.trim());
+  if (userId !== null) params.user_id = userId;
   const projectId = parseObjectId(filters.projectId?.trim());
   if (projectId !== null) params.project_id = projectId;
   if (filters.via) params.via = filters.via;

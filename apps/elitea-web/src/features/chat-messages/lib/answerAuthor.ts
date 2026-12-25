@@ -12,7 +12,7 @@ import type { MessageGroupWire, MessageParticipantWire } from '@/entities/messag
 import { idOrNone, type AgentId } from '@elitea/client-core/ids';
 
 export interface AnswerAuthor {
-  readonly authorParticipantId?: number;
+  readonly authorParticipantId?: string;
   readonly messageClass: MessageClass;
   readonly personaName?: string;
   readonly authorRole?: string;
@@ -39,8 +39,8 @@ function participantDisplayName(participant: MessageParticipantWire | undefined)
 function addresseeNamesOf(addressed: readonly unknown[] | undefined, participants: readonly MessageParticipantWire[]): string[] {
   if (!Array.isArray(addressed)) return [];
   return addressed
-    .map((id) => participantIdOf(id))
-    .map((id) => (id === undefined ? '' : participantDisplayName(participants.find((row) => participantIdOf(row.id) === id))))
+    .map((id) => idOrNone(id))
+    .map((id) => (id === undefined ? '' : participantDisplayName(participants.find((row) => idOrNone(row.id) === id))))
     .filter((name) => name !== '');
 }
 
@@ -50,11 +50,6 @@ function trimmed(value: unknown): string | undefined {
   return text === '' ? undefined : text;
 }
 
-/** A positive safe integer from a number or a digit string. */
-function participantIdOf(value: unknown): number | undefined {
-  const id = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value;
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
-}
 
 /**
  * The icon URL a participant carries: the version's `icon_meta.url`, copied
@@ -79,14 +74,14 @@ export function participantIconUrl(participant: MessageParticipantWire | undefin
  * for a person, a system row or an unknown participant.
  */
 function participantApplicationId(participants: readonly MessageParticipantWire[], participantId: unknown): AgentId | undefined {
-  const id = participantIdOf(participantId);
-  const row = id === undefined ? undefined : participants.find((candidate) => participantIdOf(candidate.id) === id);
+  const id = idOrNone(participantId);
+  const row = id === undefined ? undefined : participants.find((candidate) => idOrNone(candidate.id) === id);
   return row?.entity_name === 'application' ? idOrNone(row.entity_meta?.id) : undefined;
 }
 
 /** The author fields of an answer, read from the roster row of the participant that answers. */
 export interface ParticipantAuthorFields {
-  readonly authorParticipantId: number;
+  readonly authorParticipantId: string;
   readonly authorName?: string;
   readonly authorRole?: string;
   readonly authorIconUrl?: string;
@@ -102,9 +97,9 @@ export interface ParticipantAuthorFields {
  * conversation's own caption. `undefined` for an id that names nobody.
  */
 export function participantAuthorFields(participants: readonly MessageParticipantWire[], participantId: unknown): ParticipantAuthorFields | undefined {
-  const authorParticipantId = participantIdOf(participantId);
+  const authorParticipantId = idOrNone(participantId);
   if (authorParticipantId === undefined) return undefined;
-  const row = participants.find((candidate) => participantIdOf(candidate.id) === authorParticipantId);
+  const row = participants.find((candidate) => idOrNone(candidate.id) === authorParticipantId);
   if (row?.entity_name !== 'application' && row?.entity_name !== 'pipeline') return { authorParticipantId };
   const authorName = trimmed(participantDisplayName(row));
   const applicationId = participantApplicationId(participants, authorParticipantId);
@@ -144,11 +139,11 @@ function personaFields(author: MessageParticipantWire | undefined): Pick<Partici
 
 /** The author view of one answer row. */
 export function answerAuthor(group: MessageGroupWire, participants: readonly MessageParticipantWire[]): AnswerAuthor {
-  const authorParticipantId = participantIdOf(group.author_participant_id);
-  const author = authorParticipantId === undefined ? undefined : participants.find((row) => participantIdOf(row.id) === authorParticipantId);
-  const kinds = new Map<number, string | undefined>();
+  const authorParticipantId = idOrNone(group.author_participant_id);
+  const author = authorParticipantId === undefined ? undefined : participants.find((row) => idOrNone(row.id) === authorParticipantId);
+  const kinds = new Map<string, string | undefined>();
   for (const row of participants) {
-    const id = participantIdOf(row.id);
+    const id = idOrNone(row.id);
     if (id !== undefined) kinds.set(id, row.kind);
   }
   const messageClass = classifyMessage({

@@ -100,7 +100,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
   const [startError, setStartError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   // The run the user stopped: its "error" ending is a stop, not a failure.
-  const [stoppedId, setStoppedId] = useState<string | number | null>(null);
+  const [stoppedId, setStoppedId] = useState<string | null>(null);
 
   const start = useCallback(async () => {
     setStartError(null);
@@ -186,9 +186,9 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
  * cancel reads back as an error, but the user asked for it, so it is not one.
  */
 function runStatus(
-  run: { readonly id: string | number } | null,
+  run: { readonly id: string } | null,
   running: boolean,
-  stoppedId: string | number | null,
+  stoppedId: string | null,
   status: GenerationState['status']['status'],
 ) {
   if (run === null) return 'idle' as const;

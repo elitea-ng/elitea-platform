@@ -10,6 +10,6 @@ export type {
   UserMessage,
 } from './model/types';
 export { canDeleteMessage, isMessageStreaming, isUserMessageRow } from './model/selectors';
-export { convertTime, normaliseAssistantMessage, normaliseUserMessage } from './lib/normalise';
+export { convertTime, inItemOrder, normaliseAssistantMessage, normaliseUserMessage } from './lib/normalise';
 export { buildAuthorizationActions } from './lib/authorizationActions';
 export type { MessageAuthorWire, MessageGroupWire, MessageParticipantWire } from './lib/wire';

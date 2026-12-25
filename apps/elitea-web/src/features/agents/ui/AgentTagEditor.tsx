@@ -5,7 +5,7 @@ import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 
 import type { Tag } from '@/entities/tag';
-import { dedupeTagsByName, sortTagsByName, tagLabel } from '@/entities/tag';
+import { dedupeTagsByName, newTag, sortTagsByName, tagLabel } from '@/entities/tag';
 import { useListTags } from '@/shared/api/generated/tags/tags';
 import { unwrapList } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
@@ -75,7 +75,7 @@ export function AgentTagEditor({ projectId, value, onChange }: AgentTagEditorPro
         if (typeof entry !== 'string') return entry;
         if (!isValidTagName(entry)) return undefined;
         const existing = availableTags.find((tag) => tag.name === entry.trim());
-        return existing ?? { id: -Date.now(), name: entry.trim(), data: null };
+        return existing ?? newTag(entry.trim());
       });
       onChange(dedupeTagsByName(resolved.filter((tag): tag is Tag => tag !== undefined)));
     },

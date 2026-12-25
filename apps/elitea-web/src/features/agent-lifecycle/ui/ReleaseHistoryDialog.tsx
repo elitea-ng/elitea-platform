@@ -114,7 +114,7 @@ function ReleasesTab({
   readonly applicationId: AgentId | undefined;
 }): ReactNode {
   const releases = useApplicationReleases(projectId, applicationId, open);
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<string>();
   const [target, setTarget] = useState<ApplicationRelease>();
   // A disabled query stays pending forever: without an agent there is
   // nothing to fetch, so say so instead of spinning.
@@ -232,7 +232,7 @@ function ReleaseChanges({
 }: {
   readonly projectId: string | undefined;
   readonly applicationId: AgentId | undefined;
-  readonly releaseId: number;
+  readonly releaseId: string;
 }): ReactNode {
   const detail = useApplicationRelease(projectId, applicationId, releaseId);
   if (detail.isPending) return <CircularProgress size="1.5rem" />;

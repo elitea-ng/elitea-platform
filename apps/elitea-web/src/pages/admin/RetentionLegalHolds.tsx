@@ -66,13 +66,6 @@ function objectIdOf(value: string): string | undefined {
   return parseObjectId(value.trim()) ?? undefined;
 }
 
-/** A user id as typed: a number above zero. */
-function userNumberOf(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  return Number(trimmed);
-}
-
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
   const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
@@ -93,7 +86,7 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
     const body: LegalHoldCreate = { scope, reason: reason.trim() };
     const project = objectIdOf(projectId);
     const agent = objectIdOf(agentId);
-    const user = userNumberOf(userId);
+    const user = objectIdOf(userId);
     if (scope === 'project' || scope === 'agent') {
       if (project === undefined) {
         setError(t('pages.admin.retention.holds.error.project', 'Enter a project id.'));

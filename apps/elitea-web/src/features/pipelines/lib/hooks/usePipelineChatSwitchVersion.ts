@@ -44,7 +44,7 @@ interface ParticipantSettingsRequestWire extends ParticipantSettingsRequest {
 export interface PipelineChatSwitchVersionInput {
   readonly projectId: string;
   readonly conversationId: ChatId;
-  readonly participantId: number;
+  readonly participantId: string;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
   readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;

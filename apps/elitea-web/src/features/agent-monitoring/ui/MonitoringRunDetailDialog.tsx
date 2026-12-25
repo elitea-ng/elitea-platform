@@ -26,7 +26,7 @@ export interface MonitoringRunDetailDialogProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
   readonly agentName: string;
-  readonly runId: number;
+  readonly runId: string;
   readonly canReadTurns: boolean;
   readonly onClose: () => void;
 }
@@ -74,7 +74,7 @@ function Turn({ turn, open, onOpen, reading }: TurnProps): ReactNode {
   );
 }
 
-function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: AgentId; readonly runId: number; readonly turnId: number }): ReactNode {
+function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: AgentId; readonly runId: string; readonly turnId: string }): ReactNode {
   const turn = useMonitoringTurn(projectId, applicationId, runId, turnId);
   if (turn.isPending) return <LinearProgress />;
   if (turn.isError) return <Alert severity="error">{monitoringError(turn.error)}</Alert>;
@@ -88,7 +88,7 @@ function Reading({ projectId, applicationId, runId, turnId }: { readonly project
 export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps): ReactNode {
   const { projectId, applicationId, agentName, runId, canReadTurns, onClose } = props;
   const run = useMonitoringRun(projectId, applicationId, runId);
-  const [openTurn, setOpenTurn] = useState<number | undefined>(undefined);
+  const [openTurn, setOpenTurn] = useState<string | undefined>(undefined);
   return (
     <BaseModal
       open

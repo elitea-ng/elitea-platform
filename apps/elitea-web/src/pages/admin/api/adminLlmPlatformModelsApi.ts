@@ -59,7 +59,7 @@ export function platformModelTypeLabel(type: string): string {
 }
 
 export interface PlatformModel {
-  readonly id: number;
+  readonly id: string;
   readonly uuid: string;
   /** The id a caller addresses the model by. */
   readonly elitea_title: string;
@@ -275,7 +275,7 @@ export function useCreatePlatformModel(): UseMutationResult<void, Error, Platfor
 export function useUpdatePlatformModel(): UseMutationResult<
   void,
   Error,
-  { readonly id: number; readonly draft: Omit<PlatformModelDraft, 'type'> }
+  { readonly id: string; readonly draft: Omit<PlatformModelDraft, 'type'> }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -300,7 +300,7 @@ export function useUpdatePlatformModel(): UseMutationResult<
 export function useDeletePlatformModel(): UseMutationResult<
   void,
   Error,
-  { readonly id: number; readonly reason: AdminReason }
+  { readonly id: string; readonly reason: AdminReason }
 > {
   const queryClient = useQueryClient();
   return useMutation({

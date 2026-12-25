@@ -131,7 +131,7 @@ function ReleaseGateForm({
             size="small"
             variant="contained"
             disabled={disabled || problem !== undefined}
-            onClick={() => save.mutate({ datasetId: Number(datasetId), body: requestFromDraft(draft) })}
+            onClick={() => save.mutate({ datasetId: datasetId, body: requestFromDraft(draft) })}
             data-testid="release-gate-save"
           >
             {t('features.agentEvaluation.releaseGate.save', 'Save gate settings')}

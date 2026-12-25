@@ -139,7 +139,7 @@ function readAgentVariables(value: unknown): readonly AgentVariableLike[] | unde
  * value to carry.
  */
 export interface AgentParticipantSnapshot {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: {
     readonly version_id?: VersionId;
@@ -224,7 +224,7 @@ export function readAgentParticipantSnapshot(info: EditorOpenInfo): AgentPartici
  * for the identical reason (see that doc comment).
  */
 export interface PipelineParticipantSnapshot {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: { readonly version_id?: VersionId };
   readonly meta?: { readonly id?: string; readonly name?: string };
@@ -276,7 +276,7 @@ export function readPipelineParticipantSnapshot(info: EditorOpenInfo): PipelineP
 export interface ToolkitParticipantSnapshot {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId; readonly name?: string };
   readonly meta?: { readonly id?: string; readonly mcp?: boolean; readonly name?: string };
   readonly name?: string;

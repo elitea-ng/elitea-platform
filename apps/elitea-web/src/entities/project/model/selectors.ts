@@ -40,7 +40,7 @@ export function sortProjectsByName(projects: readonly Project[]): Project[] {
  * admin projects listing uses to answer `is_personal`, and the same one
  * `personalproject.Name` writes on this backend.
  */
-const PERSONAL_STORAGE_NAME = /^project_user_\d+$/;
+const PERSONAL_STORAGE_NAME = /^project_user_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
  * `true` when a project's STORED name marks it as somebody's personal project.

@@ -31,7 +31,7 @@ import { builderActions, builderEntityOf, builderEntityPath, type BuilderEntity,
 import { useTraceStepDetail } from '../../model/traceStepDetail';
 
 export interface BuilderResultChipsProps {
-  readonly toolActions: readonly (BuilderToolAction & { readonly traceStepId?: number; readonly traceMessageGroupId?: number })[] | undefined;
+  readonly toolActions: readonly (BuilderToolAction & { readonly traceStepId?: string; readonly traceMessageGroupId?: string })[] | undefined;
   /** Opens an agent or pipeline in the editor beside the chat. Without it (a shared chat, the playback view), the chip is a plain link. */
   readonly onOpenEntity?: BuilderEntityOpener | undefined;
 }

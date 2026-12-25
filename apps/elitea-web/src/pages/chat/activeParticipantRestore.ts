@@ -2,19 +2,19 @@
  * The `/chat` page's active-participant bookkeeping, out of `index.tsx` for its
  * §3.5 400-line budget.
  */
+import { idOrNone, sameId } from '@elitea/client-core/ids';
 import { canParticipantBeActiveInChat } from '@/features/chat-participants';
 
-export function findActiveParticipantById(participants: readonly unknown[] | undefined, id: string | number | undefined): unknown {
+export function findActiveParticipantById(participants: readonly unknown[] | undefined, id: string | undefined): unknown {
   if (!id) return undefined;
   return participants?.find((raw) => {
-    const participant = raw as { readonly id?: string | number; readonly entity_name?: string } | null;
-    return participant?.id !== undefined && String(participant.id) === String(id) && canParticipantBeActiveInChat(participant);
+    const participant = raw as { readonly id?: string; readonly entity_name?: string } | null;
+    return participant?.id !== undefined && sameId(participant.id, id) && canParticipantBeActiveInChat(participant);
   });
 }
 
 function participantIdOf(participant: unknown): string | undefined {
-  const id = (participant as { readonly id?: unknown } | null | undefined)?.id;
-  return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
+  return idOrNone((participant as { readonly id?: unknown } | null | undefined)?.id);
 }
 
 /**

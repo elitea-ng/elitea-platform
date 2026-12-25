@@ -54,7 +54,7 @@ export interface ChatConversation {
  * containing a `conversations` array.
  */
 export interface ChatFolder {
-  readonly id: string | number;
+  readonly id: string;
   readonly conversations: readonly ChatConversation[];
   readonly [key: string]: unknown;
 }

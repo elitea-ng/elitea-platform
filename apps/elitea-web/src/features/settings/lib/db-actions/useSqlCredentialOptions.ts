@@ -14,19 +14,17 @@ import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 const SQL_PARAMS = { type: ['sql'], limit: 200 };
 
-export function useSqlCredentialOptions(projectId: string, enabled: boolean, currentId: number): SingleSelectOption[] {
+export function useSqlCredentialOptions(projectId: string, enabled: boolean, currentId: string): SingleSelectOption[] {
   const query = useListConfigurations(projectId, SQL_PARAMS, { query: { enabled: !!projectId && enabled } });
   const body = query.data?.data as ConfigurationListResponse | undefined;
 
   return useMemo(() => {
     const options: SingleSelectOption[] = [
-      { value: '0', label: t('entities.dbActionRule.form.credentialSelect', 'Select a SQL configuration') },
-      ...(body?.items ?? [])
-        .filter((row) => row.id !== undefined)
-        .map((row) => ({ value: String(row.id), label: `${row.label || row.elitea_title || row.type} (${row.id})` })),
+      { value: '', label: t('entities.dbActionRule.form.credentialSelect', 'Select a SQL configuration') },
+      ...(body?.items ?? []).flatMap((row) => (row.id === undefined ? [] : [{ value: row.id, label: row.label || row.elitea_title || row.type }])),
     ];
-    if (currentId > 0 && !options.some((option) => option.value === String(currentId))) {
-      options.push({ value: String(currentId), label: String(currentId) });
+    if (currentId !== '' && !options.some((option) => option.value === currentId)) {
+      options.push({ value: currentId, label: currentId });
     }
     return options;
   }, [body, currentId]);

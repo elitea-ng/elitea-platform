@@ -29,12 +29,12 @@ export function useMarketplaceProposalActions(projectId: string) {
     () => client.invalidateQueries({ queryKey: getListAgentWorkforceProposalsQueryKey(projectId) }),
     [client, projectId],
   );
-  const discard = useMutation<AgentWorkforceProposal, Error, number>({
+  const discard = useMutation<AgentWorkforceProposal, Error, string>({
     mutationFn: (proposalId) => decide(projectId, proposalId, 'reject', {}),
     onSuccess: invalidate,
   });
   const publish = useMutation<void, Error, { readonly proposal: AgentWorkforceProposal; readonly text: string | undefined }>({
-    mutationFn: ({ proposal, text }) => publishWorkforceReport(projectId, proposal.listing_id ?? 0, proposal.id, text),
+    mutationFn: ({ proposal, text }) => publishWorkforceReport(projectId, proposal.listing_id ?? '', proposal.id, text),
     onSuccess: invalidate,
   });
   return { discard, publish, invalidate };

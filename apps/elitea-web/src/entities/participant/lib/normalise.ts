@@ -23,7 +23,7 @@ import type {
 
 /** `id` is a Go `int` (`json:"id"`, no string formatting) — a real JSON number on the wire, unlike e.g. `UserRecord.id`. */
 export interface ParticipantWire {
-  readonly id: number;
+  readonly id: string;
   readonly entity_name: string;
   readonly entity_meta?: Readonly<Record<string, unknown>> | null;
   readonly entity_settings?: Readonly<Record<string, unknown>> | null;

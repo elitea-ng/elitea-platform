@@ -150,7 +150,7 @@ export function AuditUserCell({
   userId,
   userEmail,
 }: {
-  readonly userId: number | null;
+  readonly userId: string | null;
   readonly userEmail: string | null;
 }): ReactNode {
   if (userEmail !== null) return <TextCell>{userEmail}</TextCell>;

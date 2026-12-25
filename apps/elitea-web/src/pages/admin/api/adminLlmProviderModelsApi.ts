@@ -65,7 +65,7 @@ export interface ProviderModelList {
  */
 const providerModelKeys = {
   /** One provider's catalogue. Scoped by id, so two providers never share a cache entry. */
-  forProvider: (id: number) => ['admin', 'llmProxy', 'providers', id, 'models'] as const,
+  forProvider: (id: string) => ['admin', 'llmProxy', 'providers', id, 'models'] as const,
 };
 
 function normaliseProviderModels(body: Partial<ProviderModelList> | undefined): ProviderModelList {
@@ -84,13 +84,13 @@ function normaliseProviderModels(body: Partial<ProviderModelList> | undefined): 
  * then disabled — a dialog that is closed must not spend a provider round trip.
  */
 export function useAdminLlmProviderModels(
-  id: number | undefined,
+  id: string | undefined,
 ): UseQueryResult<ProviderModelList, Error> {
   return useQuery({
-    // `id ?? -1` is never fetched: `enabled` is false for exactly that case.
+    // `id ?? ''` is never fetched: `enabled` is false for exactly that case.
     // The key still has to be a stable tuple, because react-query builds it
     // before it reads `enabled`.
-    queryKey: providerModelKeys.forProvider(id ?? -1),
+    queryKey: providerModelKeys.forProvider(id ?? ''),
     enabled: id !== undefined,
     retry: false,
     // The catalogue is re-read whenever the dialog is opened again: a provider

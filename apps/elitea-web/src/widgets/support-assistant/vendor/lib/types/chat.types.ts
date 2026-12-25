@@ -17,11 +17,11 @@ export type TMessage = {
 };
 
 export type TConversationListItem = {
-  id: number;
+  id: string;
   uuid: string;
   name: string;
   is_private: boolean;
-  author_id: number;
+  author_id: string;
   created_at: string;
   updated_at: string;
   meta: {

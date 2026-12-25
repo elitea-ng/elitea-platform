@@ -13,7 +13,7 @@ import { t } from '@/shared/i18n';
 import { promptsStyles } from './ServicePrompts.styles';
 
 interface PromptConfig {
-  id: number;
+  id: string;
   key: string;
   label: string;
   prompt: string;

@@ -191,7 +191,7 @@ export function useConfigurationDetail(
 export function useUpdateConfiguration(): UseMutationResult<
   ConfigurationWire,
   Error,
-  { projectId: ProjectId; configId: string | number; body: UpdateConfigurationBody }
+  { projectId: ProjectId; configId: string; body: UpdateConfigurationBody }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -210,7 +210,7 @@ export function useUpdateConfiguration(): UseMutationResult<
 export function useDeleteConfiguration(): UseMutationResult<
   unknown,
   Error,
-  { projectId: ProjectId; configId: string | number }
+  { projectId: ProjectId; configId: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -268,7 +268,7 @@ export function useBatchTestConfigurationConnection(): UseMutationResult<
 export function useCheckStoredConfigurationConnection(): UseMutationResult<
   StoredConnectionCheckResult,
   Error,
-  { projectId: ProjectId; configId: string | number }
+  { projectId: ProjectId; configId: string }
 > {
   return useMutation({
     mutationFn: ({ projectId, configId }) => checkStoredConfigurationConnection(projectId, configId),

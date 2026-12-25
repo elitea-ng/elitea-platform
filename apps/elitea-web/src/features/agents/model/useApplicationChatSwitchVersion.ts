@@ -64,7 +64,7 @@ export interface ApplicationChatSwitchVersionInput {
   readonly projectId: string;
   /** `null` when there is no conversation yet: nothing is sent. */
   readonly conversationId: ChatId | null;
-  readonly participantId: number;
+  readonly participantId: string;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
   readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;

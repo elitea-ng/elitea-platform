@@ -52,7 +52,7 @@ function placeholderProjectRow(id: ProjectId): AdminProjectRow {
   return {
     id: id,
     name: t('pages.admin.configuration.projectListEditor.projectById', 'Project {{id}}', { id }),
-    owner_id: 0,
+    owner_id: '',
     owner_name: '',
     admin_names: [],
     status: 'active',

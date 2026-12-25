@@ -75,7 +75,7 @@ export interface AdminResumeOutcome {
 export function useResumeAdminSuspension() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { readonly id: number; readonly reason: string }): Promise<AdminResumeOutcome> => {
+    mutationFn: async (input: { readonly id: string; readonly reason: string }): Promise<AdminResumeOutcome> => {
       const response = await resumeExecutionSuspension(input.id, input.reason === '' ? {} : { reason: input.reason });
       return { row: suspensionRow(response), approvalRecorded: response.status === 202 };
     },
