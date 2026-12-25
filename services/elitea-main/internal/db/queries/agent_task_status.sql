@@ -39,10 +39,10 @@ WHERE response.uuid = sqlc.arg(response_message_id)::uuid
       'agent.execute.adhoc.v1'
   )
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
       OR (
-          question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+          question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           AND question_author.entity_meta ->> 'id'
-              = sqlc.arg(actor_user_id)::bigint::text
+              = sqlc.arg(actor_user_id)::uuid::text
       )
   );

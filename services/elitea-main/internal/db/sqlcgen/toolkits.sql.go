@@ -9,6 +9,7 @@ import (
 	"context"
 
 	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const currentFolderAccessState = `-- name: CurrentFolderAccessState :one
@@ -53,7 +54,7 @@ WHERE toolkit.id = $1
         ON access.folder_id = item.folder_id
       WHERE item.entity IN ('toolkit', 'mcp')
         AND item.entity_id = toolkit.id
-        AND access.user_id = $2::integer
+        AND access.user_id = $2::uuid
         AND access.access_level = 'no_access'
   )
 LIMIT 1
@@ -61,7 +62,7 @@ LIMIT 1
 
 type GetCurrentMCPToolkitVisibleToActorParams struct {
 	ToolkitID objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
-	ActorID   int32               `db:"actor_id" json:"actor_id"`
+	ActorID   pgtype.UUID         `db:"actor_id" json:"actor_id"`
 }
 
 // Current-platform folder access is a restrictive overlay on project RBAC.

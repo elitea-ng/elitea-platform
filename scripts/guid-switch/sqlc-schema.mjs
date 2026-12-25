@@ -35,6 +35,14 @@ const GO_TYPES = {
   skill: 'SkillID',
   skill_version: 'SkillVersionID',
   agent_team: 'AgentTeamID',
+  user: 'UserID',
+  role: 'RoleID',
+  project_role: 'RoleID',
+  scope: 'ScopeID',
+  group: 'GroupID',
+  token: 'TokenID',
+  scim_client: 'ScimClientID',
+  scim_group_binding: 'ScimGroupID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 

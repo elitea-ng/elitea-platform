@@ -289,7 +289,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND author_participant.entity_meta ->> 'id' = $1::bigint::text
+     AND author_participant.entity_meta ->> 'id' = $1::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = $2::integer
@@ -453,7 +453,7 @@ WITH resolved AS MATERIALIZED (
                           AND historical_context.context_type = 'support_assistant_context'
                           AND jsonb_typeof(historical_context.context_data) = 'object'
                           AND historical_context.context_data ->> 'user_id'
-                              = $1::bigint::text
+                              = $1::uuid::text
                           AND historical_context.context_data ->> 'project_id'
                               = $4::uuid::text
                           AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
@@ -528,7 +528,7 @@ FROM response_group
 `
 
 type InsertCurrentAdhocTurnParams struct {
-	ActorUserID         int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	TargetParticipantID int32                    `db:"target_participant_id" json:"target_participant_id"`
 	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
@@ -689,7 +689,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND author_participant.entity_meta ->> 'id' = $1::bigint::text
+     AND author_participant.entity_meta ->> 'id' = $1::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = $2::integer
@@ -984,7 +984,7 @@ FROM response_group
 `
 
 type InsertCurrentApplicationTurnParams struct {
-	ActorUserID                 int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID                 pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	TargetParticipantID         int32                          `db:"target_participant_id" json:"target_participant_id"`
 	ApplicationVersionID        objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
 	ApplicationID               objectids.ApplicationID        `db:"application_id" json:"application_id"`
@@ -1112,8 +1112,8 @@ WITH resolved AS MATERIALIZED (
       AND question.uuid = $6::uuid
       AND NOT response.is_streaming
       AND (
-          conversation.author_id = $7::bigint
-          OR question_author.entity_meta ->> 'id' = $7::bigint::text
+          conversation.author_id = $7::uuid
+          OR question_author.entity_meta ->> 'id' = $7::uuid::text
       )
       AND (
           (
@@ -1244,7 +1244,7 @@ type ResetCurrentAgentResponseParams struct {
 	ConversationID       objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID    pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
 	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	RegenerationKind     string                         `db:"regeneration_kind" json:"regeneration_kind"`
 	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
 	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
@@ -1299,7 +1299,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND author_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND author_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
 JOIN chat_participants AS target_participant
@@ -1348,7 +1348,7 @@ LEFT JOIN LATERAL (
                    'type', 'application',
                    'name', application_participant.meta ->> 'name',
                    'description', COALESCE(application_participant.meta ->> 'description', ''),
-                   'author_id', $1::bigint,
+                   'author_id', $1::uuid,
                    'participant_id', application_participant.id,
                    'project_id', $3::uuid,
                    'settings', jsonb_build_object(
@@ -2042,7 +2042,7 @@ WHERE conversation.id = $5
                       AND historical_context.context_type = 'support_assistant_context'
                       AND jsonb_typeof(historical_context.context_data) = 'object'
                       AND historical_context.context_data ->> 'user_id'
-                          = $1::bigint::text
+                          = $1::uuid::text
                       AND historical_context.context_data ->> 'project_id'
                           = $3::uuid::text
                       AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
@@ -2055,7 +2055,7 @@ LIMIT 1
 `
 
 type ResolveCurrentAdhocTurnParams struct {
-	ActorUserID         int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	TargetParticipantID int32                    `db:"target_participant_id" json:"target_participant_id"`
 	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
 	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
@@ -2480,7 +2480,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND author_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND author_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
  AND target_mapping.participant_id = $2::integer
@@ -3176,7 +3176,7 @@ WHERE conversation.id = $5
 `
 
 type ResolveCurrentApplicationTurnParams struct {
-	ActorUserID         int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	TargetParticipantID int32                    `db:"target_participant_id" json:"target_participant_id"`
 	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
 	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
@@ -3616,7 +3616,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3637,8 +3637,8 @@ WHERE conversation.id = $2
   AND response.uuid = $3::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = $1::bigint
-      OR question_author.entity_meta ->> 'id' = $1::bigint::text
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -3669,7 +3669,7 @@ WHERE conversation.id = $2
 `
 
 type ResolveCurrentAuthorizationContinuationParams struct {
-	ActorUserID            int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID            pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ConversationID         objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID      pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
 	ProjectID              pgtype.UUID              `db:"project_id" json:"project_id"`
@@ -3759,7 +3759,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3782,8 +3782,8 @@ WHERE conversation.id = $2
   AND response.uuid = $3::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = $1::bigint
-      OR question_author.entity_meta ->> 'id' = $1::bigint::text
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -3807,7 +3807,7 @@ WHERE conversation.id = $2
 `
 
 type ResolveCurrentContinuationParams struct {
-	ActorUserID       int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
 	ProjectID         pgtype.UUID              `db:"project_id" json:"project_id"`
@@ -3885,7 +3885,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 LEFT JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3914,8 +3914,8 @@ WHERE conversation.id = $2
   AND NOT (response.meta ? 'authorization_requests')
   AND NOT (response.meta ? 'fanout_parked_v1')
   AND (
-      conversation.author_id = $1::bigint
-      OR question_author.entity_meta ->> 'id' = $1::bigint::text
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -3927,7 +3927,7 @@ WHERE conversation.id = $2
 `
 
 type ResolveCurrentOutputLimitContinuationParams struct {
-	ActorUserID       int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
 	ProjectID         pgtype.UUID              `db:"project_id" json:"project_id"`
@@ -4042,7 +4042,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -4054,8 +4054,8 @@ JOIN LATERAL (
 ) AS question_text ON TRUE
 WHERE response.uuid = $2::uuid
   AND (
-      conversation.author_id = $1::bigint
-      OR question_author.entity_meta ->> 'id' = $1::bigint::text
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -4095,7 +4095,7 @@ WHERE response.uuid = $2::uuid
 `
 
 type ResolveCurrentRegenerationParams struct {
-	ActorUserID       int64       `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID `db:"actor_user_id" json:"actor_user_id"`
 	ResponseMessageID pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 	ProjectID         pgtype.UUID `db:"project_id" json:"project_id"`
 }
@@ -4224,8 +4224,8 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = $10::bigint
-          OR question_author.entity_meta ->> 'id' = $10::bigint::text
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
@@ -4278,7 +4278,7 @@ type ResumeCurrentAgentAuthorizationParams struct {
 	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
 	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
 	ThreadID             string                         `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
 	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
 	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
@@ -4395,8 +4395,8 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = $10::bigint
-          OR question_author.entity_meta ->> 'id' = $10::bigint::text
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
@@ -4450,7 +4450,7 @@ type ResumeCurrentAgentHITLParams struct {
 	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
 	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
 	ThreadID             string                         `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
 	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
 	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
@@ -4527,8 +4527,8 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'authorization_requests')
       AND NOT (response.meta ? 'fanout_parked_v1')
       AND (
-          conversation.author_id = $10::bigint
-          OR question_author.entity_meta ->> 'id' = $10::bigint::text
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
@@ -4570,7 +4570,7 @@ type ResumeCurrentAgentOutputLimitParams struct {
 	OutputLimitSequence  int64                          `db:"output_limit_sequence" json:"output_limit_sequence"`
 	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
 	ThreadID             string                         `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
 	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
 	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
@@ -4614,8 +4614,8 @@ WITH resolved AS MATERIALIZED (
     WHERE conversation.id = $1
       AND question.uuid = $2::uuid
       AND (
-          conversation.author_id = $3::bigint
-          OR question_author.entity_meta ->> 'id' = $3::bigint::text
+          conversation.author_id = $3::uuid
+          OR question_author.entity_meta ->> 'id' = $3::uuid::text
       )
     FOR UPDATE OF question
 ), target AS (
@@ -4650,7 +4650,7 @@ FROM rewritten
 type RewriteCurrentAgentQuestionTextParams struct {
 	ConversationID objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	QuestionID     pgtype.UUID              `db:"question_id" json:"question_id"`
-	ActorUserID    int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID    pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ItemUuid       pgtype.UUID              `db:"item_uuid" json:"item_uuid"`
 	Content        string                   `db:"content" json:"content"`
 }

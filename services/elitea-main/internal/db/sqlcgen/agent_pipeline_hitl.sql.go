@@ -21,7 +21,7 @@ WITH paused AS MATERIALIZED (
     JOIN chat_participants AS actor
       ON actor.id = actor_mapping.participant_id
      AND actor.entity_name = 'user'
-     AND actor.entity_meta ->> 'id' = $1::bigint::text
+     AND actor.entity_meta ->> 'id' = $1::uuid::text
     WHERE response.id = $2::integer
       AND response.task_id = $3::text
       AND response.is_streaming
@@ -91,7 +91,7 @@ SELECT id AS response_message_group_id, uuid AS response_message_id FROM continu
 `
 
 type SegmentCurrentPipelineHITLParams struct {
-	ActorUserID         int64       `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID         pgtype.UUID `db:"actor_user_id" json:"actor_user_id"`
 	PausedResponseID    int32       `db:"paused_response_id" json:"paused_response_id"`
 	ExecutionID         string      `db:"execution_id" json:"execution_id"`
 	PreviousTaskID      *string     `db:"previous_task_id" json:"previous_task_id"`

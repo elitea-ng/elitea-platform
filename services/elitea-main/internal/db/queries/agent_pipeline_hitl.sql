@@ -11,7 +11,7 @@ WITH paused AS MATERIALIZED (
     JOIN chat_participants AS actor
       ON actor.id = actor_mapping.participant_id
      AND actor.entity_name = 'user'
-     AND actor.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+     AND actor.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
     WHERE response.id = sqlc.arg(paused_response_id)::integer
       AND response.task_id = sqlc.arg(execution_id)::text
       AND response.is_streaming

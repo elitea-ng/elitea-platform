@@ -25,7 +25,7 @@ INSERT INTO centry.notifications (
     $1::text::uuid,
     FALSE,
     $2,
-    $3::integer,
+    $3,
     $4::jsonb,
     'index_data_changed',
     now(),
@@ -37,7 +37,7 @@ ON CONFLICT (uuid) DO NOTHING
 type InsertCurrentIndexScheduleNotificationParams struct {
 	NotificationUuid string               `db:"notification_uuid" json:"notification_uuid"`
 	ProjectID        *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID           int32                `db:"user_id" json:"user_id"`
+	UserID           objectids.UserID     `db:"user_id" json:"user_id"`
 	Meta             []byte               `db:"meta" json:"meta"`
 }
 

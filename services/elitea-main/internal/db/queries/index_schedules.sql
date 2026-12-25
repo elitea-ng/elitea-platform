@@ -52,7 +52,7 @@ INSERT INTO centry.notifications (
     sqlc.arg(notification_uuid)::text::uuid,
     FALSE,
     sqlc.arg(project_id),
-    sqlc.arg(user_id)::integer,
+    sqlc.arg(user_id),
     sqlc.arg(meta)::jsonb,
     'index_data_changed',
     now(),

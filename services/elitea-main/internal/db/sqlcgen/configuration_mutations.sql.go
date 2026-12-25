@@ -127,7 +127,7 @@ type ClaimConfigurationLifecycleEventsRow struct {
 	ConfigurationUuid string      `db:"configuration_uuid" json:"configuration_uuid"`
 	Revision          int64       `db:"revision" json:"revision"`
 	Operation         string      `db:"operation" json:"operation"`
-	ActorID           int32       `db:"actor_id" json:"actor_id"`
+	ActorID           pgtype.UUID `db:"actor_id" json:"actor_id"`
 	SanitizedSnapshot []byte      `db:"sanitized_snapshot" json:"sanitized_snapshot"`
 	SnapshotDigest    []byte      `db:"snapshot_digest" json:"snapshot_digest"`
 	AttemptCount      int32       `db:"attempt_count" json:"attempt_count"`
@@ -211,7 +211,7 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     $3::text::uuid,
     $4::bigint,
     $5::text,
-    $6::integer,
+    $6,
     $7::json,
     $8::bytea
 )
@@ -223,7 +223,7 @@ type InsertConfigurationLifecycleEventParams struct {
 	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
 	Revision          int64               `db:"revision" json:"revision"`
 	Operation         string              `db:"operation" json:"operation"`
-	ActorID           int32               `db:"actor_id" json:"actor_id"`
+	ActorID           objectids.UserID    `db:"actor_id" json:"actor_id"`
 	SanitizedSnapshot []byte              `db:"sanitized_snapshot" json:"sanitized_snapshot"`
 	SnapshotDigest    []byte              `db:"snapshot_digest" json:"snapshot_digest"`
 }
@@ -286,7 +286,7 @@ type LockCurrentConfigurationForMutationRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`

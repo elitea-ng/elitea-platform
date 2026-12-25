@@ -185,7 +185,7 @@ CREATE SCHEMA IF NOT EXISTS elitea_auth;
 
 CREATE TABLE IF NOT EXISTS elitea_auth.admin_role_grants (
     id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id       uuid        NOT NULL,
+    user_id uuid        NOT NULL,
     role_name     text        NOT NULL,
     role_mode     text        NOT NULL,
     action        text        NOT NULL,

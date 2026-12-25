@@ -161,7 +161,7 @@ type Querier interface {
 	// the complete access projection exists. Return -1 when overrides exist
 	// without their dependencies, which the repository refuses.
 	CurrentFolderAccessState(ctx context.Context) (int32, error)
-	CurrentNotificationHighWater(ctx context.Context, userID int32) (int64, error)
+	CurrentNotificationHighWater(ctx context.Context, userID objectids.UserID) (int64, error)
 	// The database clock a `changes_since` page is computed against (ADR-0025
 	// WP6): the stamps are written by triggers on this clock, so the settle
 	// bound and the expiry check must read it too, not the application's.

@@ -44,11 +44,11 @@ WHERE response.uuid = $1::uuid
       'agent.execute.adhoc.v1'
   )
   AND (
-      conversation.author_id = $3::bigint
+      conversation.author_id = $3::uuid
       OR (
-          question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+          question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           AND question_author.entity_meta ->> 'id'
-              = $3::bigint::text
+              = $3::uuid::text
       )
   )
 `
@@ -56,7 +56,7 @@ WHERE response.uuid = $1::uuid
 type GetCurrentAgentTaskStatusParams struct {
 	ResponseMessageID pgtype.UUID         `db:"response_message_id" json:"response_message_id"`
 	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorUserID       int64               `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID         `db:"actor_user_id" json:"actor_user_id"`
 }
 
 type GetCurrentAgentTaskStatusRow struct {

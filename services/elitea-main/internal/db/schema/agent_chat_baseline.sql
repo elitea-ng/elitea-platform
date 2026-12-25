@@ -9,7 +9,7 @@ CREATE TABLE chat_conversations (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar NOT NULL,
     is_private boolean NOT NULL DEFAULT TRUE,
-    author_id integer NOT NULL,
+    author_id uuid NOT NULL,
     meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     source varchar(64) NOT NULL DEFAULT 'elitea',
     instructions varchar,
@@ -179,7 +179,7 @@ CREATE TABLE skills (
     name varchar(128) NOT NULL,
     description varchar(2304) NOT NULL,
     owner_id uuid NOT NULL,
-    author_id integer NOT NULL,
+    author_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
     meta jsonb DEFAULT '{}'::jsonb
 );
@@ -189,7 +189,7 @@ CREATE TABLE skill_versions (
     skill_id uuid NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
     name varchar(128) NOT NULL DEFAULT 'base',
     instructions text NOT NULL,
-    author_id integer NOT NULL,
+    author_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
     meta jsonb DEFAULT '{}'::jsonb,
     CONSTRAINT skill_version_name_unique UNIQUE (skill_id, name)

@@ -27,8 +27,8 @@ WITH target AS MATERIALIZED (
            (response.meta ->> 'execution_generation')::text
                AS client_execution_generation,
            CASE
-               WHEN question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-               THEN (question_author.entity_meta ->> 'id')::bigint
+               WHEN question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+               THEN (question_author.entity_meta ->> 'id')::uuid
            END AS question_author_id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation
@@ -57,11 +57,11 @@ WITH target AS MATERIALIZED (
           'agent.execute.adhoc.v1'
       )
       AND (
-          conversation.author_id = $3::bigint
+          conversation.author_id = $3::uuid
           OR (
-              question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+              question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
               AND question_author.entity_meta ->> 'id'
-                  = $3::bigint::text
+                  = $3::uuid::text
           )
       )
 ), cancelled AS (
@@ -118,7 +118,7 @@ JOIN cancelled
 type CancelCurrentAgentExecutionParams struct {
 	ResponseMessageID pgtype.UUID         `db:"response_message_id" json:"response_message_id"`
 	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorUserID       int64               `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID         `db:"actor_user_id" json:"actor_user_id"`
 }
 
 type CancelCurrentAgentExecutionRow struct {
@@ -157,11 +157,11 @@ SELECT EXISTS (
       AND job.resource_project_id = $2
       AND job.projection_project_id = $2
       AND (
-          conversation.author_id = $3::bigint
-          OR binding.stop_question_author_id = $3::bigint
+          conversation.author_id = $3::uuid
+          OR binding.stop_question_author_id = $3::uuid
           OR (
               binding.stop_question_author_id IS NULL
-              AND job.actor_id = $3::bigint::text
+              AND job.actor_id = $3::uuid::text
           )
       )
       AND job.capability_id IN (
@@ -175,7 +175,7 @@ SELECT EXISTS (
 type IsCurrentAgentCancellationReplayParams struct {
 	ResponseMessageID string              `db:"response_message_id" json:"response_message_id"`
 	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorUserID       int64               `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID         `db:"actor_user_id" json:"actor_user_id"`
 }
 
 // A replay admits the same principals CancelCurrentAgentExecution does: the

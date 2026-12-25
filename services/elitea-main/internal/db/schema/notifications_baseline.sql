@@ -13,7 +13,7 @@ CREATE TABLE centry.notifications (
     -- shared/0316_notifications_platform_scope.sql: NULL is a platform
     -- notification that no project owns (issue 2485).
     project_id uuid,
-    user_id integer NOT NULL,
+    user_id uuid NOT NULL,
     meta jsonb NOT NULL,
     event_type varchar NOT NULL,
     -- shared/0316: timestamptz (the stored values were UTC).
@@ -30,6 +30,6 @@ CREATE TABLE centry.notification_tombstones (
     id bigserial PRIMARY KEY,
     notification_id integer NOT NULL,
     notification_uuid uuid,
-    user_id integer NOT NULL,
+    user_id uuid NOT NULL,
     deleted_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
