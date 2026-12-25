@@ -68,7 +68,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		var ref securitycontext.Reference
 		err := pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			// The index admission's facts: no application version.
-			facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "41", admittedAt: now}
+			facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "00000000-0000-0000-0000-000000000041", admittedAt: now}
 			facts.governed = agentexecutionapp.UnattendedCredentialFreezeFrom(runCtx)
 			var err error
 			ref, err = recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, facts)

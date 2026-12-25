@@ -367,8 +367,8 @@ func TestAssertedEvidenceIsRefusedBeforeAnyCall(t *testing.T) {
 	require.False(t, h.provider.Capabilities().AcceptsAssertedUser)
 	ref := identity.ExternalRef{Provider: agentid.ProviderName, ProviderTenant: tenant, Kind: agentid.RefKind, ID: uuid.NewString()}
 	for _, evidence := range []agentidentity.UserEvidence{
-		agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000001", MandateID: "m-1"},
-		&agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000001", MandateID: "m-1"},
+		agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001", MandateID: "m-1"},
+		&agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001", MandateID: "m-1"},
 	} {
 		_, err := h.provider.AssumeOnBehalfOf(context.Background(), agentidentity.OBOSpec{
 			AssumeSpec: h.appSpec(ref, graphSites), Evidence: evidence})

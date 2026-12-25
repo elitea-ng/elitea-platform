@@ -171,7 +171,7 @@ func TestAuthSeparatesTheRefusalReasonsOnEverySource(t *testing.T) {
 			},
 			request: func() *http.Request {
 				request := httptest.NewRequest(http.MethodGet, "/api/v2/projects", nil)
-				authtest.SignIn(request, "7")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000007")
 				return request
 			},
 		},

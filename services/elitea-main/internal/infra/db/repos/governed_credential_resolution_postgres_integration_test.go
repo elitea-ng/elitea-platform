@@ -164,7 +164,7 @@ VALUES ('resolution-1', 'elitea.credential-profile.governed.v1', $1, $2), ('reso
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(ctx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "5", applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: time.Now().UTC(), governed: freeze,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "00000000-0000-0000-0000-000000000005", applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: time.Now().UTC(), governed: freeze,
 			})
 			return err
 		})

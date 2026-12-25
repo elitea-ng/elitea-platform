@@ -67,7 +67,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, 'cmd-' || $1, $7, $2, $2, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042', $3,
+    $1, 1, 'cmd-' || $1, $7, $2, $2, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042', $3,
     '1', $4, sha256('r'::bytea), 'scope', 'key-' || $1, $5, $6, now()
 )`, executionID, project, capabilityID, bundleID, state, desiredState,
 		project.String()); err != nil {

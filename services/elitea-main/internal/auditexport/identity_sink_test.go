@@ -443,9 +443,9 @@ func TestUserOfPrincipal(t *testing.T) {
 		id   objectids.UserID
 		user bool
 	}{
-		{"user:00000000-0000-0000-0000-000000000042", objectids.UserIDFromTestNumber(42), true},
+		{"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042", objectids.UserIDFromTestNumber(42), true},
 		{"42", objectids.UserIDFromTestNumber(42), true},
-		{"user:00000000-0000-0000-0000-000000000000", objectids.UserID{}, false},
+		{"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000", objectids.UserID{}, false},
 		{"0", objectids.UserID{}, false},
 		{"-5", objectids.UserID{}, false},
 		{"user:+5", objectids.UserID{}, false},

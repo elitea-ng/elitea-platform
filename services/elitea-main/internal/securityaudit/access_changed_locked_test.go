@@ -18,7 +18,7 @@ const r15Canonical = `{"specversion":"1.0","id":"0192f0c1-7b6e-7c3a-8f00-0000000
 	`"time":"2026-11-24T09:00:00Z","datacontenttype":"application/json","dataschema":"urn:elitea:security-audit:v1",` +
 	`"partitionkey":"0","sequence":"00000000000000000003","ocsfclassuid":3005,"ocsfcategoryuid":3,` +
 	`"data":{"tenant_project_id":0,"action":"admin.access.role_assignment","effect":"allow",` +
-	`"reasons":["kind:role_assignment"],"principal_ref":"user:00000000-0000-0000-0000-000000000007","actor_chain":[],"resource_type":"user",` +
+	`"reasons":["kind:role_assignment"],"principal_ref":"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007","actor_chain":[],"resource_type":"user",` +
 	`"resource_id":"42","authorization_epoch":0,"revocation_epoch":0,` +
 	`"access":{"kind":"role_assignment","mode":"administration","source":"console",` +
 	`"before":["editor"],"after":["admin","editor"]}}}`

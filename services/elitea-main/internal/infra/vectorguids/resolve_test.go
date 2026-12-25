@@ -72,7 +72,7 @@ func TestAGroupOfAnObjectThatIsGoneHasNoTarget(t *testing.T) {
 func TestTheOwnerOfAMemoryIsFoundOrTheGroupHasNoTarget(t *testing.T) {
 	p := project()
 	namespace := legacyMemoryNamespace(12, "default")
-	for owner, want := range map[string]string{"project": "", "user:00000000-0000-0000-0000-000000000005": pinnedUser} {
+	for owner, want := range map[string]string{"project": "", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005": pinnedUser} {
 		got, ok := p.Target(vectorv1.Source_SOURCE_MEMORY, namespace, owner)
 		require.True(t, ok, owner)
 		require.Equal(t, want, got.UserGUID, owner)
@@ -80,7 +80,7 @@ func TestTheOwnerOfAMemoryIsFoundOrTheGroupHasNoTarget(t *testing.T) {
 	}
 	// A person who is gone, no owner at all, and text that nobody wrote: none of
 	// them is taken for shared memory.
-	for _, owner := range []string{"user:00000000-0000-0000-0000-000000000006", "", "user:", "user:00000000-0000-0000-0000-000000000000", "user:00000000-0000-0000-0000-000000000005", "user:+5", "user:-5", "user:x", "5", "Project", "user:" + pinnedUser} {
+	for _, owner := range []string{"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000006", "", "user:", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005", "user:+5", "user:-5", "user:x", "5", "Project", "user:" + pinnedUser} {
 		_, ok := p.Target(vectorv1.Source_SOURCE_MEMORY, namespace, owner)
 		require.False(t, ok, "%q", owner)
 	}

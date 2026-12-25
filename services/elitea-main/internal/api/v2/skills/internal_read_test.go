@@ -201,15 +201,15 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		authSetup func(*http.Request)
 		want      int
 	}{
-		{"owner_session", func(r *http.Request) { authtest.SignIn(r, "11") }, http.StatusOK},
-		{"member_session", func(r *http.Request) { authtest.SignIn(r, "12") }, http.StatusOK},
-		{"owner_token", func(r *http.Request) { authtest.BearerToken(r, "pat-owner", "11") }, http.StatusOK},
+		{"owner_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000011") }, http.StatusOK},
+		{"member_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000012") }, http.StatusOK},
+		{"owner_token", func(r *http.Request) { authtest.BearerToken(r, "pat-owner", "00000000-0000-0000-0000-000000000011") }, http.StatusOK},
 		{"run_token_matching_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p7") }, http.StatusOK},
-		{"foreign_project_token", func(r *http.Request) { authtest.BearerToken(r, "pat-foreign", "88") }, http.StatusForbidden},
-		{"foreign_project_session", func(r *http.Request) { authtest.SignIn(r, "88") }, http.StatusForbidden},
+		{"foreign_project_token", func(r *http.Request) { authtest.BearerToken(r, "pat-foreign", "00000000-0000-0000-0000-000000000088") }, http.StatusForbidden},
+		{"foreign_project_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000088") }, http.StatusForbidden},
 		{"run_token_wrong_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p8") }, http.StatusForbidden},
-		{"other_user_missing_permission", func(r *http.Request) { authtest.SignIn(r, "13") }, http.StatusForbidden},
-		{"forged_x_auth_headers_rejected", func(r *http.Request) { authtest.ForgeXAuth(r, "11") }, http.StatusUnauthorized},
+		{"other_user_missing_permission", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000013") }, http.StatusForbidden},
+		{"forged_x_auth_headers_rejected", func(r *http.Request) { authtest.ForgeXAuth(r, "00000000-0000-0000-0000-000000000011") }, http.StatusUnauthorized},
 		{"unauthenticated", nil, http.StatusUnauthorized},
 	}
 	for _, tc := range cases {

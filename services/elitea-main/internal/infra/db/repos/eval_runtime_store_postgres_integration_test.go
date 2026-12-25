@@ -143,11 +143,11 @@ func TestEvalRuntimeStoreCountsTheStepsTheLimitCounts(t *testing.T) {
 	for index, kind := range []string{"model_call", "tool_call", "retrieval", "delegation", "approval", "output", "error", "cap"} {
 		exec(fmt.Sprintf(`
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, prev_hash, hash)
-VALUES ('exec-steps', %d, gen_random_uuid(), 1, 1, '%s', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', now(), now(), %s, %s)`, index+1, kind, hash, hash))
+VALUES ('exec-steps', %d, gen_random_uuid(), 1, 1, '%s', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', now(), now(), %s, %s)`, index+1, kind, hash, hash))
 	}
 	exec(fmt.Sprintf(`
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, prev_hash, hash)
-VALUES ('exec-other', 1, gen_random_uuid(), 1, 1, 'model_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', now(), now(), %s, %s)`, hash, hash))
+VALUES ('exec-other', 1, gen_random_uuid(), 1, 1, 'model_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', now(), now(), %s, %s)`, hash, hash))
 
 	count, err := store.StepCount(ctx, objectids.ProjectIDFromTestNumber(1), "exec-steps")
 	require.NoError(t, err)

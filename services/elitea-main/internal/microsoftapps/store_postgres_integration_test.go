@@ -178,7 +178,7 @@ func TestCreateSealsTheSecretAndNothingReadsItBack(t *testing.T) {
 	require.NotContains(t, events, plaintextSecret)
 	require.NotContains(t, events, fmt.Sprintf("%x", ciphertext))
 	require.Contains(t, events, ActionCreated)
-	require.Contains(t, events, "user:00000000-0000-0000-0000-000000000007")
+	require.Contains(t, events, "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007")
 
 	listed, err := store.List(ctx)
 	require.NoError(t, err)

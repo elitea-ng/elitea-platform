@@ -27,7 +27,7 @@ func plantRunStep(t *testing.T, pool *pgxpool.Pool, executionID string, seq int,
 	_, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.run_steps
     (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, summary, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', $4, $4, $5::jsonb,
+VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', $4, $4, $5::jsonb,
         decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'))`, executionID, seq, kind, at, summary)
 	require.NoError(t, err, "plant run step")
 	// The read counts the steps of the runs whose head names the project.

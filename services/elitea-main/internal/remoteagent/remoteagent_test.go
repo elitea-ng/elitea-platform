@@ -134,7 +134,7 @@ func agentRun(governed bool) remoteagent.Run {
 		ToolkitTypes: []string{"mcp", "github"},
 	}
 	if governed {
-		run.Governed, run.AgentBindingID, run.MandateID, run.SubjectPrincipalRef = true, "binding-1", "mandate-1", "user:00000000-0000-0000-0000-000000000042"
+		run.Governed, run.AgentBindingID, run.MandateID, run.SubjectPrincipalRef = true, "binding-1", "mandate-1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042"
 	}
 	return run
 }
@@ -408,7 +408,7 @@ func TestVerifierAcceptsAnAllowlistedAssertion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Issuer != issuer || got.Subject != "agent:binding:binding-1" || got.Run != "exec-1" || got.User != "user:00000000-0000-0000-0000-000000000042" ||
+	if got.Issuer != issuer || got.Subject != "agent:binding:binding-1" || got.Run != "exec-1" || got.User != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042" ||
 		len(got.Scope.Toolkits) != 2 {
 		t.Fatalf("verified = %+v", got)
 	}

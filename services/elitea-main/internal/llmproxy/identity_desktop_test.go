@@ -266,7 +266,7 @@ func TestAReplacedKeyIsReadAgain(t *testing.T) {
 		}
 		return DesktopKey{DeviceID: v.DeviceID, PublicKey: vectorKey(t, v)}, true, nil
 	})
-	id := identity{projectID: pid(42).String(), userID: "7", executionID: v.ExecutionID}
+	id := identity{projectID: pid(42).String(), userID: "00000000-0000-0000-0000-000000000007", executionID: v.ExecutionID}
 	for range 2 {
 		req := desktopRequest(v, desktopUser, nil)
 		a, err := desktopAttestation(req.Context(), keys, req, rpcChatCompletions, id)
@@ -290,7 +290,7 @@ func TestASignedRequestWithoutARunIsReported(t *testing.T) {
 		return DesktopKey{DeviceID: v.DeviceID, PublicKey: vectorKey(t, v)}, true, nil
 	})
 	req := desktopRequest(v, desktopUser, nil)
-	a, err := desktopAttestation(req.Context(), keys, req, rpcChatCompletions, identity{projectID: pid(42).String(), userID: "7"})
+	a, err := desktopAttestation(req.Context(), keys, req, rpcChatCompletions, identity{projectID: pid(42).String(), userID: "00000000-0000-0000-0000-000000000007"})
 	if a != nil || !errors.Is(err, errNoDesktopRun) {
 		t.Fatalf("attestation %+v %v", a, err)
 	}
@@ -301,7 +301,7 @@ func TestASignedRequestWithoutARunIsReported(t *testing.T) {
 func TestAWorkerCallIsNeverADesktopCall(t *testing.T) {
 	v := readAssemblerVector(t)
 	ctx := AssemblerPeers{Worker: "spiffe://w"}.Mark(auth.ContextWithUser(context.Background(), desktopUser), "spiffe://w")
-	id := identity{projectID: pid(42).String(), userID: "7", executionID: v.ExecutionID}
+	id := identity{projectID: pid(42).String(), userID: "00000000-0000-0000-0000-000000000007", executionID: v.ExecutionID}
 	in := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(v.Body))
 	in.Header.Set(HeaderPartKinds, v.PartKindsHeader)
 	in.Header.Set(HeaderAssemblerSignature, v.Signature)

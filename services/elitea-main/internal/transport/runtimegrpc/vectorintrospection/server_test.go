@@ -153,7 +153,7 @@ func TestIntrospectAdmitsALiveCallbackToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000005" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK || response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != vectorv1.Source_SOURCE_DEEPWIKI {
 		t.Fatalf("unexpected response %v", response)
@@ -243,7 +243,7 @@ func TestIntrospectAdmitsALiveWorkerClaimToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 		response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 ||
@@ -285,7 +285,7 @@ func TestIntrospectNamesTheMemorySourceAndWhetherPersonalMemoryIsAllowed(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !response.GetActive() || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
+		if !response.GetActive() || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042" ||
 			response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 			!slices.Equal(response.GetAllowedSources(), []vectorv1.Source{vectorv1.Source_SOURCE_TOOLKIT_INDEX, vectorv1.Source_SOURCE_MEMORY}) ||
 			response.GetPersonalMemoryAllowed() != allowed {

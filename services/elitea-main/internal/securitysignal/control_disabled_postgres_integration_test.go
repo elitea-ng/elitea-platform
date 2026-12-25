@@ -19,7 +19,7 @@ import (
 func guardrailConfigChange(changes ...string) securityaudit.SecurityEvent {
 	e := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeConfigChanged, Action: "config.guardrail.updated", Effect: securityaudit.EffectAllow,
-		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ResourceType: "guardrail", ResourceID: uuid.NewString(),
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007", ResourceType: "guardrail", ResourceID: uuid.NewString(),
 		Reasons: []string{"field:enabled", "type:guardrail"},
 	}
 	securityaudit.MarkControlDisabled(&e, changes...)

@@ -78,11 +78,11 @@ type Store interface {
 	GuardrailVerdicts(ctx context.Context, projectID objectids.ProjectID, runID string, limit int) ([]repos.GuardrailVerdict, error)
 	// GuardrailNoticeVerdicts reads the verdicts of the run that a chat notice
 	// reports (notices.go), oldest first.
-	GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
+	GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
 	// GuardrailNoticeReferences answers the notice reference of each event
 	// id whose signal has one (ADR-0058 E6.1b).
 	GuardrailNoticeReferences(ctx context.Context, projectID objectids.ProjectID, eventIDs []string) (map[string]string, error)
-	RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
+	RecordContentRead(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
 }
 
 var _ Store = (*repos.RunSteps)(nil)
@@ -498,12 +498,12 @@ func queryInt(w http.ResponseWriter, r *http.Request, name string, fallback, low
 	return value, true
 }
 
-func signedIn(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func signedIn(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok || !id.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "reading step content needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }

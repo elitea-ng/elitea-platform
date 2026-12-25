@@ -164,7 +164,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 				t.Fatalf("the audit event holds a subject or its digest (%q): %s", leak, event)
 			}
 		}
-		for _, want := range []string{`"user:00000000-0000-0000-0000-000000910004"`, `"910001"`, ActionOIDCLinkReplaced} {
+		for _, want := range []string{`"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000910004"`, `"910001"`, ActionOIDCLinkReplaced} {
 			if !strings.Contains(event, want) {
 				t.Fatalf("the audit event lacks %s: %s", want, event)
 			}

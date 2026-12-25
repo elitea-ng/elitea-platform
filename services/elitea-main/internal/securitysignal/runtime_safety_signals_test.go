@@ -18,7 +18,7 @@ func rejectedEvent(path string) securityaudit.SecurityEvent {
 		ID: "0190a6c8-0000-7000-8000-000000002377", Type: securityaudit.TypeAgentApproval,
 		GUIDChain: true, ProjectGUID: testProjectGUID(4), Action: ApprovalRejectedAction,
 		Reasons:      []string{"path:" + path, "origin:schedule", "guardrail:sensitive_tool", "action:reject", planted},
-		PrincipalRef: "user:00000000-0000-0000-0000-000000000042", ExecutionID: "exec-1", InvocationID: planted, ResourceID: planted,
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042", ExecutionID: "exec-1", InvocationID: planted, ResourceID: planted,
 		ToolName: "delete_rows", ToolkitName: "crm", ArgumentsDigest: "sha256:" + strings.Repeat("0f", 32),
 	}
 }

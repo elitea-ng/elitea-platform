@@ -244,7 +244,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 				return err
 			}
 		}
-		return signalconfig.RecordMarkdownImagesConfigChangeTx(ctx, tx, prior, saved, "user:00000000-0000-0000-0000-000000000007")
+		return signalconfig.RecordMarkdownImagesConfigChangeTx(ctx, tx, prior, saved, "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007")
 	}); err != nil {
 		t.Fatalf("save %v: %v", values, err)
 	}

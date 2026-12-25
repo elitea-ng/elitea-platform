@@ -204,7 +204,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, 'cmd-' || $1, '1', $3, $3, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042', 'index.ingest.v1',
+) VALUES ($1, 1, 'cmd-' || $1, '1', $3, $3, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042', 'index.ingest.v1',
           '1', $2, sha256('r'::bytea), 'scope', 'key-' || $1, 'RUNNING', 'RUNNING', now())`,
 		executionID, "bundle-"+executionID, epochsTenant)
 	require.NoError(t, err)

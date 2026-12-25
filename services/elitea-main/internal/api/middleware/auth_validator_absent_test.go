@@ -132,7 +132,7 @@ func TestAnAbsentPrincipalValidatorRefusesABearerToken(t *testing.T) {
 
 func TestAnAbsentPrincipalValidatorRefusesAFormSession(t *testing.T) {
 	status, reached := refusedWithoutReachingHandler(t, func(r *http.Request) {
-		authtest.SignIn(r, "7")
+		authtest.SignIn(r, "00000000-0000-0000-0000-000000000007")
 	})
 
 	if reached {
@@ -157,7 +157,7 @@ func TestEveryPathStillAuthenticatesWhenTheValidatorIsPresent(t *testing.T) {
 		},
 		"api key":      func(r *http.Request) { r.Header.Set("X-API-Key", "a-valid-key") },
 		"bearer":       func(r *http.Request) { r.Header.Set("Authorization", "Bearer a-valid-token") },
-		"form session": func(r *http.Request) { authtest.SignIn(r, "7") },
+		"form session": func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000007") },
 	}
 
 	for name, decorate := range cases {

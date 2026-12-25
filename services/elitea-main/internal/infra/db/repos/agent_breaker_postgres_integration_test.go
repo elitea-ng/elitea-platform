@@ -68,7 +68,7 @@ func seedToolSteps(t *testing.T, pool *pgxpool.Pool, runID string, projectID, ap
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, summary, started_at, ended_at, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $5, '51',
+VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $5, '51',
     jsonb_strip_nulls(jsonb_build_object('status', $6::text, 'error', NULLIF($7::text, ''))),
     now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
 			runID, base+i+1, auditedProjectOf(uint64(projectID)), objectids.ApplicationIDFromTestNumber(uint64(applicationID)), tool, status, errorText); err != nil {

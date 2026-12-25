@@ -61,7 +61,7 @@ func newOriginalCodeFixture(t *testing.T) originalCodeFixture {
 	}
 	peer := "spiffe://elitea.test/worker/native"
 	now := time.Unix(2000, 0).UTC()
-	a := codeAccess{tenant: "7", project: g7Project(7), projection: g7Project(7), actor: "11", actorID: objectids.UserIDFromTestNumber(11), response: recoverySubmission().ResponseMessageID, inputBundle: "original-bundle", peer: peer, attempt: 2, epoch: 3, input: input, digest: codeIntentDigestBytes(code.Digest(input)), now: now, lease: now.Add(20 * time.Second), deadline: now.Add(time.Minute), desired: "RUNNING", mode: "NONE"}
+	a := codeAccess{tenant: "7", project: g7Project(7), projection: g7Project(7), actor: "00000000-0000-0000-0000-000000000011", actorID: objectids.UserIDFromTestNumber(11), response: recoverySubmission().ResponseMessageID, inputBundle: "original-bundle", peer: peer, attempt: 2, epoch: 3, input: input, digest: codeIntentDigestBytes(code.Digest(input)), now: now, lease: now.Add(20 * time.Second), deadline: now.Add(time.Minute), desired: "RUNNING", mode: "NONE"}
 	yamlSHA := code.Digest([]byte(instructions))
 	policy, err := storage.OriginalRootSavedCodePolicy(instructions, yamlSHA, "run")
 	if err != nil {

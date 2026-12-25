@@ -108,7 +108,7 @@ func TestAudio_InFlightCapRefusesTheExtraRequestBeforeForwarding(t *testing.T) {
 // only. A chat stream of the same member never takes or needs a slot.
 func TestAudio_InFlightCapLeavesOtherRoutesAlone(t *testing.T) {
 	inFlight := newAudioInFlight(1)
-	if !inFlight.acquire("user:00000000-0000-0000-0000-000000000001") {
+	if !inFlight.acquire("user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001") {
 		t.Fatal("the first slot was refused")
 	}
 	req := audioRequest("/llm/v1/chat/completions", strings.NewReader("{}"))
@@ -119,7 +119,7 @@ func TestAudio_InFlightCapLeavesOtherRoutesAlone(t *testing.T) {
 	} else {
 		release()
 	}
-	inFlight.release("user:00000000-0000-0000-0000-000000000001")
+	inFlight.release("user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001")
 	if len(inFlight.count) != 0 {
 		t.Fatalf("released slots are kept: %v", inFlight.count)
 	}

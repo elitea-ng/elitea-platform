@@ -318,16 +318,16 @@ func TestAssertedUserIsStatedAsAssertedNeverVerified(t *testing.T) {
 	f := newFixture(t, baseConfig(), assertedAllowed{})
 	in := admission(30 * time.Minute)
 	in.MandateID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d01"
-	in.Evidence = agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000042", MandateID: in.MandateID}
+	in.Evidence = agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042", MandateID: in.MandateID}
 	cred, err := f.credential(t, in, awsAudience)
 	if err != nil {
 		t.Fatal(err)
 	}
 	claims := verify(t, publishedKeys(t, f.provider.WellKnown()), cred.Token, awsAudience, fixedNow)
-	if claims.User == nil || *claims.User != (eliteanative.AssertedUser{Subject: "user:00000000-0000-0000-0000-000000000042", Evidence: "asserted"}) {
+	if claims.User == nil || *claims.User != (eliteanative.AssertedUser{Subject: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042", Evidence: "asserted"}) {
 		t.Fatalf("elitea_user = %+v", claims.User)
 	}
-	if cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:00000000-0000-0000-0000-000000000042" || cred.Actor.Fidelity != agentidentity.FidelityAttributed {
+	if cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042" || cred.Actor.Fidelity != agentidentity.FidelityAttributed {
 		t.Fatalf("actor = %+v", cred.Actor)
 	}
 }

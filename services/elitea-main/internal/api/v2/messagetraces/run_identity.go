@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
@@ -57,7 +56,7 @@ func (identity *runIdentity) bindActor(r *http.Request) error {
 	if !ok {
 		return errors.New("invalid trace project")
 	}
-	identity.actorID = strconv.FormatInt(actor, 10)
+	identity.actorID = actor.String()
 	identity.projectID = project
 	return nil
 }

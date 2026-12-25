@@ -833,7 +833,7 @@ func TestSecurityAuditRowStaysPendingUntilTheSinkAccepts(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 			return appender.Append(context.Background(), tx, securityaudit.SecurityEvent{
-				Type: securityaudit.TypeGrantChanged, TenantProjectID: 42, Action: "grant.revoke", PrincipalRef: "user:00000000-0000-0000-0000-000000000007",
+				Type: securityaudit.TypeGrantChanged, TenantProjectID: 42, Action: "grant.revoke", PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007",
 			})
 		})
 		if err != nil {
@@ -934,7 +934,7 @@ const insertRunStepSQL = `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_media_type, inputs_object_key,
                                       prev_hash, hash)
-VALUES ('run-x', $1, gen_random_uuid(), 1, 3, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
+VALUES ('run-x', $1, gen_random_uuid(), 1, 3, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
         decode(repeat('ab', 32), 'hex'), 4, 4, 'application/json', '3/runs/run-x/s/inputs',
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))
 RETURNING id`

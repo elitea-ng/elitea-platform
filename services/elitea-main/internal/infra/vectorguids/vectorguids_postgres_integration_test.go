@@ -360,7 +360,7 @@ func (w *world) seed(perGroup int) {
 		w.store.add(point{number: "7", source: sourceIndex, ns: w.index, vector: vector})
 		w.store.add(point{number: "7", source: sourceWiki, ns: legacyDeepWikiNamespace(7, "octo-repo"), vector: vector})
 		w.store.add(point{number: "7", source: sourceInventory, ns: legacyInventoryNamespace(7, 12), vector: vector})
-		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "team"), toolkit: "11", owner: "user:00000000-0000-0000-0000-000000000005", vector: vector})
+		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "team"), toolkit: "11", owner: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005", vector: vector})
 		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(12, "default"), toolkit: "12", owner: "project", vector: vector})
 		w.store.add(point{number: "7", source: sourceAgent, ns: legacyAgentMemoryNamespace(7, 21), vector: vector})
 		// Project 8 holds points of the same numbers: they repeat in every project.
@@ -529,7 +529,7 @@ func TestAGroupOfAnObjectThatIsGoneIsNotMovedAndIsCounted(t *testing.T) {
 	w.seed(2)
 	w.store.add(point{number: "7", source: sourceInventory, ns: legacyInventoryNamespace(7, 99)})
 	w.store.add(point{number: "7", source: sourceWiki, ns: legacyDeepWikiNamespace(7, "deleted-wiki")})
-	w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "old-label"), toolkit: "11", owner: "user:00000000-0000-0000-0000-000000000005"})
+	w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "old-label"), toolkit: "11", owner: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005"})
 	require.NoError(t, w.job.Pass(context.Background()))
 	status := w.status(t)
 	require.True(t, status.Equal)
@@ -624,9 +624,9 @@ func (w *world) readBy(owner string) []string {
 
 func TestAPersonFindsTheirPersonalMemoryAfterTheMoveAndNobodyElseDoes(t *testing.T) {
 	w := newWorld(t)
-	w.memory("a1", "user:00000000-0000-0000-0000-000000000005")
-	w.memory("a2", "user:00000000-0000-0000-0000-000000000005")
-	w.memory("b1", "user:00000000-0000-0000-0000-000000000006")
+	w.memory("a1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005")
+	w.memory("a2", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005")
+	w.memory("b1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000006")
 	w.memory("shared", "project")
 	require.NoError(t, w.job.Pass(context.Background()))
 	require.True(t, w.status(t).Equal)
@@ -651,8 +651,8 @@ func TestAPersonFindsTheirPersonalMemoryAfterTheMoveAndNobodyElseDoes(t *testing
 
 func TestAMemoryWhoseOwnerIsNobodyIsCountedAndNotMoved(t *testing.T) {
 	w := newWorld(t)
-	w.memory("a1", "user:00000000-0000-0000-0000-000000000005")
-	w.memory("gone", "user:00000000-0000-0000-0000-000000000404")
+	w.memory("a1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005")
+	w.memory("gone", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000404")
 	w.memory("none", "")
 	w.memory("unreadable", "user:five")
 	require.NoError(t, w.job.Pass(context.Background()))
@@ -666,7 +666,7 @@ func TestAMemoryWhoseOwnerIsNobodyIsCountedAndNotMoved(t *testing.T) {
 
 func TestPersonalMemoriesWithoutATableOfUsersAreAnError(t *testing.T) {
 	w := newWorld(t)
-	w.memory("a1", "user:00000000-0000-0000-0000-000000000005")
+	w.memory("a1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005")
 	_, err := w.pool.Exec(context.Background(), `DROP TABLE public.auth_core__user`)
 	require.NoError(t, err)
 	require.ErrorIs(t, w.job.Pass(context.Background()), ErrNoUserTable)

@@ -245,7 +245,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 		t.Fatalf("NewCurrentRuntimeArtifactRepository: %v", err)
 	}
 	service, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService: %v", err)
@@ -414,7 +414,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 
 	// ── THE ACCESS LIST, AND THE PROJECT SCOPE ───────────────────────────
 	blocked, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4712"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004712"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(blocked): %v", err)
@@ -457,7 +457,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// exception written against an administrator's own account does not lock
 	// them out of their own project's bucket.
 	administrator, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4713"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004713"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(admin): %v", err)
@@ -471,7 +471,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// The claim's project is the only one addressable: a claim for another
 	// tenant cannot read this bucket even though the NAME exists there too.
 	foreign, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(foreign): %v", err)

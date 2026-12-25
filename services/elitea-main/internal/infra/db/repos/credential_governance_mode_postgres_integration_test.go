@@ -323,7 +323,7 @@ func TestPostgresPinFollowsTheResolvedMode(t *testing.T) {
 	r1 := putIntegrationRevision(t, ctx, revisions, "pin-r1")
 	r2 := putIntegrationRevision(t, ctx, revisions, "pin-r2")
 	now := time.Now().UTC()
-	facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "5", admittedAt: now}
+	facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "00000000-0000-0000-0000-000000000005", admittedAt: now}
 
 	admit := func(admission profile.Admission, mode profile.Mode, pin admissionPin) securitycontext.Reference {
 		t.Helper()
@@ -402,7 +402,7 @@ func TestPostgresChildCopiesItsGovernedParentsPinInEveryMode(t *testing.T) {
 	r1 := putIntegrationRevision(t, ctx, revisions, "child-r1")
 	r2 := putIntegrationRevision(t, ctx, revisions, "child-r2")
 	now := time.Now().UTC()
-	facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "5", admittedAt: now}
+	facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "00000000-0000-0000-0000-000000000005", admittedAt: now}
 	booted := profile.GovernedAdmission(r2)
 
 	// The parent was admitted governed under the older revision, with a context.

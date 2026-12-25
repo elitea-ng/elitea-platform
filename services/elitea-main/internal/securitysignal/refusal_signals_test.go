@@ -17,7 +17,7 @@ func deniedCredentialEvent() securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
 		ID: "0190a8d2-0000-7000-8000-000000002366", Type: securityaudit.TypeDecision, Time: time.Unix(1_800_000_000, 0).UTC(),
 		GUIDChain: true, ProjectGUID: testProjectGUID(42), Action: CredentialUseAction, Effect: securityaudit.EffectDeny, Reasons: []string{"grant_missing"},
-		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ExecutionID: "execution-1", DecisionID: "0190a8d2-0000-7000-8000-00000000d001",
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007", ExecutionID: "execution-1", DecisionID: "0190a8d2-0000-7000-8000-00000000d001",
 		CorrelationID: "4bf92f3577b34da6a3ce929d0e0e4736",
 	}
 }
@@ -108,7 +108,7 @@ func TestCredentialDeniedSignalBoundsItsReasons(t *testing.T) {
 
 func TestUserActorIsOnlyAPerson(t *testing.T) {
 	for principal, want := range map[string]string{
-		"user:00000000-0000-0000-0000-000000000007": "user", "user:00000000-0000-0000-0000-000000000000": "unknown", "user:x": "unknown", "agent:7": "unknown", "": "unknown", "7": "unknown",
+		"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007": "user", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000": "unknown", "user:x": "unknown", "agent:7": "unknown", "": "unknown", "7": "unknown",
 	} {
 		if got := userActorOf(principal).Type; got != want {
 			t.Errorf("%q: %s, want %s", principal, got, want)

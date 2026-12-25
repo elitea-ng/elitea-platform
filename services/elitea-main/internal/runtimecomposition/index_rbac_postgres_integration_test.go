@@ -182,28 +182,28 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 		events     int
 	}
 	for _, test := range []expectation{
-		{name: "global super-admin", userID: "1", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
-		{name: "platform admin", userID: "2", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
-		{name: "project admin forwarded user", userID: "3", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "global super-admin", userID: "00000000-0000-0000-0000-000000000001", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
+		{name: "platform admin", userID: "00000000-0000-0000-0000-000000000002", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
+		{name: "project admin forwarded user", userID: "00000000-0000-0000-0000-000000000003", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
 		// Browser sessions terminate at the auth gateway for production-runtime
 		// SSE; Main receives the gateway's trusted forwarded user identity.
-		{name: "project admin session", authType: "session", userID: "3", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 401},
-		{name: "project editor forwarded user", userID: "4", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
-		{name: "project editor PAT", authType: "token", userID: "4", tokenID: "104", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "project admin session", authType: "session", userID: "00000000-0000-0000-0000-000000000003", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 401},
+		{name: "project editor forwarded user", userID: "00000000-0000-0000-0000-000000000004", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "project editor PAT", authType: "token", userID: "00000000-0000-0000-0000-000000000004", tokenID: "104", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
 		// The current permission-consolidation migration grants task.delete to
 		// the default viewer role. Preserve that effective baseline even though
 		// the older route decorator recommends viewer=false.
-		{name: "project viewer", userID: "5", projectID: "1", start: 403, cancel: 204, meta: 200, metaDelete: 403, events: 403},
-		{name: "custom patch only", userID: "6", projectID: "1", start: 200, cancel: 403, meta: 403, metaDelete: 403, events: 200},
-		{name: "custom delete only", userID: "11", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 200, events: 403},
-		{name: "custom metadata reader only", userID: "12", projectID: "1", start: 403, cancel: 403, meta: 200, metaDelete: 403, events: 403},
-		{name: "custom cancel only", userID: "13", projectID: "1", start: 403, cancel: 204, meta: 403, metaDelete: 403, events: 403},
-		{name: "suspended user", userID: "7", projectID: "1", start: 401, cancel: 401, meta: 401, metaDelete: 401, events: 401},
-		{name: "wrong project", userID: "8", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
-		{name: "suspended project", userID: "9", projectID: "3", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
-		{name: "nonmember", userID: "10", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
-		{name: "dual-project member project one", userID: "14", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
-		{name: "dual-project member project two", userID: "14", projectID: "2", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "project viewer", userID: "00000000-0000-0000-0000-000000000005", projectID: "1", start: 403, cancel: 204, meta: 200, metaDelete: 403, events: 403},
+		{name: "custom patch only", userID: "00000000-0000-0000-0000-000000000006", projectID: "1", start: 200, cancel: 403, meta: 403, metaDelete: 403, events: 200},
+		{name: "custom delete only", userID: "00000000-0000-0000-0000-000000000011", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 200, events: 403},
+		{name: "custom metadata reader only", userID: "00000000-0000-0000-0000-000000000012", projectID: "1", start: 403, cancel: 403, meta: 200, metaDelete: 403, events: 403},
+		{name: "custom cancel only", userID: "00000000-0000-0000-0000-000000000013", projectID: "1", start: 403, cancel: 204, meta: 403, metaDelete: 403, events: 403},
+		{name: "suspended user", userID: "00000000-0000-0000-0000-000000000007", projectID: "1", start: 401, cancel: 401, meta: 401, metaDelete: 401, events: 401},
+		{name: "wrong project", userID: "00000000-0000-0000-0000-000000000008", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
+		{name: "suspended project", userID: "00000000-0000-0000-0000-000000000009", projectID: "3", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
+		{name: "nonmember", userID: "00000000-0000-0000-0000-000000000010", projectID: "1", start: 403, cancel: 403, meta: 403, metaDelete: 403, events: 403},
+		{name: "dual-project member project one", userID: "00000000-0000-0000-0000-000000000014", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "dual-project member project two", userID: "00000000-0000-0000-0000-000000000014", projectID: "2", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
 	} {
 		test := test
 		t.Run(test.name, func(t *testing.T) {
@@ -425,7 +425,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 	}{
 		{
 			name:        "project admin transitions exact active execution",
-			userID:      "3",
+			userID:      "00000000-0000-0000-0000-000000000003",
 			projectID:   "1",
 			executionID: "11111111111111111111111111111111",
 			wantStatus:  http.StatusNoContent,
@@ -433,7 +433,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "authorized project cannot cancel another tenant",
-			userID:      "3",
+			userID:      "00000000-0000-0000-0000-000000000003",
 			projectID:   "1",
 			executionID: "22222222222222222222222222222222",
 			wantStatus:  http.StatusNoContent,
@@ -441,7 +441,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "inconsistent tenant binding fails closed",
-			userID:      "3",
+			userID:      "00000000-0000-0000-0000-000000000003",
 			projectID:   "1",
 			executionID: "33333333333333333333333333333333",
 			wantStatus:  http.StatusNoContent,
@@ -449,7 +449,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "viewer preserves effective baseline cancel grant",
-			userID:      "5",
+			userID:      "00000000-0000-0000-0000-000000000005",
 			projectID:   "1",
 			executionID: "44444444444444444444444444444444",
 			wantStatus:  http.StatusNoContent,
@@ -457,7 +457,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "wrong-project member cannot transition durable state",
-			userID:      "8",
+			userID:      "00000000-0000-0000-0000-000000000008",
 			projectID:   "1",
 			executionID: "55555555555555555555555555555555",
 			wantStatus:  http.StatusForbidden,
@@ -465,7 +465,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "suspended user cannot transition durable state",
-			userID:      "7",
+			userID:      "00000000-0000-0000-0000-000000000007",
 			projectID:   "1",
 			executionID: "66666666666666666666666666666666",
 			wantStatus:  http.StatusUnauthorized,
@@ -473,7 +473,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "platform admin without project role cannot transition durable state",
-			userID:      "2",
+			userID:      "00000000-0000-0000-0000-000000000002",
 			projectID:   "1",
 			executionID: "77777777777777777777777777777777",
 			wantStatus:  http.StatusForbidden,
@@ -481,7 +481,7 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 		},
 		{
 			name:        "nonmember cannot transition durable state",
-			userID:      "10",
+			userID:      "00000000-0000-0000-0000-000000000010",
 			projectID:   "1",
 			executionID: "88888888888888888888888888888888",
 			wantStatus:  http.StatusForbidden,
@@ -527,12 +527,12 @@ func TestIndexAdditionalContractsResolveLegacyRolesAndRejectUnauthenticatedSched
 		schedule bool
 		search   bool
 	}{
-		{userID: "1"},
-		{userID: "2"},
-		{userID: "3", delete: true, schedule: true, search: true},
-		{userID: "4", delete: true, schedule: true, search: true},
-		{userID: "5", search: true},
-		{userID: "6"},
+		{userID: "00000000-0000-0000-0000-000000000001"},
+		{userID: "00000000-0000-0000-0000-000000000002"},
+		{userID: "00000000-0000-0000-0000-000000000003", delete: true, schedule: true, search: true},
+		{userID: "00000000-0000-0000-0000-000000000004", delete: true, schedule: true, search: true},
+		{userID: "00000000-0000-0000-0000-000000000005", search: true},
+		{userID: "00000000-0000-0000-0000-000000000006"},
 	} {
 		resolution, err := resolver.ResolvePermissions(
 			context.Background(),

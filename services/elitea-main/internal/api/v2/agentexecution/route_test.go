@@ -135,10 +135,10 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 		mode,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
 
@@ -146,7 +146,7 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 	route.ServeHTTP(response, currentStartRequest(validCurrentStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 1 ||
-		useCase.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.request.ActorUserID != 11 ||
+		useCase.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		useCase.request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		useCase.request.TargetParticipantID != 21 ||
 		useCase.request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
@@ -174,7 +174,7 @@ func TestCurrentApplicationStartRouteAdmitsBoundedAdhocMainChatTurn(t *testing.T
 	route.ServeHTTP(response, currentAdhocStartRequest(validCurrentAdhocStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 0 || useCase.adhocCalls != 1 ||
-		useCase.adhocRequest.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.adhocRequest.ActorUserID != 11 ||
+		useCase.adhocRequest.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.adhocRequest.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		useCase.adhocRequest.TargetParticipantID != 0 ||
 		useCase.adhocRequest.UserInput != "hello from main chat" ||
 		!bytes.Equal(useCase.adhocRequest.LLMSettings, []byte(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`)) {
@@ -204,7 +204,7 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 			t.Fatalf("permission mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
@@ -213,7 +213,7 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 
 	request := useCase.regenerationRequest
 	if response.Code != http.StatusOK || useCase.regenerationCalls != 1 ||
-		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
@@ -247,7 +247,7 @@ func TestCurrentContinuationRoutePreservesCurrentPathRBACAndResponseIdentity(t *
 
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
-		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "thread-current-1" || request.Action != "edit" ||
@@ -278,7 +278,7 @@ func TestCurrentOutputLimitContinuationRouteCarriesOnlyResponseIdentity(t *testi
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationOutputLimit ||
-		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "" || request.Action != "" || request.Value != "" ||
@@ -361,7 +361,7 @@ func TestCurrentAuthorizationContinuationRouteCarriesExactInvocationAndCredentia
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationAuthorization ||
 		request.AuthorizationID != "tool-run-sharepoint-1" || request.Action != "authorize" ||
-		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		!bytes.Equal(request.MCPTokens, []byte(`{"https://sharepoint.example.test":{"access_token":"runtime-secret"}}`)) ||
@@ -579,7 +579,7 @@ func regenerationOnlyPermission() currentStartPermissionResolverFunc {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	})
 }
@@ -592,7 +592,7 @@ func TestCurrentRegenerationRouteReportsFinalizingResponseAsRetryable(t *testing
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -625,7 +625,7 @@ func TestCurrentRegenerationRouteReportsTurnInFlightAsRetryable(t *testing.T) {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -740,7 +740,7 @@ func TestCurrentApplicationStartRouteAuthorizesBeforeExecution(t *testing.T) {
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
 
@@ -790,7 +790,7 @@ func allowCurrentStartPermission() auth.PermissionResolver {
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 }
 
@@ -801,7 +801,7 @@ func currentStartRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -813,7 +813,7 @@ func currentAdhocStartRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -825,7 +825,7 @@ func currentRegenerationRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -837,7 +837,7 @@ func currentContinuationRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -849,7 +849,7 @@ func currentAuthorizationContinuationRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -861,7 +861,7 @@ func currentOutputContinuationRequest(body string) *http.Request {
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -991,7 +991,7 @@ func TestCurrentAgentRoutesRefuseALocalWorkThread(t *testing.T) {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -1022,7 +1022,7 @@ func TestCurrentAgentRoutesRefuseASendWhileACloudTurnRuns(t *testing.T) {
 	route := newCurrentStartRoute(t, useCase, currentStartPermissionResolverFunc(func(
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(validCurrentStartBody()))
@@ -1051,7 +1051,7 @@ func TestCurrentRegenerateMapsTheHandedOffThreadRefusals(t *testing.T) {
 			context.Context, auth.User, string, string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID: 11, Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
+				UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
 			}, nil
 		}))
 		response := httptest.NewRecorder()

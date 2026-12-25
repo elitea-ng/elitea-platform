@@ -60,7 +60,7 @@ VALUES ($1, $2, $3, $4, $5)`, "code-parent-exec", ref.ContentID, ref.SchemaRevis
 			var err error
 			out, err = admitChildExecutionProfile(ctx, tx, pgxRows(tx), admission,
 				admissionPin{executionID: executionID},
-				securityContextFacts{tenantProjectID: g7Project(7), actorID: "5", admittedAt: now}, parentID)
+				securityContextFacts{tenantProjectID: g7Project(7), actorID: "00000000-0000-0000-0000-000000000005", admittedAt: now}, parentID)
 			return err
 		})
 		if err != nil {
@@ -113,7 +113,7 @@ VALUES ($1, $2, $3, $4, $5)`, "code-parent-exec", ref.ContentID, ref.SchemaRevis
 		var err error
 		foreign, err = admitChildExecutionProfile(ctx, tx, pgxRows(tx), admission,
 			admissionPin{executionID: "code-child-other-project"},
-			securityContextFacts{tenantProjectID: g7Project(8), actorID: "5", admittedAt: now}, "code-parent-exec")
+			securityContextFacts{tenantProjectID: g7Project(8), actorID: "00000000-0000-0000-0000-000000000005", admittedAt: now}, "code-parent-exec")
 		return err
 	})
 	if err != nil {
@@ -139,7 +139,7 @@ VALUES ($1, $2, $3, $4, $5)`, "code-parent-exec", ref.ContentID, ref.SchemaRevis
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		_, err := admitChildExecutionProfile(ctx, tx, pgxRows(tx), admission,
 			admissionPin{executionID: "code-child-orphan"},
-			securityContextFacts{tenantProjectID: g7Project(7), actorID: "5", admittedAt: now}, "governed-parent-no-context")
+			securityContextFacts{tenantProjectID: g7Project(7), actorID: "00000000-0000-0000-0000-000000000005", admittedAt: now}, "governed-parent-no-context")
 		return err
 	})
 	if !errors.Is(err, ErrParentSecurityContextMissing) {

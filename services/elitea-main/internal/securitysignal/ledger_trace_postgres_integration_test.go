@@ -140,7 +140,7 @@ func TestLedgerTraceIDRefusesAnythingButATraceID(t *testing.T) {
 	ing := newTestIngester()
 	for _, smuggled := range []string{
 		"alice@example.com",
-		"user:00000000-0000-0000-0000-000000000042",
+		"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042",
 		"4bf92f3577b34da6a3ce929d0e0e473",   // 31 digits
 		"4bf92f3577b34da6a3ce929d0e0e473g",  // not hex
 		"4bf92f3577b34da6a3ce929d0e0e47361", // 33 digits

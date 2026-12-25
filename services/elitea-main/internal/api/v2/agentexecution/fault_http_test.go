@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,7 @@ func TestStartRoute_NormalizesHTTPErrorsWithSupportRefAndHidesSecrets(t *testing
 	permissions := currentStartPermissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions))
 
@@ -79,7 +80,7 @@ func TestStartRoute_BadRequestPreservesLegacyErrorMessageWithSupportRef(t *testi
 	permissions := currentStartPermissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 
 	cases := []struct {
@@ -171,7 +172,7 @@ func TestStartRoute_LogsNarrativeActionContextWithoutLeakingPrompt(t *testing.T)
 	permissions := currentStartPermissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions))
 
@@ -250,7 +251,7 @@ func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
 				context.Context, auth.User, string, string,
 			) (auth.PermissionResolution, error) {
 				reachedPermissions = true
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 			})
 			// What the route's own Auth receives: the request span's context.
 			var routeCtx context.Context
@@ -300,7 +301,7 @@ func TestStartRoute_SignedInTraceparentContinuesToTheOutboxWithoutTracestate(t *
 		ctx context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
 		seenCtx = ctx
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := apimw.OtelMiddleware(apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions)))
 	rec := httptest.NewRecorder()

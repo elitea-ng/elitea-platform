@@ -71,7 +71,7 @@ func TestVerificationRules(t *testing.T) {
 		t.Fatalf("v1 with a header = %q, %v", assembler, ok)
 	}
 	// A v3 signature over an empty assembler is refused.
-	empty := identity{projectID: pid(42).String(), userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
+	empty := identity{projectID: pid(42).String(), userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-a", executionID: "exec-9"}
 	h = http.Header{}
 	h.Set(HeaderProjectID, pid(42).String())
 	h.Set(HeaderUserID, "7")

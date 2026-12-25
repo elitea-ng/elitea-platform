@@ -67,7 +67,7 @@ func TestCredentialProbeGrantsAndAudit(t *testing.T) {
 
 	require.NoError(t, store.RecordProbe(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeProbe, Time: time.Now().UTC(), TenantProjectID: 7, Action: "credential.probe",
-		Effect: securityaudit.EffectAllow, Reasons: []string{"probe.unavailable"}, PrincipalRef: "user:00000000-0000-0000-0000-000000000200",
+		Effect: securityaudit.EffectAllow, Reasons: []string{"probe.unavailable"}, PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000200",
 		GrantRef: probeGrant.ID, ResourceType: "credential_reference", ResourceID: grantTestCredential,
 	}))
 	events := auditEvents(t, pool, securityaudit.TypeProbe, grantTestCredential)
