@@ -97,9 +97,12 @@ export function readPart(piece, text) {
       }),
   );
   const problems = piece.flatMap(({ key, english }, index) => {
-    const value = done.get(String(index + 1));
+    const number = String(index + 1);
+    const value = done.get(number);
     if (value === undefined || value === '') return [`line ${index + 1} (${key}): no translation`];
     if (tokens(value) !== tokens(english)) return [`line ${index + 1} (${key}): placeholders differ: ${tokens(english)} / ${tokens(value)}`];
+    // A space at the end of the English joins the text to what follows it.
+    done.set(number, `${/^\s*/.exec(english)[0]}${value}${/\s*$/.exec(english)[0]}`);
     return [];
   });
   if (done.size !== piece.length) problems.push(`${done.size} lines for ${piece.length} texts`);

@@ -19,6 +19,11 @@ describe('i18n-translations', () => {
     expect(readPart(piece, '1\t{{Name}} löschen?\n2\tEins hier\n').problems).toHaveLength(2);
   });
 
+  it('keeps the space that joins a text to what follows it', () => {
+    const { done } = readPart([{ key: 'a', english: 'Errors found. ' }], '1\tFehler gefunden.\n');
+    expect(done.get('1')).toBe('Fehler gefunden. ');
+  });
+
   it('compares placeholders and tags in any order', () => {
     expect(tokens('{{a}} of {{ b }}')).toBe(tokens('{{b}} / {{a}}'));
     expect(tokens('{product}')).not.toBe(tokens('{produkt}'));
