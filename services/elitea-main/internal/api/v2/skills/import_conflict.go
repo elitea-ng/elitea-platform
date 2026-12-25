@@ -154,7 +154,7 @@ type ImportConflictRepository interface {
 	CheckNames(ctx context.Context, projectID string, names []string, canUpdate bool) (NameCheckResult, error)
 	// ImportWithChoice writes the import in one transaction, or returns an
 	// *ImportConflictError and writes nothing.
-	ImportWithChoice(ctx context.Context, projectID string, authorID int64, in ImportChoice) (ImportChoiceResult, error)
+	ImportWithChoice(ctx context.Context, projectID string, authorID objectids.UserID, in ImportChoice) (ImportChoiceResult, error)
 }
 
 // UpdatePermissionCheck answers whether the caller holds the skill update
@@ -319,7 +319,7 @@ type archiveImportAnswer struct {
 // importWithChoice serves an import that carries on_conflict. packages holds
 // what the file parsed to: one skill, or the skills of a plugin archive.
 func (h *Handler) importWithChoice(
-	w http.ResponseWriter, r *http.Request, projectID string, authorID int64,
+	w http.ResponseWriter, r *http.Request, projectID string, authorID objectids.UserID,
 	mode string, fields importFields, packages []SkillPackageImport, archive, plugin bool,
 ) {
 	if h.conflicts == nil {

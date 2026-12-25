@@ -103,7 +103,7 @@ type ReferenceRewriter struct {
 
 // Rewrite is the Rewriter this configuration describes.
 func (rw ReferenceRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
@@ -280,7 +280,7 @@ var ErrModelNotAvailable = fmt.Errorf("%w: model not available", ErrRejected)
 // so a refused model leaves no bearer behind.
 func Settle(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, Grant, error) {
 	model, err := SettleModel(ctx, envelope, availabilityFor(reasoning, minter), projectID)
 	if err != nil {
@@ -294,7 +294,7 @@ func Settle(
 // once.
 func settleAs(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64, model string,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID objectids.UserID, model string,
 ) ([]byte, Grant, error) {
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %s)", provider, projectID), lifetime)

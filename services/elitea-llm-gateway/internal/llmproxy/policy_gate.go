@@ -103,14 +103,12 @@ func (h *Handler) policySubject(ctx context.Context, provider schemas.ModelProvi
 	}
 }
 
-// policyUserID reads the signed caller id with parseUserID. A missing or
-// non-numeric value is 0, and a row scoped to users then does not match: a
-// throttle never applies on a guess.
-func policyUserID(raw string) int64 {
-	if id := parseUserID(raw); id > 0 {
-		return int64(id)
-	}
-	return 0
+// policyUserID reads the signed caller id. A request with no user has the zero
+// id, and a row scoped to users does not match it. Text that is not a GUID is
+// refused by the identity check before a request is matched; here it is the
+// zero id too, and a row scoped to users does not match that either.
+func policyUserID(raw string) objectids.UserID {
+	return signalUser(raw)
 }
 
 // rateSubject is policySubject plus the request's agent, which the agent

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The registry is a per-replica cache (15 s). A client disabled on ANOTHER
@@ -19,7 +21,7 @@ func TestNativeExchangeRefusesAClientDisabledBehindAStaleRegistry(t *testing.T) 
 
 	disabled := fileClient()
 	disabled.Enabled = false
-	if _, err := s.store.UpsertClient(context.Background(), disabled, 0); err != nil {
+	if _, err := s.store.UpsertClient(context.Background(), disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("disable client: %v", err)
 	}
 	// No s.registry.Invalidate(): this replica did not see the save.
@@ -49,7 +51,7 @@ func TestNativeExchangeRefusesAClientDisabledBehindAStaleRegistry(t *testing.T) 
 func TestNativeExchangeHonoursAnEnabledDatabaseRow(t *testing.T) {
 	s := newStack(t)
 	userID := s.seedUser("db-row@example.com")
-	if _, err := s.store.UpsertClient(context.Background(), fileClient(), 0); err != nil {
+	if _, err := s.store.UpsertClient(context.Background(), fileClient(), objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("save client: %v", err)
 	}
 	s.registry.Invalidate()

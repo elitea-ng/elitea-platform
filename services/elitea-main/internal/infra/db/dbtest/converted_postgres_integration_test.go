@@ -69,9 +69,9 @@ func TestConvertedDatabaseHasGUIDsAndOneProject(t *testing.T) {
 
 func TestEachNewGetsItsOwnCopy(t *testing.T) {
 	first, second := New(t), New(t)
-	first.Exec(t, `INSERT INTO centry.project_group (id, name) VALUES (900, 'only in the first')`)
+	first.Exec(t, `INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000900', 'only in the first')`)
 	var n int
-	if err := second.Pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.project_group WHERE id = 900`).Scan(&n); err != nil {
+	if err := second.Pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.project_group WHERE id = '00000000-0000-0000-0000-000000000900'`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
@@ -177,8 +177,8 @@ func TestSeedHelpersReturnTypedIDs(t *testing.T) {
 	chat := db.SeedChat(t, other, ChatSeed{Name: "c"})
 	configuration := db.SeedConfiguration(t, DefaultProject, ConfigurationSeed{})
 	user := db.SeedUser(t, "seed@example.com", "Seed")
-	if !toolkit.Valid() || !skill.ID.Valid() || !skill.VersionID.Valid() || !chat.Valid() || configuration.ID == 0 || !configuration.UUID.Valid() || user <= DefaultUserID {
-		t.Fatalf("seed results: %s %+v %s %+v %d", toolkit, skill, chat, configuration, user)
+	if !toolkit.Valid() || !skill.ID.Valid() || !skill.VersionID.Valid() || !chat.Valid() || configuration.ID == 0 || !configuration.UUID.Valid() || !user.Valid() || user == DefaultUserID {
+		t.Fatalf("seed results: %s %+v %s %+v %s", toolkit, skill, chat, configuration, user)
 	}
 	var n int
 	if err := db.Pool.QueryRow(context.Background(), `

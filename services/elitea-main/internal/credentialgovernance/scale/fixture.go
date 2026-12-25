@@ -144,7 +144,7 @@ type Agent struct {
 	DefinitionDigest     [32]byte
 	ExternalIdentityID   string
 	BindingID            string
-	SubjectUserID        int64
+	SubjectUserID        objectids.UserID
 	DelegationID         string
 	MandateID            string
 	Toolkits             []Toolkit
@@ -264,7 +264,7 @@ func plan(d Dimensions) []Agent {
 					DefinitionDigest:     digestOf("definition", index),
 					ExternalIdentityID:   newID(),
 					BindingID:            newID(),
-					SubjectUserID:        int64(firstUserID + index),
+					SubjectUserID:        objectids.UserIDFromTestNumber(uint64(firstUserID + index)),
 					MandateID:            newID(),
 				}
 				for g := range d.GrantsPerAgent {

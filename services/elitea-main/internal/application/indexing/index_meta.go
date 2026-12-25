@@ -62,7 +62,7 @@ const (
 // bytes contain references only and are redeemed immediately before the write.
 type CurrentIndexMetaTerminalBinding struct {
 	ResourceProjectID    objectids.ProjectID
-	ActorUserID          int32
+	ActorUserID          objectids.UserID
 	ToolkitID            objectids.ToolkitID
 	IndexName            string
 	MetaID               string
@@ -73,7 +73,7 @@ type CurrentIndexMetaTerminalBinding struct {
 }
 
 func (b CurrentIndexMetaTerminalBinding) Validate() error {
-	if !b.ResourceProjectID.Valid() || b.ActorUserID <= 0 || !b.ToolkitID.Valid() ||
+	if !b.ResourceProjectID.Valid() || !b.ActorUserID.Valid() || !b.ToolkitID.Valid() ||
 		b.IndexName == "" || len(b.IndexName) > maxIndexAdmissionStringBytes ||
 		!validOptionalText(b.MetaID, executiondomain.MaxIndexMetaIDBytes) || b.MetaID == "" ||
 		!validOptionalText(b.ExecutionID, maxIndexAdmissionStringBytes) || b.ExecutionID == "" ||

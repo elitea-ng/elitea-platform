@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -130,7 +131,7 @@ func TestThePostureRouteCountsOnlyFailsAsFailures(t *testing.T) {
 		counting(fixedCheck(registry.PostureSuperAdminHolders, registry.PostureInfo, false)),
 	})
 	d := postureDirectory()
-	body := decodePosture(t, servePosture(t, handler, d, auth.User{ID: "1", UserID: "1"}))
+	body := decodePosture(t, servePosture(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 	if body.Failures != 1 || body.Warnings != 1 || body.Notices != 1 || len(body.Checks) != 4 {
 		t.Fatalf("failures %d, warnings %d, notices %d, %d checks; want 1, 1, 1, 4",
 			body.Failures, body.Warnings, body.Notices, len(body.Checks))
@@ -149,7 +150,7 @@ func TestThePostureRouteCountsOnlyFailsAsFailures(t *testing.T) {
 	}
 
 	ran = 0
-	if rec := servePosture(t, handler, d, auth.User{ID: "2", UserID: "2"}); rec.Code != http.StatusForbidden {
+	if rec := servePosture(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()}); rec.Code != http.StatusForbidden {
 		t.Fatalf("a caller without access.roles.view: %d, want 403", rec.Code)
 	}
 	if ran != 0 {
@@ -160,7 +161,7 @@ func TestThePostureRouteCountsOnlyFailsAsFailures(t *testing.T) {
 func TestThePostureRouteFailsClosed(t *testing.T) {
 	t.Parallel()
 	d := postureDirectory()
-	holder := auth.User{ID: "1", UserID: "1"}
+	holder := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	if rec := servePosture(t, console.NewPostureHandler(registry.PostureSources{}), d, holder); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no database: %d, want 503", rec.Code)
 	}
@@ -250,7 +251,7 @@ func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
 			}
 		}
 		handler := console.NewPostureHandler(registry.PostureSources{DB: world}).WithChecks(only)
-		body := decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: "1", UserID: "1"}))
+		body := decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 		severity, state, text, count, _ := body.check(t, registry.PostureFormAdminBesideSingleSignOn)
 		return severity, state, text, count, body.Warnings
 	}

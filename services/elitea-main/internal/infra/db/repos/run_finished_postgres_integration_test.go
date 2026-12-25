@@ -50,7 +50,7 @@ ORDER BY id`, runfinished.EventType, root)
 }
 
 // startCloudChain starts a cloud chain with a manual trigger.
-func startCloudChain(t *testing.T, pool *pgxpool.Pool, root string, owner int64) {
+func startCloudChain(t *testing.T, pool *pgxpool.Pool, root string, owner objectids.UserID) {
 	t.Helper()
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -73,7 +73,7 @@ func TestPostgresRunFinishedChainEnd(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	chains := NewRunChainsRepository(pool)
-	const owner int64 = 4701
+	var owner = objectids.UserIDFromTestNumber(4701)
 
 	cases := []struct {
 		name, state, limit string
@@ -128,11 +128,11 @@ UPDATE elitea_runtime.run_chains SET created_at = created_at - $2::interval WHER
 			t.Fatalf("%s: replay rows = %d", test.name, len(again))
 		}
 	}
-	var user int64
+	var user objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT user_id FROM centry.notifications WHERE event_type = $1 LIMIT 1`, runfinished.EventType).Scan(&user); err != nil ||
 		user != owner {
-		t.Fatalf("owner = %d, %v", user, err)
+		t.Fatalf("owner = %s, %v", user, err)
 	}
 }
 
@@ -142,11 +142,11 @@ func TestPostgresRunFinishedHandedOffCloudChain(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	root := strings.Repeat("f", 32)
-	startCloudChain(t, pool, root, 4702)
+	startCloudChain(t, pool, root, objectids.UserIDFromTestNumber(4702))
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     has_upstream)
-VALUES ('00000000-0000-0000-0000-000000000001', '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', gen_random_uuid(), 'CLOUD_IDLE', 1, 4702, false)`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', gen_random_uuid(), 'CLOUD_IDLE', 1, '00000000-0000-0000-0000-000000004702', false)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewRunChainsRepository(pool).EndChain(ctx, root, unattended.EndCompleted, ""); err != nil {
@@ -162,11 +162,11 @@ VALUES ('00000000-0000-0000-0000-000000000001', '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2
 func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4703
+	var user = objectids.UserIDFromTestNumber(4703)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b7")
 	started, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "95", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000095", ConversationUUID: conversation,
 		QuestionID: "41111111-2222-4333-8444-555555555551", UserInput: "work",
 		Unattended: &unattended.Request{GrantID: "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"},
 	})
@@ -174,7 +174,7 @@ func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit := localturn.CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: localturn.Credential{TokenID: "95"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000095"},
 		ExecutionID: started.ExecutionID, UserMessage: "work", AssistantMessage: "broke",
 		ChainOutcome: unattended.EndFailed,
 	}
@@ -218,8 +218,8 @@ CREATE TRIGGER refuse_run_finished BEFORE INSERT ON centry.notifications
 	chains := NewRunChainsRepository(pool)
 	ended := strings.Repeat("1", 32)
 	swept := strings.Repeat("2", 32)
-	startCloudChain(t, pool, ended, 4708)
-	startCloudChain(t, pool, swept, 4708)
+	startCloudChain(t, pool, ended, objectids.UserIDFromTestNumber(4708))
+	startCloudChain(t, pool, swept, objectids.UserIDFromTestNumber(4708))
 	if ok, err := chains.EndChain(ctx, ended, unattended.EndFailed, ""); err != nil || !ok {
 		t.Fatalf("end = %v, %v", ok, err)
 	}
@@ -254,7 +254,7 @@ func TestPostgresRunFinishedSweep(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	root := strings.Repeat("9", 32)
-	startCloudChain(t, pool, root, 4704)
+	startCloudChain(t, pool, root, objectids.UserIDFromTestNumber(4704))
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.run_chains SET deadline = created_at WHERE root_execution_id = $1`, root); err != nil {
 		t.Fatal(err)
@@ -287,7 +287,7 @@ func TestPostgresRunFinishedScheduleRun(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4706, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000004706', 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	scheduled := strings.Repeat("5", 32)
@@ -306,11 +306,11 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-
 	if len(rows) != 1 || rows[0].Outcome != runfinished.OutcomeCompleted || rows[0].ConversationUUID != conversation {
 		t.Fatalf("schedule rows = %+v", rows)
 	}
-	var owner int64
+	var owner objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT user_id FROM centry.notifications WHERE meta ->> 'chain_root_execution_id' = $1`, scheduled).Scan(&owner); err != nil ||
-		owner != 4706 {
-		t.Fatalf("owner = %d, %v", owner, err)
+		owner != objectids.UserIDFromTestNumber(4706) {
+		t.Fatalf("owner = %s, %v", owner, err)
 	}
 	if rows := runFinishedRows(t, pool, attended); len(rows) != 0 {
 		t.Fatalf("attended rows = %+v", rows)
@@ -330,7 +330,7 @@ func TestPostgresRunFinishedSkipsAMarkedIdleRun(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4706, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000004706', 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	idle := strings.Repeat("7", 32)
@@ -362,7 +362,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at, trigger_origin, settled_at
 ) VALUES (
-    $1, 1, 'cmd-'||$1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '4705', '4705', 'agent.execute.application.v1', 'v1', 'bundle-'||$1,
+    $1, 1, 'cmd-'||$1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004705', '00000000-0000-0000-0000-000000004705', 'agent.execute.application.v1', 'v1', 'bundle-'||$1,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'SUCCEEDED', 'RUNNING', now(), $2, now())`,
 			execution, origin); err != nil {
 			return err
@@ -394,7 +394,7 @@ func TestPostgresRunFinishedApprovalWaitNotifiedOnce(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4709, 'notify_and_wait')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000004709', 'notify_and_wait')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	paused := func(execution, message string) {
@@ -420,7 +420,7 @@ VALUES ($1::uuid, 1, $2::uuid, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() 
 INSERT INTO elitea_runtime.unattended_approval_actions (
     execution_id, interrupt_id, project_id, response_message_id, conversation_uuid, path, action,
     owner_user_id, trigger_origin, state, expires_at)
-VALUES ($1, 'i1', '00000000-0000-0000-0000-000000000001', '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81', $2::uuid, 'root', 'notify_and_wait', 4709, 'schedule',
+VALUES ($1, 'i1', '00000000-0000-0000-0000-000000000001', '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81', $2::uuid, 'root', 'notify_and_wait', '00000000-0000-0000-0000-000000004709', 'schedule',
         'WAITING', clock_timestamp() + interval '1 hour')`, notified, conversation); err != nil {
 		t.Fatal(err)
 	}

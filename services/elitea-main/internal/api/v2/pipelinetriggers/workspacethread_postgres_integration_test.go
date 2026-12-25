@@ -107,7 +107,7 @@ RETURNING id, id::text`, homeSchema), user).Scan(&conversationID, &conversationU
 	var participantID int64
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
-VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::bigint), '{}'::json)
+VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
 RETURNING id`, homeSchema), user).Scan(&participantID); err != nil {
 		t.Fatalf("seed user participant: %v", err)
 	}

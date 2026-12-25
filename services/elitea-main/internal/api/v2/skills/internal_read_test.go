@@ -138,16 +138,16 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 	permissions := permResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 		if projectID != skillTestProject7 {
 			// Actor in project 8 has no access in project 7, or foreign actor in project 7 denied.
-			if projectID == skillTestProject8 && user.UserID == "88" {
-				return auth.PermissionResolution{UserID: 88, Permissions: []string{"models.applications.skills.details"}}, nil
+			if projectID == skillTestProject8 && user.UserID == "00000000-0000-0000-0000-000000000088" {
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(88), Permissions: []string{"models.applications.skills.details"}}, nil
 			}
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
 		case "11", "12":
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.skills.details"}}, nil
 		case "13":
-			return auth.PermissionResolution{UserID: 13, Permissions: []string{"models.chat.conversations.list"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(13), Permissions: []string{"models.chat.conversations.list"}}, nil
 		default:
 			return auth.PermissionResolution{}, nil
 		}
@@ -159,9 +159,9 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		}
 		switch token {
 		case "elmrt_p7":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
 		case "elmrt_p8":
-			return auth.User{ID: "88", UserID: "88"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-8"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000088", UserID: "00000000-0000-0000-0000-000000000088"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-8"}, nil
 		default:
 			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
 		}
@@ -201,15 +201,15 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		authSetup func(*http.Request)
 		want      int
 	}{
-		{"owner_session", func(r *http.Request) { authtest.SignIn(r, "11") }, http.StatusOK},
-		{"member_session", func(r *http.Request) { authtest.SignIn(r, "12") }, http.StatusOK},
-		{"owner_token", func(r *http.Request) { authtest.BearerToken(r, "pat-owner", "11") }, http.StatusOK},
+		{"owner_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000011") }, http.StatusOK},
+		{"member_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000012") }, http.StatusOK},
+		{"owner_token", func(r *http.Request) { authtest.BearerToken(r, "pat-owner", "00000000-0000-0000-0000-000000000011") }, http.StatusOK},
 		{"run_token_matching_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p7") }, http.StatusOK},
-		{"foreign_project_token", func(r *http.Request) { authtest.BearerToken(r, "pat-foreign", "88") }, http.StatusForbidden},
-		{"foreign_project_session", func(r *http.Request) { authtest.SignIn(r, "88") }, http.StatusForbidden},
+		{"foreign_project_token", func(r *http.Request) { authtest.BearerToken(r, "pat-foreign", "00000000-0000-0000-0000-000000000088") }, http.StatusForbidden},
+		{"foreign_project_session", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000088") }, http.StatusForbidden},
 		{"run_token_wrong_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p8") }, http.StatusForbidden},
-		{"other_user_missing_permission", func(r *http.Request) { authtest.SignIn(r, "13") }, http.StatusForbidden},
-		{"forged_x_auth_headers_rejected", func(r *http.Request) { authtest.ForgeXAuth(r, "11") }, http.StatusUnauthorized},
+		{"other_user_missing_permission", func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000013") }, http.StatusForbidden},
+		{"forged_x_auth_headers_rejected", func(r *http.Request) { authtest.ForgeXAuth(r, "00000000-0000-0000-0000-000000000011") }, http.StatusUnauthorized},
 		{"unauthenticated", nil, http.StatusUnauthorized},
 	}
 	for _, tc := range cases {

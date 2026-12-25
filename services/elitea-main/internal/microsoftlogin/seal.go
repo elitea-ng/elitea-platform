@@ -22,7 +22,7 @@ var ErrCustodyIntegrity = errors.New("microsoftlogin: ciphertext does not match 
 // binding is everything a sealed value is bound to. A ciphertext copied to another
 // row, another user, another client or another scope does not open.
 type binding struct {
-	userID       int64
+	userID       objectids.UserID
 	projectID    objectids.ProjectID
 	credentialID string
 	credType     string

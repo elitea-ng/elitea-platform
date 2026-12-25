@@ -6,6 +6,7 @@
 
 use elitea_object_ids::ProjectId;
 use elitea_object_ids::ToolkitId;
+use elitea_object_ids::UserId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -114,10 +115,10 @@ async fn harness(memory_model: Option<&str>, refuse: Option<StatusCode>) -> Harn
         (TOKEN_SHARED, ProjectId::from_test_number(1)),
     ])
     .with_users(&[
-        (TOKEN_A, 10),
-        (TOKEN_A2, 11),
-        (TOKEN_B, 10),
-        (TOKEN_SHARED, 10),
+        (TOKEN_A, UserId::from_test_number(10)),
+        (TOKEN_A2, UserId::from_test_number(11)),
+        (TOKEN_B, UserId::from_test_number(10)),
+        (TOKEN_SHARED, UserId::from_test_number(10)),
     ])
     .with_shared_conversation(TOKEN_SHARED);
     let (address, server) = fake.clone().serve().await.expect("serve");

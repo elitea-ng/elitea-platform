@@ -58,7 +58,7 @@ func minterOver(repository tokenRepository) *CallbackTokenMinter {
 
 // v2Record is what the repository answers for a v2 create.
 func v2Record(id int64, uuid string) tokenRecord {
-	return tokenRecord{ID: id, UUID: uuidPointer(uuid), UserID: 11, Hashed: true, Bearer: "elitea_pat_5_secret"}
+	return tokenRecord{ID: id, UUID: uuidPointer(uuid), UserID: objectids.UserIDFromTestNumber(11), Hashed: true, Bearer: "elitea_pat_5_secret"}
 }
 
 func uuidPointer(value string) *string { return &value }
@@ -70,7 +70,7 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
 	minter := minterOver(repository)
 
-	token, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "deepwiki callback", time.Hour)
+	token, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "deepwiki callback", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestASubMinuteLifetimeIsRefused(t *testing.T) {
 	minter := minterOver(repository)
 
 	for _, lifetime := range []time.Duration{0, -time.Hour, 30 * time.Second, 59 * time.Second} {
-		if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", lifetime); !errors.Is(
+		if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "n", lifetime); !errors.Is(
 			err, ErrCallbackTokenRefused) {
 			t.Fatalf("lifetime %s was accepted: %v", lifetime, err)
 		}
@@ -123,7 +123,7 @@ func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
 	minter := minterOver(repository)
 
 	before := time.Now().UTC()
-	token, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", 5*time.Minute)
+	token, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "n", 5*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +142,12 @@ func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
 // that looks like a credential.
 func TestARowWithNoUUIDOrNoV2BearerGivesNoToken(t *testing.T) {
 	for name, record := range map[string]tokenRecord{
-		"no uuid":   {ID: 5, Hashed: true, Bearer: "elitea_pat_5_secret"},
-		"legacy":    {ID: 5, UUID: uuidPointer("u-1")},
-		"no bearer": {ID: 5, UUID: uuidPointer("u-1"), Hashed: true},
+		"no uuid":   {ID: objectids.TokenIDFromTestNumber(5), Hashed: true, Bearer: "elitea_pat_5_secret"},
+		"legacy":    {ID: objectids.TokenIDFromTestNumber(5), UUID: uuidPointer("u-1")},
+		"no bearer": {ID: objectids.TokenIDFromTestNumber(5), UUID: uuidPointer("u-1"), Hashed: true},
 	} {
 		minter := minterOver(&fakeTokenRepository{record: record})
-		if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", time.Hour); !errors.Is(
+		if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "n", time.Hour); !errors.Is(
 			err, ErrCallbackTokenRefused) {
 			t.Fatalf("%s: the row produced a bearer: %v", name, err)
 		}
@@ -163,7 +163,7 @@ func TestANonMemberGetsNoToken(t *testing.T) {
 	}
 	minter := minterOver(repository)
 
-	_, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "n", time.Hour)
+	_, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "n", time.Hour)
 	if !errors.Is(err, ErrCallbackTokenRefused) {
 		t.Fatalf("a non-member was issued a project-bound token: %v", err)
 	}
@@ -181,14 +181,14 @@ func TestRevokeDeletesTheRow(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
 	minter := minterOver(repository)
 
-	if err := minter.Revoke(context.Background(), 11, "u-1"); err != nil {
+	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), "u-1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(repository.deleted) != 1 || repository.deleted[0] != "u-1" {
 		t.Fatalf("deleted %v", repository.deleted)
 	}
 	// A revoke with nothing to revoke must not reach the database.
-	if err := minter.Revoke(context.Background(), 11, ""); !errors.Is(
+	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), ""); !errors.Is(
 		err, ErrCallbackTokenRefused) {
 		t.Fatalf("an empty uuid reached the store: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestTheNameSaysWhatAskedForIt(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
 	minter := minterOver(repository)
 
-	if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(7), "deepwiki callback (project 7)", time.Hour); err != nil {
+	if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "deepwiki callback (project 7)", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	name := repository.created[0].Name

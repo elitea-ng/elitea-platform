@@ -301,7 +301,7 @@ func (h *Handler) getVersions(ctx context.Context, projectID, applicationID stri
 		var name, status, agentType, instructions, rowDefaultVersionID string
 		var metaJSON []byte
 		var createdAt any
-		var authorID *int
+		var authorID *objectids.UserID
 		var authorEmail, authorName string
 		if err := rows.Scan(&id, &name, &status, &agentType, &createdAt,
 			&instructions, &metaJSON, &rowDefaultVersionID,
@@ -340,7 +340,7 @@ func (h *Handler) getVersions(ctx context.Context, projectID, applicationID stri
 		// resolve" (empty name/email, id still present) stay distinguishable.
 		if authorID != nil {
 			row["author"] = map[string]any{
-				"id": strconv.Itoa(*authorID), "email": authorEmail, "name": authorName,
+				"id": authorID.String(), "email": authorEmail, "name": authorName,
 			}
 		}
 		versions = append(versions, row)
@@ -379,7 +379,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	var instructions, welcomeMsg *string
 	var llmSettingsJSON, metaJSON, startersJSON, pipelineSettingsJSON []byte
 	var createdAt interface{}
-	var authorID *int
+	var authorID *objectids.UserID
 	var authorEmail, authorName string
 	var soulJSON, avatarPackJSON *string
 
@@ -474,7 +474,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	legacyTools, err := legacyApplicationTools(ctx, h.pool, s, versionID, map[string]any{"author_id": authorIDStr})
@@ -554,14 +554,14 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 // is what made every application in the prototype owned by user 1 regardless
 // of who created it. Token principals resolve to their owning user;
 // auth.User.OwningUserID never accepts a token id as an author.
-func principal(r *http.Request) (auth.User, int64, bool) {
+func principal(r *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	ownerID, ok := user.OwningUserID()
 	if !ok {
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, ownerID, true
 }
@@ -577,7 +577,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -590,13 +590,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	authorID, err := ownership.NewUserID(ownerID)
+	if err != nil {
+		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
+		return
+	}
 	req := applications.CreateRequest{
 		ProjectID:   projectID,
 		Name:        strVal(body, "name"),
 		Description: strVal(body, "description"),
 		Type:        strVal(body, "type"),
 		Icon:        strVal(body, "icon"),
-		AuthorID:    ownership.UserID(ownerID),
+		AuthorID:    authorID,
 	}
 
 	// The legacy runtime creates the first version alongside the application,
@@ -760,7 +765,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // the version row — the legacy runtime carries it inside meta alongside
 // step_limit — so it is folded into meta here, matching what the prototype's
 // raw SQL did.
-func versionFromBody(vBody map[string]any, authorID int64) *applications.Version {
+func versionFromBody(vBody map[string]any, authorID objectids.UserID) *applications.Version {
 	name, _ := vBody["name"].(string)
 	agentType, _ := vBody["agent_type"].(string)
 	instructions, _ := vBody["instructions"].(string)
@@ -981,7 +986,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 	if refuseMalformedIDs(w, applicationID, "") {
 		return
 	}
@@ -1216,9 +1221,9 @@ func (h *Handler) recordMarketplaceDismissal(ctx context.Context, projectID, app
 	if !projectOK || !applicationOK {
 		return
 	}
-	var by int64
+	var by objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
-		by, _ = strconv.ParseInt(user.ID, 10, 64)
+		by, _ = objectids.ParseUserID(user.ID)
 	}
 	if err := marketplace.MarkDismissed(ctx, h.pool, project, marketplace.KindAgent, objectids.ObjectID(application), by); err != nil {
 		slog.WarnContext(ctx, "marketplace: could not record the dismissal of a deleted agent",
@@ -1385,7 +1390,7 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 
 	if value, _ := body["agent_type"].(string); value != "" {
 		if _, accepted := agenttype.Normalize(value); accepted {
@@ -1739,7 +1744,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// list the caller sent: a duplicate name collapses to one row and a
 	// blank name is dropped, so echoing the request would over-report.
 	s, _ := tenantSchema(projectID)
-	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, strconv.FormatInt(ownerID, 10), h.versionTagsOrEmpty(r.Context(), s, versionID)))
+	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, ownerID.String(), h.versionTagsOrEmpty(r.Context(), s, versionID)))
 }
 
 // versionTagsOrEmpty reads the version's tags in the shape the legacy
@@ -2356,7 +2361,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	var instructions, welcomeMsg *string
 	var llmSettingsJSON, metaJSON, startersJSON, pipelineSettingsJSON []byte
 	var createdAt interface{}
-	var authorID *int
+	var authorID *objectids.UserID
 
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT v.id, v.application_id, v.name, v.status, v.created_at,
@@ -2460,7 +2465,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	// The legacy runtime's sub-agent rows, on a legacy-migrated tenant only

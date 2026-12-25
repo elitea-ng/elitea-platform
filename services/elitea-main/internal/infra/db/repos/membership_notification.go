@@ -31,8 +31,8 @@ func NewMembershipNotificationRepo(pool *pgxpool.Pool) *MembershipNotificationRe
 
 // membershipActor is meta.actor: who made the change.
 type membershipActor struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.UserID `json:"id"`
+	Name string           `json:"name"`
 }
 
 type chatUserAddedMeta struct {
@@ -93,7 +93,7 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 	if repo == nil || repo.pool == nil || len(rows) == 0 {
 		return nil
 	}
-	userIDs := make([]int64, 0, 2*len(rows))
+	userIDs := make([]objectids.UserID, 0, 2*len(rows))
 	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
@@ -102,7 +102,7 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
 
-	recipients := make([]int64, 0, len(rows))
+	recipients := make([]objectids.UserID, 0, len(rows))
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
@@ -134,7 +134,7 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 	if repo == nil || repo.pool == nil || len(rows) == 0 {
 		return nil
 	}
-	userIDs := make([]int64, 0, len(rows))
+	userIDs := make([]objectids.UserID, 0, len(rows))
 	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
@@ -143,7 +143,7 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
 
-	recipients := make([]int64, 0, len(rows))
+	recipients := make([]objectids.UserID, 0, len(rows))
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
@@ -169,12 +169,12 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 // legacy runtime created has no default for it (see
 // chat_mention_notification.go).
 func (repo *MembershipNotificationRepo) insertMembershipRows(
-	ctx context.Context, eventType notifications.EventType, projectIDs []objectids.ProjectID, userIDs []int64, metas []string,
+	ctx context.Context, eventType notifications.EventType, projectIDs []objectids.ProjectID, userIDs []objectids.UserID, metas []string,
 ) error {
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
-FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)
+FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS source(project_id, user_id, meta)
 JOIN public.auth_core__user AS account ON account.id = source.user_id
 WHERE account.email NOT LIKE '%@centry.user'
   AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS member
@@ -188,10 +188,10 @@ WHERE account.email NOT LIKE '%@centry.user'
 
 // userNames resolves display names, best effort: a row is worth writing
 // without one.
-func (repo *MembershipNotificationRepo) userNames(ctx context.Context, ids []int64) map[int64]string {
+func (repo *MembershipNotificationRepo) userNames(ctx context.Context, ids []objectids.UserID) map[objectids.UserID]string {
 	return lookupNames(ctx, repo, `
 SELECT account.id, coalesce(nullif(account.name, ''), account.email, '')
-FROM public.auth_core__user AS account WHERE account.id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user AS account WHERE account.id = ANY($1::uuid[])`, ids)
 }
 
 // projectNames resolves project names, best effort.

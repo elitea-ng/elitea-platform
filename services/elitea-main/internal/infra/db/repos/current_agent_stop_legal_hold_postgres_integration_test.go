@@ -55,7 +55,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 
 	if _, err := NewRetentionPolicyRepo(pool).CreateHold(t.Context(), retention.Hold{
-		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter", CreatedBy: 1,
+		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter", CreatedBy: objectids.UserIDFromTestNumber(1),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
 		ProjectID:         objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 	})
 	if err != nil || outcome.Deleted || outcome.Replay {

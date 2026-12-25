@@ -125,7 +125,7 @@ type forkFixture struct {
 func newForkFixture(t *testing.T) *forkFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	f := &forkFixture{pool: pool, repo: repo,
 		objects:     &forkObjects{objects: map[string][]byte{}},
@@ -147,10 +147,10 @@ func newForkFixture(t *testing.T) *forkFixture {
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1::uuid, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": 8}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000008"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::uuid, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
-	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::uuid, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
-	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {
+	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`, f.sourceID)
+	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {
 		t.Fatalf("pin the source: %v", err)
 	}
 	exec(`INSERT INTO p_00000000000000000000000000000001.chat_message_trace_step (message_group_id, kind, tool_name, text)
@@ -393,7 +393,7 @@ func TestForkOfAnInvisibleSourceOrAForeignMessageIs404(t *testing.T) {
 		}
 	}
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta ? 'forked_from' AND author_id <> 7`).Scan(&forks); err != nil {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta ? 'forked_from' AND author_id <> '00000000-0000-0000-0000-000000000007'`).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
 	if forks != 1 {
@@ -502,7 +502,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 		t.Fatalf("delete the source answered %d: %s", code, raw)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/attachments/00000000-0000-0000-0000-000000000001/"+forkUUID+"/notes.txt", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK || recorder.Body.String() != "hello notes" {
@@ -535,7 +535,7 @@ func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing
 	}
 
 	// A rename keeps the server's marker, and a create cannot forge one.
-	if _, err := f.repo.Update(asUser("7"), "00000000-0000-0000-0000-000000000001", forkUUID, conversations.Conversation{Meta: map[string]any{"steps_limit": 3}}); err != nil {
+	if _, err := f.repo.Update(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", forkUUID, conversations.Conversation{Meta: map[string]any{"steps_limit": 3}}); err != nil {
 		t.Fatal(err)
 	}
 	_, detail, _ = f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
@@ -773,7 +773,7 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 func TestForkCopiesTheAttachmentBytesBeforeItsTransaction(t *testing.T) {
 	f := newForkFixture(t)
 	calls := 0
-	_, err := f.repo.ForkConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", f.sourceUUID, conversations.ForkRequest{
+	_, err := f.repo.ForkConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", f.sourceUUID, conversations.ForkRequest{
 		CopyAttachments: func(ctx context.Context, copies []conversations.AttachmentCopy) error {
 			calls++
 			var open int
@@ -822,7 +822,7 @@ func TestAFailedForkDeletesTheObjectUnderTheKeyTheStoreWrote(t *testing.T) {
 	router := chi.NewRouter()
 	router.Post("/fork/{projectID}/{conversationID}", handler.Fork)
 	request := httptest.NewRequest(http.MethodPost, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code < 500 {

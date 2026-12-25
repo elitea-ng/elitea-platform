@@ -89,7 +89,7 @@ func TestArtifactGrantRepositoryGetByIDIsNotScopedByProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if row.ProjectID != objectids.ProjectIDFromTestNumber(7) {
-		t.Fatalf("row.ProjectID = %d, want 7 — the caller, not the query, is responsible for comparing this against the request's own projectID", row.ProjectID)
+		t.Fatalf("row.ProjectID = %s, want 7 — the caller, not the query, is responsible for comparing this against the request's own projectID", row.ProjectID)
 	}
 	if queries.getByIDArg != "grant-1" {
 		t.Fatalf("get-by-id arg = %q, want grant-1", queries.getByIDArg)

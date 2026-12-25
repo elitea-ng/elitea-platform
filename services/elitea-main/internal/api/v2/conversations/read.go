@@ -22,7 +22,7 @@ type ReadState struct {
 	ConversationID   objectids.ConversationID
 	ConversationUUID string
 	// ReaderID is the caller's user id: the only receiver of the read frame.
-	ReaderID int64
+	ReaderID objectids.UserID
 	// ReadAt is RFC 3339, UTC.
 	ReadAt            string
 	LastReadMessageID *int64
@@ -47,7 +47,7 @@ type ConversationReadMarker interface {
 // ReadEvents tells the reader's other devices about a new read marker
 // (conversationactivity.Notifier.Read). Optional.
 type ReadEvents interface {
-	Read(ctx context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, conversationUUID string, readAt string)
+	Read(ctx context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, conversationUUID string, readAt string)
 }
 
 // WithReadEvents wires the read frame. A nil value (or a typed nil) sends

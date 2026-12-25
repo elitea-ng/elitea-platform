@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 
@@ -259,20 +258,6 @@ func configurationNumber(encoded json.RawMessage) (int32, bool) {
 		return 0, false
 	}
 	return int32(parsed), true
-}
-
-// NarrowRowID converts a user number to the width the user id columns use, or
-// refuses. Only users are still numbers; projects and toolkits are GUIDs.
-//
-// Refusing rather than clamping: the columns are Postgres `integer`, so a
-// value above MaxInt32 cannot name a row, and truncating would silently
-// resolve a DIFFERENT user's credentials (CodeQL
-// go/incorrect-integer-conversion).
-func NarrowRowID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }
 
 // IsNull reports a literal JSON null.

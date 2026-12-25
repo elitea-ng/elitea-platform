@@ -43,10 +43,10 @@ import (
 // normalizes ID to the token's owner, and every authorization below must
 // follow the owner.
 var patRoutesTokens = map[string]auth.User{
-	"pat-member":    {ID: "4", UserID: "4", TokenID: "104", AuthType: "token"},
-	"pat-admin":     {ID: "3", UserID: "3", TokenID: "103", AuthType: "token"},
-	"pat-nonmember": {ID: "10", UserID: "10", TokenID: "110", AuthType: "token"},
-	"pat-ambiguous": {ID: "8", UserID: "4", TokenID: "104", AuthType: "token"},
+	"pat-member":    {ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
+	"pat-admin":     {ID: "00000000-0000-0000-0000-000000000003", UserID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000103", AuthType: "token"},
+	"pat-nonmember": {ID: "00000000-0000-0000-0000-000000000010", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000110", AuthType: "token"},
+	"pat-ambiguous": {ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
 }
 
 type patRoutesTokenValidator struct{}
@@ -119,13 +119,13 @@ ALTER TABLE centry.project ADD COLUMN owner_id BIGINT;
 
 -- PATs for the project admin (3) and the non-member (10).
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
-    (103, 3, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
-    (110, 10, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
+    ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000003', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000110', '00000000-0000-0000-0000-000000000010', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 
 -- The chat permission an AGENT execution's stream requires: the project admin
 -- role holds it, the editor role (user 4) does not.
 INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
-    (190, 10, 'models.chat.messages.create');
+    (190, '00000000-0000-0000-0000-000000000010', 'models.chat.messages.create');
 
 -- An agent execution's stream is also bound to the execution: only its
 -- starter (job.actor_id) or a reader of its conversation may observe it. The
@@ -141,7 +141,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, tenant_id, resource_project_id, projection_project_id,
     capability_id, desired_state, state, actor_id
 ) VALUES
-    ('agent-project-1', 1, '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '3');
+    ('agent-project-1', 1, '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '00000000-0000-0000-0000-000000000003');
 `); err != nil {
 		t.Fatal(err)
 	}

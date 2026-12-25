@@ -43,7 +43,7 @@ type MandateAttachment struct {
 	// MandateID is the attached mandate (Attach only).
 	MandateID string
 	// ActorID is the user who attaches or detaches.
-	ActorID int64
+	ActorID objectids.UserID
 }
 
 // UnattendedRunMandates is the PostgreSQL store of the attachments and the
@@ -199,7 +199,7 @@ ON CONFLICT (toolkit_id, index_name) DO UPDATE SET
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      []string{"origin." + string(a.Origin)},
-		PrincipalRef: auditUserRef(strconv.FormatInt(a.ActorID, 10)),
+		PrincipalRef: auditUserRef(a.ActorID.String()),
 		MandateRef:   mandateID,
 		ResourceType: string(a.Origin),
 		ResourceID:   target.ResourceID,

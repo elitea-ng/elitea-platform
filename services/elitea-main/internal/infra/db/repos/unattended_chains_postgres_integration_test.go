@@ -35,13 +35,13 @@ func (f fixedUnattendedSettings) Get(context.Context) (platformconfig.Unattended
 
 // seedLocalTurnConversation makes a conversation with the user and a model
 // participant in project 1.
-func seedLocalTurnConversation(t *testing.T, pool *pgxpool.Pool, user int64) string {
+func seedLocalTurnConversation(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) string {
 	t.Helper()
 	return seedLocalTurnConversationIn(t, pool, user, objectids.ProjectIDFromTestNumber(1))
 }
 
 // seedLocalTurnConversationIn is seedLocalTurnConversation in the named project.
-func seedLocalTurnConversationIn(t *testing.T, pool *pgxpool.Pool, user int64, project objectids.ProjectID) string {
+func seedLocalTurnConversationIn(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, project objectids.ProjectID) string {
 	t.Helper()
 	ctx := t.Context()
 	schema := dbtest.On(pool).Schema(dbtest.On(pool).CreateProject(t, project, "local turn project"))
@@ -53,7 +53,7 @@ VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC')
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	userMeta := `{"id": ` + strconv.FormatInt(user, 10) + `}`
+	userMeta := `{"id": ` + user.String() + `}`
 	for _, seed := range [][2]string{{"user", userMeta}, {"dummy", `{}`}} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 WITH p AS (
@@ -102,13 +102,13 @@ func int64Pointer(value int64) *int64 { return &value }
 func TestPostgresUnattendedLocalChainLimitAndLedger(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := t.Context()
-	const user int64 = 4601
+	var user = objectids.UserIDFromTestNumber(4601)
 	conversation := seedLocalTurnConversationIn(t, pool, user, localTurnProject)
 	service := newUnattendedLocalTurnService(t, pool, "a1")
 	const grantID = "0b7d1f6a-3c2e-4f8a-9d10-2a3b4c5d6e7f"
 	start := func(question string, root string) (localturn.StartOutcome, error) {
 		return service.Start(ctx, localturn.StartRequest{
-			ProjectID: localTurnProject, ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+			ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 			QuestionID: question, UserInput: "work",
 			Unattended: &unattended.Request{
 				GrantID: grantID, ChainRootExecutionID: root, ContinueStepLimit: true, HookAsks: true,
@@ -165,7 +165,7 @@ func TestPostgresUnattendedLocalChainLimitAndLedger(t *testing.T) {
 	}
 
 	committed, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "91"},
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000091"},
 		ExecutionID: second.ExecutionID, UserMessage: "work", AssistantMessage: "done",
 		HITLExchanges: []localturn.HITLExchange{
 			// The confirmed call: the commit writes no second decision row.
@@ -229,7 +229,7 @@ func TestPostgresUnattendedChainCheckIsOneStatement(t *testing.T) {
 	root := strings.Repeat("c", 32)
 	conversation := "5b9e7d3c-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
 	start := unattended.ChainStart{
-		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: 4611, ConversationUUID: conversation,
+		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: objectids.UserIDFromTestNumber(4611), ConversationUUID: conversation,
 		Origin: unattended.OriginCloud, TriggerOrigin: "manual",
 		Grant:  unattended.Grant{GrantID: "6c0e8a4b-2d3f-4a5b-9c6d-7e8f9a0b1c2d", ContinueStepLimit: true},
 		Limits: unattended.Limits{MaxContinuations: 1, Deadline: time.Hour},
@@ -257,7 +257,7 @@ func TestPostgresUnattendedChainCheckIsOneStatement(t *testing.T) {
 			defer func() { _ = tx.Rollback(ctx) }()
 			_, err = continueRunChain(ctx, tx, unattended.ChainContinue{
 				RootExecutionID: root, ExecutionID: strings.Repeat("d", 31) + strconv.Itoa(index),
-				Kind: unattended.LinkStepLimit, OwnerUserID: 4611, GrantID: start.Grant.GrantID,
+				Kind: unattended.LinkStepLimit, OwnerUserID: objectids.UserIDFromTestNumber(4611), GrantID: start.Grant.GrantID,
 				ProjectID: localTurnProject, ConversationUUID: conversation,
 			})
 			mu.Lock()
@@ -295,7 +295,7 @@ UPDATE elitea_runtime.run_chains SET max_continuations = 5, deadline = created_a
 	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = continueRunChain(ctx, tx, unattended.ChainContinue{
 		RootExecutionID: root, ExecutionID: strings.Repeat("e", 32), Kind: unattended.LinkStepLimit,
-		OwnerUserID: 4611, GrantID: start.Grant.GrantID, ProjectID: localTurnProject, ConversationUUID: conversation,
+		OwnerUserID: objectids.UserIDFromTestNumber(4611), GrantID: start.Grant.GrantID, ProjectID: localTurnProject, ConversationUUID: conversation,
 	})
 	var limit *unattended.ChainLimitError
 	if !errors.As(err, &limit) || limit.Limit != unattended.LimitDeadline {
@@ -304,7 +304,7 @@ UPDATE elitea_runtime.run_chains SET max_continuations = 5, deadline = created_a
 	// Another owner sees no chain.
 	_, err = continueRunChain(ctx, tx, unattended.ChainContinue{
 		RootExecutionID: root, ExecutionID: strings.Repeat("f", 32), Kind: unattended.LinkStepLimit,
-		OwnerUserID: 4612, GrantID: start.Grant.GrantID, ProjectID: localTurnProject, ConversationUUID: conversation,
+		OwnerUserID: objectids.UserIDFromTestNumber(4612), GrantID: start.Grant.GrantID, ProjectID: localTurnProject, ConversationUUID: conversation,
 	})
 	var refusal *unattended.RefusalError
 	if !errors.As(err, &refusal) || refusal.Reason != unattended.RefusedChainNotFound {
@@ -327,7 +327,7 @@ func TestPostgresUnattendedGrantApprovalNodeEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := startRunChain(ctx, tx, unattended.ChainStart{
-		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: 4621,
+		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: objectids.UserIDFromTestNumber(4621),
 		ConversationUUID: "8e2a0c6d-4f5b-4c7d-9e8f-9a0b1c2d3e4f", Origin: unattended.OriginCloud,
 		TriggerOrigin: "manual", Grant: grant, Limits: unattended.Limits{MaxContinuations: 1, Deadline: time.Hour},
 		ResponseMessageID: "9f3b1d7e-5a6c-4d8e-8f9a-0b1c2d3e4f5a",
@@ -369,7 +369,7 @@ func TestPostgresUnattendedGrantApprovalNodeEvent(t *testing.T) {
 	}
 	rows := readApprovalLedger(t, pool, root)
 	if len(rows) != 1 || rows[0].Outcome != ApprovalOutcomeApproved || rows[0].ActorUserID == nil ||
-		*rows[0].ActorUserID != 4621 || rows[0].Reason != unattended.ReasonUnattendedGrant ||
+		*rows[0].ActorUserID != objectids.UserIDFromTestNumber(4621) || rows[0].Reason != unattended.ReasonUnattendedGrant ||
 		rows[0].ToolName != "create_issue" || rows[0].Path != approvalPathRoot {
 		t.Fatalf("ledger = %+v", rows)
 	}
@@ -384,13 +384,13 @@ func TestPostgresUnattendedGrantApprovalNodeEvent(t *testing.T) {
 func TestPostgresUnattendedChainSweep(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := t.Context()
-	const user int64 = 4631
+	var user = objectids.UserIDFromTestNumber(4631)
 	conversation := seedLocalTurnConversationIn(t, pool, user, localTurnProject)
 	service := newUnattendedLocalTurnService(t, pool, "a3")
 	starts := make([]localturn.StartOutcome, 4)
 	for index := range starts {
 		started, err := service.Start(ctx, localturn.StartRequest{
-			ProjectID: localTurnProject, ActorUserID: user, TokenID: "93", ConversationUUID: conversation,
+			ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000093", ConversationUUID: conversation,
 			QuestionID: "31111111-2222-4333-8444-55555555555" + strconv.Itoa(index), UserInput: "work",
 			Unattended: &unattended.Request{GrantID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5" + strconv.Itoa(index)},
 		})
@@ -408,7 +408,7 @@ WHERE execution_id = $1`, starts[0].ExecutionID); err != nil {
 	}
 	// 1: committed 11 minutes ago without chain_outcome.
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "93"},
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000093"},
 		ExecutionID: starts[1].ExecutionID, UserMessage: "work", AssistantMessage: "done",
 	}); err != nil {
 		t.Fatal(err)
@@ -455,7 +455,7 @@ UPDATE elitea_runtime.run_chains SET deadline = created_at WHERE root_execution_
 	}
 	// A chain the sweep ended refuses a continuation.
 	_, err = service.Start(ctx, localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "93", ConversationUUID: conversation,
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000093", ConversationUUID: conversation,
 		QuestionID: "31111111-2222-4333-8444-555555555559", UserInput: "more",
 		Unattended: &unattended.Request{
 			GrantID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c51", ChainRootExecutionID: starts[1].ExecutionID,
@@ -477,7 +477,7 @@ func TestPostgresUnattendedChainSettleViewAndEndOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := startRunChain(ctx, tx, unattended.ChainStart{
-		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: 4641,
+		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: objectids.UserIDFromTestNumber(4641),
 		ConversationUUID: "0a4c2e8f-6b7d-4e9f-8a0b-1c2d3e4f5a6b", Origin: unattended.OriginCloud,
 		TriggerOrigin: "manual", Grant: unattended.Grant{GrantID: "2b5d3f9a-7c8e-4f0a-9b1c-2d3e4f5a6b7c"},
 		Limits: unattended.Limits{MaxContinuations: 1, Deadline: time.Hour},
@@ -515,7 +515,7 @@ func TestPostgresUnattendedChainReusedGrantIDIsRefused(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
 		if err := startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: 4612,
+			RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: objectids.UserIDFromTestNumber(4612),
 			ConversationUUID: "6c0f8e4d-2b3c-4d4e-9f5a-6b7c8d9e0f1a",
 			Origin:           unattended.OriginCloud, TriggerOrigin: "manual",
 			Grant:  unattended.Grant{GrantID: "7d1f9b5c-3e4a-4b6c-8d7e-8f9a0b1c2d3e", ContinueStepLimit: true},

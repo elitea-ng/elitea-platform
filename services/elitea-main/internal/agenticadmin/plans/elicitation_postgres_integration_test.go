@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,7 +47,7 @@ func (h *harness) endpoint() *endpoint {
 	on := func(context.Context) bool { return true }
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(h.pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
+		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
 	tools, err := adminmcp.NewTools(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
@@ -242,7 +243,7 @@ func TestAStateHoldsForItsPlanPersonClientAndTokenOnceAndForAWhile(t *testing.T)
 	for name, change := range map[string]func(*elicitation.Binding){
 		"plan":         func(b *elicitation.Binding) { b.PlanID = other.ID },
 		"approval":     func(b *elicitation.Binding) { b.ApprovalID = "ap_1" },
-		"person":       func(b *elicitation.Binding) { b.PersonID++ },
+		"person":       func(b *elicitation.Binding) { b.PersonID = objectids.UserIDFromTestNumber(987651) },
 		"client":       func(b *elicitation.Binding) { b.ClientID = "another.client" },
 		"grant":        func(b *elicitation.Binding) { b.TokenID += "1" },
 		"access token": func(b *elicitation.Binding) { b.AccessToken = elicitation.AccessTokenRef("two") },

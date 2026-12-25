@@ -35,7 +35,7 @@ func seedTranscript(t *testing.T, repo *ConversationsRepo) (numericID, conversat
 
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}

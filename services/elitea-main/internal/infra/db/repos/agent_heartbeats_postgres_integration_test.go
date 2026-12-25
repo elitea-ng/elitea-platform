@@ -100,14 +100,14 @@ SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jso
 	}
 	name := "team"
 	if personal {
-		name = "project_user_11"
+		name = "project_user_00000000-0000-0000-0000-000000000011"
 	}
 	if _, err := pool.Exec(t.Context(), tq(`
 SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), 100);
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 UPDATE centry.project SET name = '`)+name+tq(`' WHERE id = '00000000-0000-0000-0000-000000000001';
 INSERT INTO p_00000000000000000000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id, next_wake_at)
-VALUES ('00000000-0000-0000-0000-000000000031', TRUE, 11, clock_timestamp() - interval '1 minute');`)); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000031', TRUE, '00000000-0000-0000-0000-000000000011', clock_timestamp() - interval '1 minute');`)); err != nil {
 		t.Fatal(err)
 	}
 	// A new message of the team in the agent's conversation.
@@ -232,13 +232,13 @@ ORDER BY message.id`))
 		}
 		texts = append(texts, text)
 	}
-	return texts, h.count(`SELECT count(*) FROM centry.notifications WHERE user_id = 11 AND event_type = 'agent_heartbeat'`)
+	return texts, h.count(`SELECT count(*) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000000011' AND event_type = 'agent_heartbeat'`)
 }
 
 func (h *heartbeatHarness) attachMandate() {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = '00000000-0000-0000-0000-000000000031'`))
-	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 11)
+	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(11))
 }
 
 func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
@@ -260,7 +260,7 @@ func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
 	if !strings.Contains(request.User, "failed nightly build") || !strings.Contains(request.User, "Answer every open question") {
 		t.Fatalf("the digest lost its material: %s", request.User)
 	}
-	if !strings.HasPrefix(request.AttributionID, heartbeat.AttributionPrefix) || request.UserID != 11 {
+	if !strings.HasPrefix(request.AttributionID, heartbeat.AttributionPrefix) || request.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("triage request = %+v", request)
 	}
 	settings := h.settings()
@@ -319,17 +319,17 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 		t.Fatalf("starts = %d", len(h.starter.requests))
 	}
 	request := h.starter.requests[0]
-	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != 11 ||
+	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		request.ConversationUUID != *row.conversation || !strings.Contains(request.UserInput, "Read the build log") {
 		t.Fatalf("start request = %+v", request)
 	}
-	if h.starter.authority[0].SubjectUserID != 11 || h.starter.authority[0].MandateID == "" {
+	if h.starter.authority[0].SubjectUserID != objectids.UserIDFromTestNumber(11) || h.starter.authority[0].MandateID == "" {
 		t.Fatalf("authority = %+v", h.starter.authority[0])
 	}
 	if n := h.count(`
 SELECT count(*) FROM elitea_runtime.unattended_run_policies
 WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid AND trigger_origin = 'schedule'
-  AND on_approval_required = 'notify_and_wait' AND owner_user_id = 11 AND version_id = '00000000-0000-0000-0000-000000000042'`, *row.conversation); n != 1 {
+  AND on_approval_required = 'notify_and_wait' AND owner_user_id = '00000000-0000-0000-0000-000000000011' AND version_id = '00000000-0000-0000-0000-000000000042'`, *row.conversation); n != 1 {
 		t.Fatalf("notify_and_wait policy rows = %d", n)
 	}
 }
@@ -358,7 +358,7 @@ func TestAgentHeartbeat_MandateOfAnotherPersonDegrades(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	id := uuid.NewString()
-	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 99)
+	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(99))
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = $1::uuid`), id)
 	h.completer.answer = `{"decision":"act","reason":"r","message":"m"}`
 	h.scan()
@@ -371,7 +371,7 @@ func TestAgentHeartbeat_WakeLimitPausesUntilTheNextDay(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "limits": map[string]any{"wakes_per_day": 2}}, true)
 	for range 2 {
 		h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'no_op')`)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'no_op')`)
 	}
 	h.scan()
 	if len(h.completer.requests) != 0 {
@@ -397,7 +397,7 @@ func TestAgentHeartbeat_SpendLimitCountsTheTriageAndTheActRuns(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "limits": map[string]any{"spend_per_day_usd": 1.5}}, true)
 	wake := uuid.NewString()
 	h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome, execution_id)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'act', $2)`, wake, heartbeatTestExecution)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'act', $2)`, wake, heartbeatTestExecution)
 	for _, spend := range []struct {
 		id  string
 		usd float64
@@ -405,7 +405,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-00
 		h.exec(`
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), '00000000-0000-0000-0000-000000000001', 11, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, spend.id, spend.usd)
+VALUES (now(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, spend.id, spend.usd)
 	}
 	day, err := h.store.DayEnvelope(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, h.now.Add(-time.Hour))
 	if err != nil {
@@ -427,7 +427,7 @@ func TestAgentHeartbeat_ActLimitDegradesToNotify(t *testing.T) {
 	h.attachMandate()
 	for range 2 {
 		h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome, execution_id)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'act', $1)`, heartbeatTestExecution)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'act', $1)`, heartbeatTestExecution)
 	}
 	h.completer.answer = `{"decision":"act","reason":"r","message":"Do it."}`
 	h.scan()
@@ -479,7 +479,7 @@ VALUES ('maintenance', 'maintenance_enabled', 'true'::jsonb, now() AT TIME ZONE 
 		t.Fatalf("pass in maintenance = %+v", result)
 	}
 	h.exec(`DELETE FROM centry.platform_config`)
-	if err := h.store.SetProjectEnabled(t.Context(), objectids.ProjectIDFromTestNumber(1), 11, false); err != nil {
+	if err := h.store.SetProjectEnabled(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11), false); err != nil {
 		t.Fatal(err)
 	}
 	h.scan()
@@ -507,13 +507,13 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = 'mediu
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals, release_id)
-VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'published', 'medium', '00000000-0000-0000-0000-000000000041', 'v1', 'Reviewed.', 7, 1, $1)`, releaseID)
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'published', 'medium', '00000000-0000-0000-0000-000000000041', 'v1', 'Reviewed.', '00000000-0000-0000-0000-000000000007', 1, $1)`, releaseID)
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
 	h.scan()
 	if len(h.completer.requests) != 1 {
 		t.Fatalf("a reviewed medium-tier agent did not wake: %+v", h.settings())
 	}
-	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), 11)
+	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.UserIDFromTestNumber(11))
 	if err != nil || governance.Tier != "medium" || governance.Personal {
 		t.Fatalf("governance = %+v, %v", governance, err)
 	}
@@ -526,18 +526,18 @@ func TestAgentHeartbeat_HistoryAndSettingsRoundTrip(t *testing.T) {
 	if err != nil || total != 1 || len(entries) != 1 || entries[0].Outcome != heartbeat.OutcomeNoOp {
 		t.Fatalf("history = %+v %d %v", entries, total, err)
 	}
-	saved, err := h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: 11, ActorID: 11})
+	saved, err := h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: objectids.UserIDFromTestNumber(11), ActorID: objectids.UserIDFromTestNumber(11)})
 	if err != nil || saved.Enabled {
 		t.Fatalf("disable = %+v %v", saved, err)
 	}
 	mandateID := uuid.NewString()
 	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{
-		Enabled: true, OwnerUserID: 11, MandateID: &mandateID, ActorID: 11,
+		Enabled: true, OwnerUserID: objectids.UserIDFromTestNumber(11), MandateID: &mandateID, ActorID: objectids.UserIDFromTestNumber(11),
 	})
 	if err != nil || !saved.Enabled || saved.MandateID == nil || *saved.MandateID != mandateID || saved.NextWakeAt.After(time.Now().Add(time.Minute)) {
 		t.Fatalf("enable = %+v %v", saved, err)
 	}
-	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: 11, ClearMandate: true})
+	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: objectids.UserIDFromTestNumber(11), ClearMandate: true})
 	if err != nil || saved.MandateID != nil {
 		t.Fatalf("clear mandate = %+v %v", saved, err)
 	}
@@ -575,7 +575,7 @@ func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, meta, created_at)
-VALUES (gen_random_uuid(), 'home', 11, 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
+VALUES (gen_random_uuid(), 'home', '00000000-0000-0000-0000-000000000011', 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'home'`))
@@ -595,10 +595,10 @@ func TestAgentHeartbeat_TheDigestSkipsOthersPrivateChats(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, meta, created_at) VALUES
-    ('00000000-0000-4000-8000-000000000090', 'private of 12', 12, TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-4000-8000-000000000091', 'shared by 12', 12, FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
+    ('00000000-0000-4000-8000-000000000090', 'private of 12', '00000000-0000-0000-0000-000000000012', TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-4000-8000-000000000091', 'shared by 12', '00000000-0000-0000-0000-000000000012', FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (95, gen_random_uuid(), 'user', '{"id":12}'::jsonb);
+    (95, gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb);
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('00000000-0000-4000-8000-000000000090', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000090', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-4000-8000-000000000091', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000091', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC');`))

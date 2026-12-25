@@ -26,12 +26,12 @@ func TestCurrentQuestionMetaCarriesMentions(t *testing.T) {
 	if got := string(currentQuestionMeta("", nil, false)); got != `{}` {
 		t.Fatalf("an ordinary message's meta = %s, want {}", got)
 	}
-	meta := decodeQuestionMeta(t, currentQuestionMeta("31df012a-300d-4722-9be2-521d987c63a8", []int64{12, 99}, true))
+	meta := decodeQuestionMeta(t, currentQuestionMeta("31df012a-300d-4722-9be2-521d987c63a8", []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(99)}, true))
 	if meta["interaction_uuid"] != "31df012a-300d-4722-9be2-521d987c63a8" || meta["mentions_everyone"] != true {
 		t.Fatalf("meta = %v", meta)
 	}
 	ids, _ := meta["mentioned_user_ids"].([]any)
-	if len(ids) != 2 || ids[0] != float64(12) || ids[1] != float64(99) {
+	if len(ids) != 2 || ids[0] != "00000000-0000-0000-0000-000000000012" || ids[1] != "00000000-0000-0000-0000-000000000099" {
 		t.Fatalf("mentioned_user_ids = %v, want [12 99] in the order tagged", meta["mentioned_user_ids"])
 	}
 }
@@ -54,7 +54,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := validCurrentApplicationStartRequest()
-	request.MentionedUserIDs = []int64{12, 13}
+	request.MentionedUserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}
 
 	if _, err := service.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentApplication() error = %v", err)
@@ -64,7 +64,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 	}
 	meta := decodeQuestionMeta(t, admissions.requests[0].CurrentTurn.QuestionMeta)
 	ids, _ := meta["mentioned_user_ids"].([]any)
-	if len(ids) != 2 || ids[0] != float64(12) || ids[1] != float64(13) || meta["interaction_uuid"] != request.InteractionUUID {
+	if len(ids) != 2 || ids[0] != "00000000-0000-0000-0000-000000000012" || ids[1] != "00000000-0000-0000-0000-000000000013" || meta["interaction_uuid"] != request.InteractionUUID {
 		t.Fatalf("question meta = %v, want the mentions and the interaction uuid", meta)
 	}
 	if _, present := meta["mentions_everyone"]; present {

@@ -36,7 +36,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, ToolkitId, UserId};
 use elitea_trace_grpc::TraceClient;
 use moka::future::Cache;
 use sha2::{Digest as _, Sha256};
@@ -71,7 +71,7 @@ pub const PROJECT_OWNER: &str = "project";
 
 /// The `owner` payload value of one user's personal memory.
 #[must_use]
-pub fn user_owner(user_id: i64) -> String {
+pub fn user_owner(user_id: UserId) -> String {
     format!("user:{user_id}")
 }
 
@@ -206,19 +206,19 @@ impl MemoryIntent {
 }
 
 impl TokenGrant {
-    /// The user the token was minted for: the id of a `user:<id>` principal
+    /// The user the token was minted for: the GUID of a `user:<GUID>` principal
     /// of a WORKER CLAIM token. An engine callback token has no user identity
-    /// for memory, whatever its principal says.
+    /// for memory, whatever its principal says. A principal whose text is not
+    /// the canonical GUID of a user names no user.
     #[must_use]
-    pub fn memory_user(&self) -> Option<i64> {
+    pub fn memory_user(&self) -> Option<UserId> {
         if self.kind != pb::TokenKind::WorkerClaim {
             return None;
         }
         self.principal
             .strip_prefix("user:")
-            .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
-            .and_then(|id| id.parse::<i64>().ok())
-            .filter(|id| *id > 0)
+            .and_then(|id| id.parse::<UserId>().ok())
+            .filter(|id| id.is_valid())
     }
 
     /// Whether the token may use `source`.
@@ -1119,7 +1119,7 @@ mod tests {
     fn grant(project_id: u128, expires_at_unix: i64) -> TokenGrant {
         TokenGrant {
             project_id: ProjectId::from_test_number(project_id),
-            principal: "user:1".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000001".to_owned(),
             kind: pb::TokenKind::EngineCallback,
             expires_at_unix,
             sources: vec![pb::Source::Deepwiki],
@@ -1288,7 +1288,7 @@ mod tests {
         let answer = |kind: pb::TokenKind, unbound| pb::IntrospectTokenResponse {
             active: true,
             project_id: text(7),
-            principal: "user:42".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000042".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,
             allowed_sources: vec![pb::Source::ToolkitIndex as i32],
@@ -1393,7 +1393,7 @@ mod tests {
         let response = pb::IntrospectTokenResponse {
             active: true,
             project_id: text(7),
-            principal: "user:1".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000001".to_owned(),
             kind: pb::TokenKind::WorkerClaim as i32,
             expires_at_unix: now + 60,
             // toolkit_index, then a source a future elitea-main might add.
@@ -1884,7 +1884,7 @@ mod tests {
         let good = pb::IntrospectTokenResponse {
             active: true,
             project_id: text(7),
-            principal: "user:1".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000001".to_owned(),
             kind: pb::TokenKind::EngineCallback as i32,
             expires_at_unix: 2_000,
             allowed_sources: vec![pb::Source::Deepwiki as i32],
@@ -2000,13 +2000,13 @@ mod tests {
         };
         // A user's personal scope is their id; the project scope is the literal.
         assert_eq!(
-            claim("user:42", true)
+            claim("user:00000000-0000-0000-0000-000000000042", true)
                 .owner_of(MEMORY, PERSONAL)
                 .expect("owner"),
-            Some("user:42".to_owned())
+            Some("user:00000000-0000-0000-0000-000000000042".to_owned())
         );
         assert_eq!(
-            claim("user:42", true)
+            claim("user:00000000-0000-0000-0000-000000000042", true)
                 .owner_of(MEMORY, PROJECT)
                 .expect("owner"),
             Some("project".to_owned())
@@ -2019,6 +2019,9 @@ mod tests {
             "user:-3",
             "user:4x",
             "user:042 ",
+            "user:42",
+            "user:00000000-0000-0000-0000-000000000000",
+            "user:0000000A-0000-0000-0000-000000000042",
             "42",
             "",
         ] {
@@ -2039,7 +2042,7 @@ mod tests {
             );
         }
         // A claim in a conversation with several people has no personal scope.
-        let status = claim("user:42", false)
+        let status = claim("user:00000000-0000-0000-0000-000000000042", false)
             .owner_of(MEMORY, PERSONAL)
             .expect_err("shared");
         assert!(
@@ -2048,7 +2051,11 @@ mod tests {
                 .starts_with("memory.personal_shared_conversation")
         );
         // An engine callback token has no user identity for memory.
-        let callback = Caller::Token(memory_grant("user:42", pb::TokenKind::EngineCallback, true));
+        let callback = Caller::Token(memory_grant(
+            "user:00000000-0000-0000-0000-000000000042",
+            pb::TokenKind::EngineCallback,
+            true,
+        ));
         assert!(callback.owner_of(MEMORY, PERSONAL).is_err());
         // An administrator has no memory owner at all.
         let admin = Caller::Admin("dns:elitea-main".to_owned());
@@ -2060,14 +2067,14 @@ mod tests {
         }
         // The scope is required for memory and refused for every other source.
         assert_eq!(
-            claim("user:42", true)
+            claim("user:00000000-0000-0000-0000-000000000042", true)
                 .owner_of(MEMORY, 0)
                 .expect_err("required")
                 .code(),
             tonic::Code::InvalidArgument
         );
         assert_eq!(
-            claim("user:42", true)
+            claim("user:00000000-0000-0000-0000-000000000042", true)
                 .owner_of(MEMORY, 9)
                 .expect_err("unknown")
                 .code(),
@@ -2075,11 +2082,13 @@ mod tests {
         );
         for source in [pb::Source::ToolkitIndex as i32, pb::Source::Deepwiki as i32] {
             assert_eq!(
-                claim("user:42", true).owner_of(source, 0).expect("none"),
+                claim("user:00000000-0000-0000-0000-000000000042", true)
+                    .owner_of(source, 0)
+                    .expect("none"),
                 None
             );
             assert_eq!(
-                claim("user:42", true)
+                claim("user:00000000-0000-0000-0000-000000000042", true)
                     .owner_of(source, PROJECT)
                     .expect_err("scope")
                     .code(),
@@ -2090,7 +2099,11 @@ mod tests {
 
     #[test]
     fn a_memory_binding_names_the_toolkit_and_requires_it() {
-        let claim = Caller::Token(memory_grant("user:42", pb::TokenKind::WorkerClaim, true));
+        let claim = Caller::Token(memory_grant(
+            "user:00000000-0000-0000-0000-000000000042",
+            pb::TokenKind::WorkerClaim,
+            true,
+        ));
         let binding = claim
             .memory_binding(MEMORY, PROJECT, &toolkit_text(9), false)
             .expect("binding")
@@ -2135,7 +2148,11 @@ mod tests {
         // write-after-read refusal; the precheck does not judge them.
         let cached = Caller::Token(TokenGrant {
             project_memory_write_refused: true,
-            ..memory_grant("user:42", pb::TokenKind::WorkerClaim, false)
+            ..memory_grant(
+                "user:00000000-0000-0000-0000-000000000042",
+                pb::TokenKind::WorkerClaim,
+                false,
+            )
         });
         assert!(
             cached
@@ -2177,7 +2194,7 @@ mod tests {
         let answer = |kind: pb::TokenKind| pb::IntrospectTokenResponse {
             active: true,
             project_id: text(7),
-            principal: "user:42".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000042".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,
             allowed_sources: vec![pb::Source::Memory as i32],
@@ -2208,7 +2225,7 @@ mod tests {
         let answer = |kind: pb::TokenKind, personal| pb::IntrospectTokenResponse {
             active: true,
             project_id: text(7),
-            principal: "user:42".to_owned(),
+            principal: "user:00000000-0000-0000-0000-000000000042".to_owned(),
             kind: kind as i32,
             expires_at_unix: 2_000,
             allowed_sources: vec![pb::Source::Memory as i32],

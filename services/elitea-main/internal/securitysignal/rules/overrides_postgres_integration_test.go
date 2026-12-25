@@ -19,12 +19,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const ruleAuthor = int64(42)
+var ruleAuthor = objectids.UserIDFromTestNumber(42)
 
 // rulesFixture is one replica whose evaluator reads the override cache, the
 // manager that saves through it, and the audit observer that raises

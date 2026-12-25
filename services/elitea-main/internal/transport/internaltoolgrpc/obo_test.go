@@ -47,7 +47,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 
 	readToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             4,
@@ -129,7 +129,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	checker.verdict.Epoch = 4
 	otherReadToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-2",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             4,
@@ -161,7 +161,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 	// while InvokeToolkit preserves actor/claim bearer on downstream HTTP request.
 	runToken, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "grpc-ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead, mcp.OBOOpRun},
 		Epoch:             4,

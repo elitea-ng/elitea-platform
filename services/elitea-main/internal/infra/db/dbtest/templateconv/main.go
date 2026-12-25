@@ -4,9 +4,10 @@
 //
 //  1. the legacy-era schema, every migration and the conversion in place, as
 //     internal/freshdb does them (the fresh mode of elitea-migrate upgrade);
-//  2. between the two, the one project that the legacy-era schema creates gets
-//     the GUID that the tests expect (objectids.ProjectIDFromTestNumber(1)),
-//     before anything reads it.
+//  2. between the two, the one project and the one account that the legacy-era
+//     schema creates get the GUIDs that the tests expect
+//     (objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(1)),
+//     before anything reads them.
 //
 // It is a command of its own, not a package, because the conversion needs
 // internal/guidswitch, which needs internal/infra/db/repos: a test helper that
@@ -51,6 +52,9 @@ func run(ctx context.Context) error {
 	return freshdb.Build(ctx, pool, quiet, func(ctx context.Context, pool *pgxpool.Pool) error {
 		if _, err := pool.Exec(ctx, `UPDATE centry.project SET uuid = $1 WHERE id = 1`, objectids.ProjectIDFromTestNumber(1)); err != nil {
 			return fmt.Errorf("give the default project its test GUID: %w", err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET uuid = $1 WHERE id = 1`, objectids.UserIDFromTestNumber(1)); err != nil {
+			return fmt.Errorf("give the seed account its test GUID: %w", err)
 		}
 		return nil
 	})

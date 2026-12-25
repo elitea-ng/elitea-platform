@@ -81,7 +81,7 @@ func personsNewQuestion(admission agentexecutionapp.Admission) bool {
 // automatic continuation: the gate then refuses as before. The caller holds
 // the locks of lockEarlierAnswers.
 func supersedeAutomaticContinuations(
-	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, actorUserID objectids.UserID,
 ) (bool, []resolvedNotice, error) {
 	rows, err := tx.Query(ctx, `
 SELECT response.id, response.uuid::text, response.reply_to_id, response.conversation_id,
@@ -226,7 +226,7 @@ ORDER BY chain.root_execution_id`, conversationUUID)
 // closes are left to the reload. A message that the
 // admission then refuses has stopped the continuation all the same.
 func (repository *CurrentAgentStartRepository) stopAutomaticContinuation(
-	ctx context.Context, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string, actorUserID objectids.UserID,
 ) (bool, error) {
 	var stopped bool
 	err := repository.projects.WithinProjectTx(ctx, projectID,

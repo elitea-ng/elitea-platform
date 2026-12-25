@@ -50,7 +50,7 @@ WHERE id = $1::bigint`, created.ID, minutesAgo); err != nil {
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'recall reservation', $1::int, 'elitea', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'recall reservation', $1::uuid, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id`, userID).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -59,7 +59,7 @@ RETURNING id`, userID).Scan(&conversationID); err != nil {
 		var participantID int
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
-VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::int), '{}'::json)
+VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
 RETURNING id`, mustParseInt64(t, owner)).Scan(&participantID); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}

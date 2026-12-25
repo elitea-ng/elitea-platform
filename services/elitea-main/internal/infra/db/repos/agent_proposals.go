@@ -16,6 +16,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -125,8 +126,8 @@ func (s *AgentProposals) ResolveProposeAgentRun(ctx context.Context, projectID o
 	if err != nil {
 		return storage.ProposeAgentRun{}, fmt.Errorf("agent proposals: read the run: %w", err)
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() {
 		return storage.ProposeAgentRun{}, storage.ErrContentRejected
 	}
 	run := storage.ProposeAgentRun{
@@ -268,7 +269,7 @@ type AgentProposal struct {
 	ProjectID             objectids.ProjectID          `json:"project_id"`
 	ProposerApplicationID objectids.ApplicationID      `json:"proposer_application_id"`
 	ProposerName          string                       `json:"proposer_name"`
-	ProposedForUserID     int64                        `json:"proposed_for_user_id"`
+	ProposedForUserID     objectids.UserID             `json:"proposed_for_user_id"`
 	ExecutionID           string                       `json:"execution_id"`
 	ConversationUUID      *string                      `json:"conversation_uuid"`
 	EphemeralAgentID      string                       `json:"ephemeral_agent_id"`
@@ -278,7 +279,7 @@ type AgentProposal struct {
 	MemorySeeds           []agentproposal.Seed         `json:"memory_seeds"`
 	ToolCategories        []agentproposal.ToolCategory `json:"tool_categories"`
 	Status                string                       `json:"status"`
-	DecidedByUserID       *int64                       `json:"decided_by_user_id"`
+	DecidedByUserID       *objectids.UserID            `json:"decided_by_user_id"`
 	DecidedAt             *time.Time                   `json:"decided_at"`
 	CreatedApplicationID  *objectids.ApplicationID     `json:"created_application_id"`
 	CreatedAt             time.Time                    `json:"created_at"`
@@ -326,7 +327,7 @@ func scanProposal(row pgx.Row) (AgentProposal, error) {
 		steps                     *int64
 		inputTokens, outputTokens *int64
 		startedAt, finishedAt     *time.Time
-		decidedBy                 *int64
+		decidedBy                 *objectids.UserID
 		createdApp                *objectids.ApplicationID
 		decidedAt                 *time.Time
 		conversationUUID          *string
@@ -474,7 +475,7 @@ WHERE p.project_id = $1 AND p.id = $2`, schema, proposalColumns, proposalEvidenc
 
 // DismissProposal dismisses an open proposal. Its spec is suppressed for
 // the proposing agent for SuppressFor from now.
-func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID int64) error {
+func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID) error {
 	return s.decide(ctx, projectID, proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_proposals
@@ -489,7 +490,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 // proposal, its first version written by the caller, and linked to no other
 // proposal (ErrNotYourNewAgent otherwise). The new agent's registry row is
 // the create route's own (tier low); nothing here sets a tier.
-func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error {
+func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, applicationID objectids.ApplicationID) error {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
@@ -523,7 +524,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 	}, "agent.proposal.created")
 }
 
-func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
+func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `
@@ -545,7 +546,7 @@ SELECT status FROM elitea_lifecycle.agent_proposals WHERE project_id = $1 AND id
 		if tag.RowsAffected() != 1 {
 			return ErrProposalDecided
 		}
-		return s.append(ctx, tx, projectID, action, "user:"+strconv.FormatInt(userID, 10), strconv.FormatInt(proposalID, 10), "")
+		return s.append(ctx, tx, projectID, action, userref.Ref(userID), strconv.FormatInt(proposalID, 10), "")
 	})
 }
 
@@ -562,7 +563,7 @@ type CopiedMemory struct {
 // entries; both are a person's decision, so nothing waits for review. The
 // agent memory limit applies as for any write: the oldest unpinned episodes
 // past it are archived in the same transaction (AgentMemory.enforceLimit).
-func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, entries []CopiedMemory, action string, resource string) (int, error) {
+func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, entries []CopiedMemory, action string, resource string) (int, error) {
 	if len(entries) == 0 {
 		return 0, nil
 	}
@@ -612,7 +613,7 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 		if err := limiter.enforceLimit(ctx, tx, schema, applicationID); err != nil {
 			return err
 		}
-		return s.append(ctx, tx, projectID, action, "user:"+strconv.FormatInt(userID, 10), resource, "")
+		return s.append(ctx, tx, projectID, action, userref.Ref(userID), resource, "")
 	})
 	if err != nil {
 		return 0, err
@@ -624,7 +625,7 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 // of the source agent: its first version written by the caller, with the
 // fork provenance (meta parent_entity_id, parent_project_id) naming the
 // source. Copy to project only writes memory into such an agent.
-func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
+func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, err

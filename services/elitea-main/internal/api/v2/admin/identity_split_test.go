@@ -18,7 +18,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +25,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -61,7 +62,7 @@ var (
 type splitResolver []string
 
 func (s splitResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 7, Permissions: append([]string(nil), s...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: append([]string(nil), s...)}, nil
 }
 
 /* ── fakes ─────────────────────────────────────────────────────────────── */
@@ -146,7 +147,7 @@ func (s *splitSCIMClients) AccessTokenTTL() time.Duration       { return time.Ho
 type splitBindings struct{}
 
 func (splitBindings) ListGroups(context.Context, scimdirectory.Filter, int, int) ([]scimdirectory.Group, int, error) {
-	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: objectids.ProjectIDFromTestNumber(1), RoleName: "viewer"}}, 1, nil
+	return []scimdirectory.Group{{ID: objectids.ScimGroupIDFromTestNumber(1), DisplayName: "Team", ProjectID: objectids.ProjectIDFromTestNumber(1), RoleName: "viewer"}}, 1, nil
 }
 
 func (splitBindings) ProjectRoleNames(context.Context, objectids.ProjectID) ([]string, error) {
@@ -156,13 +157,13 @@ func (splitBindings) ProjectRoleNames(context.Context, objectids.ProjectID) ([]s
 func (splitBindings) CreateBindingChecked(
 	context.Context, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
-	return scimdirectory.Group{ID: 2}, nil
+	return scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(2)}, nil
 }
 
 func (splitBindings) UpdateBindingChecked(
 	context.Context, int64, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
-	return scimdirectory.Group{ID: 1}, nil
+	return scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(1)}, nil
 }
 
 func (splitBindings) DeleteBindingChecked(context.Context, int64, int64, scimdirectory.BindingCheck) error {

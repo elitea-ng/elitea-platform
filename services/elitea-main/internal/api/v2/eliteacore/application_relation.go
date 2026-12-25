@@ -57,7 +57,7 @@ func insertApplicationToolReference(
 	ctx context.Context, q relationQuerier, schema string,
 	parentVersionID objectids.ApplicationVersionID, name string,
 	childAppID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID,
-	ownerProjectID objectids.ProjectID, authorID int64,
+	ownerProjectID objectids.ProjectID, authorID objectids.UserID,
 ) error {
 	settingsJSON, err := json.Marshal(map[string]any{
 		"application_id":         childAppID,
@@ -296,7 +296,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		// FOR SHARE: a re-point of this version (delete with a replacement)
 		// locks it FOR UPDATE, so it cannot move a reference it never walked.
 		var childName string
-		var childAuthorID int64
+		var childAuthorID objectids.UserID
 		var childHasSwarm bool
 		err = transaction.QueryRow(ctx, fmt.Sprintf(`
 			SELECT app.name, version.author_id, %s

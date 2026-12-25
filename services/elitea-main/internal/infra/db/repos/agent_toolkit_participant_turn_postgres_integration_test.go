@@ -24,7 +24,7 @@ const toolkitTurnConversation = "10000000-0000-4000-8000-000000000032"
 func toolkitTurnRequest() agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
 		ProjectID:           objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:         11,
+		ActorUserID:         objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    toolkitTurnConversation,
 		TargetParticipantID: 30,
 		QuestionID:          "50000000-0000-4000-8000-000000000351",
@@ -159,7 +159,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 	seedCurrentAgentContinuationSchema(t, pool)
 	request := agentexecutionapp.CurrentAdhocStartRequest{
 		ProjectID:           objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:         11,
+		ActorUserID:         objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    toolkitTurnConversation,
 		TargetParticipantID: 23,
 		QuestionID:          "50000000-0000-4000-8000-000000000352",

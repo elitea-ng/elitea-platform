@@ -112,7 +112,7 @@ var GuardrailNoticeOutcomes = guardrailoutcome.NoticeOutcomes()
 // guardrail entries, not by the number of requests. Oldest group first; verdicts
 // written in one statement share occurred_at, so the first row id breaks the tie
 // in write order.
-func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
+func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,

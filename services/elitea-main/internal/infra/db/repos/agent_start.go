@@ -446,7 +446,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				row, queryErr := queries.ResolveCurrentApplicationTurn(
 					ctx,
 					sqlcgen.ResolveCurrentApplicationTurnParams{
-						ActorUserID:         request.ActorUserID,
+						ActorUserID:         objectids.PG(request.ActorUserID),
 						TargetParticipantID: targetParticipantID,
 						QuestionID:          questionID,
 						ConversationID:      conversationUUID,
@@ -1003,7 +1003,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				row, queryErr := queries.ResolveCurrentAdhocTurn(
 					ctx,
 					sqlcgen.ResolveCurrentAdhocTurnParams{
-						ActorUserID: request.ActorUserID, TargetParticipantID: int32(request.TargetParticipantID),
+						ActorUserID: objectids.PG(request.ActorUserID), TargetParticipantID: int32(request.TargetParticipantID),
 						ProjectID: objectids.PG(projectID), QuestionID: questionID, ConversationID: conversationUUID,
 					},
 				)
@@ -1097,7 +1097,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentRegeneration(
 			row, queryErr := queries.ResolveCurrentRegeneration(
 				ctx,
 				sqlcgen.ResolveCurrentRegenerationParams{
-					ActorUserID: request.ActorUserID, ProjectID: objectids.PG(projectID),
+					ActorUserID: objectids.PG(request.ActorUserID), ProjectID: objectids.PG(projectID),
 					ResponseMessageID: responseMessageID,
 				},
 			)
@@ -1191,7 +1191,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 					return errors.New("current static continuation query is unavailable")
 				}
 				if request.StaticTools {
-					row, queryErr := queries.ResolveCurrentStaticToolContinuation(ctx, sqlcgen.ResolveCurrentStaticToolContinuationParams{ActorUserID: request.ActorUserID, ProjectID: projectID, ConversationID: conversationUUID, ResponseMessageID: responseMessageID})
+					row, queryErr := queries.ResolveCurrentStaticToolContinuation(ctx, sqlcgen.ResolveCurrentStaticToolContinuationParams{ActorUserID: objectids.PG(request.ActorUserID), ProjectID: projectID, ConversationID: conversationUUID, ResponseMessageID: responseMessageID})
 					if errors.Is(queryErr, pgx.ErrNoRows) {
 						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
 					}
@@ -1213,7 +1213,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 					return nil
 				}
 				row, queryErr := queries.ResolveCurrentStaticContinuation(ctx, sqlcgen.ResolveCurrentStaticContinuationParams{
-					ActorUserID: request.ActorUserID, ProjectID: projectID, ConversationID: conversationUUID, ResponseMessageID: responseMessageID,
+					ActorUserID: objectids.PG(request.ActorUserID), ProjectID: projectID, ConversationID: conversationUUID, ResponseMessageID: responseMessageID,
 				})
 				if errors.Is(queryErr, pgx.ErrNoRows) {
 					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
@@ -1247,7 +1247,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 				row, queryErr := queries.ResolveCurrentOutputLimitContinuation(
 					ctx,
 					sqlcgen.ResolveCurrentOutputLimitContinuationParams{
-						ActorUserID: request.ActorUserID, ProjectID: objectids.PG(projectID),
+						ActorUserID: objectids.PG(request.ActorUserID), ProjectID: objectids.PG(projectID),
 						ConversationID: conversationUUID, ResponseMessageID: responseMessageID,
 					},
 				)
@@ -1278,7 +1278,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 				row, queryErr := queries.ResolveCurrentAuthorizationContinuation(
 					ctx,
 					sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-						ActorUserID: request.ActorUserID, ProjectID: objectids.PG(projectID),
+						ActorUserID: objectids.PG(request.ActorUserID), ProjectID: objectids.PG(projectID),
 						ConversationID: conversationUUID, ResponseMessageID: responseMessageID,
 						AuthorizationRequestID: request.AuthorizationID,
 					},
@@ -1348,7 +1348,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 			row, queryErr := queries.ResolveCurrentContinuation(
 				ctx,
 				sqlcgen.ResolveCurrentContinuationParams{
-					ActorUserID: request.ActorUserID, ProjectID: objectids.PG(projectID),
+					ActorUserID: objectids.PG(request.ActorUserID), ProjectID: objectids.PG(projectID),
 					ConversationID: conversationUUID, ResponseMessageID: responseMessageID,
 				},
 			)

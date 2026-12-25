@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -20,7 +21,7 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())),
-		&auth.User{ID: "1", UserID: "1"})
+		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := readUsers(t, router, "")
 	if _, err := pool.Exec(t.Context(),

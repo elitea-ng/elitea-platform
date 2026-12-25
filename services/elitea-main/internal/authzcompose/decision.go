@@ -30,7 +30,7 @@ type Subject struct {
 	// PrincipalRef is the authenticated principal ("user:5").
 	PrincipalRef string
 	// UserID is the Elitea user whose RBAC and entity access are evaluated.
-	UserID     int64
+	UserID     objectids.UserID
 	AuthSource auth.AuthenticationSource
 	// CallingApplicationID is the inbound client id (gate D8); optional.
 	CallingApplicationID string

@@ -80,16 +80,16 @@ func TestDiagnoseNonParticipantProducesUniformRefusal(t *testing.T) {
 		codeForCall: func(_ string, args []any) (string, error) {
 			// Both nonexistent conversation and same-project non-participant map to conversation_missing.
 			conv := args[0].(pgtype.UUID)
-			actor := args[1].(int64)
-			if conv == nonexistentConv || (conv == otherConv && actor == 999) {
+			actor := args[1].(objectids.UserID)
+			if conv == nonexistentConv || (conv == otherConv && actor == objectids.UserIDFromTestNumber(999)) {
 				return string(agentexecutionapp.RefusalConversationMissing), nil
 			}
 			return "unknown", nil
 		},
 	}
 
-	missingRefusal := diagnoseAdhocNoRow(ctx, adhocExec, nonexistentConv, 11, 21, objectids.ProjectIDFromTestNumber(1), questionID)
-	nonParticipantRefusal := diagnoseAdhocNoRow(ctx, adhocExec, otherConv, 999, 21, objectids.ProjectIDFromTestNumber(1), questionID)
+	missingRefusal := diagnoseAdhocNoRow(ctx, adhocExec, nonexistentConv, objectids.UserIDFromTestNumber(11), 21, objectids.ProjectIDFromTestNumber(1), questionID)
+	nonParticipantRefusal := diagnoseAdhocNoRow(ctx, adhocExec, otherConv, objectids.UserIDFromTestNumber(999), 21, objectids.ProjectIDFromTestNumber(1), questionID)
 	if !errors.Is(missingRefusal, agentexecutionapp.ErrUnsupportedCurrentAgentStart) ||
 		!errors.Is(nonParticipantRefusal, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf("expected ErrUnsupportedCurrentAgentStart for both refusals")
@@ -101,15 +101,15 @@ func TestDiagnoseNonParticipantProducesUniformRefusal(t *testing.T) {
 	regenExec := &stubDiagnoseExecutor{
 		codeForCall: func(_ string, args []any) (string, error) {
 			resp := args[0].(pgtype.UUID)
-			actor := args[1].(int64)
-			if resp == nonexistentConv || (resp == otherConv && actor == 999) {
+			actor := args[1].(objectids.UserID)
+			if resp == nonexistentConv || (resp == otherConv && actor == objectids.UserIDFromTestNumber(999)) {
 				return string(agentexecutionapp.RefusalResponseMissing), nil
 			}
 			return "unknown", nil
 		},
 	}
-	regenMissing := diagnoseRegenerationNoRow(ctx, regenExec, nonexistentConv, 11, objectids.ProjectIDFromTestNumber(1))
-	regenNonPart := diagnoseRegenerationNoRow(ctx, regenExec, otherConv, 999, objectids.ProjectIDFromTestNumber(1))
+	regenMissing := diagnoseRegenerationNoRow(ctx, regenExec, nonexistentConv, objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(1))
+	regenNonPart := diagnoseRegenerationNoRow(ctx, regenExec, otherConv, objectids.UserIDFromTestNumber(999), objectids.ProjectIDFromTestNumber(1))
 	if regenMissing.Error() != regenNonPart.Error() {
 		t.Fatalf("regeneration non-participant refusal %q differs from missing refusal %q", regenNonPart.Error(), regenMissing.Error())
 	}

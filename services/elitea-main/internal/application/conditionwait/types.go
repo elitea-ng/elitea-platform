@@ -31,7 +31,7 @@ type RunContext struct {
 	ExecutionID       string
 	Generation        int64
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ApplicationID     objectids.ApplicationID
 	ConversationUUID  string
 	ResponseMessageID string
@@ -78,7 +78,7 @@ type Toolkit struct {
 
 // Toolkits resolves a toolkit configuration of the project for the actor.
 type Toolkits interface {
-	Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (Toolkit, error)
+	Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID) (Toolkit, error)
 }
 
 // ErrToolkitNotFound is a toolkit the actor cannot use in the project.
@@ -157,7 +157,7 @@ type TargetWait struct {
 	WaitID         string
 	ProjectID      objectids.ProjectID
 	ApplicationID  objectids.ApplicationID
-	ActorUserID    int64
+	ActorUserID    objectids.UserID
 	Spec           externalwait.Spec
 	CreatedAt      time.Time
 	WaitUntil      time.Time
@@ -221,7 +221,7 @@ type Decision struct {
 	Status    string
 	ResumedBy externalwait.ResumedBy
 	// PersonID is the person of a Continue now (C3), else 0.
-	PersonID int64
+	PersonID objectids.UserID
 	Summary  []byte
 }
 

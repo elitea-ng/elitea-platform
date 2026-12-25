@@ -16,9 +16,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func surrogateFor(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateFor(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
@@ -26,7 +28,7 @@ func surrogateFor(t *testing.T, pool *pgxpool.Pool, userID int64) string {
 		s, err = SurrogateFor(context.Background(), tx, userID)
 		return err
 	}); err != nil {
-		t.Fatalf("SurrogateFor(%d): %v", userID, err)
+		t.Fatalf("SurrogateFor(%s): %v", userID, err)
 	}
 	return s
 }
@@ -43,7 +45,7 @@ func TestSurrogateForIsStableUnderConcurrencyAndDistinctPerUser(t *testing.T) {
 	for range callers {
 		wg.Go(func() {
 			<-start
-			s := surrogateFor(t, pool, 1001)
+			s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(1001))
 			mu.Lock()
 			got = append(got, s)
 			mu.Unlock()
@@ -62,24 +64,24 @@ func TestSurrogateForIsStableUnderConcurrencyAndDistinctPerUser(t *testing.T) {
 	if !surrogateForm(got[0]) {
 		t.Fatalf("surrogate %q is not in the uuid text form", got[0])
 	}
-	if again := surrogateFor(t, pool, 1001); again != got[0] {
+	if again := surrogateFor(t, pool, objectids.UserIDFromTestNumber(1001)); again != got[0] {
 		t.Fatalf("a later call gave another surrogate: %s, %s", again, got[0])
 	}
-	other := surrogateFor(t, pool, 1002)
+	other := surrogateFor(t, pool, objectids.UserIDFromTestNumber(1002))
 	if other == got[0] {
 		t.Fatal("two users share a surrogate")
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN (1001, 1002)`).Scan(&rows); err != nil || rows != 2 {
+		`SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000001002')`).Scan(&rows); err != nil || rows != 2 {
 		t.Fatalf("mapping rows: %d %v", rows, err)
 	}
-	for _, id := range []int64{0, -1} {
+	for _, id := range []objectids.UserID{{}, {}} {
 		if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 			_, err := SurrogateFor(context.Background(), tx, id)
 			return err
 		}); !errors.Is(err, ErrInvalidUserID) {
-			t.Fatalf("user id %d: %v", id, err)
+			t.Fatalf("user id %s: %v", id, err)
 		}
 	}
 }
@@ -87,9 +89,9 @@ func TestSurrogateForIsStableUnderConcurrencyAndDistinctPerUser(t *testing.T) {
 func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	s := surrogateFor(t, pool, 2001)
-	if id, err := UserFor(ctx, pool, s); err != nil || id != 2001 {
-		t.Fatalf("UserFor before erasure: %d %v", id, err)
+	s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(2001))
+	if id, err := UserFor(ctx, pool, s); err != nil || id != objectids.UserIDFromTestNumber(2001) {
+		t.Fatalf("UserFor before erasure: %s %v", id, err)
 	}
 	entry := testEntry(5, 1)
 	entry.Actor.ID = s
@@ -104,7 +106,7 @@ func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 2001) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(2001)) }); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000005", 1); report.Break != nil || report.Checked != 2 {
@@ -125,7 +127,7 @@ func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 		t.Fatalf("canonical form: %s", canonical)
 	}
 	// Deleting again, or a user with no row, is not an error.
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 2001) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(2001)) }); err != nil {
 		t.Fatalf("second Delete: %v", err)
 	}
 	// After erasure a new signal cannot name the old surrogate.
@@ -138,7 +140,7 @@ func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 		t.Fatalf("append naming an erased surrogate: %v", err)
 	}
 	// A returning user gets a new surrogate.
-	if again := surrogateFor(t, pool, 2001); again == s {
+	if again := surrogateFor(t, pool, objectids.UserIDFromTestNumber(2001)); again == s {
 		t.Fatal("an erased user got the old surrogate back")
 	}
 }
@@ -163,14 +165,17 @@ func TestAppendRefusesASurrogateTheTableDidNotIssue(t *testing.T) {
 func TestAnErasurePendingSubjectServesTheHoldOnly(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	s := surrogateFor(t, pool, 3001)
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 3001`); err != nil {
+	s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(3001))
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000003001'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := UserFor(ctx, pool, s); !errors.Is(err, ErrSubjectNotFound) {
 		t.Fatalf("UserFor of an erasure-pending subject: %v", err)
 	}
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { _, err := SurrogateFor(ctx, tx, 3001); return err }); !errors.Is(err, ErrSubjectErasurePending) {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(3001))
+		return err
+	}); !errors.Is(err, ErrSubjectErasurePending) {
 		t.Fatalf("SurrogateFor of an erasure-pending subject: %v", err)
 	}
 	appender := NewAppender(nil)
@@ -190,10 +195,10 @@ func TestAnErasurePendingSubjectServesTheHoldOnly(t *testing.T) {
 func TestTheSubjectMappingNeverChanges(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	surrogateFor(t, pool, 4001)
+	surrogateFor(t, pool, objectids.UserIDFromTestNumber(4001))
 	for _, stmt := range []string{
-		`UPDATE elitea_runtime.security_signal_subjects SET surrogate = gen_random_uuid() WHERE user_id = 4001`,
-		`UPDATE elitea_runtime.security_signal_subjects SET user_id = 4002 WHERE user_id = 4001`,
+		`UPDATE elitea_runtime.security_signal_subjects SET surrogate = gen_random_uuid() WHERE user_id = '00000000-0000-0000-0000-000000004001'`,
+		`UPDATE elitea_runtime.security_signal_subjects SET user_id = '00000000-0000-0000-0000-000000004002' WHERE user_id = '00000000-0000-0000-0000-000000004001'`,
 	} {
 		if _, err := pool.Exec(ctx, stmt); err == nil || !strings.Contains(err.Error(), "may not change") {
 			t.Fatalf("%s: %v", stmt, err)
@@ -207,17 +212,17 @@ func TestReplaceReviewerWithSurrogate(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE public.review_fixture (
     id bigserial PRIMARY KEY,
-    reviewer_user_id bigint,
+    reviewer_user_id uuid,
     reviewer_surrogate uuid
 );
-INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (5002), (5001)`); err != nil {
+INSERT INTO public.review_fixture (reviewer_user_id) VALUES ('00000000-0000-0000-0000-000000005001'), ('00000000-0000-0000-0000-000000005001'), ('00000000-0000-0000-0000-000000005002'), ('00000000-0000-0000-0000-000000005001')`); err != nil {
 		t.Fatal(err)
 	}
 	table := ReviewerColumns{Schema: "public", Table: "review_fixture", UserIDColumn: "reviewer_user_id", SurrogateColumn: "reviewer_surrogate"}
 	var n int64
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		n, err = ReplaceReviewerWithSurrogate(ctx, tx, 5001, table)
+		n, err = ReplaceReviewerWithSurrogate(ctx, tx, objectids.UserIDFromTestNumber(5001), table)
 		return err
 	}); err != nil {
 		t.Fatalf("ReplaceReviewerWithSurrogate: %v", err)
@@ -225,13 +230,13 @@ INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (500
 	if n != 3 {
 		t.Fatalf("replaced %d rows, want 3", n)
 	}
-	s := surrogateFor(t, pool, 5001)
+	s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(5001))
 	rows, err := pool.Query(ctx, `SELECT reviewer_user_id, reviewer_surrogate::text FROM public.review_fixture ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type review struct {
-		user      *int64
+		user      *objectids.UserID
 		surrogate *string
 	}
 	var got []review
@@ -247,7 +252,7 @@ INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (500
 	}
 	for i, r := range got {
 		if i == 2 {
-			if r.user == nil || *r.user != 5002 || r.surrogate != nil {
+			if r.user == nil || *r.user != objectids.UserIDFromTestNumber(5002) || r.surrogate != nil {
 				t.Fatalf("another user's row changed: %+v", r)
 			}
 			continue
@@ -331,11 +336,11 @@ func TestDeleteWaitsForAFirstUseInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Rollback(ctx) }()
-	if _, err := SurrogateFor(ctx, first, 6001); err != nil {
+	if _, err := SurrogateFor(ctx, first, objectids.UserIDFromTestNumber(6001)); err != nil {
 		t.Fatal(err)
 	}
 	err = blocksUntil(t, func() error {
-		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 6001) })
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(6001)) })
 	}, func() {
 		if err := first.Commit(ctx); err != nil {
 			t.Error(err)
@@ -345,7 +350,7 @@ func TestDeleteWaitsForAFirstUseInFlight(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 6001`).Scan(&rows); err != nil || rows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000006001'`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("mapping rows after erasure: %d %v", rows, err)
 	}
 }
@@ -356,7 +361,7 @@ func TestDeleteWaitsForAFirstUseInFlight(t *testing.T) {
 func TestAnAppendHoldsOffTheErasureMarker(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	s := surrogateFor(t, pool, 7001)
+	s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(7001))
 	appending, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -368,7 +373,7 @@ func TestAnAppendHoldsOffTheErasureMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = blocksUntil(t, func() error {
-		_, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 7001`)
+		_, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000007001'`)
 		return err
 	}, func() {
 		if err := appending.Commit(ctx); err != nil {

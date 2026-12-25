@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
@@ -33,7 +33,7 @@ import (
 
 func TestAnExistingFormSessionStopsAuthorizingWhenFormSignInIsDisabled(t *testing.T) {
 	pool := newFormSessionGraphPool(t)
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO auth_core__user (email, name) VALUES ('form-user@example.test', 'Form User') RETURNING id`,
 	).Scan(&userID); err != nil {
@@ -61,8 +61,8 @@ func TestAnExistingFormSessionStopsAuthorizingWhenFormSignInIsDisabled(t *testin
 				t.Fatalf("Form session reader: authorized=%v (%+v, %v), want %v",
 					authorized, principal, err, test.authorized)
 			}
-			if authorized && principal.UserID != strconv.FormatInt(userID, 10) {
-				t.Fatalf("Form session principal = %+v, want user %d", principal, userID)
+			if authorized && principal.UserID != userID.String() {
+				t.Fatalf("Form session principal = %+v, want user %s", principal, userID)
 			}
 		})
 	}
@@ -73,7 +73,7 @@ func newGraphWithSession(
 	pool *pgxpool.Pool,
 	formSignInEnabled bool,
 	provider string,
-	userID int64,
+	userID objectids.UserID,
 ) (*FormGraph, Config, string) {
 	t.Helper()
 	config := writeMaterialFixture(t)

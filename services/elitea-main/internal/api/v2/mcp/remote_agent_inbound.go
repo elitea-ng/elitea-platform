@@ -81,7 +81,7 @@ type RemoteAgentRefusal struct {
 	Time      time.Time
 	ProjectID objectids.ProjectID
 	// UserID is the authenticated person, 0 when the request has none.
-	UserID    int64
+	UserID    objectids.UserID
 	Code      string
 	Operation string
 	// TraceID is the request's W3C trace id, empty without a span.
@@ -292,7 +292,7 @@ func presenterRef(ctx context.Context) string {
 // compatibility id.
 func userRef(user auth.User) string {
 	if id, ok := user.OwningUserID(); ok {
-		return strconv.FormatInt(id, 10)
+		return id.String()
 	}
 	return user.ID
 }

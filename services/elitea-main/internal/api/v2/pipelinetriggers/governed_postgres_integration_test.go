@@ -187,7 +187,7 @@ func TestGovernedScheduleRunsUnderItsMandate(t *testing.T) {
 	}
 	request, _ := h.start.last()
 	if request.ActorUserID != subjectUserID {
-		t.Fatalf("ActorUserID = %d, want the mandate's subject %d", request.ActorUserID, subjectUserID)
+		t.Fatalf("ActorUserID = %s, want the mandate's subject %d", request.ActorUserID, subjectUserID)
 	}
 	if after := h.readSchedule(t, versionID); after["last_result"] != "dispatched" {
 		t.Fatalf("last_result = %v", after["last_result"])
@@ -363,7 +363,7 @@ func TestScheduleWithoutAMandateFollowsTheMode(t *testing.T) {
 				t.Fatalf("the admission must carry the mode of the stop check: %+v", h.start.resolutions)
 			}
 			if request, _ := h.start.last(); request.ActorUserID != ownerUserID {
-				t.Fatalf("the run is the author's: %d", request.ActorUserID)
+				t.Fatalf("the run is the author's: %s", request.ActorUserID)
 			}
 			if len(h.mandates.Refusals()) != 0 {
 				t.Fatalf("nothing is refused: %+v", h.mandates.Refusals())
@@ -431,7 +431,7 @@ func TestDelegatedMandateGrantsNothingInOffAndAuditOnly(t *testing.T) {
 			}
 			request, _ := h.start.last()
 			if request.ActorUserID != ownerUserID || len(h.start.authorities) != 0 {
-				t.Fatalf("actor=%d authorities=%+v: the mandate must grant nothing", request.ActorUserID, h.start.authorities)
+				t.Fatalf("actor=%s authorities=%+v: the mandate must grant nothing", request.ActorUserID, h.start.authorities)
 			}
 		})
 	}

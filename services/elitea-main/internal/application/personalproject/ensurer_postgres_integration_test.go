@@ -115,7 +115,7 @@ func TestEnsureCreatesAPersonalProjectTheAuthorResolverFinds(t *testing.T) {
 	// The row, by the name both readers look it up under.
 	var name string
 	var created, suspended bool
-	var ownerID int64
+	var ownerID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`SELECT name, owner_id, create_success, suspended FROM centry.project WHERE id = $1`,
 		projectID,
@@ -126,7 +126,7 @@ func TestEnsureCreatesAPersonalProjectTheAuthorResolverFinds(t *testing.T) {
 		t.Fatalf("project name = %q, want %q", name, want)
 	}
 	if ownerID != userID {
-		t.Fatalf("project owner = %d, want %d", ownerID, userID)
+		t.Fatalf("project owner = %s, want %s", ownerID, userID)
 	}
 	if !created || suspended {
 		t.Fatalf("create_success = %v, suspended = %v; want true/false", created, suspended)
@@ -252,7 +252,7 @@ func TestEnsureRepairsAnUnfinishedPersonalProject(t *testing.T) {
 	}
 }
 
-func seedUnfinishedProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID int64) objectids.ProjectID {
+func seedUnfinishedProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	var id objectids.ProjectID
 	if err := pool.QueryRow(ctx,
@@ -397,11 +397,11 @@ func TestEnsureSkipsIdentitiesThatMustNotOwnAPersonalProject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, userID := range map[string]int64{
+	for name, userID := range map[string]objectids.UserID{
 		"system account by email":     systemByEmail,
 		"system account by name":      systemByName,
 		"suspended account":           suspended,
-		"account that does not exist": 987_654,
+		"account that does not exist": objectids.UserIDFromTestNumber(987_654),
 	} {
 		projectID, err := ensurer.Ensure(ctx, userID)
 		if err != nil {
@@ -467,31 +467,7 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 
 	// And the caller ends up with a project the resolver actually answers with.
 	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); resolved != provisioned {
-		t.Fatalf("the author resolver answered %s, want the provisioned project %d", resolved, provisioned)
-	}
-}
-
-// An id past int32 is refused, not TRUNCATED. `auth_core__user.id` is an
-// `integer` and an advisory lock key is an int4, so a silent narrowing would
-// take the lock of — and then read — a different account entirely:
-// `int32(4294967305)` is 9.
-func TestEnsureRefusesAUserIDItCannotNarrow(t *testing.T) {
-	ctx := context.Background()
-	pool := newPersonalProjectPool(t)
-	ensurer := newTestEnsurer(t, pool)
-	victim := seedUser(t, pool, "victim@autotest.local", "Victim")
-
-	if _, err := ensurer.Ensure(ctx, int64(victim)+(1<<32)); err == nil {
-		t.Fatal("an id past int32 was accepted")
-	}
-
-	var projects int
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM centry.project WHERE name LIKE 'project_user_%'`).Scan(&projects); err != nil {
-		t.Fatal(err)
-	}
-	if projects != 0 {
-		t.Fatalf("%d personal project(s) were created for an out-of-range id", projects)
+		t.Fatalf("the author resolver answered %s, want the provisioned project %s", resolved, provisioned)
 	}
 }
 
@@ -539,7 +515,7 @@ func TestEnsureAsyncProvisionsOffTheCallersGoroutine(t *testing.T) {
 // so these tests measure the answer the SPA receives and not a restatement of
 // it. Returns the zero id when nothing resolves.
 func resolveAuthorPersonalProjectID(
-	ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID int64,
+	ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID objectids.UserID,
 ) objectids.ProjectID {
 	t.Helper()
 	var projectID objectids.ProjectID
@@ -548,12 +524,12 @@ func resolveAuthorPersonalProjectID(
 		FROM (
 		    SELECT 1 AS priority, project.id AS id
 		    FROM centry.project AS project
-		    WHERE project.name = 'project_user_' || $1::integer::text
+		    WHERE project.name = 'project_user_' || $1::uuid::text
 		      AND EXISTS (
 		          SELECT 1
 		          FROM public.auth_core__project_user_role AS assignment
 		          WHERE assignment.project_id = project.id
-		            AND assignment.user_id = $1::integer
+		            AND assignment.user_id = $1::uuid
 		      )
 
 		    UNION ALL
@@ -563,14 +539,14 @@ func resolveAuthorPersonalProjectID(
 		                  FROM '^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$'
 		              )::uuid
 		    FROM public.auth_core__user AS user_account
-		    WHERE user_account.id = $1::integer
+		    WHERE user_account.id = $1::uuid
 		      AND user_account.email ~ '^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$'
 
 		    UNION ALL
 
 		    SELECT 3, assignment.project_id
 		    FROM public.auth_core__project_user_role AS assignment
-		    WHERE assignment.user_id = $1::integer
+		    WHERE assignment.user_id = $1::uuid
 		) AS candidate
 		WHERE candidate.id IS NOT NULL
 		ORDER BY candidate.priority, candidate.id
@@ -580,14 +556,14 @@ func resolveAuthorPersonalProjectID(
 		return objectids.ProjectID{}
 	}
 	if err != nil {
-		t.Fatalf("resolve personal project for user %d: %v", userID, err)
+		t.Fatalf("resolve personal project for user %s: %v", userID, err)
 	}
 	return projectID
 }
 
-func seedUser(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
+func seedUser(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 		email, name,

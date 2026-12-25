@@ -29,10 +29,10 @@ func NewMonitoringRuns(pool *pgxpool.Pool) *MonitoringRuns { return &MonitoringR
 type MonitoringRunStart struct {
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
-	Mode                 string // history or hybrid
-	Trigger              string // on_demand or scheduled
-	ConsentID            int64  // zero for none
-	CreatedBy            int64  // zero for none
+	Mode                 string           // history or hybrid
+	Trigger              string           // on_demand or scheduled
+	ConsentID            int64            // zero for none
+	CreatedBy            objectids.UserID // zero for none
 }
 
 // CreateRun writes the run row in status running and returns its id. The id
@@ -46,7 +46,7 @@ func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start 
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
                                 consent_id, created_by, started_at)
-VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::bigint, 0), NULLIF($6::bigint, 0), now())
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::bigint, 0), NULLIF($6::uuid, 0), now())
 RETURNING id`, schema),
 		start.ApplicationID, start.ApplicationVersionID, start.Mode, start.Trigger,
 		start.ConsentID, start.CreatedBy).Scan(&id)

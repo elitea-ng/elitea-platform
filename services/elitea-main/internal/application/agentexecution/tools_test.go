@@ -91,7 +91,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
@@ -101,7 +101,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
     "type":"sharepoint",
     "name":"Team Docs",
     "description":"Current toolkit",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["search","read"],"sharepoint_configuration":{"elitea_title":"team"}},
     "meta":{"current":true},
     "is_pinned":false
@@ -132,7 +132,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 		t.Fatalf("llm_settings=%#v queries=%+v", llmSettings, models.queries)
 	}
 	if len(settings.requests) != 1 || settings.requests[0].Mode != configurationapp.CurrentToolkitSettingsReferenceMode ||
-		settings.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settings.requests[0].UserID != 11 ||
+		settings.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settings.requests[0].UserID != objectids.UserIDFromTestNumber(11) ||
 		len(names.requests) != 1 || names.requests[0].ToolkitType != "sharepoint" ||
 		!reflect.DeepEqual(names.requests[0].Settings, settings.result) {
 		t.Fatalf("settings=%+v names=%+v", settings.requests, names.requests)
@@ -159,7 +159,7 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -167,7 +167,7 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
     "type":"mcp",
     "name":"documentation-mcp",
     "description":"Saved external MCP server",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]},
     "meta":{"mcp":true},
     "is_pinned":false
@@ -210,7 +210,7 @@ func TestCurrentApplicationToolSnapshotOmitsOnlySchemaUnavailableToolkit(t *test
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -251,7 +251,7 @@ func TestCurrentApplicationToolSnapshotDoesNotHideToolkitDependencyFailure(t *te
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{}}]
@@ -279,14 +279,14 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
     "type":"application",
     "name":"release-notes",
     "description":"Read-only child agent",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "participant_id":29,
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
@@ -344,14 +344,14 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
     "type":"application",
     "name":"release-pipeline",
     "description":"Current pipeline nesting primitive",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "participant_id":29,
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
@@ -398,7 +398,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -406,7 +406,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
     "type":"application",
     "name":"nested-agent",
     "description":null,
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
     "meta":{},
     "created_at":"2026-08-07T10:00:00Z",
@@ -444,7 +444,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings(t *testing.T) {
 	tool := map[string]any{
 		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
-		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
 			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
@@ -461,7 +461,7 @@ func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings
 func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegistry(t *testing.T) {
 	tool := map[string]any{
 		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
-		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
 			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
@@ -500,7 +500,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t *testing.T) {
 	base := map[string]any{
 		"type": "application", "name": "child", "description": "",
-		"author_id": json.Number("11"), "participant_id": json.Number("29"),
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "participant_id": json.Number("29"),
 		"project_id": objectids.ProjectIDFromTestNumber(7).String(), "id": nil, "toolkit_name": "child",
 		"agent_type": "openai", "created_at": "2026-08-04T10:00:00Z",
 		"settings": map[string]any{
@@ -551,7 +551,7 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 			_, err = service.FreezeCurrentApplicationVersion(
 				context.Background(),
 				CurrentApplicationVersionFreezeRequest{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: version,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: version,
 				},
 			)
 			if !errors.Is(err, ErrUnsupportedCurrentAgentStart) {
@@ -614,7 +614,7 @@ func TestCurrentApplicationToolSnapshotPreservesProviderAutoMaxTokens(t *testing
 			}
 			result, err := service.FreezeCurrentApplicationVersion(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 					VersionDetails: json.RawMessage(fmt.Sprintf(`{"llm_settings":{"model_name":%q,"max_tokens":-1},"tools":[]}`, test.modelName)),
 				},
 			)
@@ -708,7 +708,7 @@ func TestCurrentApplicationToolSnapshotAlwaysCarriesATemperature(t *testing.T) {
 			}
 			result, err := service.FreezeCurrentApplicationVersion(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 					VersionDetails: json.RawMessage(
 						`{"llm_settings":` + test.settings + `,"tools":[]}`,
 					),
@@ -749,7 +749,7 @@ func TestFreezeCurrentApplicationVersionStripsLegacyIntegrationUIDAndOpenAICompa
 	}
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(), CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(
 				`{"llm_settings":{"model_name":"model","integration_uid":"caller-supplied-uid","openai_compatible":true,"temperature":0.2},"tools":[]}`,
 			),
@@ -815,7 +815,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		}
 		result, err := service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired-model","max_tokens":16384},"tools":[]}`),
 			},
 		)
@@ -851,7 +851,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		}
 		_, err = service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired"},"tools":[]}`),
 			},
 		)
@@ -870,7 +870,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		}
 		_, err = service.FreezeCurrentApplicationVersion(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model","max_tokens":0},"tools":[]}`),
 			},
 		)
@@ -911,7 +911,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		} {
 			frozen, fellBack, freezeErr := service.FreezeCurrentApplicationVersionWithFallback(
 				context.Background(), CurrentApplicationVersionFreezeRequest{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 					VersionDetails: json.RawMessage(versionJSON),
 				},
 			)
@@ -940,7 +940,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		// Even without fallback (!fellBack), forged model_fallback=true is stripped and max_tokens is clamped unconditionally.
 		directFrozen, directFellBack, err := service.FreezeCurrentApplicationVersionWithFallback(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":32768},"model_fallback":true,"tools":[]}`),
 			},
 		)

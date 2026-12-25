@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/routes"
@@ -250,7 +251,7 @@ func (tokens) ValidateToken(_ context.Context, token string) (auth.User, error) 
 	if token != "all" && token != "reader" {
 		return auth.User{}, auth.ErrCredentialRejected
 	}
-	return auth.User{ID: "7", UserID: "7", Name: token}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: token}, nil
 }
 
 type principals struct{}
@@ -261,7 +262,7 @@ type resolver struct{}
 
 func (resolver) ResolvePermissions(_ context.Context, u auth.User, _, _ string) (auth.PermissionResolution, error) {
 	if strings.EqualFold(u.Name, "all") {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"x.read", "x.invoke"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"x.read", "x.invoke"}}, nil
 	}
-	return auth.PermissionResolution{UserID: 7, Permissions: []string{"x.read"}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"x.read"}}, nil
 }

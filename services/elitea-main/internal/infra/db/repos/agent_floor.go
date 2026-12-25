@@ -242,7 +242,7 @@ ORDER BY job.generation DESC LIMIT 1`, executionID).Scan(
 // floorExchangeRow is one exchange, locked.
 type floorExchangeRow struct {
 	questionID    string
-	ownerUserID   int64
+	ownerUserID   objectids.UserID
 	triggerOrigin string
 	first         int64
 	stopped       string

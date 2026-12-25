@@ -40,7 +40,7 @@ func TestCompleteReturnsTheFirstNonEmptyChoiceContent(t *testing.T) {
 	maxTokens := 512
 	content, err := completer.Complete(context.Background(), CompletionRequest{
 		ProjectID:   servedProject,
-		UserID:      "42",
+		UserID:      "00000000-0000-0000-0000-000000000042",
 		Model:       "gpt-4o",
 		Temperature: &temperature,
 		MaxTokens:   &maxTokens,

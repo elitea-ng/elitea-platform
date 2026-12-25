@@ -32,7 +32,7 @@ JOIN chat_participants AS response_author
 JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
@@ -44,7 +44,7 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.tenant_id = job.resource_project_id::text
  AND job.resource_project_id = $2
  AND job.projection_project_id = $2
- AND job.actor_id = $1::bigint::text
+ AND job.actor_id = $1::uuid::text
  AND job.capability_id = 'agent.execute.application.v1'
 JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
@@ -58,8 +58,8 @@ JOIN elitea_runtime.input_bundle_entries AS entry
 WHERE conversation.id = $3
   AND response.uuid = $4::uuid
   AND NOT response.is_streaming
-  AND (conversation.author_id = $1::bigint
-       OR question_author.entity_meta ->> 'id' = $1::bigint::text)
+  AND (conversation.author_id = $1::uuid
+       OR question_author.entity_meta ->> 'id' = $1::uuid::text)
   AND (response_author.entity_meta ->> 'project_id')::uuid = $2::uuid
   AND jsonb_typeof(response.meta -> 'pipeline_static_v1') = 'object'
   AND COALESCE(response.meta ->> 'thread_id', '') <> ''
@@ -70,7 +70,7 @@ WHERE conversation.id = $3
 `
 
 type ResolveCurrentStaticContinuationParams struct {
-	ActorUserID       int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ProjectID         objectids.ProjectID      `db:"project_id" json:"project_id"`
 	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
@@ -132,7 +132,7 @@ JOIN chat_participants AS response_author
 JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
@@ -144,7 +144,7 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.tenant_id = job.resource_project_id::text
  AND job.resource_project_id = $2
  AND job.projection_project_id = $2
- AND job.actor_id = $1::bigint::text
+ AND job.actor_id = $1::uuid::text
  AND job.capability_id = 'agent.execute.application.v1'
 JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
@@ -158,8 +158,8 @@ JOIN elitea_runtime.input_bundle_entries AS entry
 WHERE conversation.id = $3
   AND response.uuid = $4::uuid
   AND NOT response.is_streaming
-  AND (conversation.author_id = $1::bigint
-       OR question_author.entity_meta ->> 'id' = $1::bigint::text)
+  AND (conversation.author_id = $1::uuid
+       OR question_author.entity_meta ->> 'id' = $1::uuid::text)
   AND (response_author.entity_meta ->> 'project_id')::uuid = $2::uuid
   AND jsonb_typeof(response.meta -> 'pipeline_static_tools_v1') = 'object'
   AND COALESCE(response.meta ->> 'thread_id', '') <> ''
@@ -168,7 +168,7 @@ WHERE conversation.id = $3
 `
 
 type ResolveCurrentStaticToolContinuationParams struct {
-	ActorUserID       int64                    `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
 	ProjectID         objectids.ProjectID      `db:"project_id" json:"project_id"`
 	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
@@ -226,7 +226,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
       ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
-     AND actor_participant.entity_meta ->> 'id' = $2::bigint::text
+     AND actor_participant.entity_meta ->> 'id' = $2::uuid::text
     JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id AND application_mapping.participant_id = response_author.id
     JOIN application_versions AS application_version
@@ -237,7 +237,7 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.execution_jobs AS job
       ON job.execution_id = response.task_id AND job.tenant_id = job.resource_project_id::text
      AND job.resource_project_id = $5 AND job.projection_project_id = $5
-     AND job.actor_id = $2::bigint::text AND job.capability_id = 'agent.execute.application.v1'
+     AND job.actor_id = $2::uuid::text AND job.capability_id = 'agent.execute.application.v1'
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
@@ -253,8 +253,8 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'hitl_interrupt') AND NOT (response.meta ? 'hitl_interrupts')
       AND NOT (response.meta ? 'authorization_requests') AND NOT (response.meta ? 'output_limit_reached')
       AND NOT (response.meta ? 'fanout_parked_v1')
-      AND (conversation.author_id = $2::bigint
-           OR question_author.entity_meta ->> 'id' = $2::bigint::text)
+      AND (conversation.author_id = $2::uuid
+           OR question_author.entity_meta ->> 'id' = $2::uuid::text)
       AND (response_author.entity_meta ->> 'project_id')::uuid = $5::uuid
     FOR UPDATE OF response
 ), updated AS (
@@ -268,7 +268,7 @@ SELECT updated.id AS response_message_group_id, updated.uuid AS response_message
 
 type ResumeCurrentAgentStaticParams struct {
 	TargetParticipantID  int32                          `db:"target_participant_id" json:"target_participant_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
 	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
 	ProjectID            objectids.ProjectID            `db:"project_id" json:"project_id"`
@@ -324,7 +324,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
       ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
-     AND actor_participant.entity_meta ->> 'id' = $2::bigint::text
+     AND actor_participant.entity_meta ->> 'id' = $2::uuid::text
     JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id AND application_mapping.participant_id = response_author.id
     JOIN application_versions AS application_version
@@ -335,7 +335,7 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.execution_jobs AS job
       ON job.execution_id = response.task_id AND job.tenant_id = job.resource_project_id::text
      AND job.resource_project_id = $5 AND job.projection_project_id = $5
-     AND job.actor_id = $2::bigint::text AND job.capability_id = 'agent.execute.application.v1'
+     AND job.actor_id = $2::uuid::text AND job.capability_id = 'agent.execute.application.v1'
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
@@ -354,8 +354,8 @@ WITH resolved AS MATERIALIZED (
       AND response.meta ->> 'execution_generation' = $6::text
       AND response.meta ->> 'thread_id' = $13::text
       AND NOT (response.meta ? 'output_limit_reached')
-      AND (conversation.author_id = $2::bigint
-           OR question_author.entity_meta ->> 'id' = $2::bigint::text)
+      AND (conversation.author_id = $2::uuid
+           OR question_author.entity_meta ->> 'id' = $2::uuid::text)
       AND (response_author.entity_meta ->> 'project_id')::uuid = $5::uuid
     FOR UPDATE OF response
 ), updated AS (
@@ -375,7 +375,7 @@ SELECT updated.id AS response_message_group_id, updated.uuid AS response_message
 
 type ResumeCurrentAgentStaticToolsParams struct {
 	TargetParticipantID  int32                          `db:"target_participant_id" json:"target_participant_id"`
-	ActorUserID          int64                          `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
 	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
 	ProjectID            objectids.ProjectID            `db:"project_id" json:"project_id"`

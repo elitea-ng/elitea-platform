@@ -17,7 +17,7 @@ func plantLedgerRow(t *testing.T, pool *pgxpool.Pool, executionID, model, operat
 INSERT INTO gateway.llm_usage_events
     (event_id, project_id, user_id, provider, model, prompt_tokens, completion_tokens, cost_usd,
      period_start, period_end, occurred_at, execution_id, operation)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 7, 'openai', $1, $2, $3, $4::numeric, $5, $5::timestamptz + interval '1 day', $5, $6, $7)`,
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'openai', $1, $2, $3, $4::numeric, $5, $5::timestamptz + interval '1 day', $5, $6, $7)`,
 		model, prompt, completion, cost, at, executionID, operation)
 	require.NoError(t, err, "plant ledger row")
 }
@@ -27,7 +27,7 @@ func plantRunStep(t *testing.T, pool *pgxpool.Pool, executionID string, seq int,
 	_, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.run_steps
     (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, summary, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', $4, $4, $5::jsonb,
+VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-000000000007', $4, $4, $5::jsonb,
         decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'))`, executionID, seq, kind, at, summary)
 	require.NoError(t, err, "plant run step")
 	// The read counts the steps of the runs whose head names the project.

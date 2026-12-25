@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -28,7 +29,7 @@ import (
 type superAdminCaller struct{}
 
 func (superAdminCaller) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.SuperAdminPermission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.SuperAdminPermission}}, nil
 }
 
 // prepareEscalationFixture gives the project roles their own grants: `admin`

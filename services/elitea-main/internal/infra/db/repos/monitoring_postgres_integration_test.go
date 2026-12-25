@@ -244,7 +244,7 @@ func TestTurnReaderReadsOnlyEligibleTurnsOfTheAnsweringVersion(t *testing.T) {
 			t.Fatalf("turn %+v should not have been read", turn)
 		}
 		if turn.AnsweringVersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
-			t.Fatalf("version = %d", turn.AnsweringVersionID)
+			t.Fatalf("version = %s", turn.AnsweringVersionID)
 		}
 		if turn.Error {
 			errorTurns++
@@ -297,7 +297,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
+	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: objectids.UserIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 	f := newTurnFixture(t)
 	for _, id := range []uint64{40, 42} {
 		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, agent_type, created_at)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', 7, '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', '00000000-0000-0000-0000-000000000007', '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
 	}
 	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
 		f.t.Helper()

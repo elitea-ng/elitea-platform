@@ -35,7 +35,7 @@ type internalVersionState struct {
 	applicationID        objectids.ApplicationID
 	name                 string
 	status               string
-	authorID             int64
+	authorID             objectids.UserID
 	createdAt            time.Time
 	agentType            string
 	instructions         string
@@ -54,7 +54,7 @@ type internalVersionBackup struct {
 func (executor *postgresInternalApplicationExecutor) updateVersion(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
@@ -154,7 +154,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
@@ -512,7 +512,7 @@ func applyInternalVersionUpdate(
 	tx pgx.Tx,
 	schema string,
 	state internalVersionState,
-	actorID int64,
+	actorID objectids.UserID,
 	update internalVersionUpdate,
 ) error {
 	update.values = append(update.values, actorID, state.applicationID, state.id)
@@ -701,7 +701,7 @@ func cloneInternalVersion(
 	schema string,
 	projectID objectids.ProjectID,
 	source internalVersionState,
-	actorID int64,
+	actorID objectids.UserID,
 	now time.Time,
 ) (internalVersionBackup, error) {
 	backup := internalVersionBackup{name: internalBackupName(source.id, now)}
@@ -896,7 +896,7 @@ func internalVersionResponse(
 		"application_id":        state.applicationID.String(),
 		"name":                  state.name,
 		"status":                state.status,
-		"author_id":             fmt.Sprintf("%d", state.authorID),
+		"author_id":             state.authorID.String(),
 		"created_at":            state.createdAt,
 		"agent_type":            state.agentType,
 		"instructions":          state.instructions,

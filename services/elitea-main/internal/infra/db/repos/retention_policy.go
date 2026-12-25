@@ -159,7 +159,7 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 // under a row lock in the write's transaction, so the move it judges is the
 // move the write makes.
 func (r *RetentionPolicyRepo) SetPlatformPolicy(
-	ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := retention.ValidatePlatform(p); err != nil {
 		return retention.Policy{}, apierr.BadRequest(err.Error())
@@ -233,7 +233,7 @@ var (
 // below the stored one, or any finite maximum where data was kept forever);
 // the audit observer raises platform.control_disabled with it. A longer
 // maximum or keep-forever raises nothing. Other classes append nothing here.
-func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retention.Policy, saved retention.Policy, actor int64) error {
+func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retention.Policy, saved retention.Policy, actor objectids.UserID) error {
 	if !slices.Contains(detectionRetentionClasses, saved.Class) {
 		return nil
 	}
@@ -249,7 +249,7 @@ func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retentio
 		Action:       "config.retention.platform.changed",
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      []string{"class:" + string(saved.Class), "max:" + retentionMaxReason(after.MaxAgeDays)},
-		PrincipalRef: auditUserRef(strconv.FormatInt(actor, 10)),
+		PrincipalRef: auditUserRef(actor.String()),
 		ResourceType: "retention_policy",
 		ResourceID:   string(saved.Class),
 	}
@@ -312,7 +312,7 @@ func lockedOverride(ctx context.Context, tx pgx.Tx, class retention.DataClass, p
 // called with the maximum that applies to the project before and after, the
 // stored override read under a row lock.
 func (r *RetentionPolicyRepo) SetProjectOverride(
-	ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if !retention.Known(p.Class) {
 		return retention.Policy{}, apierr.BadRequest("unknown data class " + string(p.Class))
@@ -404,16 +404,16 @@ func (r *RetentionPolicyRepo) DeleteProjectOverride(
 	return nil
 }
 
-// A hold keeps the old number of its project or agent (project_id, agent_id)
-// only when it was made before the switch to GUIDs: evidence of the old
+// A hold keeps the old number of its project, agent or person (project_id,
+// agent_id, user_id) only when it was made before the switch to GUIDs: evidence of the old
 // numbers. A new hold names its object by GUID alone.
-const legalHoldColumns = `id, scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by, created_at,
+const legalHoldColumns = `id, scope, project_id, agent_id, project_guid, agent_guid, user_id, user_guid, reason, created_by, created_at,
 	released_by, released_at, release_reason`
 
 func scanLegalHold(row pgx.Row) (retention.Hold, error) {
 	var h retention.Hold
 	var scope string
-	err := row.Scan(&h.ID, &scope, &h.ProjectNumber, &h.AgentNumber, &h.ProjectID, &h.AgentID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
+	err := row.Scan(&h.ID, &scope, &h.ProjectNumber, &h.AgentNumber, &h.ProjectID, &h.AgentID, &h.UserNumber, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
 		&h.ReleasedBy, &h.ReleasedAt, &h.ReleaseReason)
 	h.Scope = retention.HoldScope(scope)
 	return h, err
@@ -439,14 +439,14 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 	if err := retention.ValidateHold(h); err != nil {
 		return retention.Hold{}, apierr.BadRequest(err.Error())
 	}
-	if h.CreatedBy <= 0 {
+	if !h.CreatedBy.Valid() {
 		return retention.Hold{}, apierr.BadRequest("a hold needs a creating user")
 	}
 	stored, err := scanLegalHold(r.pool.QueryRow(ctx, `
-		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, project_guid, agent_guid, user_id, user_guid, reason, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING `+legalHoldColumns,
-		string(h.Scope), h.ProjectNumber, h.AgentNumber, h.ProjectID, h.AgentID, h.UserID, h.Reason, h.CreatedBy))
+		string(h.Scope), h.ProjectNumber, h.AgentNumber, h.ProjectID, h.AgentID, h.UserNumber, h.UserID, h.Reason, h.CreatedBy))
 	if err != nil {
 		return retention.Hold{}, fmt.Errorf("retention: create hold: %w", err)
 	}
@@ -455,8 +455,8 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 
 // ReleaseHold stamps a release. A released hold cannot be released again: the
 // first release is the record.
-func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id, actor int64, reason string) (retention.Hold, error) {
-	if actor <= 0 {
+func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id int64, actor objectids.UserID, reason string) (retention.Hold, error) {
+	if !actor.Valid() {
 		return retention.Hold{}, apierr.BadRequest("a release needs a releasing user")
 	}
 	if len(reason) > 2000 {

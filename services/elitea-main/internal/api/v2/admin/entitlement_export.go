@@ -39,7 +39,7 @@ func entitlementExportSection() map[string]any {
 			{
 				"key":   platformconfig.KeyEntitlementExportSCIMClientIDs,
 				"type":  "array",
-				"items": map[string]any{"type": "integer"},
+				"items": map[string]any{"type": "string"},
 				"title": "SCIM Clients Allowed",
 				"description": fmt.Sprintf("Ids of the SCIM clients (Admin › People and access › SCIM) "+
 					"that may read the entitlement tree. A provisioning client not listed here keeps its provisioning "+

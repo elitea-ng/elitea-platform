@@ -27,12 +27,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
@@ -129,7 +130,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:        "Acceptance Project",
-		OwnerID:     1,
+		OwnerID:     objectids.UserIDFromTestNumber(1),
 		Plugins:     []string{"configuration", "models"},
 		AdminEmails: []string{"OWNER@example.test"}, // case-insensitive on purpose
 		AdminRoles:  []string{"admin"},
@@ -179,7 +180,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	var (
 		createSuccess bool
 		name          string
-		ownerID       int64
+		ownerID       objectids.UserID
 		plugins       []string
 	)
 	if err := pool.QueryRow(ctx,
@@ -191,8 +192,8 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	if !createSuccess {
 		t.Error("create_success = false after a successful provision; every reader that filters on it would ignore this project")
 	}
-	if name != "Acceptance Project" || ownerID != 1 {
-		t.Errorf("project row = (%q, owner %d), want (%q, owner 1)", name, ownerID, "Acceptance Project")
+	if name != "Acceptance Project" || ownerID != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("project row = (%q, owner %s), want (%q, owner 1)", name, ownerID, "Acceptance Project")
 	}
 	if !equalStrings([]string{"configuration", "models"}, plugins) {
 		t.Errorf("plugins = %v, want [configuration models]", plugins)
@@ -288,7 +289,7 @@ SELECT EXISTS (
 		}
 		t.Fatalf("resolve project system identity: %v", err)
 	}
-	patUserID := int64(identity.UserID)
+	patUserID := identity.UserID
 	if identity.Email != fmt.Sprintf("system_user_%s@centry.user", projectID) {
 		t.Errorf("system user email = %q, want system_user_%s@centry.user", identity.Email, projectID)
 	}
@@ -339,7 +340,7 @@ func TestProvisionIsIdempotent(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	request := projectprovisioning.Request{
-		Name: "Idempotent Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Idempotent Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	}
 	first, err := provisioner.Provision(ctx, request)
 	if err != nil {
@@ -396,7 +397,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, failingMigrator{err: errors.New("corpus unavailable")})
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the tenant corpus could not be applied")
@@ -501,12 +502,12 @@ func TestProvisionRejectsAnEmptyNameAndAnUnknownOwner(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "   ", OwnerID: 1,
+		Name: "   ", OwnerID: objectids.UserIDFromTestNumber(1),
 	}); !errors.Is(err, projectprovisioning.ErrNameRequired) {
 		t.Errorf("blank name err = %v, want ErrNameRequired", err)
 	}
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "No Owner", OwnerID: 0,
+		Name: "No Owner", OwnerID: objectids.UserIDFromTestNumber(0),
 	}); !errors.Is(err, projectprovisioning.ErrOwnerRequired) {
 		t.Errorf("missing owner err = %v, want ErrOwnerRequired", err)
 	}
@@ -524,7 +525,7 @@ func TestProvisionRefusesAnUnknownAdministrator(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:        "Typo Project",
-		OwnerID:     1,
+		OwnerID:     objectids.UserIDFromTestNumber(1),
 		AdminEmails: []string{"nobody@example.test"},
 		AdminRoles:  []string{"admin"},
 		Limits:      projectprovisioning.DefaultLimits(),
@@ -556,7 +557,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -646,13 +647,13 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	doomed, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed With A Bound Key", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed With A Bound Key", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision doomed: %v", err)
 	}
 	kept, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Kept With A Bound Key", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Kept With A Bound Key", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision kept: %v", err)
@@ -683,11 +684,11 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 // projectID. It returns the token id. It writes the rows directly because the
 // token API lives in another package; the columns are the same ones that API
 // writes.
-func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenUUID string, projectID objectids.ProjectID) int32 {
+func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenUUID string, projectID objectids.ProjectID) objectids.TokenID {
 	t.Helper()
-	var tokenID int32
+	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, $2) RETURNING id`,
+		`INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2) RETURNING id`,
 		tokenUUID, tokenUUID,
 	).Scan(&tokenID); err != nil {
 		t.Fatalf("insert token %s: %v", tokenUUID, err)
@@ -701,14 +702,14 @@ func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, t
 	return tokenID
 }
 
-func countBindings(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenID int32) int {
+func countBindings(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID) int {
 	t.Helper()
 	var rows int
 	if err := pool.QueryRow(ctx,
 		`SELECT count(*) FROM elitea_identity.token_project_binding WHERE token_id = $1`,
 		tokenID,
 	).Scan(&rows); err != nil {
-		t.Fatalf("count bindings for token %d: %v", tokenID, err)
+		t.Fatalf("count bindings for token %s: %v", tokenID, err)
 	}
 	return rows
 }
@@ -925,7 +926,7 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Ran An Execution", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Ran An Execution", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -938,7 +939,7 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length)
 VALUES('00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-definition'::bytea,octet_length('bystander-definition'::bytea));
 INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire)
-VALUES(repeat('d',64),1,repeat('c',64),'00000000-0000-0000-0000-000000000001'::uuid,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-source'::bytea)`); err != nil {
+VALUES(repeat('d',64),1,repeat('c',64),'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-source'::bytea)`); err != nil {
 		t.Fatal(err)
 	}
 	const bystanderSQL = `SELECT to_jsonb(d)::text,to_jsonb(r)::text
@@ -1026,7 +1027,7 @@ func TestDeprovisionKeepsTheTenantSchemaWhenTheProjectRowCannotGo(t *testing.T) 
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Blocked Delete", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Blocked Delete", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -1217,7 +1218,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
-) VALUES ($1, 1, $2, $3, $4, $4, '1', 'principal', 'index.ingest.v1', '1',
+) VALUES ($1, 1, $2, $3, $4, $4, '00000000-0000-0000-0000-000000000001', 'principal', 'index.ingest.v1', '1',
           $5, $6, 'tests', $2, 'RUNNING', 'RUNNING')`,
 			[]any{execution, "command-" + execution, projectID.String(), projectID, bundle, digest}},
 
@@ -1305,20 +1306,20 @@ func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpoo
 	t.Helper()
 	for _, seed := range []struct{ name, sql string }{
 		{"node recovery visit", `INSERT INTO elitea_runtime.node_recovery_visits(execution_id,generation,activation_id,journal_revision,node_id,graph_thread,step,attempt,receipt_json,receipt_digest,source_event_id,source_claim_id,status) SELECT execution,1,repeat('e',64),1,'node','thread',0,1,'{}'::bytea,decode(repeat('00',32),'hex'),execution||':recovery',claim,'RECONCILED' FROM fixture`},
-		{"node recovery control", `INSERT INTO elitea_runtime.node_recovery_control_outbox(execution_id,generation,activation_id,expected_revision,request_id,request_json,action_json,actor_id) SELECT execution,1,repeat('e',64),1,repeat('f',64),'{}'::bytea,'{}'::bytea,'1' FROM fixture`},
-		{"node recovery audit", `INSERT INTO elitea_runtime.node_recovery_audit(execution_id,generation,request_id,transition,actor_id,activation_id,journal_revision) SELECT execution,1,repeat('f',64),'AUTHORIZED','1',repeat('e',64),1 FROM fixture`},
+		{"node recovery control", `INSERT INTO elitea_runtime.node_recovery_control_outbox(execution_id,generation,activation_id,expected_revision,request_id,request_json,action_json,actor_id) SELECT execution,1,repeat('e',64),1,repeat('f',64),'{}'::bytea,'{}'::bytea,'00000000-0000-0000-0000-000000000001' FROM fixture`},
+		{"node recovery audit", `INSERT INTO elitea_runtime.node_recovery_audit(execution_id,generation,request_id,transition,actor_id,activation_id,journal_revision) SELECT execution,1,repeat('f',64),'AUTHORIZED','00000000-0000-0000-0000-000000000001',repeat('e',64),1 FROM fixture`},
 		{"original Code visit", `INSERT INTO elitea_runtime.original_code_visits(execution_id,generation,visit_id,visit_digest,activation_id,attempt,record_json,registered_claim_id) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('e',64),1,'{}'::bytea,claim FROM fixture`},
 		{"original Code intent", `INSERT INTO elitea_runtime.original_code_intents(execution_id,generation,visit_id,dispatch_activation,binding_json,binding_digest,compiled_selector_json,registered_claim_id) SELECT execution,1,repeat('b',64),repeat('e',64),'{}'::bytea,repeat('a',64),'{}'::bytea,claim FROM fixture`},
 		{"original Code receipt", `INSERT INTO elitea_runtime.original_code_owner_receipts(execution_id,generation,dispatch_activation,node_receipt_sha256,receipt_wire,receipt_sha256,admitted_claim_id) SELECT execution,1,repeat('e',64),repeat('a',64),'{}'::bytea,repeat('a',64),claim FROM fixture`},
-		{"workspace snapshot", `INSERT INTO elitea_runtime.code_workspace_snapshots(execution_id,generation,visit_id,visit_digest_sha256,activation_id,tenant_id,resource_project_id,actor_id,base_prepared_sha256,selection_sha256,policy_sha256) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('e',64),project::text,project,1,repeat('a',64),repeat('a',64),repeat('a',64) FROM fixture`},
+		{"workspace snapshot", `INSERT INTO elitea_runtime.code_workspace_snapshots(execution_id,generation,visit_id,visit_digest_sha256,activation_id,tenant_id,resource_project_id,actor_id,base_prepared_sha256,selection_sha256,policy_sha256) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('e',64),project::text,project,'00000000-0000-0000-0000-000000000001',repeat('a',64),repeat('a',64),repeat('a',64) FROM fixture`},
 		{"broker binding", `INSERT INTO elitea_runtime.original_code_broker_bindings(execution_id,original_generation,visit_id,prepared_sha256,prepared_fingerprint,policy_sha256,dependency_bundle_sha256,broker_json) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('a',64),repeat('a',64),'','{}'::bytea FROM fixture`},
-		{"Code debug artifact", `INSERT INTO elitea_runtime.code_debug_artifacts(tenant_id,project_id,execution_id,original_visit_id,original_visit_revision,original_visit_digest,attempt,activation_id,actor_id,original_generation,admission_json,object_key,state) SELECT project::text,project,execution,decode(repeat('bb',32),'hex'),1,decode(repeat('aa',32),'hex'),1,decode(repeat('ee',32),'hex'),1,1,'{}'::bytea,repeat('f',64)||'.json','staging' FROM fixture`},
+		{"Code debug artifact", `INSERT INTO elitea_runtime.code_debug_artifacts(tenant_id,project_id,execution_id,original_visit_id,original_visit_revision,original_visit_digest,attempt,activation_id,actor_id,original_generation,admission_json,object_key,state) SELECT project::text,project,execution,decode(repeat('bb',32),'hex'),1,decode(repeat('aa',32),'hex'),1,decode(repeat('ee',32),'hex'),'00000000-0000-0000-0000-000000000001',1,'{}'::bytea,repeat('f',64)||'.json','staging' FROM fixture`},
 		{"captured definition", `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) SELECT project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea,2 FROM fixture`},
-		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea FROM fixture`},
+		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea FROM fixture`},
 		{"parent child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('c',64),1,repeat('a',64),'{}'::bytea,'retired',claim,1 FROM fixture`},
 		{"nested child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,parent_scope_id,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('d',64),1,repeat('a',64),'{}'::bytea,repeat('c',64),'retired',claim,1 FROM fixture`},
 		{"saved child definition", `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) SELECT execution,1,repeat('d',64),'member','nested-thread',project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64) FROM fixture`},
-		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64),project,1,md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
+		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64),project,'00000000-0000-0000-0000-000000000001',md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
 		{"saved child HTTP effect", `INSERT INTO elitea_runtime.execution_http_effects(execution_id,generation,activation_id,effect_id,request_digest,request_bytes,credential_revision,dispatch_claim_id,dispatch_lease_epoch,state,frozen_binding_digest,policy_digest,output_bucket,saved_child_scope_id,saved_child_scope_revision,saved_child_scope_digest,saved_child_graph_thread) SELECT execution,1,repeat('e',64),md5(execution)||md5('effect'||execution),repeat('a',64),'{}'::bytea,'',claim,1,'dispatching',repeat('a',64),repeat('a',64),'outputs',repeat('d',64),1,repeat('a',64),'nested-thread' FROM fixture`},
 	} {
 		const fixture = `WITH fixture AS (SELECT $1::uuid AS project,$2::text AS execution,$3::text AS claim) `

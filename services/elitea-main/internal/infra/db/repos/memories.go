@@ -274,7 +274,7 @@ const (
 // has no previous turn, and the newest memory is then always reserved.
 func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID objectids.UserID,
 	userInput string,
 ) (agentexecutionapp.CurrentMemoryRecall, error) {
 	s, err := tenantSchema(projectID.String())
@@ -289,12 +289,12 @@ func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 				 JOIN %[1]s.chat_message_group AS message
 				   ON message.author_participant_id = participant.id
 				 WHERE participant.entity_name = 'user'
-				   AND participant.entity_meta ->> 'id' = ($1::bigint)::text
+				   AND participant.entity_meta ->> 'id' = ($1::uuid)::text
 				   AND (message.meta ->> 'executed_by') IS DISTINCT FROM 'desktop'),
 				(SELECT max(local_turn.started_at)
 				 FROM elitea_runtime.local_turn_executions AS local_turn
 				 WHERE local_turn.project_id = $2
-				   AND local_turn.actor_id = ($1::bigint)::text
+				   AND local_turn.actor_id = ($1::uuid)::text
 				   AND local_turn.committed_at IS NOT NULL)
 			) AS at
 		)
@@ -302,7 +302,7 @@ func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 		       (previous_turn.at IS NULL OR memory.created_at > previous_turn.at) AS after_previous_turn
 		FROM %[1]s.personal_memory_entries AS memory
 		CROSS JOIN previous_turn
-		WHERE memory.user_id = $1::bigint AND memory.enabled = TRUE
+		WHERE memory.user_id = $1::uuid AND memory.enabled = TRUE
 		ORDER BY memory.created_at DESC, memory.id DESC
 		LIMIT %[2]d`, s, currentMemoryRecallPoolSize)
 	// Inside a local-turn start, on its transaction (startQuerier, issue 1888).

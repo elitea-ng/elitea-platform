@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 )
 
@@ -38,7 +39,7 @@ func TestOrchestratorAttributesTheAgentTurnAndTheJudgeCall(t *testing.T) {
 	t.Parallel()
 
 	repo, _ := twoCaseRun()
-	createdBy := 42
+	createdBy := objectids.UserIDFromTestNumber(42)
 	repo.mu.Lock()
 	repo.runs["1"].CreatedBy = &createdBy
 	repo.mu.Unlock()
@@ -65,7 +66,7 @@ func TestOrchestratorAttributesTheAgentTurnAndTheJudgeCall(t *testing.T) {
 		if request.AttributionID != want[index] {
 			t.Errorf("call %d: attribution = %q, want %q", index, request.AttributionID, want[index])
 		}
-		if request.UserID != "42" {
+		if request.UserID != "00000000-0000-0000-0000-000000000042" {
 			t.Errorf("call %d (%s): user = %q, want the run's author 42", index, want[index], request.UserID)
 		}
 		if request.ProjectID != "1" {

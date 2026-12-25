@@ -17,7 +17,7 @@ type replayRepo struct {
 	err    error
 }
 
-func (r replayRepo) Reclaim(context.Context, Thread, int64, int64, string) (TransitionResult, error) {
+func (r replayRepo) Reclaim(context.Context, Thread, objectids.UserID, int64, string) (TransitionResult, error) {
 	return r.result, r.err
 }
 
@@ -31,7 +31,7 @@ func (r replayRepo) StartCloudTurn(context.Context, Thread, int64, string, strin
 
 type countingStateEvents struct{ events []StateEvent }
 
-func (c *countingStateEvents) HandoffChanged(_ context.Context, _ objectids.ProjectID, _ []int64, event StateEvent) {
+func (c *countingStateEvents) HandoffChanged(_ context.Context, _ objectids.ProjectID, _ []objectids.UserID, event StateEvent) {
 	c.events = append(c.events, event)
 }
 
@@ -39,10 +39,10 @@ func (c *countingStateEvents) HandoffChanged(_ context.Context, _ objectids.Proj
 // change nothing, so they publish no live event; a real change publishes one.
 func TestReplayedTransitionsPublishNoLiveEvent(t *testing.T) {
 	handoff := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "10000000-0000-4000-8000-000000000001",
-		State: workspacestore.StateReclaiming, Epoch: 3, OwnerUserID: 11}
+		State: workspacestore.StateReclaiming, Epoch: 3, OwnerUserID: objectids.UserIDFromTestNumber(11)}
 	calls := map[string]func(Repository) error{
 		"reclaim": func(r Repository) error {
-			_, err := r.Reclaim(context.Background(), Thread{}, 11, 2, "")
+			_, err := r.Reclaim(context.Background(), Thread{}, objectids.UserIDFromTestNumber(11), 2, "")
 			return err
 		},
 		"release": func(r Repository) error {

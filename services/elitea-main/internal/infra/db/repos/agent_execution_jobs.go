@@ -798,7 +798,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// transaction and before the gate of the insert below reads the answers.
 	// Its locks are those of lockEarlierAnswers.
 	if personsNewQuestion(admission) && currentProjectID.Valid() {
-		actor := int64(0)
+		actor := objectids.UserID{}
 		if admission.CurrentTurn != nil {
 			actor = admission.CurrentTurn.ActorUserID
 		} else {
@@ -1080,7 +1080,7 @@ func resetCurrentAgentResponse(
 	row, err := queries.ResetCurrentAgentResponse(
 		ctx,
 		sqlcgen.ResetCurrentAgentResponseParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: targetParticipantID,
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: targetParticipantID,
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, RegenerationKind: string(turn.Kind),
 			ApplicationID:        turn.ApplicationID,
@@ -1156,7 +1156,7 @@ func rewriteCurrentAgentQuestion(
 		ctx,
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: conversationUUID, QuestionID: questionID,
-			ActorUserID: turn.ActorUserID, ItemUuid: itemUUID,
+			ActorUserID: objectids.PG(turn.ActorUserID), ItemUuid: itemUUID,
 			Content: turn.EditedQuestion.Text,
 		},
 	); err != nil {
@@ -1274,7 +1274,7 @@ func resumeCurrentAgentHITLRow(
 	row, err := queries.ResumeCurrentAgentHITL(
 		ctx,
 		sqlcgen.ResumeCurrentAgentHITLParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1334,7 +1334,7 @@ func resumeCurrentAgentOutputLimit(
 	row, err := queries.ResumeCurrentAgentOutputLimit(
 		ctx,
 		sqlcgen.ResumeCurrentAgentOutputLimitParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1391,7 +1391,7 @@ func resumeCurrentAgentAuthorization(
 	row, err := queries.ResumeCurrentAgentAuthorization(
 		ctx,
 		sqlcgen.ResumeCurrentAgentAuthorizationParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1464,12 +1464,12 @@ func insertCurrentApplicationTurn(
 	row, err := queries.InsertCurrentApplicationTurn(
 		ctx,
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			QuestionAuthorParticipantID: floor.author,
+			QuestionAuthorParticipantID: floor.authorParticipant,
 			ReplyToQuestionID:           floor.replyTo,
 			QuestionAddressedTo:         floor.addressedTo,
 			QuestionVisibility:          floor.visibility,
 			QuestionCause:               floor.cause,
-			ActorUserID:                 turn.ActorUserID,
+			ActorUserID:                 objectids.PG(turn.ActorUserID),
 			TargetParticipantID:         targetParticipantID,
 			ApplicationVersionID:        applicationVersionID,
 			ApplicationID:               applicationID,
@@ -1501,11 +1501,11 @@ func insertCurrentApplicationTurn(
 // (ADR-0050 decisions 7c and 7d): nils and an empty list for an ordinary
 // turn, which writes its question as before.
 type currentTurnFloor struct {
-	author      *int32
-	replyTo     pgtype.UUID
-	addressedTo []int32
-	visibility  *string
-	cause       *string
+	authorParticipant *int32
+	replyTo           pgtype.UUID
+	addressedTo       []int32
+	visibility        *string
+	cause             *string
 }
 
 func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (currentTurnFloor, bool) {
@@ -1515,7 +1515,7 @@ func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (curr
 		if !ok {
 			return currentTurnFloor{}, false
 		}
-		floor.author = &author
+		floor.authorParticipant = &author
 	}
 	if turn.ReplyToQuestionID != "" {
 		replyTo, err := currentPGUUID(turn.ReplyToQuestionID)
@@ -1575,7 +1575,7 @@ func insertCurrentAdhocTurn(
 	row, err := queries.InsertCurrentAdhocTurn(
 		ctx,
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: adhocTargetParticipantID,
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: adhocTargetParticipantID,
 			ConversationID: conversationUUID, ProjectID: objectids.PG(adhocProjectID),
 			QuestionID: questionID, QuestionMeta: append([]byte(nil), turn.QuestionMeta...),
 			QuestionItemID: questionItemID, UserInput: turn.UserInput,
@@ -1837,7 +1837,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 		return executionapp.ErrInvalidAdmission
 	}
 	row, err := queries.ResumeCurrentAgentStatic(ctx, sqlcgen.ResumeCurrentAgentStaticParams{
-		ActorUserID: turn.ActorUserID, ProjectID: project, TargetParticipantID: int32(participant), ApplicationID: application, ApplicationVersionID: version,
+		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: int32(participant), ApplicationID: application, ApplicationVersionID: version,
 		ConversationID: pgID[objectids.ConversationID](conversation), QuestionID: question, ResponseMessageID: response, ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 		StaticPauseJson: proof, InputDigest: turn.PipelineStaticPause.InputDigest, ExecutionID: executionID,
 	})
@@ -1898,7 +1898,7 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 		return executionapp.ErrInvalidAdmission
 	}
 	row, err := queries.ResumeCurrentAgentStaticTools(ctx, sqlcgen.ResumeCurrentAgentStaticToolsParams{
-		ActorUserID: turn.ActorUserID, ProjectID: project, TargetParticipantID: participant, ApplicationID: application, ApplicationVersionID: version,
+		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: participant, ApplicationID: application, ApplicationVersionID: version,
 		ConversationID: pgID[objectids.ConversationID](conversation), QuestionID: question, ResponseMessageID: response, ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 		StaticToolsJson: proof, StaticPauseIds: selected, InputDigest: turn.PipelineStaticTools.InputDigest, ExecutionID: executionID,
 	})

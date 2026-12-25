@@ -67,7 +67,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, 'cmd-' || $1, $7, $2, $2, '42', 'user:42', $3,
+    $1, 1, 'cmd-' || $1, $7, $2, $2, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000042', $3,
     '1', $4, sha256('r'::bytea), 'scope', 'key-' || $1, $5, $6, now()
 )`, executionID, project, capabilityID, bundleID, state, desiredState,
 		project.String()); err != nil {
@@ -343,7 +343,7 @@ VALUES ('admin tasks fixture', '') RETURNING id`).Scan(&datasetID); err != nil {
 	var runID int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO p_00000000000000000000000000000001.eval_runs (dataset_id, status, created_by)
-VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
+VALUES ($1, 'running', '00000000-0000-0000-0000-000000000042') RETURNING id`, datasetID).Scan(&runID); err != nil {
 		t.Fatalf("seed eval run: %v", err)
 	}
 
@@ -368,7 +368,7 @@ VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
 	if !row.Cancellable {
 		t.Error("a running evaluation was not offered a cancel")
 	}
-	if row.Principal != "42" {
+	if row.Principal != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("principal = %q, want 42", row.Principal)
 	}
 }

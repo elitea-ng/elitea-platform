@@ -11,7 +11,7 @@ import (
 
 type fakePermissions map[string]bool
 
-func (f fakePermissions) HasProjectPermission(_ context.Context, _ int64, _ objectids.ProjectID, permission string) (bool, error) {
+func (f fakePermissions) HasProjectPermission(_ context.Context, _ objectids.UserID, _ objectids.ProjectID, permission string) (bool, error) {
 	return f[permission], nil
 }
 
@@ -22,7 +22,7 @@ type fakeVisibility struct {
 	reads  int
 }
 
-func (f *fakeVisibility) HiddenToolkitsForUser(context.Context, objectids.ProjectID, int64) ([]objectids.ToolkitID, error) {
+func (f *fakeVisibility) HiddenToolkitsForUser(context.Context, objectids.ProjectID, objectids.UserID) ([]objectids.ToolkitID, error) {
 	f.reads++
 	return f.hidden, f.err
 }
@@ -45,7 +45,7 @@ func accessOf(t *testing.T, permissions fakePermissions, visibility *fakeVisibil
 	if err != nil {
 		t.Fatal(err)
 	}
-	access, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), 31)
+	access, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestDelegationAccessRefusesWhatItCannotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), 31); !errors.Is(err, boom) {
+	if _, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31)); !errors.Is(err, boom) {
 		t.Fatalf("an unreadable folder access must not read as open: %v", err)
 	}
 }

@@ -182,7 +182,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	if t == nil || t.DB == nil || t.Factory == nil || t.AdminAudit == nil {
 		return SinkTestResult{}, errors.New("auditexport: the sink tester needs a database, a sink factory and an admin audit recorder")
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkTestResult{}, sinkError(SinkErrNoActor, "a sink test needs the acting user", ErrNoActor)
 	}
 	record, _, err := t.readRecord(ctx, sinkID)
@@ -254,7 +254,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	action := fmt.Sprintf("tested export sink %s: %s", record.Name, result.Message)
 	status := int32(200)
 	t.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: at.UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: at.UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 	return result, nil

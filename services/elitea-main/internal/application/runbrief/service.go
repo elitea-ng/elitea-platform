@@ -49,7 +49,7 @@ type CompletionRequest struct {
 	// ProjectID and UserID are the chain's project and owner: the gateway
 	// meters and authorizes the call against them.
 	ProjectID objectids.ProjectID
-	UserID    int64
+	UserID    objectids.UserID
 	// Model is the project's low-tier model; empty takes the project's
 	// default model.
 	Model         string
@@ -80,7 +80,7 @@ type Settings interface {
 type ChainBrief struct {
 	RootExecutionID string
 	ProjectID       objectids.ProjectID
-	OwnerUserID     int64
+	OwnerUserID     objectids.UserID
 	Origin          string
 	State           string
 	Brief           *Brief

@@ -59,8 +59,8 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 	}
 	require.Contains(t, byUser, "7", "the forger stays on the Users tab")
 	require.Contains(t, byUser, "8")
-	require.EqualValues(t, 1, byUser["7"].RunCount)
-	require.EqualValues(t, 1, byUser["8"].RunCount, "user 8's call outside the run's lifetime is theirs")
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000007"].RunCount)
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000008"].RunCount, "user 8's call outside the run's lifetime is theirs")
 }
 
 /* ── the automated bucket is a share of the KPI totals ─────────────────── */
@@ -174,7 +174,7 @@ func TestEvaluationRunByCaseIsCapped(t *testing.T) {
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
-SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
+SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
        'eval:51:case:' || lpad(n::text, 6, '0'), ''
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")

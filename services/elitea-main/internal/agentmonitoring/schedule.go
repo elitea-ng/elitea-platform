@@ -15,11 +15,11 @@ type Target struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	Mode          string
-	Actor         int64
+	Actor         objectids.UserID
 	// Fallbacks are the other people who saved the project's watch list, newest
 	// save first: the people the run may act for when Actor may no longer open
 	// the agent. The rule that picked Actor picked them.
-	Fallbacks []int64
+	Fallbacks []objectids.UserID
 }
 
 // Roster lists every watched agent of every project.
@@ -56,19 +56,19 @@ type Planner interface {
 // ActorCheck answers whether the user may still run evaluations and manage
 // monitoring in the project. It is asked again on every start, scheduled or
 // by hand: a person who lost access neither runs nor is billed.
-type ActorCheck func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+type ActorCheck func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // HiddenAgents answers which of the project's watched agents a person may not
 // open, because a folder denies them access (the folder access rule of the
 // rest of the platform). One call answers for every agent of the project, so a
 // pass asks once per project and person, not once per agent. A project with no
 // folder access projection hides nothing.
-type HiddenAgents func(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[objectids.ApplicationID]bool, error)
+type HiddenAgents func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (map[objectids.ApplicationID]bool, error)
 
 // folderKey is one person in one project.
 type folderKey struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 }
 
 // folderAccess remembers the answers of one pass or one Run now.
@@ -77,7 +77,7 @@ type folderAccess struct {
 	seen   map[folderKey]map[objectids.ApplicationID]bool
 }
 
-func (f *folderAccess) canOpen(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationID objectids.ApplicationID) (bool, error) {
+func (f *folderAccess) canOpen(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, applicationID objectids.ApplicationID) (bool, error) {
 	key := folderKey{project: projectID, user: userID}
 	set, ok := f.seen[key]
 	if !ok {
@@ -194,7 +194,6 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 // actor: they must hold the permissions, and the judge calls are charged to the
 // project on their behalf. A due check does not apply.
 func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
-	target.Actor = max(target.Actor, 0)
 	// A run whose server died would answer "in progress" for ever: end it first.
 	s.settleProject(ctx, target.ProjectID)
 	return s.runPlanned(ctx, s.newFolderAccess(), target, TriggerOnDemand, nil)
@@ -266,28 +265,28 @@ func (s *Scheduler) newFolderAccess() *folderAccess {
 // them) who may. Zero means nobody may. It is decided at every start, because
 // the actor was chosen when the roster was read and a folder can deny access
 // at any time after that.
-func (s *Scheduler) eligibleActor(ctx context.Context, folders *folderAccess, target Target) (int64, error) {
-	candidates := append([]int64{target.Actor}, target.Fallbacks...)
+func (s *Scheduler) eligibleActor(ctx context.Context, folders *folderAccess, target Target) (objectids.UserID, error) {
+	candidates := append([]objectids.UserID{target.Actor}, target.Fallbacks...)
 	for _, candidate := range candidates {
-		if candidate <= 0 {
+		if !candidate.Valid() {
 			continue
 		}
 		allowed, err := s.actor(ctx, target.ProjectID, candidate)
 		if err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
 		if !allowed {
 			continue
 		}
 		open, err := folders.canOpen(ctx, target.ProjectID, candidate, target.ApplicationID)
 		if err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
 		if open {
 			return candidate, nil
 		}
 	}
-	return 0, nil
+	return objectids.UserID{}, nil
 }
 
 func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, target Target, trigger string, after *int64) (Result, error) {
@@ -296,7 +295,7 @@ func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, targe
 		return Result{}, err
 	}
 	target.Actor = actor
-	if actor == 0 {
+	if actor.IsZero() {
 		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonActorLostAccess); err != nil {
 			return Result{}, err
 		}

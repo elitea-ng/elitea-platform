@@ -32,7 +32,7 @@ func soulTestCandidate(t *testing.T, pool *pgxpool.Pool, store *AgentReleases) [
 
 func soulTestSave(t *testing.T, repo *ApplicationsRepo, soul json.RawMessage) applications.Version {
 	t.Helper()
-	v := applications.Version{Soul: soul, EditorID: 11}
+	v := applications.Version{Soul: soul, EditorID: objectids.UserIDFromTestNumber(11)}
 	v.Present.Soul = true
 	saved, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", "00000000-0000-0000-0000-000000000041", v)
 	if err != nil {

@@ -69,7 +69,7 @@ func settleView(next *QueuedFloorTurn) FloorSettleView {
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		},
-		OwnerUserID: 11, TriggerOrigin: "manual", Next: next,
+		OwnerUserID: objectids.UserIDFromTestNumber(11), TriggerOrigin: "manual", Next: next,
 	}
 }
 
@@ -97,7 +97,7 @@ func TestFloorHookStartsTheNextQueuedTurn(t *testing.T) {
 		t.Fatalf("starts = %d", len(starter.requests))
 	}
 	request := starter.requests[0]
-	if request.QuestionID != question || request.TargetParticipantID != 22 || request.ActorUserID != 11 ||
+	if request.QuestionID != question || request.TargetParticipantID != 22 || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		request.UserInput != "check this" || request.FloorTurn == nil || request.FloorTurn.FromParticipantID != 21 ||
 		request.FloorTurn.ReplyToQuestionID != "" || request.UnattendedContinuation != nil {
 		t.Fatalf("request = %+v floor=%+v", request, request.FloorTurn)

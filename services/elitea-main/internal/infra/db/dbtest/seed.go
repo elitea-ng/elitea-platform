@@ -32,13 +32,12 @@ func seedContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), time.Minute)
 }
 
-// SeedUser adds a user and returns the number of the user. Users, like
-// messages and participants, keep number ids.
-func (d *Database) SeedUser(t testing.TB, email, name string) int64 {
+// SeedUser adds a user and returns the id of the user.
+func (d *Database) SeedUser(t testing.TB, email, name string) objectids.UserID {
 	t.Helper()
 	ctx, cancel := seedContext()
 	defer cancel()
-	var id int64
+	var id objectids.UserID
 	if err := d.Pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`, email, name).Scan(&id); err != nil {
 		t.Fatalf("dbtest: seed user %s: %v", email, err)
 	}
@@ -61,7 +60,7 @@ type AgentSeed struct {
 	// LLMSettings is the JSON of the model settings of the version ("{}").
 	LLMSettings json.RawMessage
 	// AuthorID is the user that made it (DefaultUserID by default).
-	AuthorID int64
+	AuthorID objectids.UserID
 }
 
 // Agent is a seeded agent with its version.
@@ -85,7 +84,7 @@ func (d *Database) SeedAgent(t testing.TB, project objectids.ProjectID, seed Age
 	if seed.Status == "" {
 		seed.Status = "draft"
 	}
-	if seed.AuthorID == 0 {
+	if seed.AuthorID.IsZero() {
 		seed.AuthorID = DefaultUserID
 	}
 	if len(seed.LLMSettings) == 0 {
@@ -116,7 +115,7 @@ type ToolkitSeed struct {
 	Name, Type, Description string
 	// Settings is the JSON of the toolkit's settings ("{}" by default).
 	Settings json.RawMessage
-	AuthorID int64
+	AuthorID objectids.UserID
 }
 
 // SeedToolkit adds a toolkit to a project.
@@ -131,7 +130,7 @@ func (d *Database) SeedToolkit(t testing.TB, project objectids.ProjectID, seed T
 	if len(seed.Settings) == 0 {
 		seed.Settings = json.RawMessage(`{}`)
 	}
-	if seed.AuthorID == 0 {
+	if seed.AuthorID.IsZero() {
 		seed.AuthorID = DefaultUserID
 	}
 	ctx, cancel := seedContext()
@@ -157,7 +156,7 @@ type SkillSeed struct {
 	Status string
 	// VersionMeta is the JSON of the meta of the version ("{}" by default).
 	VersionMeta json.RawMessage
-	AuthorID    int64
+	AuthorID    objectids.UserID
 }
 
 // Skill is a seeded skill with its version.
@@ -174,7 +173,7 @@ func (d *Database) SeedSkill(t testing.TB, project objectids.ProjectID, seed Ski
 			*field = value
 		}
 	}
-	if seed.AuthorID == 0 {
+	if seed.AuthorID.IsZero() {
 		seed.AuthorID = DefaultUserID
 	}
 	if len(seed.VersionMeta) == 0 {
@@ -209,7 +208,7 @@ type ChatSeed struct {
 	Meta json.RawMessage
 	// Shared makes the chat visible to the project (private by default).
 	Shared   bool
-	AuthorID int64
+	AuthorID objectids.UserID
 }
 
 // SeedChat adds a chat to a project.
@@ -224,7 +223,7 @@ func (d *Database) SeedChat(t testing.TB, project objectids.ProjectID, seed Chat
 	if len(seed.Meta) == 0 {
 		seed.Meta = json.RawMessage(`{}`)
 	}
-	if seed.AuthorID == 0 {
+	if seed.AuthorID.IsZero() {
 		seed.AuthorID = DefaultUserID
 	}
 	ctx, cancel := seedContext()
@@ -249,7 +248,7 @@ type ConfigurationSeed struct {
 	// Data is the JSON of the data ("{}" by default).
 	Data     json.RawMessage
 	Shared   bool
-	AuthorID int64
+	AuthorID objectids.UserID
 }
 
 // Configuration is a seeded configuration. Its id stays a number; the uuid is
@@ -270,7 +269,7 @@ func (d *Database) SeedConfiguration(t testing.TB, project objectids.ProjectID, 
 	if len(seed.Data) == 0 {
 		seed.Data = json.RawMessage(`{}`)
 	}
-	if seed.AuthorID == 0 {
+	if seed.AuthorID.IsZero() {
 		seed.AuthorID = DefaultUserID
 	}
 	ctx, cancel := seedContext()

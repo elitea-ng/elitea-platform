@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -268,7 +269,7 @@ func newRouter(h *conversations.Handler) chi.Router {
 		r.Get("/", h.List)
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := auth.UserFromContext(r.Context()); !ok {
-				r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"}))
+				r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}))
 			}
 			h.Create(w, r)
 		})
@@ -1718,7 +1719,7 @@ func TestContextStrategy_FallsBackToTheCallersUserDefaults(t *testing.T) {
 	router := newRouter(h)
 
 	req := httptest.NewRequest(http.MethodGet, "/projects/proj-1/conversations/conv-1/context-strategy", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -1740,7 +1741,7 @@ func TestContextStrategy_ConversationBeatsUserDefaults(t *testing.T) {
 	router := newRouter(h)
 
 	req := httptest.NewRequest(http.MethodGet, "/projects/proj-1/conversations/conv-1/context-strategy", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -1811,7 +1812,7 @@ type stubUserDefaults struct {
 	defaults contextsettings.UserDefaults
 }
 
-func (s stubUserDefaults) ContextDefaults(_ context.Context, _ int64) (contextsettings.UserDefaults, error) {
+func (s stubUserDefaults) ContextDefaults(_ context.Context, _ objectids.UserID) (contextsettings.UserDefaults, error) {
 	return s.defaults, nil
 }
 
@@ -2052,7 +2053,7 @@ func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
-	body := `[{"entity_name":"user","entity_meta":{"id":3}},{"entity_name":"user","entity_meta":{"id":2}},{"entity_name":"user","entity_meta":{"id":3}}]`
+	body := `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000002"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`
 	req := httptest.NewRequest(http.MethodPost, "/projects/proj-1/conversations/conv-1/participants", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

@@ -140,7 +140,7 @@ func TestProjectOverrideLoweredOrRemovedRaisesSeverityLowered(t *testing.T) {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			return signalconfig.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)),
-				signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: sev}, 7)
+				signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: sev}, objectids.UserIDFromTestNumber(7))
 		}); err != nil {
 			t.Fatalf("set %s: %v", sev, err)
 		}
@@ -148,7 +148,7 @@ func TestProjectOverrideLoweredOrRemovedRaisesSeverityLowered(t *testing.T) {
 	remove := func() {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			_, err := signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)), "access.authz_denied", "", 7)
+			_, err := signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)), "access.authz_denied", "", objectids.UserIDFromTestNumber(7))
 			return err
 		}); err != nil {
 			t.Fatalf("delete: %v", err)
@@ -179,7 +179,7 @@ func TestRetentionShortenedRaisesOneSignal(t *testing.T) {
 	repo := repos.NewRetentionPolicyRepo(pool)
 	write := func(class retention.DataClass, maxDays *int) {
 		t.Helper()
-		if _, err := repo.SetPlatformPolicy(t.Context(), retention.Policy{Class: class, MinAgeDays: 1, MaxAgeDays: maxDays}, 7, nil); err != nil {
+		if _, err := repo.SetPlatformPolicy(t.Context(), retention.Policy{Class: class, MinAgeDays: 1, MaxAgeDays: maxDays}, objectids.UserIDFromTestNumber(7), nil); err != nil {
 			t.Fatalf("write %s: %v", class, err)
 		}
 	}
@@ -238,7 +238,7 @@ func TestAppliedSectionDropsCategoryButNeverAFloorType(t *testing.T) {
 		t.Fatalf("an access signal with access switched off: %v, want refused %s", err, securitysignal.ReasonCategoryDisabled)
 	}
 	floor := securitysignal.Input{
-		EventID: uuid.NewString(), Time: at, Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "subject"},
+		EventID: uuid.NewString(), Time: at, Actor: securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "subject"},
 		Type: securitysignal.TypeBreakGlassActivated, Disposition: securitysignal.DispositionObserved,
 		AttributeValue: securitysignal.RatingDefault,
 	}

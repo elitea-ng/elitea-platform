@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -119,13 +120,13 @@ func TestElevationDecisionIsWrittenOnce(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_auth.admin_elevations
     (user_id, browser_session_ref, path, reason_code, reason, requester_user_id, requested_at)
-VALUES (7, 41, 'approved', 'incident', 'the provider is down', 7, now())
+VALUES ('00000000-0000-0000-0000-000000000007', 41, 'approved', 'incident', 'the provider is down', '00000000-0000-0000-0000-000000000007', now())
 RETURNING id`).Scan(&id); err != nil {
 		t.Fatalf("insert a request: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_auth.admin_elevations
-SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = 8
+SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = '00000000-0000-0000-0000-000000000008'
 WHERE id = $1`, id); err != nil {
 		t.Fatalf("deny the request: %v", err)
 	}
@@ -414,9 +415,9 @@ func TestEndElevationAfterTheExpiryRecordsTheExpiry(t *testing.T) {
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 // seedPerson creates an account holding the given administration roles.
-func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -435,7 +436,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 
 // seedBrowserSession creates a live browser session of the person, valid for
 // a day from the test clock, and returns its reference.
-func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	id := sessionID()
@@ -451,13 +452,13 @@ RETURNING ref`, id, userID, elevationClock).Scan(&ref); err != nil {
 
 // seedFormSession creates a live Form session of the person and returns its
 // reference (from the same sequence as browser_sessions.ref, shared 0266).
-func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'),
-        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::uuid)::text, 'UTF8'),
         $3::timestamptz + interval '1 day')
 RETURNING ref`, sessionID(), userID, elevationClock).Scan(&ref); err != nil {
 		t.Fatalf("seed a Form session: %v", err)

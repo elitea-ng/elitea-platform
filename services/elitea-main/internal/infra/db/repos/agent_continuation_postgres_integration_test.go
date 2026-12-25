@@ -35,7 +35,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	queries := sqlcgen.New(tx)
 	conversationID, _ := currentPGUUID("10000000-0000-4000-8000-000000000031")
 	resolve := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 		QuestionID: mustCurrentPGUUID(
 			t,
 			"20000000-0000-4000-8000-000000000031",
@@ -154,7 +154,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	_, err = queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
@@ -208,7 +208,7 @@ LEFT JOIN chat_messages_text AS text
 	if _, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
@@ -243,12 +243,12 @@ func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsuppor
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031")
 	resolve := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000039"),
 		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 	insert := sqlcgen.InsertCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 		ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
@@ -298,7 +298,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
     2, '60000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
     'project_context', 'project',
     '{"content":"Project instructions","enabled":true}'::jsonb,
-    '{}'::jsonb, false, true, 'user', 11
+    '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011'
 , now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
     RETURNING id
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
-SELECT message_item.id, '{"user_id":"11","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
+SELECT message_item.id, '{"user_id":"00000000-0000-0000-0000-000000000011","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
        'support_assistant_context'
 FROM message_item`,
 			restore: `WITH removed_context AS (
@@ -500,7 +500,7 @@ WHERE id = 30`); err != nil {
 	direct, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21, QuestionID: directQuestion,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21, QuestionID: directQuestion,
 			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
@@ -516,7 +516,7 @@ WHERE id = 30`); err != nil {
 	if _, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: directQuestion, QuestionMeta: []byte(`{}`),
@@ -535,7 +535,7 @@ WHERE id = 30`); err != nil {
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -550,7 +550,7 @@ WHERE id = 30`); err != nil {
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000037"),
@@ -583,21 +583,21 @@ INSERT INTO application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES
-    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'nested-orchestrator', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'nested-orchestrator', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000033', 'nested-leaf', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000033', 'nested-leaf', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000034', 'attached-orchestrator', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000034', 'attached-orchestrator', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000035', 'attached-leaf', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000035', 'attached-leaf', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES
     ('00000000-0000-0000-0000-000000000052', 'application', 'nested-orchestrator', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000053', 'application', 'nested-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000054', 'application', 'attached-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
 ) VALUES
@@ -621,7 +621,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	direct, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
@@ -649,7 +649,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -673,7 +673,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000038"),
@@ -702,7 +702,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000032"),
 		ConversationID: objectids.ConversationID(conversationID.Bytes),
 	}
@@ -768,7 +768,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	_, err = queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:          mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000032"),
 			QuestionMeta:        []byte(`{}`),
@@ -796,7 +796,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "90000000-0000-4000-8000-000000000032"),
@@ -826,7 +826,7 @@ func TestPostgresCurrentAdhocTurnAdmitsSameProjectMCPToolkit(t *testing.T) {
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     '00000000-0000-0000-0000-000000000052', 'mcp', 'documentation-mcp', 'Saved external MCP server',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
-    11, '{"mcp":true}'::jsonb
+    '00000000-0000-0000-0000-000000000011', '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
 VALUES (
@@ -844,7 +844,7 @@ VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME Z
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -883,7 +883,7 @@ WHERE id = 25`); err != nil {
 	_, err = queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000039"),
 			ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
@@ -901,7 +901,7 @@ WHERE id = 25`); err != nil {
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000039"),
@@ -931,7 +931,7 @@ func TestPostgresCurrentAdhocTurnAdmitsApplicationWithMCPChild(t *testing.T) {
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     '00000000-0000-0000-0000-000000000052', 'mcp', 'child-mcp', 'MCP child owned by the attached application',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
-    11, '{"mcp":true}'::jsonb
+    '00000000-0000-0000-0000-000000000011', '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
@@ -945,7 +945,7 @@ INSERT INTO entity_tool_mapping (
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -972,7 +972,7 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000040"),
@@ -1000,7 +1000,7 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 	}
 	queries := sqlcgen.New(tx)
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
 		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032").Bytes),
 	}
@@ -1072,7 +1072,7 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
 			_, err := queries.InsertCurrentAdhocTurn(
 				t.Context(),
 				sqlcgen.InsertCurrentAdhocTurnParams{
-					ActorUserID: 11, TargetParticipantID: 23,
+					ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 					ConversationID: resolve.ConversationID, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 					QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 					QuestionItemID: mustCurrentPGUUID(
@@ -1130,7 +1130,7 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 	pending, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil || !pending.ResponseIsStreaming {
@@ -1171,7 +1171,7 @@ WHERE uuid = $1`, response); err != nil {
 	binding, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil {
@@ -1196,7 +1196,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 		t.Fatal(err)
 	}
 	later, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: laterAnswer,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: laterAnswer,
 	})
 	if err != nil || later.QuestionIsOwn {
 		t.Fatalf("a later answer reuses the question: %+v %v", later.QuestionIsOwn, err)
@@ -1219,7 +1219,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 			t.Fatal(err)
 		}
 		got, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: tc.answer,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: tc.answer,
 		})
 		if err != nil || got.QuestionIsOwn != tc.own {
 			t.Fatalf("the recorded question_own=%v must win over the heuristic: %+v %v", tc.own, got.QuestionIsOwn, err)
@@ -1235,7 +1235,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 	if _, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user resolution error=%v", err)
@@ -1245,7 +1245,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 	reset, err := queries.ResetCurrentAgentResponse(
 		t.Context(),
 		sqlcgen.ResetCurrentAgentResponseParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ResponseMessageID: response, RegenerationKind: "application",
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -1384,13 +1384,13 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resolve := sqlcgen.ResolveCurrentOutputLimitContinuationParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID,
 	}
 	if _, err := queries.ResolveCurrentOutputLimitContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user resolution error=%v", err)
 	}
-	resolve.ActorUserID = 11
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resolved, err := queries.ResolveCurrentOutputLimitContinuation(t.Context(), resolve)
 	if err != nil {
 		t.Fatal(err)
@@ -1403,7 +1403,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentOutputLimitParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1501,7 +1501,7 @@ FROM paused`, responseID, questionID); err != nil {
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1515,7 +1515,7 @@ FROM paused`, responseID, questionID); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1526,7 +1526,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resume error=%v", err)
 	}
-	resume.ActorUserID = 11
+	resume.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resume.HitlDecisions = []byte(`[{"interrupt_id":"interrupt-root-1","action":"answer"}]`)
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unavailable action resume error=%v", err)
@@ -1545,7 +1545,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if _, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
@@ -1630,7 +1630,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1646,7 +1646,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1784,7 +1784,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	}
 
 	resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID, AuthorizationRequestID: "mcp_auth_sharepoint-1",
 	}
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
@@ -1802,18 +1802,18 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 		!json.Valid([]byte(resolved.AuthorizationRequestsJson)) {
 		t.Fatalf("resolved=%+v", resolved)
 	}
-	resolve.ActorUserID = 12
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(12))
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resolve error=%v", err)
 	}
-	resolve.ActorUserID = 11
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resolve.AuthorizationRequestID = "tool-run-missing"
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong request resolve error=%v", err)
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1827,7 +1827,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	if _, err := queries.ResumeCurrentAgentAuthorization(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resume error=%v", err)
 	}
-	resume.ActorUserID = 11
+	resume.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resume.HitlDecisions = bytes.Replace(resume.HitlDecisions, []byte(`"authorize"`), []byte(`"approve"`), 1)
 	if _, err := queries.ResumeCurrentAgentAuthorization(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unsupported action resume error=%v", err)
@@ -1933,7 +1933,7 @@ WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
 			}
 
 			resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 				ResponseMessageID: responseID, AuthorizationRequestID: "",
 			}
 			if _, err := queries.ResolveCurrentAuthorizationContinuation(
@@ -1951,7 +1951,7 @@ WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
 			}
 
 			resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
 				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				ContinuationKind:    "application",
 				ConversationID:      objectids.ConversationID(conversationID.Bytes),
@@ -1995,7 +1995,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	resolved, err := queries.ResolveCurrentAuthorizationContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID, AuthorizationRequestID: "",
 		},
 	)
@@ -2027,7 +2027,7 @@ WITH context_item AS (
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
 SELECT context_item.id,
-       jsonb_build_object('user_id', $2::bigint, 'project_id', $3::text),
+       jsonb_build_object('user_id', $2::uuid, 'project_id', $3::text),
        'support_assistant_context'
 FROM context_item`, questionID, userID, projectID); err != nil {
 		t.Fatal(err)
@@ -2078,7 +2078,7 @@ func insertPostgresCurrentApplicationTurnIn(
 	row, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(project),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
@@ -2107,7 +2107,7 @@ func insertPostgresCurrentAdhocTurn(
 	row, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: mustCurrentPGUUID(t, questionIDRaw), QuestionMeta: []byte(`{}`),
 			QuestionItemID: mustCurrentPGUUID(t, questionItemIDRaw), UserInput: input,
@@ -2145,7 +2145,7 @@ var (
 	continuationSkillVersionID   = objectids.SkillVersionIDFromTestNumber(71)
 	continuationConversationID   = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000031"))
 	continuationAdhocChatID      = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000032"))
-	continuationAuthorUserNumber = int64(11)
+	continuationAuthorUserNumber = objectids.UserIDFromTestNumber(11)
 )
 
 // seedCurrentAgentContinuationSchema puts the agent fixtures of the
@@ -2194,7 +2194,7 @@ func seedCurrentAgentContinuationSchemaIn(t *testing.T, pool *pgxpool.Pool, proj
 		args []any
 	}{
 		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":11}'::jsonb),
+    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":"00000000-0000-0000-0000-000000000011"}'::jsonb),
     (21, 'a0000000-0000-4000-8000-000000000031', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{agent, projectText}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
@@ -2288,7 +2288,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: itemUUID, Content: "the rewritten question",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: itemUUID, Content: "the rewritten question",
 		},
 	); err != nil {
 		t.Fatalf("rewrite by item id: %v", err)
@@ -2304,7 +2304,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: zeroUUID, Content: "rewritten without an item id",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: zeroUUID, Content: "rewritten without an item id",
 		},
 	); err != nil {
 		t.Fatalf("rewrite without an item id: %v", err)
@@ -2321,7 +2321,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: foreignItem, Content: "must not be written",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: foreignItem, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("a foreign item must match nothing, got %v", err)
@@ -2336,7 +2336,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 12, ItemUuid: zeroUUID, Content: "must not be written",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ItemUuid: zeroUUID, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user rewrite error=%v", err)

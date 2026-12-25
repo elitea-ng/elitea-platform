@@ -11,8 +11,9 @@ package eliteacore
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -52,61 +53,61 @@ type centralMembership struct {
 	central   bool
 	projectID objectids.ProjectID
 	bulk      bool
-	before    map[int64][]string
+	before    map[objectids.UserID][]string
 	// given are the project roles each person was given provisionally under
 	// the caller's elevation (ADR-0059 R2.12b): their event has the source
 	// `provisional`.
-	given map[int64][]int
+	given map[objectids.UserID][]objectids.RoleID
 	// caller is the elevated caller of a provisional write.
 	caller adminaccess.Caller
 }
 
 // gave records the roles caller gave a person provisionally.
-func (m *centralMembership) gave(caller adminaccess.Caller, userID int, roleIDs []int) {
+func (m *centralMembership) gave(caller adminaccess.Caller, userID objectids.UserID, roleIDs []objectids.RoleID) {
 	if len(roleIDs) == 0 {
 		return
 	}
 	m.caller = caller
 	if m.given == nil {
-		m.given = map[int64][]int{}
+		m.given = map[objectids.UserID][]objectids.RoleID{}
 	}
-	m.given[int64(userID)] = append(m.given[int64(userID)], roleIDs...)
+	m.given[userID] = append(m.given[userID], roleIDs...)
 }
 
 // beginCentralMembership reads, in tx, the roles of userIDs in the project
 // before a write through mode. bulk is whether the request writes more than
 // one membership.
 func beginCentralMembership(
-	ctx context.Context, tx pgx.Tx, mode string, projectID objectids.ProjectID, userIDs []int, bulk bool,
+	ctx context.Context, tx pgx.Tx, mode string, projectID objectids.ProjectID, userIDs []objectids.UserID, bulk bool,
 ) (*centralMembership, error) {
 	m := &centralMembership{central: mode == userWriteModeAdministration, projectID: projectID, bulk: bulk}
 	if !m.central {
 		return m, nil
 	}
-	m.before = make(map[int64][]string, len(userIDs))
+	m.before = make(map[objectids.UserID][]string, len(userIDs))
 	for _, userID := range userIDs {
-		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID, int64(userID))
+		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID, userID)
 		if err != nil {
 			return nil, err
 		}
-		m.before[int64(userID)] = roles
+		m.before[userID] = roles
 	}
 	return m, nil
 }
 
 // appendChanges appends one project_membership event per person whose roles
 // in the project the write changed, in request order, in tx.
-func (h *Handler) appendChanges(ctx context.Context, tx pgx.Tx, r *http.Request, m *centralMembership, userIDs []int) error {
+func (h *Handler) appendChanges(ctx context.Context, tx pgx.Tx, r *http.Request, m *centralMembership, userIDs []objectids.UserID) error {
 	if m == nil || !m.central {
 		return nil
 	}
 	for _, userID := range userIDs {
 		if err := accessevent.AppendMembershipChange(ctx, tx, h.accessAppender(), r.Context(),
-			m.projectID, int64(userID), m.before[int64(userID)], m.bulk); err != nil {
+			m.projectID, userID, m.before[userID], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 		if err := accessevent.AppendProvisionalMembership(ctx, tx, h.accessAppender(), r.Context(),
-			m.caller, m.projectID, int64(userID), m.given[int64(userID)], m.bulk); err != nil {
+			m.caller, m.projectID, userID, m.given[userID], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 	}

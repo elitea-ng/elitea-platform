@@ -121,7 +121,7 @@ func configurationAdmissionSnapshot(
 	configType string,
 	section string,
 	data map[string]any,
-	authorID *int,
+	authorID *objectids.UserID,
 ) (configurationapp.CurrentConfigurationLifecycleSnapshot, bool) {
 	if id <= 0 || id > math.MaxInt32 || !projectID.Valid() {
 		return configurationapp.CurrentConfigurationLifecycleSnapshot{}, false
@@ -140,8 +140,8 @@ func configurationAdmissionSnapshot(
 	// the status_ok decision for the whole row. A row with no decision stays
 	// invisible to the LLM gateway (#457), which is worse than a row that
 	// carries no author.
-	if authorID != nil && *authorID > 0 && *authorID <= math.MaxInt32 {
-		author := int32(*authorID)
+	if authorID != nil && authorID.Valid() {
+		author := *authorID
 		snapshot.AuthorID = &author
 	}
 	if snapshot.Data == nil {

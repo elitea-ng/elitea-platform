@@ -32,13 +32,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -121,7 +121,7 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 	if s == nil || s.DB == nil || s.AdminAudit == nil {
 		return RedriveResult{}, errors.New("auditexport: the re-drive service needs a database and an admin audit recorder")
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return RedriveResult{}, &BackfillError{Code: RedriveNoActor, Message: "a re-drive needs the acting user"}
 	}
 	if from != nil && to != nil && !from.Before(*to) {
@@ -178,7 +178,7 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 	}
 	status := int32(200)
 	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: now.UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: now.UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: out.Sink,
 	})
 	return out, nil
@@ -464,7 +464,7 @@ func restoreSurrogates(ctx context.Context, db RowQuerier, letters []redriveLett
 		if s, ok := known[userID]; ok {
 			return s, nil
 		}
-		id, err := strconv.ParseInt(userID, 10, 64)
+		id, err := objectids.ParseUserID(userID)
 		if err != nil || userID == unknownID {
 			known[userID] = ""
 			return "", nil

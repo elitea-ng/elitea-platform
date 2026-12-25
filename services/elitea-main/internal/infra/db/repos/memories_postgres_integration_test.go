@@ -284,7 +284,7 @@ func TestPostgresMemoriesRepoRecordCurrentMemoryUsage(t *testing.T) {
 	var conversationID string
 	if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'memory usage', 1, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'memory usage', '00000000-0000-0000-0000-000000000001', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`)).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -333,9 +333,9 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 }
 
-func mustParseInt64(t *testing.T, s string) int64 {
+func mustParseInt64(t *testing.T, s string) objectids.UserID {
 	t.Helper()
-	value, err := strconv.ParseInt(s, 10, 64)
+	value, err := objectids.ParseUserID(s)
 	if err != nil {
 		t.Fatalf("parse %q as int64: %v", s, err)
 	}

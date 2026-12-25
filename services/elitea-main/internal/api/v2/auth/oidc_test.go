@@ -54,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -148,8 +149,8 @@ func TestProvisioningReadsTheProviderSubjectBeforeTheEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 7 {
-		t.Fatalf("resolved user %d, want the account the subject already owns (7)", userID)
+	if userID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("resolved user %s, want the account the subject already owns (7)", userID)
 	}
 
 	lock := statementIndex(t, tx, "pg_advisory_xact_lock")
@@ -173,8 +174,8 @@ func TestALinkedSubjectWithANewEmailKeepsItsAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 7 {
-		t.Fatalf("resolved user %d, want 7; a changed address must not create a second account", userID)
+	if userID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("resolved user %s, want 7; a changed address must not create a second account", userID)
 	}
 	if statementIndex(t, tx, "SET last_login = (now() AT TIME ZONE 'UTC'), email =") < 0 {
 		t.Fatalf("the account's address was not repaired: %v", tx.statements)
@@ -287,8 +288,8 @@ func TestANewSubjectOnASuspendedAddressIsReportedAsSuspended(t *testing.T) {
 		t.Fatalf("error is %v, want errUserSuspended", err)
 	}
 	// The provider verified the address: the refused sign-in names account 23.
-	if got := suspendedUserID(err); got != 23 {
-		t.Fatalf("suspended account = %d, want 23", got)
+	if got := suspendedUserID(err); got != objectids.UserIDFromTestNumber(23) {
+		t.Fatalf("suspended account = %s, want 23", got)
 	}
 }
 
@@ -307,8 +308,8 @@ func TestAFirstLoginCreatesAndLinksTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 11 {
-		t.Fatalf("resolved user %d, want 11", userID)
+	if userID != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("resolved user %s, want 11", userID)
 	}
 	if !strings.Contains(strings.Join(tx.statements, " | "), "ON CONFLICT (provider_ref) DO NOTHING") {
 		t.Fatalf("the link insert is not targeted on provider_ref: %v", tx.statements)

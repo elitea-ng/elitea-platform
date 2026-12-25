@@ -39,7 +39,7 @@ type world struct {
 	// the Inventory toolkit's entry for the source
 	enabled     bool
 	minInterval time.Duration
-	actor       int64
+	actor       objectids.UserID
 	// unconfirmed: no person confirmed the source as it is now.
 	unconfirmed bool
 	// fingerprint is what the source toolkit read at confirmation; the
@@ -85,7 +85,7 @@ type world struct {
 
 func newWorld() *world {
 	return &world{projectsFail: map[objectids.ProjectID]bool{},
-		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), enabled: true, minInterval: time.Hour, actor: 9,
+		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), enabled: true, minInterval: time.Hour, actor: objectids.UserIDFromTestNumber(9),
 		rows: map[Key]State{}, leased: map[Key]time.Time{}, head: sha1Head, etag: `"e1"`,
 		indexed: sha0Old, toolkitType: "github", runs: map[string]Run{},
 	}
@@ -208,7 +208,7 @@ func mergeBudget(stored externalwait.Budget, state State) externalwait.Budget {
 
 type worldToolkits world
 
-func (t *worldToolkits) Toolkit(_ context.Context, key Key, actor int64, fingerprint string) (SourceToolkit, error) {
+func (t *worldToolkits) Toolkit(_ context.Context, key Key, actor objectids.UserID, fingerprint string) (SourceToolkit, error) {
 	if t.toolkitErr != nil {
 		return SourceToolkit{}, t.toolkitErr
 	}

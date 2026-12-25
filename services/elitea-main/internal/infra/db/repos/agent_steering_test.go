@@ -56,7 +56,7 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
 			ProjectID:         callerProjectID,
-			ActorUserID:       11,
+			ActorUserID:       objectids.UserIDFromTestNumber(11),
 			ResponseMessageID: "40000000-0000-4000-8000-000000000901",
 		},
 		IdempotencyKey: "cat-pipe-key",
@@ -90,7 +90,7 @@ func TestSteeringQueueRejectsForeignNonCatalogueProjectTarget(t *testing.T) {
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
 			ProjectID:         objectids.ProjectIDFromTestNumber(1),
-			ActorUserID:       11,
+			ActorUserID:       objectids.UserIDFromTestNumber(11),
 			ResponseMessageID: "40000000-0000-4000-8000-000000000902",
 		},
 		IdempotencyKey: "foreign-proj-key",
@@ -123,7 +123,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 	}
 
 	edited, effects, err := repo.EditSteering(t.Context(), agentexecutionapp.SteeringEditRequest{
-		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000903"},
+		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "40000000-0000-4000-8000-000000000903"},
 		SteeringID:     "steer-1",
 		Content:        "updated",
 	})
@@ -158,7 +158,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	remEffects, err := removeRepo.RemoveSteering(t.Context(), agentexecutionapp.SteeringRemoveRequest{
-		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000904"},
+		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "40000000-0000-4000-8000-000000000904"},
 		SteeringID:     "steer-2",
 	})
 	if err != nil || len(remEffects) != 1 {

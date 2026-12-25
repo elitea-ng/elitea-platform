@@ -2,10 +2,10 @@ package adminaccess
 
 import (
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -72,7 +72,7 @@ func (r *Refusal) Body() map[string]any {
 		bindings := make([]map[string]any, 0, len(r.Bindings))
 		for _, binding := range r.Bindings {
 			bindings = append(bindings, map[string]any{
-				"id": strconv.FormatInt(binding.ID, 10), "display_name": binding.DisplayName,
+				"id": binding.ID.String(), "display_name": binding.DisplayName,
 			})
 		}
 		body["bindings"] = bindings

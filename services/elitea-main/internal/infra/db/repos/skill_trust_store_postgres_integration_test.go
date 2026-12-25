@@ -19,7 +19,7 @@ import (
 func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewSkillTrustRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	const text = "Forked steps"
 	seedTrustSkill(t, pool, 960, "Forked", text, `{"parent_project_id": 2}`)
@@ -42,7 +42,7 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 
 	trusted, changed, err := repo.Trust(ctx, projectOneText, objectids.SkillIDFromTestNumber(960), status.Revision)
 	if err != nil || !changed || trusted.State != "trusted" || len(trusted.History) != 1 ||
-		trusted.History[0].TrustedBy == nil || *trusted.History[0].TrustedBy != 7 || trusted.History[0].Source != "user" {
+		trusted.History[0].TrustedBy == nil || *trusted.History[0].TrustedBy != objectids.UserIDFromTestNumber(7) || trusted.History[0].Source != "user" {
 		t.Fatalf("trust: %+v changed=%v err=%v", trusted, changed, err)
 	}
 	// Trusting what is trusted already changes nothing and adds no row.
@@ -68,7 +68,7 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	// Revoke: untrusted again, the row kept with who and when.
 	revoked, count, err := repo.Revoke(ctx, projectOneText, objectids.SkillIDFromTestNumber(960))
 	if err != nil || count != 1 || revoked.State != "untrusted" || len(revoked.History) != 1 ||
-		revoked.History[0].RevokedBy == nil || *revoked.History[0].RevokedBy != 7 || revoked.History[0].RevokedAt == nil {
+		revoked.History[0].RevokedBy == nil || *revoked.History[0].RevokedBy != objectids.UserIDFromTestNumber(7) || revoked.History[0].RevokedAt == nil {
 		t.Fatalf("revoke: %+v count=%d err=%v", revoked, count, err)
 	}
 	if _, count, err := repo.Revoke(ctx, projectOneText, objectids.SkillIDFromTestNumber(960)); err != nil || count != 0 {
@@ -83,7 +83,7 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 func TestASkillMadeInTheProjectNeedsNoTrustAndAnUnreadableOneIsNotFound(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewSkillTrustRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	seedTrustSkill(t, pool, 970, "Own", "Own steps", `{}`)
 

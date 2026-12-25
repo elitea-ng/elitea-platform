@@ -71,7 +71,7 @@ func newRoleWriteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, chi.Route
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	return pool,
 		roleWriteRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal),
 		rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal)
@@ -611,7 +611,7 @@ func TestRoleWritesAreGatedPerPermissionAndNothingMoves(t *testing.T) {
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	// Give the caller the CREATE permission and nothing else, then try all
 	// three writes with the gate each route really carries.

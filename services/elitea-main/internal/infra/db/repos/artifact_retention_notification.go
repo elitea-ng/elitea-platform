@@ -15,7 +15,7 @@ import (
 )
 
 type artifactRetentionNotificationQueries interface {
-	GetArtifactBucketOwningProjectUserID(context.Context, objectids.ProjectID) (int32, error)
+	GetArtifactBucketOwningProjectUserID(context.Context, objectids.ProjectID) (objectids.UserID, error)
 	InsertArtifactBucketExpiryNotification(context.Context, sqlcgen.InsertArtifactBucketExpiryNotificationParams) (int64, error)
 }
 
@@ -45,12 +45,12 @@ func newArtifactRetentionNotificationRepository(queries artifactRetentionNotific
 // ProjectOwnerUserID resolves projectID's owning user via centry.project —
 // see the wrapped sqlc query's own comment for why this, not a new
 // bucket-owner column, is what the sweeper notifies.
-func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
+func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error) {
 	ownerID, err := r.queries.GetArtifactBucketOwningProjectUserID(ctx, projectID)
 	if err != nil {
-		return 0, fmt.Errorf("get project owner: %w", err)
+		return objectids.UserID{}, fmt.Errorf("get project owner: %w", err)
 	}
-	return int64(ownerID), nil
+	return ownerID, nil
 }
 
 // NotifyBucketExpiring inserts one centry.notifications row
@@ -64,7 +64,7 @@ func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context
 // Callers still must call MarkBucketNotified so a later tick does not
 // immediately reselect the same bucket via
 // ListArtifactBucketsNeedingExpiryNotice.
-func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID, bucketID int64, expiresAt time.Time) error {
+func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error {
 	meta, err := json.Marshal(map[string]any{
 		"bucket_id":  bucketID,
 		"expires_at": expiresAt.UTC().Format(time.RFC3339),
@@ -75,7 +75,7 @@ func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx conte
 	if _, err := r.queries.InsertArtifactBucketExpiryNotification(ctx, sqlcgen.InsertArtifactBucketExpiryNotificationParams{
 		NotificationUuid: artifactBucketExpiryNotificationUUID(bucketID, expiresAt),
 		ProjectID:        &projectID,
-		UserID:           int32(userID),
+		UserID:           userID,
 		Meta:             meta,
 	}); err != nil {
 		return fmt.Errorf("insert artifact bucket expiry notification: %w", err)

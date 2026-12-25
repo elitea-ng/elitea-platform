@@ -23,9 +23,9 @@ type wireInput struct {
 	Labels      []string            `json:"labels"`
 	ProjectID   objectids.ProjectID `json:"project_id,omitzero"`
 	Actor       struct {
-		Type   string `json:"type"`
-		UserID int64  `json:"user_id"`
-		Role   string `json:"role"`
+		Type   string           `json:"type"`
+		UserID objectids.UserID `json:"user_id,omitzero"`
+		Role   string           `json:"role"`
 	} `json:"actor"`
 	Target      *Target        `json:"target"`
 	ExecutionID string         `json:"execution_id"`
@@ -113,7 +113,7 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 	}
 	// An injection on a request a registered desktop signed (E9.11b).
 	attested := strings.Replace(injection, `"origin":"server"`,
-		`"origin":"client_attested","actor_role":"affected","user_id":7,"provenance":{"kind":"tool_result","toolkit":"list_files"}`, 1)
+		`"origin":"client_attested","actor_role":"affected","user_id":"00000000-0000-0000-0000-000000000007","provenance":{"kind":"tool_result","toolkit":"list_files"}`, 1)
 	if in, err := DecodeGatewaySignal(injectionSubject, id, []byte(attested)); err != nil || in.Origin != OriginClientAttested ||
 		in.Actor.Role != "affected" || in.Provenance == nil || in.Provenance.Toolkit != "list_files" {
 		t.Fatalf("the attested injection body: %+v, %v", in, err)
@@ -245,6 +245,40 @@ func TestContextLabelsNeverRefuseTheSignal(t *testing.T) {
 			if _, ok := Name(l); !ok {
 				t.Errorf("%s: %q is not a label", c.name, l)
 			}
+		}
+	}
+}
+
+// A user that is not the GUID of a user is a refused message, never a signal
+// about nobody.
+func TestDecodeGatewaySignalRefusesAUserThatCannotBeRead(t *testing.T) {
+	raw, err := os.ReadFile("testdata/gateway-signal-wire.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Cases []struct {
+			Subject string    `json:"subject"`
+			Body    string    `json:"body"`
+			Input   wireInput `json:"input"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	c := doc.Cases[0]
+	const good = `"user_id":"00000000-0000-0000-0000-000000000007"`
+	if !strings.Contains(c.Body, good) {
+		t.Fatalf("the first case has no user to replace: %s", c.Body)
+	}
+	for name, user := range map[string]string{
+		"an old number": `"user_id":"00000000-0000-0000-0000-000000000007"`,
+		"number text":   `"user_id":"00000000-0000-0000-0000-000000000007"`,
+		"upper case":    `"user_id":"0000000A-0000-0000-0000-000000000007"`,
+		"the nil GUID":  `"user_id":"00000000-0000-0000-0000-000000000000"`,
+	} {
+		if _, err := DecodeGatewaySignal(c.Subject, c.Input.EventID, []byte(strings.Replace(c.Body, good, user, 1))); err == nil {
+			t.Errorf("%s: the message was accepted", name)
 		}
 	}
 }

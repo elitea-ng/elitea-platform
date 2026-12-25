@@ -86,7 +86,7 @@ func TestMarketplaceProposalKindsAndIndexes(t *testing.T) {
 		t.Fatalf("a report with no hired agent = %v, want a check violation", err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_at = now(), decided_by_user_id = 7
+UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_at = now(), decided_by_user_id = '00000000-0000-0000-0000-000000000007'
 WHERE kind = 'feedback_report' AND stage = 'watch'`); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ WHERE kind = 'feedback_report' AND stage = 'watch'`); err != nil {
 		t.Fatalf("an unknown kind = %v, want a check violation", err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'approved', decided_at = now(), decided_by_user_id = 7
+UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'approved', decided_at = now(), decided_by_user_id = '00000000-0000-0000-0000-000000000007'
 WHERE kind = 'hire_listing' AND listing_id = 56`); err != nil {
 		t.Fatal(err)
 	}

@@ -33,7 +33,7 @@ type schedulerFixture struct {
 	checked   int
 	// hidden is, per user, the agents a folder hides from them; hiddenCalls
 	// counts the questions asked of the folder rule.
-	hidden      map[int64]map[objectids.ApplicationID]bool
+	hidden      map[objectids.UserID]map[objectids.ApplicationID]bool
 	hiddenCalls int
 }
 
@@ -45,9 +45,12 @@ func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: mode, Actor: 7}}}, f.planner, f.runner,
-		func(context.Context, objectids.ProjectID, int64) (bool, error) { f.checked++; return f.allowed, nil },
-		func(_ context.Context, _ objectids.ProjectID, user int64) (map[objectids.ApplicationID]bool, error) {
+	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: mode, Actor: objectids.UserIDFromTestNumber(7)}}}, f.planner, f.runner,
+		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
+			f.checked++
+			return f.allowed, nil
+		},
+		func(_ context.Context, _ objectids.ProjectID, user objectids.UserID) (map[objectids.ApplicationID]bool, error) {
 			f.hiddenCalls++
 			return f.hidden[user], nil
 		}, f.store.SetReason, nil)
@@ -78,7 +81,7 @@ func TestNothingStartsWhileTheSwitchOrTheConsentIsOff(t *testing.T) {
 			if off == "switch" && f.checked != 0 {
 				t.Fatalf("a pass with the switch off reached %d actor checks", f.checked)
 			}
-			if _, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: 7}); err != nil {
+			if _, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7)}); err != nil {
 				t.Fatal(err)
 			}
 			if f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.store.ends) != 0 || len(f.auditor.reads) != 0 {
@@ -137,7 +140,7 @@ func TestAnActorWhoLostAccessStartsNothing(t *testing.T) {
 	for _, run := range []func() error{
 		func() error { _, err := f.scheduler.Pass(t.Context()); return err },
 		func() error {
-			_, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: 7})
+			_, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7)})
 			return err
 		},
 	} {
@@ -155,17 +158,17 @@ func TestAnActorWhoLostAccessStartsNothing(t *testing.T) {
 // list and may open it, and charges them, not the person who lost the folder.
 func TestAFolderThatDeniesTheActorMakesTheRunActForAnotherEligiblePerson(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
-	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8, 9}}}}
-	f.hidden = map[int64]map[objectids.ApplicationID]bool{7: {objectids.ApplicationIDFromTestNumber(3): true}, 8: {objectids.ApplicationIDFromTestNumber(3): true}}
+	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7), Fallbacks: []objectids.UserID{objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9)}}}}
+	f.hidden = map[objectids.UserID]map[objectids.ApplicationID]bool{objectids.UserIDFromTestNumber(7): {objectids.ApplicationIDFromTestNumber(3): true}, objectids.UserIDFromTestNumber(8): {objectids.ApplicationIDFromTestNumber(3): true}}
 	if _, err := f.scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.store.started) != 1 || f.store.started[0].Actor != 9 {
+	if len(f.store.started) != 1 || f.store.started[0].Actor != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("the run started as %+v, want one run for person 9", f.store.started)
 	}
 	for _, billing := range f.judge.billing {
-		if billing.Actor != 9 {
-			t.Fatalf("a judge call was charged to %d, not to the person the run acts for", billing.Actor)
+		if billing.Actor != objectids.UserIDFromTestNumber(9) {
+			t.Fatalf("a judge call was charged to %s, not to the person the run acts for", billing.Actor)
 		}
 	}
 	if len(f.judge.billing) == 0 {
@@ -177,8 +180,8 @@ func TestAFolderThatDeniesTheActorMakesTheRunActForAnotherEligiblePerson(t *test
 // with the registered reason, and says so on the agent's row.
 func TestNoEligibleActorEndsTheRunWithTheRegisteredReasonBeforeAnyRead(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
-	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}}}}
-	f.hidden = map[int64]map[objectids.ApplicationID]bool{7: {objectids.ApplicationIDFromTestNumber(3): true}, 8: {objectids.ApplicationIDFromTestNumber(3): true}}
+	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7), Fallbacks: []objectids.UserID{objectids.UserIDFromTestNumber(8)}}}}
+	f.hidden = map[objectids.UserID]map[objectids.ApplicationID]bool{objectids.UserIDFromTestNumber(7): {objectids.ApplicationIDFromTestNumber(3): true}, objectids.UserIDFromTestNumber(8): {objectids.ApplicationIDFromTestNumber(3): true}}
 	if _, err := f.scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +190,7 @@ func TestNoEligibleActorEndsTheRunWithTheRegisteredReasonBeforeAnyRead(t *testin
 	}
 	// Run now: the person who pressed the button cannot open it either.
 	f.store.reasons = nil
-	if _, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: 7}); err != nil {
+	if _, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7)}); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.store.started) != 0 || last(f.store.reasons) != ReasonActorLostAccess {
@@ -200,10 +203,10 @@ func TestAPassAsksTheFolderRuleOncePerProjectAndPerson(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
 	var targets []Target
 	for app := int64(3); app < 3+12; app++ {
-		targets = append(targets, Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}})
+		targets = append(targets, Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), Mode: ModeHistory, Actor: objectids.UserIDFromTestNumber(7), Fallbacks: []objectids.UserID{objectids.UserIDFromTestNumber(8)}})
 	}
 	f.scheduler.roster = fakeRoster{targets}
-	f.hidden = map[int64]map[objectids.ApplicationID]bool{7: {objectids.ApplicationIDFromTestNumber(5): true}}
+	f.hidden = map[objectids.UserID]map[objectids.ApplicationID]bool{objectids.UserIDFromTestNumber(7): {objectids.ApplicationIDFromTestNumber(5): true}}
 	if _, err := f.scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +219,7 @@ func TestAPassAsksTheFolderRuleOncePerProjectAndPerson(t *testing.T) {
 // A failing folder rule starts nothing: it is not read as access.
 func TestAnUnreadableFolderRuleStartsNothing(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
-	f.scheduler.hidden = func(context.Context, objectids.ProjectID, int64) (map[objectids.ApplicationID]bool, error) {
+	f.scheduler.hidden = func(context.Context, objectids.ProjectID, objectids.UserID) (map[objectids.ApplicationID]bool, error) {
 		return nil, errors.New("down")
 	}
 	_, _ = f.scheduler.Pass(t.Context())

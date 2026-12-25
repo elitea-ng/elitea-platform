@@ -18,6 +18,7 @@ import (
 
 	otellog "go.opentelemetry.io/otel/log"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -52,7 +53,7 @@ func TestOTLPSinkSendsEnvelopeAsBodyAndFlatAttributes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := FromAuditRow(AuditRow{ID: 3, Timestamp: time.Now(), UserID: ptr(int64(1)), EventType: "api", Action: "GET /x"})
+	api := FromAuditRow(AuditRow{ID: 3, Timestamp: time.Now(), UserGUID: ptr(objectids.UserIDFromTestNumber(1)), EventType: "api", Action: "GET /x"})
 	api.DeliverySeq = ptr(int64(9))
 	if err := sink.Send(context.Background(), []Event{deny, api}); err != nil {
 		t.Fatal(err)

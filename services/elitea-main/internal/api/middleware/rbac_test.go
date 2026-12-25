@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -167,11 +168,11 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 		mode string,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if principal.TokenID != "900" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if principal.TokenID != objectids.TokenIDFromTestNumber(900).String() || mode != auth.PermissionModeDefault || projectID != "7" {
 			t.Fatalf("unexpected resolution input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID:      42,
+			UserID:      objectids.UserIDFromTestNumber(42),
 			Permissions: []string{"configurations.configuration.create"},
 		}, nil
 	})
@@ -187,16 +188,16 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 			t.Fatal("resolved user missing from context")
 		}
 		ownerID, ok := user.OwningUserID()
-		if !ok || ownerID != 42 {
-			t.Fatalf("resolved owner = (%d, %v), want (42, true)", ownerID, ok)
+		if !ok || ownerID != objectids.UserIDFromTestNumber(42) {
+			t.Fatalf("resolved owner = (%s, %v), want (42, true)", ownerID, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/7", nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{
-		ID:       "900",
-		TokenID:  "900",
+		ID:       objectids.TokenIDFromTestNumber(900).String(),
+		TokenID:  objectids.TokenIDFromTestNumber(900).String(),
 		AuthType: "token",
 	}))
 	rec := httptest.NewRecorder()
@@ -263,7 +264,7 @@ func TestRequireResolvedPermissionsFailsClosed(t *testing.T) {
 			name:     "exact permission missing",
 			withUser: true,
 			resolver: permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 1, Permissions: []string{"configurations.configuration.details"}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"configurations.configuration.details"}}, nil
 			}),
 			wantStatus: http.StatusForbidden,
 		},
@@ -283,7 +284,7 @@ func TestRequireResolvedPermissionsFailsClosed(t *testing.T) {
 			})
 			req := httptest.NewRequest(http.MethodPost, "/7", nil)
 			if test.withUser {
-				req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1"}))
+				req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String()}))
 			}
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -331,11 +332,11 @@ func TestRequireCentralPermissions_AllowsWhenTheResolverGrantsIt(t *testing.T) {
 		_ context.Context, _ auth.User, mode, projectID string,
 	) (auth.PermissionResolution, error) {
 		seenMode, seenProject = mode, projectID
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"admin.auth.users"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"admin.auth.users"}}, nil
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
-	rec := centralRequest(router, &auth.User{ID: "7", UserID: "7"})
+	rec := centralRequest(router, &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -358,11 +359,11 @@ func TestRequireCentralPermissions_DeniesWithoutThePermission(t *testing.T) {
 	resolver := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"projects.projects"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"projects.projects"}}, nil
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
-	rec := centralRequest(router, &auth.User{ID: "7", UserID: "7"})
+	rec := centralRequest(router, &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
@@ -376,7 +377,7 @@ func TestRequireCentralPermissions_DeniesWithoutAPrincipalOrResolver(t *testing.
 	granting := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"admin.auth.users"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"admin.auth.users"}}, nil
 	})
 
 	router, reached := centralRoute(t, granting, "admin.auth.users")
@@ -389,7 +390,7 @@ func TestRequireCentralPermissions_DeniesWithoutAPrincipalOrResolver(t *testing.
 
 	// Fail closed: a nil resolver must not read as "no checks configured".
 	nilRouter, nilReached := centralRoute(t, nil, "admin.auth.users")
-	if rec := centralRequest(nilRouter, &auth.User{ID: "7", UserID: "7"}); rec.Code != http.StatusForbidden {
+	if rec := centralRequest(nilRouter, &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}); rec.Code != http.StatusForbidden {
 		t.Fatalf("nil-resolver status = %d, want 403", rec.Code)
 	}
 	if *nilReached {
@@ -408,7 +409,7 @@ func TestRequireCentralPermissions_ReportsAResolverFailureAs500(t *testing.T) {
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
-	if rec := centralRequest(router, &auth.User{ID: "7", UserID: "7"}); rec.Code != http.StatusInternalServerError {
+	if rec := centralRequest(router, &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 	if *reached {
@@ -424,7 +425,7 @@ func TestRequireCentralPermissions_ReportsARefusalAs403(t *testing.T) {
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
-	if rec := centralRequest(router, &auth.User{ID: "7", UserID: "7"}); rec.Code != http.StatusForbidden {
+	if rec := centralRequest(router, &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}); rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 	if *reached {
@@ -451,7 +452,7 @@ func TestRequireResolvedPermissions_CanceledRequestGetsNo500(t *testing.T) {
 		t.Fatal("protected handler should not run")
 	})
 
-	ctx, cancel := context.WithCancel(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}))
+	ctx, cancel := context.WithCancel(auth.ContextWithUser(context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String()}))
 	cancel()
 	req := httptest.NewRequest(http.MethodPost, "/7", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -493,11 +494,11 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 					t.Fatalf("mode = %q", mode)
 				}
 				return auth.PermissionResolution{
-					UserID:      9,
+					UserID:      objectids.UserIDFromTestNumber(9),
 					Permissions: []string{"projects.projects.project.view"},
 				}, nil
 			}),
-			user:       &auth.User{ID: "9", UserID: "9"},
+			user:       &auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String()},
 			wantStatus: http.StatusOK,
 			wantRun:    true,
 		},
@@ -505,9 +506,9 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			resolver: membershipResolverFunc(func(
 				context.Context, auth.User, string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 8, Permissions: []string{}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(8), Permissions: []string{}}, nil
 			}),
-			user:       &auth.User{ID: "8", UserID: "8"},
+			user:       &auth.User{ID: objectids.UserIDFromTestNumber(8).String(), UserID: objectids.UserIDFromTestNumber(8).String()},
 			wantStatus: http.StatusForbidden,
 		},
 		"refusal is 403, not 500": {
@@ -516,7 +517,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{}, auth.ErrPermissionDenied
 			}),
-			user:       &auth.User{ID: "8", UserID: "8"},
+			user:       &auth.User{ID: objectids.UserIDFromTestNumber(8).String(), UserID: objectids.UserIDFromTestNumber(8).String()},
 			wantStatus: http.StatusForbidden,
 		},
 		"database failure is 500, not 403": {
@@ -525,13 +526,13 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{}, errors.New("connection refused")
 			}),
-			user:       &auth.User{ID: "8", UserID: "8"},
+			user:       &auth.User{ID: objectids.UserIDFromTestNumber(8).String(), UserID: objectids.UserIDFromTestNumber(8).String()},
 			wantStatus: http.StatusInternalServerError,
 		},
 		// Fail closed: a route composed without a resolver refuses everyone
 		// rather than running ungated.
 		"absent resolver refuses": {
-			user:       &auth.User{ID: "9", UserID: "9"},
+			user:       &auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String()},
 			wantStatus: http.StatusForbidden,
 		},
 		"no principal is 401": {
@@ -553,7 +554,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				ran = true
 				user, _ := auth.UserFromContext(r.Context())
-				if user.UserID != "9" {
+				if user.UserID != objectids.UserIDFromTestNumber(9).String() {
 					t.Fatalf("resolved user id = %q, want the resolver's answer", user.UserID)
 				}
 			}))

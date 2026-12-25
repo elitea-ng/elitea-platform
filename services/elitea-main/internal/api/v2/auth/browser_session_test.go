@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -189,14 +190,14 @@ func TestASignInCreatesASessionRowPerProvider(t *testing.T) {
 		{
 			name: "OIDC",
 			request: browsersession.NewSession{
-				UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+				UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 			},
 			provider: browsersession.ProviderOIDC,
 		},
 		{
 			name: "SAML carries the session index a LogoutRequest needs",
 			request: browsersession.NewSession{
-				UserID: 8, Email: "owner@example.test", Provider: browsersession.ProviderSAML,
+				UserID: objectids.UserIDFromTestNumber(8), Email: "owner@example.test", Provider: browsersession.ProviderSAML,
 				ProviderSessionIndex: "provider-session-index",
 			},
 			provider: browsersession.ProviderSAML,
@@ -204,7 +205,7 @@ func TestASignInCreatesASessionRowPerProvider(t *testing.T) {
 		{
 			name: "the Form graph",
 			request: browsersession.NewSession{
-				UserID: 9, Email: "owner@example.test", Provider: browsersession.ProviderForm,
+				UserID: objectids.UserIDFromTestNumber(9), Email: "owner@example.test", Provider: browsersession.ProviderForm,
 			},
 			provider: browsersession.ProviderForm,
 		},
@@ -246,7 +247,7 @@ func TestADeploymentWithNoStoreStillSignsPeopleIn(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
 	if !issueBrowserSession(recorder, nil, "session-secret", true, browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	}, request) {
 		t.Fatal("issueBrowserSession refused a sign-in on a deployment with no store")
 	}
@@ -267,7 +268,7 @@ func TestLogoutRevokesTheSessionRow(t *testing.T) {
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -305,7 +306,7 @@ func TestSessionInfoAnswersTheExpiryContractForAServerSession(t *testing.T) {
 	handler.users = stubUsers{row: stubRow{userID: 7}}
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -437,7 +438,7 @@ func TestLogoutEndsTheSealedSessionToo(t *testing.T) {
 	manager, store := newTestSessions(t)
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatal(err)

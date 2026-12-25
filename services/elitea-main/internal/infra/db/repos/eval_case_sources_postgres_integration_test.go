@@ -73,7 +73,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 	}
 	var conversation string
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, is_private, meta, created_at)
-		VALUES (gen_random_uuid(), $1, 42, $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id::text`,
+		VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000042', $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id::text`,
 		name, turn.source, turn.private, turn.conversationMeta).Scan(&conversation); err != nil {
 		t.Fatalf("seed turn %q: %v", name, err)
 	}
@@ -266,14 +266,14 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
 	// The converted catalogue has the project roles; the administrator takes its admin role.
 	if _, err := pool.Exec(context.Background(), `
-		INSERT INTO public.auth_core__user (id, email, name) VALUES (77, 'admin77@example.test', 'Admin 77') ON CONFLICT (id) DO NOTHING;
+		INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000077', 'admin77@example.test', 'Admin 77') ON CONFLICT (id) DO NOTHING;
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-		SELECT project_id, 77, id FROM public.auth_core__project_role
+		SELECT project_id, '00000000-0000-0000-0000-000000000077', id FROM public.auth_core__project_role
 		WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'admin'`); err != nil {
 		t.Fatalf("seed administrator: %v", err)
 	}
 	// The administrator really is one: the listing rule shows the chat.
-	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "00000000-0000-0000-0000-000000000001")
+	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000077"}), pool, "00000000-0000-0000-0000-000000000001")
 	if err != nil || !scope.Admin {
 		t.Fatalf("user 77 is not an administrator: %+v, %v", scope, err)
 	}

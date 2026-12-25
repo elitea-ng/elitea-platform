@@ -45,7 +45,7 @@ func TestEvaluationRunTablesAddUpAndReadTheSteps(t *testing.T) {
 		exec(`
 INSERT INTO elitea_runtime.run_steps
     (run_id, seq, step_id, generation, project_id, kind, actor, actor_user_id, name, toolkit_id, started_at, ended_at, summary, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', 7, 'search', '7', $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::jsonb,
+VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', 'search', '7', $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::jsonb,
         decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'))`, executionID, seq, kind, at, summary)
 	}
 	step("exec-a", 1, "tool_call", `{"toolkit_name":"Docs","error":null}`)

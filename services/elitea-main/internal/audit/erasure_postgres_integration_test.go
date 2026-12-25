@@ -151,7 +151,7 @@ func TestTheErasureSettingAdmitsOnlyANullEmailOrEntityName(t *testing.T) {
 		`UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = $1`,
 		`UPDATE centry.audit_events SET user_email = NULL, action = 'POST /forged' WHERE id = $1`,
 		`UPDATE centry.audit_events SET entity_name = 'someone else' WHERE id = $1`,
-		`UPDATE centry.audit_events SET user_id = 8, user_email = NULL WHERE id = $1`,
+		`UPDATE centry.audit_events SET user_id = '00000000-0000-0000-0000-000000000008', user_email = NULL WHERE id = $1`,
 	} {
 		if err := underErasure(t, pool, refused, v1); err == nil || !strings.Contains(err.Error(), "erasure path") {
 			t.Fatalf("%s under the erasure setting: err = %v, want a refusal", refused, err)
@@ -307,7 +307,7 @@ func TestAnErasureUnderAUserHoldIsDeferredUntilTheRelease(t *testing.T) {
 	})
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 7, 'litigation', 1)
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000007', 'litigation', '00000000-0000-0000-0000-000000000001')
 RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ RETURNING id`).Scan(&hold); err != nil {
 		t.Fatalf("finish while the hold is active erased %d rows", n)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, hold); err != nil {
 		t.Fatal(err)
 	}
 	if n := finish(); n != 1 || emailOf() != nil {

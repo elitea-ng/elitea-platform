@@ -471,10 +471,10 @@ WHERE execution_id = $1`, h.execution)
 			h.exec(`UPDATE elitea_runtime.execution_jobs SET admitted_at = admitted_at - interval '5 hours' WHERE execution_id = $1`, h.execution)
 			h.exec(`INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     running_execution_id, has_upstream)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), 'CLOUD_RUNNING', 1, 7, $2, false)`, h.conversation, h.execution)
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), 'CLOUD_RUNNING', 1, '00000000-0000-0000-0000-000000000007', $2, false)`, h.conversation, h.execution)
 			h.exec(`INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
-VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', '7', '91', 'ai.elitea.desktop', $1::uuid, gen_random_uuid(),
+VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '91', 'ai.elitea.desktop', $1::uuid, gen_random_uuid(),
         gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, h.conversation)
 		},
 		release: func(h *terminalHarness) { h.ageRun(abandonedHour) },

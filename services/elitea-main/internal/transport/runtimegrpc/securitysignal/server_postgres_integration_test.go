@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -46,6 +45,8 @@ const (
 )
 
 // the reported project is a version 4 GUID: the signal ledger refuses a project GUID of another version
+var reportedUserID = objectids.UserIDFromTestNumber(reportedUser)
+
 var reportedProjectID = objectids.V4FromTestNumber[objectids.ProjectID](reportedProject)
 
 var (
@@ -115,8 +116,8 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, q := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + reportedProjectID.String() + `', 'reported', 1) ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__user (id, email) VALUES (` + strconv.Itoa(reportedUser) + `, NULL) ON CONFLICT DO NOTHING`,
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + reportedProjectID.String() + `', 'reported', '00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__user (id, email) VALUES ('` + reportedUserID.String() + `', NULL) ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -168,7 +169,7 @@ func asReporter() context.Context {
 func authnFailed() *securityv1.ReportedSignalV1 {
 	return &securityv1.ReportedSignalV1{
 		EventId: uuid.NewString(), Type: "access.authn_failed", Disposition: "rejected",
-		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: reportedProjectID.String(), ActorUserId: reportedUser,
+		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: reportedProjectID.String(), ActorUserId: reportedUserID.String(),
 		Labels: []string{"reason:peer_not_allowed"}, ClientKey: "203.0.113.9",
 	}
 }
@@ -231,7 +232,7 @@ func TestAReportedSignalReachesTheLedgerOnce(t *testing.T) {
 	if err := json.Unmarshal(canonical, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.ProjectGUID != reportedProjectID.String() || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
+	if c.ProjectGUID != reportedProjectID.String() || c.Actor.ID == "" || c.Actor.ID == reportedUserID.String() {
 		t.Fatalf("stored project %s actor %+v", c.ProjectGUID, c.Actor)
 	}
 	if clientKey == nil || *clientKey != "203.0.113.9" {

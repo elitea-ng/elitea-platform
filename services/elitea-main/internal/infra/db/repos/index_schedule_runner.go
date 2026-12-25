@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -211,7 +209,6 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 		!candidate.ProjectID.Valid() ||
 		!candidate.ToolkitID.Valid() ||
 		candidate.IndexMetaID == "" ||
-		(candidate.ScheduleUserID != -1 && candidate.ScheduleUserID <= 0) ||
 		at.IsZero() {
 		return false, indexscheduleapp.ErrInvalidRequest
 	}
@@ -259,7 +256,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 			if !ok {
 				return nil
 			}
-			key := strconv.FormatInt(candidate.ScheduleUserID, 10)
+			key := indexscheduleapp.ScheduleKey(candidate.ScheduleUserID)
 			rawSchedule, exists := schedules[key]
 			if !exists {
 				return nil
@@ -328,11 +325,10 @@ func currentToolkitScheduleCandidates(
 			continue
 		}
 		for _, userKey := range sortedScheduleKeys(schedules) {
-			userID, parseErr := strconv.ParseInt(userKey, 10, 64)
+			userID, readable := indexscheduleapp.ParseScheduleKey(userKey)
 			schedule, scheduleErr := decodeCurrentStoredSchedule(schedules[userKey])
-			if parseErr != nil || (userID != -1 && userID <= 0) ||
-				scheduleErr != nil {
-				userID = 0
+			if !readable || scheduleErr != nil {
+				userID = objectids.UserID{}
 				schedule = indexscheduleapp.Schedule{}
 			}
 			result = append(result, indexscheduleapp.Candidate{
@@ -351,17 +347,6 @@ func currentToolkitScheduleCandidates(
 func decodeCurrentStoredSchedule(
 	value any,
 ) (indexscheduleapp.Schedule, error) {
-	// Until #3940 the fallback PATCH route stored created_by as a JSON string.
-	// Read strictly, such a schedule is invalid and never runs.
-	if object, ok := value.(map[string]any); ok {
-		if text, isText := object["created_by"].(string); isText {
-			if userID, err := strconv.ParseInt(text, 10, 64); err == nil {
-				object = maps.Clone(object)
-				object["created_by"] = userID
-				value = object
-			}
-		}
-	}
 	encoded, err := json.Marshal(value)
 	if err != nil || len(encoded) == 0 ||
 		len(encoded) > maxCurrentIndexScheduleMetadataBytes {

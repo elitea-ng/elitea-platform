@@ -54,7 +54,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 				return err
 			}
 		}
-		return signalconfig.RecordAgenticAdministrationConfigChangeTx(ctx, tx, prior, saved, "user:7")
+		return signalconfig.RecordAgenticAdministrationConfigChangeTx(ctx, tx, prior, saved, "user:00000000-0000-0000-0000-000000000007")
 	}); err != nil {
 		t.Fatalf("save %v: %v", values, err)
 	}

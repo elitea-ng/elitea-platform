@@ -54,7 +54,7 @@ const subagentVersion = `{"agent_type":"agent","llm_settings":{"model_name":"mod
 func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 	service := subagentFreezer(t)
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(subagentVersion),
 		InternalTools: json.RawMessage(`["subagents"]`),
 	})
 	if err != nil {
@@ -113,8 +113,8 @@ func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 func TestSubagentModelsNeedTheToggle(t *testing.T) {
 	service := subagentFreezer(t)
 	for _, request := range []CurrentApplicationVersionFreezeRequest{
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion)},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion), InternalTools: json.RawMessage(`["planner"]`)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(subagentVersion)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(subagentVersion), InternalTools: json.RawMessage(`["planner"]`)},
 	} {
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), request)
 		if err != nil {
@@ -130,7 +130,7 @@ func TestSubagentModelsNeedTheToggle(t *testing.T) {
 	}
 	// An ad-hoc chat enables sub-agents in its meta.
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[],"meta":{"internal_tools":["subagents"]}}`),
 	})
 	if err != nil {

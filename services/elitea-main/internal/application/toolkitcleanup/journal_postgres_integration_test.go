@@ -425,7 +425,7 @@ func TestAToolkitThatExistsAgainSupersedesTheRow(t *testing.T) {
 		query string
 		args  []any
 	}{
-		{`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'restored', 1, true)`, []any{pid(7)}},
+		{`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'restored', '00000000-0000-0000-0000-000000000001', true)`, []any{pid(7)}},
 		{`CREATE SCHEMA ` + schema, nil},
 		{`CREATE TABLE ` + schema + `.elitea_tools (id uuid PRIMARY KEY, type TEXT NOT NULL)`, nil},
 		{`INSERT INTO ` + schema + `.elitea_tools (id, type) VALUES ($1, 'inventory')`, []any{tid(70)}},

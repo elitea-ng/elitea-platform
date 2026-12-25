@@ -105,7 +105,7 @@ func (s *fakeStore) SettleGate(_ context.Context, _ objectids.ProjectID, gateID 
 	gate.State, gate.Outcome, gate.Failures, gate.EvaluatedAt, gate.Starting = state, outcome, failures, &now, false
 	return nil
 }
-func (s *fakeStore) OverrideGate(_ context.Context, _ objectids.ProjectID, gateID int64, actorID int64, reason string) error {
+func (s *fakeStore) OverrideGate(_ context.Context, _ objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
 	gate := s.gates[gateID]
 	if gate.State != StateFailed {
 		return ErrGateNotFailed
@@ -193,7 +193,7 @@ func (s *fakeStarter) CancelRun(_ context.Context, _, runID string) error {
 	return nil
 }
 
-func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunStartInput, _ *int, agent *evaluation.SnapshotAgent) (evaluation.Run, error) {
+func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunStartInput, _ *objectids.UserID, agent *evaluation.SnapshotAgent) (evaluation.Run, error) {
 	if s.refuse != nil {
 		return evaluation.Run{}, s.refuse
 	}
@@ -255,7 +255,7 @@ func TestStartGateRunsRegressionAgainstBothAndSettlesOnRead(t *testing.T) {
 		t.Fatalf("started %d runs, want the candidate and the baseline", len(starter.started))
 	}
 	if *starter.started[0].ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(30) || *starter.started[1].ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(20) {
-		t.Fatalf("versions = %d, %d", *starter.started[0].ApplicationVersionID, *starter.started[1].ApplicationVersionID)
+		t.Fatalf("versions = %s, %s", *starter.started[0].ApplicationVersionID, *starter.started[1].ApplicationVersionID)
 	}
 	if starter.agents[1].Instructions != "released instructions" || starter.agents[0].Instructions != "draft instructions" {
 		t.Fatalf("frozen agents = %+v, %+v", starter.agents[0], starter.agents[1])
@@ -294,17 +294,17 @@ func TestStartGateRunsRegressionAgainstBothAndSettlesOnRead(t *testing.T) {
 
 	// The override: a reason is required, it is recorded once, and the
 	// gate stays failed but no longer blocks.
-	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, 9, "  "); !errors.Is(err, ErrReasonRequired) {
+	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, objectids.UserIDFromTestNumber(9), "  "); !errors.Is(err, ErrReasonRequired) {
 		t.Fatalf("empty reason: %v", err)
 	}
-	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, 9, "accepted: case 8 is obsolete"); err != nil {
+	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, objectids.UserIDFromTestNumber(9), "accepted: case 8 is obsolete"); err != nil {
 		t.Fatal(err)
 	}
-	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, 9, "again"); !errors.Is(err, ErrAlreadyOverridden) {
+	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, objectids.UserIDFromTestNumber(9), "again"); !errors.Is(err, ErrAlreadyOverridden) {
 		t.Fatalf("second override: %v", err)
 	}
 	result, _ = gate.Result(context.Background(), objectids.ProjectIDFromTestNumber(1), id)
-	if result.State != StateFailed || result.Override == nil || result.Override.ActorID != 9 || result.Blocks() {
+	if result.State != StateFailed || result.Override == nil || result.Override.ActorID != objectids.UserIDFromTestNumber(9) || result.Blocks() {
 		t.Fatalf("after override: %+v", result)
 	}
 }
@@ -330,7 +330,7 @@ func TestStartGateErroredRunFailsTheGate(t *testing.T) {
 	if result.State != StateFailed || result.Failures[0].Code != FailureRunErrored {
 		t.Fatalf("result = %s %+v", result.State, result.Failures)
 	}
-	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, 0, "reason"); !errors.Is(err, ErrInvalidActor) {
+	if err := gate.Override(context.Background(), objectids.ProjectIDFromTestNumber(1), id, objectids.UserID{}, "reason"); !errors.Is(err, ErrInvalidActor) {
 		t.Fatalf("override with no actor: %v", err)
 	}
 }
@@ -436,8 +436,8 @@ func TestScheduledGateWithARefusedUserRunsNothing(t *testing.T) {
 	store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
 	head := store.releases[5]
 	store.head = &head
-	gate.WithActorCheck(func(context.Context, objectids.ProjectID, int64) (bool, error) { return false, nil })
-	actor := int64(11)
+	gate.WithActorCheck(func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return false, nil })
+	actor := objectids.UserIDFromTestNumber(11)
 
 	id, err := gate.StartScheduled(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), &actor)
 	if err != nil {

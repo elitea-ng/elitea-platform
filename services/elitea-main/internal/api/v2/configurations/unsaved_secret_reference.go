@@ -59,7 +59,7 @@ func (h *Handler) resolveUnsavedSecretReferences(
 		return nil, false
 	}
 	resolution := StoredConfigurationResolution{ProjectID: owner, Data: data}
-	if caller, hasCaller := currentConfigurationMutationAuthorID(ctx); hasCaller && caller > 0 {
+	if caller, hasCaller := currentConfigurationMutationAuthorID(ctx); hasCaller && caller.Valid() {
 		resolution.AuthorID = &caller
 	}
 	resolved, err := h.storedResolver.ResolveStoredConfiguration(ctx, resolution)

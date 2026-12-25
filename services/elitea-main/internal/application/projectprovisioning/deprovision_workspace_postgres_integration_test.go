@@ -18,11 +18,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -127,7 +128,7 @@ func (r *workspaceRig) provisioner(t *testing.T, withWorkspace bool) *projectpro
 
 func (r *workspaceRig) provision(ctx context.Context, t *testing.T, p *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 	t.Helper()
-	created, err := p.Provision(ctx, projectprovisioning.Request{Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits()})
+	created, err := p.Provision(ctx, projectprovisioning.Request{Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits()})
 	if err != nil {
 		t.Fatalf("provision %s: %v", name, err)
 	}
@@ -184,7 +185,7 @@ VALUES ($1, $2::uuid, $3, 1, 'PUSH', repeat('a', 64), 5, 'desktop', $4, $5)`,
 		`INSERT INTO elitea_runtime.workspace_refs (project_id, conversation_uuid, name, sha, seq)
 		 VALUES ($1, $2::uuid, 'refs/elitea/base', repeat('b', 40), 1)`,
 		`INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id)
-		 VALUES ($1, $2::uuid, gen_random_uuid(), 'LOCAL', 0, 1)`,
+		 VALUES ($1, $2::uuid, gen_random_uuid(), 'LOCAL', 0, '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.workspace_turn_changes
 		     (project_id, conversation_uuid, commit_sha, handoff_id, parent_sha, base_sha, seq, execution_id)
 		 VALUES ($1, $2::uuid, repeat('c', 40), gen_random_uuid(), repeat('d', 40), repeat('b', 40), 1, 'exec')`,

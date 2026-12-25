@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"reflect"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -36,7 +37,7 @@ func (h *Handler) notifyAddedToProjects(ctx context.Context, rows []notification
 	if h.membership == nil || len(rows) == 0 {
 		return
 	}
-	var actorID int64
+	var actorID objectids.UserID
 	if principal, ok := auth.UserFromContext(ctx); ok {
 		actorID, _ = principal.OwningUserID()
 	}

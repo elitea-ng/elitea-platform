@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -33,18 +34,18 @@ func TestPostgresLifecycleAuditsStartAndEveryEnd(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	idle, err := manager.Create(ctx, NewSession{UserID: 1, Email: "idle@example.test", Provider: ProviderOIDC})
+	idle, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(1), Email: "idle@example.test", Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatal(err)
 	}
-	logout, err := manager.Create(ctx, NewSession{UserID: 2, Provider: ProviderSAML})
+	logout, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(2), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.Create(ctx, NewSession{UserID: 3, Provider: ProviderForm}); err != nil {
+	if _, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(3), Provider: ProviderForm}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RevokeUser(ctx, 3); err != nil {
+	if _, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(3)); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.Revoke(ctx, logout); err != nil {
@@ -157,7 +158,7 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 
 	const samlIndex = "_be9967abd904ddcae3c0eb4189adbe3f71e327cf93"
 	sessions := []struct {
-		user    int64
+		user    objectids.UserID
 		request NewSession
 		end     func(cookie string) error
 		start   string
@@ -167,24 +168,24 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 		// The store's provider `form`: the relay records it, though the
 		// Form plane itself keeps its sessions in form_sessions and writes
 		// no row here (see lifecycle.go).
-		{user: 11, request: NewSession{Email: "form@example.test", Provider: ProviderForm},
+		{user: objectids.UserIDFromTestNumber(11), request: NewSession{Email: "form@example.test", Provider: ProviderForm},
 			end:   func(cookie string) error { return manager.Revoke(ctx, cookie) },
 			start: "provider=form", ended: "provider=form", action: AuditLogout},
-		{user: 12, request: NewSession{Email: "oidc@example.test", Provider: ProviderOIDC, IdentityProvider: "corporate_sso"},
+		{user: objectids.UserIDFromTestNumber(12), request: NewSession{Email: "oidc@example.test", Provider: ProviderOIDC, IdentityProvider: "corporate_sso"},
 			end: func(string) error {
-				_, err := manager.RevokeUser(ctx, 12)
+				_, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(12))
 				return err
 			},
 			start: "provider=oidc idp=corporate_sso", ended: "provider=oidc idp=corporate_sso", action: AuditRevoke},
-		{user: 13, request: NewSession{Email: "saml@example.test", Provider: ProviderSAML, IdentityProvider: "partner_saml",
+		{user: objectids.UserIDFromTestNumber(13), request: NewSession{Email: "saml@example.test", Provider: ProviderSAML, IdentityProvider: "partner_saml",
 			ProviderSessionIndex: samlIndex},
 			start: "provider=saml idp=partner_saml", ended: "provider=saml idp=partner_saml reason=idle", action: AuditExpire},
 		// The environment-configured OIDC provider has no row: no idp.
-		{user: 14, request: NewSession{Email: "env@example.test", Provider: ProviderOIDC},
+		{user: objectids.UserIDFromTestNumber(14), request: NewSession{Email: "env@example.test", Provider: ProviderOIDC},
 			start: "provider=oidc"},
 		// A value outside the key form is never stored, so it cannot forge
 		// a field of the entity name.
-		{user: 15, request: NewSession{Email: "forged@example.test", Provider: ProviderOIDC, IdentityProvider: "x reason=absolute"},
+		{user: objectids.UserIDFromTestNumber(15), request: NewSession{Email: "forged@example.test", Provider: ProviderOIDC, IdentityProvider: "x reason=absolute"},
 			start: "provider=oidc"},
 	}
 	secrets := []string{samlIndex}
@@ -192,13 +193,13 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 		sessions[i].request.UserID = sessions[i].user
 		cookie, err := manager.Create(ctx, sessions[i].request)
 		if err != nil {
-			t.Fatalf("create session of user %d: %v", sessions[i].user, err)
+			t.Fatalf("create session of user %s: %v", sessions[i].user, err)
 		}
 		id, _ := ParseCookieValue(cookie)
 		secrets = append(secrets, cookie, id)
 		if sessions[i].end != nil {
 			if err := sessions[i].end(cookie); err != nil {
-				t.Fatalf("end session of user %d: %v", sessions[i].user, err)
+				t.Fatalf("end session of user %s: %v", sessions[i].user, err)
 			}
 		}
 	}
@@ -221,7 +222,7 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 		rows, err := pool.Query(ctx, `
 SELECT action, entity_name, row_to_json(e)::text
 FROM centry.audit_events AS e
-WHERE event_type = 'session' AND user_id = $1
+WHERE event_type = 'session' AND user_guid = $1
 ORDER BY id`, session.user)
 		if err != nil {
 			t.Fatal(err)
@@ -235,12 +236,12 @@ ORDER BY id`, session.user)
 			got = append(got, action+" "+name)
 			for _, secret := range secrets {
 				if strings.Contains(whole, secret) {
-					t.Errorf("user %d: an audit event column holds a session secret or the provider's session index", session.user)
+					t.Errorf("user %s: an audit event column holds a session secret or the provider's session index", session.user)
 				}
 			}
 			for _, marker := range []string{"?", "code=", "state=", "nonce=", "token"} {
 				if strings.Contains(name, marker) {
-					t.Errorf("user %d: entity_name %q holds %q", session.user, name, marker)
+					t.Errorf("user %s: entity_name %q holds %q", session.user, name, marker)
 				}
 			}
 		}
@@ -250,7 +251,7 @@ ORDER BY id`, session.user)
 		}
 		want := []string{AuditStart + " " + session.start, session.action + " " + session.ended}
 		if strings.Join(got, "|") != strings.Join(want, "|") {
-			t.Errorf("user %d events = %q, want %q", session.user, got, want)
+			t.Errorf("user %s events = %q, want %q", session.user, got, want)
 		}
 	}
 
@@ -261,14 +262,14 @@ ORDER BY id`, session.user)
 	if stored != 2 {
 		t.Fatalf("sessions with an identity provider = %d, want 2 (the forged key is not stored)", stored)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_auth.browser_sessions SET idp_id = 'x reason=absolute' WHERE user_id = 14`); err == nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_auth.browser_sessions SET idp_id = 'x reason=absolute' WHERE user_id = '00000000-0000-0000-0000-000000000014'`); err == nil {
 		t.Fatal("the column accepted a value outside the provider key form")
 	}
 }
 
 // formState is a Form session state: a pre-login one for a nil person, a
 // signed-in one otherwise.
-func formState(user *int64) sessionstate.State {
+func formState(user *objectids.UserID) sessionstate.State {
 	provider := "form"
 	state := sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
@@ -304,7 +305,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		secrets = append(secrets, id, authsession.IDHash(id))
 		return id
 	}
-	signIn := func(user int64) string {
+	signIn := func(user objectids.UserID) string {
 		t.Helper()
 		preLogin, err := store.Create(ctx, formState(nil))
 		if err != nil {
@@ -313,7 +314,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		remember(preLogin)
 		id, err := store.RotateAndReplace(ctx, preLogin, formState(&user))
 		if err != nil {
-			t.Fatalf("sign in user %d: %v", user, err)
+			t.Fatalf("sign in user %s: %v", user, err)
 		}
 		return remember(id)
 	}
@@ -335,11 +336,11 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		return n
 	}
 
-	signedOut := signIn(21)
-	expiring := signIn(22)
-	reentering := signIn(23)
-	revoked := signIn(25)
-	refs := map[int64]int64{21: refOf(signedOut), 22: refOf(expiring), 23: refOf(reentering), 25: refOf(revoked)}
+	signedOut := signIn(objectids.UserIDFromTestNumber(21))
+	expiring := signIn(objectids.UserIDFromTestNumber(22))
+	reentering := signIn(objectids.UserIDFromTestNumber(23))
+	revoked := signIn(objectids.UserIDFromTestNumber(25))
+	refs := map[objectids.UserID]int64{objectids.UserIDFromTestNumber(21): refOf(signedOut), objectids.UserIDFromTestNumber(22): refOf(expiring), objectids.UserIDFromTestNumber(23): refOf(reentering), objectids.UserIDFromTestNumber(25): refOf(revoked)}
 	pending, err := store.Create(ctx, formState(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +358,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 	if _, err := store.ConsumeForLogout(ctx, signedOut); err != nil {
 		t.Fatal(err)
 	}
-	user := int64(23)
+	user := objectids.UserIDFromTestNumber(23)
 	reentered, err := store.RotateAndReplace(ctx, reentering, formState(&user))
 	if err != nil {
 		t.Fatal(err)
@@ -394,7 +395,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := nativeauth.RevokeUserSessions(ctx, tx, 25, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(25), nativeauth.ReasonUserDeactivated, nil); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatalf("revoke the sessions of user 25: %v", err)
 		}
@@ -449,17 +450,17 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		t.Fatalf("third pass = %+v, %v; want nothing (exactly once)", again, err)
 	}
 
-	want := map[int64][]string{
-		21: {AuditStart + " provider=form", AuditLogout + " provider=form"},
-		22: {AuditStart + " provider=form", AuditExpire + " provider=form reason=absolute"},
-		23: {AuditStart + " provider=form"},
-		25: {AuditStart + " provider=form", AuditRevoke + " provider=form"},
+	want := map[objectids.UserID][]string{
+		objectids.UserIDFromTestNumber(21): {AuditStart + " provider=form", AuditLogout + " provider=form"},
+		objectids.UserIDFromTestNumber(22): {AuditStart + " provider=form", AuditExpire + " provider=form reason=absolute"},
+		objectids.UserIDFromTestNumber(23): {AuditStart + " provider=form"},
+		objectids.UserIDFromTestNumber(25): {AuditStart + " provider=form", AuditRevoke + " provider=form"},
 	}
 	for user, actions := range want {
 		rows, err := pool.Query(ctx, `
 SELECT action, entity_type, entity_id, entity_name, row_to_json(e)::text
 FROM centry.audit_events AS e
-WHERE event_type = 'session' AND user_id = $1
+WHERE event_type = 'session' AND user_guid = $1
 ORDER BY id`, user)
 		if err != nil {
 			t.Fatal(err)
@@ -473,12 +474,12 @@ ORDER BY id`, user)
 			}
 			got = append(got, action+" "+name)
 			if entityType != AuditEntityType || entityID != refs[user] {
-				t.Errorf("user %d: event %s names %s %d, want %s %d", user, action, entityType, entityID,
+				t.Errorf("user %s: event %s names %s %d, want %s %d", user, action, entityType, entityID,
 					AuditEntityType, refs[user])
 			}
 			for _, secret := range secrets {
 				if strings.Contains(whole, secret) {
-					t.Errorf("user %d: an audit event column holds a Form session id or its hash", user)
+					t.Errorf("user %s: an audit event column holds a Form session id or its hash", user)
 				}
 			}
 		}
@@ -487,7 +488,7 @@ ORDER BY id`, user)
 			t.Fatal(err)
 		}
 		if strings.Join(got, "|") != strings.Join(actions, "|") {
-			t.Errorf("user %d events = %q, want %q", user, got, actions)
+			t.Errorf("user %s events = %q, want %q", user, got, actions)
 		}
 	}
 	if n := events(); n != 7 {
@@ -499,7 +500,7 @@ ORDER BY id`, user)
 	var recorded int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM elitea_auth.form_sessions
-		WHERE user_id IN (21, 22, 25) AND start_audited_at IS NOT NULL
+		WHERE user_id IN ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000025') AND start_audited_at IS NOT NULL
 		  AND ended_at IS NOT NULL AND end_audited_at IS NOT NULL`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +523,7 @@ func TestPostgresLifecycleStepsRunIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := int64(31)
+	user := objectids.UserIDFromTestNumber(31)
 	if _, err := store.RotateAndReplace(ctx, preLogin, formState(&user)); err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +559,7 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 		VALUES (repeat('e', 64),
-		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":99},"user_id":41}', 'UTF8'),
+		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":"00000000-0000-0000-0000-000000000099"},"user_id":"00000000-0000-0000-0000-000000000041"}', 'UTF8'),
 		        now() + interval '1 hour')`); err != nil {
 		t.Fatal(err)
 	}
@@ -566,10 +567,10 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 99, nativeauth.ReasonUserDeactivated, nil); err != nil {
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(99), nativeauth.ReasonUserDeactivated, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 41, nativeauth.ReasonUserDeactivated, nil); err != nil {
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(41), nativeauth.ReasonUserDeactivated, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -598,12 +599,12 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := int64(42)
+	user := objectids.UserIDFromTestNumber(42)
 	live, err := forms.RotateAndReplace(ctx, preLogin, formState(&user))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RevokeUser(ctx, 42); err != nil {
+	if _, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(42)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := forms.Read(ctx, live); !errors.Is(err, authsession.ErrNotFound) {
@@ -617,11 +618,11 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if _, err := lifecycle.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, user := range []int64{41, 42} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(41), objectids.UserIDFromTestNumber(42)} {
 		var got []string
 		rows, err := pool.Query(ctx, `
 			SELECT action || ' ' || entity_name FROM centry.audit_events
-			WHERE event_type = 'session' AND user_id = $1 ORDER BY id`, user)
+			WHERE event_type = 'session' AND user_guid = $1 ORDER BY id`, user)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -635,7 +636,7 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 		rows.Close()
 		want := AuditStart + " provider=form|" + AuditRevoke + " provider=form"
 		if strings.Join(got, "|") != want {
-			t.Errorf("user %d events = %q, want %q", user, got, want)
+			t.Errorf("user %s events = %q, want %q", user, got, want)
 		}
 	}
 }

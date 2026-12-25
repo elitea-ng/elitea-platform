@@ -68,7 +68,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 	}
 	publishedVersionID := publishedVersionIDFrom(t, recorder.Body.Bytes())
 
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: objectids.UserIDFromTestNumber(1).String()}), 20*time.Second)
 	defer cancel()
 
 	// The author edits the skill after the publish, through the editor's save.
@@ -150,7 +150,7 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 	// The validation grant is taken on the clean text...
 	token := publishCopyToken(t, pool, fixture.versionID)
 
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: objectids.UserIDFromTestNumber(1).String()}), 20*time.Second)
 	defer cancel()
 	// ...and the skill is saved with placeholder text before the publish.
 	if _, err := repos.NewSkillsRepo(pool).UpdateVersion(ctx, projectOf(1).String(), fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{

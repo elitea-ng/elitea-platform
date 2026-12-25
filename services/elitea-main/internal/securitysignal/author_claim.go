@@ -92,11 +92,11 @@ func (i *Ingester) verifyAuthorClaim(ctx context.Context, tx pgx.Tx, in Input) (
 		ref, failed = i.recordAuthor(ctx, tx, in)
 	}
 	resolved := &resolvedAuthor{ref: ref, lookupFailed: failed}
-	if personActor(in.Actor.Type) && ref.userID > 0 && ref.userID == in.Actor.UserID {
+	if personActor(in.Actor.Type) && ref.userID.Valid() && ref.userID == in.Actor.UserID {
 		return in, "", resolved
 	}
 	reason := AuthorClaimUnverifiable
-	if ref.userID > 0 {
+	if ref.userID.Valid() {
 		reason = AuthorClaimNotAuthor
 	}
 	i.logger.WarnContext(ctx, "security signal author claim refused at ingest; stored as an injection",
@@ -108,7 +108,7 @@ func (i *Ingester) verifyAuthorClaim(ctx context.Context, tx pgx.Tx, in Input) (
 	in.Labels = slices.DeleteFunc(slices.Clone(in.Labels), func(l string) bool { return l == self })
 	if pv := in.Provenance; pv != nil {
 		c := *pv
-		c.SourceRecordID, c.SelfSupplied, c.AuthorUserID = "", nil, 0
+		c.SourceRecordID, c.SelfSupplied, c.AuthorUserID = "", nil, objectids.UserID{}
 		in.Provenance = &c
 	}
 	// The record is dropped: entry resolves no author.
@@ -119,7 +119,7 @@ func (i *Ingester) verifyAuthorClaim(ctx context.Context, tx pgx.Tx, in Input) (
 // actor as its author: the mark the worker should have copied is missing.
 func markMissing(in Input, author *resolvedAuthor) bool {
 	return author != nil && in.producer == "gateway" && in.Type == TypePromptInjection &&
-		personActor(in.Actor.Type) && author.ref.userID > 0 && author.ref.userID == in.Actor.UserID
+		personActor(in.Actor.Type) && author.ref.userID.Valid() && author.ref.userID == in.Actor.UserID
 }
 
 // recordAuthor reads the author of the provenance's source record. It is

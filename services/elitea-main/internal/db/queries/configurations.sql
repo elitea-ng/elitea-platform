@@ -170,9 +170,9 @@ WHERE project_id = sqlc.arg(project_id)
   -- `environment_settings_seed.py`).
   AND (
       configuration.shared = true
-      OR sqlc.arg(viewer_id)::integer = 0
+      OR sqlc.arg(viewer_id) = 0
       OR configuration.author_id IS NULL
-      OR configuration.author_id = sqlc.arg(viewer_id)::integer
+      OR configuration.author_id = sqlc.arg(viewer_id)
   );
 
 -- name: ListCurrentConfigurations :many
@@ -207,9 +207,9 @@ WHERE configuration.project_id = sqlc.arg(project_id)
   -- identical or the page total stops describing the page (#922).
   AND (
       configuration.shared = true
-      OR sqlc.arg(viewer_id)::integer = 0
+      OR sqlc.arg(viewer_id) = 0
       OR configuration.author_id IS NULL
-      OR configuration.author_id = sqlc.arg(viewer_id)::integer
+      OR configuration.author_id = sqlc.arg(viewer_id)
   )
 ORDER BY
   (social_pins.id IS NOT NULL) DESC,
@@ -337,7 +337,7 @@ INSERT INTO configuration (
     sqlc.arg(status_ok)::boolean,
     sqlc.narg(status_logs)::text,
     sqlc.arg(source)::text,
-    sqlc.narg(author_id)::integer,
+    sqlc.narg(author_id),
     now() AT TIME ZONE 'UTC'
 )
 RETURNING id,

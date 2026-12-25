@@ -84,9 +84,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -929,7 +930,7 @@ func (p *Provisioner) revokeIdentity(ctx context.Context, transaction pgx.Tx, pr
 	if err := p.vault.RemoveProjectVaultTx(ctx, transaction, state.projectIDString()); err != nil {
 		return fmt.Errorf("remove project secrets vault: %w", err)
 	}
-	var systemUserID int64
+	var systemUserID objectids.UserID
 	switch err := transaction.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, systemUserEmail(projectID),
 	).Scan(&systemUserID); {

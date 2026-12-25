@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
@@ -34,13 +35,13 @@ func TestCurrentToolkitsRepositoryPostgresParity(t *testing.T) {
 	}
 	if projectOne.Name == nil || *projectOne.Name != "project-one" || projectOne.Type != "confluence" ||
 		projectOne.Description == nil || *projectOne.Description != "Project one source" ||
-		projectOne.AuthorID != 11 || projectOne.SharedOwnerID == nil || *projectOne.SharedOwnerID != g7Project(71) ||
+		projectOne.AuthorID != objectids.UserIDFromTestNumber(11) || projectOne.SharedOwnerID == nil || *projectOne.SharedOwnerID != g7Project(71) ||
 		projectOne.SharedID == nil || *projectOne.SharedID != g7Toolkit(81) || projectOne.CreatedAt.IsZero() ||
 		projectOne.UpdatedAt == nil {
 		t.Fatalf("project-one toolkit=%#v", projectOne)
 	}
 	if projectTwo.Name == nil || *projectTwo.Name != "project-two" || projectTwo.Type != "jira" ||
-		projectTwo.Description != nil || projectTwo.AuthorID != 12 || projectTwo.SharedOwnerID != nil ||
+		projectTwo.Description != nil || projectTwo.AuthorID != objectids.UserIDFromTestNumber(12) || projectTwo.SharedOwnerID != nil ||
 		projectTwo.SharedID != nil || projectTwo.CreatedAt.IsZero() || projectTwo.UpdatedAt != nil {
 		t.Fatalf("project-two toolkit=%#v", projectTwo)
 	}
@@ -64,7 +65,7 @@ func TestCurrentToolkitsRepositoryPostgresParity(t *testing.T) {
 	// The social folder feature is optional. Its absence keeps project RBAC as
 	// the authority. Once the complete projection exists, a no_access override
 	// hides the toolkit only from the named actor.
-	if toolkit, err := repository.GetMCPVisible(ctx, g7Project(1), 11, g7Toolkit(1)); err != nil || toolkit.ID != g7Toolkit(1) {
+	if toolkit, err := repository.GetMCPVisible(ctx, g7Project(1), objectids.UserIDFromTestNumber(11), g7Toolkit(1)); err != nil || toolkit.ID != g7Toolkit(1) {
 		t.Fatalf("MCP read without social projection toolkit=%#v error=%v", toolkit, err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -91,10 +92,10 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 VALUES (7, 3, 11, 'no_access');`); err != nil {
 		t.Fatalf("prepare folder access projection: %v", err)
 	}
-	if _, err := repository.GetMCPVisible(ctx, g7Project(1), 11, g7Toolkit(1)); !errors.Is(err, ErrCurrentToolkitNotFound) {
+	if _, err := repository.GetMCPVisible(ctx, g7Project(1), objectids.UserIDFromTestNumber(11), g7Toolkit(1)); !errors.Is(err, ErrCurrentToolkitNotFound) {
 		t.Fatalf("restricted MCP toolkit error=%v", err)
 	}
-	if toolkit, err := repository.GetMCPVisible(ctx, g7Project(1), 12, g7Toolkit(1)); err != nil || toolkit.ID != g7Toolkit(1) {
+	if toolkit, err := repository.GetMCPVisible(ctx, g7Project(1), objectids.UserIDFromTestNumber(12), g7Toolkit(1)); err != nil || toolkit.ID != g7Toolkit(1) {
 		t.Fatalf("unrestricted MCP toolkit=%#v error=%v", toolkit, err)
 	}
 }
@@ -110,7 +111,7 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (
     shared_owner_id, shared_id, meta
 ) VALUES (
     $1, $2, '2026-07-22 08:00:00', '2026-07-22 09:00:00', 'confluence', 'project-one',
-    'Project one source', '{"large_id":9007199254740992}'::jsonb, 11, $3, $4,
+    'Project one source', '{"large_id":9007199254740992}'::jsonb, '00000000-0000-0000-0000-000000000011', $3, $4,
     '{"source":"current"}'::jsonb
 )`, g7Toolkit(1), g7Project(1), g7Project(71), g7Toolkit(81)); err != nil {
 		t.Fatalf("prepare current toolkit projects: %v", err)
@@ -121,7 +122,7 @@ INSERT INTO p_00000000000000000000000000000002.elitea_tools (
 ) VALUES (
     $1, $2, 'jira', 'project-two', NULL,
     '{"large_id":9007199254740993,"nested":{"enabled":true}}'::jsonb,
-    12, NULL, NULL, '{"source":"current"}'::jsonb, now() AT TIME ZONE 'UTC')`,
+    '00000000-0000-0000-0000-000000000012', NULL, NULL, '{"source":"current"}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		g7Toolkit(1), g7Project(2)); err != nil {
 		t.Fatalf("prepare current toolkit projects: %v", err)
 	}

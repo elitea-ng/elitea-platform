@@ -47,7 +47,7 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 	ctx := context.Background()
 	c := &activityChat{pool: pool}
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-		VALUES (gen_random_uuid(), 'activity', 7, $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, private).
+		VALUES (gen_random_uuid(), 'activity', '00000000-0000-0000-0000-000000000007', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, private).
 		Scan(&c.id, &c.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -88,7 +88,7 @@ func (c *activityChat) exec(t *testing.T, query string, args ...any) {
 	}
 }
 
-func (c *activityChat) activity(t *testing.T, reader int64) chatactivity.Activity {
+func (c *activityChat) activity(t *testing.T, reader objectids.UserID) chatactivity.Activity {
 	t.Helper()
 	got, err := chatactivity.Load(context.Background(), c.pool, `"p_00000000000000000000000000000001"`, reader, []objectids.ConversationID{c.id})
 	if err != nil {
@@ -112,24 +112,24 @@ func (c *activityChat) syncAt(t *testing.T) time.Time {
 
 func TestConversationActivityFollowsTheTurn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8))
 	c := newActivityChat(t, pool, false)
 
-	if a := c.activity(t, 7); a.State != chatactivity.StateIdle || a.Unread {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(7)); a.State != chatactivity.StateIdle || a.Unread {
 		t.Fatalf("a new conversation = %+v, want idle and read", a)
 	}
 
 	// A question of user 7 is not an answer: it is unread for nobody.
 	c.message(t, c.user7, false)
-	for _, reader := range []int64{7, 8} {
+	for _, reader := range []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8)} {
 		if a := c.activity(t, reader); a.State != chatactivity.StateIdle || a.Unread {
-			t.Fatalf("after the question, reader %d = %+v, want idle and read", reader, a)
+			t.Fatalf("after the question, reader %s = %+v, want idle and read", reader, a)
 		}
 	}
 
 	// The answer streams: running, and not unread while it streams.
 	answer := c.message(t, c.agent, true)
-	running := c.activity(t, 8)
+	running := c.activity(t, objectids.UserIDFromTestNumber(8))
 	if running.State != chatactivity.StateRunning || running.Unread {
 		t.Fatalf("a streaming answer = %+v, want running and read", running)
 	}
@@ -137,7 +137,7 @@ func TestConversationActivityFollowsTheTurn(t *testing.T) {
 	// The answer pauses for a tool approval: needs_you, and unread.
 	c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
 		meta = '{"hitl_interrupt": {"tool": "x"}}'::jsonb, updated_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = $1`, answer)
-	paused := c.activity(t, 8)
+	paused := c.activity(t, objectids.UserIDFromTestNumber(8))
 	if paused.State != chatactivity.StateNeedsYou || !paused.Unread || !paused.Since.After(running.Since) {
 		t.Fatalf("a paused answer = %+v (running since %v), want needs_you, unread, a later since", paused, running.Since)
 	}
@@ -150,15 +150,15 @@ func TestConversationActivityFollowsTheTurn(t *testing.T) {
 	// users (the author of the turn did not write the answer).
 	c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{}'::jsonb, is_streaming = TRUE,
 		updated_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = $1`, answer)
-	if a := c.activity(t, 7); a.State != chatactivity.StateRunning {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(7)); a.State != chatactivity.StateRunning {
 		t.Fatalf("a resumed answer = %+v, want running", a)
 	}
 	c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
 		updated_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = $1`, answer)
-	for _, reader := range []int64{7, 8} {
+	for _, reader := range []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8)} {
 		a := c.activity(t, reader)
 		if a.State != chatactivity.StateIdle || !a.Unread || a.LastActivityAt.Before(paused.Since) {
-			t.Fatalf("a finished turn, reader %d = %+v, want idle and unread", reader, a)
+			t.Fatalf("a finished turn, reader %s = %+v, want idle and unread", reader, a)
 		}
 	}
 	pausedSet, err = chatactivity.Paused(context.Background(), pool, `"p_00000000000000000000000000000001"`, []objectids.ConversationID{c.id})
@@ -170,7 +170,7 @@ func TestConversationActivityFollowsTheTurn(t *testing.T) {
 	c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
 		meta = '{"thread_id": "t1", "fanout_parked_v1": {"open": 1}}'::jsonb,
 		updated_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = $1`, answer)
-	if a := c.activity(t, 8); a.State != chatactivity.StateNeedsYou {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(8)); a.State != chatactivity.StateNeedsYou {
 		t.Fatalf("a parked fan-out = %+v, want needs_you", a)
 	}
 	pausedSet, err = chatactivity.Paused(context.Background(), pool, `"p_00000000000000000000000000000001"`, []objectids.ConversationID{c.id})
@@ -179,14 +179,14 @@ func TestConversationActivityFollowsTheTurn(t *testing.T) {
 	}
 
 	// Reader 0 (the frame snapshot) never reads unread.
-	if a := c.activity(t, 0); a.Unread {
+	if a := c.activity(t, objectids.UserID{}); a.Unread {
 		t.Fatalf("reader 0 = %+v, want read", a)
 	}
 }
 
 func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8))
 	repo := NewConversationsRepo(pool)
 	c := newActivityChat(t, pool, false)
 	question := c.message(t, c.user7, false)
@@ -194,18 +194,18 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	id := c.id.String()
 
 	// Read up to the question: the answer is still unread.
-	state, err := repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	state, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || !state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != question {
 		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %d", state, err, question)
 	}
 	// Read up to now, by the UUID of the conversation.
-	state, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
+	state, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
 	if err != nil || state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != answer {
 		t.Fatalf("read up to now = %+v, %v; want read, marker at %d", state, err, answer)
 	}
 	first := state.ReadAt
 	// Idempotent, and never back: a repeat and an older message keep it.
-	again, err := repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || again.Unread || again.ReadAt != first || *again.LastReadMessageID != answer {
 		t.Fatalf("an older read = %+v, %v; want the marker of %s at %d", again, err, first, answer)
 	}
@@ -215,16 +215,16 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	}
 
 	// The marker is per user: user 7 still has the answer unread.
-	if a := c.activity(t, 7); !a.Unread {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(7)); !a.Unread {
 		t.Fatalf("user 7 = %+v, want unread", a)
 	}
-	if a := c.activity(t, 8); a.Unread {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(8)); a.Unread {
 		t.Fatalf("user 8 = %+v, want read", a)
 	}
 
 	// A read does not stamp sync_at: it is no change for the other members.
 	before := c.syncAt(t)
-	if _, err := repo.MarkConversationRead(asUser("7"), "00000000-0000-0000-0000-000000000001", id, ""); err != nil {
+	if _, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if after := c.syncAt(t); !after.Equal(before) {
@@ -233,14 +233,14 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 
 	// A new answer after the marker is unread again.
 	c.message(t, c.agent, false)
-	if a := c.activity(t, 8); !a.Unread {
+	if a := c.activity(t, objectids.UserIDFromTestNumber(8)); !a.Unread {
 		t.Fatalf("a new answer after the read = %+v, want unread", a)
 	}
 }
 
 func TestConversationReadMarkerAnswers404(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	private := newActivityChat(t, pool, true)
 	other := newActivityChat(t, pool, false)
@@ -254,13 +254,13 @@ func TestConversationReadMarkerAnswers404(t *testing.T) {
 		}
 	}
 	// User 9 is a member, but not a participant of the private chat.
-	_, err := repo.MarkConversationRead(asUser("9"), "00000000-0000-0000-0000-000000000001", private.id.String(), "")
+	_, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", private.id.String(), "")
 	notFound("an invisible conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", "999999", "")
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", "999999", "")
 	notFound("an absent conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", private.id.String(), itoa(foreign))
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), itoa(foreign))
 	notFound("a message of another conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", private.id.String(), "not-a-message")
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), "not-a-message")
 	notFound("a message id that does not parse", err)
 
 	var rows int
@@ -355,7 +355,7 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := chatactivity.Load(ctx, f.pool, `"p_00000000000000000000000000000001"`, 7, []objectids.ConversationID{source})
+	before, err := chatactivity.Load(ctx, f.pool, `"p_00000000000000000000000000000001"`, objectids.UserIDFromTestNumber(7), []objectids.ConversationID{source})
 	if err != nil || !before[source].Unread {
 		t.Fatalf("the source = %+v, %v; want unread for user 7", before[source], err)
 	}
@@ -365,12 +365,12 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 	if row["unread"] != false || row["activity"] == nil {
 		t.Fatalf("the fork row = %v, want read with an activity", row)
 	}
-	got, err := chatactivity.Load(ctx, f.pool, `"p_00000000000000000000000000000001"`, 7, []objectids.ConversationID{forkID})
+	got, err := chatactivity.Load(ctx, f.pool, `"p_00000000000000000000000000000001"`, objectids.UserIDFromTestNumber(7), []objectids.ConversationID{forkID})
 	if err != nil || got[forkID].Unread {
 		t.Fatalf("the fork for its forker = %+v, %v; want read", got[forkID], err)
 	}
 
-	if _, err := f.repo.MarkConversationRead(asUser("7"), "00000000-0000-0000-0000-000000000001", f.sourceID, ""); err != nil {
+	if _, err := f.repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", f.sourceID, ""); err != nil {
 		t.Fatal(err)
 	}
 	code, _, raw := f.do(t, "DELETE", "7", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceID, "")
@@ -416,13 +416,13 @@ func (b *activityBus) take(t *testing.T) publishedFrame {
 
 func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9, 10)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(10))
 	// User 10 is a project admin: a private conversation with a user
 	// participant is visible to admins in the listing.
 	if _, err := pool.Exec(context.Background(), `WITH role AS (
 		INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 10, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000010', id FROM role`); err != nil {
 		t.Fatal(err)
 	}
 	bus := &activityBus{}
@@ -455,8 +455,8 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	notifier.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), private.uuid)
 	got = bus.take(t)
 	users := slices.Clone(got.audience.Users)
-	slices.Sort(users)
-	if got.audience.Project || !slices.Equal(users, []int64{7, 8, 10}) {
+	slices.SortFunc(users, objectids.UserID.Compare)
+	if got.audience.Project || !slices.Equal(users, []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(10)}) {
 		t.Fatalf("the private frame's audience = %+v, want users 7, 8 and 10", got.audience)
 	}
 
@@ -471,9 +471,9 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	}
 
 	// A read reaches the reader's own devices only.
-	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), 8, public.id, public.uuid, "2026-10-20T00:00:00Z")
+	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), public.id, public.uuid, "2026-10-20T00:00:00Z")
 	got = bus.take(t)
-	if got.audience.Project || !slices.Equal(got.audience.Users, []int64{8}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
+	if got.audience.Project || !slices.Equal(got.audience.Users, []objectids.UserID{objectids.UserIDFromTestNumber(8)}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
 		t.Fatalf("the read frame = %+v, want user 8 only with unread_hint false", got)
 	}
 }
@@ -484,15 +484,15 @@ type readEventsSpy struct {
 	reads []string
 }
 
-func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, _ string, readAt string) {
+func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, _ string, readAt string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reads = append(s.reads, projectID.String()+"/"+itoa(readerID)+"/"+conversationID.String()+"@"+readAt)
+	s.reads = append(s.reads, projectID.String()+"/"+readerID.String()+"/"+conversationID.String()+"@"+readAt)
 }
 
 func TestMarkConversationReadRoute(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	c := newActivityChat(t, pool, true)
 	answer := c.message(t, c.agent, false)
 	spy := &readEventsSpy{}

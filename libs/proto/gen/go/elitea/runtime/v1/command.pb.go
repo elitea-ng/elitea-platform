@@ -281,31 +281,33 @@ func (WorkerCodePackagesModeV1) EnumDescriptor() ([]byte, []int) {
 // at the bounded wire layer; ordinary protobuf last-value-wins parsing is not
 // sufficient for an authenticated command.
 type WorkerCommandV1 struct {
-	state               protoimpl.MessageState           `protogen:"open.v1"`
-	ProtocolRevision    string                           `protobuf:"bytes,1,opt,name=protocol_revision,json=protocolRevision,proto3" json:"protocol_revision,omitempty"`
-	CommandId           string                           `protobuf:"bytes,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
-	IdempotencyKey      string                           `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	CommandType         WorkerCommandTypeV1              `protobuf:"varint,4,opt,name=command_type,json=commandType,proto3,enum=elitea.runtime.v1.WorkerCommandTypeV1" json:"command_type,omitempty"`
-	ExecutionId         string                           `protobuf:"bytes,5,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
-	Generation          uint64                           `protobuf:"varint,6,opt,name=generation,proto3" json:"generation,omitempty"`
-	DispatchOrdinal     uint64                           `protobuf:"varint,7,opt,name=dispatch_ordinal,json=dispatchOrdinal,proto3" json:"dispatch_ordinal,omitempty"`
-	RootExecutionId     string                           `protobuf:"bytes,8,opt,name=root_execution_id,json=rootExecutionId,proto3" json:"root_execution_id,omitempty"`
-	ParentExecutionId   string                           `protobuf:"bytes,9,opt,name=parent_execution_id,json=parentExecutionId,proto3" json:"parent_execution_id,omitempty"`
-	ParentCallId        string                           `protobuf:"bytes,10,opt,name=parent_call_id,json=parentCallId,proto3" json:"parent_call_id,omitempty"`
-	TenantId            string                           `protobuf:"bytes,11,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ResourceProjectId   string                           `protobuf:"bytes,12,opt,name=resource_project_id,json=resourceProjectId,proto3" json:"resource_project_id,omitempty"`
-	ProjectionProjectId string                           `protobuf:"bytes,13,opt,name=projection_project_id,json=projectionProjectId,proto3" json:"projection_project_id,omitempty"`
-	PrincipalRef        string                           `protobuf:"bytes,14,opt,name=principal_ref,json=principalRef,proto3" json:"principal_ref,omitempty"`
-	InputBundleRef      *ExecutionInputBundleReferenceV1 `protobuf:"bytes,16,opt,name=input_bundle_ref,json=inputBundleRef,proto3" json:"input_bundle_ref,omitempty"`
-	CapabilityId        string                           `protobuf:"bytes,17,opt,name=capability_id,json=capabilityId,proto3" json:"capability_id,omitempty"`
-	CapabilityVersion   string                           `protobuf:"bytes,18,opt,name=capability_version,json=capabilityVersion,proto3" json:"capability_version,omitempty"`
-	ResourceClass       string                           `protobuf:"bytes,19,opt,name=resource_class,json=resourceClass,proto3" json:"resource_class,omitempty"`
-	IsolationClass      string                           `protobuf:"bytes,20,opt,name=isolation_class,json=isolationClass,proto3" json:"isolation_class,omitempty"`
-	Priority            uint32                           `protobuf:"varint,21,opt,name=priority,proto3" json:"priority,omitempty"`
-	DeadlineUnixMillis  int64                            `protobuf:"varint,22,opt,name=deadline_unix_millis,json=deadlineUnixMillis,proto3" json:"deadline_unix_millis,omitempty"`
-	Traceparent         string                           `protobuf:"bytes,23,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
-	Tracestate          string                           `protobuf:"bytes,24,opt,name=tracestate,proto3" json:"tracestate,omitempty"`
-	LimitsRevision      string                           `protobuf:"bytes,25,opt,name=limits_revision,json=limitsRevision,proto3" json:"limits_revision,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ProtocolRevision    string                 `protobuf:"bytes,1,opt,name=protocol_revision,json=protocolRevision,proto3" json:"protocol_revision,omitempty"`
+	CommandId           string                 `protobuf:"bytes,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	IdempotencyKey      string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	CommandType         WorkerCommandTypeV1    `protobuf:"varint,4,opt,name=command_type,json=commandType,proto3,enum=elitea.runtime.v1.WorkerCommandTypeV1" json:"command_type,omitempty"`
+	ExecutionId         string                 `protobuf:"bytes,5,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	Generation          uint64                 `protobuf:"varint,6,opt,name=generation,proto3" json:"generation,omitempty"`
+	DispatchOrdinal     uint64                 `protobuf:"varint,7,opt,name=dispatch_ordinal,json=dispatchOrdinal,proto3" json:"dispatch_ordinal,omitempty"`
+	RootExecutionId     string                 `protobuf:"bytes,8,opt,name=root_execution_id,json=rootExecutionId,proto3" json:"root_execution_id,omitempty"`
+	ParentExecutionId   string                 `protobuf:"bytes,9,opt,name=parent_execution_id,json=parentExecutionId,proto3" json:"parent_execution_id,omitempty"`
+	ParentCallId        string                 `protobuf:"bytes,10,opt,name=parent_call_id,json=parentCallId,proto3" json:"parent_call_id,omitempty"`
+	TenantId            string                 `protobuf:"bytes,11,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	ResourceProjectId   string                 `protobuf:"bytes,12,opt,name=resource_project_id,json=resourceProjectId,proto3" json:"resource_project_id,omitempty"`
+	ProjectionProjectId string                 `protobuf:"bytes,13,opt,name=projection_project_id,json=projectionProjectId,proto3" json:"projection_project_id,omitempty"`
+	// The user the run is for: the user's GUID in canonical lower-case text;
+	// empty when the run names no user.
+	PrincipalRef       string                           `protobuf:"bytes,14,opt,name=principal_ref,json=principalRef,proto3" json:"principal_ref,omitempty"`
+	InputBundleRef     *ExecutionInputBundleReferenceV1 `protobuf:"bytes,16,opt,name=input_bundle_ref,json=inputBundleRef,proto3" json:"input_bundle_ref,omitempty"`
+	CapabilityId       string                           `protobuf:"bytes,17,opt,name=capability_id,json=capabilityId,proto3" json:"capability_id,omitempty"`
+	CapabilityVersion  string                           `protobuf:"bytes,18,opt,name=capability_version,json=capabilityVersion,proto3" json:"capability_version,omitempty"`
+	ResourceClass      string                           `protobuf:"bytes,19,opt,name=resource_class,json=resourceClass,proto3" json:"resource_class,omitempty"`
+	IsolationClass     string                           `protobuf:"bytes,20,opt,name=isolation_class,json=isolationClass,proto3" json:"isolation_class,omitempty"`
+	Priority           uint32                           `protobuf:"varint,21,opt,name=priority,proto3" json:"priority,omitempty"`
+	DeadlineUnixMillis int64                            `protobuf:"varint,22,opt,name=deadline_unix_millis,json=deadlineUnixMillis,proto3" json:"deadline_unix_millis,omitempty"`
+	Traceparent        string                           `protobuf:"bytes,23,opt,name=traceparent,proto3" json:"traceparent,omitempty"`
+	Tracestate         string                           `protobuf:"bytes,24,opt,name=tracestate,proto3" json:"tracestate,omitempty"`
+	LimitsRevision     string                           `protobuf:"bytes,25,opt,name=limits_revision,json=limitsRevision,proto3" json:"limits_revision,omitempty"`
 	// Types that are valid to be assigned to CapabilityCommand:
 	//
 	//	*WorkerCommandV1_ConfigurationValidation

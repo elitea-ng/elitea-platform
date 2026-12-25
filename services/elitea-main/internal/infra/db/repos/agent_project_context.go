@@ -22,9 +22,9 @@ func NewCurrentAgentProjectContextRepository(pool *pgxpool.Pool) *CurrentAgentPr
 	return &CurrentAgentProjectContextRepository{tenants: tenant.NewExecutor(pool)}
 }
 
-func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProjectContext(ctx context.Context, projectID objectids.ProjectID, actorID int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
+func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProjectContext(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID) (agentexecutionapp.CurrentAgentProjectContext, error) {
 	var result agentexecutionapp.CurrentAgentProjectContext
-	if repository == nil || repository.tenants == nil || ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if repository == nil || repository.tenants == nil || ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return result, errors.New("project context admission identity is required")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

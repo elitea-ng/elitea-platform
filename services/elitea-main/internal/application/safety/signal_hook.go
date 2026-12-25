@@ -70,7 +70,7 @@ type SuspensionChange struct {
 	Suspension Suspension
 	// ActorID is the person who started (start) or resumed (end) it; 0 for
 	// the system (the breaker, the recertification pass, the self-test).
-	ActorID int64
+	ActorID objectids.UserID
 	At      time.Time
 }
 

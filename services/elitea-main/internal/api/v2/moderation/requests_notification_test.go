@@ -23,9 +23,10 @@ package moderation
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,7 @@ func (t *recordingTx) Exec(_ context.Context, sql string, args ...any) (pgconn.C
 func TestDecisionNotificationBindsUUIDAndIsSeen(t *testing.T) {
 	tx := &recordingTx{}
 	row := requestRow{
-		UserID:    9,
+		UserID:    objectids.UserIDFromTestNumber(9),
 		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		IssueType: "toolkit",
 		EntityID:  "jira",

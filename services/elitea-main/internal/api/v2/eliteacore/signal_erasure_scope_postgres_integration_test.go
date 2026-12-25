@@ -31,7 +31,7 @@ func TestProjectRemovalLeavesTheSignalMappingUntouched(t *testing.T) {
 	const leaving = "e2e-member@autotest.local"
 	userID := memberUserID(t, readMembers(t, router), leaving)
 	const surrogate = "0b6a1f3e-58c2-4d71-9e4a-2f7c3d8b1a60"
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES ($1::text::bigint, $2)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES ($1::uuid, $2)`,
 		userID, surrogate); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestProjectRemovalLeavesTheSignalMappingUntouched(t *testing.T) {
 	var got string
 	var pending bool
 	if err := pool.QueryRow(ctx, `
-SELECT surrogate::text, erasure_pending FROM elitea_runtime.security_signal_subjects WHERE user_id = $1::text::bigint`, userID).
+SELECT surrogate::text, erasure_pending FROM elitea_runtime.security_signal_subjects WHERE user_id = $1::uuid`, userID).
 		Scan(&got, &pending); err != nil {
 		t.Fatalf("the mapping row is gone after a project removal: %v", err)
 	}

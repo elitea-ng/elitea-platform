@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	transport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
@@ -73,7 +74,7 @@ func newMailDispatcher(t *testing.T, pool *pgxpool.Pool, m notify.Mailer) *notif
 
 // emailRow is one e-mail delivery row.
 type emailRow struct {
-	user     int64
+	user     objectids.UserID
 	state    string
 	reason   *string
 	attempts int
@@ -116,9 +117,9 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
 	}
 }
 
-func recipientsWithAddress(t *testing.T, pool *pgxpool.Pool, ids []int64) []int64 {
+func recipientsWithAddress(t *testing.T, pool *pgxpool.Pool, ids []objectids.UserID) []objectids.UserID {
 	t.Helper()
-	var out []int64
+	var out []objectids.UserID
 	for _, id := range ids {
 		if count(t, pool, `SELECT count(*) FROM public.auth_core__user WHERE id = $1 AND coalesce(email, '') <> ''`, id) == 1 {
 			out = append(out, id)
@@ -132,7 +133,7 @@ func TestAHighSignalReachesTheDefaultRecipientsOnceOnBellAndEmail(t *testing.T) 
 	existing := administrationHolders(t, pool)
 	auditor := createUser(t, pool, "mail-auditor@autotest.local", false)
 	assignRole(t, pool, auditor, "security_auditor", "administration")
-	want := sorted(existing, []int64{auditor})
+	want := sorted(existing, []objectids.UserID{auditor})
 	withAddress := recipientsWithAddress(t, pool, want)
 
 	high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})

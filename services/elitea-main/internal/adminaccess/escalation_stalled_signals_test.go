@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,7 +30,7 @@ func TestAnEscalationRefusalFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 
 	sink, stalled := signaltest.StalledRefusalSink(t)
 	signaltest.RequireRefusalsNeverWait(t, stalled, 1000, 2*time.Second, func(ctx context.Context, _ int) int {
-		ctx = auth.ContextWithUser(accesssignal.WithSink(ctx, sink), auth.User{ID: "5", UserID: "5"})
+		ctx = auth.ContextWithUser(accesssignal.WithSink(ctx, sink), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
 		request := httptest.NewRequestWithContext(ctx, http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil)
 		recorder := httptest.NewRecorder()
 		adminaccess.Write(recorder, request, refusal())

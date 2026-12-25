@@ -82,7 +82,7 @@ func (noEraser) EraseThreadObjects(context.Context, Thread) (bool, error) { retu
 
 type noCanceller struct{}
 
-func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, int64, string) error {
+func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, objectids.UserID, string) error {
 	return nil
 }
 

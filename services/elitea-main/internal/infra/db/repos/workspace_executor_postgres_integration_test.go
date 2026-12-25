@@ -19,7 +19,7 @@ import (
 func TestPostgresWorkspaceExecutorSurface(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5501
+	var owner = objectids.UserIDFromTestNumber(5501)
 	h := newHandoffHarness(t, pool)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread

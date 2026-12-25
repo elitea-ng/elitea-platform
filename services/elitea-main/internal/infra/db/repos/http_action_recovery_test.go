@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -32,8 +31,8 @@ func (row httpProofRow) Scan(dest ...any) error {
 	}
 	r := row.record
 	actorText := ""
-	if r.actorID > 0 {
-		actorText = strconv.FormatInt(r.actorID, 10)
+	if r.actorID.Valid() {
+		actorText = r.actorID.String()
 	}
 	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}
 	if len(dest) != len(values) {
@@ -291,7 +290,7 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), rootRaw)
+	rootSrc, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(11), g7Version(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +302,7 @@ nodes:
 		t.Fatal(err)
 	}
 	childFull := scope.FrozenDefinitionDigest(g7Project(7), g7App(31), g7Version(41), childRaw)
-	childSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(31), g7Version(41), childRaw)
+	childSrc, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(31), g7Version(41), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +330,7 @@ nodes:
 		TenantID:            "tenant",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(input),
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
@@ -419,7 +418,7 @@ nodes:
 		tenant:             "tenant",
 		project:            g7Project(7),
 		projection:         g7Project(7),
-		actorID:            9,
+		actorID:            objectids.UserIDFromTestNumber(9),
 		inputs:             inputs,
 		ruleWire:           rule.PolicyWire(),
 		inputsDigest:       &inputsDigest,

@@ -20,7 +20,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -209,7 +208,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			payload["source"] = LocalWorkSource
 		}
 		if actor, err := chatauthority.Actor(r.Context()); err == nil {
-			payload["created_by"] = strconv.FormatInt(actor, 10)
+			payload["created_by"] = actor.String()
 		}
 		h.events.Emit(r.Context(), projectID, "conversation.created", payload)
 	}

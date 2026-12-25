@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +26,7 @@ func TestCancelChatExecutionSpecMatchesProjectIDRefusal(t *testing.T) {
 	route := newCurrentAgentCancelRoute(t, canceller, currentStartPermissionResolverFunc(func(
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentAgentCancelPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentAgentCancelPermission}}, nil
 	}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "no", "10000000-0000-4000-8000-000000000044"))

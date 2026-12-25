@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -59,7 +60,7 @@ func TestFormSessionsResolveALiveSession(t *testing.T) {
 	})
 
 	principal, err := sessions.AuthenticateFormSession(formSessionRequest(CookieValuePrefix + sessionID))
-	if err != nil || principal.UserID != "71" || principal.ID != "71" || principal.AuthType != "session" {
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(71).String() || principal.ID != objectids.UserIDFromTestNumber(71).String() || principal.AuthType != "session" {
 		t.Fatalf("principal = %+v, %v", principal, err)
 	}
 }
@@ -127,12 +128,12 @@ func TestFormSessionsClassifyEveryRefusal(t *testing.T) {
 		{name: "token principal", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {
 				return browserapp.Authorization{Principal: auth.User{
-					ID: "900", TokenID: "900", UserID: "71", AuthType: "token",
+					ID: objectids.TokenIDFromTestNumber(900).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), UserID: objectids.UserIDFromTestNumber(71).String(), AuthType: "token",
 				}}, nil
 			}},
 		{name: "mismatched ids", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {
-				return browserapp.Authorization{Principal: auth.User{ID: "1", UserID: "71", AuthType: "session"}}, nil
+				return browserapp.Authorization{Principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(71).String(), AuthType: "session"}}, nil
 			}},
 		{name: "non-positive user", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {

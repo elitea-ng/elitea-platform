@@ -124,7 +124,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 
 	var (
 		gotProjectID objectids.ProjectID
-		gotUserID    int64
+		gotUserID    objectids.UserID
 		gotEventType string
 		gotMeta      []byte
 	)
@@ -135,7 +135,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 		t.Fatalf("query centry.notifications: %v", err)
 	}
 	if gotProjectID != projectID || gotUserID != ownerUserID || gotEventType != "artifact_bucket_expiring" {
-		t.Fatalf("notification row = (project=%s user=%d event=%q), want (project=%s user=%d event=artifact_bucket_expiring)",
+		t.Fatalf("notification row = (project=%s user=%s event=%q), want (project=%s user=%s event=artifact_bucket_expiring)",
 			gotProjectID, gotUserID, gotEventType, projectID, ownerUserID)
 	}
 	var meta map[string]any

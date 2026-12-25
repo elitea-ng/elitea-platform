@@ -147,7 +147,7 @@ type SuiteConfig struct {
 	Regression          bool                    `json:"regression"`
 	Criteria            []Criterion             `json:"criteria"`
 	ReevaluateEveryDays *int                    `json:"reevaluate_every_days"`
-	UpdatedBy           *int64                  `json:"updated_by"`
+	UpdatedBy           *objectids.UserID       `json:"updated_by"`
 	UpdatedAt           time.Time               `json:"updated_at"`
 	// DatasetMissing is true when the dataset was deleted after it was
 	// marked. It is read, not stored: a gate fails such a suite with
@@ -290,9 +290,9 @@ type SuiteOutcome struct {
 
 // Override records a governance-role holder accepting a failed gate.
 type Override struct {
-	ActorID int64     `json:"actor_id"`
-	Reason  string    `json:"reason"`
-	At      time.Time `json:"at"`
+	ActorID objectids.UserID `json:"actor_id"`
+	Reason  string           `json:"reason"`
+	At      time.Time        `json:"at"`
 }
 
 // GateResult is a gate with its runs and outcome.
@@ -309,7 +309,7 @@ type GateResult struct {
 	Runs               []GateRun                       `json:"runs"`
 	Outcome            []SuiteOutcome                  `json:"outcome"`
 	Failures           []GateFailure                   `json:"failures"`
-	CreatedBy          *int64                          `json:"created_by"`
+	CreatedBy          *objectids.UserID               `json:"created_by"`
 	CreatedAt          time.Time                       `json:"created_at"`
 	EvaluatedAt        *time.Time                      `json:"evaluated_at"`
 	// PendingReason says why a pending gate has not decided, when it is more

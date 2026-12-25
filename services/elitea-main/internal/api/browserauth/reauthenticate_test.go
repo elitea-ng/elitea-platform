@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
@@ -46,7 +47,7 @@ func newReauthenticationRig(t *testing.T) *reauthenticationRig {
 	flow, err := browserapp.NewService(
 		sessions,
 		&componentTransactionStore{records: make(map[string]browserflow.Transaction)},
-		&componentProvisioner{result: identity.ProvisionResult{UserID: 71}},
+		&componentProvisioner{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71)}},
 		componentPrincipalValidator{},
 		5*time.Minute,
 	)

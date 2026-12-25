@@ -36,7 +36,7 @@ var _ CurrentModelCatalogReader = (*configurationapp.CurrentModelCatalogService)
 // can_see_amounts rule itself: a caller who may not see amounts for the project
 // gets no prices, and a name it cannot price unambiguously is absent.
 type ModelPriceReader interface {
-	ModelPrices(ctx context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error)
+	ModelPrices(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, names []string) (map[string]configurationapp.ModelPrice, error)
 }
 
 // CurrentModelCatalogOption configures optional route dependencies.

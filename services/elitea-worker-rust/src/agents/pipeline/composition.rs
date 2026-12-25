@@ -695,7 +695,7 @@ mod tests {
             || json!([]),
             |identity| {
                 json!([{"id":guid_text(44),"type":"application",
-            "name":"child", "toolkit_name":"child", "agent_type":"pipeline", "author_id":11,
+            "name":"child", "toolkit_name":"child", "agent_type":"pipeline", "author_id":"00000000-0000-0000-0000-000000000011",
             "settings":{"application_id":guid_text(identity.0),"application_version_id":guid_text(identity.1)},
             "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"}])
             },
@@ -709,7 +709,7 @@ mod tests {
         for (index, identity) in children.iter().enumerate() {
             tools.push(
                 json!({"id":guid_text(44 + u64::try_from(index).unwrap()),"type":"application", "name":format!("child_{index}"),
-                "toolkit_name":format!("child_{index}"),"agent_type":"pipeline","author_id":11,
+                "toolkit_name":format!("child_{index}"),"agent_type":"pipeline","author_id":"00000000-0000-0000-0000-000000000011",
                 "settings":{"application_id":guid_text(identity.0),"application_version_id":guid_text(identity.1)},
                 "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"}),
             );

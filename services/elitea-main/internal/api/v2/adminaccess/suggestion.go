@@ -36,11 +36,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -68,7 +68,7 @@ type RecentActions struct {
 
 // SuggestionReader reads the recent actions of one person.
 type SuggestionReader interface {
-	RecentActions(ctx context.Context, userID int64, since time.Time, limit int) (RecentActions, error)
+	RecentActions(ctx context.Context, userID objectids.UserID, since time.Time, limit int) (RecentActions, error)
 }
 
 // SuggestionHandler serves the route.
@@ -101,7 +101,7 @@ type suggestedActionBody struct {
 }
 
 type suggestionBody struct {
-	UserID        int64                 `json:"user_id"`
+	UserID        objectids.UserID      `json:"user_id"`
 	PeriodDays    int                   `json:"period_days"`
 	Since         time.Time             `json:"since"`
 	RowCap        int                   `json:"row_cap"`
@@ -118,8 +118,8 @@ type suggestionBody struct {
 
 // Suggest serves GET /admin/access/roles/{user_id}/suggestion.
 func (h *SuggestionHandler) Suggest(w http.ResponseWriter, r *http.Request) {
-	userID, err := strconv.ParseInt(chi.URLParam(r, "user_id"), 10, 64)
-	if err != nil || userID <= 0 {
+	userID, parsed := objectids.Param[objectids.UserID](chi.URLParam(r, "user_id"))
+	if !parsed {
 		apierr.WriteStatus(w, http.StatusNotFound, "no such user")
 		return
 	}
@@ -185,7 +185,7 @@ func NewPostgresSuggestions(pool registry.Querier) *PostgresSuggestions {
 // RecentActions reads at most limit rows of the person, newest first, and
 // groups them. The predicate is on user_id and the time (ix_audit_events_user_ts,
 // shared 0345), and the inner LIMIT bounds the rows scanned for the grouping.
-func (p *PostgresSuggestions) RecentActions(ctx context.Context, userID int64, since time.Time, limit int) (RecentActions, error) {
+func (p *PostgresSuggestions) RecentActions(ctx context.Context, userID objectids.UserID, since time.Time, limit int) (RecentActions, error) {
 	var found bool
 	if err := p.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`, userID).Scan(&found); err != nil {

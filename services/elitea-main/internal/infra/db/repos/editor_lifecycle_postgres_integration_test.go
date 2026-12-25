@@ -25,7 +25,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,8 +50,8 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	appRepo := NewApplicationsRepo(pool)
 	ctx := editorLifecycleContext(t.Context(), "1")
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
-		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(1),
-		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: 1, AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
+		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: testAuthor(objectids.UserIDFromTestNumber(1)),
+		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +59,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	if len(app.Versions) != 1 {
 		t.Fatalf("initial saved versions=%d", len(app.Versions))
 	}
-	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: 1, AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
+	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +67,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 }
 
 func (f editorLifecycleFixture) candidate(version string) conversations.Conversation {
-	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
+	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "00000000-0000-0000-0000-000000000999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
 }
 
 func (f editorLifecycleFixture) create(t *testing.T, version string) conversations.Conversation {
@@ -149,10 +148,10 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 	input.UserInput = []byte(`"fixture request"`)
 	input.ExecutionGeneration = proto.String(question)
 	return agentapp.SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "1"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "00000000-0000-0000-0000-000000000001"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -200,7 +199,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 	t.Run("atomic_scope_immutable_identity_and_saved_version", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
 		c := f.create(t, f.first.ID)
-		if c.CreatedBy != "1" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
+		if c.CreatedBy != "00000000-0000-0000-0000-000000000001" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
 			t.Fatalf("invalid atomic scope: %+v", c)
 		}
 		before := editorLifecycleSnapshot(t, pool)
@@ -237,7 +236,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		for _, scope := range []conversations.Conversation{c, savedSecond} {
 			request := f.submitRequest(t, scope)
-			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
+			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
 			if err != nil || target.ApplicationVersionID != request.CurrentTurn.ApplicationVersionID {
 				t.Fatalf("saved version isolation target=%+v err=%v", target, err)
 			}
@@ -565,7 +564,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: 2, ResponseMessageID: run.ResponseMessageID})
+		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(2), ResponseMessageID: run.ResponseMessageID})
 		if !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign Stop allowed: %v", err)
 		}

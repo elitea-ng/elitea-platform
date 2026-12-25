@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -25,7 +26,7 @@ type Filters struct {
 	tagSort, tagOrder    string
 	Coverage             string
 	Query, Search        string
-	AuthorID             int64
+	AuthorID             objectids.UserID
 	Statuses             []string
 	Tags                 []int64
 	Limit, Offset        int
@@ -59,8 +60,8 @@ func Parse(values url.Values) (Filters, error) {
 		return f, err
 	}
 	if raw := values.Get("author_id"); raw != "" {
-		f.AuthorID, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || f.AuthorID <= 0 {
+		f.AuthorID, err = objectids.ParseUserID(raw)
+		if err != nil || !f.AuthorID.Valid() {
 			return f, apierr.BadRequest("invalid author_id")
 		}
 	}

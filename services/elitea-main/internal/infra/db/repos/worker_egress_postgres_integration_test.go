@@ -26,7 +26,7 @@ import (
 func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ($1::uuid, 'project ' || $1::text, 1) ON CONFLICT DO NOTHING`, projectID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ($1::uuid, 'project ' || $1::text, '00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`, projectID); err != nil {
 		t.Fatalf("seed project: %v", err)
 	}
 	bundle := "bundle-" + executionID
@@ -134,7 +134,7 @@ func TestExecutionProjectReadsTheKernel(t *testing.T) {
 	seedEgressExecution(t, store.pool, "exec-p", objectids.ProjectIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(0))
 	project, err := store.ExecutionProject(context.Background(), "exec-p", 1)
 	if err != nil || project != objectids.ProjectIDFromTestNumber(9) {
-		t.Fatalf("project=%d err=%v", project, err)
+		t.Fatalf("project=%s err=%v", project, err)
 	}
 	if _, err := store.ExecutionProject(context.Background(), "exec-p", 2); err == nil {
 		t.Fatal("an unknown generation answered a project")

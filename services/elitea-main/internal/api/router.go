@@ -2967,7 +2967,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// The SCIM tree is opt-in per client: the `entitlement_export`
 		// section lists who may read it, read on every request.
 		pool := cfg.Pool
-		entitlementClients = func(ctx context.Context) ([]int64, error) {
+		entitlementClients = func(ctx context.Context) ([]objectids.ScimClientID, error) {
 			settings, err := platformconfig.LoadEntitlementExportSettings(ctx, pool)
 			return settings.SCIMClientIDs, err
 		}
@@ -3508,7 +3508,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 							return platformconfig.LoadBreakGlassSettings(ctx, pool)
 						}
 					}
-					historyHolds = func(ctx context.Context, userID int64, permission string) (bool, error) {
+					historyHolds = func(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 						return adminaccess.HoldsStandingPermission(ctx, pool, userID, permission)
 					}
 				}

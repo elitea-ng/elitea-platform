@@ -277,7 +277,7 @@ func (r *EvalRunsRepo) CreateRun(
 		INSERT INTO %s.eval_runs (
 			dataset_id, application_id, application_version_id, trigger_type,
 			created_by, status, execution_mode, snapshot, progress_done, progress_total, uuid
-		) VALUES ($1, $2::uuid, $3::uuid, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
+		) VALUES ($1, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7, $8::jsonb, 0, $9,
 		          COALESCE(NULLIF($10::text, '')::uuid, gen_random_uuid()))
 		RETURNING `+runColumns, schema),
 		datasetID, run.ApplicationID, run.ApplicationVersionID, run.TriggerType,

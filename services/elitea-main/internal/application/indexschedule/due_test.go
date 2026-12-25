@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // elitea_issues: #5142 — a schedule configured to run every hour must
@@ -43,7 +45,7 @@ func TestDueOccurrenceMatchesFrozenCurrentContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			occurrence, due, err := DueOccurrence(Schedule{
-				Cron: test.Cron, Enabled: test.Enabled, CreatedBy: 11,
+				Cron: test.Cron, Enabled: test.Enabled, CreatedBy: objectids.UserIDFromTestNumber(11),
 				Timezone: test.Timezone, LastRun: test.LastRun,
 			}, now)
 			if err != nil {
@@ -72,11 +74,11 @@ func TestDueOccurrenceMatchesFrozenCurrentContract(t *testing.T) {
 func TestDueOccurrenceRejectsInvalidStoredRows(t *testing.T) {
 	now := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
 	valid := Schedule{
-		Cron: "0 3 * * *", Enabled: true, CreatedBy: 11,
+		Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11),
 		Timezone: "UTC", LastRun: "2026-07-27T03:00:00+00:00",
 	}
 	tests := map[string]func(*Schedule){
-		"creator":   func(value *Schedule) { value.CreatedBy = 0 },
+		"creator":   func(value *Schedule) { value.CreatedBy = objectids.UserID{} },
 		"cron":      func(value *Schedule) { value.Cron = "invalid" },
 		"timezone":  func(value *Schedule) { value.Timezone = "Local" },
 		"last run":  func(value *Schedule) { value.LastRun = "invalid" },
@@ -95,7 +97,7 @@ func TestDueOccurrenceRejectsInvalidStoredRows(t *testing.T) {
 
 func TestDueOccurrenceAcceptsNaiveLastRunAsUTC(t *testing.T) {
 	occurrence, due, err := DueOccurrence(Schedule{
-		Cron: "0 3 * * *", Enabled: true, CreatedBy: 11,
+		Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11),
 		Timezone: "UTC", LastRun: "2026-07-27 03:00:00",
 	}, time.Date(2026, 7, 28, 3, 0, 0, 0, time.UTC))
 	if err != nil || !due ||

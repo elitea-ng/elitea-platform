@@ -58,8 +58,8 @@ type artifactRetentionBucketsRepository interface {
 // artifactRetentionNotifier is the S14 notification dependency —
 // repos.ArtifactRetentionNotificationRepository satisfies it.
 type artifactRetentionNotifier interface {
-	ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error)
-	NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID, bucketID int64, expiresAt time.Time) error
+	ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error)
+	NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error
 }
 
 // artifactRetentionGrantsRepository is the transfer-grant dependency slice

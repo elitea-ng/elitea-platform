@@ -17,7 +17,7 @@ import (
 func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 	toolJSON := json.RawMessage(`[{
   "id":"00000000-0000-0000-0000-000000000051","type":"aha","name":"product","description":"Aha",
-  "author_id":11,"settings":{"selected_tools":["list_products"]},
+  "author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["list_products"]},
   "meta":{},"toolkit_name":"product"
 }]`)
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
@@ -185,7 +185,7 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 
 func validCurrentAdhocStartRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "e35ed323-212a-4b79-a6d4-8fac7cbeb9f6",
 		UserInput:        "follow up",

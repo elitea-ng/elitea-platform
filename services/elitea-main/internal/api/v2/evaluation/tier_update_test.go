@@ -175,7 +175,7 @@ func TestUpdateCannotRebindAnAgentDimensionToAnotherAgent(t *testing.T) {
 			t.Fatalf("tier %q: expected 200, got %d: %s", tier, response.Code, response.Body.String())
 		}
 		if repo.sawApplicationID != nil {
-			t.Errorf("tier %q: the handler forwarded application_id %d to the repository", tier, *repo.sawApplicationID)
+			t.Errorf("tier %q: the handler forwarded application_id %s to the repository", tier, *repo.sawApplicationID)
 		}
 		stored := repo.stored[0]
 		if stored.Tier != evaluation.TierAgentAdhoc || stored.ApplicationID == nil || *stored.ApplicationID != objectids.ApplicationIDFromTestNumber(7) {

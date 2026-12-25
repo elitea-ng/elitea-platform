@@ -128,13 +128,13 @@ func settingsOf(mode platformconfig.OutboundAssertionsMode, issuers ...string) r
 
 func agentRun(governed bool) remoteagent.Run {
 	run := remoteagent.Run{
-		ExecutionID: "exec-1", Generation: 1, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: "42", ApplicationID: objectids.ApplicationIDFromTestNumber(3),
+		ExecutionID: "exec-1", Generation: 1, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: "00000000-0000-0000-0000-000000000042", ApplicationID: objectids.ApplicationIDFromTestNumber(3),
 		Tools: json.RawMessage(`[{"type":"mcp","name":"partner","settings":{"url":"https://Partner.example/app/9/mcp/"}},
 			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000011","application_version_id":"00000000-0000-0000-0000-000000000012"}}]`),
 		ToolkitTypes: []string{"mcp", "github"},
 	}
 	if governed {
-		run.Governed, run.AgentBindingID, run.MandateID, run.SubjectPrincipalRef = true, "binding-1", "mandate-1", "user:42"
+		run.Governed, run.AgentBindingID, run.MandateID, run.SubjectPrincipalRef = true, "binding-1", "mandate-1", "user:00000000-0000-0000-0000-000000000042"
 	}
 	return run
 }
@@ -386,7 +386,7 @@ func signed(t *testing.T, r ring, audience string) string {
 	}
 	token, _, err := r.signer.Sign(context.Background(), eliteanative.DelegationRequest{
 		Audience: audience, Agent: "binding:binding-1", TenantProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-1", Generation: 1,
-		UserID: "42", Scope: scope,
+		UserID: "00000000-0000-0000-0000-000000000042", Scope: scope,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -408,7 +408,7 @@ func TestVerifierAcceptsAnAllowlistedAssertion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Issuer != issuer || got.Subject != "agent:binding:binding-1" || got.Run != "exec-1" || got.User != "user:42" ||
+	if got.Issuer != issuer || got.Subject != "agent:binding:binding-1" || got.Run != "exec-1" || got.User != "user:00000000-0000-0000-0000-000000000042" ||
 		len(got.Scope.Toolkits) != 2 {
 		t.Fatalf("verified = %+v", got)
 	}

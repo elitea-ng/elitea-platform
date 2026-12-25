@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -62,7 +63,7 @@ func appendElevationStep(t *testing.T, pool *pgxpool.Pool, ev adminaccess.Elevat
 }
 
 func elevationRecord(path string) adminaccess.ElevationRecord {
-	return adminaccess.ElevationRecord{ID: uuid.New(), UserID: 21, Level: adminaccess.ElevationLevelSuperAdmin, Path: path}
+	return adminaccess.ElevationRecord{ID: uuid.New(), UserID: objectids.UserIDFromTestNumber(21), Level: adminaccess.ElevationLevelSuperAdmin, Path: path}
 }
 
 func recordSealedRefusal(t *testing.T, pool *pgxpool.Pool, client string, at time.Time) {
@@ -176,16 +177,16 @@ func TestFiveRefusedSealedSignInsFromOneClientGiveOneRefusedSignal(t *testing.T)
 func TestADeniedRequestGivesARefusedSignal(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installClockedProducer(t, newTestClock(breakGlassDay.Add(9*time.Hour)))
-	deny := func(requester int64) adminaccess.ElevationRecord {
+	deny := func(requester objectids.UserID) adminaccess.ElevationRecord {
 		elevation := elevationRecord(adminaccess.ElevationPathApproved)
 		elevation.UserID = requester
 		appendElevationStep(t, pool, adminaccess.ElevationEvent{
 			Action: securityaudit.ElevationDenied, Source: securityaudit.ElevationSourceConsole,
-			Elevation: elevation, ActorUserID: 22, Reasons: []string{"denial_reason:not_justified"},
+			Elevation: elevation, ActorUserID: objectids.UserIDFromTestNumber(22), Reasons: []string{"denial_reason:not_justified"},
 		})
 		return elevation
 	}
-	first := deny(21)
+	first := deny(objectids.UserIDFromTestNumber(21))
 	got := signalsOf(t, pool, TypeBreakGlassRefused)
 	if len(got) != 1 || got[0].Severity != SeverityHigh || !hasLabel(got[0], LabelCause+CauseDenied) ||
 		!hasLabel(got[0], LabelElevation+first.ID.String()) {
@@ -193,14 +194,14 @@ func TestADeniedRequestGivesARefusedSignal(t *testing.T) {
 	}
 	// A denial is keyed by its requester: one approver denying two people
 	// within a minute gives two rows, each with its own elevation.
-	second := deny(23)
+	second := deny(objectids.UserIDFromTestNumber(23))
 	got = signalsOf(t, pool, TypeBreakGlassRefused)
 	if len(got) != 2 || !hasLabel(got[1], LabelElevation+second.ID.String()) {
 		t.Fatalf("signals %+v after denials of two people, want two rows", got)
 	}
 	// Two denials of one requester inside one window fold: one row, and
 	// the window counts the second (documented on the types page).
-	deny(23)
+	deny(objectids.UserIDFromTestNumber(23))
 	if got = signalsOf(t, pool, TypeBreakGlassRefused); len(got) != 2 {
 		t.Fatalf("%d rows after a second denial of one requester in a minute, want 2", len(got))
 	}
@@ -214,7 +215,7 @@ func TestSwitchingApprovalOffGivesOneCriticalControlDisabled(t *testing.T) {
 	installClockedProducer(t, newTestClock(breakGlassDay.Add(9*time.Hour)))
 	approval := func(reason string, before, after []string) securityaudit.AdminAccessChanged {
 		return securityaudit.AdminAccessChanged{
-			ActorUserID: 7, SubjectType: "configuration_section", SubjectID: "break_glass",
+			ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: "configuration_section", SubjectID: "break_glass",
 			Change: securityaudit.AccessChange{
 				Kind: securityaudit.AccessBreakGlassApproval, Fields: []string{"approval_required"},
 				Before: before, After: after, ReasonCode: reason,
@@ -230,7 +231,7 @@ func TestSwitchingApprovalOffGivesOneCriticalControlDisabled(t *testing.T) {
 	}
 }
 
-func localSignin(t *testing.T, pool *pgxpool.Pool, clock *testClock, at time.Time, userID int64) {
+func localSignin(t *testing.T, pool *pgxpool.Pool, clock *testClock, at time.Time, userID objectids.UserID) {
 	t.Helper()
 	clock.Set(at)
 	appendElevationStep(t, pool, adminaccess.ElevationEvent{
@@ -243,12 +244,12 @@ func TestFormSignInsGiveOneLocalSigninPerPersonPerDay(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	clock := newTestClock(breakGlassDay)
 	installClockedProducer(t, clock)
-	localSignin(t, pool, clock, breakGlassDay.Add(8*time.Hour), 31)
-	localSignin(t, pool, clock, breakGlassDay.Add(17*time.Hour), 31)
+	localSignin(t, pool, clock, breakGlassDay.Add(8*time.Hour), objectids.UserIDFromTestNumber(31))
+	localSignin(t, pool, clock, breakGlassDay.Add(17*time.Hour), objectids.UserIDFromTestNumber(31))
 	if got := signalsOf(t, pool, TypeAdminLocalSignin); len(got) != 1 || got[0].Severity != SeverityHigh {
 		t.Fatalf("signals %+v after two sign-ins on one day, want one high", got)
 	}
-	localSignin(t, pool, clock, breakGlassDay.Add(25*time.Hour), 31)
+	localSignin(t, pool, clock, breakGlassDay.Add(25*time.Hour), objectids.UserIDFromTestNumber(31))
 	if got := signalsOf(t, pool, TypeAdminLocalSignin); len(got) != 2 {
 		t.Fatalf("%d signals after a sign-in the next day, want 2", len(got))
 	}
@@ -265,18 +266,18 @@ func TestASealedSignInIsNeverFoldedIntoTheDailyLocalSignin(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	clock := newTestClock(breakGlassDay)
 	installClockedProducer(t, clock)
-	localSignin(t, pool, clock, breakGlassDay.Add(8*time.Hour), 21)
+	localSignin(t, pool, clock, breakGlassDay.Add(8*time.Hour), objectids.UserIDFromTestNumber(21))
 	clock.Set(breakGlassDay.Add(10 * time.Hour))
 	credential := uuid.NewString()
 	elevation := elevationRecord(adminaccess.ElevationPathSealed)
 	appendElevationStep(t, pool, adminaccess.ElevationEvent{
 		Action: securityaudit.ElevationCredentialUsed, Source: securityaudit.ElevationSourceConsole,
-		Elevation:   adminaccess.ElevationRecord{UserID: 21, Level: elevation.Level, Path: elevation.Path},
-		ActorUserID: 21, CredentialID: credential,
+		Elevation:   adminaccess.ElevationRecord{UserID: objectids.UserIDFromTestNumber(21), Level: elevation.Level, Path: elevation.Path},
+		ActorUserID: objectids.UserIDFromTestNumber(21), CredentialID: credential,
 	})
 	appendElevationStep(t, pool, adminaccess.ElevationEvent{
 		Action: securityaudit.ElevationStarted, Source: securityaudit.ElevationSourceConsole,
-		Elevation: elevation, ActorUserID: 21,
+		Elevation: elevation, ActorUserID: objectids.UserIDFromTestNumber(21),
 	})
 	activated := signalsOf(t, pool, TypeBreakGlassActivated)
 	if len(activated) != 1 || activated[0].Severity != SeverityCritical || !hasLabel(activated[0], LabelPath+"sealed") {
@@ -310,7 +311,7 @@ func TestTheMoveToUnreviewedNoReviewerIsTerminal(t *testing.T) {
 func TestTheDailyOverdueRaiseIsOneRowPerDay(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Now: newTestClock(breakGlassDay).Now})
-	raise := ReviewOverdue{ElevationID: uuid.New(), UserID: 21, Level: "admin", Path: "self"}
+	raise := ReviewOverdue{ElevationID: uuid.New(), UserID: objectids.UserIDFromTestNumber(21), Level: "admin", Path: "self"}
 	ingestRaise := func(at time.Time) {
 		raise.At = at
 		if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
@@ -337,7 +338,7 @@ func TestAProviderChangeUnderAnElevationIsCriticalWithTheElevation(t *testing.T)
 	pool := newLedgerPool(t, 4)
 	installClockedProducer(t, newTestClock(breakGlassDay.Add(9*time.Hour)))
 	const elevation = "0193a3f1-0000-7000-8000-0000000000e2"
-	appendAccessChange(t, pool, providerRoute(7, elevation))
+	appendAccessChange(t, pool, providerRoute(objectids.UserIDFromTestNumber(7), elevation))
 	got := signalsOf(t, pool, TypeLLMRouteChanged)
 	if len(got) != 1 || got[0].Severity != SeverityCritical || !hasLabel(got[0], LabelElevation+elevation) ||
 		!hasLabel(got[0], LabelRating+RatingBreakGlass) {

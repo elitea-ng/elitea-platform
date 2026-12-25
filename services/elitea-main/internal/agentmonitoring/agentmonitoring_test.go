@@ -65,7 +65,7 @@ func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
 			conversationID: objectids.ConversationIDFromTestNumber(uint64(id)), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
 			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: objectids.ApplicationVersionIDFromTestNumber(9),
+			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: objectids.UserIDFromTestNumber(uint64(id)), versionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		})
 		src.texts_[id] = text(i)
 	}
@@ -179,11 +179,11 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	// Ten users; user 1 has 20 turns over 8 conversations, the others one each.
 	for i := 0; i < 20; i++ {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(int64(1 + i%8))), responseGroupID: int64(100 + i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: 1})
+			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(1)})
 	}
 	for u := int64(2); u <= 10; u++ {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(50 + u)), responseGroupID: 200 + u,
-			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: u})
+			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: objectids.UserIDFromTestNumber(uint64(u))})
 	}
 	caps := DefaultCaps()
 	caps.MaxTurnsPerAgent = 12
@@ -199,12 +199,12 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	if counts.Eligible != 29 || counts.AfterConversationCap != 29 || counts.AfterUserCap != 3+9 {
 		t.Fatalf("counts = %+v", counts)
 	}
-	perUser := map[int64]int{}
+	perUser := map[objectids.UserID]int{}
 	for _, c := range first {
 		perUser[c.userKey]++
 	}
-	if perUser[1] > caps.UserCap() {
-		t.Fatalf("user 1 has %d turns, cap %d", perUser[1], caps.UserCap())
+	if perUser[objectids.UserIDFromTestNumber(1)] > caps.UserCap() {
+		t.Fatalf("user 1 has %d turns, cap %d", perUser[objectids.UserIDFromTestNumber(1)], caps.UserCap())
 	}
 	if len(first) != 12 || counts.Sampled != 12 {
 		t.Fatalf("sampled %d, want 12", len(first))
@@ -220,7 +220,7 @@ func TestSamplerCapsOneConversation(t *testing.T) {
 	var cands []candidate
 	for i := 0; i < 10; i++ {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(1), responseGroupID: int64(i + 1),
-			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: int64(i + 1)})
+			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(uint64(i + 1))})
 	}
 	picked, _, counts := sample(cands, DefaultCaps(), 1)
 	if len(picked) != 3 || counts.AfterConversationCap != 3 {

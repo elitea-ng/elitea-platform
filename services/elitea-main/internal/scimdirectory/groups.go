@@ -43,11 +43,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -97,7 +98,7 @@ func (e UnknownProjectError) Error() string {
 // Group is one binding as SCIM sees it: the resource, plus the two authored
 // values a SCIM group cannot carry.
 type Group struct {
-	ID          int64
+	ID          objectids.ScimGroupID
 	ExternalID  string
 	DisplayName string
 	// ProjectID and RoleName are the authored half. They are returned on the
@@ -118,7 +119,7 @@ type Group struct {
 
 // GroupMember is one account in a group.
 type GroupMember struct {
-	UserID      int
+	UserID      objectids.UserID
 	UserName    string
 	DisplayName string
 	// Granted reports whether the push created the membership. A member with
@@ -151,7 +152,7 @@ func (s *Store) ListGroups(ctx context.Context, filter Filter, startIndex, count
 
 	rows, err := s.pool.Query(ctx,
 		`SELECT `+groupColumns+` FROM `+groupSource+where+
-			` ORDER BY binding.id OFFSET $`+argumentIndex(len(arguments)+1)+
+			` ORDER BY binding.seq OFFSET $`+argumentIndex(len(arguments)+1)+
 			` LIMIT $`+argumentIndex(len(arguments)+2),
 		append(arguments, startIndex-1, count)...)
 	if err != nil {
@@ -168,7 +169,7 @@ func (s *Store) ListGroups(ctx context.Context, filter Filter, startIndex, count
 }
 
 // GetGroup resolves one binding by its resource id.
-func (s *Store) GetGroup(ctx context.Context, id int64) (Group, error) {
+func (s *Store) GetGroup(ctx context.Context, id objectids.ScimGroupID) (Group, error) {
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
@@ -206,7 +207,7 @@ func (s *Store) LookupGroup(ctx context.Context, externalID, displayName string)
 	}
 	externalID = strings.TrimSpace(externalID)
 	if externalID != "" {
-		var id int64
+		var id objectids.ScimGroupID
 		err := s.pool.QueryRow(ctx,
 			`SELECT id FROM elitea_auth.scim_group_bindings WHERE external_id = $1`,
 			externalID).Scan(&id)
@@ -222,7 +223,7 @@ func (s *Store) LookupGroup(ctx context.Context, externalID, displayName string)
 	if name == "" {
 		return Group{}, ErrNoBinding
 	}
-	var id int64
+	var id objectids.ScimGroupID
 	err := s.pool.QueryRow(ctx,
 		`SELECT id FROM elitea_auth.scim_group_bindings WHERE lower(display_name) = lower($1)`,
 		name).Scan(&id)
@@ -250,7 +251,7 @@ type BindingSpec struct {
 	// ActorUserID is the administrator who writes the binding. The
 	// administration role changes that a move or a delete makes record them
 	// as the actor; 0 for none.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 }
 
 // BindingCheck runs inside the write's transaction, after the role-writes
@@ -312,7 +313,7 @@ func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, chec
 	if err != nil {
 		return Group{}, err
 	}
-	var id int64
+	var id objectids.ScimGroupID
 	err = s.inRoleWrite(ctx, true, func(write *roleWrite) error {
 		if check != nil {
 			if err := check(ctx, write.tx, nil); err != nil {
@@ -338,7 +339,7 @@ func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, chec
 }
 
 // UpdateBinding re-authors a project binding. See UpdateBindingChecked.
-func (s *Store) UpdateBinding(ctx context.Context, id int64, displayName string, projectID objectids.ProjectID, roleName string) (Group, error) {
+func (s *Store) UpdateBinding(ctx context.Context, id objectids.ScimGroupID, displayName string, projectID objectids.ProjectID, roleName string) (Group, error) {
 	return s.UpdateBindingChecked(ctx, id, BindingSpec{
 		DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
 	}, nil)
@@ -353,7 +354,7 @@ func (s *Store) UpdateBinding(ctx context.Context, id int64, displayName string,
 // find and no reason to expect.
 //
 // check runs first, under the role-writes lock, with the binding as stored.
-func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec BindingSpec, check BindingCheck) (Group, error) {
+func (s *Store) UpdateBindingChecked(ctx context.Context, id objectids.ScimGroupID, spec BindingSpec, check BindingCheck) (Group, error) {
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
@@ -383,7 +384,7 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 
 		moved := binding.Mode != spec.Mode || binding.ProjectID != spec.ProjectID ||
 			!strings.EqualFold(binding.RoleName, spec.RoleName)
-		var members []int
+		var members []objectids.UserID
 		if moved {
 			if members, err = ledgerMembers(ctx, tx, id); err != nil {
 				return err
@@ -398,7 +399,7 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 			}
 			if _, err := tx.Exec(ctx,
 				`DELETE FROM elitea_auth.scim_group_members
-				  WHERE binding_id = $1 AND NOT (user_id = ANY($2::int[]))`, id, members); err != nil {
+				  WHERE binding_id = $1 AND NOT (user_id = ANY($2::uuid[]))`, id, members); err != nil {
 				return err
 			}
 		}
@@ -435,7 +436,7 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 // external id is written only when the binding does not already carry one: an
 // identity provider that changed its mind about a group's identifier is a
 // collision an operator must resolve, not something to overwrite silently.
-func (s *Store) AdoptGroup(ctx context.Context, id int64, externalID, displayName string) error {
+func (s *Store) AdoptGroup(ctx context.Context, id objectids.ScimGroupID, externalID, displayName string) error {
 	if s == nil || s.pool == nil {
 		return ErrNoPool
 	}
@@ -456,8 +457,8 @@ func (s *Store) AdoptGroup(ctx context.Context, id int64, externalID, displayNam
 
 // DeleteGroup withdraws everything the group granted and removes the binding:
 // the SCIM `DELETE /Groups/{id}`. See DeleteBindingChecked.
-func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
-	return s.DeleteBindingChecked(ctx, id, 0, nil)
+func (s *Store) DeleteGroup(ctx context.Context, id objectids.ScimGroupID) error {
+	return s.DeleteBindingChecked(ctx, id, objectids.UserID{}, nil)
 }
 
 // DeleteBindingChecked withdraws everything the group granted and removes the
@@ -468,7 +469,7 @@ func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
 // at the identity provider", and a project holds the work of everyone in it.
 //
 // check runs first, under the role-writes lock, with the binding as stored.
-func (s *Store) DeleteBindingChecked(ctx context.Context, id int64, actor int64, check BindingCheck) error {
+func (s *Store) DeleteBindingChecked(ctx context.Context, id objectids.ScimGroupID, actor objectids.UserID, check BindingCheck) error {
 	if s == nil || s.pool == nil {
 		return ErrNoPool
 	}
@@ -555,7 +556,7 @@ func (s *Store) ProjectRoleNames(ctx context.Context, projectID objectids.Projec
 // It is authoritative over ITS OWN grants and nothing else: members in the
 // ledger that the request omits are revoked, and members of the project that
 // this group never granted are untouched.
-func (s *Store) ReplaceGroupMembers(ctx context.Context, id int64, members []int) (Group, error) {
+func (s *Store) ReplaceGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
 		return s.replaceMembers(ctx, tx, binding, members)
 	})
@@ -563,39 +564,39 @@ func (s *Store) ReplaceGroupMembers(ctx context.Context, id int64, members []int
 
 // replaceMembers is the body of a replace, so ApplyGroupOperations and
 // ReplaceGroupMembers cannot come to mean different things.
-func (s *Store) replaceMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int) error {
+func (s *Store) replaceMembers(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID) error {
 	existing, err := ledgerMembers(ctx, tx, binding.ID)
 	if err != nil {
 		return err
 	}
-	wanted := make(map[int]struct{}, len(members))
+	wanted := make(map[objectids.UserID]struct{}, len(members))
 	for _, member := range members {
 		wanted[member] = struct{}{}
 	}
-	var removed []int
+	var removed []objectids.UserID
 	for _, member := range existing {
 		if _, keep := wanted[member]; !keep {
 			removed = append(removed, member)
 		}
 	}
-	if err := s.revoke(ctx, tx, binding, removed, 0); err != nil {
+	if err := s.revoke(ctx, tx, binding, removed, objectids.UserID{}); err != nil {
 		return err
 	}
-	return s.grant(ctx, tx, binding, members, 0)
+	return s.grant(ctx, tx, binding, members, objectids.UserID{})
 }
 
 // AddGroupMembers grants the members named, and leaves the rest of the group
 // alone.
-func (s *Store) AddGroupMembers(ctx context.Context, id int64, members []int) (Group, error) {
+func (s *Store) AddGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
-		return s.grant(ctx, tx, binding, members, 0)
+		return s.grant(ctx, tx, binding, members, objectids.UserID{})
 	})
 }
 
 // RemoveGroupMembers withdraws the members named.
-func (s *Store) RemoveGroupMembers(ctx context.Context, id int64, members []int) (Group, error) {
+func (s *Store) RemoveGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
-		return s.revoke(ctx, tx, binding, members, 0)
+		return s.revoke(ctx, tx, binding, members, objectids.UserID{})
 	})
 }
 
@@ -619,7 +620,7 @@ const (
 // GroupOperation is one understood step of a PATCH.
 type GroupOperation struct {
 	Kind        GroupOperationKind
-	Members     []int
+	Members     []objectids.UserID
 	DisplayName string
 	ExternalID  string
 }
@@ -637,7 +638,7 @@ type GroupOperation struct {
 //
 // Here the binding is locked once and every operation runs inside that
 // transaction, so the request either lands whole or leaves nothing behind.
-func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations []GroupOperation) (Group, error) {
+func (s *Store) ApplyGroupOperations(ctx context.Context, id objectids.ScimGroupID, operations []GroupOperation) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
 		for _, operation := range operations {
 			switch operation.Kind {
@@ -652,7 +653,7 @@ func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations [
 				}
 
 			case GroupAddMembers:
-				if err := s.grant(ctx, tx, binding, operation.Members, 0); err != nil {
+				if err := s.grant(ctx, tx, binding, operation.Members, objectids.UserID{}); err != nil {
 					return err
 				}
 
@@ -662,7 +663,7 @@ func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations [
 				}
 
 			case GroupRemoveMembers:
-				if err := s.revoke(ctx, tx, binding, operation.Members, 0); err != nil {
+				if err := s.revoke(ctx, tx, binding, operation.Members, objectids.UserID{}); err != nil {
 					return err
 				}
 			}
@@ -672,7 +673,7 @@ func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations [
 }
 
 // RenameGroup applies a `displayName` change from the identity provider.
-func (s *Store) RenameGroup(ctx context.Context, id int64, displayName string) (Group, error) {
+func (s *Store) RenameGroup(ctx context.Context, id objectids.ScimGroupID, displayName string) (Group, error) {
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
@@ -692,7 +693,7 @@ type execer interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }
 
-func renameBinding(ctx context.Context, db execer, id int64, displayName string) error {
+func renameBinding(ctx context.Context, db execer, id objectids.ScimGroupID, displayName string) error {
 	tag, err := db.Exec(ctx,
 		`UPDATE elitea_auth.scim_group_bindings
 		    SET display_name = $2, updated_at = now() WHERE id = $1`,
@@ -709,7 +710,7 @@ func renameBinding(ctx context.Context, db execer, id int64, displayName string)
 	return nil
 }
 
-func setBindingExternalID(ctx context.Context, db execer, id int64, externalID string) error {
+func setBindingExternalID(ctx context.Context, db execer, id objectids.ScimGroupID, externalID string) error {
 	tag, err := db.Exec(ctx,
 		`UPDATE elitea_auth.scim_group_bindings
 		    SET external_id = $2, updated_at = now() WHERE id = $1`,
@@ -737,7 +738,7 @@ func setBindingExternalID(ctx context.Context, db execer, id int64, externalID s
 // administration binding also takes the last-administrator guard: a push that
 // would remove the last administrator is refused whole.
 func (s *Store) applyMembers(
-	ctx context.Context, id int64,
+	ctx context.Context, id objectids.ScimGroupID,
 	apply func(context.Context, pgx.Tx, Group) error,
 ) (Group, error) {
 	if s == nil || s.pool == nil {
@@ -854,7 +855,7 @@ func (s *Store) inRoleWrite(ctx context.Context, lock bool, write func(*roleWrit
 
 // grant gives the bound role to each member: a project role or an
 // administration role, by the binding's mode.
-func (s *Store) grant(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+func (s *Store) grant(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID, actor objectids.UserID) error {
 	if binding.Mode == BindingModeAdministration {
 		return s.grantAdminMembers(ctx, tx, binding, members, actor)
 	}
@@ -862,7 +863,7 @@ func (s *Store) grant(ctx context.Context, tx pgx.Tx, binding Group, members []i
 }
 
 // revoke withdraws the claim of the binding on each member, by its mode.
-func (s *Store) revoke(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+func (s *Store) revoke(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID, actor objectids.UserID) error {
 	if binding.Mode == BindingModeAdministration {
 		return s.revokeAdminMembers(ctx, tx, binding, members, actor)
 	}
@@ -870,7 +871,7 @@ func (s *Store) revoke(ctx context.Context, tx pgx.Tx, binding Group, members []
 }
 
 // grantMembers gives each member the bound role, and records what it created.
-func grantMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int) error {
+func grantMembers(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID) error {
 	if len(members) == 0 {
 		return nil
 	}
@@ -940,11 +941,11 @@ func grantMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int) 
 // memories there go with them: the journal row is written in this transaction
 // (one call for all of them, after the loop), so it commits or rolls back with
 // the withdrawal.
-func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int) error {
+func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID) error {
 	if len(members) == 0 {
 		return nil
 	}
-	var ownerID int
+	var ownerID objectids.UserID
 	// A project row is expected, but a binding can outlive the project it names:
 	// nothing in this corpus may hold a foreign key to `centry.project`. A
 	// missing row leaves ownerID zero, which matches no account, so the revoke
@@ -955,10 +956,10 @@ func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, mem
 		return err
 	}
 
-	var left []int64
+	var left []objectids.UserID
 	for _, member := range members {
 		var (
-			roleID  int
+			roleID  objectids.RoleID
 			granted bool
 		)
 		err := tx.QueryRow(ctx,
@@ -1028,7 +1029,7 @@ func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, mem
 			return err
 		}
 		if !stillMember {
-			left = append(left, int64(member))
+			left = append(left, member)
 		}
 	}
 	if s.memoryUsers != nil && len(left) > 0 {
@@ -1066,19 +1067,19 @@ func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID 
 // per-project and is re-created whenever a project is re-provisioned. A binding
 // that stored the id would silently point at another project's role after such
 // a rebuild.
-func resolveRoleID(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) (int, error) {
-	var roleID int
+func resolveRoleID(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) (objectids.RoleID, error) {
+	var roleID objectids.RoleID
 	err := db.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__project_role
 		  WHERE project_id = $1 AND name = $2`, projectID, roleName).Scan(&roleID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, RoleMissingError{ProjectID: projectID, RoleName: roleName}
+		return objectids.RoleID{}, RoleMissingError{ProjectID: projectID, RoleName: roleName}
 	}
 	return roleID, err
 }
 
 // lockBinding reads a binding FOR UPDATE. See applyMembers for why.
-func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
+func lockBinding(ctx context.Context, tx pgx.Tx, id objectids.ScimGroupID) (Group, error) {
 	var binding Group
 	err := tx.QueryRow(ctx,
 		`SELECT id, display_name, external_id, COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, mode, created_at, updated_at
@@ -1094,26 +1095,26 @@ func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 // ledgerMembers reads the accounts this binding claims.
 // existingAccounts answers the ids of members that still have an account, in
 // order.
-func existingAccounts(ctx context.Context, tx pgx.Tx, members []int) ([]int, error) {
+func existingAccounts(ctx context.Context, tx pgx.Tx, members []objectids.UserID) ([]objectids.UserID, error) {
 	if len(members) == 0 {
-		return []int{}, nil
+		return []objectids.UserID{}, nil
 	}
 	rows, err := tx.Query(ctx,
-		`SELECT id FROM auth_core__user WHERE id = ANY($1::int[]) ORDER BY id`, members)
+		`SELECT id FROM auth_core__user WHERE id = ANY($1::uuid[]) ORDER BY seq`, members)
 	if err != nil {
 		return nil, err
 	}
-	existing, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	existing, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
 		return nil, err
 	}
 	if existing == nil {
-		existing = []int{}
+		existing = []objectids.UserID{}
 	}
 	return existing, nil
 }
 
-func ledgerMembers(ctx context.Context, tx pgx.Tx, id int64) ([]int, error) {
+func ledgerMembers(ctx context.Context, tx pgx.Tx, id objectids.ScimGroupID) ([]objectids.UserID, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT user_id FROM elitea_auth.scim_group_members
 		  WHERE binding_id = $1 ORDER BY user_id`, id)
@@ -1122,9 +1123,9 @@ func ledgerMembers(ctx context.Context, tx pgx.Tx, id int64) ([]int, error) {
 	}
 	defer rows.Close()
 
-	var members []int
+	var members []objectids.UserID
 	for rows.Next() {
-		var member int
+		var member objectids.UserID
 		if err := rows.Scan(&member); err != nil {
 			return nil, err
 		}
@@ -1158,8 +1159,8 @@ func (s *Store) attachMembers(ctx context.Context, groups []Group) error {
 	if len(groups) == 0 {
 		return nil
 	}
-	ids := make([]int64, 0, len(groups))
-	index := make(map[int64]int, len(groups))
+	ids := make([]objectids.ScimGroupID, 0, len(groups))
+	index := make(map[objectids.ScimGroupID]int, len(groups))
 	for position, group := range groups {
 		ids = append(ids, group.ID)
 		index[group.ID] = position
@@ -1170,8 +1171,8 @@ func (s *Store) attachMembers(ctx context.Context, groups []Group) error {
 		        COALESCE(account.email, ''), COALESCE(account.name, ''), membership.granted
 		   FROM elitea_auth.scim_group_members AS membership
 		   JOIN auth_core__user AS account ON account.id = membership.user_id
-		  WHERE membership.binding_id = ANY($1)
-		  ORDER BY membership.user_id`, ids)
+		  WHERE membership.binding_id = ANY($1::uuid[])
+		  ORDER BY account.seq`, ids)
 	if err != nil {
 		return err
 	}
@@ -1179,7 +1180,7 @@ func (s *Store) attachMembers(ctx context.Context, groups []Group) error {
 
 	for rows.Next() {
 		var (
-			bindingID int64
+			bindingID objectids.ScimGroupID
 			member    GroupMember
 		)
 		if err := rows.Scan(&bindingID, &member.UserID,
@@ -1222,48 +1223,48 @@ func (e AmbiguousMemberError) Error() string {
 // than one account. Both refusals name the value. A platform principal is
 // returned with its id AND a *ProtectedError: a removal may proceed, a grant
 // must refuse.
-func (s *Store) ResolveMember(ctx context.Context, value string) (int, error) {
+func (s *Store) ResolveMember(ctx context.Context, value string) (objectids.UserID, error) {
 	if s == nil || s.pool == nil {
-		return 0, ErrNoPool
+		return objectids.UserID{}, ErrNoPool
 	}
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return 0, UnknownMemberError{Value: value}
+		return objectids.UserID{}, UnknownMemberError{Value: value}
 	}
 
 	rows, err := s.pool.Query(ctx,
 		`SELECT DISTINCT account.id, COALESCE(account.email, '')
 		   FROM auth_core__user AS account
 		   LEFT JOIN elitea_auth.scim_users AS scim ON scim.user_id = account.id
-		  WHERE account.id::text = $1
+		  WHERE account.id::text = lower($1)
 		     OR (COALESCE(scim.external_id, '') <> '' AND scim.external_id = $1)
 		     OR lower(COALESCE(account.email, '')) = lower($1)`, value)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	defer rows.Close()
 
 	var (
-		matches   []int
+		matches   []objectids.UserID
 		addresses []string
 	)
 	for rows.Next() {
 		var (
-			id      int
+			id      objectids.UserID
 			address string
 		)
 		if err := rows.Scan(&id, &address); err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
 		matches = append(matches, id)
 		addresses = append(addresses, address)
 	}
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	switch len(matches) {
 	case 0:
-		return 0, UnknownMemberError{Value: value}
+		return objectids.UserID{}, UnknownMemberError{Value: value}
 	case 1:
 		// A PLATFORM PRINCIPAL is never a member a group may grant to: a
 		// bound project role on `system_user_<n>@centry.user` or
@@ -1277,6 +1278,6 @@ func (s *Store) ResolveMember(ctx context.Context, value string) (int, error) {
 		}
 		return matches[0], nil
 	default:
-		return 0, AmbiguousMemberError{Value: value}
+		return objectids.UserID{}, AmbiguousMemberError{Value: value}
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -83,7 +84,7 @@ func activationRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 
 func activationRouterFor(t *testing.T, pool *pgxpool.Pool) chi.Router {
 	t.Helper()
-	return activationRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: admissionOperator})
+	return activationRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: admissionOperator})
 }
 
 func postActivation(t *testing.T, router http.Handler, target, body string) *httptest.ResponseRecorder {
@@ -365,7 +366,7 @@ INSERT INTO auth_core__user_role (user_id, role_id) VALUES ($1, $2)`,
 	}
 
 	router := activationRouter(t, pool, auth.User{
-		ID: "4109", UserID: "4109", Email: "registrar@autotest.local"})
+		ID: objectids.UserIDFromTestNumber(4109).String(), UserID: objectids.UserIDFromTestNumber(4109).String(), Email: "registrar@autotest.local"})
 
 	// The register verb WORKS for them, which is what makes the next assertion
 	// about the permission rather than about a broken principal.

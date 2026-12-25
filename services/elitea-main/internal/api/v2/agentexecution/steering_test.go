@@ -39,7 +39,7 @@ func (stub *steeringUseCaseStub) message(content string) agentexecutionapp.Steer
 	at := time.Date(2026, 10, 26, 10, 15, 2, 0, time.UTC)
 	return agentexecutionapp.SteeringMessage{
 		ID: "7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11", ResponseMessageID: steeringTestResponse,
-		AuthorUserID: 11, Content: content, State: agentexecutionapp.SteeringPending, Revision: 1,
+		AuthorUserID: objectids.UserIDFromTestNumber(11), Content: content, State: agentexecutionapp.SteeringPending, Revision: 1,
 		CreatedAt: at, UpdatedAt: at,
 	}
 }
@@ -79,7 +79,7 @@ func newSteeringTestRoute(t *testing.T, useCase SteeringUseCase, permissions []s
 			FormSessions:       authtest.FormSessions{},
 		},
 		currentStartPermissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: permissions}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: permissions}, nil
 		}),
 		recorder,
 	)
@@ -95,7 +95,7 @@ func steeringRequest(method, suffix, body, key string) *http.Request {
 	if key != "" {
 		request.Header.Set("Idempotency-Key", key)
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -114,7 +114,7 @@ func TestSteeringRouteQueuesWithTheSendPermissionAndAuditsADigest(t *testing.T) 
 		t.Fatalf("status=%d body=%q queued=%d", response.Code, response.Body.String(), len(useCase.queued))
 	}
 	got := useCase.queued[0]
-	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 11 || got.ResponseMessageID != steeringTestResponse ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != (objectids.UserIDFromTestNumber(11)) || got.ResponseMessageID != steeringTestResponse ||
 		got.IdempotencyKey != "key-1" || got.Content != "skip the tests" {
 		t.Fatalf("request=%+v", got)
 	}
@@ -250,7 +250,7 @@ func TestSteeringRouteHandsOffWithTheKey(t *testing.T) {
 	if response.Code != http.StatusOK || len(useCase.handed) != 1 {
 		t.Fatalf("status=%d body=%q handed=%d", response.Code, response.Body.String(), len(useCase.handed))
 	}
-	if got := useCase.handed[0]; got.IdempotencyKey != "handoff-1" || got.ActorUserID != 11 || got.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
+	if got := useCase.handed[0]; got.IdempotencyKey != "handoff-1" || got.ActorUserID != (objectids.UserIDFromTestNumber(11)) || got.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		got.QuestionID != "10000000-0000-4000-8000-0000000000aa" {
 		t.Fatalf("request=%+v", got)
 	}

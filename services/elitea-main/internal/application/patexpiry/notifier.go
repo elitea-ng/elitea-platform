@@ -17,6 +17,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DefaultWindow is the production look-ahead: a token is announced when it has
@@ -38,9 +40,9 @@ type Store interface {
 // Candidate is one token due a warning. It mirrors
 // repos.PATExpiryCandidate; the adapter in runtimecomposition converts.
 type Candidate struct {
-	TokenID int64
+	TokenID objectids.TokenID
 	Name    string
-	UserID  int64
+	UserID  objectids.UserID
 	Expires time.Time
 }
 

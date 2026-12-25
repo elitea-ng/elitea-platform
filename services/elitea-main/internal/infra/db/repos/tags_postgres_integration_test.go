@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -50,7 +51,7 @@ func contains(names []string, want string) bool {
 // The create must produce a ROW, with the id the database chose.
 func TestTagsRepoPostgres_CreateStoresARowWithARealID(t *testing.T) {
 	repo, _, pool := newTagsTestRepo(t)
-	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
+	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})
 
 	stored, err := repo.Create(ctx, testProjectID,
 		tags.Tag{Name: "autotest_tag_created", Data: map[string]any{"color": "blue"}})
@@ -89,7 +90,7 @@ func TestTagsRepoPostgres_CreateStoresARowWithARealID(t *testing.T) {
 // than a conflict the client can do nothing with.
 func TestTagsRepoPostgres_CreateIsIdempotentOnTheName(t *testing.T) {
 	repo, _, pool := newTagsTestRepo(t)
-	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
+	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})
 
 	first, err := repo.Create(ctx, testProjectID, tags.Tag{Name: "autotest_tag_twice"})
 	if err != nil {
@@ -117,11 +118,11 @@ func TestTagsRepoPostgres_CreateIsIdempotentOnTheName(t *testing.T) {
 // so when there is nothing to remove.
 func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 	repo, appsRepo, pool := newTagsTestRepo(t)
-	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
+	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, appsRepo, "autotest_tagged_agent", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
+	app := createTestApplication(t, appsRepo, "autotest_tagged_agent", objectids.UserIDFromTestNumber(1),
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	stored, err := repo.Create(ctx, testProjectID, tags.Tag{Name: "autotest_tag_deleted"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -165,13 +166,13 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 // and one tag that belongs to neither.
 func TestTagsRepoPostgres_EntityCoverageNarrowsTheList(t *testing.T) {
 	repo, appsRepo, pool := newTagsTestRepo(t)
-	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
+	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	agent := createTestApplication(t, appsRepo, "autotest_coverage_agent", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
-	pipeline := createTestApplication(t, appsRepo, "autotest_coverage_pipeline", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "pipeline"})
+	agent := createTestApplication(t, appsRepo, "autotest_coverage_agent", objectids.UserIDFromTestNumber(1),
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
+	pipeline := createTestApplication(t, appsRepo, "autotest_coverage_pipeline", objectids.UserIDFromTestNumber(1),
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline"})
 
 	attach := func(versionID, name string) {
 		t.Helper()

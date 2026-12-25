@@ -42,7 +42,7 @@ func idleThread(agent bool, version int64) ThreadTarget {
 
 func threadTurn() ThreadTurn {
 	return ThreadTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: thread, ActorUserID: 7, QuestionID: "q-1", Prompt: "Check the build.",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: thread, ActorUserID: objectids.UserIDFromTestNumber(7), QuestionID: "q-1", Prompt: "Check the build.",
 		TriggerOrigin: executiondomain.TriggerOriginSchedule,
 	}
 }

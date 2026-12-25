@@ -74,7 +74,7 @@ func edgeBody() *strings.Reader {
 // not carry provenance: without the rule the edge signs this identity exactly
 // like any other, so the signature cannot refuse it.
 func TestEdge_UnprovenancedIdentityIsRefusedBeforeTheGateway(t *testing.T) {
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000900", AuthType: "token"}
 
 	// The two names come from the deleted test. Each builder writes the same
 	// principal, so the provenance is the only variable.
@@ -127,7 +127,7 @@ func TestEdge_EveryTrustedProvenanceReachesTheGateway(t *testing.T) {
 			stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{})
 
 			req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
-			user := auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000900", AuthType: "token"}
 			req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), user, source))
 
 			rec := httptest.NewRecorder()
@@ -152,7 +152,7 @@ func TestEdge_PrincipalNameForeignProjectNeverReachesTheGatewayIdentity(t *testi
 	stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{})
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
-	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:" + pid(9999).String() + ":", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000900", Name: ":system:project:" + pid(9999).String() + ":", AuthType: "token"}
 	req = withEdgeProvenance(req, user)
 
 	rec := httptest.NewRecorder()
@@ -178,7 +178,7 @@ func TestEdge_PrincipalNameMemberProjectReachesTheGatewayIdentity(t *testing.T) 
 	stack := provenanceStack(t, spy, map[objectids.ProjectID]bool{pid(42): true})
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", edgeBody())
-	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: ":system:project:" + pid(42).String() + ":", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000900", Name: ":system:project:" + pid(42).String() + ":", AuthType: "token"}
 	req = withEdgeProvenance(req, user)
 
 	rec := httptest.NewRecorder()

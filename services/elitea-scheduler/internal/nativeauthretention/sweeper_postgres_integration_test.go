@@ -20,11 +20,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// The migrations come first: they make number columns, and the baselines are the
+// converted tables. newNativePool adds the key between them after the retype.
 var schemaFiles = []string{
-	"../../../elitea-main/internal/db/schema/auth_core_baseline.sql",
-	"../../../elitea-main/internal/db/schema/elitea_identity_baseline.sql",
 	"../../../elitea-main/migrations/shared/0141_native_auth.sql",
 	"../../../elitea-main/migrations/shared/0333_native_device_assembler_keys.sql",
+	"../../../elitea-main/internal/db/schema/auth_core_baseline.sql",
+	"../../../elitea-main/internal/db/schema/elitea_identity_baseline.sql",
 }
 
 func newNativePool(t *testing.T) *pgxpool.Pool {
@@ -70,6 +72,10 @@ func newNativePool(t *testing.T) *pgxpool.Pool {
 	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_auth.native_sessions ADD CONSTRAINT native_sessions_token_id_fkey
+		FOREIGN KEY (token_id) REFERENCES public.auth_core__token (id) ON DELETE SET NULL`); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 
@@ -87,12 +93,10 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	var userID, liveAnchor, idleAnchor int64
-	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email) VALUES ('u@example.test') RETURNING id`).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&liveAnchor)
-	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&idleAnchor)
+	userID := objectids.UserIDFromTestNumber(1)
+	liveAnchor, idleAnchor := objectids.TokenIDFromTestNumber(1), objectids.TokenIDFromTestNumber(2)
+	exec(`INSERT INTO public.auth_core__user (id, email) VALUES ($1, 'u@example.test')`, userID)
+	exec(`INSERT INTO public.auth_core__token (id, user_id, name) VALUES ($1, $3, 'native:x'), ($2, $3, 'native:x')`, liveAnchor, idleAnchor, userID)
 	exec(`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, idleAnchor, objectids.ProjectIDFromTestNumber(7))
 
 	day := 24 * time.Hour

@@ -13,6 +13,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -20,11 +21,11 @@ func TestApplicationsRepoPostgres_ListReportsThePublishState(t *testing.T) {
 	repo, pool := newApplicationsTestRepo(t)
 	seedUser(t, pool, 1, "author@example.com")
 
-	createTestApplication(t, repo, "list-status-draft", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+	createTestApplication(t, repo, "list-status-draft", objectids.UserIDFromTestNumber(1), &applications.Version{
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
-	published := createTestApplication(t, repo, "list-status-published", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+	published := createTestApplication(t, repo, "list-status-published", objectids.UserIDFromTestNumber(1), &applications.Version{
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 
 	// The publish handler writes a SECOND version at `published` and leaves the
@@ -33,7 +34,7 @@ func TestApplicationsRepoPostgres_ListReportsThePublishState(t *testing.T) {
 	// still a draft is reported as published.
 	if _, err := pool.Exec(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
-VALUES ($1, 'v1', 'published', 1, 'openai', now() AT TIME ZONE 'UTC')`, published.ID); err != nil {
+VALUES ($1, 'v1', 'published', '00000000-0000-0000-0000-000000000001', 'openai', now() AT TIME ZONE 'UTC')`, published.ID); err != nil {
 		t.Fatalf("seed the published version: %v", err)
 	}
 
@@ -61,8 +62,8 @@ func TestApplicationsRepoPostgres_ListDoesNotCallAnEmbeddedClonePublished(t *tes
 	repo, pool := newApplicationsTestRepo(t)
 	seedUser(t, pool, 1, "author@example.com")
 
-	embedded := createTestApplication(t, repo, "list-status-embedded", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+	embedded := createTestApplication(t, repo, "list-status-embedded", objectids.UserIDFromTestNumber(1), &applications.Version{
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	if _, err := pool.Exec(testContext(t), `
 UPDATE p_00000000000000000000000000000001.application_versions SET status = 'embedded' WHERE application_id = $1`, embedded.ID); err != nil {

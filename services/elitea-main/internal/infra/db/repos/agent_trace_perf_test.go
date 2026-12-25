@@ -187,12 +187,12 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 		t.Fatalf("expected one actor lookup for the execution, got %+v", execBatch.rowCalls)
 	}
 	// Every call in the batch is attributed to the person who started the turn.
-	actors, _ := execBatch.execCalls[1].args[10].([]*int64)
+	actors, _ := execBatch.execCalls[1].args[10].([]*objectids.UserID)
 	if len(actors) != 10 {
 		t.Fatalf("expected 10 actor ids in the batch, got %d", len(actors))
 	}
 	for i, actor := range actors {
-		if actor == nil || *actor != 42 {
+		if actor == nil || *actor != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("tool call %d: actor = %v, want 42", i, actor)
 		}
 	}
@@ -250,18 +250,18 @@ var _ = runtimedomain.Fence{}
 func TestAgentTurnActor(t *testing.T) {
 	for name, tc := range map[string]struct {
 		row  scriptedRow
-		want int64
+		want objectids.UserID
 	}{
-		"a person":        {scriptedRow{values: []any{"42"}}, 42},
-		"not a user id":   {scriptedRow{values: []any{"system"}}, 0},
-		"zero":            {scriptedRow{values: []any{"0"}}, 0},
-		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, 0},
+		"a person":        {scriptedRow{values: []any{"42"}}, objectids.UserIDFromTestNumber(42)},
+		"not a user id":   {scriptedRow{values: []any{"system"}}, objectids.UserID{}},
+		"zero":            {scriptedRow{values: []any{"0"}}, objectids.UserID{}},
+		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, objectids.UserID{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			exec := &scriptedExecutor{rowResults: []scriptedRow{tc.row}}
 			got, err := agentTurnActor(t.Context(), exec, objectids.ProjectIDFromTestNumber(1), "exec-1", 3)
 			if err != nil || got != tc.want {
-				t.Fatalf("agentTurnActor = %d, %v; want %d", got, err, tc.want)
+				t.Fatalf("agentTurnActor = %s, %v; want %s", got, err, tc.want)
 			}
 		})
 	}

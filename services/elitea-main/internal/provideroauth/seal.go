@@ -63,7 +63,7 @@ type GrantAAD struct {
 	GrantID         string
 	Provider        string
 	TargetBindingID string
-	SubjectUserID   int64
+	SubjectUserID   objectids.UserID
 	AgentBindingID  string
 	purpose         tokenPurpose
 }
@@ -91,7 +91,7 @@ type stateAAD struct {
 	StateDigest     [32]byte
 	Provider        string
 	TenantProjectID objectids.ProjectID
-	UserID          int64
+	UserID          objectids.UserID
 	AgentBindingID  string
 	TargetBindingID string
 	RedirectURI     string

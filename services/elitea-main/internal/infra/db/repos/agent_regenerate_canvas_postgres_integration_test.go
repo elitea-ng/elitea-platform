@@ -74,7 +74,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, err := startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatalf("an answer holding a canvas cannot be regenerated: %v", err)
@@ -152,7 +152,7 @@ ORDER BY item.order_index, item.id`, groupID)
 
 	// 7. A second regeneration also works: the kept canvas does not block it.
 	target, err = startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatalf("a second regeneration is refused: %v", err)
@@ -176,7 +176,7 @@ func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer 
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: regenCanvasQuestion,
 		QuestionItemID: regenCanvasQuestionItem, ResponseMessageID: regenCanvasResponse,
@@ -234,7 +234,7 @@ func beginRegeneration(
 	}
 	queries := sqlcgen.New(tx)
 	if err := resetCurrentAgentResponse(t.Context(), tx, queries, "execution-canvas-regenerated", agentexecutionapp.CurrentRegenerateTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: target.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: target.ConversationUUID,
 		TargetParticipantID: target.TargetParticipantID, Kind: target.Kind,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: target.QuestionID, ResponseMessageID: regenCanvasResponse,

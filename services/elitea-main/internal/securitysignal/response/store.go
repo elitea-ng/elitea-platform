@@ -33,7 +33,7 @@ func GovernanceName(responseID int64) string {
 }
 
 // GovernanceData is the entry's data: the person and the ceiling.
-func GovernanceData(userID, requestsPerMin int64) map[string]any {
+func GovernanceData(userID objectids.UserID, requestsPerMin int64) map[string]any {
 	return map[string]any{
 		"scope":      map[string]any{"user_ids": []any{userID}},
 		"rate_limit": map[string]any{"requests_per_min": requestsPerMin},
@@ -66,7 +66,7 @@ const setGovernanceSQL = `
 UPDATE elitea_runtime.security_signal_responses SET governance_id = $2::uuid WHERE id = $1`
 
 const responseColumns = `
-r.id, r.kind, coalesce(r.target_user_id, 0), r.cause, coalesce(r.rule_id, ''), r.cause_event_id::text,
+r.id, r.kind, coalesce(r.target_user_id, '00000000-0000-0000-0000-000000000000'::uuid), r.cause, coalesce(r.rule_id, ''), r.cause_event_id::text,
 r.cause_project_id, coalesce(r.requests_per_min, 0), r.started_at, r.expires_at, r.ended_at,
 coalesce(r.ended_by, ''), coalesce(r.governance_id::text, ''), r.end_failures`
 
@@ -109,13 +109,13 @@ func scanResponse(row pgx.Row) (Response, error) {
 // start is one response to start.
 type start struct {
 	kind           string
-	userID         int64
+	userID         objectids.UserID
 	cause          string
 	ruleID         string
 	causeEventID   string
 	causeProjectID objectids.ProjectID
 	binding        rules.ResponseBinding
-	operatorID     int64
+	operatorID     objectids.UserID
 	at             time.Time
 }
 
@@ -146,8 +146,8 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 	}
 	started := s.at.UTC()
 	expires := started.Add(s.binding.Duration())
-	var operator *int64
-	if s.operatorID > 0 {
+	var operator *objectids.UserID
+	if s.operatorID.Valid() {
 		operator = &s.operatorID
 	}
 	// The platform is the nil GUID: the column cannot be NULL.
@@ -187,7 +187,7 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 
 // end ends one locked active response: deletes its governance entry and
 // stamps the end. at is the end's time (the expires_at of an expiry).
-func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID int64, at time.Time) error {
+func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID objectids.UserID, at time.Time) error {
 	if r.GovernanceID != "" {
 		// Probed, not tolerated: a failed statement would abort the
 		// transaction the end is stamped in.
@@ -201,8 +201,8 @@ func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID
 			}
 		}
 	}
-	var operator *int64
-	if operatorID > 0 {
+	var operator *objectids.UserID
+	if operatorID.Valid() {
 		operator = &operatorID
 	}
 	at = at.UTC()
@@ -341,8 +341,8 @@ func (e *Escalations) WithClock(now func() time.Time) *Escalations {
 // active at the run's admission, so a run in flight keeps the policy it
 // was admitted under. A database without the tables (shared 0379 not
 // applied) has none.
-func (e *Escalations) ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error) {
-	if e == nil || e.db == nil || userID <= 0 {
+func (e *Escalations) ApprovalEscalated(ctx context.Context, userID objectids.UserID, executionID string) (bool, error) {
+	if e == nil || e.db == nil || !userID.Valid() {
 		return false, nil
 	}
 	at, err := e.admission(ctx, executionID)
@@ -402,8 +402,8 @@ func (e *Escalations) admission(ctx context.Context, executionID string) (time.T
 
 // EscalatedAt answers whether userID had a require_approval response
 // active at at.
-func (e *Escalations) EscalatedAt(ctx context.Context, userID int64, at time.Time) (bool, error) {
-	if e == nil || e.db == nil || userID <= 0 {
+func (e *Escalations) EscalatedAt(ctx context.Context, userID objectids.UserID, at time.Time) (bool, error) {
+	if e == nil || e.db == nil || !userID.Valid() {
 		return false, nil
 	}
 	var escalated bool

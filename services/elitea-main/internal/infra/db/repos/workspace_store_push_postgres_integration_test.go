@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore/workspacestoretest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -40,7 +41,7 @@ type pushFixture struct {
 	handoff string
 }
 
-func newPushFixture(t *testing.T, owner int64, limits workspacestore.Limits) pushFixture {
+func newPushFixture(t *testing.T, owner objectids.UserID, limits workspacestore.Limits) pushFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
@@ -48,9 +49,9 @@ func newPushFixture(t *testing.T, owner int64, limits workspacestore.Limits) pus
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
 	service, recorder := newWorkspaceStoreService(t, pool, store, limits)
-	snapshot := []byte("desktop compact " + strconv.FormatInt(owner, 10))
+	snapshot := []byte("desktop compact " + owner.String())
 	sha := uploadSegment(t, store, fixture.thread, snapshot, time.Now())
-	handoff := sha1Of("handoff" + strconv.FormatInt(owner, 10))
+	handoff := sha1Of("handoff" + owner.String())
 	if _, err := service.Publish(ctx, desktopPublish(fixture.thread, owner, 1, sha, int64(len(snapshot)),
 		workspacestore.RefUpdate{Name: workspacestore.RefBase, New: sha1Of("base")},
 		workspacestore.RefUpdate{Name: workspacestore.RefHandoff1, New: handoff})); err != nil {
@@ -78,7 +79,7 @@ func planSeqs(plan workspacestore.FetchPlan) []string {
 
 func TestPostgresWorkspaceStorePushChain(t *testing.T) {
 	ctx := context.Background()
-	f := newPushFixture(t, 5301, defaultWorkspaceLimits())
+	f := newPushFixture(t, objectids.UserIDFromTestNumber(5301), defaultWorkspaceLimits())
 	executor := workspacestore.Caller{Writer: workspacestore.WriterCloudExecutor, ExecutionID: pushExecution}
 	c1, c2 := sha1Of("cloud-1"), sha1Of("cloud-2")
 
@@ -168,7 +169,7 @@ func TestPostgresWorkspaceStorePushChain(t *testing.T) {
 func TestPostgresWorkspaceStorePushChainCapAndQuota(t *testing.T) {
 	ctx := context.Background()
 	t.Run("the chain cap refuses a push and a compact resets it", func(t *testing.T) {
-		f := newPushFixture(t, 5311, defaultWorkspaceLimits())
+		f := newPushFixture(t, objectids.UserIDFromTestNumber(5311), defaultWorkspaceLimits())
 		f.service.WithMaxPushChain(2)
 		c1, c2 := sha1Of("cap-1"), sha1Of("cap-2")
 		if _, err := f.push(t, "cap one", f.handoff, nil, c1); err != nil {
@@ -197,7 +198,7 @@ func TestPostgresWorkspaceStorePushChainCapAndQuota(t *testing.T) {
 		limits := defaultWorkspaceLimits()
 		// The desktop compact of newPushFixture is 21 bytes ("desktop compact 5321").
 		limits.MaxProjectWorkspaceBytes = 30
-		f := newPushFixture(t, 5321, limits)
+		f := newPushFixture(t, objectids.UserIDFromTestNumber(5321), limits)
 		if _, err := f.push(t, "a twelve-byte", f.handoff, nil, sha1Of("q-1")); !errors.Is(err, workspacestore.ErrQuotaExceeded) {
 			t.Fatalf("push = %v, want ErrQuotaExceeded (21 live + 13 > 30)", err)
 		}
@@ -206,7 +207,7 @@ func TestPostgresWorkspaceStorePushChainCapAndQuota(t *testing.T) {
 
 func TestPostgresWorkspaceStoreSweeperKeepsAnObjectAGrantTargets(t *testing.T) {
 	ctx := context.Background()
-	f := newPushFixture(t, 5331, defaultWorkspaceLimits())
+	f := newPushFixture(t, objectids.UserIDFromTestNumber(5331), defaultWorkspaceLimits())
 	c1 := sha1Of("gc-1")
 	if _, err := f.push(t, "gc push", f.handoff, nil, c1); err != nil {
 		t.Fatal(err)

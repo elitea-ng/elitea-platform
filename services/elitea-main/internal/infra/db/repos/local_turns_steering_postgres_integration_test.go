@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +17,7 @@ import (
 func TestPostgresLocalTurnCommitStoresSteeringMessagesOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4601
+	var user = objectids.UserIDFromTestNumber(4601)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -30,7 +29,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	}
 	participants := map[string]int64{}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": ` + user.String() + `}`}, {"dummy", `{}`},
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
@@ -52,7 +51,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	if err != nil {
 		t.Fatal(err)
 	}
-	desktop := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
+	desktop := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
 	started, err := service.Start(ctx, localturn.StartRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: desktop.TokenID, NativeClientID: desktop.NativeClientID,
 		ConversationUUID: conversationUUID, QuestionID: "7a1c2d3e-4a5b-4c6d-8e7f-901234567890",

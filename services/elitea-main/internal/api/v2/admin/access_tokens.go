@@ -115,7 +115,7 @@ JOIN public.auth_core__user AS account ON account.id = token.user_id
 LEFT JOIN elitea_identity.credential_last_use AS used
        ON used.kind = 'pat' AND used.credential_id = token.id::text
 WHERE `+accessTokenFilter+`
-ORDER BY token.admin_access, lower(COALESCE(account.name, account.email, '')), account.id, token.id
+ORDER BY token.admin_access, lower(COALESCE(account.name, account.email, '')), account.seq, token.seq
 LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list tokens with administration access: %w", err)

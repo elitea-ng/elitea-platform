@@ -598,7 +598,7 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 	}
 	request, _ := h.start.last()
 	if request.ProjectID != homeProjectID || request.ActorUserID != ownerUserID {
-		t.Fatalf("run = project %s, actor %d; the stored row decides", request.ProjectID, request.ActorUserID)
+		t.Fatalf("run = project %s, actor %s; the stored row decides", request.ProjectID, request.ActorUserID)
 	}
 }
 

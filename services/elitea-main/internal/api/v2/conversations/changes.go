@@ -114,7 +114,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 	var metaBytes []byte
 	var msgCount int
 	var pinned bool
-	var archivedBy *int64
+	var archivedBy *objectids.UserID
 	var archivedAt *time.Time
 	var conversationUUID, source string
 	var syncAt time.Time
@@ -171,10 +171,10 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 // leaves the empty name the schema allows (the participants read in
 // repos.ConversationsRepo does the same).
 func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[string]any) {
-	ids := []int64{}
+	ids := []objectids.UserID{}
 	for _, row := range rows {
 		if by, ok := row["archived_by"].(map[string]any); ok {
-			ids = append(ids, by["id"].(int64))
+			ids = append(ids, by["id"].(objectids.UserID))
 		}
 	}
 	if len(ids) == 0 {
@@ -184,14 +184,14 @@ func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[strin
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('auth_core__user')::text`).Scan(&table); err != nil || table == nil {
 		return
 	}
-	result, err := pool.Query(ctx, `SELECT id::bigint, COALESCE(name, '') FROM auth_core__user WHERE id::bigint = ANY($1)`, ids)
+	result, err := pool.Query(ctx, `SELECT id, COALESCE(name, '') FROM auth_core__user WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return
 	}
 	defer result.Close()
-	names := map[int64]string{}
+	names := map[objectids.UserID]string{}
 	for result.Next() {
-		var id int64
+		var id objectids.UserID
 		var name string
 		if result.Scan(&id, &name) == nil {
 			names[id] = name
@@ -202,7 +202,7 @@ func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[strin
 	}
 	for _, row := range rows {
 		if by, ok := row["archived_by"].(map[string]any); ok {
-			by["name"] = names[by["id"].(int64)]
+			by["name"] = names[by["id"].(objectids.UserID)]
 		}
 	}
 }
@@ -236,7 +236,7 @@ type conversationChangesQuery struct {
 	args           []any
 	admin          bool
 	// actorID is the caller, the reader of the rows' `unread`.
-	actorID int64
+	actorID objectids.UserID
 	raw     string
 }
 

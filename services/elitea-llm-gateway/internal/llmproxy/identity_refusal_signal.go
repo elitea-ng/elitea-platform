@@ -15,8 +15,9 @@ package llmproxy
 //
 // The reason is the one checkIdentity (identity.go) refused with, the same
 // path verifySignature runs: signature_missing, scheme_unsupported (not a
-// sha256= value, or a v1 signature next to an execution id) or
-// signature_invalid. The client key
+// sha256= value, or a v1 signature next to an execution id),
+// signature_invalid or user_id_unreadable (the signature verifies and the user
+// header is not the GUID of a user; the body then says so, status 403). The client key
 // is the socket peer of the request (r.RemoteAddr: the gRPC peer the bridge
 // copies, never a forwarded header). The signal holds no header value, no
 // signature and no secret (signalpub/edge_refusal.go).
@@ -32,7 +33,15 @@ import (
 // refuseIdentity answers a request whose identity did not verify and
 // publishes the refusal's signal. Every identity refusal writer calls it.
 func (h *Handler) refuseIdentity(w http.ResponseWriter, r *http.Request) {
-	writeIdentityRefusal(w)
+	reason := ""
+	if h != nil && r != nil {
+		reason = identityRefusalReason(r.Header, h.identitySecret)
+	}
+	if reason == signalpub.EdgeReasonUserUnreadable {
+		writeUserUnreadableRefusal(w)
+	} else {
+		writeIdentityRefusal(w)
+	}
 	if h == nil || h.signals == nil || r == nil {
 		return
 	}
@@ -40,7 +49,7 @@ func (h *Handler) refuseIdentity(w http.ResponseWriter, r *http.Request) {
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		route = rc.RoutePattern()
 	}
-	h.signals.PublishEdgeRefusal(signalpub.EdgePlaneHTTP, identityRefusalReason(r.Header, h.identitySecret), route, r.RemoteAddr)
+	h.signals.PublishEdgeRefusal(signalpub.EdgePlaneHTTP, reason, route, r.RemoteAddr)
 }
 
 // identityRefusalReason is the reason the identity headers were refused

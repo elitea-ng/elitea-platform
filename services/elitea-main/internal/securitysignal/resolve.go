@@ -20,6 +20,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type purposeKind int
@@ -79,38 +81,38 @@ SELECT user_id, erasure_pending FROM elitea_runtime.security_signal_subjects
 // $2.
 const activeUserHoldSQL = `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
-                WHERE id = $1 AND scope = 'user' AND user_id = $2 AND released_at IS NULL)`
+                WHERE id = $1 AND scope = 'user' AND user_guid = $2 AND released_at IS NULL)`
 
 // Resolve returns the user id behind surrogate for purpose, or
 // ErrSubjectNotFound when the surrogate resolves to nobody for it (never
 // issued, erased, or erasure-pending and not asked for its hold).
-func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpose) (int64, error) {
+func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpose) (objectids.UserID, error) {
 	if purpose.kind == purposeNone || !surrogateForm(surrogate) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	var (
-		userID  int64
+		userID  objectids.UserID
 		pending bool
 	)
 	err := db.QueryRow(ctx, selectSubjectForResolveSQL, surrogate).Scan(&userID, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
+		return objectids.UserID{}, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
 	}
 	if !pending {
 		return userID, nil
 	}
 	if purpose.kind != purposeConsoleForHold || purpose.holdID <= 0 {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	var held bool
 	if err := db.QueryRow(ctx, activeUserHoldSQL, purpose.holdID, userID).Scan(&held); err != nil {
-		return 0, fmt.Errorf("%w: read the hold: %w", ErrSubjectFailed, err)
+		return objectids.UserID{}, fmt.Errorf("%w: read the hold: %w", ErrSubjectFailed, err)
 	}
 	if !held {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	return userID, nil
 }
@@ -119,8 +121,8 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 // the test ConsoleForHold applies to an erasure-pending mapping. The console
 // route of E7.3 also applies it to a live person whose stated reason names
 // a hold, so the hold recorded with the resolution is one that names them.
-func HoldNamesUser(ctx context.Context, db queryRower, holdID, userID int64) (bool, error) {
-	if holdID <= 0 || userID <= 0 {
+func HoldNamesUser(ctx context.Context, db queryRower, holdID int64, userID objectids.UserID) (bool, error) {
+	if holdID <= 0 || !userID.Valid() {
 		return false, nil
 	}
 	var held bool

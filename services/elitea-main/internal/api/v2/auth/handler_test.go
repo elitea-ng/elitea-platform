@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -35,11 +36,11 @@ func TestPermissionListReturnsOnlyResolvedPermissions(t *testing.T) {
 		mode string,
 		projectID string,
 	) (identity.PermissionResolution, error) {
-		if principal.ID != "42" || mode != identity.PermissionModeDefault || projectID != "7" {
+		if principal.ID != objectids.UserIDFromTestNumber(42).String() || mode != identity.PermissionModeDefault || projectID != "7" {
 			t.Fatalf("unexpected resolver input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return identity.PermissionResolution{
-			UserID:      42,
+			UserID:      objectids.UserIDFromTestNumber(42),
 			Permissions: []string{"configurations.configurations.list"},
 		}, nil
 	})
@@ -116,10 +117,10 @@ func TestAdministrationPermissionListResolvesTheCallersAdministrationMode(t *tes
 		mode string,
 		projectID string,
 	) (identity.PermissionResolution, error) {
-		if principal.ID != "42" || mode != identity.PermissionModeAdministration || projectID != "" {
+		if principal.ID != objectids.UserIDFromTestNumber(42).String() || mode != identity.PermissionModeAdministration || projectID != "" {
 			t.Fatalf("unexpected resolver input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
-		return identity.PermissionResolution{UserID: 42, Permissions: []string{"admin.users.view"}}, nil
+		return identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.users.view"}}, nil
 	})
 	h := v2auth.NewHandler(nil, v2auth.WithPermissionResolver(resolver))
 	req := httptest.NewRequest(http.MethodGet, "/permissions/administration", nil)

@@ -48,7 +48,7 @@ func proposeFor(t *testing.T, ctx context.Context, store *DelegationGrants, call
 	t.Helper()
 	grant, err := store.Propose(ctx, ProposeInput{
 		ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: caller, CalleeEntityID: na(1), Kind: dg.EdgeSubAgent}, CalleeVersionID: nv(5),
-		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestDelegationSecondApproverOffChangesNothing(t *testing.T) {
 	if grant.SecondApproverRequired {
 		t.Fatalf("a grant proposed with the setting off is not stamped: %+v", grant)
 	}
-	approved, err := store.Approve(ctx, pn(1), grant.ID, 7, nil, secondApproverAccess())
+	approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), nil, secondApproverAccess())
 	if err != nil || approved.State != dg.StateApproved {
 		t.Fatalf("the proposer approves with the setting off: %+v %v", approved, err)
 	}
@@ -87,21 +87,21 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 	if !grant.SecondApproverRequired {
 		t.Fatalf("a grant proposed with the setting on is stamped: %+v", grant)
 	}
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 7, nil, access); !errors.Is(err, dg.ErrSecondApproverRequired) || !errors.Is(err, dg.ErrSelfApproval) {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), nil, access); !errors.Is(err, dg.ErrSecondApproverRequired) || !errors.Is(err, dg.ErrSelfApproval) {
 		t.Fatalf("the proposer's approval: %v", err)
 	}
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StatePending {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// The table refuses the same write past the code.
-	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = '00000000-0000-0000-0000-000000000007', approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a stamped grant approved by its proposer")
 	}
 	if mapped := mapDelegationGrantError(err); !errors.Is(mapped, dg.ErrSecondApproverRequired) {
 		t.Fatalf("the CHECK maps to %v (raw %v)", mapped, err)
 	}
-	approved, err := store.Approve(ctx, pn(1), grant.ID, 8, nil, access)
+	approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, access)
 	if err != nil || approved.State != dg.StateApproved || !approved.SecondApproverRequired {
 		t.Fatalf("a second person approves: %+v %v", approved, err)
 	}
@@ -114,13 +114,13 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 	secondApproverSetting(t, pool, false)
 	if _, err := store.Reapprove(ctx, ReapproveInput{
 		ProjectID: pn(1), GrantID: stale.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: access, Origin: dg.OriginAttach,
-		ProposedBy: grantUser(7), ApprovedBy: 7,
+		ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)), ApprovedBy: objectids.UserIDFromTestNumber(7),
 	}); !errors.Is(err, dg.ErrSecondApproverRequired) {
 		t.Fatalf("re-approval by the proposer after the setting went off: %v", err)
 	}
 	fresh, err := store.Reapprove(ctx, ReapproveInput{
 		ProjectID: pn(1), GrantID: stale.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: access, Origin: dg.OriginAttach,
-		ProposedBy: grantUser(7), ApprovedBy: 8,
+		ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)), ApprovedBy: objectids.UserIDFromTestNumber(8),
 	})
 	if err != nil || fresh.State != dg.StateApproved || !fresh.SecondApproverRequired {
 		t.Fatalf("re-approval by a second person keeps the stamp: %+v %v", fresh, err)
@@ -141,7 +141,7 @@ func TestDelegationSecondApproverWithNoProposerOnRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if approved, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
+	if approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9), nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
 		t.Fatalf("approval of a grant with no proposer: %+v %v", approved, err)
 	}
 }
@@ -156,7 +156,7 @@ func TestDelegationSecondApproverPersonalProjectIsExempt(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000007', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -164,7 +164,7 @@ UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '0000
 	if grant.SecondApproverRequired {
 		t.Fatalf("a personal project grant is not stamped: %+v", grant)
 	}
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 7, nil, secondApproverAccess()); err != nil {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), nil, secondApproverAccess()); err != nil {
 		t.Fatalf("the owner approves in a personal project: %v", err)
 	}
 	required, err := store.SecondApproverRequired(ctx, pn(1))
@@ -192,7 +192,7 @@ UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = 
 		t.Fatalf("a project that only starts with the personal prefix needs a second approver: %+v", grant)
 	}
 	// The exact name of ANOTHER user's personal project is not this owner's either.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_8' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000008' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	if required, err := store.SecondApproverRequired(ctx, pn(1)); err != nil || !required {
@@ -218,7 +218,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions RENAME TO application_versions_gone`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err == nil {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9), nil, secondApproverAccess()); err == nil {
 		t.Fatal("an approval whose last author could not be read must be refused")
 	}
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StatePending {
@@ -228,7 +228,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions_gone RENAME TO application_versions`)); err != nil {
 		t.Fatal(err)
 	}
-	if approved, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
+	if approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9), nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
 		t.Fatalf("nobody on record: %+v %v", approved, err)
 	}
 }
@@ -250,12 +250,12 @@ func TestDelegationSecondApproverReadsOnTheApprovalsTransaction(t *testing.T) {
 	store := newDelegationGrantStore(t, single)
 	grant, err := store.Propose(ctx, ProposeInput{
 		ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(6), CalleeEntityID: na(1), Kind: dg.EdgeSubAgent}, CalleeVersionID: nv(5),
-		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatalf("propose on a one-connection pool: %v", err)
 	}
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 8, nil, secondApproverAccess()); err != nil {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, secondApproverAccess()); err != nil {
 		t.Fatalf("approve on a one-connection pool: %v", err)
 	}
 }
@@ -272,12 +272,12 @@ func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.
 VALUES ('00000000-0000-0000-0000-000000000002', 'Caller', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 'v', 12, now() AT TIME ZONE 'UTC')`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 'v', '00000000-0000-0000-0000-000000000012', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	grant := proposeFor(t, ctx, store, na(2))
 	secondApproverSetting(t, pool, true)
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 12, nil, secondApproverAccess()); !errors.Is(err, dg.ErrSecondApproverRequired) {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(12), nil, secondApproverAccess()); !errors.Is(err, dg.ErrSecondApproverRequired) {
 		t.Fatalf("the last author of the caller approving a grant that needs a second approver: %v", err)
 	}
 }

@@ -129,7 +129,7 @@ type FloorAdmission struct {
 // FloorExchange is one human message's exchange.
 type FloorExchange struct {
 	QuestionID         string
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	TriggerOrigin      string
 	FirstParticipantID int64
 	// Queued are the agents that answer after the first, in order.

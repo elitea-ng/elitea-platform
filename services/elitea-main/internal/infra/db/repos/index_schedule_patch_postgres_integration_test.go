@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,10 +29,10 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	privateCredential := true
 	mutations := []indexscheduleapp.Mutation{
 		{
-			ProjectID: g7Project(1), ActorUserID: 11, ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
-			RequestedUserID: -1,
+			ProjectID: g7Project(1), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
+			RequestedUserID: objectids.UserID{},
 			Schedule: indexscheduleapp.Schedule{
-				Cron: "0 3 * * *", Enabled: true, CreatedBy: 11, Timezone: "UTC",
+				Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 				LastRun: "2026-07-27T09:34:56+00:00",
 				Credentials: &indexscheduleapp.Credentials{
 					Private: &privateCredential, EliteaTitle: "personal-github",
@@ -39,10 +40,10 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 			},
 		},
 		{
-			ProjectID: g7Project(1), ActorUserID: 11, ToolkitID: g7Toolkit(1), IndexMetaID: "wiki",
-			RequestedUserID: -1,
+			ProjectID: g7Project(1), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(1), IndexMetaID: "wiki",
+			RequestedUserID: objectids.UserID{},
 			Schedule: indexscheduleapp.Schedule{
-				Cron: "0 4 * * *", Enabled: false, CreatedBy: 11, Timezone: "Europe/Kyiv",
+				Cron: "0 4 * * *", Enabled: false, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "Europe/Kyiv",
 				LastRun: "2026-07-27T09:34:57+00:00",
 			},
 		},
@@ -67,8 +68,8 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		if err != nil {
 			t.Fatalf("concurrent mutation %d: %v", index, err)
 		}
-		if results[index].EffectiveUserID != -1 {
-			t.Fatalf("public effective user %d=%d", index, results[index].EffectiveUserID)
+		if !results[index].EffectiveUserID.IsZero() {
+			t.Fatalf("public effective user %d=%s", index, results[index].EffectiveUserID)
 		}
 	}
 
@@ -84,23 +85,23 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	if !ok ||
 		credentials["private"] != true ||
 		credentials["elitea_title"] != "personal-github" ||
-		projectSchedule["created_by"] != json.Number("11") {
+		projectSchedule["created_by"] != "00000000-0000-0000-0000-000000000011" {
 		t.Fatalf("public project private creator credential drifted: %#v", projectSchedule)
 	}
 
 	projectTwoResult, err := repository.Patch(ctx, indexscheduleapp.Mutation{
-		ProjectID: g7Project(2), ActorUserID: 12, ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
-		RequestedUserID: -1,
+		ProjectID: g7Project(2), ActorUserID: objectids.UserIDFromTestNumber(12), ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
+		RequestedUserID: objectids.UserID{},
 		Schedule: indexscheduleapp.Schedule{
-			Cron: "0 5 * * *", Enabled: true, CreatedBy: 12, Timezone: "UTC",
+			Cron: "0 5 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(12), Timezone: "UTC",
 			LastRun: "2026-07-27T09:34:58+00:00",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projectTwoResult.EffectiveUserID != 12 {
-		t.Fatalf("private effective user=%d", projectTwoResult.EffectiveUserID)
+	if projectTwoResult.EffectiveUserID != objectids.UserIDFromTestNumber(12) {
+		t.Fatalf("private effective user=%s", projectTwoResult.EffectiveUserID)
 	}
 	projectTwo := readCurrentScheduleMeta(t, pool, "p_00000000000000000000000000000002")
 	if projectTwo["root"] != "project-two" {
@@ -124,7 +125,7 @@ func prepareCurrentIndexSchedulePatchProjects(t *testing.T, db *dbtest.Database)
 	db.CreateProject(t, g7Project(2), "Second")
 	for number, name := range map[uint64]string{1: "project-one", 2: "project-two"} {
 		db.SeedToolkit(t, g7Project(number), dbtest.ToolkitSeed{
-			ID: g7Toolkit(1), Name: name, AuthorID: int64(10 + number),
+			ID: g7Toolkit(1), Name: name, AuthorID: objectids.UserIDFromTestNumber(uint64(10 + number)),
 		})
 	}
 }
@@ -139,7 +140,7 @@ SET settings = '{"pgvector_configuration":{"private":false},"keep":1}'::jsonb,
     meta = '{
       "root":"project-one",
       "indexes_meta":{
-        "docs":{"title":"Docs","schedules":{"5":{"enabled":false}}},
+        "docs":{"title":"Docs","schedules":{"00000000-0000-0000-0000-000000000005":{"enabled":false}}},
         "wiki":{"title":"Wiki","schedules":{}}
       }
     }'::jsonb

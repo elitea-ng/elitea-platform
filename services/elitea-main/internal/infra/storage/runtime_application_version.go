@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -95,7 +93,7 @@ type AgentRuntimeContextAuthorizer interface {
 
 // CurrentApplicationVersionMaterializer redeems frozen settings after claim authorization.
 type CurrentApplicationVersionMaterializer interface {
-	MaterializeCurrentApplicationVersion(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
+	MaterializeCurrentApplicationVersion(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 }
 
 // RuntimeApplicationVersionService serves one nested (agent-as-tool) child
@@ -205,9 +203,9 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			runtimeContextStageProjectIdentity,
 		)
 	}
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 ||
-		strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() ||
+		actorID.String() != authorization.ActorID {
 		return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(
 			runtimeContextStageExecutionActor,
 		)
@@ -290,7 +288,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(
 		ctx,
 		authorization.ResourceProjectID,
-		int32(actorID),
+		actorID,
 		applicationID,
 		versionID,
 		frozen,
@@ -344,7 +342,7 @@ func stripSavedChildActionSnapshots(raw json.RawMessage) (json.RawMessage, error
 
 func (service *RuntimeApplicationVersionService) freezeSavedChildDBActionSnapshot(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	frozen json.RawMessage,
 ) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
@@ -470,7 +468,7 @@ func freezeSavedApplicationVersion(
 	versions CurrentApplicationVersionSource,
 	freezer agentexecutionapp.CurrentApplicationVersionFreezer,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	applicationID objectids.ApplicationID,
 	versionID objectids.ApplicationVersionID,
 	parentExecutionID string,
@@ -478,7 +476,7 @@ func freezeSavedApplicationVersion(
 ) (CurrentApplicationVersionRecord, json.RawMessage, error) {
 	if versions == nil || freezer == nil ||
 		!projectID.Valid() ||
-		actorID <= 0 || actorID > math.MaxInt32 {
+		!actorID.Valid() {
 		return CurrentApplicationVersionRecord{}, nil, &savedApplicationVersionFreezeError{
 			read: true, cause: errors.New("saved application version dependencies or identities are invalid"),
 		}
@@ -516,7 +514,7 @@ func freezeSavedApplicationVersion(
 		ctx,
 		agentexecutionapp.CurrentApplicationVersionFreezeRequest{
 			ProjectID:      projectID,
-			ActorUserID:    int32(actorID),
+			ActorUserID:    actorID,
 			VersionDetails: record.VersionDetails,
 			// A nested child is governed when its parent run is, so its
 			// custom MCP tools are pinned as the parent's command gate

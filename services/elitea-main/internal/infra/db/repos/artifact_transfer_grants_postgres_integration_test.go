@@ -109,7 +109,7 @@ func TestArtifactGrantRepositoryUploadIDRoundTripsAndGetByIDIsUnscopedAgainstRea
 		t.Fatalf("GetTransferGrantByID: %v", err)
 	}
 	if byID.ProjectID != projectID || byID.UploadID == nil || *byID.UploadID != uploadID {
-		t.Fatalf("byID = %+v, want ProjectID=%d UploadID=%q", byID, projectID, uploadID)
+		t.Fatalf("byID = %+v, want ProjectID=%s UploadID=%q", byID, projectID, uploadID)
 	}
 
 	if _, err := grants.GetTransferGrantByID(ctx, "00000000-0000-4000-8000-000000000000"); !errors.Is(err, storage.ErrNotFound) {

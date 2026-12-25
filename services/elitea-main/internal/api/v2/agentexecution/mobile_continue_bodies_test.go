@@ -107,7 +107,7 @@ func continueWith(t *testing.T, contract, body string) (int, agentexecutionapp.C
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	newCurrentStartRoute(t, useCase, allowCurrentStartPermission()).ServeHTTP(response, request)

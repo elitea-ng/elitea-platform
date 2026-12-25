@@ -69,7 +69,7 @@ type RecordReleaseRequest struct {
 	VersionID       objectids.ApplicationVersionID
 	SourceVersionID objectids.ApplicationVersionID
 	Name            string
-	ActorID         int64
+	ActorID         objectids.UserID
 }
 
 // RecordRelease snapshots the published version and points the
@@ -95,7 +95,7 @@ func (s *AgentReleases) RecordRelease(ctx context.Context, request RecordRelease
 // transaction (eliteacore.ReleaseRecorder): the release commits with the
 // publish or not at all. It binds the transaction to the project's schema
 // (a transaction-local search path) before it reads the version.
-func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error) {
+func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (int64, error) {
 	if s == nil {
 		return 0, errors.New("agent releases: no database")
 	}
@@ -229,7 +229,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)
 ON CONFLICT (tenant_project_id, definition_digest) DO NOTHING
 RETURNING id`,
 			request.ProjectID, request.ApplicationID, request.VersionID, nullableID(request.SourceVersionID),
-			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullablePositive(request.ActorID),
+			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullableID(request.ActorID),
 		).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Recorded before (a retried publish): answer that release.
@@ -248,7 +248,7 @@ VALUES ($1, $2, $3, $4, 'publish')
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE
 SET release_id = EXCLUDED.release_id, pointed_by = EXCLUDED.pointed_by,
     pointed_at = clock_timestamp(), cause = 'publish', reason = ''`,
-			request.ProjectID, request.ApplicationID, id, nullablePositive(request.ActorID)); err != nil {
+			request.ProjectID, request.ApplicationID, id, nullableID(request.ActorID)); err != nil {
 			return fmt.Errorf("agent releases: point the published release: %w", err)
 		}
 		recorded, err = readRelease(ctx, tx, request.ProjectID, request.ApplicationID, id, true)
@@ -501,7 +501,7 @@ ORDER BY elitea_title`, schemaName), projectID, titles, sharedOnly)
 // `h` the application's head row (LEFT JOIN).
 const releaseColumns = `r.id, r.tenant_project_id, r.application_id, r.application_version_id,
 	COALESCE(r.source_version_id, '00000000-0000-0000-0000-000000000000'::uuid), r.name, r.definition_digest, r.state,
-	COALESCE(r.published_by, 0), r.created_at, r.withdrawn_at, COALESCE(r.withdrawn_by, 0),
+	COALESCE(r.published_by, '00000000-0000-0000-0000-000000000000'::uuid), r.created_at, r.withdrawn_at, COALESCE(r.withdrawn_by, '00000000-0000-0000-0000-000000000000'::uuid),
 	(h.release_id IS NOT NULL)`
 
 const releaseFrom = `FROM elitea_lifecycle.application_releases AS r
@@ -592,7 +592,7 @@ func (s *AgentReleases) ReleaseDrifted(ctx context.Context, projectID objectids.
 // WithdrawVersions marks the releases of the unpublished versions withdrawn
 // and moves each affected application's published release to its newest
 // release still published, or removes it when none is.
-func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if s == nil || s.projects == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -607,7 +607,7 @@ func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectid
 // WithdrawVersionsTx is WithdrawVersions inside the unpublish handler's
 // own transaction (eliteacore.ReleaseRecorder): the withdrawal commits with
 // the revert to draft or not at all.
-func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if s == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -618,12 +618,12 @@ func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, proje
 }
 
 // withdrawVersions is WithdrawVersions' body in the caller's transaction.
-func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_lifecycle.application_releases
 SET state = 'withdrawn', withdrawn_at = clock_timestamp(), withdrawn_by = $3
 WHERE tenant_project_id = $1 AND application_version_id = ANY($2) AND state = 'published'
-RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
+RETURNING application_id`, projectID, versionIDs, nullableID(actorID))
 	if err != nil {
 		return fmt.Errorf("agent releases: withdraw: %w", err)
 	}
@@ -651,7 +651,7 @@ RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
 // repointAfterWithdrawal keeps the published release pointing at a release
 // still published: the current one when it still is, else the newest one,
 // else none.
-func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) error {
+func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID) error {
 	var headState string
 	err := tx.QueryRow(ctx, `
 SELECT r.state
@@ -684,7 +684,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.application_release_heads
 SET release_id = $3, pointed_by = $4, pointed_at = clock_timestamp(), cause = 'unpublish', reason = ''
-WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID, newest, nullablePositive(actorID)); err != nil {
+WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID, newest, nullableID(actorID)); err != nil {
 		return fmt.Errorf("agent releases: move the published release: %w", err)
 	}
 	return nil
@@ -816,7 +816,7 @@ type RollbackOutcome struct {
 // published release, and the target's toolkit pins must still match: a
 // drifted release is refused, so a rollback never leaves the agent unable
 // to run.
-func (s *AgentReleases) Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (RollbackOutcome, error) {
+func (s *AgentReleases) Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (RollbackOutcome, error) {
 	if s == nil || s.projects == nil {
 		return RollbackOutcome{}, errors.New("agent releases: no database")
 	}
@@ -854,7 +854,7 @@ FOR UPDATE`, projectID, applicationID).Scan(&headID)
 UPDATE elitea_lifecycle.application_release_heads
 SET release_id = $3, pointed_by = $4, pointed_at = clock_timestamp(), cause = 'rollback', reason = $5
 WHERE tenant_project_id = $1 AND application_id = $2`,
-			projectID, applicationID, releaseID, nullablePositive(actorID), reason); err != nil {
+			projectID, applicationID, releaseID, nullableID(actorID), reason); err != nil {
 			return fmt.Errorf("agent releases: re-point the published release: %w", err)
 		}
 		target.IsHead, from.IsHead = true, false
@@ -874,7 +874,7 @@ func (s *AgentReleases) ListRevisions(ctx context.Context, projectID objectids.P
 	err := s.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		rows, err := tx.Query(ctx, `
 SELECT id, tenant_project_id, application_id, application_version_id, revision, kind,
-       COALESCE(actor_id, 0), created_at, snapshot::text, diff::text
+       COALESCE(actor_id, '00000000-0000-0000-0000-000000000000'::uuid), created_at, snapshot::text, diff::text
 FROM elitea_lifecycle.version_revisions
 WHERE tenant_project_id = $1 AND application_id = $2 AND application_version_id = $3
 ORDER BY revision DESC

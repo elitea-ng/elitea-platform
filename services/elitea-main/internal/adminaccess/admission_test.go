@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -54,7 +55,7 @@ func mcpFor(t *testing.T, r routeKey, access adminaccess.ScopeAccess) auth.User 
 }
 
 func browserCaller() auth.User {
-	return auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 5}
+	return auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 5}
 }
 
 func admitted(t *testing.T, r routeKey, principal auth.User) adminaccess.AdmissionRequest {
@@ -63,7 +64,7 @@ func admitted(t *testing.T, r routeKey, principal auth.User) adminaccess.Admissi
 	return adminaccess.AdmissionRequest{
 		Method: r.method, Pattern: r.pattern, Action: r.action,
 		Principal:        principal,
-		Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: []string{entry.Permission}},
+		Resolution:       &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{entry.Permission}},
 		Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 		SignedInRecently: func() bool { return true },
 		ElevationActive:  func(context.Context) (bool, error) { return false, nil },
@@ -117,7 +118,7 @@ func TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers(t *testing.
 		{
 			gate: adminaccess.GateToken,
 			make: func(t *testing.T) adminaccess.AdmissionRequest {
-				req := admitted(t, criticalUser, auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindToken})
+				req := admitted(t, criticalUser, auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindToken})
 				req.Resolution.TokenAdminAccess = adminaccess.TokenAccessScoped
 				return req
 			},
@@ -227,7 +228,7 @@ func TestAdmitRunsTheGatesInTheDocumentedOrder(t *testing.T) {
 	// A request that fails an earlier gate and a later one answers the
 	// earlier one.
 	t.Run("token before permission", func(t *testing.T) {
-		req := admitted(t, criticalUser, auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindToken})
+		req := admitted(t, criticalUser, auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindToken})
 		req.Resolution.TokenAdminAccess = adminaccess.TokenAccessScoped
 		req.Resolution.Permissions = nil
 		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeTokenCriticalAction {
@@ -366,9 +367,9 @@ func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 		// request: still refused.
 		req := adminaccess.AdmissionRequest{
 			Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
-			Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
+			Principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: adminaccess.AgentScopes()},
-			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+			Resolution:      &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: adminaccess.Names()},
 			Reason:          adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 			ElevationActive: func(context.Context) (bool, error) { return false, nil },
 		}
@@ -422,7 +423,7 @@ func TestAPlanNeedsTheReadScopeAndAnApplyTheWriteScope(t *testing.T) {
 
 func mcpPrincipal(area adminaccess.Area, access adminaccess.ScopeAccess) auth.User {
 	return auth.User{
-		ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
+		ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindMCP,
 		CredentialScopes: []string{adminaccess.AgentScopeName(area, access)},
 	}
 }
@@ -459,9 +460,9 @@ func TestAConsoleOnlyEntryIsNeverOpenToAnMCPSession(t *testing.T) {
 		for _, plan := range []bool{false, true} {
 			req := adminaccess.AdmissionRequest{
 				Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
-				Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
+				Principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindMCP,
 					CredentialScopes: adminaccess.AgentScopes()},
-				Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+				Resolution:       &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: adminaccess.Names()},
 				Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 				ElevationActive:  func(context.Context) (bool, error) { return false, nil },
 				ApprovalConsumed: true, Plan: plan,
@@ -501,7 +502,7 @@ func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T
 	request := func(principal auth.User) adminaccess.AdmissionRequest {
 		return adminaccess.AdmissionRequest{
 			Entries: []adminaccess.Action{entry}, Principal: principal,
-			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.AdminAuthUsers}},
+			Resolution:      &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.AdminAuthUsers}},
 			ElevationActive: func(context.Context) (bool, error) { return false, nil },
 		}
 	}

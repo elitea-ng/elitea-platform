@@ -114,7 +114,7 @@ func forEachTenantScopeSeed(t *testing.T, fn func(t *testing.T, seed uint64)) {
 // tsPerson is an account the fixture names: by user id as an actor, by
 // e-mail as a sign-in identifier. Neither may appear in any response.
 type tsPerson struct {
-	userID    int64
+	userID    objectids.UserID
 	email     string
 	surrogate string // the ledger's pseudonym, read back after ingest
 }
@@ -229,9 +229,9 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 	// Eight accounts (int32 ids, the account table's key): two only in A,
 	// two only in B, two in both, two that only sign in.
 	for i := range 8 {
-		p := &tsPerson{userID: 2093010001 + int64(i), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
+		p := &tsPerson{userID: objectids.UserIDFromTestNumber(uint64(2093010001 + i)), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, $2)`, p.userID, p.email); err != nil {
-			t.Fatalf("seed account %d: %v", p.userID, err)
+			t.Fatalf("seed account %s: %v", p.userID, err)
 		}
 		f.people = append(f.people, p)
 	}
@@ -276,7 +276,7 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
 		}); err != nil {
-			t.Fatalf("seed %d: ingest input %d (%s in %d): %v", seed, i, in.in.Type, in.in.ProjectID, err)
+			t.Fatalf("seed %d: ingest input %d (%s in %s): %v", seed, i, in.in.Type, in.in.ProjectID, err)
 		}
 	}
 	f.load(t)
@@ -391,7 +391,7 @@ func (f *tsFixture) rowsIn(partition *int64) []tsRow {
 // tsPrincipal is one caller of the read routes.
 type tsPrincipal struct {
 	name   string
-	userID int64
+	userID objectids.UserID
 	// central holds security.signals.view (and .review, for the responses
 	// list) in the administration mode: every partition.
 	central bool
@@ -409,10 +409,10 @@ func (p tsPrincipal) sees(partition int64) bool {
 // tsPrincipals: a platform viewer, a viewer of each project, and a caller
 // with neither permission.
 var tsPrincipals = []tsPrincipal{
-	{name: "platform_viewer", userID: 501, central: true},
-	{name: "viewer_a", userID: 502, project: tsProjectA},
-	{name: "viewer_b", userID: 503, project: tsProjectB},
-	{name: "no_grant", userID: 504},
+	{name: "platform_viewer", userID: objectids.UserIDFromTestNumber(501), central: true},
+	{name: "viewer_a", userID: objectids.UserIDFromTestNumber(502), project: tsProjectA},
+	{name: "viewer_b", userID: objectids.UserIDFromTestNumber(503), project: tsProjectB},
+	{name: "no_grant", userID: objectids.UserIDFromTestNumber(504)},
 }
 
 // tsAuth is the router's credential check and permission resolver: a
@@ -422,7 +422,7 @@ type tsAuth struct{}
 func (tsAuth) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	for _, p := range tsPrincipals {
 		if token == p.token() {
-			id := strconv.FormatInt(p.userID, 10)
+			id := p.userID.String()
 			return auth.User{ID: id, UserID: id, Email: p.name + "@viewer.tenant-scope.example", AuthType: "token"}, nil
 		}
 	}
@@ -435,7 +435,7 @@ func (tsAuth) ValidatePrincipal(_ context.Context, user auth.User) (auth.User, e
 
 func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 	for _, p := range tsPrincipals {
-		if strconv.FormatInt(p.userID, 10) != user.ID {
+		if p.userID.String() != user.ID {
 			continue
 		}
 		res := auth.PermissionResolution{UserID: p.userID, Permissions: []string{}}
@@ -455,7 +455,7 @@ func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projec
 // security.signals.project.view in some project.
 func (a tsAuth) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
 	for _, p := range tsPrincipals {
-		if strconv.FormatInt(p.userID, 10) == user.ID && p.project != 0 {
+		if p.userID.String() == user.ID && p.project != 0 {
 			return a.ResolvePermissions(ctx, user, mode, tsID(p.project).String())
 		}
 	}
@@ -1007,7 +1007,7 @@ func (f *tsFixture) forbidden(p tsPrincipal) []tsToken {
 	var out []tsToken
 	for _, person := range f.people {
 		out = append(out,
-			tsToken{strconv.FormatInt(person.userID, 10), "a user id"},
+			tsToken{person.userID.String(), "a user id"},
 			tsToken{strings.ToLower(person.email), "an e-mail address"})
 	}
 	for _, in := range f.inputs {

@@ -80,7 +80,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 		&appID, &verID, now.Add(2*time.Second),
 	)
 	if err != nil || swappedTarget.Revision != 3 || swappedTarget.ApplicationID == nil || *swappedTarget.ApplicationID != appID || swappedTarget.VersionID == nil || *swappedTarget.VersionID != verID {
-		t.Fatalf("expected CompareAndSwapWithTarget to persist application_id=%d version_id=%d rev=3, got sess=%+v err=%v", appID, verID, swappedTarget, err)
+		t.Fatalf("expected CompareAndSwapWithTarget to persist application_id=%s version_id=%s rev=3, got sess=%+v err=%v", appID, verID, swappedTarget, err)
 	}
 
 	// Expired draft sessions are swept in bounded batches without removing active drafts.

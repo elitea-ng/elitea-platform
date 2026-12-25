@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -75,7 +74,7 @@ WITH run AS (
     LEFT JOIN elitea_runtime.agent_execution_jobs AS agent
       ON agent.execution_id = job.execution_id AND agent.generation = job.generation
     WHERE job.execution_id = $2::text AND job.generation = $3::bigint
-      AND job.actor_id ~ '^[1-9][0-9]{0,18}$'
+      AND job.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND job.actor_id <> '00000000-0000-0000-0000-000000000000'
 )
 INSERT INTO elitea_runtime.browser_sessions AS s (
     session_id, execution_id, generation, tenant_id, project_id, owner_actor_id, conversation_uuid,
@@ -162,7 +161,7 @@ FROM elitea_runtime.browser_sessions WHERE session_id = $1::text`, sessionID).Sc
 		row.LingerUntil = linger.UTC()
 	}
 	row.StartedAt = started.UTC()
-	if _, err := strconv.ParseInt(row.OwnerActorID, 10, 64); err != nil {
+	if owner, err := objectids.ParseUserID(row.OwnerActorID); err != nil || !owner.Valid() {
 		return browsersession.Session{}, false, errors.New("read browser session: the owner is malformed")
 	}
 	return row, true, nil

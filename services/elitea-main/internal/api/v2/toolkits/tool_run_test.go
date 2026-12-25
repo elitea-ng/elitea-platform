@@ -123,7 +123,7 @@ func TestTestToolkitToolTakesTheToolkitFromTheBody(t *testing.T) {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}
 	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("toolkit id %d", runs.captured.ToolkitID)
+		t.Fatalf("toolkit id %s", runs.captured.ToolkitID)
 	}
 }
 

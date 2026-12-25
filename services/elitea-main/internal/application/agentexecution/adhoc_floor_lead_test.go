@@ -20,13 +20,13 @@ import (
 // floor, while "To: <lead> (lead)" sat above the composer (issue 3049).
 func leadAdhocRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:        "hello team!",
 		InteractionUUID:  "31df012a-300d-4722-9be2-521d987c63a8",
 		LLMSettings:      json.RawMessage(`{"model_name":"picked-for-the-plain-model"}`),
-		MentionedUserIDs: []int64{5},
+		MentionedUserIDs: []objectids.UserID{objectids.UserIDFromTestNumber(5)},
 		TriggerOrigin:    executiondomain.TriggerOriginManual,
 	}
 }

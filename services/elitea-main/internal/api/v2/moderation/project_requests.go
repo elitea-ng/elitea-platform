@@ -60,10 +60,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -90,7 +91,7 @@ type ProjectProvisioner interface {
 // the given user's personal project id. Satisfied by
 // internal/application/personalproject.Ensurer.
 type PersonalProjectEnsurer interface {
-	Ensure(ctx context.Context, userID int64) (objectids.ProjectID, error)
+	Ensure(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error)
 }
 
 // WithProjectProvisioner supplies the pipeline an APPROVED Project Request

@@ -123,16 +123,16 @@ func TestCatalogueReasoningPrefersTheProjectsOwnRow(t *testing.T) {
 
 type oneMinter struct{}
 
-func (oneMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (Grant, error) {
+func (oneMinter) Mint(context.Context, objectids.UserID, objectids.ProjectID, string, time.Duration) (Grant, error) {
 	return Grant{Bearer: "b", UUID: "u"}, nil
 }
-func (oneMinter) Revoke(context.Context, int64, string) error { return nil }
+func (oneMinter) Revoke(context.Context, objectids.UserID, string) error { return nil }
 
 // The whole rewrite: the engine's llm_settings carries the control.
 func TestCallbackOnlyRewriteCarriesTheReasoningControl(t *testing.T) {
 	rewrite := CallbackOnly("inventory", oneMinter{}, &reasoningStub{control: "budget"}, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"claude-sonnet"}},"parameters":{"llm_settings":{"reasoning_effort":"auto"}}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestAMinterCarriesTheReasoningReader(t *testing.T) {
 	minter := WithModelReasoning(oneMinter{}, &reasoningStub{control: "budget"})
 	rewrite := CallbackOnly("deepwiki", minter, nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"claude-sonnet"}},"parameters":{}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 	if err != nil {
 		t.Fatal(err)
 	}

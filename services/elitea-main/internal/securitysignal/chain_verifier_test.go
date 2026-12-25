@@ -198,7 +198,7 @@ func TestABreakRaisesOneSignalPerChainAndPartitionPerPass(t *testing.T) {
 		t.Fatal("the event id is not derived from the pass and the position")
 	}
 	for _, in := range raised {
-		if in.Provenance != nil || in.Evidence != nil || in.Target != nil || in.Locator != nil || in.TargetUserID != 0 {
+		if in.Provenance != nil || in.Evidence != nil || in.Target != nil || in.Locator != nil || !in.TargetUserID.IsZero() {
 			t.Fatalf("a chain break carries more than labels: %+v", in)
 		}
 	}

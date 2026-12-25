@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -45,7 +46,7 @@ var callersOwnSet = []string{"models.applications.view", "secret.caller.only", "
 
 func holding(perms ...string) permissionResolverFunc {
 	return func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: perms}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: perms}, nil
 	}
 }
 
@@ -65,7 +66,7 @@ func serveSignals(t *testing.T, sink accesssignal.Sink, pattern, path string, ga
 	router.With(gate).Get(pattern, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{
-		ID: "42", UserID: "42", Roles: []string{"secret_role_name"},
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Roles: []string{"secret_role_name"},
 	}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -110,7 +111,7 @@ func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) 
 		t.Fatalf("answer = %d %q, want the unchanged 403", rec.Code, rec.Body.String())
 	}
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserID != 42 {
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v, want authz_denied in the platform partition for user 42", r)
 	}
 	if r.Route != "/api/v2/admin/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
@@ -150,7 +151,7 @@ func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	r := onlyRefusal(t, sink)
-	if r.ProjectID != pid(5) || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserID != 42 {
+	if r.ProjectID != pid(5) || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }
@@ -158,7 +159,7 @@ func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 	sink := &recordingSink{}
 	resolver := membershipResolverFunc(func(context.Context, auth.User, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: callersOwnSet}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: callersOwnSet}, nil
 	})
 	rec := serveSignals(t, sink, "/api/v2/projects", "/api/v2/projects",
 		middleware.RequireResolvedMembershipPermissions(resolver, "default", "projects.projects.view"))
@@ -206,7 +207,7 @@ func TestGateFaultsAndResolverFailuresEmitNothing(t *testing.T) {
 			middleware.RequireResolvedMembershipPermissions(nil, "default", "a.b"), http.StatusForbidden},
 		"personal project check failure": {"/api/v2/projects/{projectID}/s", "/api/v2/projects/3/s",
 			middleware.RequireResolvedPermissionOrPersonalProject(holding("p.view"), "default",
-				func(context.Context, string, int64) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
+				func(context.Context, string, objectids.UserID) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
 			http.StatusInternalServerError},
 	}
 	for name, tc := range cases {
@@ -264,10 +265,10 @@ func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/things/"+pid(12).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserID != 7 ||
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserGUID != objectids.UserIDFromTestNumber(7) ||
 		r.Route != "/api/v2/admin/things/{projectID}" || !slices.Equal(r.Permissions, []string{"admin.things.manage"}) ||
 		r.Code != middleware.AuthzReasonInHandler {
 		t.Fatalf("refusal = %+v", r)
@@ -285,7 +286,7 @@ func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {

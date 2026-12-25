@@ -19,11 +19,12 @@ package admin_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

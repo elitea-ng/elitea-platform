@@ -15,7 +15,6 @@ package legacyrbac_test
 
 import (
 	"slices"
-	"strconv"
 	"testing"
 	"time"
 
@@ -40,7 +39,7 @@ func TestAProvisionalRoleResolvesOnlyWhileItsElevationIsActive(t *testing.T) {
 		[]string{adminaccess.RoleAdmin}, elevationTestStart.Add(time.Minute)); err != nil {
 		t.Fatalf("give: %v", err)
 	}
-	id := strconv.FormatInt(grantee, 10)
+	id := grantee.String()
 	principal := auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: session}
 
@@ -64,10 +63,10 @@ func TestAProvisionalMembershipResolvesOnlyWhileItsElevationIsActive(t *testing.
 	grantee := seedElevationPerson(t, f.pool)
 	var project objectids.ProjectID
 	if err := f.pool.QueryRow(t.Context(),
-		`INSERT INTO centry.project (name, owner_id) VALUES ('provisional-fixture', 1) RETURNING id`).Scan(&project); err != nil {
+		`INSERT INTO centry.project (name, owner_id) VALUES ('provisional-fixture', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
-	var role int
+	var role objectids.RoleID
 	if err := f.pool.QueryRow(t.Context(),
 		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'editor') RETURNING id`, project).Scan(&role); err != nil {
 		t.Fatal(err)
@@ -79,11 +78,11 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 	}
 	caller := adminaccess.Caller{UserID: f.holder, Elevated: true,
 		Elevations: []auth.ElevationGrant{{ID: elevation.ID.String(), Level: elevation.Level, Path: elevation.Path}}}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, project, grantee, []int{role},
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, project, grantee, []objectids.RoleID{role},
 		elevationTestStart.Add(time.Minute)); err != nil {
 		t.Fatalf("give: %v", err)
 	}
-	id := strconv.FormatInt(grantee, 10)
+	id := grantee.String()
 	// Any client kind: a membership is not bound to the session.
 	principal := auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession}
 	want := []string{provisionalTestPermission}

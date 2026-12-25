@@ -14,7 +14,7 @@ import (
 // CurrentProjectContextResolver reads project-owned content after the caller
 // authorizes the turn. Implementations must not read content from client input.
 type CurrentProjectContextResolver interface {
-	ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, int32) (CurrentAgentProjectContext, error)
+	ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, objectids.UserID) (CurrentAgentProjectContext, error)
 }
 
 type CurrentAgentProjectContext struct {

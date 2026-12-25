@@ -84,7 +84,7 @@ const SteeringHandOffPermission = ChatTurnPermission
 type ServerHandOff struct {
 	ProjectID         objectids.ProjectID
 	ResponseMessageID string
-	AuthorUserID      int64
+	AuthorUserID      objectids.UserID
 	ConversationUUID  string
 	ParticipantID     int64
 	// Adhoc is a model chat turn (no application version).
@@ -117,7 +117,7 @@ type SteeringTurnStarter interface {
 
 // SteeringAuthorCheck reports whether the author may still send in the
 // project. An error is "cannot decide now"; the group is tried again later.
-type SteeringAuthorCheck func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+type SteeringAuthorCheck func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // SteeringHandOffRoutine is one pass of the server's hand-off.
 type SteeringHandOffRoutine struct {

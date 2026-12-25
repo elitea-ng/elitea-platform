@@ -135,10 +135,10 @@ type conversationItem struct {
 	ID   objectids.ConversationID `json:"id"`
 	Name string                   `json:"name"`
 	// UUID repeats ID for the clients that read the old member.
-	UUID     string `json:"uuid,omitempty"`
-	AuthorID int    `json:"author_id"`
-	FolderID *int   `json:"folder_id"`
-	IsPinned bool   `json:"is_pinned,omitempty"`
+	UUID     string           `json:"uuid,omitempty"`
+	AuthorID objectids.UserID `json:"author_id"`
+	FolderID *int             `json:"folder_id"`
+	IsPinned bool             `json:"is_pinned,omitempty"`
 	// `chat_conversations.is_private`. The row menu offers "Make public" only
 	// while a conversation is private, and this listing is where the sidebar
 	// learns each row's state — the client normaliser already reads the key

@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -30,6 +29,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +82,7 @@ func (f permissionResolverFunc) ResolvePermissions(
 
 func grantingResolver(permissions ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 	}
 }
 
@@ -200,7 +202,7 @@ ORDER BY role.name`, id)
 func TestAuthUsersDeleteRemovesTheUser(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
@@ -267,7 +269,7 @@ func TestAuthUsersDeleteErasesSignalsInItsTransaction(t *testing.T) {
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
 
 	failing := &recordingEraser{fail: errors.New("erasure failed")}
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("delete with a failing eraser: status %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -282,7 +284,7 @@ func TestAuthUsersDeleteErasesSignalsInItsTransaction(t *testing.T) {
 	}
 
 	eraser := &recordingEraser{}
-	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: "1", UserID: "1"})
+	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -373,7 +375,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
 	failing := &recordingEraser{fail: errors.New("erasure failed")}
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -381,7 +383,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatalf("a rolled-back delete removed dead letters: %v", got)
 	}
 
-	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: "1", UserID: "1"})
+	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -401,7 +403,7 @@ SELECT count(*) FROM elitea_runtime.audit_export_dead_letters
 func TestAuthUsersDeleteRejectsAnEmptySelection(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := readUsers(t, router, "")
 	recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
@@ -419,7 +421,7 @@ func TestAuthUsersDeleteRejectsAnEmptySelection(t *testing.T) {
 func TestSetAdminRoleAssignsReplacesAndClears(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	const target = "a14-plain@autotest.local"
 	id := userID(t, pool, target)
@@ -481,7 +483,7 @@ func TestSetAdminRoleAssignsReplacesAndClears(t *testing.T) {
 func TestSetAdminRoleRejectsAnUnknownRoleWithoutClearingTheCurrentOne(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	const target = "a14-editor@autotest.local"
 	id := userID(t, pool, target)
@@ -508,7 +510,7 @@ func TestSetAdminRoleRollsBackWhenTheRoleIsNotDefinedInThisDeployment(t *testing
 		`DELETE FROM public.auth_core__role WHERE name = 'viewer' AND mode = 'administration'`); err != nil {
 		t.Fatalf("drop viewer role: %v", err)
 	}
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	const target = "a14-editor@autotest.local"
 	id := userID(t, pool, target)
@@ -533,7 +535,7 @@ func TestSetAdminRoleGuardsSuperAdminEscalation(t *testing.T) {
 	t.Run("granting super_admin is refused without the super_admin permission", func(t *testing.T) {
 		router := adminUsersRouter(
 			admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver("admin.auth.users"))),
-			&auth.User{ID: "1", UserID: "1"},
+			&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
 		)
 		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": "super_admin"})
@@ -547,7 +549,7 @@ func TestSetAdminRoleGuardsSuperAdminEscalation(t *testing.T) {
 
 	t.Run("granting super_admin is refused when no resolver is configured", func(t *testing.T) {
 		// Fail closed: an unconfigured resolver must not read as "allowed".
-		router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+		router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": "super_admin"})
 		if recorder.Code != http.StatusForbidden {
@@ -562,7 +564,7 @@ func TestSetAdminRoleGuardsSuperAdminEscalation(t *testing.T) {
 		router := adminUsersRouter(
 			admin.NewHandler(pool, admin.WithPermissionResolver(
 				grantingResolver("admin.auth.users", "admin.auth.users.super_admin"))),
-			&auth.User{ID: "1", UserID: "1"},
+			&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
 		)
 		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": "super_admin"})
@@ -579,7 +581,7 @@ func TestSetAdminRoleGuardsSuperAdminEscalation(t *testing.T) {
 		// Runs after the grant above: the target now holds super_admin.
 		router := adminUsersRouter(
 			admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver("admin.auth.users"))),
-			&auth.User{ID: "1", UserID: "1"},
+			&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
 		)
 		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": "viewer"})
@@ -597,7 +599,7 @@ func TestSetAdminRoleGuardsSuperAdminEscalation(t *testing.T) {
 func TestUserSuspendTogglesAndIsVisibleOnReRead(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	const target = "a14-plain@autotest.local"
 	id := userID(t, pool, target)
@@ -634,7 +636,7 @@ func TestUserSuspendTogglesAndIsVisibleOnReRead(t *testing.T) {
 func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	id := userID(t, pool, "a14-plain@autotest.local")
 	ctx := context.Background()
 
@@ -685,7 +687,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 func TestUserSuspendRejectsMissingFieldAndUnknownUser(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	id := userID(t, pool, "a14-plain@autotest.local")
 
@@ -709,7 +711,7 @@ func TestUserSuspendRejectsMissingFieldAndUnknownUser(t *testing.T) {
 func TestAuthUsersListingSearchSortCountsAndRowUniqueness(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	t.Run("counts split platform from system users", func(t *testing.T) {
 		listing := readUsers(t, router, "")
@@ -813,7 +815,7 @@ func TestAdminUserWritesAreAdministrationModeOnly(t *testing.T) {
 	// Mirrors the legacy `mode_handlers = {'administration': AdminAPI}`: no
 	// other mode has a handler at all. Checked before the pool is touched, so
 	// this case needs no database.
-	router := adminUsersRouter(admin.NewHandler(nil), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(nil), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/default",
 		map[string]any{"action": "delete", "users": []map[string]any{{"id": 1}}})
@@ -831,7 +833,7 @@ func TestAdminUserWritesAreAdministrationModeOnly(t *testing.T) {
 func TestAuthUsersActionRejectsUnknownActions(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	id := userID(t, pool, "a14-plain@autotest.local")
 
@@ -1002,7 +1004,7 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 	}
 
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
-	failing := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{fail: errors.New("erasure failed")})), &auth.User{ID: "1", UserID: "1"})
+	failing := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{fail: errors.New("erasure failed")})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -1010,7 +1012,7 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 		t.Fatalf("a rolled-back delete erased ledger rows: %d left, want 2", got)
 	}
 
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -1189,7 +1191,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 		t.Fatalf("seed: %d rows name the person, want 6", got)
 	}
 
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 		map[string]any{"action": "delete", "users": []map[string]any{{"id": person}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
@@ -1242,7 +1244,7 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 		}
 	}
 
-	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
 		map[string]any{"action": "delete", "users": []map[string]any{{"id": person}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())

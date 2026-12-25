@@ -64,15 +64,15 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 	}
 
 	_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "40000000-0000-4000-8000-000000000031",
 	})
 	if !errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing) {
 		t.Fatalf("error=%v", err)
 	}
 	if projects.projectID != objectids.ProjectIDFromTestNumber(1) || projects.options.AccessMode != pgx.ReadOnly ||
-		executor.params.ActorUserID != 11 || executor.params.ProjectID != objectids.PG(objectids.ProjectIDFromTestNumber(1)) {
-		t.Fatalf("project=%d options=%+v params=%+v", projects.projectID, projects.options, executor.params)
+		executor.params.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(11)) || executor.params.ProjectID != objectids.PG(objectids.ProjectIDFromTestNumber(1)) {
+		t.Fatalf("project=%s options=%+v params=%+v", projects.projectID, projects.options, executor.params)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestCurrentAgentRegenerationRefusesALocalWorkThread(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000032",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "40000000-0000-4000-8000-000000000032",
 		})
 		if executor.asked != conversationUUID {
 			t.Fatalf("localWork=%v: probed %v, want the response's conversation", localWork, executor.asked)
@@ -161,7 +161,7 @@ func TestCurrentAgentContinuationRefusesALocalWorkThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000033",
 		ResponseMessageID: "40000000-0000-4000-8000-000000000033",
 		Kind:              agentexecutionapp.CurrentContinuationHITL,
@@ -209,13 +209,13 @@ func TestCurrentAgentRegenerationInAHandedOffThread(t *testing.T) {
 		}
 		repository.WithCloudExecutor(true)
 		_, err = repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000034",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "40000000-0000-4000-8000-000000000034",
 		})
 		if !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
 			t.Fatalf("%s: err=%v, want %v", tc.name, err, tc.want)
 		}
 		if executor.project != objectids.ProjectIDFromTestNumber(7) {
-			t.Fatalf("%s: the fence read project %d, want the request's", tc.name, executor.project)
+			t.Fatalf("%s: the fence read project %s, want the request's", tc.name, executor.project)
 		}
 	}
 }
@@ -232,7 +232,7 @@ func TestCurrentAgentContinuationInAHandedOffThreadPassesTheFence(t *testing.T) 
 	}
 	repository.WithCloudExecutor(true)
 	_, err = repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000035",
 		ResponseMessageID: "40000000-0000-4000-8000-000000000035",
 		Kind:              agentexecutionapp.CurrentContinuationHITL,
@@ -259,14 +259,14 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 	paths := map[string]func(*CurrentAgentStartRepository) error{
 		"application": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentApplication(t.Context(), agentexecutionapp.CurrentApplicationStartRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
 				QuestionID: "30000000-0000-4000-8000-000000000036", UserInput: "go on",
 			})
 			return err
 		},
 		"adhoc": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentAdhoc(t.Context(), agentexecutionapp.CurrentAdhocStartRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation,
 				QuestionID: "30000000-0000-4000-8000-000000000037", UserInput: "go on",
 				LLMSettings: []byte(`{}`),
 			})
@@ -274,13 +274,13 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 		},
 		"regeneration": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000036",
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "40000000-0000-4000-8000-000000000036",
 			})
 			return err
 		},
 		"continuation": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentContinuation(t.Context(), agentexecutionapp.CurrentContinuationResolveRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation,
 				ResponseMessageID: "40000000-0000-4000-8000-000000000036", Kind: agentexecutionapp.CurrentContinuationHITL,
 			})
 			return err

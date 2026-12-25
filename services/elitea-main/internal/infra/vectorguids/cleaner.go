@@ -101,7 +101,7 @@ func (c *Cleaner) RemoveNumberKeys(ctx context.Context) error {
 
 func groupID(project string, group *vectorv1.OldKeyGroup) string {
 	space := group.GetSpace()
-	return fmt.Sprintf("%s/%s/%d/%d/%s", project, space.GetModelSlug(), space.GetDimension(), int32(group.GetSource()), group.GetNamespaceId())
+	return fmt.Sprintf("%s/%s/%d/%d/%s/%s", project, space.GetModelSlug(), space.GetDimension(), int32(group.GetSource()), group.GetNamespaceId(), group.GetOwner())
 }
 
 // projectMap reads the GUID of every project number. The upgrade left the map in

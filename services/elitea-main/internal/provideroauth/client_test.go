@@ -311,7 +311,7 @@ func TestSealBindsTheRowAndThePurpose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	aad := GrantAAD{TenantProjectID: objectids.ProjectIDFromTestNumber(1), GrantID: "g", Provider: "jira", TargetBindingID: "t", SubjectUserID: 7, AgentBindingID: "b"}
+	aad := GrantAAD{TenantProjectID: objectids.ProjectIDFromTestNumber(1), GrantID: "g", Provider: "jira", TargetBindingID: "t", SubjectUserID: objectids.UserIDFromTestNumber(7), AgentBindingID: "b"}
 	sealed := s.seal("refresh-token", aad.with(purposeRefresh))
 	if got, err := s.open(sealed, aad.with(purposeRefresh)); err != nil || got != "refresh-token" {
 		t.Fatalf("open = %q %v", got, err)
@@ -320,7 +320,7 @@ func TestSealBindsTheRowAndThePurpose(t *testing.T) {
 	for _, mutate := range []func(*GrantAAD){
 		func(a *GrantAAD) { a.TenantProjectID = objectids.ProjectIDFromTestNumber(2) }, func(a *GrantAAD) { a.GrantID = "h" },
 		func(a *GrantAAD) { a.Provider = "aha" }, func(a *GrantAAD) { a.TargetBindingID = "u" },
-		func(a *GrantAAD) { a.SubjectUserID = 8 }, func(a *GrantAAD) { a.AgentBindingID = "c" },
+		func(a *GrantAAD) { a.SubjectUserID = objectids.UserIDFromTestNumber(8) }, func(a *GrantAAD) { a.AgentBindingID = "c" },
 	} {
 		other := aad.with(purposeRefresh)
 		mutate(&other)

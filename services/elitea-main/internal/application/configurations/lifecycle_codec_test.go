@@ -10,7 +10,7 @@ import (
 
 func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.T) {
 	label := "PoV GitHub"
-	authorID := int32(3)
+	authorID := objectids.UserIDFromTestNumber(3)
 	want := CurrentConfigurationLifecycleIntent{
 		ID:        "9dab84e3-0da8-4efc-a33f-d6768a2eeed2",
 		Operation: CurrentConfigurationCreated,
@@ -49,7 +49,7 @@ func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.
 }
 
 func TestCurrentConfigurationLifecycleCodecRejectsContractDrift(t *testing.T) {
-	valid := `{"schema_version":1,"operation":"configuration_created","actor_id":3,"after":{"id":13,"uuid":"761da3f9-8aee-41ea-a9a5-dcaf09cb433f","project_id":"00000000-0000-0000-0000-000000000002","elitea_title":"title","type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":3,"data_available":true,"data":{}}}`
+	valid := `{"schema_version":1,"operation":"configuration_created","actor_id":"00000000-0000-0000-0000-000000000003","after":{"id":13,"uuid":"761da3f9-8aee-41ea-a9a5-dcaf09cb433f","project_id":"00000000-0000-0000-0000-000000000002","elitea_title":"title","type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":"00000000-0000-0000-0000-000000000003","data_available":true,"data":{}}}`
 	tests := map[string]string{
 		"unknown version": strings.Replace(valid, `"schema_version":1`, `"schema_version":2`, 1),
 		"missing data":    strings.Replace(valid, `,"data":{}`, ``, 1),
@@ -75,7 +75,7 @@ func TestCurrentConfigurationLifecycleCodecPreservesDataAvailability(t *testing.
 			intent := CurrentConfigurationLifecycleIntent{
 				ID:        "event",
 				Operation: CurrentConfigurationCreated,
-				ActorID:   3,
+				ActorID:   objectids.UserIDFromTestNumber(3),
 				After: &CurrentConfigurationLifecycleSnapshot{
 					ID: 13, UUID: "configuration", ProjectID: objectids.ProjectIDFromTestNumber(2),
 					EliteaTitle: "title", Type: "github", Section: "credentials",

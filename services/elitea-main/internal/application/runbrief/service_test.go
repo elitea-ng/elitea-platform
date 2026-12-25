@@ -162,7 +162,7 @@ func newTestService(completer *fakeCompleter, store *fakeStore, settings fakeSet
 
 func pendingStore(origin string) *fakeStore {
 	return &fakeStore{
-		chain: ChainBrief{RootExecutionID: testRoot, ProjectID: objectids.ProjectIDFromTestNumber(7), OwnerUserID: 3, Origin: origin,
+		chain: ChainBrief{RootExecutionID: testRoot, ProjectID: objectids.ProjectIDFromTestNumber(7), OwnerUserID: objectids.UserIDFromTestNumber(3), Origin: origin,
 			State: unattended.BriefPending, Failures: map[string]int{}},
 		links: map[string]*Result{testRoot: nil, testRun: nil},
 	}
@@ -191,7 +191,7 @@ func TestEnsureBriefWritesTheBriefOnceOnTheLowTierModel(t *testing.T) {
 	calls := completer.calls()
 	require.Len(t, calls, 1)
 	require.Equal(t, CompletionRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, Model: "small-model", System: briefSystemPrompt,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), Model: "small-model", System: briefSystemPrompt,
 		User: "<request>\nAdd a CSV export\n</request>", AttributionID: "run_brief:" + testRoot,
 		MaxTokens: briefMaxTokens,
 	}, calls[0])

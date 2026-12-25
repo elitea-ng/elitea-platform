@@ -19,7 +19,8 @@ package auditexport
 import (
 	"context"
 	"fmt"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // auditAccountTable is the account table an audit row's user id names.
@@ -35,10 +36,10 @@ const probeAuditAccountsSQL = `SELECT to_regclass($1) IS NOT NULL`
 // selectAuditAccountEmailsSQL reads the emails of the accounts $1 names, as
 // two arrays in id order (RowQuerier reads one row).
 const selectAuditAccountEmailsSQL = `
-SELECT coalesce(array_agg(u.id::bigint ORDER BY u.id), '{}'),
+SELECT coalesce(array_agg(u.id ORDER BY u.id), '{}'),
        coalesce(array_agg(u.email ORDER BY u.id), '{}')
   FROM public.auth_core__user u
- WHERE u.id = ANY($1::bigint[]) AND u.email IS NOT NULL`
+ WHERE u.id = ANY($1::uuid[]) AND u.email IS NOT NULL`
 
 // resolveAuditActorEmails is the admin_audit stream's prepare step: it sets
 // the email of every event whose actor is a user to that account's current
@@ -60,17 +61,18 @@ func resolveAuditActorEmails(ctx context.Context, db RowQuerier, events []Event)
 	return nil
 }
 
-// auditActorUserIDs is the distinct user ids the batch's actors name.
-func auditActorUserIDs(events []Event) []int64 {
-	seen := map[int64]bool{}
-	ids := []int64{}
+// auditActorUserIDs is the distinct user ids the batch's actors name. A person
+// of a row written before the switch has no id here.
+func auditActorUserIDs(events []Event) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
+	ids := []objectids.UserID{}
 	for i := range events {
 		actor := events[i].Actor
 		if actor.Type != "user" {
 			continue
 		}
-		id, err := strconv.ParseInt(actor.ID, 10, 64)
-		if err != nil || seen[id] {
+		id, ok := objectids.Param[objectids.UserID](actor.ID)
+		if !ok || seen[id] {
 			continue
 		}
 		seen[id] = true
@@ -81,7 +83,7 @@ func auditActorUserIDs(events []Event) []int64 {
 
 // auditAccountEmails maps each live account of ids (as the actor id string)
 // to its email. An absent account table maps nothing.
-func auditAccountEmails(ctx context.Context, db RowQuerier, ids []int64) (map[string]string, error) {
+func auditAccountEmails(ctx context.Context, db RowQuerier, ids []objectids.UserID) (map[string]string, error) {
 	var present bool
 	if err := db.QueryRow(ctx, probeAuditAccountsSQL, auditAccountTable).Scan(&present); err != nil {
 		return nil, fmt.Errorf("probe the account table: %w", err)
@@ -91,7 +93,7 @@ func auditAccountEmails(ctx context.Context, db RowQuerier, ids []int64) (map[st
 		return emails, nil
 	}
 	var (
-		found     []int64
+		found     []objectids.UserID
 		addresses []string
 	)
 	if err := db.QueryRow(ctx, selectAuditAccountEmailsSQL, ids).Scan(&found, &addresses); err != nil {
@@ -101,7 +103,7 @@ func auditAccountEmails(ctx context.Context, db RowQuerier, ids []int64) (map[st
 		return nil, fmt.Errorf("read the actors' emails: %d ids for %d emails", len(found), len(addresses))
 	}
 	for i, id := range found {
-		emails[strconv.FormatInt(id, 10)] = addresses[i]
+		emails[id.String()] = addresses[i]
 	}
 	return emails, nil
 }

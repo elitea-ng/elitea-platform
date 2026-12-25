@@ -272,7 +272,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
  AND target_mapping.participant_id = sqlc.arg(target_participant_id)::integer
@@ -1370,7 +1370,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
 JOIN chat_participants AS target_participant
@@ -1419,7 +1419,7 @@ LEFT JOIN LATERAL (
                    'type', 'application',
                    'name', application_participant.meta ->> 'name',
                    'description', COALESCE(application_participant.meta ->> 'description', ''),
-                   'author_id', sqlc.arg(actor_user_id)::bigint,
+                   'author_id', sqlc.arg(actor_user_id)::uuid,
                    'participant_id', application_participant.id,
                    'project_id', sqlc.arg(project_id)::uuid,
                    'settings', jsonb_build_object(
@@ -2154,7 +2154,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
                       AND historical_context.context_type = 'support_assistant_context'
                       AND jsonb_typeof(historical_context.context_data) = 'object'
                       AND historical_context.context_data ->> 'user_id'
-                          = sqlc.arg(actor_user_id)::bigint::text
+                          = sqlc.arg(actor_user_id)::uuid::text
                       AND historical_context.context_data ->> 'project_id'
                           = sqlc.arg(project_id)::uuid::text
                       AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
@@ -2295,7 +2295,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -2307,8 +2307,8 @@ JOIN LATERAL (
 ) AS question_text ON TRUE
 WHERE response.uuid = sqlc.arg(response_message_id)::uuid
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
-      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
+      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -2391,7 +2391,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -2414,8 +2414,8 @@ WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
-      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
+      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -2472,7 +2472,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 LEFT JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -2501,8 +2501,8 @@ WHERE conversation.id = sqlc.arg(conversation_id)
   AND NOT (response.meta ? 'authorization_requests')
   AND NOT (response.meta ? 'fanout_parked_v1')
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
-      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
+      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -2548,8 +2548,8 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'authorization_requests')
       AND NOT (response.meta ? 'fanout_parked_v1')
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
       )
       AND (
           (
@@ -2665,8 +2665,8 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
       )
       AND (
           (
@@ -2738,7 +2738,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -2770,8 +2770,8 @@ WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
-      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
+      OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -2895,8 +2895,8 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
       )
       AND (
           (
@@ -2973,8 +2973,8 @@ WITH resolved AS MATERIALIZED (
     WHERE conversation.id = sqlc.arg(conversation_id)
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
       )
     FOR UPDATE OF question
 ), target AS (
@@ -3033,8 +3033,8 @@ WITH resolved AS MATERIALIZED (
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND NOT response.is_streaming
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
       )
       AND (
           (
@@ -3174,7 +3174,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+     AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = sqlc.arg(target_participant_id)::integer
@@ -3600,7 +3600,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+     AND author_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = sqlc.arg(target_participant_id)::integer
@@ -3764,7 +3764,7 @@ WITH resolved AS MATERIALIZED (
                           AND historical_context.context_type = 'support_assistant_context'
                           AND jsonb_typeof(historical_context.context_data) = 'object'
                           AND historical_context.context_data ->> 'user_id'
-                              = sqlc.arg(actor_user_id)::bigint::text
+                              = sqlc.arg(actor_user_id)::uuid::text
                           AND historical_context.context_data ->> 'project_id'
                               = sqlc.arg(project_id)::uuid::text
                           AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb

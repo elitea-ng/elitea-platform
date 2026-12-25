@@ -24,8 +24,8 @@ const (
 // person, so a retried pass or a second click never repeats it: the uuid is
 // derived from the key and a conflict is ignored. projectID is the project the
 // notification belongs to.
-func Notify(ctx context.Context, db DB, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
-	if userID <= 0 || !projectID.Valid() {
+func Notify(ctx context.Context, db DB, key string, projectID objectids.ProjectID, userID objectids.UserID, eventType notifications.EventType, meta map[string]any) error {
+	if !userID.Valid() || !projectID.Valid() {
 		return nil
 	}
 	encoded, err := json.Marshal(meta)
@@ -53,18 +53,18 @@ func notificationUUID(key string) string {
 
 // OwnersOf lists the people to tell about an agent: the person who hired it and
 // the business and technical owners of its registry row.
-func OwnersOf(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, installedBy int64) []int64 {
-	seen := map[int64]bool{}
-	var out []int64
-	add := func(id *int64) {
-		if id != nil && *id > 0 && !seen[*id] {
+func OwnersOf(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, installedBy objectids.UserID) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
+	add := func(id *objectids.UserID) {
+		if id != nil && id.Valid() && !seen[*id] {
 			seen[*id] = true
 			out = append(out, *id)
 		}
 	}
 	hirer := installedBy
 	add(&hirer)
-	var business, technical *int64
+	var business, technical *objectids.UserID
 	if err := db.QueryRow(ctx, `
 SELECT business_owner_id, technical_owner_id FROM elitea_lifecycle.agent_registry
 WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID).Scan(&business, &technical); err == nil {

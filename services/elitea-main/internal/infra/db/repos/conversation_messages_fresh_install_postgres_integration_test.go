@@ -86,7 +86,7 @@ func seedFreshInstallTranscript(t *testing.T, pool *pgxpool.Pool, content string
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, 1, now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
@@ -94,7 +94,7 @@ RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != 
 	var participantID int
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb)
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
 RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}

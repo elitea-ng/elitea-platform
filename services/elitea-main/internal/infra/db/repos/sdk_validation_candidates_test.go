@@ -290,7 +290,7 @@ func currentSDKValidationCandidateFixture() configurationapp.CurrentSDKValidatio
 		SchemaID:              "elitea.configuration.github",
 		SchemaRevision:        "schema-v1",
 		SchemaDigest:          runtimedomain.SHA256([]byte("schema")),
-		CreatedBy:             "13",
+		CreatedBy:             "00000000-0000-0000-0000-000000000013",
 	}
 }
 

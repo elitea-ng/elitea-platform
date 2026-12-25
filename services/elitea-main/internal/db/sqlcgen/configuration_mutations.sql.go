@@ -211,7 +211,7 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     $3::text::uuid,
     $4::bigint,
     $5::text,
-    $6::integer,
+    $6,
     $7::json,
     $8::bytea
 )
@@ -223,7 +223,7 @@ type InsertConfigurationLifecycleEventParams struct {
 	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
 	Revision          int64               `db:"revision" json:"revision"`
 	Operation         string              `db:"operation" json:"operation"`
-	ActorID           int32               `db:"actor_id" json:"actor_id"`
+	ActorID           objectids.UserID    `db:"actor_id" json:"actor_id"`
 	SanitizedSnapshot []byte              `db:"sanitized_snapshot" json:"sanitized_snapshot"`
 	SnapshotDigest    []byte              `db:"snapshot_digest" json:"snapshot_digest"`
 }

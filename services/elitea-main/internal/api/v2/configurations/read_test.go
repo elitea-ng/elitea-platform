@@ -188,7 +188,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	reader := &currentConfigurationReaderStub{
 		get: func(_ context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
 			if projectID != objectids.ProjectIDFromTestNumber(7) {
-				t.Fatalf("project id = %d, want 7", projectID)
+				t.Fatalf("project id = %s, want 7", projectID)
 			}
 			if configurationID == 404 {
 				return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound

@@ -17,13 +17,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
 )
 
-const (
-	heldUserID    = 9001
-	heldSurrogate = "0b6a1f3e-58c2-4d71-9e4a-2f7c3d8b1a60"
-)
+const heldSurrogate = "0b6a1f3e-58c2-4d71-9e4a-2f7c3d8b1a60"
+
+var heldUserID = objectids.UserIDFromTestNumber(9001)
 
 func issueSubject(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -34,7 +34,7 @@ INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES 
 }
 
 // placeHold writes an active hold as Main's retention repository does.
-func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) int64 {
+func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID int64, userID objectids.UserID) string {
 	t.Helper()
 	null := func(n int64) any {
 		if n == 0 {
@@ -42,10 +42,16 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 		}
 		return n
 	}
-	var id int64
+	nullUser := func(u objectids.UserID) any {
+		if u.IsZero() {
+			return nil
+		}
+		return u
+	}
+	var id string
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_id, reason, created_by)
-VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, null(projectID), null(agentID), null(userID)).Scan(&id); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_guid, reason, created_by)
+VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id::text`, scope, null(projectID), null(agentID), nullUser(userID)).Scan(&id); err != nil {
 		t.Fatalf("place %s hold: %v", scope, err)
 	}
 	return id
@@ -53,21 +59,21 @@ VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, null(projectID), n
 
 // placeProjectHold writes an active project hold of a project after the switch:
 // the project is named by its GUID (shared 0432).
-func placeProjectHold(t *testing.T, pool *pgxpool.Pool, project string) int64 {
+func placeProjectHold(t *testing.T, pool *pgxpool.Pool, project string) string {
 	t.Helper()
-	var id int64
+	var id string
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
-VALUES ('project', $1, 'matter 17', 1) RETURNING id`, project).Scan(&id); err != nil {
+VALUES ('project', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id::text`, project).Scan(&id); err != nil {
 		t.Fatalf("place project hold: %v", err)
 	}
 	return id
 }
 
-func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
+func releaseHold(t *testing.T, pool *pgxpool.Pool, id string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'closed' WHERE id = $1`, id); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id::text = $1`, id); err != nil {
 		t.Fatalf("release hold: %v", err)
 	}
 }
@@ -138,10 +144,10 @@ func TestProjectHoldPinsOnlyItsProject(t *testing.T) {
 	insertEpochKeyed(t, pool, "23", 2, 3, ago(600), []holdKey{{seq: 2, column: "agent_id", value: int64(43)}})
 	head := insertEpoch(t, pool, "23", 3, 1, ago(1))
 	setHead(t, pool, "23", 3, 1, head)
-	placeHold(t, pool, "project", 21, 0, 0)
-	placeHold(t, pool, "agent", 23, 43, 0)
+	placeHold(t, pool, "project", 21, 0, objectids.UserID{})
+	placeHold(t, pool, "agent", 23, 43, objectids.UserID{})
 	// The same agent in another project pins nothing here.
-	placeHold(t, pool, "agent", 22, 42, 0)
+	placeHold(t, pool, "agent", 22, 42, objectids.UserID{})
 
 	stats, err := newSweeper(t, pool, nil, Config{}).Sweep(ctx)
 	if err != nil || stats.Pinned != 3 || stats.Deleted != 3+3+3+3+3 {
@@ -194,8 +200,8 @@ func TestHoldPlacedBetweenBatchesStopsTheDeletion(t *testing.T) {
 	ctx := context.Background()
 	insertEpochKeyed(t, pool, "31", 1, 10, ago(500), []holdKey{{seq: 1, column: "agent_id", value: int64(77)}})
 	setHead(t, pool, "31", 2, 0, nil)
-	var hold int64
-	store := &pinAfterFirstCommit{Pool: pool, place: func() { hold = placeHold(t, pool, "agent", 31, 77, 0) }}
+	var hold string
+	store := &pinAfterFirstCommit{Pool: pool, place: func() { hold = placeHold(t, pool, "agent", 31, 77, objectids.UserID{}) }}
 	s, err := New(store, openGate, retentionpolicy.NewPlatformReader(pool, retentionpolicy.ClassSecuritySignal), Config{BatchSize: 4}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +320,7 @@ func TestLinkAfterAPinnedEpochIsKept(t *testing.T) {
 	insertEpochKeyed(t, pool, "51", 3, 3, ago(500), []holdKey{linkFirst})
 	head := insertEpochKeyed(t, pool, "51", 4, 2, ago(1), []holdKey{linkFirst})
 	setHead(t, pool, "51", 4, 2, head)
-	hold := placeHold(t, pool, "agent", 51, 5, 0)
+	hold := placeHold(t, pool, "agent", 51, 5, objectids.UserID{})
 
 	stats, err := newSweeper(t, pool, nil, Config{BatchSize: 2}).Sweep(ctx)
 	if err != nil || stats.Deleted != 3+3 || stats.Epochs != 2 || stats.Pinned != 1 || !stats.Drained {

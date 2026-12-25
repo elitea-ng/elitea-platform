@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -62,7 +63,7 @@ var ErrInvalidBinding = errors.New("identityrepo: a provider binding needs a key
 // is idempotent. The caller holds the subject's advisory lock and has just
 // created or verified the link, so a stale binding row of the same key (left
 // where the foreign key could not be added) is taken over.
-func BindLink(ctx context.Context, tx pgx.Tx, binding ProviderBinding, userID int, providerRef string) error {
+func BindLink(ctx context.Context, tx pgx.Tx, binding ProviderBinding, userID objectids.UserID, providerRef string) error {
 	if !binding.Valid() {
 		return ErrInvalidBinding
 	}
@@ -81,7 +82,7 @@ func BindLink(ctx context.Context, tx pgx.Tx, binding ProviderBinding, userID in
 // (userID, fromRef) has, and reports how many it copied. oidc-relink uses it
 // when it replaces a subject: the same provider re-created the user, so the new
 // subject is bound where the old one was.
-func CopyLinkBindings(ctx context.Context, tx pgx.Tx, userID int, fromRef, toRef string) (int64, error) {
+func CopyLinkBindings(ctx context.Context, tx pgx.Tx, userID objectids.UserID, fromRef, toRef string) (int64, error) {
 	tag, err := tx.Exec(ctx,
 		`INSERT INTO elitea_auth.identity_bindings (provider_ref, provider_key, issuer, user_id)
 		 SELECT $3, provider_key, issuer, user_id
@@ -109,7 +110,7 @@ const providerIssuerSQL = `btrim(CASE provider.kind
 // oidc-relink uses it for a subject ADDED to an account with no OIDC link.
 // With no enabled stored provider the link stays unbound, which the
 // environment provider binds on the next sign-in.
-func BindLinkToEnabledProvider(ctx context.Context, tx pgx.Tx, userID int, providerRef string) (bool, error) {
+func BindLinkToEnabledProvider(ctx context.Context, tx pgx.Tx, userID objectids.UserID, providerRef string) (bool, error) {
 	tag, err := tx.Exec(ctx,
 		`INSERT INTO elitea_auth.identity_bindings (provider_ref, provider_key, issuer, user_id)
 		 SELECT $2, provider.provider_key, `+providerIssuerSQL+`, $1
@@ -139,7 +140,7 @@ func BindLinkToEnabledProvider(ctx context.Context, tx pgx.Tx, userID int, provi
 // So a provider repointed after the upgrade never takes an unbound link; a
 // super_admin re-binds those with the rebind route's from_unbound.
 func BindUnboundLinkToUnchangedProvider(
-	ctx context.Context, tx pgx.Tx, binding ProviderBinding, userID int, providerRef string,
+	ctx context.Context, tx pgx.Tx, binding ProviderBinding, userID objectids.UserID, providerRef string,
 ) (bool, error) {
 	if !binding.Valid() || binding.Environment() {
 		return false, nil

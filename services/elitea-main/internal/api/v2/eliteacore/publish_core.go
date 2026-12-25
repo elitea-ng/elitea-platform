@@ -103,7 +103,7 @@ func versionNameTaken(rule, issue string) *agentlifecycle.PublishRefusal {
 
 // publishPrecheck verifies the version and runs the publish checks. It
 // answers the application of the version and its author.
-func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, versionID objectids.ApplicationVersionID, versionName, category string, validation publishValidation) (objectids.ApplicationID, int, *agentlifecycle.PublishRefusal) {
+func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, versionID objectids.ApplicationVersionID, versionName, category string, validation publishValidation) (objectids.ApplicationID, objectids.UserID, *agentlifecycle.PublishRefusal) {
 	// Verify version exists and is not 'base'
 	//
 	// `author_id` rides along for the attribution the published row carries.
@@ -112,17 +112,17 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 	// where there is one (publishActorID below).
 	var appID objectids.ApplicationID
 	var vName, vStatus, agentType string
-	var vAuthorID int
+	var vAuthorID objectids.UserID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT application_id, name, status, COALESCE(agent_type, ''), COALESCE(author_id, 0) FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&appID, &vName, &vStatus, &agentType, &vAuthorID)
+		`SELECT application_id, name, status, COALESCE(agent_type, ''), COALESCE(author_id, '00000000-0000-0000-0000-000000000000'::uuid) FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&appID, &vName, &vStatus, &agentType, &vAuthorID)
 	if err != nil {
-		return objectids.ApplicationID{}, 0, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
+		return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
 	if agentType == "pipeline" {
-		return objectids.ApplicationID{}, 0, refuse(http.StatusBadRequest, map[string]any{"error": "pipeline_not_publishable", "msg": "pipeline agents cannot be published"})
+		return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusBadRequest, map[string]any{"error": "pipeline_not_publishable", "msg": "pipeline agents cannot be published"})
 	}
 	if vStatus == "published" {
-		return objectids.ApplicationID{}, 0, refuse(http.StatusConflict, map[string]any{"error": "version is already published"})
+		return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusConflict, map[string]any{"error": "version is already published"})
 	}
 
 	// Pre-check: does a version with this name already exist for this application?
@@ -131,7 +131,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 		`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE application_id = $1 AND name = $2)`, s),
 		appID, versionName).Scan(&nameExists) // failure leaves nameExists=false, safe to continue
 	if nameExists {
-		return objectids.ApplicationID{}, 0, versionNameTaken("version_name_exists_in_source", "version name already exists")
+		return objectids.ApplicationID{}, objectids.UserID{}, versionNameTaken("version_name_exists_in_source", "version name already exists")
 	}
 
 	// Validate category if provided
@@ -141,7 +141,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 		"Elitea": true, "Epam": true, "Other": true,
 	}
 	if category != "" && !validCategories[category] {
-		return objectids.ApplicationID{}, 0, refuse(http.StatusUnprocessableEntity, map[string]any{
+		return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusUnprocessableEntity, map[string]any{
 			"error": "validation_failed",
 			"validation_result": map[string]any{
 				"issues": []map[string]any{
@@ -170,7 +170,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 		if modelProjID, ok := llmSettings["model_project_id"]; ok && modelProjID != nil {
 			mpid := fmt.Sprintf("%v", modelProjID)
 			if mpid != publicProjID {
-				return objectids.ApplicationID{}, 0, refuse(http.StatusBadRequest, map[string]any{"error": "llm_not_shared"})
+				return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusBadRequest, map[string]any{"error": "llm_not_shared"})
 			}
 			// The model IS the catalogue's — and the catalogue's own models are
 			// no longer one set. A platform model carries a GRANT, and a
@@ -179,7 +179,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 			// Same code, because it is the same finding; the `msg` names the
 			// scope that was found. See publish_model_grant.go.
 			if refusal := h.publishGrantRefusal(ctx, llmSettings); refusal != "" {
-				return objectids.ApplicationID{}, 0, refuse(http.StatusBadRequest, map[string]any{
+				return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusBadRequest, map[string]any{
 					"error": "llm_not_shared", "msg": refusal,
 				})
 			}
@@ -205,7 +205,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 				}
 			}
 			valResult["issues"] = issues
-			return objectids.ApplicationID{}, 0, refuse(http.StatusUnprocessableEntity, map[string]any{
+			return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusUnprocessableEntity, map[string]any{
 				"error":             "validation_failed",
 				"validation_result": valResult,
 			})
@@ -221,7 +221,7 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID string, vers
 		// its own expiry — see publish_validation_token.go.
 		if verdict := verifyPublishValidationToken(validation.token, versionID,
 			h.publishTokenContentHash(ctx, s, versionID), time.Now()); verdict != publishTokenValid {
-			return objectids.ApplicationID{}, 0, refuse(http.StatusBadRequest, map[string]any{
+			return objectids.ApplicationID{}, objectids.UserID{}, refuse(http.StatusBadRequest, map[string]any{
 				"error": "validation_token_invalid",
 				"msg":   publishTokenRefusal(verdict),
 			})
@@ -239,9 +239,9 @@ type publishWrite struct {
 	category          string
 	// publishedBy is the meta.published_by of the published row; absent
 	// when hasPublisher is false.
-	publishedBy    int64
+	publishedBy    objectids.UserID
 	hasPublisher   bool
-	releaseActorID int64
+	releaseActorID objectids.UserID
 	// releaseNotes is what changed in this version, for the Marketplace
 	// listing (ADR-0051 decision 2). Optional.
 	releaseNotes string
@@ -494,7 +494,7 @@ func (h *Handler) PrecheckCandidate(ctx context.Context, candidate agentlifecycl
 	}
 	appID, _, refusal := h.publishPrecheck(ctx, s, projectID, candidate.VersionID,
 		candidate.VersionName, candidate.Category,
-		publishValidation{callerID: strconv.FormatInt(candidate.PublisherID, 10)})
+		publishValidation{callerID: candidate.PublisherID.String()})
 	if refusal != nil {
 		return refusal
 	}
@@ -529,7 +529,7 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 	outcome, refusal := h.publishTx(ctx, tx, publishWrite{
 		schema: s, projectID: projectID, appID: appID, versionID: versionID,
 		versionName: candidate.VersionName, category: candidate.Category,
-		publishedBy: candidate.PublisherID, hasPublisher: candidate.PublisherID > 0,
+		publishedBy: candidate.PublisherID, hasPublisher: candidate.PublisherID.Valid(),
 		releaseActorID: candidate.PublisherID, releaseNotes: candidate.ReleaseNotes,
 	})
 	if refusal != nil {

@@ -22,7 +22,7 @@ import (
 func TestPostgresLocalTurnFloorRoutesAndSequencesAgents(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4531
+	var user = objectids.UserIDFromTestNumber(4531)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -65,7 +65,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		floor.Agents[1] != (localturn.FloorAgent{ParticipantID: reviewer, Name: "Reviewer", Executor: "cloud", ApplicationID: objectids.ApplicationIDFromTestNumber(7)}) {
 		t.Fatalf("floor agents = %+v", floor.Agents)
 	}
-	if _, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(987651), conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's floor read = %v, want ErrNotFound", err)
 	}
 
@@ -79,7 +79,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		t.Fatal(err)
 	}
 	service.WithFloor()
-	credential := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
+	credential := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
 	request := func(question string, participant int64) localturn.StartRequest {
 		return localturn.StartRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: credential.TokenID, NativeClientID: credential.NativeClientID,

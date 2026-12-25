@@ -1,6 +1,10 @@
 package securitycontext
 
-import "context"
+import (
+	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // RunAuthority is the explicit authority of an unattended governed run
 // (ADR-0039, issue #1122): the mandate attached to a pipeline schedule, an
@@ -15,7 +19,7 @@ type RunAuthority struct {
 	MandateEpoch int64
 	// SubjectUserID is the mandate's subject user; 0 for an autonomous
 	// mandate, whose run has no subject principal.
-	SubjectUserID int64
+	SubjectUserID objectids.UserID
 	// AgentBindingID is the agent binding the mandate names, as the
 	// fire-time check read it. An index schedule freezes its toolkit's
 	// credential under it (#1473). Admission still re-reads the binding.

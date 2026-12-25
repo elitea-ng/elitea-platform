@@ -9,10 +9,11 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -50,7 +51,7 @@ func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 		projectprovisioning.WithCredentialChanges(changes))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Vault Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vault Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

@@ -9,11 +9,13 @@ package scimclient
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,7 +29,7 @@ func TestABearerSecretAuthenticatesAndIsStoredOnlyAsAHash(t *testing.T) {
 	store := NewStore(pool, 0)
 	ctx := context.Background()
 
-	creator := 7
+	creator := objectids.UserIDFromTestNumber(7)
 	issued, err := store.Create(ctx, "  Entra ID  ", MethodBearer, nil, &creator)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(issued.Secret, PrefixBearerSecret))
@@ -144,7 +146,7 @@ func TestARevokedClientNoLongerAuthenticates(t *testing.T) {
 	token, _, err := store.IssueAccessToken(ctx, oauth.Client.ClientID, oauth.Secret)
 	require.NoError(t, err)
 
-	for _, id := range []int64{bearer.Client.ID, oauth.Client.ID} {
+	for _, id := range []objectids.ScimClientID{bearer.Client.ID, oauth.Client.ID} {
 		revoked, err := store.Revoke(ctx, id)
 		require.NoError(t, err)
 		require.NotNil(t, revoked.RevokedAt)

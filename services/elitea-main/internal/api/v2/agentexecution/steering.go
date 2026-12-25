@@ -175,7 +175,7 @@ func (handler *steeringHandler) queue(writer http.ResponseWriter, request *http.
 		return
 	}
 	target.TargetCallID = targetCallID
-	limitKey := "actor:" + strconv.FormatInt(target.ActorUserID, 10)
+	limitKey := "actor:" + target.ActorUserID.String()
 	if admitted, retry := handler.limiter.Take(limitKey); !admitted {
 		writer.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
 		writeJSON(writer, http.StatusTooManyRequests, map[string]any{
@@ -342,7 +342,7 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 	auditProject := target.ProjectID
 	handler.audit.Record(context.WithoutCancel(request.Context()), audit.Event{
 		Timestamp:  handler.now().UTC(),
-		UserID:     audit.ID(target.ActorUserID),
+		UserGUID:   audit.UserGUID(target.ActorUserID),
 		ProjectID:  &auditProject,
 		EventType:  audit.EventTypeChat,
 		Action:     action,

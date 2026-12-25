@@ -25,19 +25,19 @@ func TestListReservedDomainSignInAccountsFindsSynthesizedPeopleOnly(t *testing.T
 
 	mustExec(t, ctx, pool, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-	(101, 'alice@centry.user', 'alice'),
-	(102, 'system@centry.user', 'system'),
-	(103, 'system_user_7@centry.user', 'project 7'),
-	(104, 'bob@example.test', 'bob'),
-	(105, 'Carol@CENTRY.user', 'carol'),
-	(106, 'unlinked@centry.user', 'unlinked')`)
+	('00000000-0000-0000-0000-000000000101', 'alice@centry.user', 'alice'),
+	('00000000-0000-0000-0000-000000000102', 'system@centry.user', 'system'),
+	('00000000-0000-0000-0000-000000000103', 'system_user_7@centry.user', 'project 7'),
+	('00000000-0000-0000-0000-000000000104', 'bob@example.test', 'bob'),
+	('00000000-0000-0000-0000-000000000105', 'Carol@CENTRY.user', 'carol'),
+	('00000000-0000-0000-0000-000000000106', 'unlinked@centry.user', 'unlinked')`)
 	mustExec(t, ctx, pool, `
 INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES
-	(101, 'alice'),
-	(102, 'system-link'),
-	(103, 'project-link'),
-	(104, 'bob'),
-	(105, 'carol')`)
+	('00000000-0000-0000-0000-000000000101', 'alice'),
+	('00000000-0000-0000-0000-000000000102', 'system-link'),
+	('00000000-0000-0000-0000-000000000103', 'project-link'),
+	('00000000-0000-0000-0000-000000000104', 'bob'),
+	('00000000-0000-0000-0000-000000000105', 'carol')`)
 
 	found, err := ListReservedDomainSignInAccounts(ctx, pool)
 	if err != nil {

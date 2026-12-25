@@ -3,13 +3,13 @@ package auditexport
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -20,7 +20,7 @@ import (
 func TestARedriveKeepsThePseudonymOfTheSignalActorAndTheAcknowledger(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	const userID = int64(41)
+	var userID = objectids.UserIDFromTestNumber(41)
 	var surrogate string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
@@ -29,7 +29,7 @@ func TestARedriveKeepsThePseudonymOfTheSignalActorAndTheAcknowledger(t *testing.
 	}); err != nil {
 		t.Fatal(err)
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 
 	// The identified forms decision 7 stores: the user id, no surrogate.
 	signal := Event{Schema: SchemaVersion, EventID: uuid.NewString(), Time: time.Now().UTC().Format(time.RFC3339Nano),
@@ -69,7 +69,7 @@ func TestARedriveKeepsThePseudonymOfTheSignalActorAndTheAcknowledger(t *testing.
 		t.Fatalf("a person with no mapping is %q, want %q", got, unknownID)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 9999`).Scan(&rows); err != nil || rows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000009999'`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("the re-drive made %d mapping rows for a person with none (%v)", rows, err)
 	}
 }

@@ -288,7 +288,7 @@ func TestCurrentConfigurationsRepositoryWritesExactMutableColumns(t *testing.T) 
 	meta := map[string]any{"owner": "team"}
 	label := "github-team"
 	logs := "ok"
-	authorID := int32(42)
+	authorID := objectids.UserIDFromTestNumber(42)
 	created, err := repository.Create(context.Background(), configurationapp.CurrentConfigurationCreate{
 		UUID: "00000000-0000-0000-0000-000000000021", ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &label,
 		EliteaTitle: "github-team", Type: "github", Section: "credentials", Data: data, Meta: meta,
@@ -399,7 +399,7 @@ func newCurrentConfigurationsRepositoryForTest(t *testing.T, projects projectSto
 func currentConfigurationRow(projectID, configurationID int32) sqlcgen.GetCurrentConfigurationRow {
 	label := "team"
 	statusLogs := "healthy"
-	authorID := int32(42)
+	authorID := objectids.UserIDFromTestNumber(42)
 	createdAt := time.Date(2026, 7, 22, 10, 0, 0, 0, time.UTC)
 	updatedAt := createdAt.Add(time.Minute)
 	return sqlcgen.GetCurrentConfigurationRow{
@@ -562,14 +562,14 @@ func (s *currentConfigurationQueriesStub) DeleteCurrentConfiguration(_ context.C
 // and read 0 as "no viewer", because a NULL parameter would make every
 // comparison NULL and hide the whole page.
 func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t *testing.T) {
-	viewer := int32(11)
+	viewer := objectids.UserIDFromTestNumber(11)
 	for name, test := range map[string]struct {
-		viewerID *int32
+		viewerID *objectids.UserID
 		want     int32
 	}{
 		"a browser user narrows the page": {viewerID: &viewer, want: 11},
 		"an absent viewer reads it whole": {want: 0},
-		"a non-positive id is not a user": {viewerID: func() *int32 { zero := int32(0); return &zero }(), want: 0},
+		"an empty id is not a user":       {viewerID: &objectids.UserID{}, want: 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			queries := &currentConfigurationQueriesStub{currentCount: 1}

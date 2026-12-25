@@ -87,7 +87,7 @@ func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question provider
 		return fmt.Errorf("provider chat history: project %s: %w", question.ProjectID, err)
 	}
 	if question.Source == "" || question.ChatKey == "" || question.InvocationID == "" ||
-		question.UserID <= 0 || !question.ToolkitID.Valid() {
+		!question.UserID.Valid() || !question.ToolkitID.Valid() {
 		return errors.New("provider chat history: a source, a conversation key, a toolkit, an invocation and a caller are required")
 	}
 
@@ -190,7 +190,7 @@ func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat
 	if err != nil {
 		return false, fmt.Errorf("provider chat history: project %s: %w", answer.ProjectID, err)
 	}
-	if answer.Source == "" || answer.InvocationID == "" || answer.UserID <= 0 {
+	if answer.Source == "" || answer.InvocationID == "" || !answer.UserID.Valid() {
 		return false, errors.New("provider chat history: a source, an invocation and a caller are required")
 	}
 

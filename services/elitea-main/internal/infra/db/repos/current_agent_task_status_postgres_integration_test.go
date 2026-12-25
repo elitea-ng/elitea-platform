@@ -91,7 +91,7 @@ func TestPostgresCurrentAgentTaskStatusReportsEveryLifecyclePhase(t *testing.T) 
 			state, err := repository.ReadCurrentAgentTaskState(
 				t.Context(),
 				agentexecutionapp.CurrentAgentTaskStatusRequest{
-					ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: responseMessageID,
 				},
 			)
 			if err != nil {
@@ -128,10 +128,10 @@ func TestPostgresCurrentAgentTaskStatusRefusesAForeignActorAndAnUnknownID(t *tes
 	}
 	for name, request := range map[string]agentexecutionapp.CurrentAgentTaskStatusRequest{
 		"another user": {
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 12, ResponseMessageID: responseMessageID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(12), ResponseMessageID: responseMessageID,
 		},
 		"unknown response": {
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 			ResponseMessageID: "30000000-0000-4000-8000-000000000999",
 		},
 	} {
@@ -179,7 +179,7 @@ WHERE binding.client_message_id = $1`, responseMessageID).Scan(&jobs); err != ni
 		t.Fatal(err)
 	}
 	request := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: responseMessageID,
 	}
 	state, err := statusRepository.ReadCurrentAgentTaskState(t.Context(), request)
 	if err != nil {
@@ -196,7 +196,7 @@ WHERE binding.client_message_id = $1`, responseMessageID).Scan(&jobs); err != ni
 	outcome, err := cancelRepository.CancelCurrentAgent(
 		t.Context(),
 		agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: responseMessageID,
 		},
 	)
 	if err != nil {

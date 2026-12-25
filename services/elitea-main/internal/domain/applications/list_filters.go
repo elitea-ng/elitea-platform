@@ -29,9 +29,6 @@ func (req *ListRequest) ValidateList() error {
 	if len(req.IDs) > 100 {
 		return apierr.BadRequest("ids accepts at most 100 entries")
 	}
-	if req.AuthorID < 0 || req.AuthorID > 2147483647 {
-		return apierr.BadRequest("invalid author_id")
-	}
 	if len(req.Search) > 1024 || len(req.Tags) > 12800 || len(strings.Split(req.Tags, ",")) > 100 {
 		return apierr.BadRequest("search or tags exceed supported bounds")
 	}

@@ -13,13 +13,13 @@ package syncretention
 //     (NOTIFICATION_RETENTION_DAYS). Unseen ones are kept, however old. A
 //     window of 0 keeps seen notifications forever and skips this job only.
 //  2. Deferred erasure: deletes the notifications of people whose account
-//     is gone (a positive user_id with no public.auth_core__user row; a
-//     NULL or non-positive user_id is never treated as a deleted person). The account delete removes
+//     is gone (a user_id with no public.auth_core__user row; a
+//     NULL or nil user_id is never treated as a deleted person). The account delete removes
 //     them in its own transaction; what is left is what a hold kept, and
 //     it goes here once the hold is released.
 //  3. Deferred sender removal: removes meta.sender_user_id and meta.sender
 //     from notifications that name a person whose account is gone and whom
-//     no `user` hold names (centry.notification_user_held).
+//     no `user` hold names.
 //
 // Each delete writes its sync tombstone through elitea-main's 0144
 // trigger, so clients drop the row. Until elitea-main has applied 0325 the
@@ -49,7 +49,9 @@ const notificationAgeSQL = `
 	     WHERE n.is_seen
 	       AND n.created_at < $1
 	       AND (n.created_at, n.id) > ($2::timestamptz, $3::bigint)
-	       AND NOT centry.notification_held(n.project_id, n.user_id)
+	       AND NOT (centry.notification_held(n.project_id, NULL::bigint) OR EXISTS (
+	           SELECT 1 FROM elitea_runtime.legal_holds AS lh
+	            WHERE lh.scope = 'user' AND lh.user_guid = n.user_id AND lh.released_at IS NULL))
 	     ORDER BY n.created_at, n.id
 	     LIMIT $4
 	       FOR UPDATE SKIP LOCKED
@@ -64,20 +66,20 @@ const notificationAgeSQL = `
 	  FROM gone`
 
 // notificationOrphanSQL deletes at most $1 unheld notifications of people
-// whose account is gone. Only a row addressed to a real person id (> 0) can
-// be an orphan: a NULL or non-positive user_id (a legacy or system row)
+// whose account is gone. Only a row addressed to a person can be an orphan:
+// a NULL or nil user_id (a system row)
 // names nobody who was deleted and is never touched. A platform row
 // (project NULL, or 0 from an older release) is deleted only on that same
-// test: when its positive user id has no account any more.
+// test: when its user id has no account any more.
 //
 // The gone ids are found first, by stepping through the distinct user ids
 // on 0144's (user_id, sync_at, id) index (one index probe per person, not a
 // read of every row), and only their rows meet the per-row hold test.
 const notificationOrphanSQL = `
 	WITH RECURSIVE addressed(uid) AS (
-	    SELECT (SELECT min(n.user_id) FROM centry.notifications AS n WHERE n.user_id > 0)
+	    (SELECT n.user_id FROM centry.notifications AS n WHERE n.user_id > '00000000-0000-0000-0000-000000000000'::uuid ORDER BY n.user_id LIMIT 1)
 	    UNION ALL
-	    SELECT (SELECT min(n.user_id) FROM centry.notifications AS n WHERE n.user_id > a.uid)
+	    SELECT (SELECT n.user_id FROM centry.notifications AS n WHERE n.user_id > a.uid ORDER BY n.user_id LIMIT 1)
 	      FROM addressed AS a WHERE a.uid IS NOT NULL
 	), gone AS (
 	    SELECT a.uid FROM addressed AS a
@@ -86,7 +88,9 @@ const notificationOrphanSQL = `
 	), doomed AS (
 	    SELECT n.id FROM centry.notifications AS n
 	      JOIN gone ON n.user_id = gone.uid
-	     WHERE NOT centry.notification_held(n.project_id, n.user_id)
+	     WHERE NOT (centry.notification_held(n.project_id, NULL::bigint) OR EXISTS (
+	           SELECT 1 FROM elitea_runtime.legal_holds AS lh
+	            WHERE lh.scope = 'user' AND lh.user_guid = n.user_id AND lh.released_at IS NULL))
 	     LIMIT $1
 	       FOR UPDATE OF n SKIP LOCKED
 	)
@@ -112,11 +116,12 @@ const notificationSenderSQL = `
 	    SELECT s.sender
 	      FROM named AS s
 	     CROSS JOIN LATERAL (
-	           SELECT CASE WHEN s.sender ~ '^[0-9]{1,18}$' THEN s.sender::bigint END AS id) AS person
+	           SELECT CASE WHEN s.sender ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN s.sender::uuid END AS id) AS person
 	     WHERE person.id IS NOT NULL
-	       AND person.id > 0
+	       AND person.id <> '00000000-0000-0000-0000-000000000000'::uuid
 	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = person.id)
-	       AND NOT centry.notification_user_held(person.id)
+	       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds AS lh
+	                        WHERE lh.scope = 'user' AND lh.user_guid = person.id AND lh.released_at IS NULL)
 	), doomed AS (
 	    SELECT n.id FROM centry.notifications AS n
 	      JOIN gone ON n.meta ? 'sender_user_id' AND n.meta->>'sender_user_id' = gone.sender
@@ -127,12 +132,12 @@ const notificationSenderSQL = `
 	   SET meta = target.meta - 'sender_user_id' - 'sender'
 	  FROM doomed WHERE target.id = doomed.id`
 
-// notificationReadySQL probes the table, the hold tests of 0325 and the
+// notificationReadySQL probes the table, the hold test, the holds table and the
 // account table.
 const notificationReadySQL = `
 	SELECT to_regclass('centry.notifications') IS NOT NULL
 	   AND to_regprocedure('centry.notification_held(uuid,bigint)') IS NOT NULL
-	   AND to_regprocedure('centry.notification_user_held(bigint)') IS NOT NULL,
+	   AND to_regclass('elitea_runtime.legal_holds') IS NOT NULL,
 	       to_regclass('public.auth_core__user') IS NOT NULL`
 
 // NotificationConfig tunes the notification sweep.

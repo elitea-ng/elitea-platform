@@ -32,7 +32,7 @@ FROM (VALUES ($1::uuid, 80.0, 'about the old answer'), (gen_random_uuid(), 70.0,
 		t.Fatal(err)
 	}
 	target, err := startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatal(err)

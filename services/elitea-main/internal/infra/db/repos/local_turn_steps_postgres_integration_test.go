@@ -28,7 +28,7 @@ func TestPostgresLocalTurnStepsKeepValidOutcomeKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := localTurnStepScope{executionID: strings.Repeat("c", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 4601}
+	scope := localTurnStepScope{executionID: strings.Repeat("c", 32), projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: objectids.UserIDFromTestNumber(4601)}
 	before := LocalTurnOutcomeKindsDropped()
 	tx, err := pool.Begin(ctx)
 	if err != nil {

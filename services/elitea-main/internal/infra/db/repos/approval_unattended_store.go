@@ -71,7 +71,7 @@ func (r *UnattendedApprovalsRepository) ClaimUnattendedSkips(
 	for rows.Next() {
 		var executionID, interruptID, responseID, conversationUUID, origin, refusal string
 		var projectID objectids.ProjectID
-		var owner int64
+		var owner objectids.UserID
 		var attempts int
 		if err := rows.Scan(&executionID, &interruptID, &projectID, &responseID, &conversationUUID, &owner,
 			&origin, &refusal, &attempts); err != nil {
@@ -175,7 +175,7 @@ func endRootPauseForApproval(ctx context.Context, tx sqlExecutor, pause pausedRe
 	if pause.groupID == 0 || !pause.pending {
 		return nil
 	}
-	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathRoot, outcome, 0, code); err != nil {
+	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathRoot, outcome, objectids.UserID{}, code); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -311,7 +311,7 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 	}
 	// A fan-out run: the cards' pauses end timed_out before the cards
 	// close, so the close changes nothing in the ledger.
-	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathInterrupt, ApprovalOutcomeTimedOut, 0,
+	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathInterrupt, ApprovalOutcomeTimedOut, objectids.UserID{},
 		ApprovalTimedOutCode); err != nil {
 		return err
 	}

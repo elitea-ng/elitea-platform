@@ -42,5 +42,5 @@ WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID)
 			return fmt.Errorf("close the cards of an ended run: %w", err)
 		}
 	}
-	return closeApprovalPauses(ctx, executor, rootResponseID, ApprovalOutcomeCancelled, 0, approvalRunEndedReason)
+	return closeApprovalPauses(ctx, executor, rootResponseID, ApprovalOutcomeCancelled, objectids.UserID{}, approvalRunEndedReason)
 }

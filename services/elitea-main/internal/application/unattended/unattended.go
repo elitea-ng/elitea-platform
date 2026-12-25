@@ -287,7 +287,7 @@ type Chain struct {
 	ContinuationIndex int
 	Kind              string
 	ProjectID         objectids.ProjectID
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	ConversationUUID  string
 	Origin            string
 	TriggerOrigin     string
@@ -539,7 +539,7 @@ func GrantOf(request Request, start *CloudStart) Grant {
 type ChainStart struct {
 	RootExecutionID   string
 	ProjectID         objectids.ProjectID
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	ConversationUUID  string
 	Origin            string
 	TriggerOrigin     string
@@ -556,7 +556,7 @@ type ChainContinue struct {
 	RootExecutionID   string
 	ExecutionID       string
 	Kind              string
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	GrantID           string
 	ProjectID         objectids.ProjectID
 	ConversationUUID  string

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -44,8 +45,8 @@ type accessRoleHolderRole struct {
 
 // accessManagedBinding is one SCIM group binding that gives a role.
 type accessManagedBinding struct {
-	ID          int64  `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID          objectids.ScimGroupID `json:"id"`
+	DisplayName string                `json:"display_name"`
 }
 
 // accessRoleHolder is one person who holds at least one administration role.
@@ -99,7 +100,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = $1
 JOIN public.auth_core__user account ON account.id = assignment.user_id
 `+seedJoin+`
-ORDER BY lower(COALESCE(account.name, account.email, '')), account.id, role.name`,
+ORDER BY lower(COALESCE(account.name, account.email, '')), account.seq, role.name`,
 		auth.PermissionModeAdministration)
 	if err != nil {
 		return nil, fmt.Errorf("list role holders: %w", err)

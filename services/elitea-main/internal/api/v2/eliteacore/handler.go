@@ -366,7 +366,7 @@ type DelegatedAuthToolkitSettingsResolver interface {
 	ResolveDelegatedAuthToolkitSettings(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		objectids.ToolkitID,
 	) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error)
 }
@@ -1264,14 +1264,14 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 // leaves the key OUT of the meta bag, so the dashboard reports `null` — "this
 // platform does not know who published it" — rather than user 0, which reads
 // as a real account and belongs to nobody.
-func publishActorID(ctx context.Context, fallbackAuthorID int) (int64, bool) {
+func publishActorID(ctx context.Context, fallbackAuthorID objectids.UserID) (objectids.UserID, bool) {
 	if actor, ok := importPrincipalUserID(ctx); ok {
-		return actor.Int64(), true
+		return actor.ID(), true
 	}
-	if fallbackAuthorID > 0 {
-		return int64(fallbackAuthorID), true
+	if fallbackAuthorID.Valid() {
+		return fallbackAuthorID, true
 	}
-	return 0, false
+	return objectids.UserID{}, false
 }
 
 func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
@@ -1666,9 +1666,9 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// Link the embedded copy onto the published version through the real
 		// pair of tables. The author is the embedded version's own author and
 		// the owner is the project, mirroring the attach path.
-		var embeddedAuthorID int64
+		var embeddedAuthorID objectids.UserID
 		if err := q.QueryRow(ctx, fmt.Sprintf(
-			`SELECT COALESCE(author_id, 0) FROM %s.application_versions WHERE id = $1`, schema),
+			`SELECT COALESCE(author_id, '00000000-0000-0000-0000-000000000000'::uuid) FROM %s.application_versions WHERE id = $1`, schema),
 			embeddedVerID).Scan(&embeddedAuthorID); err != nil {
 			return fmt.Errorf("read embedded version %s: %w", embeddedVerID, err)
 		}
@@ -1707,7 +1707,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// Check version exists and get meta
 	var status string
 	var metaStr string
-	var authorID *int
+	var authorID *objectids.UserID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT status, COALESCE(meta::text, '{}'), author_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&status, &metaStr, &authorID)
 	if err != nil {
@@ -2607,7 +2607,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	var vID objectids.ApplicationVersionID
 	var vName, vStatus, agentType, instrVal, welcomeVal string
 	var llmJSON, metaJSON, startersJSON, pipelineJSON []byte
-	var authorID *int
+	var authorID *objectids.UserID
 
 	var scanErr error
 	if versionName != "" {
@@ -2707,7 +2707,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	versionDetails := map[string]any{
@@ -3723,7 +3723,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			err = q.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
 			if err != nil {
 				// Sibling of the tool-link defect below (#420). The bare
 				// `continue` dropped the version and told nobody. The insert
@@ -3866,7 +3866,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -4090,7 +4090,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, q, s, projectID, tkName, tkType, settings,
-			toolkitOwnerID.ID(), userID.Int64(), tkDesc)
+			toolkitOwnerID.ID(), userID.ID(), tkDesc)
 		if err == nil {
 			if tk.importUUID != "" {
 				importUUIDToToolID[tk.importUUID] = toolID
@@ -4575,7 +4575,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		toolkitName, toolkitDesc = entitylimits.Truncate(toolkitName, entitylimits.MaxNameLength), entitylimits.Truncate(toolkitDesc, entitylimits.MaxDescriptionLength)
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, h.pool, s, projectID, toolkitName, toolkitType, settings,
-			destinationOwnerID.ID(), userID.Int64(), toolkitDesc)
+			destinationOwnerID.ID(), userID.ID(), toolkitDesc)
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: toolkit insert failed",
 				"schema", s, "name", toolkitName, "error", err)
@@ -4737,7 +4737,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			sourceOwnerID, _ := app["owner_id"].(string)
 			forkMeta["parent_entity_id"] = sourceAppID
 			forkMeta["parent_project_id"] = sourceOwnerID
-			forkMeta["parent_author_id"] = fmt.Sprintf("%d", userID)
+			forkMeta["parent_author_id"] = userID.String()
 			// A fork of a published version records which listing version it
 			// came from, so an upstream update has a base to diff against
 			// (ADR-0051 decision 3). A fork of anything else has no such version.
@@ -4795,7 +4795,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
 				slog.ErrorContext(ctx, "fork: application version insert failed",
 					"schema", s, "application_id", appID, "version_name", vName, "error", err)
 				errorAgents = append(errorAgents, map[string]any{
@@ -4809,7 +4809,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 					ProjectID: forkProject, EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
-					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.Int64(),
+					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.ID(),
 				}); err != nil {
 					slog.WarnContext(ctx, "fork: the marketplace record failed", "application_id", appID, "error", err)
 				}
@@ -5001,7 +5001,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -6020,10 +6020,8 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	user, _ := auth.UserFromContext(r.Context())
-	userID := 1
-	if user.ID != "" {
-		userID, _ = strconv.Atoi(user.ID)
-	}
+	// An id that is not a user GUID is refused below.
+	userID, _ := objectids.ParseUserID(user.ID)
 
 	// `prompt_collections.owner_id` is the PROJECT and `author_id` is the USER
 	// (#533). The legacy runtime set both in one statement:
@@ -6036,7 +6034,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
 		return
 	}
-	authorID, authorErr := ownership.NewUserID(int64(userID))
+	authorID, authorErr := ownership.NewUserID(userID)
 	if authorErr != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "an authenticated principal is required"})
 		return
@@ -6052,7 +6050,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 
 	var id int
 	err := h.pool.QueryRow(ctx, createCollectionInsertSQL(s),
-		name, desc, ownerID.ID(), authorID.Int64()).Scan(&id)
+		name, desc, ownerID.ID(), authorID.ID()).Scan(&id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

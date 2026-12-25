@@ -593,16 +593,19 @@ func (h *Handler) memberVerdict(
 	estimateNano int64,
 ) budgetVerdict {
 	raw := identityUserFromCtx(ctx)
-	uid := parseUserID(raw)
-	if uid < 0 {
-		// "No member" and "a member id we could not read" are different, and
-		// only the second is a fault. Without this line they look identical in
-		// production, and a member cap that quietly stops applying is the #321
-		// shape all over again.
-		if raw != "" {
-			h.logger.Warn("budget gate: member id is present but unusable; the member cap is not applied",
-				"project_id", projectID, "user_id_header", raw)
-		}
+	uid, err := userFromText(raw)
+	if err != nil {
+		// "No member" and "a member id we could not read" are different. The
+		// first is a call that rightly has no user (the header is absent) and
+		// has no member cap. The second is refused: a member cap that quietly
+		// stops applying is the #321 shape all over again. The identity check
+		// refuses such a request before it gets here, so this is the second
+		// line of defence.
+		h.logger.Error("budget gate: the member id cannot be read; the request is refused",
+			"project_id", projectID, "reason", gatewaycodes.ReasonUserIDUnreadable)
+		return userUnreadableVerdict()
+	}
+	if uid.IsZero() {
 		return budgetAllowed
 	}
 	scopeID := failmode.UserScopeID(projectID, uid)
@@ -699,18 +702,15 @@ func bifrostCtxString(ctx context.Context, key any) string {
 	return ""
 }
 
-// parseUserID converts the member ID string from the identity headers into an
-// int. It returns -1 for an absent or unusable value, which every caller reads
-// as "no member to charge" — the same convention parseProjectID uses.
-func parseUserID(s string) int {
-	if s == "" {
-		return -1
+// userUnreadableVerdict is the refusal of a request whose user id is present
+// but is not the GUID of a user.
+func userUnreadableVerdict() budgetVerdict {
+	return budgetVerdict{
+		status:  http.StatusForbidden,
+		errType: "permission_error",
+		message: "the user id of this request cannot be read",
+		code:    gatewaycodes.CodeUserIDUnreadable,
 	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
-		return -1
-	}
-	return n
 }
 
 // updateUsage records the billed cost for a completed request onto the
@@ -1077,11 +1077,13 @@ func ledgerReasoningTokens(ctx context.Context) int64 {
 	return requestlog.FromContext(ctx).ReasoningTokens()
 }
 
-// optionalUserID renders the identity header's member id as a *int for the
-// ledger: nil when there is no member to attribute the call to.
-func optionalUserID(userIDStr string) *int {
-	uid := parseUserID(userIDStr)
-	if uid < 0 {
+// optionalUserID renders the identity header's member id for the ledger: nil
+// when the call has no member (the header is absent). Text that is not a GUID
+// is nil too, but a request with such text is refused before it is billed, and
+// spawnBillingGoroutine reports it if one gets here.
+func optionalUserID(userIDStr string) *objectids.UserID {
+	uid, err := userFromText(userIDStr)
+	if err != nil || uid.IsZero() {
 		return nil
 	}
 	return &uid
@@ -1208,7 +1210,14 @@ func (h *Handler) spawnBillingGoroutine(
 ) bool {
 	scopeID := pid.String()
 	eventID, memberEventID := billingEventIDs(callerEventID)
-	uid := parseUserID(userIDStr)
+	uid, userErr := userFromText(userIDStr)
+	if userErr != nil {
+		// Admission refuses a request whose user id cannot be read, so this is
+		// not expected. The project is still billed; the member's spend is not,
+		// and the line says so.
+		h.logger.Error("budget gate: the member id cannot be read; the member's spend is not counted",
+			"project_id", pid, "cost_nano", costNano, "reason", gatewaycodes.ReasonUserIDUnreadable)
+	}
 
 	// Fix round-3 #2: guard against Add-after-Wait (billingClosing already set
 	// by DrainBilling) and track in-flight goroutines so DrainBilling can wait.
@@ -1255,7 +1264,7 @@ func (h *Handler) spawnBillingGoroutine(
 			memberPreDec  failmode.Decision
 			memberPreErr  error
 		)
-		if uid > 0 {
+		if uid.Valid() {
 			memberScopeID = failmode.UserScopeID(pid, uid)
 			memberPreCtx, memberPreCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
 			memberPreDec, memberPreErr = bp.gate.CheckBudget(memberPreCtx, pid, budgetScopeUser,
@@ -1290,7 +1299,7 @@ func (h *Handler) spawnBillingGoroutine(
 		// spend dropped — and the member cap that admits forever afterwards is
 		// the defect #321 exists about, one layer down.
 		memberBilled := false
-		if uid > 0 {
+		if uid.Valid() {
 			memberCtx, memberCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
 			err := bp.gate.UpdateUsage(memberCtx, pid, budgetScopeUser,
 				memberScopeID, memberEventID,
@@ -1373,7 +1382,7 @@ func billingEventIDs(callerEventID string) (project, member string) {
 // CROSSED the SoftAlertPct threshold with this billing increment.
 //
 // It is SCOPE-GENERIC (issue #510). scope + scopeID name one budget: the
-// project ("project", "42") or one member inside it ("user", "42:7"). Both
+// project ("project", the project GUID) or one member inside it ("user", "<project GUID>:<user GUID>"). Both
 // ceilings refuse a call, so both owe their owner a warning before they do, and
 // everything the warning needs is already per-scope — CheckBudget reads the
 // member's own limit and threshold, and TryAlertCooldown derives its key from
@@ -1495,15 +1504,15 @@ type softAlertPayload struct {
 	ProjectID string `json:"project_id"`
 	// Scope is which ceiling crossed: "project" or "user" (issue #510).
 	Scope string `json:"scope"`
-	// ScopeID is the accumulator key of that ceiling — "42" for a project,
-	// "42:7" for a member. It is what identifies the budget the alert is about.
+	// ScopeID is the accumulator key of that ceiling — the project GUID for a project,
+	// "<project GUID>:<user GUID>" for a member. It is what identifies the budget the alert is about.
 	ScopeID string `json:"scope_id"`
 	// UserID names the member on a user-scope alert, so a subscriber does not
 	// have to parse ScopeID to know who to tell. It is absent on a project
 	// alert, which belongs to no one member.
-	UserID             int   `json:"user_id,omitempty"`
-	PeriodStartUnix    int64 `json:"period_start_unix"`
-	CostJustBilledNano int64 `json:"cost_just_billed_nano"`
+	UserID             objectids.UserID `json:"user_id,omitzero"`
+	PeriodStartUnix    int64            `json:"period_start_unix"`
+	CostJustBilledNano int64            `json:"cost_just_billed_nano"`
 }
 
 // softAlertEnvelope mirrors elitea-main's natsbus Event envelope (the shape
@@ -1531,7 +1540,7 @@ const softAlertEventType = "budget.soft_alert"
 // (issue #510). PublishSoftAlertEvent turns its first argument into the NATS
 // subject token gateway.events.project.<id>.events, which is the channel
 // elitea-main relays to the members of that project; a member scope_id such as
-// "42:7" would build a subject nothing subscribes to, and the warning would
+// "<project GUID>:<user GUID>" would build a subject nothing subscribes to, and the warning would
 // reach nobody. Which budget crossed is carried in the payload instead.
 func (h *Handler) publishSoftAlertEvent(
 	ctx context.Context,

@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +48,7 @@ type localTurnTarget struct {
 // participant must be a mapped `application` (participantID > 0) or the
 // conversation's `dummy` model participant (participantID 0).
 func resolveLocalTurnTarget(
-	ctx context.Context, tx pgx.Tx, schema, conversationUUID string, actorUserID, participantID int64,
+	ctx context.Context, tx pgx.Tx, schema, conversationUUID string, actorUserID objectids.UserID, participantID int64,
 ) (localTurnTarget, error) {
 	var target localTurnTarget
 	var targetID *int64
@@ -61,7 +60,7 @@ JOIN %[1]s.chat_participant_mapping AS author_mapping
 JOIN %[1]s.chat_participants AS author
   ON author.id = author_mapping.participant_id
  AND author.entity_name = 'user'
- AND author.entity_meta ->> 'id' = ($2::bigint)::text
+ AND author.entity_meta ->> 'id' = ($2::uuid)::text
 LEFT JOIN LATERAL (
     SELECT participant.id
     FROM %[1]s.chat_participant_mapping AS mapping
@@ -128,7 +127,7 @@ func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.St
 	if err != nil {
 		return localturn.StartedTurn{}, err
 	}
-	actor := strconv.FormatInt(record.ActorUserID, 10)
+	actor := record.ActorUserID.String()
 	// Where the agent runs, pinned like its version (ADR-0050 decision 7f).
 	executor, err := localTurnExecutor(ctx, tx, schema, target.conversationID, target.targetID)
 	if err != nil {
@@ -332,7 +331,7 @@ SELECT conversation_uuid::text, question_id::text, response_message_id::text,
        executor, floor_question_id::text, floor_position, floor_targets
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3
-FOR UPDATE`, record.ExecutionID, record.ProjectID, strconv.FormatInt(record.ActorUserID, 10)).
+FOR UPDATE`, record.ExecutionID, record.ProjectID, record.ActorUserID.String()).
 		Scan(&turn.ConversationUUID, &questionID, &turn.ResponseMessageID, &participant,
 			&turn.MemoriesUsed, &committedAt, &storedDigest, &expired,
 			&credential.TokenID, &credential.NativeClientID,
@@ -524,7 +523,7 @@ RETURNING committed_at`, record.ExecutionID, record.Digest[:]).Scan(&turn.Commit
 	// The turn's answered questions in the approval ledger, and the chain's
 	// end (ADR-0045 decisions 3 and 4), with the commit.
 	if err := recordLocalTurnExchanges(ctx, tx, record, localTurnLedgerScope{
-		projectID: record.ProjectID, actorID: strconv.FormatInt(record.ActorUserID, 10),
+		projectID: record.ProjectID, actorID: record.ActorUserID.String(),
 		conversationUUID: turn.ConversationUUID, responseMessageID: turn.ResponseMessageID,
 	}); err != nil {
 		return localturn.CommittedTurn{}, err
@@ -692,7 +691,7 @@ var _ localturn.BindingStore = (*LocalTurnsRepo)(nil)
 func (r *LocalTurnsRepo) ReadLocalTurnBinding(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	executionID string,
 ) (localturn.StoredBinding, error) {
 	if _, err := tenantSchema(projectID.String()); err != nil {
@@ -708,7 +707,7 @@ SELECT application_id, version_id, committed_at IS NOT NULL, expires_at <= clock
        token_id, native_client_id, executor
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3`,
-		executionID, projectID, strconv.FormatInt(actorUserID, 10)).
+		executionID, projectID, actorUserID.String()).
 		Scan(&applicationID, &versionID, &binding.Committed, &binding.Expired,
 			&binding.Credential.TokenID, &binding.Credential.NativeClientID, &binding.Executor)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -891,7 +890,7 @@ func recordLocalTurnApprovalEntry(
 	ctx context.Context, tx pgx.Tx, turn localTurnLedgerScope, executionID, interruptID, phase, outcome string,
 	call localturn.ConfirmationLedgerCall, grantID string,
 ) error {
-	actor, _ := strconv.ParseInt(turn.actorID, 10, 64)
+	actor, _ := objectids.ParseUserID(turn.actorID)
 	digest := ""
 	if call.ArgumentsSHA256 != "" {
 		digest = "sha256:" + call.ArgumentsSHA256

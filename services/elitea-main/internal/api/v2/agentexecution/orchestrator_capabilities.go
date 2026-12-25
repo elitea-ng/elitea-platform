@@ -175,11 +175,11 @@ func rawJSONOrNil(raw []byte) json.RawMessage {
 	return json.RawMessage(raw)
 }
 
-func orchestratorActor(writer http.ResponseWriter, request *http.Request) (objectids.ProjectID, int64, bool) {
+func orchestratorActor(writer http.ResponseWriter, request *http.Request) (objectids.ProjectID, objectids.UserID, bool) {
 	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
 		writeInvalidExecutionRequestFault(writer, request, nil)
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
@@ -187,15 +187,15 @@ func orchestratorActor(writer http.ResponseWriter, request *http.Request) (objec
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	actorUserID, ok := user.OwningUserID()
-	if !ok || actorUserID <= 0 {
+	if !ok || !actorUserID.Valid() {
 		writeJSON(writer, http.StatusUnauthorized, map[string]string{
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	return projectID, actorUserID, true
 }

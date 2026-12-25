@@ -101,7 +101,7 @@ func TestCurrentRegenerationRejectsBrowserIdentityDriftBeforeAdmission(t *testin
 
 func validCurrentRegenerationRequest() CurrentRegenerationRequest {
 	return CurrentRegenerationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:       "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:             "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		ResponseMessageID:      "30e0913e-10d4-43db-b8d0-c7b79480935a",

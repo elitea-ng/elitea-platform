@@ -39,7 +39,7 @@ func (s *mintResolverStub) ResolvePermissions(
 	if s.err != nil {
 		return identity.PermissionResolution{}, s.err
 	}
-	return identity.PermissionResolution{UserID: 7, Permissions: s.admin}, nil
+	return identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: s.admin}, nil
 }
 
 type mintCaller struct {
@@ -132,7 +132,7 @@ func mint(t *testing.T, caller mintCaller, resolver identity.PermissionResolver,
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				copied := input
 				created = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"),
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"),
 					UserID: input.OwnerID, Name: input.Name, ProjectID: input.ProjectID}, nil
 			},
 		},
@@ -185,7 +185,7 @@ func TestTokenMintAllowsBrowserSessions(t *testing.T) {
 		t.Run(caller.name, func(t *testing.T) {
 			resolver := &mintResolverStub{admin: []string{"admin.auth.users.super_admin"}}
 			got := mint(t, caller, resolver, `{"name":"ci"}`)
-			if got.status != http.StatusOK || got.created == nil || got.created.OwnerID != 7 {
+			if got.status != http.StatusOK || got.created == nil || got.created.OwnerID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("status = %d created = %+v, want 200 and a token for user 7", got.status, got.created)
 			}
 			if resolver.calls != 0 {

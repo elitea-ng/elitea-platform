@@ -126,7 +126,7 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			handler: func(t *testing.T, router *trackingRouter, pub *signalpub.Publisher) *Handler {
 				return newTestHandler(router, nil, nil, WithBudgetGate(newScopedChecker(allow(), block402()), &fakeCostEstimator{}), WithSignalPublisher(pub))
 			},
-			user: "7",
+			user: uid(7),
 			typ:  "resource.budget_exceeded", disposition: "blocked", detector: "budget",
 			labels: "code:member_budget_exceeded,scope:member", status: http.StatusPaymentRequired,
 		},
@@ -171,8 +171,8 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			if s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageAdmission {
 				t.Fatalf("signal context = %+v", s)
 			}
-			if tc.user == "7" && s.UserID != 7 {
-				t.Fatalf("user id = %d, want 7", s.UserID)
+			if tc.user == uid(7) && s.UserID != objectids.UserIDFromTestNumber(7) {
+				t.Fatalf("user id = %v, want user 7", s.UserID)
 			}
 			// The delivered refusal's support reference (E6.8).
 			if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {

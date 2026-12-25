@@ -236,7 +236,7 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 		for k := range 3 {
 			in := equalInput(w*10 + k)
 			// Another person, so another dedup key and window.
-			in.Actor.UserID = int64(100 + w)
+			in.Actor.UserID = objectids.UserIDFromTestNumber(uint64(100 + w))
 			_, out := mustIngest(t, pool, ing, in)
 			ids[out.WindowID] = true
 		}
@@ -399,7 +399,7 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	for w := range 2 {
 		for k := range 2 {
 			in := equalInput(w*10 + k)
-			in.Actor.UserID = int64(200 + w)
+			in.Actor.UserID = objectids.UserIDFromTestNumber(uint64(200 + w))
 			_, out := mustIngest(t, pool, ing, in)
 			if k == 0 {
 				windows = append(windows, out.WindowID)
@@ -497,7 +497,7 @@ func TestSweeperWithholdsAPersonPendingErasure(t *testing.T) {
 	mustIngest(t, pool, ing, equalInput(0))
 	_, out := mustIngest(t, pool, ing, equalInput(1))
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 11`); err != nil {
+		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatal(err)
 	}
 	clock.Set(windowEnd.Add(DefaultSweepGrace))

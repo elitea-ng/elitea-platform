@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -42,7 +41,7 @@ import (
 // it.
 const deviceMarker = "nc-device-2700-5b8e1d4f"
 
-const deviceUser int64 = 4701
+var deviceUser = objectids.UserIDFromTestNumber(4701)
 
 // deviceProject is a project with a version 4 GUID: the security audit mirror of an
 // approval refuses a project GUID of any other version.
@@ -87,7 +86,7 @@ func newDeviceHarness(t *testing.T) *deviceHarness {
 	conversationID := db.SeedChat(t, deviceProject, dbtest.ChatSeed{Name: "device signals", AuthorID: deviceUser})
 	conversation := conversationID.String()
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(deviceUser, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": ` + deviceUser.String() + `}`}, {"dummy", `{}`},
 	} {
 		var id int
 		if err := pool.QueryRow(ctx, `
@@ -148,7 +147,7 @@ func (h *deviceHarness) commitTurn(
 	h.questions++
 	question := fmt.Sprintf("6f1c2d3e-4a5b-4c6d-8e7f-%012d", 2700+h.questions)
 	started, err := h.service.Start(ctx, localturn.StartRequest{
-		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: h.conversation, QuestionID: question, UserInput: "Fill in the form", AuditRoute: "/start",
 	})
 	if err != nil {
@@ -156,7 +155,7 @@ func (h *deviceHarness) commitTurn(
 	}
 	commit := localturn.CommitRequest{
 		ProjectID: deviceProject, ActorUserID: deviceUser, ExecutionID: started.ExecutionID,
-		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+		Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fill in the form", AssistantMessage: "I could not type into the password field.",
 		ToolCalls: json.RawMessage(toolCalls), HITLExchanges: exchanges, AuditRoute: "/commit",
 		SignalContract: contract,
@@ -402,7 +401,7 @@ func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 			s.ProjectGUID != deviceProject.String() {
 			t.Fatalf("signal = %+v", s)
 		}
-		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == strconv.FormatInt(deviceUser, 10) || s.Actor.Role != "subject" {
+		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == deviceUser.String() || s.Actor.Role != "subject" {
 			t.Fatalf("actor %+v: want the person's surrogate", s.Actor)
 		}
 		if s.Correlation == nil || s.Correlation.CorrelationID != committed.ExecutionID {

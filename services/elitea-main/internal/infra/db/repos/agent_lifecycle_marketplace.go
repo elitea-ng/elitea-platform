@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -22,11 +23,11 @@ type compositionReconciler interface {
 
 // approverIDsOf lists everyone who approved the change, the final approver
 // included, once each.
-func approverIDsOf(change agentlifecycle.ChangeRequest, finalApprover int64) []int64 {
-	seen := map[int64]bool{}
-	var out []int64
-	for _, id := range append([]int64{finalApprover}, approvedBy(change)...) {
-		if id > 0 && !seen[id] {
+func approverIDsOf(change agentlifecycle.ChangeRequest, finalApprover objectids.UserID) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
+	for _, id := range append([]objectids.UserID{finalApprover}, approvedBy(change)...) {
+		if id.Valid() && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}
@@ -34,8 +35,8 @@ func approverIDsOf(change agentlifecycle.ChangeRequest, finalApprover int64) []i
 	return out
 }
 
-func approvedBy(change agentlifecycle.ChangeRequest) []int64 {
-	out := make([]int64, 0, len(change.Approvals))
+func approvedBy(change agentlifecycle.ChangeRequest) []objectids.UserID {
+	out := make([]objectids.UserID, 0, len(change.Approvals))
 	for _, recorded := range change.Approvals {
 		out = append(out, recorded.ApproverID)
 	}
@@ -45,7 +46,7 @@ func approvedBy(change agentlifecycle.ChangeRequest) []int64 {
 // reconcileComposition approves the internal edges of the agent a hire wrote,
 // in the transaction of the hire request's final approval. Without a composed
 // reconciler it does nothing.
-func (s *AgentLifecycle) reconcileComposition(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID int64, origin delegationgrant.Origin) error {
+func (s *AgentLifecycle) reconcileComposition(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID objectids.UserID, origin delegationgrant.Origin) error {
 	reconciler, ok := s.delegationApplier.(compositionReconciler)
 	if !ok {
 		return nil
@@ -109,7 +110,7 @@ INSERT INTO elitea_lifecycle.change_requests
      required_approvals, required_governance_approvals, submitted_at,
      decided_by, decided_at, marketplace_listing_id, marketplace_version_id, marketplace_digest, marketplace_payload)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp(),
-        CASE WHEN $8 THEN $7::bigint END, CASE WHEN $8 THEN clock_timestamp() END, $11, $12, $13, $14::jsonb)
+        CASE WHEN $8 THEN $7::uuid END, CASE WHEN $8 THEN clock_timestamp() END, $11, $12, $13, $14::jsonb)
 RETURNING `+changeRequestColumns,
 		change.ProjectID, change.ApplicationID, string(change.Kind), state, string(change.Tier),
 		clampText(change.Summary, agentlifecycle.MaxSummary), change.ProposedBy, selfApproved, approvals, governance,
@@ -168,7 +169,7 @@ func (s *AgentLifecycle) ComposeMarketplaceApplier(applier MarketplaceApplier) {
 // and no certification. An upgrade or an upstream merge is applied by the
 // applier in this transaction. A change to a version that was yanked, withdrawn
 // or delisted since the request was recorded is refused as stale.
-func (s *AgentLifecycle) finalizeMarketplace(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID int64) error {
+func (s *AgentLifecycle) finalizeMarketplace(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID objectids.UserID) error {
 	switch change.Kind {
 	case agentlifecycle.KindHire:
 		if err := marketplace.ActivateHireTx(ctx, tx, change.ProjectID, change.ApplicationID); err != nil {

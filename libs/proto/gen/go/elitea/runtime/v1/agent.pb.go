@@ -1973,8 +1973,9 @@ type UnattendedGrantV1 struct {
 	GrantId string `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
 	// The execution id of the chain's first run. Empty on the first run.
 	ChainRootExecutionId string `protobuf:"bytes,2,opt,name=chain_root_execution_id,json=chainRootExecutionId,proto3" json:"chain_root_execution_id,omitempty"`
-	// The person who gave the grant: the owner of the chain's first run.
-	OwnerUserId int64 `protobuf:"varint,3,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
+	// The person who gave the grant: the owner of the chain's first run. The
+	// user's GUID in canonical lower-case text.
+	OwnerUserId string `protobuf:"bytes,17,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	// The sensitive tools the owner named. At a sensitive pause for one of
 	// these pairs the worker approves the call itself, does not end the run,
 	// and emits one agent_unattended_approval node event. Any other pause ends
@@ -2046,11 +2047,11 @@ func (x *UnattendedGrantV1) GetChainRootExecutionId() string {
 	return ""
 }
 
-func (x *UnattendedGrantV1) GetOwnerUserId() int64 {
+func (x *UnattendedGrantV1) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
-	return 0
+	return ""
 }
 
 func (x *UnattendedGrantV1) GetSensitiveTools() []*UnattendedGrantToolV1 {
@@ -3175,17 +3176,17 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\acontrol\x18\x01 \x01(\tR\acontrol\x12\x1d\n" +
 	"\n" +
 	"tool_steps\x18\x02 \x01(\bR\ttoolSteps\x12$\n" +
-	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe0\x03\n" +
+	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe6\x03\n" +
 	"\x11UnattendedGrantV1\x12\x19\n" +
 	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x125\n" +
 	"\x17chain_root_execution_id\x18\x02 \x01(\tR\x14chainRootExecutionId\x12\"\n" +
-	"\rowner_user_id\x18\x03 \x01(\x03R\vownerUserId\x12Q\n" +
+	"\rowner_user_id\x18\x11 \x01(\tR\vownerUserId\x12Q\n" +
 	"\x0fsensitive_tools\x18\x04 \x03(\v2(.elitea.runtime.v1.UnattendedGrantToolV1R\x0esensitiveTools\x12.\n" +
 	"\x13continue_step_limit\x18\x05 \x01(\bR\x11continueStepLimit\x122\n" +
 	"\x15continue_output_limit\x18\x06 \x01(\bR\x13continueOutputLimit\x12@\n" +
 	"\x05chain\x18\a \x01(\v2*.elitea.runtime.v1.UnattendedChainLimitsV1R\x05chain\x12-\n" +
 	"\x12continuation_index\x18\b \x01(\rR\x11continuationIndex\x12'\n" +
-	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10\"]\n" +
+	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10J\x04\b\x03\x10\x04\"]\n" +
 	"\x15UnattendedGrantToolV1\x12!\n" +
 	"\ftoolkit_name\x18\x01 \x01(\tR\vtoolkitName\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolNameJ\x04\b\x03\x10\b\"\xa4\x01\n" +

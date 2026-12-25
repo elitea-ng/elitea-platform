@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -200,10 +201,10 @@ func TestOnlyABrowserSessionStartsOrEnds(t *testing.T) {
 	h := startRouter(store, true, requestClock)
 	id := uuid.New()
 	for name, user := range map[string]auth.User{
-		"approver token": {ID: "2", UserID: "2", TokenID: "77", CredentialKind: auth.CredentialKindToken},
-		"native":         {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindNative},
-		"run":            {ID: "1", UserID: "1", CredentialKind: auth.CredentialKindRun},
-		"sealed":         {ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
+		"approver token": {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), TokenID: objectids.TokenIDFromTestNumber(77).String(), CredentialKind: auth.CredentialKindToken},
+		"native":         {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindNative},
+		"run":            {ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindRun},
+		"sealed":         {ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
 	} {
 		for _, path := range []string{startPath(id), endPath(id)} {
 			rec := callAs(t, h, user, http.MethodPost, path)

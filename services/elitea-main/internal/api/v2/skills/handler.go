@@ -114,7 +114,7 @@ type SkillTrust struct {
 
 type Skill struct {
 	// AuthorID comes from the authenticated principal, never the request body.
-	AuthorID int64 `json:"-"`
+	AuthorID objectids.UserID `json:"-"`
 	// MetadataOnly leaves version content unchanged during a metadata update.
 	MetadataOnly bool           `json:"-"`
 	Meta         map[string]any `json:"meta,omitempty"`
@@ -228,7 +228,7 @@ type ListParams struct {
 	Offset    int
 	IDs       []objectids.SkillID
 	TagIDs    []int64
-	AuthorID  int64
+	AuthorID  objectids.UserID
 	Statuses  []string
 	Page      int
 	PageSize  int
@@ -420,7 +420,7 @@ type Repository interface {
 
 // VersionCreateInput is CreateVersion's request shape.
 type VersionCreateInput struct {
-	AuthorID     int64
+	AuthorID     objectids.UserID
 	Name         string
 	Instructions string
 	Tags         []string
@@ -1147,7 +1147,7 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, created)
 }
 
-func (h *Handler) importPackageArchive(w http.ResponseWriter, r *http.Request, projectID string, authorID int64, raw []byte) {
+func (h *Handler) importPackageArchive(w http.ResponseWriter, r *http.Request, projectID string, authorID objectids.UserID, raw []byte) {
 	pluginPkgs, isPlugin, err := ReadPluginZIP(raw)
 	if err != nil {
 		apierr.Write(w, err)
@@ -1205,7 +1205,7 @@ func documentToPackageImport(doc ParsedSkillDocument, files []SkillPackageFileDa
 	}
 }
 
-func (h *Handler) persistImportedPackage(ctx context.Context, projectID string, authorID int64, pkg SkillPackageImport) (Skill, error) {
+func (h *Handler) persistImportedPackage(ctx context.Context, projectID string, authorID objectids.UserID, pkg SkillPackageImport) (Skill, error) {
 	if h.files != nil {
 		return h.files.ImportSkillPackage(ctx, projectID, authorID, pkg)
 	}
@@ -1233,7 +1233,7 @@ func (h *Handler) persistImportedPackage(ctx context.Context, projectID string, 
 	})
 }
 
-func (h *Handler) persistImportedPlugin(ctx context.Context, projectID string, authorID int64, pkgs []SkillPackageImport) ([]Skill, error) {
+func (h *Handler) persistImportedPlugin(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []SkillPackageImport) ([]Skill, error) {
 	if h.files != nil {
 		return h.files.ImportPluginPackages(ctx, projectID, authorID, pkgs)
 	}
@@ -1712,10 +1712,10 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func skillAuthor(r *http.Request) (int64, bool) {
+func skillAuthor(r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }

@@ -159,7 +159,7 @@ func TestPendingOnlyGrantsPopulateRootApplicationIDForPipelineAndOrdinaryRoots(t
 			r, _ := resolver(t, tc.settings, agentInput(t, tc.application), nil)
 			if tc.withBound {
 				r.WithPrincipalBound(&principalStub{
-					principal: Principal{UserID: 7},
+					principal: Principal{UserID: objectids.UserIDFromTestNumber(7)},
 					reachable: []objectids.ToolkitID{tid(100)},
 				})
 			}

@@ -548,7 +548,7 @@ func (q *Queries) GetRuntimeAdmissionByIdempotency(ctx context.Context, arg GetR
 const insertCurrentIndexTerminalNotification = `-- name: InsertCurrentIndexTerminalNotification :execrows
 WITH source AS MATERIALIZED (
     SELECT j.resource_project_id,
-           j.actor_id::integer AS user_id,
+           j.actor_id::uuid AS user_id,
            i.toolkit_id,
            i.index_name,
            i.index_meta_id,

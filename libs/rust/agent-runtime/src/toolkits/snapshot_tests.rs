@@ -101,7 +101,7 @@ fn configured_tool(id: u128, tool_type: &str, toolkit_name: &str) -> Value {
         "type": tool_type,
         "name": toolkit_name,
         "description": "Current toolkit",
-        "author_id": 11,
+        "author_id": "00000000-0000-0000-0000-000000000011",
         "settings": {
             "selected_tools": ["search", "read"],
             "credential": {
@@ -127,7 +127,7 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
             "type": "mcp",
             "name": "documentation-mcp",
             "description": "Saved external MCP server",
-            "author_id": 11,
+            "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {
                 "url": "https://mcp.example.invalid/events",
                 "selected_tools": ["search_docs"]
@@ -141,7 +141,7 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
             "type": "application",
             "name": "nested-agent",
             "description": null,
-            "author_id": 11,
+            "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
             "meta": {},
             "created_at": "2026-08-07T10:00:00Z",
@@ -194,7 +194,7 @@ fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
         "type": "application",
         "name": "release-notes",
         "description": "Read-only child agent",
-        "author_id": 11,
+        "author_id": "00000000-0000-0000-0000-000000000011",
         "participant_id": 29,
         "project_id": ProjectId::from_test_number(7).to_string(),
         "settings": {
@@ -223,6 +223,72 @@ fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
             ApplicationVersionId::from_test_number(4)
         ))
     );
+}
+
+/// The author of a saved agent row is the GUID of a user (#4677): an old number,
+/// text that is not canonical, the nil GUID and a missing author are refused.
+#[test]
+fn an_application_reference_needs_the_guid_of_its_author() {
+    let stored = json!({
+        "id": "00000000-0000-0000-0000-000000000044",
+        "type": "application",
+        "name": "nested-agent",
+        "description": null,
+        "author_id": "00000000-0000-0000-0000-000000000011",
+        "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
+        "meta": {},
+        "created_at": "2026-08-07T10:00:00Z",
+        "toolkit_name": "nested-agent",
+        "agent_type": "agent",
+        "variables": [],
+        "is_pinned": false
+    });
+    let adhoc = json!({
+        "type": "application",
+        "name": "release-notes",
+        "description": "Read-only child agent",
+        "author_id": "00000000-0000-0000-0000-000000000011",
+        "participant_id": 29,
+        "project_id": "00000000-0000-0000-0000-000000000007",
+        "settings": {
+            "variables": [],
+            "application_id": "00000000-0000-0000-0000-000000000003",
+            "selected_tools": [],
+            "application_version_id": "00000000-0000-0000-0000-000000000004"
+        },
+        "id": null,
+        "toolkit_name": "release-notes",
+        "agent_type": "openai",
+        "created_at": "2026-08-04T10:00:00Z"
+    });
+    for (kind, tool) in [
+        (AgentExecutionKind::Application, stored),
+        (AgentExecutionKind::Adhoc, adhoc),
+    ] {
+        let good = request(kind, vec![tool.clone()]);
+        assert!(FrozenToolSnapshot::from_request(&good).is_ok());
+        for author in [
+            json!(11),
+            json!("11"),
+            json!(""),
+            json!("user:00000000-0000-0000-0000-000000000011"),
+            json!("0B6A3C9E-7F1D-4C52-9A8E-2D4F6B1C3E57"),
+            json!("00000000-0000-0000-0000-000000000000"),
+            Value::Null,
+        ] {
+            let mut bad = tool.clone();
+            bad["author_id"] = author.clone();
+            let bad = request(kind, vec![bad]);
+            assert_eq!(
+                FrozenToolSnapshot::from_request(&bad)
+                    .err()
+                    .expect("the author must be refused")
+                    .code(),
+                FrozenToolSnapshotErrorCode::InvalidInput,
+                "{author}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -296,7 +362,7 @@ fn malformed_or_secret_bearing_shapes_fail_without_data_in_diagnostics() {
             "type": "application",
             "name": "nested-agent",
             "description": null,
-            "author_id": 11,
+            "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {
                 "application_id": "00000000-0000-0000-0000-000000000003",
                 "application_version_id": "00000000-0000-0000-0000-000000000004",

@@ -39,7 +39,7 @@ func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, 
 	return true, nil
 }
 func (f *fakeStore) DueAgents(context.Context, objectids.ProjectID, time.Time, int) ([]Agent, error) {
-	return []Agent{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), OwnerUserID: 11, MandateID: "m"}}, nil
+	return []Agent{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), OwnerUserID: objectids.UserIDFromTestNumber(11), MandateID: "m"}}, nil
 }
 func (f *fakeStore) Claim(context.Context, Agent, time.Time, time.Time) (bool, error) {
 	return !f.unclaimed, nil
@@ -95,7 +95,7 @@ func (g *gate) Check(context.Context, safety.Subject) error {
 type mandates struct{}
 
 func (mandates) Admit(context.Context, string, runmandate.Target) (securitycontext.RunAuthority, error) {
-	return securitycontext.RunAuthority{MandateID: "m", SubjectUserID: 11}, nil
+	return securitycontext.RunAuthority{MandateID: "m", SubjectUserID: objectids.UserIDFromTestNumber(11)}, nil
 }
 func (mandates) Refuse(context.Context, runmandate.Target, string, error) error { return nil }
 

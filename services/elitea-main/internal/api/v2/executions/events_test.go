@@ -260,14 +260,14 @@ func TestEventHandlerRejectsPrincipalWithoutServerAuthenticationProvenance(t *te
 			request := executionEventsRequestWithoutPrincipal()
 			return request.WithContext(auth.ContextWithUser(
 				request.Context(),
-				auth.User{ID: "7", UserID: "7", AuthType: "user"},
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"},
 			))
 		}(),
 		"token without owner": func() *http.Request {
 			request := executionEventsRequestWithoutPrincipal()
 			return request.WithContext(auth.ContextWithAuthenticatedUser(
 				request.Context(),
-				auth.User{ID: "901", TokenID: "901", AuthType: "token"},
+				auth.User{ID: "00000000-0000-0000-0000-000000000901", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"},
 				auth.AuthenticationSourceToken,
 			))
 		}(),
@@ -314,7 +314,7 @@ func TestEventHandlerAuthorizationCapacityUsesOwningPrincipalAcrossPATs(t *testi
 	go func() {
 		response := newStreamingRecorder()
 		handler.Stream(response, executionEventsRequestForPrincipal(auth.User{
-			ID: "7", UserID: "7", TokenID: "901", AuthType: "token",
+			ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token",
 		}, auth.AuthenticationSourceToken))
 		firstDone <- response
 	}()
@@ -326,7 +326,7 @@ func TestEventHandlerAuthorizationCapacityUsesOwningPrincipalAcrossPATs(t *testi
 
 	second := newStreamingRecorder()
 	handler.Stream(second, executionEventsRequestForPrincipal(auth.User{
-		ID: "7", UserID: "7", TokenID: "902", AuthType: "token",
+		ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000902", AuthType: "token",
 	}, auth.AuthenticationSourceToken))
 	if second.Code != http.StatusTooManyRequests {
 		t.Fatalf("second PAT status=%d, want=%d", second.Code, http.StatusTooManyRequests)
@@ -899,7 +899,7 @@ func executionEventsRequest() *http.Request {
 
 func executionEventsRequestForExecution(executionID string) *http.Request {
 	return executionEventsRequestForPrincipalAndExecution(
-		auth.User{ID: "7", UserID: "7", AuthType: "user"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"},
 		auth.AuthenticationSourceSession,
 		executionID,
 	)

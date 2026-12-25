@@ -56,8 +56,8 @@ func (h *Handler) ApplyMarketplaceTx(ctx context.Context, tx pgx.Tx, apply agent
 		// approved re-approves the edges.
 		return nil
 	}
-	if len(approvers) == 0 && apply.ActorID > 0 {
-		proposer, approvers = apply.ActorID, []int64{apply.ActorID}
+	if len(approvers) == 0 && apply.ActorID.Valid() {
+		proposer, approvers = apply.ActorID, []objectids.UserID{apply.ActorID}
 	}
 	return h.reconcileComposition(ctx, tx, repos.CompositionApproval{
 		ProjectID: apply.ProjectID, RootApplicationID: apply.ApplicationID, Origin: origin,
@@ -216,8 +216,8 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 		return err
 	}
 	author := apply.ActorID
-	if author <= 0 {
-		author = 1
+	if !author.Valid() {
+		return errors.New("marketplace apply: the request names no person to write the agent")
 	}
 	if err := installNested(ctx, tx, schema, owner.ID(), author, baseVersion, node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)

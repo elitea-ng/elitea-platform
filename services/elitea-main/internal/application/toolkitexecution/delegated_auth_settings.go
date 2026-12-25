@@ -65,11 +65,11 @@ func NewCurrentDelegatedAuthToolkitSettings(
 func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSettings(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (DelegatedAuthToolkitSettings, bool, error) {
 	if s == nil || s.toolkits == nil || s.settings == nil || ctx == nil ||
-		!projectID.Valid() || actorID <= 0 || !toolkitID.Valid() {
+		!projectID.Valid() || !actorID.Valid() || !toolkitID.Valid() {
 		return DelegatedAuthToolkitSettings{}, false, ErrInvalidDelegatedAuthToolkitSettings
 	}
 	if err := ctx.Err(); err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -75,7 +76,7 @@ func newNoticeDatabase(t *testing.T) *pgxpool.Pool {
 
 // seedRecipient is an account with an address and the given administration
 // roles; it is a member of no project.
-func seedRecipient(t *testing.T, pool *pgxpool.Pool, roles ...string) (int64, string) {
+func seedRecipient(t *testing.T, pool *pgxpool.Pool, roles ...string) (objectids.UserID, string) {
 	t.Helper()
 	id := seedPerson(t, pool, roles...)
 	var email string

@@ -16,7 +16,7 @@ var ErrToolRunNotFound = errors.New("tool run not found")
 
 type ResultRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ToolkitID   objectids.ToolkitID
 	ExecutionID string
 	RequestKey  string
@@ -29,7 +29,7 @@ func (r ResultRequest) Validate() error {
 		}
 		r.ExecutionID = r.RequestKey
 	}
-	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() || r.ExecutionID == "" || len(r.ExecutionID) > 128 || !utf8.ValidString(r.ExecutionID) || strings.ContainsAny(r.ExecutionID, "\x00\r\n/") || strings.TrimSpace(r.ExecutionID) != r.ExecutionID {
+	if !r.ProjectID.Valid() || !r.ActorUserID.Valid() || !r.ToolkitID.Valid() || r.ExecutionID == "" || len(r.ExecutionID) > 128 || !utf8.ValidString(r.ExecutionID) || strings.ContainsAny(r.ExecutionID, "\x00\r\n/") || strings.TrimSpace(r.ExecutionID) != r.ExecutionID {
 		return ErrInvalidToolRun
 	}
 	return nil

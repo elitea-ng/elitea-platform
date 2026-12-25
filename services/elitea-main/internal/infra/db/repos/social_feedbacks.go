@@ -41,7 +41,7 @@ func insertCurrentSocialFeedbackSQL() string {
 		project_id,
 		created_at
 	)
-	SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
+	SELECT $1::uuid, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
 	WHERE ` + projectaccess.Membership(6, 1) + `
 		AND ` + projectaccess.ProjectExists(6) + `
 	RETURNING id`
@@ -59,7 +59,7 @@ type FeedbackPage struct {
 // listing statement aggregates and the keys of the HTTP response.
 type FeedbackRow struct {
 	ID          int64                `json:"id"`
-	UserID      int64                `json:"user_id"`
+	UserID      objectids.UserID     `json:"user_id"`
 	ProjectID   *objectids.ProjectID `json:"project_id"`
 	Referrer    *string              `json:"referrer"`
 	Description string               `json:"description"`
@@ -150,14 +150,14 @@ func newCurrentSocialFeedbacksRepository(
 
 func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	projectID objectids.ProjectID,
 	description string,
 	rating int,
 	referrer *string,
 	userAgent string,
 ) (int64, error) {
-	if ctx == nil || userID <= 0 || !projectID.Valid() || rating < 0 || rating > 5 {
+	if ctx == nil || !userID.Valid() || !projectID.Valid() || rating < 0 || rating > 5 {
 		return 0, errors.New("invalid current social feedback")
 	}
 	if err := ctx.Err(); err != nil {
@@ -192,13 +192,13 @@ func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 // gets ErrSocialFeedbackForbidden.
 func (repository *CurrentSocialFeedbacksRepository) ListCurrentFeedback(
 	ctx context.Context,
-	callerID int64,
+	callerID objectids.UserID,
 	projectID objectids.ProjectID,
 	ownOnly bool,
 	page FeedbackPage,
 ) (FeedbackList, error) {
 	query, sortOK := feedbackListQuery(page)
-	if ctx == nil || callerID <= 0 || !projectID.Valid() || !sortOK ||
+	if ctx == nil || !callerID.Valid() || !projectID.Valid() || !sortOK ||
 		page.Limit < 1 || page.Limit > MaxFeedbackPageLimit ||
 		page.Offset < 0 || page.Offset > MaxFeedbackPageOffset {
 		return FeedbackList{}, errors.New("invalid current social feedback list")

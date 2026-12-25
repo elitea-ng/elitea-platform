@@ -89,7 +89,7 @@ type OrchestratorCapabilitiesRepository struct {
 	pool           *pgxpool.Pool
 	projects       projectStore
 	retiredLookup  func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error)
-	accessResolver func(context.Context, string, int64) (foldervisibility.Access, error)
+	accessResolver func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
 	clock          func() time.Time
 }
 
@@ -119,12 +119,12 @@ type orchestratorVersionDetailsQuerier interface {
 func (r *OrchestratorCapabilitiesRepository) resolveAccess(
 	ctx context.Context,
 	schema string,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 ) (foldervisibility.Access, error) {
 	if _, ok := auth.UserFromContext(ctx); ok {
 		return foldervisibility.Resolve(ctx, r.pool, schema)
 	}
-	if actorUserID <= 0 {
+	if !actorUserID.Valid() {
 		return foldervisibility.Access{}, foldervisibility.ErrIdentity
 	}
 	var state int32
@@ -144,7 +144,7 @@ func (r *OrchestratorCapabilitiesRepository) resolveAccess(
 func (r *OrchestratorCapabilitiesRepository) resolveAccessOrPropagate(
 	ctx context.Context,
 	schema string,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 ) (foldervisibility.Access, error) {
 	var (
 		access foldervisibility.Access
@@ -187,9 +187,9 @@ func (r *OrchestratorCapabilitiesRepository) nowUTC() time.Time {
 func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
-	if !projectID.Valid() || actorUserID <= 0 {
+	if !projectID.Valid() || !actorUserID.Valid() {
 		return nil, foldervisibility.ErrIdentity
 	}
 	schema, err := tenantSchema(projectID.String())
@@ -557,7 +557,7 @@ LIMIT 1`, parentID, int64(req.ParentGeneration)).Scan(&actorID, &projectID, &sta
 	if err != nil {
 		return "", nil, fmt.Errorf("verify parent execution: %w", err)
 	}
-	if projectID != req.ProjectID || actorID != strconv.FormatInt(req.ActorUserID, 10) ||
+	if projectID != req.ProjectID || actorID != req.ActorUserID.String() ||
 		desiredState == "CANCELLED" ||
 		state == "SUCCEEDED" || state == "FAILED" || state == "CANCELLED" || state == "QUARANTINED" {
 		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{

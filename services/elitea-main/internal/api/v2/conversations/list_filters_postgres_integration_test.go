@@ -55,7 +55,7 @@ func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, aut
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	if _, err := pool.Exec(context.Background(), `WITH participant AS (
- INSERT INTO p_00000000000000000000000000000001.chat_participants(entity_name,entity_meta) VALUES ('user',jsonb_build_object('id',$1::integer)) RETURNING id)
+ INSERT INTO p_00000000000000000000000000000001.chat_participants(entity_name,entity_meta) VALUES ('user',jsonb_build_object('id',$1::uuid)) RETURNING id)
  INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT c.id,p.id,now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations c CROSS JOIN participant p WHERE c.name=$2`, author, name); err != nil {
 		t.Fatal(err)
 	}

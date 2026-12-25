@@ -55,12 +55,12 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 INSERT INTO %s.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, 'fact', 'a note', 'active', 'agent')`, schema), id)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, 5)`, schema), id)
+		_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, '00000000-0000-0000-0000-000000000005')`, schema), id)
 		require.NoError(t, err)
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by)
-VALUES ('agent', $1, $2, 'litigation', 1)`, project, held)
+VALUES ('agent', $1, $2, 'litigation', '00000000-0000-0000-0000-000000000001')`, project, held)
 	require.NoError(t, err)
 
 	audit := &memoryAuditCapture{}

@@ -28,7 +28,7 @@ var tracingConfigurationTypeFallback = map[string]struct{}{
 // TracingAccess answers whether a user manages tracing in a project: a
 // project administrator, or the owner inside their own personal project.
 type TracingAccess interface {
-	CanManageTracing(context.Context, objectids.ProjectID, int64) (bool, error)
+	CanManageTracing(context.Context, objectids.ProjectID, objectids.UserID) (bool, error)
 }
 
 type tracingAccessChecker = TracingAccess
@@ -55,16 +55,16 @@ func NewPostgresTracingAccess(db sqlcgen.DBTX) TracingAccess {
 func (checker postgresTracingAccessChecker) CanManageTracing(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int64,
+	userID objectids.UserID,
 ) (bool, error) {
-	if checker.queries == nil || !projectID.Valid() || userID <= 0 {
+	if checker.queries == nil || !projectID.Valid() || !userID.Valid() {
 		return false, errors.New("tracing access context is unavailable")
 	}
 	return checker.queries.CanManageCurrentTracingConfiguration(
 		ctx,
 		sqlcgen.CanManageCurrentTracingConfigurationParams{
 			ProjectID: projectID,
-			UserID:    userID,
+			UserID:    &userID,
 		},
 	)
 }

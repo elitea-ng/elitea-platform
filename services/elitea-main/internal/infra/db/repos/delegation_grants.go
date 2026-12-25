@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -48,14 +49,14 @@ type DelegationChangeRecorder interface {
 	RecordDelegationChangeTx(ctx context.Context, tx pgx.Tx, change agentlifecycle.NewDelegationChange) (agentlifecycle.ChangeRequest, error)
 	// WithdrawDelegationChangeTx closes the open change request of a grant that
 	// was revoked outside the request (a detach, a direct revoke).
-	WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error
+	WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error
 }
 
 // DelegationAccessResolver answers what a person holds access to in a project:
 // the toolkits they may use and the credential references they hold. A grant
 // approved by a change request lists only what every approver holds.
 type DelegationAccessResolver interface {
-	AccessFor(ctx context.Context, projectID objectids.ProjectID, userID int64) (dg.Access, error)
+	AccessFor(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (dg.Access, error)
 }
 
 // DelegationGrantsOption configures the store.
@@ -113,7 +114,7 @@ type ProposeInput struct {
 	// caller may also ask for it.
 	SecondApproverRequired bool
 	// ProposedBy is the proposer; nil only for a migration.
-	ProposedBy *int64
+	ProposedBy *objectids.UserID
 	// NoChangeRequest records a governed grant WITHOUT its own change request:
 	// a Marketplace hire, upgrade or merge approves its edges in the request that
 	// carries them (ADR-0051, ADR-0044 amendment 1 A1.2 rule 3).
@@ -169,7 +170,7 @@ func (s *DelegationGrants) Propose(ctx context.Context, in ProposeInput) (dg.Gra
 
 // ProposeGrant is Propose with the proposal spelled out, for the application
 // service (which holds no repos types).
-func (s *DelegationGrants) ProposeGrant(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, calleeVersionID objectids.ApplicationVersionID, requested dg.GrantSet, origin dg.Origin, governed bool, proposedBy int64) (dg.Grant, error) {
+func (s *DelegationGrants) ProposeGrant(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, calleeVersionID objectids.ApplicationVersionID, requested dg.GrantSet, origin dg.Origin, governed bool, proposedBy objectids.UserID) (dg.Grant, error) {
 	return s.Propose(ctx, ProposeInput{
 		ProjectID: projectID, Edge: edge, CalleeVersionID: calleeVersionID, Requested: requested,
 		Origin: origin, Governed: governed, ProposedBy: &proposedBy,
@@ -235,8 +236,8 @@ func (s *DelegationGrants) ProposeTx(ctx context.Context, tx pgx.Tx, in ProposeI
 // keeps (nil keeps all), and access is what the approver holds: the grant
 // lists only the chosen items the approver holds access to, the rest is
 // recorded as omitted. A governed grant refuses its own proposer.
-func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error) {
-	if approver <= 0 || access == nil {
+func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+	if !approver.Valid() || access == nil {
 		return dg.Grant{}, fmt.Errorf("%w: an approver and their access are required", dg.ErrInvalid)
 	}
 	var out dg.Grant
@@ -248,7 +249,7 @@ func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.Proj
 	return out, err
 }
 
-func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, err
@@ -306,15 +307,15 @@ type ReapproveInput struct {
 	// replaced; reapproveTx also reads it from that grant.
 	SecondApproverRequired bool
 	// ProposedBy asked for the re-approval, ApprovedBy gave it.
-	ProposedBy *int64
-	ApprovedBy int64
+	ProposedBy *objectids.UserID
+	ApprovedBy objectids.UserID
 }
 
 // Reapprove supersedes the grant and records a new approved grant for the same
 // edge in one transaction.
 func (s *DelegationGrants) Reapprove(ctx context.Context, in ReapproveInput) (dg.Grant, error) {
 	switch {
-	case in.ApprovedBy <= 0 || in.Access == nil:
+	case !in.ApprovedBy.Valid() || in.Access == nil:
 		return dg.Grant{}, fmt.Errorf("%w: an approver and their access are required", dg.ErrInvalid)
 	case !in.CalleeVersionID.Valid() || !in.Origin.Valid():
 		return dg.Grant{}, fmt.Errorf("%w: a callee version and an origin are required", dg.ErrInvalid)
@@ -408,7 +409,7 @@ UPDATE %s.delegation_grants SET state = 'superseded', superseded_by = id, update
 
 // Revoke ends an active grant: a detach, a rejection or a withdrawal. A grant
 // already revoked or superseded refuses with dg.ErrWrongState.
-func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.ProjectID, id, actor int64) (dg.Grant, error) {
+func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID) (dg.Grant, error) {
 	var out dg.Grant
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		grant, err := s.RevokeTx(ctx, tx, projectID, id, actor)
@@ -420,7 +421,7 @@ func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.Proje
 
 // RevokeTx is Revoke in the caller's transaction (a detach revokes the grant
 // in the transaction that removes the attachment).
-func (s *DelegationGrants) RevokeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id, actor int64) (dg.Grant, error) {
+func (s *DelegationGrants) RevokeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id int64, actor objectids.UserID) (dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, err
@@ -449,7 +450,7 @@ UPDATE %s.delegation_grants SET state = 'revoked', revoked_by = $2, revoked_at =
 
 // RevokeEdgeTx revokes the active grant of an edge in the caller's
 // transaction, if there is one, and reports whether it did.
-func (s *DelegationGrants) RevokeEdgeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, edge dg.Edge, actor int64) (bool, error) {
+func (s *DelegationGrants) RevokeEdgeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, edge dg.Edge, actor objectids.UserID) (bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return false, err
@@ -479,7 +480,7 @@ func (s *DelegationGrants) ApplyDelegationTx(ctx context.Context, tx pgx.Tx, app
 	for _, approver := range apply.ApproverIDs {
 		access, err := s.access.AccessFor(ctx, apply.ProjectID, approver)
 		if err != nil {
-			return fmt.Errorf("delegation grants: resolve the access of approver %d: %w", approver, err)
+			return fmt.Errorf("delegation grants: resolve the access of approver %s: %w", approver, err)
 		}
 		holders = append(holders, access)
 	}
@@ -508,7 +509,7 @@ func (s *DelegationGrants) ApplyDelegationTx(ctx context.Context, tx pgx.Tx, app
 // reapproveStaleTx re-approves a stale grant against what its callee holds now:
 // the callee version the drift recorded, read again, so an approval made days
 // after the drift lists what the callee holds when it is made.
-func (s *DelegationGrants) reapproveStaleTx(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant, proposer, approver int64, access dg.Access) error {
+func (s *DelegationGrants) reapproveStaleTx(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant, proposer, approver objectids.UserID, access dg.Access) error {
 	if s.callees == nil || grant.Drift == nil {
 		return dg.ErrWrongState
 	}
@@ -516,8 +517,8 @@ func (s *DelegationGrants) reapproveStaleTx(ctx context.Context, tx pgx.Tx, sche
 	if err != nil {
 		return err
 	}
-	var proposedBy *int64
-	if proposer > 0 {
+	var proposedBy *objectids.UserID
+	if proposer.Valid() {
 		proposedBy = &proposer
 	}
 	_, err = s.reapproveTx(ctx, tx, schema, ReapproveInput{
@@ -530,8 +531,8 @@ func (s *DelegationGrants) reapproveStaleTx(ctx context.Context, tx pgx.Tx, sche
 // ReapproveStale re-approves a stale grant of an ungoverned edge against what
 // its callee holds now (the approve of a stale grant). The approver's access
 // limits what the new grant lists, as it does for a first approval.
-func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error) {
-	if approver <= 0 || access == nil {
+func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+	if !approver.Valid() || access == nil {
 		return dg.Grant{}, fmt.Errorf("%w: an approver and their access are required", dg.ErrInvalid)
 	}
 	if s.callees == nil {
@@ -566,7 +567,7 @@ func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objecti
 // RequestReapproval records the change request that re-approves a stale
 // governed grant, and answers whether it recorded a new one. A request that is
 // already open is left as it is.
-func (s *DelegationGrants) RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id, proposer int64) (bool, error) {
+func (s *DelegationGrants) RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id int64, proposer objectids.UserID) (bool, error) {
 	if s.changes == nil {
 		return false, errors.New("delegation grants: no change request recorder is composed")
 	}
@@ -606,7 +607,7 @@ WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $
 
 // RevokeDelegationTx revokes the grant of a rejected or withdrawn change
 // request.
-func (s *DelegationGrants) RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error {
+func (s *DelegationGrants) RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error {
 	_, err := s.RevokeTx(ctx, tx, projectID, grantID, actorID)
 	return err
 }
@@ -635,7 +636,7 @@ func (a allHold) HoldsCredential(toolkit, reference string) bool {
 
 // RevokeEdge revokes the active grant of an edge, if any (a detach). It
 // reports whether one was revoked.
-func (s *DelegationGrants) RevokeEdge(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, actor int64) (bool, error) {
+func (s *DelegationGrants) RevokeEdge(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, actor objectids.UserID) (bool, error) {
 	// A re-approval can supersede the grant between the read and the revoke
 	// (the edge then has a NEW active grant): read the edge again and revoke
 	// that one, so a detach never leaves an approved grant behind.
@@ -681,12 +682,12 @@ func (s *DelegationGrants) MarkCurrent(ctx context.Context, projectID objectids.
 			return err
 		}
 		changed = true
-		return s.append(ctx, tx, grantEvent(out, dg.ActionApproved, 0, "callee_restored"))
+		return s.append(ctx, tx, grantEvent(out, dg.ActionApproved, objectids.UserID{}, "callee_restored"))
 	})
 	return out, changed, err
 }
 
-func sameUser(a, b *int64) bool {
+func sameUser(a, b *objectids.UserID) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -720,7 +721,7 @@ func (s *DelegationGrants) MarkStale(ctx context.Context, projectID objectids.Pr
 			return err
 		}
 		changed = true
-		return s.append(ctx, tx, grantEvent(out, dg.ActionStale, 0, "callee_drifted"))
+		return s.append(ctx, tx, grantEvent(out, dg.ActionStale, objectids.UserID{}, "callee_drifted"))
 	})
 	return out, changed, err
 }
@@ -853,7 +854,7 @@ func (s *DelegationGrants) inTx(ctx context.Context, fn func(pgx.Tx) error) erro
 	return nil
 }
 
-func (s *DelegationGrants) insert(ctx context.Context, tx pgx.Tx, schema string, in ProposeInput, state dg.State, approved dg.GrantSet, approver *int64, approvedAt *time.Time) (dg.Grant, error) {
+func (s *DelegationGrants) insert(ctx context.Context, tx pgx.Tx, schema string, in ProposeInput, state dg.State, approved dg.GrantSet, approver *objectids.UserID, approvedAt *time.Time) (dg.Grant, error) {
 	var id int64
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.delegation_grants
@@ -913,11 +914,14 @@ func scanDelegationGrant(row pgx.Row) (dg.Grant, error) {
 // scanDelegationGrantExtra scans a grant row followed by extra columns.
 func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 	var (
-		g                                               dg.Grant
-		kind, state, origin                             string
-		requested, approved, omitted, drift             []byte
-		proposedBy, approvedBy, revokedBy, supersededBy *int64
-		approvedAt, revokedAt                           *time.Time
+		g                                   dg.Grant
+		kind, state, origin                 string
+		requested, approved, omitted, drift []byte
+		proposedBy                          *objectids.UserID
+		approvedBy                          *objectids.UserID
+		revokedBy                           *objectids.UserID
+		supersededBy                        *int64
+		approvedAt, revokedAt               *time.Time
 	)
 	dest := append([]any{&g.ID, &g.ProjectID, &g.Edge.CallerEntityID, &g.Edge.CalleeEntityID, &kind, &g.CalleeVersionID,
 		&requested, &g.RequestedDigest, &approved, &g.Digest, &omitted, &state, &g.Legacy, &g.Governed, &origin,
@@ -995,19 +999,19 @@ func partialReason(omitted []dg.Item) []string {
 	return []string{"partial_approval"}
 }
 
-func proposerOf(grant dg.Grant) int64 {
+func proposerOf(grant dg.Grant) objectids.UserID {
 	if grant.ProposedBy == nil {
-		return 0
+		return objectids.UserID{}
 	}
 	return *grant.ProposedBy
 }
 
 // grantEvent builds the audit event of one grant change. The resource is the
 // edge (caller:callee:kind) and the grant id.
-func grantEvent(grant dg.Grant, action string, actorID int64, reasons ...string) securityaudit.SecurityEvent {
+func grantEvent(grant dg.Grant, action string, actorID objectids.UserID, reasons ...string) securityaudit.SecurityEvent {
 	principal := "system:delegation_grants"
-	if actorID > 0 {
-		principal = "user:" + strconv.FormatInt(actorID, 10)
+	if actorID.Valid() {
+		principal = userref.Ref(actorID)
 	}
 	reasons = append([]string{"edge_" + string(grant.Edge.Kind)}, reasons...)
 	if grant.Legacy {
@@ -1088,7 +1092,7 @@ func secondApproverSettingApplies(ctx context.Context, q settingReader, projectI
 }
 
 // isPersonalProject reports whether a project is its owner's own personal
-// project: it is named project_user_<owner id> EXACTLY. A name that only starts
+// project: it is named project_user_<GUID of its owner> EXACTLY. A name that only starts
 // with the prefix is not enough: an administrator can create a project with any
 // name, and such a project has many members and no right to the exemption. A
 // database without the project table answers false (the rule then applies).
@@ -1116,7 +1120,7 @@ SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_us
 // With nobody on record at all the grant is not blocked: no second person
 // could ever be named for it. A read that FAILS refuses the approval: it never
 // reads as "nobody on record".
-func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID objectids.ProjectID, callerID objectids.ApplicationID, proposer *int64, approver int64) (bool, error) {
+func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID objectids.ProjectID, callerID objectids.ApplicationID, proposer *objectids.UserID, approver objectids.UserID) (bool, error) {
 	if governed {
 		return false, nil
 	}
@@ -1138,29 +1142,29 @@ func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, s
 		if err != nil {
 			return false, err
 		}
-		if author > 0 {
+		if author.Valid() {
 			return true, dg.CheckSecondApprover(&author, approver)
 		}
 	}
 	return true, nil
 }
 
-// lastAuthorOf is the person who last wrote a version of the calling agent: 0
+// lastAuthorOf is the person who last wrote a version of the calling agent: the zero id
 // when nobody is on record (no version, or none with an author), an error when
 // the read itself fails. The two are different answers: "nobody on record" lets
 // an approval go on, a failed read must not.
-func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID objectids.ApplicationID) (int64, error) {
-	var author *int64
+func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID objectids.ApplicationID) (objectids.UserID, error) {
+	var author *objectids.UserID
 	err := q.QueryRow(ctx, fmt.Sprintf(`
-SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
+SELECT author_id FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 		callerID).Scan(&author)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, nil
+		return objectids.UserID{}, nil
 	case err != nil:
-		return 0, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
+		return objectids.UserID{}, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
 	case author == nil:
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	return *author, nil
 }
@@ -1168,10 +1172,10 @@ SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 
 // lastAuthorInTx reads the same inside the approval's transaction, in a
 // savepoint, so that a failed read leaves the transaction usable for the
 // refusal.
-func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID objectids.ApplicationID) (int64, error) {
+func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID objectids.ApplicationID) (objectids.UserID, error) {
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
+		return objectids.UserID{}, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
 	}
 	author, err := lastAuthorOf(ctx, savepoint, schema, callerID)
 	_ = savepoint.Rollback(ctx) // a read: nothing to keep, and a failed one leaves it aborted

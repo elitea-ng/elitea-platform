@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
@@ -37,7 +35,7 @@ const authorCountedProjectsMax = 100
 //     The public project never makes two users colleagues: sign-up enrolment
 //     can put every user in it. The author's own card still counts it.
 //
-// An id that names no user, an id that is not a number and an id the caller has
+// An id that names no user, an id that is not a GUID and an id the caller has
 // no relation to all answer 200; the first two answer the same empty object,
 // and the third differs only by the absent e-mail, so the status code does not
 // reveal whether a user id exists.
@@ -49,7 +47,7 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caller, ok := user.OwningUserID()
-	if !ok || caller > math.MaxInt32 {
+	if !ok || !caller.Valid() {
 		apierr.WriteStatus(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -57,19 +55,19 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "author lookup unavailable")
 		return
 	}
-	author, err := strconv.ParseInt(chi.URLParam(r, "authorID"), 10, 32)
-	if err != nil || author <= 0 {
+	author, parsed := objectids.Param[objectids.UserID](chi.URLParam(r, "authorID"))
+	if !parsed {
 		writeJSON(w, http.StatusOK, map[string]any{})
 		return
 	}
 
 	var name, email, avatar, desc string
-	err = h.pool.QueryRow(ctx, `
+	err := h.pool.QueryRow(ctx, `
 		SELECT COALESCE(au.name, ''), COALESCE(au.email, ''), COALESCE(su.avatar, ''), COALESCE(su.description, '')
 		FROM auth_core__user au
 		LEFT JOIN centry.social_users su ON su.user_id = au.id
 		WHERE au.id = $1
-	`, int32(author)).Scan(&name, &email, &avatar, &desc)
+	`, author).Scan(&name, &email, &avatar, &desc)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusOK, map[string]any{})
 		return
@@ -83,12 +81,12 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 	// The zero id excludes nothing: the author's own card covers all their
 	// projects. With no public project set there is nothing to exclude either.
 	var excluded objectids.ProjectID
-	if int32(caller) != int32(author) {
+	if caller != author {
 		if public, known := objectids.Param[objectids.ProjectID](publicProjectIDOrDefault()); known {
 			excluded = public
 		}
 	}
-	shared, err := h.sharedProjects(ctx, int32(caller), int32(author), excluded)
+	shared, err := h.sharedProjects(ctx, caller, author, excluded)
 	if err != nil {
 		slog.ErrorContext(ctx, "author lookup: shared project read failed", "error", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "author lookup failed")
@@ -97,7 +95,7 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 
 	var totalApps, totalPipelines, totalToolkits, totalCollections int
 	for _, project := range shared {
-		counts, err := h.authorCounts(ctx, project, int32(author))
+		counts, err := h.authorCounts(ctx, project, author)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -113,7 +111,7 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 	}
 
 	body := map[string]any{
-		"id": int(author), "name": name,
+		"id": author, "name": name,
 		"avatar": avatar, "title": "", "description": desc,
 		"total_conversations": 0, "public_conversations": 0,
 		"public_applications": 0, "total_applications": totalApps,
@@ -122,7 +120,7 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 		"total_collections": totalCollections, "rewards": 0,
 	}
 	// The e-mail is for the author and for people who work with them.
-	if int32(caller) == int32(author) || len(shared) > 0 {
+	if caller == author || len(shared) > 0 {
 		body["email"] = email
 	}
 	writeJSON(w, http.StatusOK, body)
@@ -131,7 +129,7 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 // sharedProjects returns the ids of the projects both users hold a role in,
 // except excluded, in GUID order and at most authorCountedProjectsMax of
 // them. Called with the same user twice it returns that user's own projects.
-func (h *Handler) sharedProjects(ctx context.Context, caller, author int32, excluded objectids.ProjectID) ([]objectids.ProjectID, error) {
+func (h *Handler) sharedProjects(ctx context.Context, caller, author objectids.UserID, excluded objectids.ProjectID) ([]objectids.ProjectID, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT DISTINCT author_role.project_id
 		FROM auth_core__project_user_role author_role
@@ -171,7 +169,7 @@ type authorEntityCounts struct{ apps, pipelines, toolkits, collections int }
 // still provisioning, or a deployment without collections). Any other failure
 // is returned: a count that is silently zero because the database refused is
 // not a count.
-func (h *Handler) authorCounts(ctx context.Context, project objectids.ProjectID, author int32) (authorEntityCounts, error) {
+func (h *Handler) authorCounts(ctx context.Context, project objectids.ProjectID, author objectids.UserID) (authorEntityCounts, error) {
 	var counts authorEntityCounts
 	s := tenantschema.QuoteOrInvalid(project.String())
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`

@@ -36,6 +36,13 @@ const GO_TYPES = {
   skill_version: 'SkillVersionID',
   agent_team: 'AgentTeamID',
   user: 'UserID',
+  role: 'RoleID',
+  project_role: 'RoleID',
+  scope: 'ScopeID',
+  group: 'GroupID',
+  token: 'TokenID',
+  scim_client: 'ScimClientID',
+  scim_group_binding: 'ScimGroupID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
@@ -47,7 +54,8 @@ const OBJECT_TABLES = new Set([
 
 const moves = new Map();
 for (const e of entries) {
-  if (e.decision === 'moves' && !e.path) moves.set(`${e.scope}|${e.table}|${e.column}`, e);
+  // keep-number: the column keeps its number, a new column beside it holds the GUID.
+  if (e.decision === 'moves' && e.on_deleted !== 'keep-number' && !e.path) moves.set(`${e.scope}|${e.table}|${e.column}`, e);
 }
 // The projection names a table the way the social plugin did; the list names it as the
 // platform does. Same columns, same decision.

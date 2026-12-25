@@ -101,7 +101,7 @@ func (s *fakeStore) ListSuites(context.Context, objectids.ProjectID, objectids.A
 type fakeStarter struct {
 	store  *fakeStore
 	inputs []evaluation.RunStartInput
-	actors []int
+	actors []objectids.UserID
 	agents []evaluation.SnapshotAgent
 	// refuse answers the error of a dataset's start.
 	refuse map[string]error
@@ -125,7 +125,7 @@ func (s *fakeStarter) ProjectBudgetExhausted(context.Context, string) (bool, err
 	return answer.exhausted, answer.err
 }
 
-func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunStartInput, actor *int, agent *evaluation.SnapshotAgent) (evaluation.Run, error) {
+func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunStartInput, actor *objectids.UserID, agent *evaluation.SnapshotAgent) (evaluation.Run, error) {
 	if err := s.refuse[input.DatasetID]; err != nil {
 		return evaluation.Run{}, err
 	}
@@ -160,7 +160,7 @@ type harness struct {
 
 func suite(dataset int64, days int) releasegate.SuiteConfig {
 	score := 70.0
-	actor := int64(11)
+	actor := objectids.UserIDFromTestNumber(11)
 	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: dataset, UpdatedBy: &actor, Criteria: []releasegate.Criterion{
 		{DimensionID: "5", Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
@@ -179,8 +179,8 @@ func newHarness(t *testing.T) *harness {
 		runs:      map[string]Run{},
 	}
 	h := &harness{store: store, starter: &fakeStarter{store: store, refuse: map[string]error{}}, allowed: true}
-	scheduler, err := New(h.store, h.starter, h.starter, func(_ context.Context, _ objectids.ProjectID, user int64) (bool, error) {
-		return h.allowed && user == 11, nil
+	scheduler, err := New(h.store, h.starter, h.starter, func(_ context.Context, _ objectids.ProjectID, user objectids.UserID) (bool, error) {
+		return h.allowed && user == objectids.UserIDFromTestNumber(11), nil
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestANewUnpublishedAgentIsScoredOnceItIsQuiet(t *testing.T) {
 	}
 	// Only the suites with a period run, as the user who saved it.
 	if len(h.starter.inputs) != 2 || h.starter.inputs[0].DatasetID != "4" || h.starter.inputs[1].DatasetID != "8" ||
-		!slices.Equal(h.starter.actors, []int{11, 11}) || !slices.Equal(h.store.runIDs, []int64{101, 102}) {
+		!slices.Equal(h.starter.actors, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(11)}) || !slices.Equal(h.store.runIDs, []int64{101, 102}) {
 		t.Fatalf("inputs %+v, actors %v, runs %v", h.starter.inputs, h.starter.actors, h.store.runIDs)
 	}
 	input := h.starter.inputs[0]
@@ -359,7 +359,7 @@ func TestTheUserIsCheckedAtEachAttempt(t *testing.T) {
 		t.Fatalf("pass = %+v, refusal %q", result, h.store.refusal)
 	}
 	h.allowed = true
-	other := int64(12)
+	other := objectids.UserIDFromTestNumber(12)
 	h.store.suites[0].UpdatedBy = &other
 	if result := h.pass(t, 24*time.Hour); result.Refused != 1 || len(h.starter.inputs) != 1 {
 		t.Fatalf("a run was made for the earlier user: %+v", result)

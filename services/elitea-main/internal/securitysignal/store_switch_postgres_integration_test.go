@@ -162,7 +162,7 @@ func TestReportedBatchKeepsItsFloorTypeWithTheStoreOff(t *testing.T) {
 	floor.Disposition = DispositionObserved
 	floor.AttributeValue = RatingDefault
 	floor.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
-	floor.Actor = InputActor{Type: "user", UserID: 11, Role: "subject"}
+	floor.Actor = InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "subject"}
 	nonFloor := validInput()
 	nonFloor.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
 	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {

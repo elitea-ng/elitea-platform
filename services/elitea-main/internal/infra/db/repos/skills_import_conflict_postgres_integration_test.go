@@ -31,14 +31,14 @@ type importFixture struct {
 func newImportFixture(t *testing.T) *importFixture {
 	t.Helper()
 	pool := newSkillsTestPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1", UserID: "1"}), 90*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"}), 90*time.Second)
 	t.Cleanup(cancel)
 	return &importFixture{t: t, pool: pool, repo: NewSkillsRepo(pool).WithObjectStore(newMemSkillObjectStore()), ctx: ctx}
 }
 
 func (f *importFixture) create(name, instructions string, tags ...string) skills.Skill {
 	f.t.Helper()
-	sk, err := f.repo.Create(f.ctx, skillsProject, skills.Skill{AuthorID: 1, Name: name, Description: "old description", Instructions: instructions, Tags: tags})
+	sk, err := f.repo.Create(f.ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: name, Description: "old description", Instructions: instructions, Tags: tags})
 	if err != nil {
 		f.t.Fatalf("create %q: %v", name, err)
 	}
@@ -93,7 +93,7 @@ func pkgOf(name, instructions string, files ...string) skills.SkillPackageImport
 }
 
 func (f *importFixture) importChoice(mode string, canUpdate bool, target, expected string, pkgs ...skills.SkillPackageImport) (skills.ImportChoiceResult, error) {
-	return f.repo.ImportWithChoice(f.ctx, skillsProject, 1, skills.ImportChoice{
+	return f.repo.ImportWithChoice(f.ctx, skillsProject, objectids.UserIDFromTestNumber(1), skills.ImportChoice{
 		Mode: mode, Packages: pkgs, TargetID: target, ExpectedBase: expected, CanUpdate: canUpdate,
 	})
 }
@@ -101,7 +101,7 @@ func (f *importFixture) importChoice(mode string, canUpdate bool, target, expect
 // importChoiceBases is a replace of several skills: expected is the state seen
 // of the target, bases the state seen of each other replaced skill.
 func (f *importFixture) importChoiceBases(target, expected string, bases map[string]string, pkgs ...skills.SkillPackageImport) (skills.ImportChoiceResult, error) {
-	return f.repo.ImportWithChoice(f.ctx, skillsProject, 1, skills.ImportChoice{
+	return f.repo.ImportWithChoice(f.ctx, skillsProject, objectids.UserIDFromTestNumber(1), skills.ImportChoice{
 		Mode: skills.OnConflictReplace, Packages: pkgs, TargetID: target, ExpectedBase: expected, ExpectedBases: bases, CanUpdate: true,
 	})
 }
@@ -179,7 +179,7 @@ func TestSkillImportCheck_CanReplaceFollowsBaseStatusAndPermission(t *testing.T)
 	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'base'`, published.ID)
 	// A named version published, base still a draft: still replaceable.
 	named := f.create("Has Published Version", "c")
-	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, named.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
+	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, named.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v1"}); err != nil {
 		t.Fatal(err)
 	}
 	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'v1'`, named.ID)
@@ -385,7 +385,7 @@ func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 	}
 
 	// A plain named version carries neither key: restoring it changes no name.
-	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, old.ID, skills.VersionCreateInput{AuthorID: 1, Name: "plain", Instructions: "plain text"}); err != nil {
+	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, old.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "plain", Instructions: "plain text"}); err != nil {
 		t.Fatal(err)
 	}
 	cur, _ = f.repo.Get(f.ctx, skillsProject, old.ID)

@@ -103,7 +103,7 @@ service VectorService {
   // keys, with the number of points of each.
   rpc ListOldKeyProjects(ListOldKeyProjectsRequest) returns (ListOldKeyProjectsResponse);
   // ListOldKeyGroups lists the groups of points of one project number: one
-  // group per collection, source and namespace.
+  // group per collection, source and namespace, and for memory one per owner.
   rpc ListOldKeyGroups(ListOldKeyGroupsRequest) returns (ListOldKeyGroupsResponse);
   // RewriteKeys moves a page of one group to the GUID keys, or, with
   // check_only, counts what is moved. It never changes a vector or a text.
@@ -150,7 +150,7 @@ enum Source {
 // SOURCE_MEMORY and refused for every other source.
 //
 //   PERSONAL: the memories of the user the token was minted for (the
-//             principal `user:<id>`). Refused for a token that names no user
+//             principal `user:<GUID>`). Refused for a token that names no user
 //             and for a token whose claim runs in a conversation with more
 //             than one person (TokenIntrospection personal_memory_allowed).
 //   PROJECT:  the memories shared by every user of the token's project.
@@ -557,9 +557,10 @@ message DeleteMemoryUserRequest {
   // project_id is the project to clean; empty cleans every project (a deleted
   // user), an id only that project (a user removed from it).
   string project_id = 3;
-  // user_id is the platform user whose personal memories go.
-  int64 user_id = 2;
-  reserved 1;
+  // user_id is the platform user whose personal memories go: the user's GUID
+  // in canonical lower-case text.
+  string user_id = 4;
+  reserved 1, 2;
 }
 
 message DeleteMemoryToolkitRequest {
@@ -587,6 +588,11 @@ message OldKeyGroup {
   string namespace_id = 3;
   // points counts the points of the group. A request ignores it.
   uint64 points = 4;
+  // owner is the `owner` key that the points of a memory group hold now:
+  // `project`, or `user:<number>` for the personal memory of one person. A
+  // memory group with an empty owner is the points that hold no owner that can
+  // be read; they are never moved. Always empty for any other source.
+  string owner = 5;
 }
 
 message ListOldKeyProjectsRequest {}
@@ -636,6 +642,12 @@ message RewriteKeysRequest {
   uint32 limit = 8;
   // check_only counts and writes nothing: old_points and done_points only.
   bool check_only = 9;
+  // user_guid is the GUID of the person whose personal memory the group is. It
+  // must be set for a memory group with the owner `user:<number>` and empty for
+  // every other group. The copies get the owner `user:<user_guid>`, in the
+  // payload and in the point id. A memory group whose owner is neither
+  // `project` nor `user:<number>` is refused with INVALID_ARGUMENT.
+  string user_guid = 10;
 }
 
 message RewriteKeysResponse {
@@ -647,7 +659,8 @@ message RewriteKeysResponse {
   uint64 old_points = 3;
   // done_points is how many of them are moved: for a toolkit index the points
   // that hold the project GUID, for any other source the points under the new
-  // namespace that hold the project GUID (and the toolkit GUID, for memory).
+  // namespace that hold the project GUID (and the toolkit GUID and the new
+  // owner, for memory).
   uint64 done_points = 4;
 }
 

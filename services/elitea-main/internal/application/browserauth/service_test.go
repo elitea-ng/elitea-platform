@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -32,7 +33,7 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	clock := &testClock{now: now}
 	sessions := newMemorySessionStore()
 	transactions := newMemoryTransactionStore()
-	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: 42}}
+	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}}
 	validator := &principalValidatorStub{validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 		principal.Email = "user@example.test"
 		principal.Roles = []string{"viewer"}
@@ -99,7 +100,7 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !completed.Done || completed.UserID == nil || *completed.UserID != 42 ||
+	if !completed.Done || completed.UserID == nil || *completed.UserID != objectids.UserIDFromTestNumber(42) ||
 		completed.Provider == nil || *completed.Provider != "oidc" ||
 		string(completed.ProviderAttributes) != string(assertion.ProviderAttributes) {
 		t.Fatalf("completed state = %+v", completed)
@@ -129,13 +130,13 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authorized.Principal.UserID != "42" || authorized.Principal.ID != "42" ||
+	if authorized.Principal.UserID != objectids.UserIDFromTestNumber(42).String() || authorized.Principal.ID != "42" ||
 		authorized.Principal.AuthType != "session" || authorized.Principal.Email != "user@example.test" ||
 		authorized.Provider != "oidc" || string(authorized.ProviderAttributes) != string(completed.ProviderAttributes) {
 		t.Fatalf("authorization = %+v", authorized)
 	}
 	validated := validator.lastPrincipal(t)
-	if validated.ID != "42" || validated.UserID != "42" || validated.AuthType != "session" || validated.TokenID != "" {
+	if validated.ID != "42" || validated.UserID != objectids.UserIDFromTestNumber(42).String() || validated.AuthType != "session" || validated.TokenID != "" {
 		t.Fatalf("principal validation input = %+v", validated)
 	}
 
@@ -413,7 +414,7 @@ func TestCompleteRejectsChangedOriginatingSession(t *testing.T) {
 	correlation := browserflow.ProtocolCorrelation{Nonce: "nonce-1"}
 	begin := beginFlow(t, service, "oidc", correlation)
 	otherProvider := "saml"
-	attackerUserID := int64(99)
+	attackerUserID := objectids.UserIDFromTestNumber(99)
 	sessions.replace(begin.SessionID, sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
 		Done:               true,
@@ -495,22 +496,22 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "expired at exact boundary",
-			state: authenticatedSession("oidc", 42, &now),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), &now),
 			want:  ErrAuthenticationExpired,
 		},
 		{
 			name:          "suspended or inactive",
-			state:         authenticatedSession("oidc", 42, nil),
+			state:         authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate:      func(context.Context, auth.User) (auth.User, error) { return auth.User{}, auth.ErrPrincipalInactive },
 			want:          ErrUnauthenticated,
 			validatorCall: true,
 		},
 		{
 			name:  "validator changes both owner IDs",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.ID = "99"
-				principal.UserID = "99"
+				principal.UserID = objectids.UserIDFromTestNumber(99).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,
@@ -518,7 +519,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes compatibility ID only",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.ID = "99"
 				return principal, nil
@@ -528,9 +529,9 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes typed user ID only",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
-				principal.UserID = "99"
+				principal.UserID = objectids.UserIDFromTestNumber(99).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,
@@ -538,7 +539,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes auth type casing",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.AuthType = "Session"
 				return principal, nil
@@ -548,9 +549,9 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator returns token ID",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
-				principal.TokenID = "7"
+				principal.TokenID = objectids.TokenIDFromTestNumber(7).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,
@@ -558,7 +559,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator dependency",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(context.Context, auth.User) (auth.User, error) {
 				return auth.User{}, errors.New("database unavailable")
 			},
@@ -595,7 +596,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 				t,
 				sessions,
 				newMemoryTransactionStore(),
-				&provisionerStub{result: identity.ProvisionResult{UserID: 42}},
+				&provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}},
 				validator,
 				&testClock{now: now},
 			)
@@ -665,7 +666,7 @@ func TestCancellationIsPreservedAndStopsLaterEffects(t *testing.T) {
 		t.Parallel()
 		now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 		sessions := newMemorySessionStore()
-		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", 42, nil))
+		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -770,7 +771,7 @@ func TestLogoutReturnsExpiredProviderContextWithoutPrincipalValidation(t *testin
 	now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 	expiredAt := now.Add(-time.Minute)
 	sessions := newMemorySessionStore()
-	state := authenticatedSession("saml", 42, &expiredAt)
+	state := authenticatedSession("saml", objectids.UserIDFromTestNumber(42), &expiredAt)
 	state.ProviderAttributes = json.RawMessage(`{"sessionindex":"saml-session-1"}`)
 	id, err := sessions.Create(context.Background(), state)
 	if err != nil {
@@ -850,7 +851,7 @@ func TestDependencyErrorsAreSanitized(t *testing.T) {
 		t.Parallel()
 		now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 		sessions := newMemorySessionStore()
-		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", 42, nil))
+		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -910,7 +911,7 @@ func newTestService(t *testing.T) (
 	clock := &testClock{now: now}
 	sessions := newMemorySessionStore()
 	transactions := newMemoryTransactionStore()
-	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: 42}}
+	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}}
 	validator := &principalValidatorStub{}
 	service := mustService(t, sessions, transactions, provisioner, validator, clock)
 	return service, sessions, transactions, provisioner, validator, clock
@@ -977,7 +978,7 @@ func incompleteSession(provider string) sessionstate.State {
 	}
 }
 
-func authenticatedSession(provider string, userID int64, expiration *time.Time) sessionstate.State {
+func authenticatedSession(provider string, userID objectids.UserID, expiration *time.Time) sessionstate.State {
 	return sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
 		Done:               true,

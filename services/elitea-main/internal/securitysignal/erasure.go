@@ -65,6 +65,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ErrErasureFailed wraps every failure of EraseUsers; the caller rolls its
@@ -76,7 +78,7 @@ var ErrErasureFailed = errors.New("security signal erasure failed")
 // transaction. repos.ClientTelemetryRecent implements it (E9.1c); Main
 // wires it into the eraser.
 type TelemetryWindowCleaner interface {
-	ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) error
+	ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) error
 }
 
 // ReviewColumns names the signal reviews table and the columns erasure
@@ -182,7 +184,7 @@ type Erasure struct {
 // erasureDeferred decides on it.
 const lockUserHoldsSQL = `
 SELECT scope FROM elitea_runtime.legal_holds
- WHERE user_id = $1 AND released_at IS NULL
+ WHERE user_guid = $1 AND released_at IS NULL
  ORDER BY id
    FOR SHARE`
 
@@ -203,7 +205,7 @@ const (
 	ruleOverridesTable  = "elitea_runtime.security_signal_rules"
 	clearRuleAuthorsSQL = `
 UPDATE elitea_runtime.security_signal_rules SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`
+ WHERE updated_by = ANY($1::uuid[])`
 )
 
 // erasureDeferred reports whether active holds of these scopes keep the
@@ -221,7 +223,7 @@ func erasureDeferred(scopes []string) bool {
 // EraseUsers erases each user's signals in tx, the transaction that
 // deletes the accounts. Any error is wrapped in ErrErasureFailed and the
 // caller must roll back. Users with no mapping row are not an error.
-func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (Erasure, error) {
+func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (Erasure, error) {
 	var out Erasure
 	if e == nil {
 		return out, fmt.Errorf("%w: no eraser", ErrErasureFailed)
@@ -230,7 +232,7 @@ func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (Er
 		return out, fmt.Errorf("%w: %w", ErrErasureFailed, ErrNoTransaction)
 	}
 	for _, id := range userIDs {
-		if id <= 0 {
+		if !id.Valid() {
 			return out, fmt.Errorf("%w: %w", ErrErasureFailed, ErrInvalidUserID)
 		}
 	}
@@ -277,7 +279,7 @@ func (e *Eraser) reviewsPresent(ctx context.Context, tx pgx.Tx) (bool, error) {
 	return present, nil
 }
 
-func (e *Eraser) eraseOne(ctx context.Context, tx pgx.Tx, userID int64, reviews, holdsTable bool, out *Erasure) error {
+func (e *Eraser) eraseOne(ctx context.Context, tx pgx.Tx, userID objectids.UserID, reviews, holdsTable bool, out *Erasure) error {
 	if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {
 		return fmt.Errorf("%w: lock: %w", ErrErasureFailed, err)
 	}
@@ -319,7 +321,7 @@ func (e *Eraser) eraseOne(ctx context.Context, tx pgx.Tx, userID int64, reviews,
 	return nil
 }
 
-func lockedHoldScopes(ctx context.Context, tx pgx.Tx, userID int64) ([]string, error) {
+func lockedHoldScopes(ctx context.Context, tx pgx.Tx, userID objectids.UserID) ([]string, error) {
 	rows, err := tx.Query(ctx, lockUserHoldsSQL, userID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: lock the user's holds: %w", ErrErasureFailed, err)
@@ -334,7 +336,7 @@ func lockedHoldScopes(ctx context.Context, tx pgx.Tx, userID int64) ([]string, e
 // eraseReviews replaces the user as reviewer by the user's surrogate and
 // clears the notes on the signals that name the user. A user who reviewed
 // nothing and has no mapping row gets none.
-func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID int64, out *Erasure) error {
+func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID objectids.UserID, out *Erasure) error {
 	var reviewed bool
 	if err := tx.QueryRow(ctx, e.reviews.reviewerRowsSQL(), userID).Scan(&reviewed); err != nil {
 		return fmt.Errorf("%w: read the user's reviews: %w", ErrErasureFailed, err)
@@ -363,7 +365,7 @@ func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID int64, out 
 
 // clearRuleAuthors clears the deleted users as authors of rule overrides.
 // Before shared 0348 there is no table and nothing to clear.
-func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
+func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID, out *Erasure) error {
 	var present bool
 	if err := tx.QueryRow(ctx, tablePresentSQL, ruleOverridesTable).Scan(&present); err != nil {
 		return fmt.Errorf("%w: rule overrides table: %w", ErrErasureFailed, err)
@@ -390,23 +392,23 @@ const (
 	deleteErasedThrottleSQL = `
 DELETE FROM gateway.governance_config AS g
  USING elitea_runtime.security_signal_responses AS r
- WHERE r.governance_id = g.id AND r.ended_at IS NULL AND r.target_user_id = ANY($1::bigint[])`
+ WHERE r.governance_id = g.id AND r.ended_at IS NULL AND r.target_user_id = ANY($1::uuid[])`
 	endErasedResponsesSQL = `
 UPDATE elitea_runtime.security_signal_responses
    SET ended_at = greatest(clock_timestamp(), started_at), ended_by = 'erasure'
- WHERE ended_at IS NULL AND target_user_id = ANY($1::bigint[])`
+ WHERE ended_at IS NULL AND target_user_id = ANY($1::uuid[])`
 	clearErasedResponsesSQL = `
 UPDATE elitea_runtime.security_signal_responses
-   SET target_user_id     = CASE WHEN target_user_id = ANY($1::bigint[]) THEN NULL ELSE target_user_id END,
-       started_by_user_id = CASE WHEN started_by_user_id = ANY($1::bigint[]) THEN NULL ELSE started_by_user_id END,
-       ended_by_user_id   = CASE WHEN ended_by_user_id = ANY($1::bigint[]) THEN NULL ELSE ended_by_user_id END
- WHERE target_user_id = ANY($1::bigint[]) OR started_by_user_id = ANY($1::bigint[])
-    OR ended_by_user_id = ANY($1::bigint[])`
+   SET target_user_id     = CASE WHEN target_user_id = ANY($1::uuid[]) THEN NULL ELSE target_user_id END,
+       started_by_user_id = CASE WHEN started_by_user_id = ANY($1::uuid[]) THEN NULL ELSE started_by_user_id END,
+       ended_by_user_id   = CASE WHEN ended_by_user_id = ANY($1::uuid[]) THEN NULL ELSE ended_by_user_id END
+ WHERE target_user_id = ANY($1::uuid[]) OR started_by_user_id = ANY($1::uuid[])
+    OR ended_by_user_id = ANY($1::uuid[])`
 )
 
 // endErasedResponses ends and clears the deleted users' responses. Before
 // shared 0379 there is no table and nothing to do.
-func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
+func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID, out *Erasure) error {
 	var present, governance bool
 	if err := tx.QueryRow(ctx, tablePresentSQL, responsesTable).Scan(&present); err != nil {
 		return fmt.Errorf("%w: responses table: %w", ErrErasureFailed, err)
@@ -440,17 +442,17 @@ func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Er
 var projectSettingsAuthorTables = []struct{ table, clear string }{
 	{"elitea_runtime.security_signal_project_settings", `
 UPDATE elitea_runtime.security_signal_project_settings SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`},
+ WHERE updated_by = ANY($1::uuid[])`},
 	{"elitea_runtime.security_signal_project_content", `
 UPDATE elitea_runtime.security_signal_project_content SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`},
+ WHERE updated_by = ANY($1::uuid[])`},
 }
 
 // clearProjectSettingsAuthors clears the deleted users as authors of the
 // project settings (severity overrides, the excerpt switch) and returns the
 // rows cleared. The settings stay in force. A table its migration has not
 // created yet has nothing to clear.
-func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
+func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (int64, error) {
 	var cleared int64
 	for _, t := range projectSettingsAuthorTables {
 		var present bool
@@ -485,12 +487,12 @@ func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64
 const clearPlatformSettingsAuthorsSQL = `
 UPDATE centry.platform_config AS c SET updated_by = NULL
  WHERE c.updated_by IS NOT NULL
-   AND (c.updated_by = ANY (SELECT u.id::text FROM unnest($1::bigint[]) AS u(id))
-        OR c.updated_by = ANY (SELECT 'user:' || u.id::text FROM unnest($1::bigint[]) AS u(id))
+   AND (c.updated_by = ANY (SELECT u.id::text FROM unnest($1::uuid[]) AS u(id))
+        OR c.updated_by = ANY (SELECT 'user:' || u.id::text FROM unnest($1::uuid[]) AS u(id))
         OR (lower(c.updated_by) = ANY (SELECT lower(u.email) FROM public.auth_core__user AS u
-                                         WHERE u.id = ANY($1::bigint[]) AND u.email IS NOT NULL)
+                                         WHERE u.id = ANY($1::uuid[]) AND u.email IS NOT NULL)
             AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS o
-                             WHERE lower(o.email) = lower(c.updated_by) AND NOT o.id = ANY($1::bigint[]))))`
+                             WHERE lower(o.email) = lower(c.updated_by) AND NOT o.id = ANY($1::uuid[]))))`
 
 // ClearSettingsAuthors clears the deleted users as authors of the platform
 // settings, in tx, the account delete's transaction, BEFORE the account rows
@@ -501,7 +503,7 @@ UPDATE centry.platform_config AS c SET updated_by = NULL
 // stays in the security audit trail. It returns the rows
 // cleared; any error is wrapped in ErrErasureFailed and the caller rolls
 // back. A database without the tables has nothing to clear.
-func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
+func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (int64, error) {
 	if tx == nil {
 		return 0, fmt.Errorf("%w: %w", ErrErasureFailed, ErrNoTransaction)
 	}
@@ -509,7 +511,7 @@ func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int6
 		return 0, nil
 	}
 	for _, id := range userIDs {
-		if id <= 0 {
+		if !id.Valid() {
 			return 0, fmt.Errorf("%w: %w", ErrErasureFailed, ErrInvalidUserID)
 		}
 	}
@@ -567,7 +569,7 @@ func UnnameInNotifications(ctx context.Context, tx pgx.Tx, surrogate string) (in
 
 // unnameUser unnames the user in the bell rows, by the user's surrogate. A
 // user with no mapping row was never named in one.
-func unnameUser(ctx context.Context, tx pgx.Tx, userID int64, out *Erasure) error {
+func unnameUser(ctx context.Context, tx pgx.Tx, userID objectids.UserID, out *Erasure) error {
 	var surrogate string
 	switch err := tx.QueryRow(ctx, selectSubjectSurrogateSQL, userID).Scan(&surrogate); {
 	case errors.Is(err, pgx.ErrNoRows):

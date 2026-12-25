@@ -9,11 +9,11 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 )
@@ -24,7 +24,7 @@ func TestPostgresWorkspaceHandoffRestTakeBack(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
-	const owner int64 = 5401
+	var owner = objectids.UserIDFromTestNumber(5401)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
 	seedHandoffRow(t, pool, thread, owner, workspacestore.StateReclaiming, 3, false, "")
@@ -84,7 +84,7 @@ func TestPostgresWorkspaceHandoffRestTakeBack(t *testing.T) {
 	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: owner, Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrStaleEpoch) {
 		t.Fatalf("a rest take back with nothing left = %v, want ErrStaleEpoch", err)
 	}
-	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: owner + 1, Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrNotFound) {
+	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: objectids.UserIDFromTestNumber(987651), Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrNotFound) {
 		t.Fatalf("another user's rest take back = %v, want ErrNotFound", err)
 	}
 
@@ -101,7 +101,7 @@ func TestPostgresWorkspaceHandoffRestTakeBackRefusals(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
-	const owner int64 = 5411
+	var owner = objectids.UserIDFromTestNumber(5411)
 	releasedWith := func(t *testing.T, notTaken *int) workspacestore.Thread {
 		t.Helper()
 		fixture := seedLocalWorkThread(t, pool, owner, "local_work")
@@ -151,7 +151,7 @@ WHERE conversation_uuid = $1::uuid`, thread.ConversationUUID); err != nil {
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
 VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
-        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, strconv.FormatInt(owner, 10), thread.ConversationUUID); err != nil {
+        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, owner.String(), thread.ConversationUUID); err != nil {
 			t.Fatal(err)
 		}
 		if err := rest(thread); !errors.Is(err, workspacehandoff.ErrLocalTurnInProgress) {
@@ -164,7 +164,7 @@ func TestPostgresWorkspaceHandoffSweeperExpiresARestTakeBackToLocal(t *testing.T
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
-	const owner int64 = 5421
+	var owner = objectids.UserIDFromTestNumber(5421)
 	restTakeBack := func(t *testing.T, stale bool) workspacestore.Thread {
 		t.Helper()
 		fixture := seedLocalWorkThread(t, pool, owner, "local_work")

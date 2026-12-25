@@ -22,7 +22,7 @@ type Wire struct {
 	TenantID            string              `json:"tenant_id"`
 	ResourceProjectID   objectids.ProjectID `json:"resource_project_id"`
 	ProjectionProjectID objectids.ProjectID `json:"projection_project_id"`
-	ActorID             int64               `json:"actor_id"`
+	ActorID             objectids.UserID    `json:"actor_id"`
 	RootInputSHA256     string              `json:"root_input_sha256"`
 	Parent              *Reference          `json:"parent,omitempty"`
 	Family              OriginalFamily      `json:"family"`
@@ -157,7 +157,7 @@ func DecodeWire(raw []byte) (Wire, error) {
 		}
 	}
 	registration := Registration{wire.SchemaVersion, wire.Parent, wire.Family, wire.Selected, wire.RequestedPurposes, requested}
-	if registration.Validate() != nil || !seenRoot || wire.Revision != 1 || !executionID(wire.ExecutionID) || wire.Generation == 0 || !bounded(wire.TenantID, 128) || !wire.ResourceProjectID.Valid() || !wire.ProjectionProjectID.Valid() || wire.ActorID <= 0 || !ValidDigest(wire.RootInputSHA256) || wire.ScopeID != wire.OccurrenceID() {
+	if registration.Validate() != nil || !seenRoot || wire.Revision != 1 || !executionID(wire.ExecutionID) || wire.Generation == 0 || !bounded(wire.TenantID, 128) || !wire.ResourceProjectID.Valid() || !wire.ProjectionProjectID.Valid() || !wire.ActorID.Valid() || !ValidDigest(wire.RootInputSHA256) || wire.ScopeID != wire.OccurrenceID() {
 		return Wire{}, ErrDenied
 	}
 	for i := 1; i < len(wire.Family.AdmittedThreads); i++ {

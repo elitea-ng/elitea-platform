@@ -148,7 +148,7 @@ func capNames(err error) string {
 type ConsentRecord struct {
 	ID        int64
 	State     string // granted or revoked
-	DecidedBy int64
+	DecidedBy objectids.UserID
 	DecidedAt time.Time
 	Note      string
 }

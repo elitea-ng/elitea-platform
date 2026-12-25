@@ -134,13 +134,13 @@ func TestOrchestratorCapabilityServiceBoundsAndDepth(t *testing.T) {
 	}
 
 	if _, err := svc.DescribeCapability(context.Background(), DescribeCapabilityRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kind: "secret", ID: objectids.ObjectIDFromTestNumber(5),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "secret", ID: objectids.ObjectIDFromTestNumber(5),
 	}); !errors.Is(err, ErrCapabilityNotFound) {
 		t.Fatalf("expected ErrCapabilityNotFound for bad kind, got %v", err)
 	}
 
 	desc, err := svc.DescribeCapability(context.Background(), DescribeCapabilityRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5),
 	})
 	if err != nil {
 		t.Fatalf("DescribeCapability: %v", err)
@@ -150,12 +150,12 @@ func TestOrchestratorCapabilityServiceBoundsAndDepth(t *testing.T) {
 	}
 
 	if _, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: 0,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: 0,
 	}); err != nil {
 		t.Fatalf("expected non-error refusal for empty parent_execution_id, got %v", err)
 	}
 	missingParent, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: 0,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: 0,
 	})
 	if err != nil || missingParent.Admitted || missingParent.RefusalCode != LaunchRefusalDelegationMissing || backend.admitCalls != 0 {
 		t.Fatalf("expected missing parent refusal, got %+v err=%v calls=%d", missingParent, err, backend.admitCalls)
@@ -163,14 +163,14 @@ func TestOrchestratorCapabilityServiceBoundsAndDepth(t *testing.T) {
 
 	maxDepth := uint32(applicationcomposition.MaxAgentTiers)
 	overDepth, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ParentExecutionID: "exec-1", Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: maxDepth,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ParentExecutionID: "exec-1", Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5), CurrentDepth: maxDepth,
 	})
 	if err != nil || overDepth.Admitted || overDepth.RefusalCode != LaunchRefusalCompositionInvalid || backend.admitCalls != 0 {
 		t.Fatalf("expected composition refusal at depth >= MaxAgentTiers, got %+v err=%v calls=%d", overDepth, err, backend.admitCalls)
 	}
 
 	cycle, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ParentExecutionID: "exec-1", Kind: "pipeline", ID: objectids.ObjectIDFromTestNumber(5), ActiveAncestorIDs: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(5)}, CurrentDepth: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ParentExecutionID: "exec-1", Kind: "pipeline", ID: objectids.ObjectIDFromTestNumber(5), ActiveAncestorIDs: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(5)}, CurrentDepth: 1,
 	})
 	if err != nil || cycle.Admitted || cycle.RefusalCode != LaunchRefusalCompositionInvalid || backend.admitCalls != 0 {
 		t.Fatalf("expected cycle refusal, got %+v err=%v calls=%d", cycle, err, backend.admitCalls)
@@ -218,7 +218,7 @@ type stage1CapabilitiesStub struct {
 	entries []CapabilityEntry
 }
 
-func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _ objectids.ProjectID, _ int64) ([]CapabilityEntry, error) {
+func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _ objectids.ProjectID, _ objectids.UserID) ([]CapabilityEntry, error) {
 	return s.entries, nil
 }
 
@@ -378,7 +378,7 @@ func (s orchestratorSkillsRepoStub) ResolveCurrentProjectSkills(_ context.Contex
 	return nil, ErrProjectSkillUnknown
 }
 
-func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ int64, _ int) ([]CurrentProjectSkill, error) {
+func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ int) ([]CurrentProjectSkill, error) {
 	return s.visible, nil
 }
 
@@ -481,7 +481,7 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	if !strings.Contains(own, "DeployCheck") || !strings.Contains(own, "Researcher") {
 		t.Fatalf("the holder's own run lost its catalogue: %s", own)
 	}
-	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: req.ActorUserID + 1}))
+	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: objectids.UserIDFromTestNumber(987651)}))
 	if strings.Contains(other, "DeployCheck") {
 		t.Fatalf("a skill read as the actor reached another holder's run: %s", other)
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	adminapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -205,7 +206,7 @@ func newPreAdmissionPool(t *testing.T) *pgxpool.Pool {
 func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: "descriptor-operator@autotest.local"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "descriptor-operator@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -244,7 +245,7 @@ func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := descriptorDo(t, router, http.MethodGet, descriptorListingPath, nil)
 
@@ -274,7 +275,7 @@ func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 func TestServiceDescriptorWritesLeaveTheDatabaseUntouched(t *testing.T) {
 	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := tableCatalogue(t, pool)
 	rowsBefore := totalRowsIn(t, pool, before)
@@ -321,7 +322,7 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
          ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed unprivileged user: %v", err)
 	}
-	router := descriptorRouter(t, pool, auth.User{ID: "9", UserID: "9", Email: "nobody@autotest.local"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Email: "nobody@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -350,7 +351,7 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 func TestServiceDescriptorListingHasNoOtherMode(t *testing.T) {
 	pool := newAuditPool(t)
 	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	for _, mode := range []string{"prompt_lib", "default", "developer"} {
 		recorder := descriptorDo(t, router, http.MethodGet, "/api/v2/elitea_core/admin/"+mode, nil)
@@ -384,12 +385,12 @@ type descriptorSectionReader struct{}
 func (descriptorSectionReader) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
 }
 
 func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 	pool := newAuditPool(t)
-	principal := auth.User{ID: "1", UserID: "1"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	// The schema list names only the sections the caller can open (ADR-0059
 	// R0.5); this caller holds the section's permission.
 	handler := adminapi.NewHandler(pool, adminapi.WithPermissionResolver(descriptorSectionReader{}))

@@ -105,7 +105,7 @@ type Handoff struct {
 	Epoch              int64
 	ReclaimPending     bool
 	ReclaimRequestedAt *time.Time
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	DeviceID           string
 	DeviceName         string
 	HistoryMode        string

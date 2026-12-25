@@ -17,6 +17,7 @@ import (
 
 	saml2 "github.com/russellhaering/gosaml2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -38,7 +39,7 @@ func newHopRig(t *testing.T) *hopRig {
 	t.Helper()
 	manager, store := newSteppingSessions(t)
 	value, err := manager.Create(t.Context(), browsersession.NewSession{
-		UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderSAML,
 		AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
 	})
 	if err != nil {
@@ -245,7 +246,7 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 		"another session presented": {
 			setup: func(t *testing.T, rig *hopRig) *http.Cookie {
 				value, err := rig.manager.Create(t.Context(), browsersession.NewSession{
-					UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+					UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderSAML,
 					AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
 				})
 				if err != nil {

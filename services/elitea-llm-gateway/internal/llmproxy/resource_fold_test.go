@@ -13,6 +13,7 @@ package llmproxy
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -69,12 +70,12 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 	clear(shown.refs) // the admitted warm-up shows no reference
 	const n = 100
 	for range n {
-		if code := shown.serve(srv, memberChatRequest(t, limitedProject, "7")); code != http.StatusTooManyRequests {
+		if code := shown.serve(srv, memberChatRequest(t, limitedProject, "00000000-0000-0000-0000-000000000007")); code != http.StatusTooManyRequests {
 			t.Fatalf("status %d, want 429", code)
 		}
 	}
 	for range 3 {
-		if code := shown.serve(srv, memberChatRequest(t, limitedProject, "9")); code != http.StatusTooManyRequests {
+		if code := shown.serve(srv, memberChatRequest(t, limitedProject, "00000000-0000-0000-0000-000000000009")); code != http.StatusTooManyRequests {
 			t.Fatalf("status %d, want 429", code)
 		}
 	}
@@ -83,17 +84,17 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 	defer cancel()
 	pub.Stop(ctx)
 
-	byUser := map[int64]signalpub.Signal{}
+	byUser := map[objectids.UserID]signalpub.Signal{}
 	for _, s := range capture.signals(t) {
 		if s.Type != signalRateLimited {
 			continue
 		}
 		if _, dup := byUser[s.UserID]; dup {
-			t.Fatalf("user %d has two signals for one second", s.UserID)
+			t.Fatalf("user %v has two signals for one second", s.UserID)
 		}
 		byUser[s.UserID] = s
 	}
-	seven, nine := byUser[7], byUser[9]
+	seven, nine := byUser[objectids.UserIDFromTestNumber(7)], byUser[objectids.UserIDFromTestNumber(9)]
 	if len(byUser) != 2 || seven.Count != n || nine.Count != 3 {
 		t.Fatalf("signals %+v, want one of count %d for user 7 and one of count 3 for user 9", byUser, n)
 	}
@@ -103,7 +104,7 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 	// Every refusal shows its bucket's reference: held for the request and
 	// written to the refusal body as error.reference (E6.2), so the
 	// reference of the hundredth refusal resolves to the bucket's.
-	for user, want := range map[string]signalpub.NoticeReference{"7": seven.NoticeReference, "9": nine.NoticeReference} {
+	for user, want := range map[string]signalpub.NoticeReference{uid(7): seven.NoticeReference, uid(9): nine.NoticeReference} {
 		refs, bodies := shown.refs[user], shown.bodies[user]
 		if len(bodies) != len(refs) {
 			t.Fatalf("user %s: %d refusal bodies for %d refusals", user, len(bodies), len(refs))
@@ -137,7 +138,7 @@ func TestARefusalFoldedTwiceInOneRequestCountsOnce(t *testing.T) {
 	requestlog.Middleware(requestlog.New(&verdictSink{}, nil))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.publishRefusal(r.Context(), v)
 		h.publishRefusal(r.Context(), v)
-	})).ServeHTTP(httptest.NewRecorder(), memberChatRequest(t, limitedProject, "7"))
+	})).ServeHTTP(httptest.NewRecorder(), memberChatRequest(t, limitedProject, "00000000-0000-0000-0000-000000000007"))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	pub.Stop(ctx)
@@ -164,7 +165,7 @@ func TestAnOverflowedRefusalShowsNoReference(t *testing.T) {
 		t.Fatalf("warm-up status %d", code)
 	}
 	clear(shown.refs)
-	for _, user := range []string{"7", "8", "9"} {
+	for _, user := range []string{uid(7), uid(8), uid(9)} {
 		if code := shown.serve(srv, memberChatRequest(t, limitedProject, user)); code != http.StatusTooManyRequests {
 			t.Fatalf("status %d, want 429", code)
 		}
@@ -172,12 +173,15 @@ func TestAnOverflowedRefusalShowsNoReference(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	pub.Stop(ctx)
-	if got := shown.bodies["7"]; len(got) != 1 || got[0] == "" {
+	if got := shown.bodies[uid(7)]; len(got) != 1 || got[0] == "" {
 		t.Fatalf("the bucketed refusal's body references %v, want its bucket's", got)
 	}
-	for _, user := range []string{"8", "9"} {
+	for _, user := range []string{uid(8), uid(9)} {
 		if got := shown.bodies[user]; len(got) != 1 || got[0] != "" {
 			t.Fatalf("user %s's overflowed refusal body shows reference %v, want none", user, got)
 		}
 	}
 }
+
+// uid is the header text of test user n.
+func uid(n uint64) string { return objectids.UserIDFromTestNumber(n).String() }

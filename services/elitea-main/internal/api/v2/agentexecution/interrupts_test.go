@@ -121,9 +121,9 @@ func newInterruptTestRoute(t *testing.T, useCase ExecutionInterruptUseCase, gran
 	}
 	permissions := currentStartPermissionResolverFunc(func(_ context.Context, _ auth.User, mode, project string) (auth.PermissionResolution, error) {
 		if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{}}, nil
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: append([]string{}, granted...)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: append([]string{}, granted...)}, nil
 	})
 	route, err := NewCurrentExecutionInterruptRoute(useCase, config, permissions)
 	if err != nil {
@@ -134,7 +134,7 @@ func newInterruptTestRoute(t *testing.T, useCase ExecutionInterruptUseCase, gran
 
 func interruptRequest(method, path string, body []byte) *http.Request {
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
-	authtest.SignIn(req, "11")
+	authtest.SignIn(req, "00000000-0000-0000-0000-000000000011")
 	req.RemoteAddr = "10.0.0.8:43120"
 	return req
 }
@@ -186,7 +186,7 @@ func TestExecutionInterruptDecisionStrictAdmission(t *testing.T) {
 			if spec.status == 200 {
 				assertContractBody(t, "fanout-interrupt-decision-result", w.Body.Bytes())
 				if !bytes.Equal(useCase.input.Canonical, approve) || useCase.input.InterruptKey != interruptTestKey ||
-					useCase.input.Selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
+					useCase.input.Selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: interruptTestResponse}) {
 					t.Fatalf("use case input = %+v", useCase.input)
 				}
 			}
@@ -273,7 +273,7 @@ func TestExecutionInterruptListMatchesContract(t *testing.T) {
 			}
 			if spec.status == 200 {
 				assertContractBody(t, "fanout-interrupt-list", w.Body.Bytes())
-				if useCase.selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
+				if useCase.selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: interruptTestResponse}) {
 					t.Fatalf("selector = %+v", useCase.selector)
 				}
 			}

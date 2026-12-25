@@ -262,7 +262,7 @@ func continuedRequest(t *testing.T) SubmitRequest {
 	request.Input.HitlAction = proto.String("approve")
 	request.Input.HitlDecisions = []byte(`[{"interrupt_id":"interrupt-root-1","action":"approve","value":""}]`)
 	request.CurrentContinueTurn = &CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 19, ConversationUUID: turn.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(19), ConversationUUID: turn.ConversationUUID,
 		TargetParticipantID: turn.TargetParticipantID, Kind: CurrentRegenerationApplication,
 		ApplicationID: turn.ApplicationID, ApplicationVersionID: turn.ApplicationVersionID, QuestionID: turn.QuestionID,
 		ResponseMessageID: turn.ResponseMessageID, ExecutionGeneration: turn.QuestionID,

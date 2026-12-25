@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -150,8 +148,8 @@ WHERE job.execution_id = $1 AND job.generation = $2
 		if err != nil {
 			return err
 		}
-		actorID, parseErr := strconv.ParseInt(target.ActorID, 10, 64)
-		if parseErr != nil || actorID <= 0 || actorID > math.MaxInt32 ||
+		actorID, parseErr := objectids.ParseUserID(target.ActorID)
+		if parseErr != nil || !actorID.Valid() ||
 			(target.CapabilityID != executiondomain.AgentApplicationCapability && target.CapabilityID != executiondomain.AgentAdhocCapability) {
 			refused = agentexecutionapp.FanoutWakeFailureAdmission
 			return nil
@@ -436,7 +434,7 @@ const newTurnSupersedeBatch = 16
 // response, because its holder can wait for the conversation. The card then
 // stays open, as a card raised after this turn does: the run still waits for
 // it, and it closes when the run ends or with the next turn.
-func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, newResponseID string, actorUserID int64) ([]resolvedNotice, error) {
+func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, newResponseID string, actorUserID objectids.UserID) ([]resolvedNotice, error) {
 	var conversationID objectids.ConversationID
 	if err := tx.QueryRow(ctx, `SELECT id FROM chat_conversations WHERE id = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
 		return nil, fmt.Errorf("load new turn conversation: %w", err)

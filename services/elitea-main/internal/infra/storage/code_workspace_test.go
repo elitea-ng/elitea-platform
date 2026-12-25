@@ -157,9 +157,9 @@ type workspaceTestToolkit struct {
 	calls int
 }
 
-func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a int32, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a objectids.UserID, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	r.calls++
-	if p != objectids.ProjectIDFromTestNumber(7) || a != 9 || id != objectids.ToolkitIDFromTestNumber(12) {
+	if p != objectids.ProjectIDFromTestNumber(7) || a != objectids.UserIDFromTestNumber(9) || id != objectids.ToolkitIDFromTestNumber(12) {
 		return toolkitexecution.CurrentMCPToolkitSnapshot{}, false, nil
 	}
 	return r.row, true, nil
@@ -171,7 +171,7 @@ type workspaceTestSettings struct {
 }
 
 func (s *workspaceTestSettings) Resolve(_ context.Context, r configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error) {
-	if r.ProjectID != objectids.ProjectIDFromTestNumber(7) || r.UserID != 9 {
+	if r.ProjectID != objectids.ProjectIDFromTestNumber(7) || r.UserID != objectids.UserIDFromTestNumber(9) {
 		return nil, ErrContentUnauthorized
 	}
 	if r.Mode == configurationapp.CurrentToolkitSettingsClaimMode {
@@ -283,7 +283,7 @@ func newWorkspaceTestHarness(t *testing.T) workspaceTestHarness {
 		t.Fatal(err)
 	}
 	reference := code.OriginalVisitRef{VisitID: strings.Repeat("c", 64), Revision: 1, DigestSHA256: strings.Repeat("d", 64)}
-	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
+	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(9), Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
 		SourceSHA256: workspaceContentSHA256([]byte(prepared.Source)), InputSHA256: workspaceContentSHA256(prepared.Input), Language: prepared.Language, ImageDigest: prepared.ImageDigest, PolicyRevision: prepared.PolicyRevision, TimeoutSeconds: prepared.TimeoutSeconds,
 		Declaration: SavedCodeDeclaration{Workspace: originalWorkspace}}
 	return workspaceTestHarness{service, CodeWorkspaceResolveRequest{reference, base64.RawURLEncoding.EncodeToString(raw)}, ContentClaim{ExecutionID: "original-execution", Generation: 3}, authorizer, toolkit, settings, capability, objects, receipts}

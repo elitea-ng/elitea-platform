@@ -1,9 +1,10 @@
 package middleware
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -67,14 +68,14 @@ func DelegationDrift(trigger func(projectID objectids.ProjectID)) func(http.Hand
 	if trigger == nil {
 		return DelegationDriftBy(nil)
 	}
-	return DelegationDriftBy(func(projectID objectids.ProjectID, _ int64) { trigger(projectID) })
+	return DelegationDriftBy(func(projectID objectids.ProjectID, _ objectids.UserID) { trigger(projectID) })
 }
 
 // DelegationDriftBy is DelegationDrift with the person who wrote: trigger also
-// receives the owning user id of the request's principal, 0 when it has none
+// receives the owning user id of the request's principal, the zero id when it has none
 // (a token that names no user). The grant sync of a saved composition proposes
 // the grants of its new edges as that person.
-func DelegationDriftBy(trigger func(projectID objectids.ProjectID, actorID int64)) func(http.Handler) http.Handler {
+func DelegationDriftBy(trigger func(projectID objectids.ProjectID, actorID objectids.UserID)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		if trigger == nil {
 			return next
@@ -90,7 +91,7 @@ func DelegationDriftBy(trigger func(projectID objectids.ProjectID, actorID int64
 				return
 			}
 			if projectID, ok := requestProjectID(r); ok {
-				var actor int64
+				var actor objectids.UserID
 				if user, found := auth.UserFromContext(r.Context()); found {
 					if id, resolved := user.OwningUserID(); resolved {
 						actor = id

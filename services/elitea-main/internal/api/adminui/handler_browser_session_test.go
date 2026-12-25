@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -43,7 +44,7 @@ func (s stubSessions) Validate(context.Context, string) (browsersession.Session,
 func adminSession() browsersession.Session {
 	now := time.Now().UTC()
 	return browsersession.Session{
-		ID: "identifier", UserID: 42, Email: "member@example.com",
+		ID: "identifier", UserID: objectids.UserIDFromTestNumber(42), Email: "member@example.com",
 		Provider:  browsersession.ProviderOIDC,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour),
 		IdleTimeout: time.Hour,
@@ -193,11 +194,11 @@ func TestServeSPA_ALegacyCookieOfAPreviousKeyNamesTheOperatorInsideItsWindow(t *
 	cookie := validCookie(t) // signed with testSecret
 	request := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
 	rotated := NewHandler(Config{SecretKey: "the-key-after-the-rotation", PreviousSecretKeys: []string{testSecret}})
-	if userID, _, _, _ := rotated.sessionIdentity(request, cookie); userID != 42 {
-		t.Fatalf("user = %d, want the previous key's cookie to name 42", userID)
+	if userID, _, _, _ := rotated.sessionIdentity(request, cookie); userID != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("user = %s, want the previous key's cookie to name 42", userID)
 	}
 	closed := NewHandler(Config{SecretKey: "the-key-after-the-rotation"})
-	if userID, _, _, _ := closed.sessionIdentity(request, cookie); userID != 0 {
-		t.Fatalf("user = %d, want nothing after the window", userID)
+	if userID, _, _, _ := closed.sessionIdentity(request, cookie); userID != objectids.UserIDFromTestNumber(0) {
+		t.Fatalf("user = %s, want nothing after the window", userID)
 	}
 }

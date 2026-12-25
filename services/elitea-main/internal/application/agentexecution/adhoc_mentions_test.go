@@ -37,10 +37,10 @@ func adhocMentionService(t *testing.T, created bool, writer *recordingMentionWri
 
 func TestCurrentAdhocStartNotifiesMentionedProjectMembers(t *testing.T) {
 	// The sender is user 11. Members are 11, 12 and 13; 99 is not a member.
-	writer := &recordingMentionWriter{members: []int64{11, 12, 13}}
+	writer := &recordingMentionWriter{members: []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}}
 	service := adhocMentionService(t, true, writer)
 	request := validCurrentAdhocStartRequest()
-	request.MentionedUserIDs = []int64{12, 99, 11}
+	request.MentionedUserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(99), objectids.UserIDFromTestNumber(11)}
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentAdhoc() error = %v", err)
@@ -49,14 +49,14 @@ func TestCurrentAdhocStartNotifiesMentionedProjectMembers(t *testing.T) {
 		t.Fatalf("rows = %+v, want one: the member (12), not the non-member (99) or the sender (11)", writer.rows)
 	}
 	row := writer.rows[0]
-	if row.UserID != 12 || row.SenderUserID != 11 || row.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
+	if row.UserID != objectids.UserIDFromTestNumber(12) || row.SenderUserID != objectids.UserIDFromTestNumber(11) || row.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		row.ConversationUUID != request.ConversationUUID || row.MessageID != request.QuestionID {
 		t.Fatalf("row = %+v", row)
 	}
 }
 
 func TestCurrentAdhocStartNotifiesEveryoneButTheSender(t *testing.T) {
-	writer := &recordingMentionWriter{members: []int64{11, 12, 13}}
+	writer := &recordingMentionWriter{members: []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}}
 	service := adhocMentionService(t, true, writer)
 	request := validCurrentAdhocStartRequest()
 	request.MentionsEveryone = true
@@ -64,11 +64,11 @@ func TestCurrentAdhocStartNotifiesEveryoneButTheSender(t *testing.T) {
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentAdhoc() error = %v", err)
 	}
-	recipients := []int64{}
+	recipients := []objectids.UserID{}
 	for _, row := range writer.rows {
 		recipients = append(recipients, row.UserID)
 	}
-	if fmt.Sprint(recipients) != "[12 13]" {
+	if fmt.Sprint(recipients) != "[00000000-0000-0000-0000-000000000012 00000000-0000-0000-0000-000000000013]" {
 		t.Fatalf("@everyone notified %v, want [12 13]", recipients)
 	}
 }
@@ -76,10 +76,10 @@ func TestCurrentAdhocStartNotifiesEveryoneButTheSender(t *testing.T) {
 // A replay of the same question_id is the same message: it must not ring the
 // audience's bell a second time.
 func TestCurrentAdhocStartReplayDoesNotNotifyAgain(t *testing.T) {
-	writer := &recordingMentionWriter{members: []int64{11, 12}}
+	writer := &recordingMentionWriter{members: []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12)}}
 	service := adhocMentionService(t, false, writer)
 	request := validCurrentAdhocStartRequest()
-	request.MentionedUserIDs = []int64{12}
+	request.MentionedUserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(12)}
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentAdhoc() error = %v", err)

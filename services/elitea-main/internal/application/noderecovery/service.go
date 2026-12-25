@@ -18,13 +18,13 @@ var (
 
 type Selector struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 	GraphThread       string
 }
 
 func (s Selector) Validate() error {
-	if !s.ProjectID.Valid() || s.ActorUserID <= 0 || !domain.ValidResponseMessageID(s.ResponseMessageID) {
+	if !s.ProjectID.Valid() || !s.ActorUserID.Valid() || !domain.ValidResponseMessageID(s.ResponseMessageID) {
 		return ErrInvalid
 	}
 	if s.GraphThread != "" && !domain.ValidGraphThread(s.GraphThread) {

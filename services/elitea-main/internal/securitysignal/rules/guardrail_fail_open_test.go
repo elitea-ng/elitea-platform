@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -21,7 +22,7 @@ import (
 // detectorType with disposition, as the gateway publishes it.
 func detectorFailure(t *testing.T, c *clock, run, detectorType, disposition string) securitysignal.Input {
 	t.Helper()
-	s := gatewayBase(c, run, 0, guardrailoutcome.SignalGuardrailUnavailable)
+	s := gatewayBase(c, run, objectids.UserID{}, guardrailoutcome.SignalGuardrailUnavailable)
 	s.Disposition = disposition
 	s.Detector = map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorFailure, "type": detectorType}
 	return decodeGateway(t, s)

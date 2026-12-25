@@ -15,11 +15,12 @@ package admin
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
@@ -76,7 +77,7 @@ func (s *stubBindingStore) CreateBindingChecked(
 		}
 	}
 	group := scimdirectory.Group{
-		ID: 7, DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
+		ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
 	}
 	s.created = append(s.created, group)
 	s.specs = append(s.specs, spec)
@@ -134,7 +135,7 @@ func serveBinding(
 		handler.resolver = fixedResolver{adminaccess.SuperAdminPermission}
 	}
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -205,11 +206,11 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 
 func TestAListingReportsWhoTheGroupGrantedAndWhoItMerelyFound(t *testing.T) {
 	store := &stubBindingStore{groups: []scimdirectory.Group{{
-		ID: 7, DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
+		ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
 		RoleName: "editor",
 		Members: []scimdirectory.GroupMember{
-			{UserID: 1, UserName: "alice@corp.com", Granted: true},
-			{UserID: 2, UserName: "bob@corp.com", Granted: false},
+			{UserID: objectids.UserIDFromTestNumber(1), UserName: "alice@corp.com", Granted: true},
+			{UserID: objectids.UserIDFromTestNumber(2), UserName: "bob@corp.com", Granted: false},
 		},
 	}}}
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))

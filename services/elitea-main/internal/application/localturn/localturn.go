@@ -150,7 +150,7 @@ type IDGenerator func() (string, error)
 // StartRequest is one start call.
 type StartRequest struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	TokenID          string
 	NativeClientID   string
 	ConversationUUID string
@@ -208,7 +208,7 @@ type StartOutcome struct {
 type StartRecord struct {
 	ExecutionID       string
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	TokenID           string
 	NativeClientID    string
 	ConversationUUID  string
@@ -415,7 +415,7 @@ type Credential struct {
 // CommitRequest is one commit call.
 type CommitRequest struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	Credential       Credential
 	ExecutionID      string
 	UserMessage      string
@@ -459,7 +459,7 @@ const SignalContractOutcomeKinds = 1
 // CommitRecord is what the store writes for a commit.
 type CommitRecord struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	Credential       Credential
 	ExecutionID      string
 	UserMessage      string
@@ -743,12 +743,12 @@ func (s *Service) Commit(ctx context.Context, request CommitRequest) (CommittedT
 	return turn, nil
 }
 
-func (s *Service) record(ctx context.Context, userID int64, projectID objectids.ProjectID, route string, started time.Time, action, executionID string) {
+func (s *Service) record(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, route string, started time.Time, action, executionID string) {
 	status := int32(200)
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	s.recorder.Record(ctx, audit.Event{
 		Timestamp:  s.now().UTC(),
-		UserID:     audit.ID(userID),
+		UserGUID:   audit.UserGUID(userID),
 		ProjectID:  &projectID,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
@@ -772,7 +772,7 @@ var localTurnNamespace = uuid.MustParse("6a0e7a36-63d1-4f3b-9a51-0c2d1d6b2a29")
 
 func validStart(request StartRequest) bool {
 	return request.ProjectID.Valid() &&
-		request.ActorUserID > 0 && request.ActorUserID <= 2147483647 &&
+		request.ActorUserID.Valid() &&
 		request.TokenID != "" && request.ParticipantID >= 0 && request.ParticipantID <= 2147483647 &&
 		ValidUUID(request.ConversationUUID) && ValidUUID(request.QuestionID) &&
 		validText(request.UserInput, MaxUserMessageBytes, false) &&
@@ -781,7 +781,7 @@ func validStart(request StartRequest) bool {
 
 func validCommit(request CommitRequest) bool {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > 2147483647 ||
+		!request.ActorUserID.Valid() ||
 		request.Credential.TokenID == "" ||
 		!ValidExecutionID(request.ExecutionID) ||
 		!validText(request.UserMessage, MaxUserMessageBytes, false) ||

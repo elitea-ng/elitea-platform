@@ -61,7 +61,7 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 	}{{&fixture.draft, "draft instructions"}, {&fixture.released, "released instructions"}} {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, instructions, llm_settings, created_at)
-			VALUES ('00000000-0000-0000-0000-000000000003', substr(md5(random()::text), 1, 12), 1, $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
+			VALUES ('00000000-0000-0000-0000-000000000003', substr(md5(random()::text), 1, 12), '00000000-0000-0000-0000-000000000001', $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
 			t.Fatalf("seed version: %v", err)
 		}
 	}
@@ -148,7 +148,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	fixture := newReleaseGateFixture(t)
 	ctx := context.Background()
 	gate, store := fixture.gate, fixture.store
-	actor := int64(11)
+	actor := objectids.UserIDFromTestNumber(11)
 
 	// Suite config: one regression suite per agent.
 	threshold := 50.0

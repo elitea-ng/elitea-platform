@@ -37,10 +37,10 @@ func newCurrentProviderToolkitSchemas(pool *pgxpool.Pool) currentProviderToolkit
 func (s currentProviderToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || !projectID.Valid() || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
+	if ctx == nil || !projectID.Valid() || !userID.Valid() || !validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
 	if err := ctx.Err(); err != nil {
@@ -64,7 +64,7 @@ type chainedToolkitSchemaSources []CurrentActorVisibleToolkitSchemaSource
 func (c chainedToolkitSchemaSources) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
 	for _, source := range c {

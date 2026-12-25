@@ -13,8 +13,8 @@ WITH target AS MATERIALIZED (
            (response.meta ->> 'execution_generation')::text
                AS client_execution_generation,
            CASE
-               WHEN question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-               THEN (question_author.entity_meta ->> 'id')::bigint
+               WHEN question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+               THEN (question_author.entity_meta ->> 'id')::uuid
            END AS question_author_id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation
@@ -43,11 +43,11 @@ WITH target AS MATERIALIZED (
           'agent.execute.adhoc.v1'
       )
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
           OR (
-              question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+              question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
               AND question_author.entity_meta ->> 'id'
-                  = sqlc.arg(actor_user_id)::bigint::text
+                  = sqlc.arg(actor_user_id)::uuid::text
           )
       )
 ), cancelled AS (
@@ -242,11 +242,11 @@ SELECT EXISTS (
       AND job.resource_project_id = sqlc.arg(project_id)
       AND job.projection_project_id = sqlc.arg(project_id)
       AND (
-          conversation.author_id = sqlc.arg(actor_user_id)::bigint
-          OR binding.stop_question_author_id = sqlc.arg(actor_user_id)::bigint
+          conversation.author_id = sqlc.arg(actor_user_id)::uuid
+          OR binding.stop_question_author_id = sqlc.arg(actor_user_id)::uuid
           OR (
               binding.stop_question_author_id IS NULL
-              AND job.actor_id = sqlc.arg(actor_user_id)::bigint::text
+              AND job.actor_id = sqlc.arg(actor_user_id)::uuid::text
           )
       )
       AND job.capability_id IN (

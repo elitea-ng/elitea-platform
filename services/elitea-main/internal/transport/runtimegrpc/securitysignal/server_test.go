@@ -167,7 +167,9 @@ func TestOutOfBoundsSignalsAreRefused(t *testing.T) {
 			s.OccurredAtUnixMs = now.Add(MaxClockAhead + time.Second).UnixMilli()
 		}},
 		{"a number as the project", ReasonProject, func(s *securityv1.ReportedSignalV1) { s.ProjectId = "-1" }},
-		{"a negative user id", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = -4 }},
+		{"a number as the person", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = "4" }},
+		{"a person in upper case", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = "0000000A-0000-0000-0000-000000000004" }},
+		{"the nil person", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = "00000000-0000-0000-0000-000000000000" }},
 		{"a client key that is not an address", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "alice@example.com" }},
 		{"a full IPv6 address as client key", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::1" }},
 		{"an IPv6 prefix that is neither a /64 nor a /48", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::/56" }},
@@ -277,7 +279,7 @@ func TestSummaryAndEdges(t *testing.T) {
 	edge.Labels = []string{strings.Repeat("a", MaxLabelBytes), "kind:x (y) #1+2/3"}
 	host := &securityv1.ReportedSignalV1{
 		EventId: eventID(8), Type: "egress.host_refused", Disposition: "blocked",
-		OccurredAtUnixMs: now.Add(MaxClockAhead).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000012", ActorUserId: 5,
+		OccurredAtUnixMs: now.Add(MaxClockAhead).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000012", ActorUserId: "00000000-0000-0000-0000-000000000005",
 	}
 	if _, err := server.Report(peerContext(caller), request(summary, edge, host)); err != nil {
 		t.Fatal(err)
@@ -286,7 +288,7 @@ func TestSummaryAndEdges(t *testing.T) {
 	if got[0].Count != 40 || !got[0].FirstSeen.Equal(now.Add(-30*time.Minute)) {
 		t.Fatalf("summary: %+v", got[0])
 	}
-	if got[2].ProjectID != objectids.ProjectIDFromTestNumber(12) || got[2].ActorUserID != 5 || got[2].ClientKey != "" {
+	if got[2].ProjectID != objectids.ProjectIDFromTestNumber(12) || got[2].ActorUserID != objectids.UserIDFromTestNumber(5) || got[2].ClientKey != "" {
 		t.Fatalf("host signal: %+v", got[2])
 	}
 }

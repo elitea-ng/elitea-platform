@@ -158,7 +158,7 @@ type currentNotificationResponse struct {
 	IsSeen    bool                 `json:"is_seen"`
 	ProjectID *objectids.ProjectID `json:"project_id"`
 	Scope     string               `json:"scope"`
-	UserID    int32                `json:"user_id"`
+	UserID    objectids.UserID     `json:"user_id"`
 	Meta      json.RawMessage      `json:"meta"`
 	CreatedAt string               `json:"created_at"`
 	UpdatedAt *string              `json:"updated_at"`
@@ -214,7 +214,7 @@ func (handler *currentNotificationAPIHandler) markSeen(writer http.ResponseWrite
 	handler.withNotification(writer, request, handler.store.MarkSeen)
 }
 
-type currentNotificationRead func(context.Context, int64, int64) (notificationapp.Notification, error)
+type currentNotificationRead func(context.Context, objectids.UserID, int64) (notificationapp.Notification, error)
 
 func (handler *currentNotificationAPIHandler) withNotification(
 	writer http.ResponseWriter,
@@ -365,22 +365,22 @@ func currentNotificationAPISortValid(field, order string) bool {
 	return order == "asc" || order == "desc"
 }
 
-func currentNotificationRequestIDs(request *http.Request) (int64, int64, bool) {
+func currentNotificationRequestIDs(request *http.Request) (objectids.UserID, int64, bool) {
 	userID, ok := currentNotificationRequestUserID(request.Context())
 	if !ok {
-		return 0, 0, false
+		return objectids.UserID{}, 0, false
 	}
 	notificationID, err := strconv.ParseInt(chi.URLParam(request, "notificationID"), 10, 32)
 	return userID, notificationID, err == nil && notificationID > 0
 }
 
-func currentNotificationRequestUserID(ctx context.Context) (int64, bool) {
+func currentNotificationRequestUserID(ctx context.Context) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	userID, err := strconv.ParseInt(user.UserID, 10, 32)
-	return userID, err == nil && userID > 0
+	userID, err := objectids.ParseUserID(user.UserID)
+	return userID, err == nil && userID.Valid()
 }
 
 func decodeCurrentNotificationBulkUpdate(
@@ -514,7 +514,7 @@ var currentNotificationDeltaExcluded = []string{
 func (handler *currentNotificationAPIHandler) listChanges(
 	writer http.ResponseWriter,
 	request *http.Request,
-	userID int64,
+	userID objectids.UserID,
 	raw string,
 ) {
 	store, ok := handler.store.(notificationapp.ChangesStore)

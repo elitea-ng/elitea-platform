@@ -91,7 +91,8 @@ const AppMemory = "memory"
 
 // AppMemoryUser is the application a USER's personal-memory cleanup is filed
 // under, in the same table with the same mechanics: the row's toolkit_id column
-// holds the user id, and project_id is the project the user left, or 0 for
+// holds the user's GUID (the app column tells the two apart), and project_id is
+// the project the user left, or the nil GUID for
 // every project (the user was deleted). It is the durable form of "a user's
 // personal memories go with the user": the row is written in the transaction
 // that removes the user or the membership, and the reconciler retries it until
@@ -107,7 +108,7 @@ type MemoryRemover interface {
 	DeleteMemoryToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error
 	// DeleteMemoryUser removes every PERSONAL memory point of one user in one
 	// project, or (the zero project id) in every project.
-	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error
+	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error
 }
 
 // The outcomes a closed row records (migration shared/0163).
@@ -128,7 +129,7 @@ const (
 	NoteInvalidRequest = cleanupjournal.NoteInvalidRequest
 	noteSuperseded     = "a toolkit with this id exists again; nothing was touched"
 	// noteUserBack closes a memory_user row whose user is back: a member of
-	// the project again (or, for a project-0 row, a user row with the id
+	// the project again (or, for a row of every project, a user row with the id
 	// exists). Re-adding the person cancels the pending cleanup, so the
 	// memories they write after coming back are not deleted.
 	noteUserBack = "the user is a member again; nothing was deleted"
@@ -315,11 +316,11 @@ func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID object
 // when this deployment keeps no memories in the vector store or userIDs names
 // nobody. Ids that are not positive are ignored. A row for the same user and
 // project is REOPENED, its generation bumped.
-func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
+func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...objectids.UserID) (string, error) {
 	ids := make([]objectids.ToolkitID, 0, len(userIDs))
 	for _, id := range userIDs {
-		if id > 0 {
-			ids = append(ids, userRowID(id))
+		if id.Valid() {
+			ids = append(ids, objectids.ToolkitID(id))
 		}
 	}
 	if len(ids) == 0 {
@@ -557,7 +558,7 @@ func (j *Journal) deleteInEngine(ctx context.Context, r row) outcome {
 		if r.app == AppMemory {
 			err = j.memory.DeleteMemoryToolkit(ctx, r.projectID, r.toolkitID)
 		} else {
-			err = j.memory.DeleteMemoryUser(ctx, r.projectID, userOfRowID(r.toolkitID))
+			err = j.memory.DeleteMemoryUser(ctx, r.projectID, objectids.UserID(r.toolkitID))
 		}
 		if err == nil {
 			deletion.Deleted = true
@@ -633,7 +634,7 @@ func (j *Journal) toolkitRowExists(ctx context.Context, r row) (bool, error) {
 // memoryUserBack reports whether a memory_user row's user is back, so its
 // cleanup is cancelled: for a project row, the user holds a role in the
 // project again (public.auth_core__project_user_role, the membership the
-// removal deleted); for a project-0 row (a deleted user), a user row with the
+// removal deleted); for a row of every project (a deleted user), a user row with the
 // id exists again. A database without the table has no such user. A failed
 // read is an error (the row retries): a cleanup that cannot tell must not
 // delete.
@@ -653,7 +654,7 @@ func (j *Journal) memoryUserBack(ctx context.Context, r row) (bool, error) {
 	if !present {
 		return false, nil
 	}
-	arguments := []any{r.projectID, userOfRowID(r.toolkitID)}
+	arguments := []any{r.projectID, objectids.UserID(r.toolkitID)}
 	if r.projectID.IsZero() {
 		arguments = arguments[1:]
 	}

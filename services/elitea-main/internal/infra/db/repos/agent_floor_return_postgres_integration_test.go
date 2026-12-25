@@ -169,7 +169,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_
 		if next := request.UnattendedContinuation; next != nil {
 			_, err := continueRunChain(ctx, tx, unattended.ChainContinue{
 				RootExecutionID: next.Chain.RootExecutionID, ExecutionID: run.executionID, Kind: next.Kind,
-				OwnerUserID: 8, GrantID: next.Chain.GrantID, ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation,
+				OwnerUserID: objectids.UserIDFromTestNumber(8), GrantID: next.Chain.GrantID, ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation,
 				ResponseMessageID: run.responseID,
 			})
 			return err
@@ -179,7 +179,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_
 		}
 		c.root = run.executionID
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: run.executionID, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 8, ConversationUUID: c.conversation,
+			RootExecutionID: run.executionID, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: c.conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: run.responseID,
 			Grant: unattended.Grant{GrantID: uuid.NewString(), ContinueStepLimit: true, GoalCheck: true,
 				Start: &unattended.CloudStart{Contract: agentexecutionapp.CloudStartContractApplication, ParticipantID: run.participant}},
@@ -219,7 +219,7 @@ func (c *floorChat) ask() {
 	c.t.Helper()
 	c.question = uuid.NewString()
 	if _, err := c.StartCurrentApplication(c.t.Context(), agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: c.conversation, TargetParticipantID: c.ids["Scribe"],
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: c.conversation, TargetParticipantID: c.ids["Scribe"],
 		QuestionID: c.question, UserInput: "Ask Scout for one planet and repeat its answer.",
 	}); err != nil {
 		c.t.Fatal(err)
@@ -580,7 +580,7 @@ func TestPostgresFloorReturnAnswersThePersonsQuestionAgain(t *testing.T) {
 			return err
 		}
 		return insertCurrentApplicationTurn(ctx, sqlcgen.New(tx), "execution-floor-return", agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ConversationUUID: regenCanvasConversation, QuestionID: uuid.NewString(), QuestionItemID: uuid.NewString(),
 			ResponseMessageID: response, QuestionMeta: json.RawMessage(`{}`), UserInput: turntaking.ReturnNote,
 			ReplyToQuestionID: regenCanvasQuestion,

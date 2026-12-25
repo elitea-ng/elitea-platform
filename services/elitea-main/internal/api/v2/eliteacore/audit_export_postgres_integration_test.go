@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -38,7 +39,7 @@ func exportCSV(t *testing.T, router chi.Router, query string) (*httptest.Respons
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, exportPath+"?format=csv&"+query, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: "4", UserID: "4", Email: "auditor@autotest.local"}))
+		auth.User{ID: objectids.UserIDFromTestNumber(4).String(), UserID: objectids.UserIDFromTestNumber(4).String(), Email: "auditor@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

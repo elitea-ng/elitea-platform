@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -43,14 +44,14 @@ func TestAuthResolvesTheFormSessionAsASessionPrincipal(t *testing.T) {
 	}, &seen, &source)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/projects", nil)
-	authtest.SignIn(request, "42")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
-	if seen.UserID != "42" || seen.Email != "member@example.test" {
+	if seen.UserID != objectids.UserIDFromTestNumber(42).String() || seen.Email != "member@example.test" {
 		t.Fatalf("principal = %+v, want the validated user 42", seen)
 	}
 	// A cookie authenticated it, so BrowserWriteOrigin must treat it as one.
@@ -83,7 +84,7 @@ func TestAuthRefusesWhatTheFormSessionDoesNotProve(t *testing.T) {
 				FormSessions:       authtest.FormSessions{Err: middleware.ErrFormSessionRejected},
 				PrincipalValidator: activePrincipals(),
 			},
-			prepare:  func(r *http.Request) { authtest.SignIn(r, "42") },
+			prepare:  func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000042") },
 			want:     http.StatusUnauthorized,
 			wantBody: "form_session_rejected",
 		},
@@ -98,7 +99,7 @@ func TestAuthRefusesWhatTheFormSessionDoesNotProve(t *testing.T) {
 			name: "Form cookie with no Form reader composed",
 			cfg:  middleware.AuthConfig{PrincipalValidator: activePrincipals()},
 			prepare: func(r *http.Request) {
-				authtest.SignIn(r, "42")
+				authtest.SignIn(r, "00000000-0000-0000-0000-000000000042")
 			},
 			want: http.StatusUnauthorized,
 		},
@@ -110,7 +111,7 @@ func TestAuthRefusesWhatTheFormSessionDoesNotProve(t *testing.T) {
 					return auth.User{}, auth.ErrPrincipalInactive
 				}),
 			},
-			prepare: func(r *http.Request) { authtest.SignIn(r, "42") },
+			prepare: func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000042") },
 			want:    http.StatusUnauthorized,
 		},
 		{
@@ -119,7 +120,7 @@ func TestAuthRefusesWhatTheFormSessionDoesNotProve(t *testing.T) {
 				FormSessions:       authtest.FormSessions{Err: errors.New("store down")},
 				PrincipalValidator: activePrincipals(),
 			},
-			prepare:  func(r *http.Request) { authtest.SignIn(r, "42") },
+			prepare:  func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000042") },
 			want:     http.StatusServiceUnavailable,
 			wantBody: "session_store_unavailable",
 		},
@@ -156,12 +157,12 @@ func TestAuthPrefersAnExplicitTokenOverTheFormCookie(t *testing.T) {
 	}, &seen, &source)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/projects", nil)
-	authtest.SignIn(request, "42")
-	authtest.BearerToken(request, "900", "7")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000900", "00000000-0000-0000-0000-000000000007")
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 
-	if response.Code != http.StatusNoContent || seen.UserID != "7" || source != auth.AuthenticationSourceToken {
+	if response.Code != http.StatusNoContent || seen.UserID != objectids.UserIDFromTestNumber(7).String() || source != auth.AuthenticationSourceToken {
 		t.Fatalf("status = %d principal = %+v source = %d; body = %s", response.Code, seen, source, response.Body.String())
 	}
 }
@@ -179,7 +180,7 @@ func TestAuthFallsThroughARejectedFormCookieWhenASessionCookieIsPresent(t *testi
 		t.Error("an unauthenticated request reached the handler")
 	}))
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/projects", nil)
-	authtest.SignIn(request, "42")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: "s1.opaque"})
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -210,7 +211,7 @@ func TestFormCookieWritesAreHeldToTheOriginGate(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})))
 			request := httptest.NewRequest(http.MethodPost, "https://app.example.com/api/v2/elitea_core/projects", nil)
-			authtest.SignIn(request, "42")
+			authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 			for name, value := range test.headers {
 				request.Header.Set(name, value)
 			}

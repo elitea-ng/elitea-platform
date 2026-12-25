@@ -41,6 +41,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
@@ -187,7 +188,7 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		h.writeGroupFailure(w, r, err, "read group")
 		return
 	}
-	w.Header().Set("Location", BasePath+"/Groups/"+strconv.FormatInt(group.ID, 10))
+	w.Header().Set("Location", BasePath+"/Groups/"+group.ID.String())
 	writeJSON(w, http.StatusCreated, groupResource(group))
 }
 
@@ -607,7 +608,7 @@ func bracketedMemberValue(path string) (string, bool) {
 
 /* ── shared ────────────────────────────────────────────────────────────── */
 
-func (h *Handler) resolveMembers(w http.ResponseWriter, r *http.Request, body groupBody) ([]int, bool) {
+func (h *Handler) resolveMembers(w http.ResponseWriter, r *http.Request, body groupBody) ([]objectids.UserID, bool) {
 	values := make([]string, 0, len(body.Members))
 	for _, member := range body.Members {
 		if strings.TrimSpace(member.Value) == "" {
@@ -642,9 +643,9 @@ func (h *Handler) resolveMembers(w http.ResponseWriter, r *http.Request, body gr
 // accounts the database returns first" is not a state anybody asked for.
 func (h *Handler) resolveMemberValues(
 	w http.ResponseWriter, r *http.Request, values []string, lenient bool,
-) ([]int, bool) {
-	members := make([]int, 0, len(values))
-	seen := make(map[int]struct{}, len(values))
+) ([]objectids.UserID, bool) {
+	members := make([]objectids.UserID, 0, len(values))
+	seen := make(map[objectids.UserID]struct{}, len(values))
 	for _, value := range values {
 		id, err := h.directory.ResolveMember(r.Context(), value)
 		var (
@@ -689,11 +690,11 @@ func (h *Handler) resolveMemberValues(
 	return members, true
 }
 
-func groupID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
+func groupID(w http.ResponseWriter, r *http.Request) (objectids.ScimGroupID, bool) {
+	id, ok := objectids.Param[objectids.ScimGroupID](chi.URLParam(r, "id"))
+	if !ok {
 		writeError(w, http.StatusNotFound, "", "no such group")
-		return 0, false
+		return objectids.ScimGroupID{}, false
 	}
 	return id, true
 }

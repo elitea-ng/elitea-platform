@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -39,13 +38,13 @@ import (
 // author (no such record, or one with no person behind it). An error is a
 // database failure.
 type AuthorResolver interface {
-	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID int64, ok bool, err error)
+	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID objectids.UserID, ok bool, err error)
 }
 
 // AccountResolver resolves the identifier a sign-in attempt named to an
 // existing account. ok false: no account matched (or more than one did).
 type AccountResolver interface {
-	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID int64, ok bool, err error)
+	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID objectids.UserID, ok bool, err error)
 }
 
 // tenantAuthorResolver reads one statement in the project's tenant schema;
@@ -107,33 +106,33 @@ func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	}
 }
 
-func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
+func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
 	query, arg := r.byID, any(record.ID)
 	if record.UUID != "" {
 		query, arg = r.byUUID, record.UUID
 	} else if record.ID <= 0 {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if projectID.IsZero() || query == "" {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var raw *string
 	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	case err != nil:
 		// A missing tenant schema or table is decided by resolveAuthor,
 		// after its savepoint is rolled back.
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	if raw == nil {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
-	id, perr := strconv.ParseInt(*raw, 10, 64)
-	if perr != nil || id <= 0 {
-		return 0, false, nil
+	id, ok := objectids.Param[objectids.UserID](*raw)
+	if !ok {
+		return objectids.UserID{}, false, nil
 	}
 	return id, true, nil
 }
@@ -152,23 +151,23 @@ func missingRelation(err error) bool {
 type emailAccountResolver struct{}
 
 const accountByEmailSQL = `
-SELECT id::bigint FROM public.auth_core__user WHERE lower(email) = lower($1) LIMIT 2`
+SELECT id FROM public.auth_core__user WHERE lower(email) = lower($1) LIMIT 2`
 
 // BuiltinAccountResolver matches the identifier against the accounts'
 // emails.
 func BuiltinAccountResolver() AccountResolver { return emailAccountResolver{} }
 
-func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (int64, bool, error) {
+func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (objectids.UserID, bool, error) {
 	rows, err := tx.Query(ctx, accountByEmailSQL, identifier)
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
-	if len(ids) != 1 || ids[0] <= 0 {
-		return 0, false, nil
+	if len(ids) != 1 || !ids[0].Valid() {
+		return objectids.UserID{}, false, nil
 	}
 	return ids[0], true, nil
 }
@@ -176,9 +175,9 @@ func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, ident
 // resolveAuthor runs one resolver under a savepoint, so a failing read
 // leaves the caller's transaction usable. A project with no tenant schema,
 // or a schema without the table, has no record of the author.
-func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
+func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
 	var (
-		id int64
+		id objectids.UserID
 		ok bool
 	)
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -187,19 +186,19 @@ func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID o
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }
 
 // resolveAccount runs the account resolver under a savepoint. A missing
 // account table matches nobody.
-func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (int64, bool, error) {
+func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (objectids.UserID, bool, error) {
 	var (
-		id int64
+		id objectids.UserID
 		ok bool
 	)
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -208,10 +207,10 @@ func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifie
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }

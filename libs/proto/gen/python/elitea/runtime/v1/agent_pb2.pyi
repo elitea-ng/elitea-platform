@@ -354,14 +354,14 @@ class UnattendedGrantV1(_message.Message):
     BROWSER_SUBMITS_FIELD_NUMBER: _ClassVar[int]
     grant_id: str
     chain_root_execution_id: str
-    owner_user_id: int
+    owner_user_id: str
     sensitive_tools: _containers.RepeatedCompositeFieldContainer[UnattendedGrantToolV1]
     continue_step_limit: bool
     continue_output_limit: bool
     chain: UnattendedChainLimitsV1
     continuation_index: int
     browser_submits: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, grant_id: _Optional[str] = ..., chain_root_execution_id: _Optional[str] = ..., owner_user_id: _Optional[int] = ..., sensitive_tools: _Optional[_Iterable[_Union[UnattendedGrantToolV1, _Mapping]]] = ..., continue_step_limit: _Optional[bool] = ..., continue_output_limit: _Optional[bool] = ..., chain: _Optional[_Union[UnattendedChainLimitsV1, _Mapping]] = ..., continuation_index: _Optional[int] = ..., browser_submits: _Optional[_Iterable[str]] = ...) -> None: ...
+    def __init__(self, grant_id: _Optional[str] = ..., chain_root_execution_id: _Optional[str] = ..., owner_user_id: _Optional[str] = ..., sensitive_tools: _Optional[_Iterable[_Union[UnattendedGrantToolV1, _Mapping]]] = ..., continue_step_limit: _Optional[bool] = ..., continue_output_limit: _Optional[bool] = ..., chain: _Optional[_Union[UnattendedChainLimitsV1, _Mapping]] = ..., continuation_index: _Optional[int] = ..., browser_submits: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class UnattendedGrantToolV1(_message.Message):
     __slots__ = ("toolkit_name", "tool_name")

@@ -107,7 +107,7 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 
 	// Without the social folder tables project RBAC is the authority: nothing
 	// is hidden.
-	if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable); err != nil || len(hidden) != 0 {
+	if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31), reachable); err != nil || len(hidden) != 0 {
 		t.Fatalf("no folder access: hidden = %v, err = %v", hidden, err)
 	}
 	exec(fmt.Sprintf(`
@@ -121,28 +121,28 @@ INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level)
     (1, 3, 31, 'no_access'), (2, 4, 31, 'no_access'), (3, 3, 32, 'view')`, db.Schema(project7), g7Toolkit(9), g7Toolkit(8), g7Toolkit(7)))
 	// User 31 is hidden toolkits 8 (an MCP item) and 9; an agent folder with the
 	// same id as toolkit 7 hides nothing. User 32 and an unnamed user see all.
-	hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable)
+	hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31), reachable)
 	if err != nil || !slices.Equal(hidden, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden = %v, err = %v; want [8 9]", hidden, err)
 	}
-	for _, user := range []int64{32, 0} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), {}} {
 		if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), user, reachable); err != nil || len(hidden) != 0 {
-			t.Fatalf("user %d hidden = %v, err = %v", user, hidden, err)
+			t.Fatalf("user %s hidden = %v, err = %v", user, hidden, err)
 		}
 	}
 	// An approver of a delegation grant is asked about the whole project, with no
 	// id filter: the same two toolkits for user 31, none for the others.
-	if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), 31); err != nil || !slices.Equal(all, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
+	if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31)); err != nil || !slices.Equal(all, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden in the project = %v, err = %v; want [8 9]", all, err)
 	}
-	for _, user := range []int64{32, 0} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), {}} {
 		if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), user); err != nil || len(all) != 0 {
-			t.Fatalf("user %d hidden in the project = %v, err = %v", user, all, err)
+			t.Fatalf("user %s hidden in the project = %v, err = %v", user, all, err)
 		}
 	}
 	// Overrides without their dependencies are refused, not read as open.
 	exec(`DROP TABLE ` + db.Schema(project7) + `.social_folder_items`)
-	if _, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable); err == nil {
+	if _, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31), reachable); err == nil {
 		t.Fatal("a partial folder access projection must be refused")
 	}
 
@@ -156,12 +156,12 @@ INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level)
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-principal', 'active', '100', '200')`, egressGovExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-principal', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, egressGovExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		egressGovBinding, bytes.Repeat([]byte{9}, 32), egressGovExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
@@ -180,7 +180,7 @@ INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
 VALUES (('0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e16' || $1::text)::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, $3, $4::uuid, $5::uuid,
-        ARRAY['use'], ARRAY['jira.read'], $6, 1, NULLIF($7, '')::timestamptz, '100', '200', '200')`,
+        ARRAY['use'], ARRAY['jira.read'], $6, 1, NULLIF($7, '')::timestamptz, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 			id, egressGovBinding, g7Toolkit(toolkit), reference, egressGovJira, state, expires)
 	}
 	grant("01", 7, principalRefLive, "active", "")
@@ -205,7 +205,7 @@ INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
 SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.read'],
-       'revoked', 1, CASE WHEN n % 2 = 0 THEN NULL ELSE '2000-01-01T00:00:00Z'::timestamptz END, '100', '200', '200'
+       'revoked', 1, CASE WHEN n % 2 = 0 THEN NULL ELSE '2000-01-01T00:00:00Z'::timestamptz END, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200'
 FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressGovJira)
 	if all, err := sources.UsableCredentialsInProject(ctx, objectids.ProjectIDFromTestNumber(7)); err != nil || !slices.Equal(all, wantUses) {
 		t.Fatalf("project uses after a long grant history = %v, err = %v; want %v", all, err, wantUses)
@@ -221,10 +221,10 @@ FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressG
 	// stored, digest-checked context of a governed one (a mandate acts for
 	// its subject user).
 	principal, err := sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "31"})
-	if err != nil || principal.UserID != 31 || principal.Governed || principal.MandateID != "" {
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(31) || principal.Governed || principal.MandateID != "" {
 		t.Fatalf("ungoverned principal = %+v, err = %v", principal, err)
 	}
-	if principal, err := sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "system:scheduler"}); err != nil || principal.UserID != 0 {
+	if principal, err := sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "system:scheduler"}); err != nil || !principal.UserID.IsZero() {
 		t.Fatalf("an actor that is no user = %+v, err = %v", principal, err)
 	}
 	stored := &runtimev1.ExecutionSecurityContextV1{
@@ -252,7 +252,7 @@ VALUES ('principal-1', 'elitea.security-context/principal-1', 'elitea.runtime.se
 		}
 	}
 	principal, err = sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "31", SecurityContextRef: reference(digest)})
-	if err != nil || principal.UserID != 44 || principal.MandateID != "mandate-1" || !principal.Governed ||
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(44) || principal.MandateID != "mandate-1" || !principal.Governed ||
 		!slices.Equal(principal.FrozenCredentialReferences, []string{principalRefLive}) {
 		t.Fatalf("mandate principal = %+v, err = %v", principal, err)
 	}

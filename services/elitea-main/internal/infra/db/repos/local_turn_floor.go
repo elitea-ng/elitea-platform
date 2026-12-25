@@ -24,7 +24,7 @@ import (
 // (readConversationFloor), with the executor of each mapping. A floor block
 // that does not parse is the default floor.
 func readLocalTurnFloor(
-	ctx context.Context, queryer floorQueryer, schema string, projectID objectids.ProjectID, actorUserID int64, conversationUUID string,
+	ctx context.Context, queryer floorQueryer, schema string, projectID objectids.ProjectID, actorUserID objectids.UserID, conversationUUID string,
 ) (localturn.ConversationFloor, error) {
 	var raw []byte
 	err := queryer.QueryRow(ctx, fmt.Sprintf(`
@@ -36,7 +36,7 @@ WHERE conversation.id = $1::uuid
       JOIN %[1]s.chat_participants AS author ON author.id = mapping.participant_id
       WHERE mapping.conversation_id = conversation.id
         AND author.entity_name = 'user'
-        AND author.entity_meta ->> 'id' = ($2::bigint)::text)`, schema), conversationUUID, actorUserID).Scan(&raw)
+        AND author.entity_meta ->> 'id' = ($2::uuid)::text)`, schema), conversationUUID, actorUserID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return localturn.ConversationFloor{}, localturn.ErrNotFound
 	}

@@ -16,8 +16,9 @@ func NewExportPoolForTest(t *testing.T) *pgxpool.Pool {
 
 // The planted person of the identity tests, for the external ocsf format
 // test (ADR-0058 E4.6).
+var PlantedUserForTest = plantedUser
+
 const (
-	PlantedUserForTest      = plantedUser
 	PlantedEmailForTest     = plantedEmail
 	PlantedSurrogateForTest = plantedSurrogate
 )

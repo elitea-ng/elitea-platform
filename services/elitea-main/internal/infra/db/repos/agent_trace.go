@@ -2027,7 +2027,7 @@ func agentTurnActor(
 	projectID objectids.ProjectID,
 	executionID string,
 	generation uint64,
-) (int64, error) {
+) (objectids.UserID, error) {
 	var actor string
 	err := tx.QueryRow(ctx, `
 SELECT actor_id
@@ -2038,14 +2038,14 @@ WHERE execution_id = $1
 		executionID, int64(generation), projectID,
 	).Scan(&actor)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("load agent turn actor: %w", err)
+		return objectids.UserID{}, fmt.Errorf("load agent turn actor: %w", err)
 	}
-	id, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, nil
+	id, err := objectids.ParseUserID(actor)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}, nil
 	}
 	return id, nil
 }

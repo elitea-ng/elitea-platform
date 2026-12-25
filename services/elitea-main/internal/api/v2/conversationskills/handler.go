@@ -69,8 +69,8 @@ type Pin struct {
 	// withdrawn or delisted. The Skills section says so (ADR-0050 amendment 1).
 	Available bool `json:"available"`
 	// PinnedBy is the user id of the person who pinned it.
-	PinnedBy int64     `json:"pinned_by"`
-	PinnedAt time.Time `json:"pinned_at"`
+	PinnedBy objectids.UserID `json:"pinned_by"`
+	PinnedAt time.Time        `json:"pinned_at"`
 }
 
 // Repository is the storage the handler needs, scoped to one project and one

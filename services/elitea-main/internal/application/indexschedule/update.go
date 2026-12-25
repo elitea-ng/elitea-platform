@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 	"time"
 )
@@ -42,15 +41,16 @@ type Credentials struct {
 }
 
 // Update is transport-decoded input after authentication and project RBAC.
-// RequestedUserID is -1 when the current payload omits user_id.
+// RequestedUserID is the zero id when the payload omits user_id: the schedule
+// of the project.
 type Update struct {
 	ProjectID       objectids.ProjectID
-	ActorUserID     int64
+	ActorUserID     objectids.UserID
 	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
 	Cron            string
 	Enabled         bool
-	RequestedUserID int64
+	RequestedUserID objectids.UserID
 	Credentials     *Credentials
 	Timezone        string
 }
@@ -58,26 +58,48 @@ type Update struct {
 // Schedule is the exact current object persisted below
 // meta.indexes_meta[indexMetaID].schedules[userID].
 type Schedule struct {
-	Cron        string       `json:"cron"`
-	Enabled     bool         `json:"enabled"`
-	Credentials *Credentials `json:"credentials"`
-	CreatedBy   int64        `json:"created_by"`
-	Timezone    string       `json:"timezone"`
-	LastRun     string       `json:"last_run"`
+	Cron        string           `json:"cron"`
+	Enabled     bool             `json:"enabled"`
+	Credentials *Credentials     `json:"credentials"`
+	CreatedBy   objectids.UserID `json:"created_by"`
+	Timezone    string           `json:"timezone"`
+	LastRun     string           `json:"last_run"`
+}
+
+// projectScheduleKey is the key of the schedule of the project, the one that
+// names no user, below meta.indexes_meta[indexMetaID].schedules.
+const projectScheduleKey = "-1"
+
+// ScheduleKey is the key a schedule is stored under: the GUID of the user, or
+// the key of the project for no user.
+func ScheduleKey(userID objectids.UserID) string {
+	if userID.IsZero() {
+		return projectScheduleKey
+	}
+	return userID.String()
+}
+
+// ParseScheduleKey reads a key ScheduleKey wrote. ok is false for any other
+// text.
+func ParseScheduleKey(key string) (userID objectids.UserID, ok bool) {
+	if key == projectScheduleKey {
+		return objectids.UserID{}, true
+	}
+	return objectids.Param[objectids.UserID](key)
 }
 
 type Mutation struct {
 	ProjectID       objectids.ProjectID
-	ActorUserID     int64
+	ActorUserID     objectids.UserID
 	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
-	RequestedUserID int64
+	RequestedUserID objectids.UserID
 	Schedule        Schedule
 }
 
 type MutationResult struct {
 	IndexesMeta     map[string]any
-	EffectiveUserID int64
+	EffectiveUserID objectids.UserID
 }
 
 type Store interface {
@@ -106,7 +128,7 @@ func (service *Service) Update(
 ) (MutationResult, error) {
 	if service == nil || service.store == nil || service.now == nil || ctx == nil ||
 		!update.ProjectID.Valid() ||
-		update.ActorUserID <= 0 || update.ActorUserID > math.MaxInt32 ||
+		!update.ActorUserID.Valid() ||
 		!update.ToolkitID.Valid() ||
 		!validIndexMetaID(update.IndexMetaID) {
 		return MutationResult{}, ErrInvalidRequest
@@ -127,10 +149,10 @@ func (service *Service) Update(
 		return MutationResult{}, ErrInvalidRequest
 	}
 	// A positive schedule key selects a personal credential scope. Only the
-	// authenticated owner may select that scope; -1 remains the project/team
+	// authenticated owner may select that scope; no user is the project/team
 	// schedule key. Trusting an arbitrary caller-supplied user ID would allow
 	// one project member to redeem another member's private configuration.
-	if update.RequestedUserID != -1 &&
+	if !update.RequestedUserID.IsZero() &&
 		update.RequestedUserID != update.ActorUserID {
 		return MutationResult{}, ErrInvalidRequest
 	}

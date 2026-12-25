@@ -90,7 +90,7 @@ func TestALiveRunStartsAnOrdinaryEvaluationRunLinkedToAMonitoringRun(t *testing.
 		t.Fatalf("rows = %+v", store.rows)
 	}
 	if len(evals.started) != 1 || evals.started[0].UUID != "uuid-1" || evals.started[0].DatasetID != "12" ||
-		evals.started[0].Actor != 7 || strings.Join(evals.started[0].DimensionIDs, ",") != "1" {
+		evals.started[0].Actor != objectids.UserIDFromTestNumber(7) || strings.Join(evals.started[0].DimensionIDs, ",") != "1" {
 		t.Fatalf("evaluation start = %+v", evals.started)
 	}
 	if len(store.linked) != 1 || store.linked[0] != "55" {

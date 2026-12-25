@@ -152,7 +152,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 		reader.calls != 1 || reader.projectID != project7 || reader.appVersionID != version31 ||
 		permissionCalls != 1 {
 		t.Fatalf(
-			"status=%d reader=%d project=%d version=%d permissions=%d body=%q",
+			"status=%d reader=%d project=%s version=%s permissions=%d body=%q",
 			response.Code,
 			reader.calls,
 			reader.projectID,

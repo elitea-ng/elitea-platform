@@ -77,7 +77,7 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 
 	// A worker-side cap needs the saved per-tier caps.
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: capped, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideNeedsTierCaps) {
 		t.Fatalf("grant without tier caps = %v", err)
 	}
@@ -88,7 +88,7 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 		h.bindToConversation(browser)
 		h.capResponse(browser, browserCap)
 		if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: browser, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: browser, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 		}); !errors.Is(err, workerruncaps.ErrOverrideNotOverridable) {
 			t.Fatalf("grant past %s = %v", browserCap, err)
 		}
@@ -96,19 +96,19 @@ func TestRunCaps_OverrideGrantIsConsumedOnceByTheNextRun(t *testing.T) {
 	// A response that did not stop at a cap, or one of another conversation.
 	plain := h.newResponse()
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: plain, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: plain, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideNotCapped) {
 		t.Fatalf("grant on a plain response = %v", err)
 	}
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 		ConversationUUID: "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11",
 	}); !errors.Is(err, workerruncaps.ErrOverrideNotCapped) {
 		t.Fatalf("grant through another conversation = %v", err)
 	}
 
 	grant, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ WHERE event_type = 'ai.elitea.security.v1.agent.cap.override' AND event->'data'-
 	}
 	// Once per response.
 	if _, err := repo.GrantRunCapOverride(ctx, workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: capped, AllowWorkerCaps: true, ExpiresIn: time.Hour,
 	}); !errors.Is(err, workerruncaps.ErrOverrideAlreadyGranted) && !errors.Is(err, workerruncaps.ErrOverrideOpenGrant) {
 		t.Fatalf("second grant = %v", err)
 	}
@@ -189,7 +189,7 @@ func TestRunCaps_ExpiredGrantIsNotConsumed(t *testing.T) {
 	h.bindToConversation(capped)
 	h.capResponse(capped, "max_wall_seconds")
 	if _, err := repo.GrantRunCapOverride(t.Context(), workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: capped, ExpiresIn: time.Millisecond,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: capped, ExpiresIn: time.Millisecond,
 	}); err != nil {
 		t.Fatalf("a Main-side cap needs no tier caps: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestRunCaps_ExpiredGrantIsNotConsumed(t *testing.T) {
 	h.bindToConversation(recapped)
 	h.capResponse(recapped, "max_spend")
 	grant, err := repo.GrantRunCapOverride(t.Context(), workerruncaps.OverrideRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, MessageID: recapped, ExpiresIn: time.Hour,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), MessageID: recapped, ExpiresIn: time.Hour,
 	})
 	if err != nil {
 		t.Fatalf("a grant after an expired grant: %v", err)

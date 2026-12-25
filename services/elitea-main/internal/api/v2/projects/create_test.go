@@ -14,11 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -112,9 +113,9 @@ func grantingResolver(mode string, permissions ...string) auth.PermissionResolve
 		_ context.Context, _ auth.User, requestedMode, _ string,
 	) (auth.PermissionResolution, error) {
 		if requestedMode != mode {
-			return auth.PermissionResolution{UserID: 7}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7)}, nil
 		}
-		return auth.PermissionResolution{UserID: 7, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: permissions}, nil
 	})
 }
 
@@ -141,25 +142,25 @@ func TestCreateProjectIsGated(t *testing.T) {
 		// than run ungated.
 		"no resolver": {
 			resolver: nil,
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		"resolver grants nothing": {
 			resolver: grantingResolver(auth.PermissionModeAdministration),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// The caller holds a neighbouring projects permission but not create.
 		"wrong permission": {
 			resolver: grantingResolver(auth.PermissionModeAdministration, "projects.projects.project.view"),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// Holding the permission in the DEFAULT mode must not reach an
 		// administration-mode route. 0069 deliberately grants it only centrally.
 		"right permission in the wrong mode": {
 			resolver: grantingResolver(auth.PermissionModeDefault, handler.CreateProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 	} {
@@ -200,7 +201,7 @@ func TestCreateProjectAnswersOnlyTheAdministrationMode(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(http.MethodPost, "/projects/project/"+mode,
 					createBody(t, map[string]any{"name": "Wrong Mode"})),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()
@@ -242,7 +243,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 				// A bare string, which ProjectCreatePD also accepts.
 				"project_admin_email": "admin@example.test",
 			})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -252,8 +253,8 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if captured.OwnerID != 7 {
-		t.Errorf("owner id = %d, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
+	if captured.OwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Errorf("owner id = %s, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
 	}
 	if len(captured.AdminRoles) != 1 || captured.AdminRoles[0] != "admin" {
 		t.Errorf("admin roles = %v, want [admin]", captured.AdminRoles)
@@ -298,7 +299,7 @@ func TestCreateProjectAppliesTheReferenceQuotaDefaults(t *testing.T) {
 			// Only cpu_limit is supplied, and it is supplied as 0 — which must
 			// survive as 0 rather than being replaced by the -1 default.
 			createBody(t, map[string]any{"name": "Defaults", "cpu_limit": 0})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(httptest.NewRecorder(), request)
@@ -323,7 +324,7 @@ func TestCreateProjectRejectsAnEmptyName(t *testing.T) {
 		request := withUser(
 			httptest.NewRequest(http.MethodPost, "/projects/project/administration",
 				createBody(t, payload)),
-			auth.User{ID: "7", UserID: "7"},
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
@@ -351,7 +352,7 @@ func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
 	post := func(name string) *httptest.ResponseRecorder {
 		request := withUser(
 			httptest.NewRequest(http.MethodPost, "/projects/project/administration", createBody(t, map[string]any{"name": name})),
-			auth.User{ID: "7", UserID: "7"},
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
@@ -390,19 +391,19 @@ func TestDeleteProjectIsGated(t *testing.T) {
 		},
 		"no resolver": {
 			resolver: nil,
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// Holding CREATE does not confer DELETE. They are separate strings in
 		// the reference and separate rows in the grant migration.
 		"create permission only": {
 			resolver: grantingResolver(auth.PermissionModeAdministration, handler.CreateProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		"right permission in the wrong mode": {
 			resolver: grantingResolver(auth.PermissionModeDefault, handler.DeleteProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 	} {
@@ -448,7 +449,7 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 	)
 	request := withUser(
 		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -472,7 +473,7 @@ func deleteWith(t *testing.T, result projectprovisioning.Result, err error) *htt
 		grantingResolver(auth.PermissionModeAdministration, handler.DeleteProjectPermission), stub)
 	request := withUser(
 		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -648,7 +649,7 @@ func TestDeleteProjectAnswersNotFoundForAnUnknownProject(t *testing.T) {
 	)
 	request := withUser(
 		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/999", nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -670,7 +671,7 @@ func TestCreateProjectWithoutAProvisionerIsUnavailable(t *testing.T) {
 	request := withUser(
 		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
 			createBody(t, map[string]any{"name": "No Backend"})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

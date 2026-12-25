@@ -33,7 +33,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -113,7 +112,7 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		signalType string
 		rating     string
 		projectID  objectids.ProjectID
-		recipient  int64
+		recipient  objectids.UserID
 	)
 	switch c.Kind {
 	case securityaudit.AccessRoleAssignment, securityaudit.AccessRolePermissions,
@@ -153,13 +152,13 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 // signal's target (ADR-0059 R1.11, #2578: the rule
 // derived.admin_membership_spread counts per account). 0 when the subject is
 // not a user.
-func membershipRecipient(e securityaudit.SecurityEvent) int64 {
+func membershipRecipient(e securityaudit.SecurityEvent) objectids.UserID {
 	if e.ResourceType != "user" {
-		return 0
+		return objectids.UserID{}
 	}
-	id, err := strconv.ParseInt(e.ResourceID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+	id, err := objectids.ParseUserID(e.ResourceID)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -264,7 +263,7 @@ func added(before, after []string) []string {
 // operator command, a SCIM push), or unknown.
 func adminAccessActor(e securityaudit.SecurityEvent) InputActor {
 	if id, ok := strings.CutPrefix(e.PrincipalRef, "user:"); ok {
-		if userID, err := strconv.ParseInt(id, 10, 64); err == nil && userID > 0 {
+		if userID, err := objectids.ParseUserID(id); err == nil && userID.Valid() {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}

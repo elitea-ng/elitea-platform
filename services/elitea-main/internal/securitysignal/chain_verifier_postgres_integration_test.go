@@ -140,7 +140,7 @@ func appendSecurityAuditOn(t *testing.T, pool *pgxpool.Pool, n int, place func(s
 		event := securityaudit.SecurityEvent{
 			Type: securityaudit.TypeDecision, Source: "elitea-main/integration",
 			Action: "credential.use", Effect: securityaudit.EffectDeny, Reasons: []string{"grant.missing"},
-			PrincipalRef: "user:7", ActorChain: []string{"agent:binding-1", "user:7"},
+			PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ActorChain: []string{"agent:binding-1", "user:00000000-0000-0000-0000-000000000007"},
 			ActorFidelity: securityaudit.FidelityConfiguredAct, CallingApplicationID: "client-abc",
 			AuthenticationRef: "pat:991", AgentBindingID: "binding-1", MandateRef: "mandate-3",
 			GrantRef: "sha256:abcd", WorkloadID: "spiffe://elitea/ns/default/sa/worker",

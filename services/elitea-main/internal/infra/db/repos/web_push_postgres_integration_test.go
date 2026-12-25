@@ -23,11 +23,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/webpush"
 )
 
 // pushSubscriptionFixture is a subscription with real browser keys.
-func pushSubscriptionFixture(t *testing.T, user int64, endpoint string) PushSubscription {
+func pushSubscriptionFixture(t *testing.T, user objectids.UserID, endpoint string) PushSubscription {
 	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -44,7 +45,7 @@ func pushSubscriptionFixture(t *testing.T, user int64, endpoint string) PushSubs
 	}
 }
 
-func pushSubscriptionCount(t *testing.T, pool *pgxpool.Pool, user int64) int {
+func pushSubscriptionCount(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) int {
 	t.Helper()
 	var count int
 	if err := pool.QueryRow(t.Context(), `
@@ -55,7 +56,7 @@ SELECT count(*) FROM centry.push_subscriptions WHERE user_id = $1`, user).Scan(&
 }
 
 // seedPushNotification writes a notification row as a writer does.
-func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user int64, eventType, meta string) int64 {
+func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, eventType, meta string) int64 {
 	t.Helper()
 	var id int64
 	if err := pool.QueryRow(t.Context(), `
@@ -77,7 +78,7 @@ func TestPostgresWebPushSubscriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, other int64 = 4801, 4802
+	user, other := objectids.UserIDFromTestNumber(4801), objectids.UserIDFromTestNumber(4802)
 	first := pushSubscriptionFixture(t, user, "https://push.example.com/a")
 	id, created, err := repo.SaveSubscription(ctx, first)
 	if err != nil || !created {
@@ -195,7 +196,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, unsubscribed int64 = 4811, 4812
+	user, unsubscribed := objectids.UserIDFromTestNumber(4811), objectids.UserIDFromTestNumber(4812)
 	for _, endpoint := range []string{"https://push.example.com/one", "https://push.example.com/two"} {
 		if _, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, endpoint)); err != nil {
 			t.Fatal(err)
@@ -313,7 +314,7 @@ func TestPostgresWebPushRejectedSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user int64 = 4815
+	var user = objectids.UserIDFromTestNumber(4815)
 	id, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, "https://push.example.com/refused"))
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +397,7 @@ func TestPostgresWebPushDispatcherEndToEnd(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	t.Cleanup(server.Close)
-	const user int64 = 4821
+	var user = objectids.UserIDFromTestNumber(4821)
 	for _, path := range []string{"/ok", "/gone"} {
 		if _, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, server.URL+path)); err != nil {
 			t.Fatal(err)

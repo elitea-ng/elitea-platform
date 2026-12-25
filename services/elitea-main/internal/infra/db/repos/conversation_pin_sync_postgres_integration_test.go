@@ -83,7 +83,7 @@ func asUser(id string) context.Context {
 
 func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	ctx := context.Background()
@@ -93,7 +93,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	private := numericID
 	var public string
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
+		VALUES (gen_random_uuid(), 'team notes', '00000000-0000-0000-0000-000000000008', false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 	// Both rows settled well before the devices sync, so a full sync passes
@@ -118,7 +118,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	}
 
 	// Device A (or the web rail) pins it.
-	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+	if err := pins.Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("Pin: %v", err)
 	}
 	page := pinSyncList(t, pool, "7", deviceB, true)
@@ -157,7 +157,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	deviceB = settled.NextCursor
 
 	// Unpin on device A: device B sees the row again, unpinned.
-	if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+	if err := pins.Unpin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("Unpin: %v", err)
 	}
 	if r := pinSyncRow(pinSyncList(t, pool, "7", deviceB, true), private); r == nil || r["is_pinned"] != false {
@@ -168,7 +168,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	// so it re-delivers nothing.
 	time.Sleep(changesync.SettleWindow + time.Second)
 	afterUnpin := pinSyncList(t, pool, "7", deviceB, true).NextCursor
-	if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+	if err := pins.Unpin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatalf("repeated Unpin: %v", err)
 	}
 	if r := pinSyncRow(pinSyncList(t, pool, "7", afterUnpin, true), private); r != nil {
@@ -178,7 +178,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	// The pin is the project's shared pin (the web rail's semantics): a pin
 	// user 8 sets on the public conversation reaches user 9's delta too,
 	// without saying who pinned it.
-	if err := pins.Pin(asUser("8"), "00000000-0000-0000-0000-000000000001", "conversation", public); err != nil {
+	if err := pins.Pin(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", "conversation", public); err != nil {
 		t.Fatalf("Pin public: %v", err)
 	}
 	shared := pinSyncRow(pinSyncList(t, pool, "9", other, true), public)
@@ -198,7 +198,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	// The refusal must be the access rule's 404, not any error: a 500 from
 	// the upsert, a 403 before the predicate runs, or a failing authority
 	// load would all leave the old `err == nil` check green.
-	refused := pins.Pin(asUser("9"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+	refused := pins.Pin(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 	var refusal *apierr.APIError
 	if !errors.As(refused, &refusal) || refusal.Status != http.StatusNotFound {
 		t.Fatalf("user 9 pinning a private conversation it cannot see = %v, want the 404 access refusal", refused)
@@ -214,18 +214,18 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 // row, and its pin goes with it.
 func TestDeletingAPinnedConversationIsOneDeletedTombstone(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "bye")
 	id := numericID
-	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+	if err := pins.Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatal(err)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", id, time.Minute)
 	cursor := pinSyncList(t, pool, "7", "", true).NextCursor
 
-	if _, err := repo.Delete(asUser("7"), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
+	if _, err := repo.Delete(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	page := pinSyncList(t, pool, "7", cursor, true)
@@ -256,7 +256,7 @@ func TestDeletingAPinnedConversationIsOneDeletedTombstone(t *testing.T) {
 // commits.
 func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "racing")
@@ -291,7 +291,7 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 
 	pinned := make(chan error, 1)
 	go func() {
-		pinned <- pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+		pinned <- pins.Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 	}()
 
 	// Wait until Pin is blocked on a lock the deleting transaction holds.

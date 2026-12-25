@@ -90,7 +90,7 @@ func TokensTableAfterSwitch() vaultseal.Table {
 }
 
 // TokensAADAfterSwitch is the additional data of a delegated grant after the
-// switch to GUIDs: the layout of the table's own, with the project and the
+// switch to GUIDs: the layout of the table's own, with the project, the person and the
 // toolkit as GUID text.
 func TokensAADAfterSwitch(_ string, f []any) ([]byte, error) {
 	return tokensAAD(f, vaultseal.GUIDText, vaultseal.GUIDText)

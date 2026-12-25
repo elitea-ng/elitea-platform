@@ -59,12 +59,12 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 	var items []conversations.Conversation
 	for rows.Next() {
 		var c conversations.Conversation
-		var authorID int
+		var authorID objectids.UserID
 		if err := rows.Scan(&c.ID, &c.Name, &c.UUID, &authorID, &c.CreatedAt, &c.UpdatedAt, &c.MessageCount); err != nil {
 			continue
 		}
 		c.ProjectID = projectID
-		c.CreatedBy = fmt.Sprintf("%d", authorID)
+		c.CreatedBy = authorID.String()
 		items = append(items, c)
 	}
 	if items == nil {
@@ -144,7 +144,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 		FROM %s.chat_conversations c WHERE %s`, s, s, predicate)
 
 	var c conversations.Conversation
-	var authorID int
+	var authorID objectids.UserID
 	var folderID *string
 	var metaBytes []byte
 	var isPrivate bool
@@ -158,7 +158,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 		return conversations.Conversation{}, fmt.Errorf("conversations: get: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%d", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate
@@ -189,7 +189,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		return nil, err
 	}
 	// The auth_core__user join resolves a DISPLAY NAME for user participants.
-	// The REST attach path stores only `entity_meta.id` (the numeric user id
+	// The REST attach path stores only `entity_meta.id` (the user id
 	// the resolver's author join needs), and the participant writer records
 	// its own disclosed gap: "The legacy runtime also resolves a user name ... this
 	// repository does not perform that lookup" (participantDisplayMeta). The
@@ -212,7 +212,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		authorIdentityJoin = `
 		LEFT JOIN auth_core__user au
 			ON p.entity_name = 'user'
-			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9]+$' THEN (p.entity_meta->>'id')::integer END`
+			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (p.entity_meta->>'id')::uuid END`
 	}
 	q := fmt.Sprintf(`
 		SELECT p.id, p.entity_name, p.entity_meta, p.meta, pm.entity_settings,
@@ -948,7 +948,7 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	}
 	r.enrichAgentParticipantPublication(ctx, s, c.Participants)
 	c.ProjectID = projectID
-	c.CreatedBy = strconv.FormatInt(access.ActorID, 10)
+	c.CreatedBy = access.ActorID.String()
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &private
 	c.Source = source
@@ -961,9 +961,9 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 // create then holds until it commits: two creates with one id never both
 // insert. found: the earlier conversation, read as a details request reads
 // it (with its participants).
-func (r *ConversationsRepo) replayCreate(ctx context.Context, tx pgx.Tx, projectID, s string, actorID int64, clientRequestID string) (conversations.Conversation, bool, error) {
+func (r *ConversationsRepo) replayCreate(ctx context.Context, tx pgx.Tx, projectID, s string, actorID objectids.UserID, clientRequestID string) (conversations.Conversation, bool, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		"elitea.conversation_create:"+projectID+":"+strconv.FormatInt(actorID, 10)+":"+clientRequestID); err != nil {
+		"elitea.conversation_create:"+projectID+":"+actorID.String()+":"+clientRequestID); err != nil {
 		return conversations.Conversation{}, false, fmt.Errorf("conversations: create: lock client_request_id: %w", err)
 	}
 	var id string
@@ -1018,7 +1018,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		}
 	}
 
-	var restrictionActorID int64
+	var restrictionActorID objectids.UserID
 	if conv.IsPrivate != nil && *conv.IsPrivate {
 		var err error
 		restrictionActorID, err = chatauthority.Actor(ctx)
@@ -1029,7 +1029,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		if err != nil {
 			return conversations.Conversation{}, err
 		}
-		if current.IsPrivate != nil && !*current.IsPrivate && current.CreatedBy != strconv.FormatInt(restrictionActorID, 10) {
+		if current.IsPrivate != nil && !*current.IsPrivate && current.CreatedBy != restrictionActorID.String() {
 			return conversations.Conversation{}, apierr.BadRequest("Only the conversation creator can restrict access")
 		}
 	}
@@ -1116,7 +1116,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		s, setClauses, argIdx, privacyCondition)
 
 	var c conversations.Conversation
-	var authorID int
+	var authorID objectids.UserID
 	var folderID *string
 	var metaBytes []byte
 	var isPrivate bool
@@ -1132,7 +1132,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		return conversations.Conversation{}, fmt.Errorf("conversations: update: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%d", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate
@@ -1179,7 +1179,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 		RETURNING c.id::text, c.name, c.id::text, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta, c.is_private, COALESCE(c.instructions,''), COALESCE(c.source,'')`,
 		schema(projectID), predicate)
 	var c conversations.Conversation
-	var authorID int
+	var authorID objectids.UserID
 	var folderID *string
 	var metaBytes []byte
 	var isPrivate bool
@@ -1193,7 +1193,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 		return conversations.Conversation{}, fmt.Errorf("conversations: update internal tools: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%d", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate

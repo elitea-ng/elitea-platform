@@ -42,11 +42,11 @@ func newChatAuthorityPool(t *testing.T) *pgxpool.Pool {
 		args []any
 	}{
 		{`INSERT INTO public.auth_core__user (id, email, name) VALUES
-  (7, 'u7@example.test', 'U7'), (8, 'u8@example.test', 'U8'), (9, 'u9@example.test', 'U9')
+  ('00000000-0000-0000-0000-000000000007', 'u7@example.test', 'U7'), ('00000000-0000-0000-0000-000000000008', 'u8@example.test', 'U8'), ('00000000-0000-0000-0000-000000000009', 'u9@example.test', 'U9')
 ON CONFLICT (id) DO NOTHING`, nil},
-		{`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (1, $1, 'admin'), (2, $1, 'viewer'), (3, $2, 'admin')
+		{`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'admin'), ('00000000-0000-0000-0000-000000000002', $1, 'viewer'), ('00000000-0000-0000-0000-000000000003', $2, 'admin')
 ON CONFLICT DO NOTHING`, []any{dbtest.DefaultProject, two}},
-		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 9, 1), ($1, 7, 2), ($1, 8, 2), ($2, 8, 3)
+		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001'), ($1, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000002'), ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000002'), ($2, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000003')
 ON CONFLICT DO NOTHING`, []any{dbtest.DefaultProject, two}},
 	} {
 		if _, err := db.Pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -103,7 +103,7 @@ func callChatAuthority(t *testing.T, router http.Handler, actor, method, path, b
 func TestChatAuthorityAtomicCreationAndActor(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	router := chatAuthorityRouter(pool)
-	w := callChatAuthority(t, router, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Created","author_id":8,"is_private":false,"source":" Elitea ","instructions":"Keep this","meta":{"steps_limit":12},"participants":[{"entity_name":"application","entity_meta":{"id":"00000000-0000-0000-0000-000000000041","name":"Agent"},"entity_settings":{"version_id":"00000000-0000-0000-0000-000000000003"}}]}`, 201)
+	w := callChatAuthority(t, router, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Created","author_id":"00000000-0000-0000-0000-000000000008","is_private":false,"source":" Elitea ","instructions":"Keep this","meta":{"steps_limit":12},"participants":[{"entity_name":"application","entity_meta":{"id":"00000000-0000-0000-0000-000000000041","name":"Agent"},"entity_settings":{"version_id":"00000000-0000-0000-0000-000000000003"}}]}`, 201)
 	var created conversations.Conversation
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestChatAuthorityAtomicCreationAndActor(t *testing.T) {
 	if len(created.Participants) != 3 || created.Meta["single_participant"] == nil {
 		t.Fatalf("creation response loses persisted participants: %+v", created)
 	}
-	callChatAuthority(t, router, "", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Unauthenticated","author_id":7}`, 403)
+	callChatAuthority(t, router, "", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Unauthenticated","author_id":"00000000-0000-0000-0000-000000000007"}`, 403)
 	callChatAuthority(t, router, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Rollback","participants":[{"entity_name":"unknown","entity_meta":{}}]}`, 400)
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("failed creation persisted: count=%d error=%v", count, err)
@@ -164,7 +164,7 @@ func TestChatAuthorityPrivateReadsMutationsAndFolders(t *testing.T) {
 		{"PUT", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID, `{"name":"Stolen"}`},
 		{"DELETE", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID, ""},
 		{"GET", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/messages", ""},
-		{"POST", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants", `[{"entity_name":"user","entity_meta":{"id":8}}]`},
+		{"POST", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants", `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`},
 		{"DELETE", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/1", ""},
 		{"PUT", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/1", `{"settings":{}}`},
 		{"PUT", "/00000000-0000-0000-0000-000000000001/folders/" + foreign.ID, `{"name":"Stolen folder"}`},
@@ -172,7 +172,7 @@ func TestChatAuthorityPrivateReadsMutationsAndFolders(t *testing.T) {
 	} {
 		callChatAuthority(t, router, "8", test.method, test.path, test.body, 404)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations(conversation_id,user_id) VALUES ($1,8)`, private.ID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations(conversation_id,user_id) VALUES ($1,'00000000-0000-0000-0000-000000000008')`, private.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/00000000-0000-0000-0000-000000000001/conversations", "/00000000-0000-0000-0000-000000000001/folders", "/00000000-0000-0000-0000-000000000001/folders?grouped=true"} {
@@ -239,25 +239,25 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 		return auth.User{ID: id, Permissions: []string{"models.chat.conversation.update"}}
 	}
 	// Project membership and an update grant do not grant creator authority.
-	call(granted("8"), `{"is_private":true,"author_id":8,"created_by":"8"}`, 400)
+	call(granted("8"), `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008","created_by":"00000000-0000-0000-0000-000000000008"}`, 400)
 	call(granted("9"), `{"is_private":true}`, 400)
 	call(granted("10"), `{"is_private":true}`, 403)
-	call(auth.User{ID: "7"}, `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id=$1 AND user_id=7`, dbtest.DefaultProject); err != nil {
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007"}, `{"is_private":true}`, 403)
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id=$1 AND user_id='00000000-0000-0000-0000-000000000007'`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	call(granted("7"), `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,7,2)`, dbtest.DefaultProject); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,'00000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000002')`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	// A token row ID cannot stand in for its verified owning user.
-	call(auth.User{ID: "7", TokenID: "7", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 403)
-	call(auth.User{ID: "7", UserID: "8", TokenID: "7", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 400)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 403)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000008", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 400)
 	var before int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1`, created.ID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	call(auth.User{ID: "7", UserID: "7", TokenID: "88", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true,"author_id":8}`, 200)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000088", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008"}`, 200)
 	var private bool
 	var author, after int
 	if err := pool.QueryRow(ctx, `SELECT is_private,author_id,(SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1) FROM p_00000000000000000000000000000001.chat_conversations WHERE id=$1`, created.ID).Scan(&private, &author, &after); err != nil {
@@ -330,8 +330,8 @@ func TestChatAuthoritySettingsRequireMappedParticipant(t *testing.T) {
 func TestChatAuthorityMessageCanvasAndTokenOwner(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	repo := repos.NewConversationsRepo(pool)
-	tokenContext := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "7", AuthType: "token"})
-	conversation, err := repo.Create(tokenContext, testProject, conversations.Conversation{Name: "Token owner", CreatedBy: "99"})
+	tokenContext := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000099", TokenID: "00000000-0000-0000-0000-000000000099", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token"})
+	conversation, err := repo.Create(tokenContext, testProject, conversations.Conversation{Name: "Token owner", CreatedBy: "00000000-0000-0000-0000-000000000099"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ func TestChatAuthorityMessageCanvasAndTokenOwner(t *testing.T) {
 		}
 		callChatAuthority(t, router, "8", "GET", prefix+resource.id, "", 404)
 	}
-	unresolved := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", AuthType: "token"})
+	unresolved := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000099", TokenID: "00000000-0000-0000-0000-000000000099", AuthType: "token"})
 	if err := repo.AuthorizeChatResource(unresolved, testProject, "conversation", conversation.ID); err == nil {
 		t.Fatal("unresolved token received user access")
 	}
@@ -477,7 +477,7 @@ func (g chatReasoningModel) ModelReasoning(context.Context, string, string) (con
 
 func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T) {
 	pool := newChatAuthorityPool(t)
-	if _, err := pool.Exec(context.Background(), `INSERT INTO centry.social_users (id, user_id, personalization, default_context_management, default_summarization) VALUES (7, 7, '{"persona":"developer","default_instructions":"Wrong fallback","personality_instructions":{"developer":"Selected instructions","analyst":"Other persona"}}','{"max_context_tokens":64000}',NULL)`); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO centry.social_users (id, user_id, personalization, default_context_management, default_summarization) VALUES (7, '00000000-0000-0000-0000-000000000007', '{"persona":"developer","default_instructions":"Wrong fallback","personality_instructions":{"developer":"Selected instructions","analyst":"Other persona"}}','{"max_context_tokens":64000}',NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
@@ -570,10 +570,10 @@ func TestChatAuthorityParticipantBatchRollsBack(t *testing.T) {
 	}
 	router := chatAuthorityRouter(pool)
 	path := "/00000000-0000-0000-0000-000000000001/conversations/" + conv.ID + "/participants"
-	callChatAuthority(t, router, "7", "POST", path, `[{"entity_name":"user","entity_meta":{"id":9}},{"entity_name":"user","entity_meta":{"id":8}}]`, 500)
+	callChatAuthority(t, router, "7", "POST", path, `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`, 500)
 	var leaked int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id'='9'`).Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatalf("batch leaked first participant: %d %v", leaked, err)
 	}
-	callChatAuthority(t, router, "7", "POST", path, `{"entity_name":"user","entity_meta":{"id":9}}`, 200)
+	callChatAuthority(t, router, "7", "POST", path, `{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}}`, 200)
 }

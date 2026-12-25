@@ -40,7 +40,7 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	h := newTerminalHarness(t)
 	dbtest.On(h.pool).SeedAgent(t, objectids.ProjectIDFromTestNumber(1), dbtest.AgentSeed{
 		ID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(41),
-		Name: "Agent", VersionName: "base", Type: "agent", AuthorID: 7, LLMSettings: []byte(`{"model_name":"test"}`),
+		Name: "Agent", VersionName: "base", Type: "agent", AuthorID: objectids.UserIDFromTestNumber(7), LLMSettings: []byte(`{"model_name":"test"}`),
 	})
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
 	f.scan(&f.application, `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000001","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
@@ -77,7 +77,7 @@ func (f *turnFixture) uuid() (id string) {
 }
 
 func (f *turnFixture) submit(request agentexecutionapp.SubmitRequest, response, generation string, application bool) (executionapp.AdmissionOutcome, error) {
-	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"}
+	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008"}
 	request.CapabilityID = executiondomain.AgentAdhocCapability
 	if application {
 		request.CapabilityID = executiondomain.AgentApplicationCapability

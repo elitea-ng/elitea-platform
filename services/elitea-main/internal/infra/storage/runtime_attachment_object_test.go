@@ -419,7 +419,7 @@ func attachmentTestAuthorizer(
 		require.EqualValues(t, 1, claim.Generation)
 		return RuntimeContextAuthorization{
 			ResourceProjectID: objectids.ProjectIDFromTestNumber(projectID),
-			ActorID:           "17",
+			ActorID:           "00000000-0000-0000-0000-000000000017",
 			Initiator:         runtimeContextInitiatorUser,
 			ConversationID:    conversationID,
 		}, nil

@@ -31,9 +31,9 @@ func newRefreshRepo(t *testing.T) *InventoryRefreshRepository {
 	return repo
 }
 
-func (r *InventoryRefreshRepository) seedToolkit(t *testing.T, settings string, author int) objectids.ToolkitID {
+func (r *InventoryRefreshRepository) seedToolkit(t *testing.T, settings string, author objectids.UserID) objectids.ToolkitID {
 	t.Helper()
-	id := dbtest.On(r.pool).SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{Type: "inventory", Name: "kg", Settings: json.RawMessage(settings), AuthorID: int64(author)})
+	id := dbtest.On(r.pool).SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{Type: "inventory", Name: "kg", Settings: json.RawMessage(settings), AuthorID: author})
 	return id
 }
 
@@ -41,8 +41,8 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 	repo := newRefreshRepo(t)
 	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041","00000000-0000-0000-0000-000000000042","00000000-0000-0000-0000-000000000043"],"source_configs":{
 	  "00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"min_interval_minutes":30,"branch":"dev"},
-	  "00000000-0000-0000-0000-000000000042":{"auto_refresh":"true"},"00000000-0000-0000-0000-000000000043":{"file_patterns":"*.go"}},"actor_user_id":99}`, 8)
-	other := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000007"]}`, 8)
+	  "00000000-0000-0000-0000-000000000042":{"auto_refresh":"true"},"00000000-0000-0000-0000-000000000043":{"file_patterns":"*.go"}},"actor_user_id":"00000000-0000-0000-0000-000000000099"}`, objectids.UserIDFromTestNumber(8))
+	other := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000007"]}`, objectids.UserIDFromTestNumber(8))
 	_ = other
 	keys, err := repo.Enabled(t.Context(), g7Project(1))
 	if err != nil {
@@ -57,20 +57,20 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 	if err != nil || !found {
 		t.Fatalf("source = %v %v", found, err)
 	}
-	if source.Confirmed || source.ActorUserID != 0 {
+	if source.Confirmed || !source.ActorUserID.IsZero() {
 		t.Fatalf("an unconfirmed source ran as someone: %+v", source)
 	}
 	if source.Branch != "dev" || source.MinInterval != 30*time.Minute {
 		t.Fatalf("source = %+v", source)
 	}
 	// A person confirms the scope as saved.
-	grant := refreshapp.Grant{Key: keys[0], ActorUserID: 100, ScopeHash: refreshapp.ScopeHash(source.Settings, g7Toolkit(41)),
+	grant := refreshapp.Grant{Key: keys[0], ActorUserID: objectids.UserIDFromTestNumber(100), ScopeHash: refreshapp.ScopeHash(source.Settings, g7Toolkit(41)),
 		Fingerprint: refreshapp.Fingerprint("github", map[string]any{"repository": "o/r"}), EnabledAt: time.Now()}
 	if err := repo.Put(t.Context(), grant); err != nil {
 		t.Fatal(err)
 	}
 	source, _, err = repo.Source(t.Context(), keys[0])
-	if err != nil || !source.Confirmed || source.ActorUserID != 100 || source.Fingerprint != grant.Fingerprint {
+	if err != nil || !source.Confirmed || source.ActorUserID != objectids.UserIDFromTestNumber(100) || source.Fingerprint != grant.Fingerprint {
 		t.Fatalf("confirmed source = %+v %v", source, err)
 	}
 	// Someone changes the branch behind the handler (no record is written):
@@ -78,7 +78,7 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 	if _, err := repo.pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(settings, '{source_configs,00000000-0000-0000-0000-000000000041,branch}', '"secrets"') WHERE id = $1`, toolkit); err != nil {
 		t.Fatal(err)
 	}
-	if source, _, err = repo.Source(t.Context(), keys[0]); err != nil || source.Confirmed || source.ActorUserID != 0 {
+	if source, _, err = repo.Source(t.Context(), keys[0]); err != nil || source.Confirmed || !source.ActorUserID.IsZero() {
 		t.Fatalf("a changed scope kept its person: %+v %v", source, err)
 	}
 	// Switched off: found, not enabled; a project that is gone is not found.
@@ -106,7 +106,7 @@ func TestInventoryRefreshAProjectIsCappedAndClaimsGoRoundTheProjects(t *testing.
 		ids += `"` + g7Toolkit(uint64(100+i)).String() + `"`
 		configs += `"` + g7Toolkit(uint64(100+i)).String() + `":{"auto_refresh":true}`
 	}
-	repo.seedToolkit(t, `{"sources":[`+ids+`],"source_configs":{`+configs+`}}`, 8)
+	repo.seedToolkit(t, `{"sources":[`+ids+`],"source_configs":{`+configs+`}}`, objectids.UserIDFromTestNumber(8))
 	keys, err := repo.Enabled(t.Context(), g7Project(1))
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestInventoryRefreshKeepForgetsTheGrantsOfSourcesSwitchedOff(t *testing.T) 
 	repo := newRefreshRepo(t)
 	for _, source := range []objectids.ToolkitID{g7Toolkit(41), g7Toolkit(42)} {
 		key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: g7Toolkit(40), SourceID: source}
-		if err := repo.Put(t.Context(), refreshapp.Grant{Key: key, ActorUserID: 100, ScopeHash: refreshSHA + refreshSHA[:24], EnabledAt: time.Now()}); err != nil {
+		if err := repo.Put(t.Context(), refreshapp.Grant{Key: key, ActorUserID: objectids.UserIDFromTestNumber(100), ScopeHash: refreshSHA + refreshSHA[:24], EnabledAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,7 +185,7 @@ func TestInventoryRefreshKeepForgetsTheGrantsOfSourcesSwitchedOff(t *testing.T) 
 
 func TestInventoryRefreshNoteTouchesOnlyTheTwoDisplayKeys(t *testing.T) {
 	repo := newRefreshRepo(t)
-	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041"],"llm_model":"m","source_configs":{"00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"branch":"dev"}}}`, 8)
+	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041"],"llm_model":"m","source_configs":{"00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"branch":"dev"}}}`, objectids.UserIDFromTestNumber(8))
 	key := refreshapp.Key{ProjectID: g7Project(1), ToolkitID: toolkit, SourceID: g7Toolkit(41)}
 	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	if err := repo.Note(t.Context(), key, "inventory.refresh_actor_lost_access", at); err != nil {

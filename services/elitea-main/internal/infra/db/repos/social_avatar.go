@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 var ErrInvalidCurrentSocialAvatarRequest = errors.New("current social avatar request is invalid")
@@ -31,9 +33,9 @@ func NewCurrentSocialAvatarRepository(pool *pgxpool.Pool) (*CurrentSocialAvatarR
 
 func (repository *CurrentSocialAvatarRepository) GetCurrentAvatar(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 ) (*string, error) {
-	if ctx == nil || userID <= 0 {
+	if ctx == nil || !userID.Valid() {
 		return nil, ErrInvalidCurrentSocialAvatarRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -59,10 +61,10 @@ func (repository *CurrentSocialAvatarRepository) GetCurrentAvatar(
 
 func (repository *CurrentSocialAvatarRepository) SetCurrentAvatar(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	avatarURL string,
 ) error {
-	if ctx == nil || userID <= 0 || avatarURL == "" {
+	if ctx == nil || !userID.Valid() || avatarURL == "" {
 		return ErrInvalidCurrentSocialAvatarRequest
 	}
 	if err := ctx.Err(); err != nil {

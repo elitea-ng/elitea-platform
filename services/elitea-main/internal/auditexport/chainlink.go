@@ -265,7 +265,7 @@ func collectLinks(ctx context.Context, db DB, stream string, rows pgx.Rows) ([]c
 			case err != nil:
 				return nil, nil, fmt.Errorf("resolve the acknowledger of chain link %d: %w", l.id, err)
 			default:
-				by = strconv.FormatInt(userID, 10)
+				by = userID.String()
 			}
 		}
 		events[i] = l.event(by)

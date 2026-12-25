@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -28,7 +29,7 @@ func (f *fakeEntitlements) ListUsers(_ context.Context, _ entitlements.Filter, s
 	return f.users, len(f.users) + 10, nil
 }
 
-func (f *fakeEntitlements) GetUser(_ context.Context, id int64) (entitlements.UserEntitlements, error) {
+func (f *fakeEntitlements) GetUser(_ context.Context, id objectids.UserID) (entitlements.UserEntitlements, error) {
 	for _, user := range f.users {
 		if user.UserID == id {
 			return user, nil
@@ -61,41 +62,41 @@ func (f *fakeEntitlements) RecordExport(_ context.Context, record repos.Entitlem
 func entitlementFixture() *fakeEntitlements {
 	return &fakeEntitlements{
 		users: []entitlements.UserEntitlements{{
-			UserID: 101, UserName: "alice@example.com", DisplayName: "Alice", Active: true,
+			UserID: objectids.UserIDFromTestNumber(101), UserName: "alice@example.com", DisplayName: "Alice", Active: true,
 			Grants: []entitlements.Grant{
-				{UserID: 101, ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)",
-					ScopeActive: true, Role: "admin", RoleID: 5, Capability: "suspend",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)",
+					ScopeActive: true, Role: "admin", RoleID: objectids.RoleIDFromTestNumber(5), Capability: "suspend",
 					Permissions: []string{"safety.suspend"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
-					Role: "admin", RoleID: 15, Capability: "publish_agents",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
+					Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15), Capability: "publish_agents",
 					Permissions: []string{"models.applications.publish.post"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
-					Role: "admin", RoleID: 15, Capability: "approve_change_requests",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
+					Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15), Capability: "approve_change_requests",
 					Permissions: []string{"models.applications.governance"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "agent", ScopeID: testAgent.String(), ScopeName: "Support Bot", ProjectID: testProject, ScopeActive: true,
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "agent", ScopeID: testAgent.String(), ScopeName: "Support Bot", ProjectID: testProject, ScopeActive: true,
 					Role: "technical_owner", Capability: "edit_agent_registry", Permissions: []string{}, GrantedVia: "owner"},
 			},
 		}},
 		groups: []entitlements.Group{{
 			ID: "project-role-15", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
-			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: 15,
+			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15),
 			Permissions:  []string{"models.applications.publish.post"},
 			Capabilities: []string{"publish_agents"},
-			Members:      []entitlements.Member{{UserID: 101, UserName: "alice@example.com"}},
+			Members:      []entitlements.Member{{UserID: objectids.UserIDFromTestNumber(101), UserName: "alice@example.com"}},
 		}},
 	}
 }
 
 // listedClient is the SCIM client the tests read the tree as; serveEntitlements
 // lists it, so every other test is about the tree, not the opt-in.
-var listedClient = scimclient.Principal{ID: 7, Name: "sailpoint", Method: "bearer"}
+var listedClient = scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(7), Name: "sailpoint", Method: "bearer"}
 
 func serveEntitlements(source EntitlementSource, method, target string) *httptest.ResponseRecorder {
 	return serveEntitlementsAs(source, listedClient, allowClients(listedClient.ID), method, target)
 }
 
-func allowClients(ids ...int64) EntitlementClientAllowlist {
-	return func(context.Context) ([]int64, error) { return ids, nil }
+func allowClients(ids ...objectids.ScimClientID) EntitlementClientAllowlist {
+	return func(context.Context) ([]objectids.ScimClientID, error) { return ids, nil }
 }
 
 func serveEntitlementsAs(source EntitlementSource, principal scimclient.Principal, allowlist EntitlementClientAllowlist,
@@ -117,7 +118,7 @@ func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 		"/entitlements/Groups/project-role-15", "/entitlements/ServiceProviderConfig",
 		"/entitlements/ResourceTypes", "/entitlements/Schemas",
 	}
-	unlisted := scimclient.Principal{ID: 8, Name: "okta", Method: "bearer"}
+	unlisted := scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(8), Name: "okta", Method: "bearer"}
 	refusals := map[string]struct {
 		principal scimclient.Principal
 		allowlist EntitlementClientAllowlist
@@ -152,7 +153,7 @@ func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 }
 
 func TestEntitlementTreeRefusesWhenTheAllowlistIsUnreadable(t *testing.T) {
-	failing := func(context.Context) ([]int64, error) { return nil, errors.New("database down") }
+	failing := func(context.Context) ([]objectids.ScimClientID, error) { return nil, errors.New("database down") }
 	source := entitlementFixture()
 	recorder := serveEntitlementsAs(source, listedClient, failing, http.MethodGet, "/entitlements/Users")
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)

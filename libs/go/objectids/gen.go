@@ -40,6 +40,11 @@ var kinds = []kind{
 	{"BucketID", "bucket.go", "a storage bucket", "no bucket"},
 	{"NotificationID", "notification.go", "a notification", "no notification"},
 	{"FolderID", "folder.go", "a chat folder", "no folder"},
+	{"ScopeID", "scope.go", "a permission scope", "no scope"},
+	{"GroupID", "group.go", "a group of people", "no group"},
+	{"TokenID", "token.go", "an access token or a device session token", "no token"},
+	{"ScimClientID", "scimclient.go", "a SCIM client", "no SCIM client"},
+	{"ScimGroupID", "scimgroup.go", "a SCIM group binding", "no SCIM group"},
 	{"ObjectID", "object.go", "an object whose kind another column or field tells (a pin, a mapping, an entity reference)", "no object"},
 }
 

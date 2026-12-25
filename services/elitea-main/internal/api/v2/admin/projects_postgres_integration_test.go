@@ -33,12 +33,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/url"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -696,7 +697,7 @@ func TestProjectSuspendIsRefusedWithoutTheEditPermission(t *testing.T) {
 	pool := newProjectsPool(t)
 	prepareProjectsFixture(t, pool)
 	handler := admin.NewHandler(pool)
-	principal := auth.User{ID: "1", UserID: "1"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	id := projectID(t, pool, "a14-team-alpha")
 
 	// The caller holds the READ permission and nothing else — the shape a
@@ -732,7 +733,7 @@ func TestProjectsListingIsRefusedWithoutTheViewPermission(t *testing.T) {
 	pool := newProjectsPool(t)
 	prepareProjectsFixture(t, pool)
 	handler := admin.NewHandler(pool)
-	principal := auth.User{ID: "1", UserID: "1"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	// A project row names the project, its owner and its admins across every
 	// tenant, so the listing itself is the sensitive part.

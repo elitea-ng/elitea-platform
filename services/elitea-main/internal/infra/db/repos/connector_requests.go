@@ -23,6 +23,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -67,7 +68,10 @@ func scanConnectorRequest(row pgx.Row) (connectorapproval.Request, error) {
 	var request connectorapproval.Request
 	var kind, state, origin string
 	var tools []byte
-	var requestedBy, createdBy, decidedBy, attestationID *int64
+	var requestedBy *objectids.UserID
+	var createdBy *objectids.UserID
+	var decidedBy *objectids.UserID
+	var attestationID *int64
 	if err := row.Scan(&request.ID, &request.ProjectID, &kind, &request.Target, &request.ToolkitType,
 		&request.PlatformWide, &request.ProjectIDs, &tools, &request.EgressHosts, &request.DataClasses,
 		&request.Justification, &state, &origin, &requestedBy, &createdBy, &decidedBy, &request.DecisionReason,
@@ -109,10 +113,10 @@ func scanConnectorRequest(row pgx.Row) (connectorapproval.Request, error) {
 	return request, nil
 }
 
-func connectorEvent(request connectorapproval.Request, action string, actorID int64, reasons ...string) securityaudit.SecurityEvent {
+func connectorEvent(request connectorapproval.Request, action string, actorID objectids.UserID, reasons ...string) securityaudit.SecurityEvent {
 	principal := "system:connector_approval"
-	if actorID > 0 {
-		principal = "user:" + strconv.FormatInt(actorID, 10)
+	if actorID.Valid() {
+		principal = userref.Ref(actorID)
 	}
 	out := []string{"kind:" + string(request.TargetKind)}
 	if request.PlatformWide {
@@ -179,8 +183,8 @@ func (s *ConnectorRequests) inTx(ctx context.Context, fn func(pgx.Tx) error) err
 
 // Create stores a new request in the requesting project, as a draft or (with
 // submit) submitted at once. Every named project must exist.
-func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.ProjectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error) {
-	if !projectID.Valid() || requesterID <= 0 {
+func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.ProjectID, requesterID objectids.UserID, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error) {
+	if !projectID.Valid() || !requesterID.Valid() {
 		return connectorapproval.Request{}, connectorapproval.Refuse(connectorapproval.InvalidCode, "A connector request needs a project and a signed-in requester.")
 	}
 	if !draft.PlatformWide && len(draft.ProjectIDs) == 0 {
@@ -323,7 +327,7 @@ ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), li
 }
 
 // Submit moves the requester's draft to submitted.
-func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID int64) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID) (connectorapproval.Request, error) {
 	var updated connectorapproval.Request
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		request, err := readConnectorRequest(ctx, tx, projectID, id, true)
@@ -348,7 +352,7 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, s.now()))
 }
 
 // Withdraw closes the requester's draft or submitted request.
-func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID int64, reason string) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID, reason string) (connectorapproval.Request, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, false)
 	if err != nil {
 		return connectorapproval.Request{}, err
@@ -378,7 +382,7 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, reason, s.now()))
 
 // Reject closes a submitted request. The approver differs from the
 // requester.
-func (s *ConnectorRequests) Reject(ctx context.Context, id, approverID int64, reason string) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Reject(ctx context.Context, id int64, approverID objectids.UserID, reason string) (connectorapproval.Request, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, true)
 	if err != nil {
 		return connectorapproval.Request{}, err
@@ -404,8 +408,8 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, approverID, s.now(), reas
 	return updated, err
 }
 
-func decidable(request connectorapproval.Request, approverID int64) error {
-	if approverID <= 0 {
+func decidable(request connectorapproval.Request, approverID objectids.UserID) error {
+	if !approverID.Valid() {
 		return connectorapproval.Refuse(connectorapproval.InvalidCode, "A decision needs a signed-in approver.")
 	}
 	if request.Originator() == approverID {
@@ -438,7 +442,7 @@ type ConnectorApprovalOutcome struct {
 // toolkit_type_project_grant), the worker egress allowlist entries (the
 // platform section, or each project's worker_egress setting) and the audit
 // event. Any failure writes none of it.
-func (s *ConnectorRequests) Approve(ctx context.Context, id, approverID int64, reason string) (ConnectorApprovalOutcome, error) {
+func (s *ConnectorRequests) Approve(ctx context.Context, id int64, approverID objectids.UserID, reason string) (ConnectorApprovalOutcome, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, false)
 	if err != nil {
 		return ConnectorApprovalOutcome{}, err
@@ -533,8 +537,8 @@ ORDER BY id DESC LIMIT 1`, request.ProjectID, strconv.FormatInt(request.ID, 10),
 // stays restricted for every other server. A platform-wide MCP approval
 // writes no type policy; a project MCP approval adds only the projects'
 // grants (#1537 review item 6).
-func writeToolkitGrants(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, approverID int64, reason string) ([]objectids.ProjectID, error) {
-	decider := "user:" + strconv.FormatInt(approverID, 10)
+func writeToolkitGrants(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, approverID objectids.UserID, reason string) ([]objectids.ProjectID, error) {
+	decider := userref.Ref(approverID)
 	var availability string
 	err := tx.QueryRow(ctx, `SELECT availability FROM centry.toolkit_type_policy WHERE toolkit_type = $1 FOR UPDATE`,
 		request.ToolkitType).Scan(&availability)
@@ -585,7 +589,7 @@ ON CONFLICT (toolkit_type, project_id) DO UPDATE
 // platform-wide request) or to each named project's worker_egress setting,
 // in tx. Entries already present are kept once; a list that would pass its
 // bound refuses the approval.
-func writeEgressEntries(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, hosts []string, approverID int64) error {
+func writeEgressEntries(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, hosts []string, approverID objectids.UserID) error {
 	if len(hosts) == 0 {
 		return nil
 	}
@@ -639,7 +643,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 	return nil
 }
 
-func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, hosts []string, approverID int64) error {
+func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, hosts []string, approverID objectids.UserID) error {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return connectorapproval.Refuse(connectorapproval.InvalidCode, "A named project is not a valid project.")
@@ -817,12 +821,12 @@ type ConnectorRequestUser struct {
 
 // UserNames answers the names and emails of users, for the review page. A
 // database without the user table answers none.
-func (s *ConnectorRequests) UserNames(ctx context.Context, ids []int64) (map[int64]ConnectorRequestUser, error) {
-	out := map[int64]ConnectorRequestUser{}
+func (s *ConnectorRequests) UserNames(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]ConnectorRequestUser, error) {
+	out := map[objectids.UserID]ConnectorRequestUser{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, COALESCE(name, ''), COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT id, COALESCE(name, ''), COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, ids)
 	if undefinedTable(err) {
 		return out, nil
 	}
@@ -831,7 +835,7 @@ func (s *ConnectorRequests) UserNames(ctx context.Context, ids []int64) (map[int
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		var user ConnectorRequestUser
 		if err := rows.Scan(&id, &user.Name, &user.Email); err != nil {
 			return out, err

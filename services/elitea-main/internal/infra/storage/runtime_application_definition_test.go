@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type definitionMaterializerFunc func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
+type definitionMaterializerFunc func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 
-func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, actorID int32, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, frozen json.RawMessage) (json.RawMessage, error) {
+func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, frozen json.RawMessage) (json.RawMessage, error) {
 	return function(ctx, projectID, actorID, applicationID, versionID, frozen)
 }
 
@@ -43,7 +43,7 @@ func TestRuntimeApplicationDefinitionDigestV1Fixture(t *testing.T) {
 	digest, err := runtimeApplicationDefinitionSHA256(fixture.ProjectID, fixture.ApplicationID, fixture.VersionID, json.RawMessage(fixture.Frozen))
 	require.NoError(t, err)
 	require.Equal(t, fixture.Digest, digest)
-	require.Equal(t, "f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510", digest)
+	require.Equal(t, "78f8b12710e9d94cbdbe5283eb6dc23992b1e077314c4791b3a7475864af9f8d", digest)
 }
 
 func TestRuntimeApplicationDefinitionDigestBindsExactBytesAndIdentities(t *testing.T) {
@@ -103,9 +103,9 @@ func TestRuntimeApplicationDefinitionProducerHashesBeforeCredentialRedemption(t 
 	require.NoError(t, err)
 	var previousDetails json.RawMessage
 	for _, secret := range []string{"synthetic-credential-one", "synthetic-credential-two"} {
-		materializer := definitionMaterializerFunc(func(_ context.Context, project objectids.ProjectID, actor int32, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+		materializer := definitionMaterializerFunc(func(_ context.Context, project objectids.ProjectID, actor objectids.UserID, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 			require.Equal(t, objectids.ProjectIDFromTestNumber(17), project)
-			require.EqualValues(t, 11, actor)
+			require.Equal(t, objectids.UserIDFromTestNumber(11), actor)
 			require.Equal(t, objectids.ApplicationIDFromTestNumber(31), appID)
 			require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(41), verID)
 			require.Equal(t, frozen, received)
@@ -134,7 +134,7 @@ func TestRuntimeApplicationDefinitionProducerNeverSelectsEditableDigestMetadata(
 	require.NoError(t, err)
 	expected, err := runtimeApplicationDefinitionSHA256(objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozen)
 	require.NoError(t, err)
-	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
 	result, err := service.Resolve(t.Context(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
@@ -147,7 +147,7 @@ func TestRuntimeApplicationDefinitionProducerRejectsBeforeRedemption(t *testing.
 	t.Parallel()
 	for _, frozen := range []json.RawMessage{nil, json.RawMessage(`null`), json.RawMessage(`{"broken":`), json.RawMessage(`[]`), json.RawMessage(`{"value":"` + strings.Repeat("a", maxRuntimeApplicationVersionResponseBytes) + `"}`)} {
 		calls := 0
-		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
+		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
 			calls++
 			return json.RawMessage(`{"ok":true}`), nil
 		}))
@@ -163,7 +163,7 @@ func TestRuntimeApplicationDefinitionProducerRetainsMaterializerCancellation(t *
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
 		cancel()
 		return nil, context.Canceled
 	}))
@@ -271,7 +271,7 @@ func TestRuntimeApplicationDefinitionSchemaBoundsDataClasses(t *testing.T) {
 func definitionServiceForTest(t *testing.T, frozen json.RawMessage, materializer CurrentApplicationVersionMaterializer) *RuntimeApplicationVersionService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	})
 	source := currentApplicationVersionSourceFunc(func(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		require.Equal(t, objectids.ProjectIDFromTestNumber(17), project)
@@ -281,7 +281,7 @@ func definitionServiceForTest(t *testing.T, frozen json.RawMessage, materializer
 	})
 	freezer := currentApplicationVersionFreezerFunc(func(_ context.Context, request agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {
 		require.Equal(t, objectids.ProjectIDFromTestNumber(17), request.ProjectID)
-		require.EqualValues(t, 11, request.ActorUserID)
+		require.Equal(t, objectids.UserIDFromTestNumber(11), request.ActorUserID)
 		return append(json.RawMessage(nil), frozen...), nil
 	})
 	service, err := NewRuntimeApplicationVersionService(authorizer, source, freezer, materializer)

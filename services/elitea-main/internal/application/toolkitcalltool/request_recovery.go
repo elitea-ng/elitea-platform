@@ -32,8 +32,8 @@ func ValidRequestKey(key string) bool {
 
 // The admission digest binds the immutable inputs separately. Reusing this key
 // with changed inputs must conflict, rather than admit a second execution.
-func recoverableRequestKey(projectID objectids.ProjectID, actorID int64, toolkitID objectids.ToolkitID, key string) string {
-	digest := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%s/%s", projectID, actorID, toolkitID, key)))
+func recoverableRequestKey(projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID, key string) string {
+	digest := sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%s/%s", projectID, actorID, toolkitID, key)))
 	return "toolkit-call-tool-request-v1:" + hex.EncodeToString(digest[:])
 }
 
@@ -45,7 +45,7 @@ func (s *RunService) resolveResultRequest(ctx context.Context, request ResultReq
 	if !ok {
 		return ResultRequest{}, fmt.Errorf("tool run request lookup unavailable")
 	}
-	scope := fmt.Sprintf("%s/%s/%d", request.ProjectID, request.ProjectID, request.ActorUserID)
+	scope := fmt.Sprintf("%s/%s/%s", request.ProjectID, request.ProjectID, request.ActorUserID)
 	key := recoverableRequestKey(request.ProjectID, request.ActorUserID, request.ToolkitID, request.RequestKey)
 	executionID, err := reader.FindToolkitCallToolExecution(ctx, scope, key)
 	if err != nil {

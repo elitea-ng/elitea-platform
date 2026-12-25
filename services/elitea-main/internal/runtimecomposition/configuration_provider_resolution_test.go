@@ -21,7 +21,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
 		if projectID != objectids.ProjectIDFromTestNumber(7) || data["api_key"] != "{{secret.key}}" {
-			t.Fatalf("project=%d data=%#v", projectID, data)
+			t.Fatalf("project=%s data=%#v", projectID, data)
 		}
 		return map[string]any{
 			"api_key": "resolved-root",
@@ -35,7 +35,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 		request configurationapp.CurrentExpansionRequest,
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "expand")
-		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret || request.UserID == nil || *request.UserID != 13 ||
+		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret || request.UserID == nil || *request.UserID != objectids.UserIDFromTestNumber(13) ||
 			request.Payload["api_key"] != "resolved-root" {
 			t.Fatalf("request=%#v", request)
 		}
@@ -53,7 +53,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 	if err != nil {
 		t.Fatal(err)
 	}
-	authorID := int32(13)
+	authorID := objectids.UserIDFromTestNumber(13)
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{
 		UUID: "model-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "llm_model", AuthorID: &authorID,
 		Data: map[string]any{

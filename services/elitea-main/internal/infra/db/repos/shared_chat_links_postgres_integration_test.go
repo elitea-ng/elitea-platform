@@ -47,7 +47,7 @@ func sharedChatLinkInputPtr(token string, expiresAt *time.Time) sharedchat.Creat
 		ConversationID: objectids.ConversationIDFromTestNumber(4242),
 		Scope:          "all",
 		TokenHash:      sum[:],
-		CreatedBy:      "1",
+		CreatedBy:      "00000000-0000-0000-0000-000000000001",
 		ExpiresAt:      expiresAt,
 	}
 }
@@ -192,7 +192,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, password_hash,
 				 created_by, expires_at)
-			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '00000000-0000-0000-0000-000000000001', now() + interval '1 hour')`,
 			hash("half-password"), []byte("hash-with-no-salt"))
 		if err == nil {
 			t.Fatal("a password hash with no salt was accepted")
@@ -207,7 +207,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		_, err := pool.Exec(ctx, `
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, created_by, expires_at)
-			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '00000000-0000-0000-0000-000000000001', now() + interval '1 hour')`,
 			hash("bad-scope"))
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
@@ -259,7 +259,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
-		VALUES ('shared transcript', 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
+		VALUES ('shared transcript', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 

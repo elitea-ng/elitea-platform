@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -29,7 +30,7 @@ func TestObserverFilterSkipsUnmarkedConfigChanges(t *testing.T) {
 func TestDeriveControlDisabledSignals(t *testing.T) {
 	e := securityaudit.SecurityEvent{
 		ID: "0190d3c4-0000-7000-8000-000000000001", Type: securityaudit.TypeConfigChanged, Action: "config.guardrail.deleted",
-		PrincipalRef: "user:9", ResourceType: "guardrail", ResourceID: "6f1c9a52-3d0e-4b7a-9c41-2b8e0d7f5a10",
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000009", ResourceType: "guardrail", ResourceID: "6f1c9a52-3d0e-4b7a-9c41-2b8e0d7f5a10",
 	}
 	securityaudit.MarkControlDisabled(&e, ChangeGuardrailRowDisabled, ChangeGuardrailRowDisabled, ChangeFailModeOpen)
 	got := DeriveControlDisabledSignals(e)
@@ -41,7 +42,7 @@ func TestDeriveControlDisabledSignals(t *testing.T) {
 	}
 	for i, change := range []string{ChangeGuardrailRowDisabled, ChangeFailModeOpen} {
 		in := got[i]
-		if in.Type != TypeControlDisabled || in.AttributeValue != change || in.Actor.UserID != 9 ||
+		if in.Type != TypeControlDisabled || in.AttributeValue != change || in.Actor.UserID != objectids.UserIDFromTestNumber(9) ||
 			in.Disposition != DispositionObserved {
 			t.Fatalf("signal %d = %+v", i, in)
 		}

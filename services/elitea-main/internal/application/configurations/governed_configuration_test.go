@@ -77,7 +77,7 @@ func governedConfigurationToolkit(t *testing.T, ctx context.Context, provider st
 		resolver.WithGovernedConfigurations(source)
 	}
 	settings, err := resolver.Resolve(ctx, CurrentToolkitSettingsRequest{
-		ToolkitType: provider, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
+		ToolkitType: provider, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(42), Mode: mode,
 		Settings: map[string]any{field: ref, "limit": json.Number("5")},
 	})
 	return settings, finder.calls, err

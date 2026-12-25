@@ -12,11 +12,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io/fs"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,7 +140,7 @@ func TestPostgresSessionLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	value, err := manager.Create(ctx, NewSession{
-		UserID: 42, Email: "owner@example.test", Provider: ProviderSAML,
+		UserID: objectids.UserIDFromTestNumber(42), Email: "owner@example.test", Provider: ProviderSAML,
 		ProviderSessionIndex: "provider-session-index",
 	})
 	if err != nil {
@@ -149,7 +151,7 @@ func TestPostgresSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if session.UserID != 42 || session.Provider != ProviderSAML ||
+	if session.UserID != objectids.UserIDFromTestNumber(42) || session.Provider != ProviderSAML ||
 		session.ProviderSessionIndex != "provider-session-index" {
 		t.Fatalf("session = %+v, want the values Create was given", session)
 	}
@@ -174,7 +176,7 @@ func TestPostgresSessionLifecycle(t *testing.T) {
 	}
 
 	// Revocation survives a fresh read, which a signed cookie could not do.
-	fresh, err := manager.Create(ctx, NewSession{UserID: 42, Provider: ProviderOIDC})
+	fresh, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(42), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -197,7 +199,7 @@ func TestPostgresRefusesAnUnknownProvider(t *testing.T) {
 	_, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions
 			(id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 1, 'invented', now() + interval '1 hour', 3600)`,
+		VALUES ($1, '00000000-0000-0000-0000-000000000001', 'invented', now() + interval '1 hour', 3600)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	if err == nil {
 		t.Fatal("the table accepted a provider no login plane writes")
@@ -212,7 +214,7 @@ func TestPostgresRefusesAnUnknownProvider(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO elitea_auth.browser_sessions
 				(id, user_id, provider, expires_at, idle_timeout_seconds)
-			VALUES ($1, 1, $2, now() + interval '1 hour', 3600)`, id, provider); err != nil {
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, now() + interval '1 hour', 3600)`, id, provider); err != nil {
 			t.Fatalf("the table refused provider %q: %v", provider, err)
 		}
 	}
@@ -230,11 +232,11 @@ func TestPostgresSweepRemovesOnlyDeadRows(t *testing.T) {
 	now := time.Now().UTC()
 
 	live := Session{
-		ID: mustID(t), UserID: 1, Provider: ProviderOIDC,
+		ID: mustID(t), UserID: objectids.UserIDFromTestNumber(1), Provider: ProviderOIDC,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour), IdleTimeout: time.Hour,
 	}
 	dead := Session{
-		ID: mustID(t), UserID: 1, Provider: ProviderOIDC,
+		ID: mustID(t), UserID: objectids.UserIDFromTestNumber(1), Provider: ProviderOIDC,
 		CreatedAt: now.Add(-48 * time.Hour), LastSeenAt: now.Add(-48 * time.Hour),
 		ExpiresAt: now.Add(-24 * time.Hour), IdleTimeout: time.Hour,
 	}
@@ -273,7 +275,7 @@ func TestPostgresARefreshDoesNotMoveTheAuthenticationTime(t *testing.T) {
 
 	providerAuthentication := dial.Now().Add(-30 * time.Minute)
 	value, err := manager.Create(ctx, NewSession{
-		UserID: 42, Provider: ProviderOIDC, AuthenticatedAt: providerAuthentication,
+		UserID: objectids.UserIDFromTestNumber(42), Provider: ProviderOIDC, AuthenticatedAt: providerAuthentication,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -302,7 +304,7 @@ func TestPostgresARefreshDoesNotMoveTheAuthenticationTime(t *testing.T) {
 	}
 
 	// A sign-in with no provider authentication time records the sign-in.
-	plain, err := manager.Create(ctx, NewSession{UserID: 42, Provider: ProviderSAML})
+	plain, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(42), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -316,7 +318,7 @@ func TestPostgresARefreshDoesNotMoveTheAuthenticationTime(t *testing.T) {
 
 	// An unknown time (an id_token without auth_time) is stored as NULL and
 	// read back as zero, which no recent-authentication check accepts.
-	unknown, err := manager.Create(ctx, NewSession{UserID: 42, Provider: ProviderOIDC, AuthenticationTimeUnknown: true})
+	unknown, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(42), Provider: ProviderOIDC, AuthenticationTimeUnknown: true})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -332,7 +334,7 @@ func TestPostgresARefreshDoesNotMoveTheAuthenticationTime(t *testing.T) {
 	// back proven, and the plain SAML sign-in above (no ForceAuthn) and an
 	// unknown time read back unproven.
 	proven, err := manager.Create(ctx, NewSession{
-		UserID: 42, Provider: ProviderSAML, AuthenticatedAt: dial.Now().Add(-time.Minute), AuthenticationProven: true,
+		UserID: objectids.UserIDFromTestNumber(42), Provider: ProviderSAML, AuthenticatedAt: dial.Now().Add(-time.Minute), AuthenticationProven: true,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -368,7 +370,7 @@ func TestPostgresARowFromBeforeTheMigrationReadsCreatedAt(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions
 			(id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
-		VALUES ($1, 7, 'oidc', $2::timestamptz, $2::timestamptz, $2::timestamptz + interval '30 days', 3600)`, id, createdAt); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000007', 'oidc', $2::timestamptz, $2::timestamptz, $2::timestamptz + interval '30 days', 3600)`, id, createdAt); err != nil {
 		t.Fatalf("insert a pre-0262 row: %v", err)
 	}
 	unfilled, err := store.Get(ctx, id)

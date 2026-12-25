@@ -136,7 +136,7 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 		return Sample{}, fmt.Errorf("agent monitoring: read the turn texts: %w", err)
 	}
 
-	labels := map[int64]string{}
+	labels := map[objectids.UserID]string{}
 	for _, c := range picked {
 		if _, ok := labels[c.userKey]; ok {
 			continue
@@ -305,7 +305,7 @@ type pgSource struct{ q Querier }
 // text item exists.
 const candidatesSQL = `
 SELECT conv.id, conv.id::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
-       CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9]{1,18}$' THEN (asker.entity_meta ->> 'id')::bigint ELSE 0 END,
+       CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (asker.entity_meta ->> 'id')::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
 FROM chat_message_group AS r

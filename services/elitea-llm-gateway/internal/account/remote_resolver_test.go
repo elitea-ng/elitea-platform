@@ -209,12 +209,12 @@ func startCredentialService(t *testing.T, svc *credentialService) gatewayv1.Prov
 
 // ─── grants and contexts ─────────────────────────────────────────────────────
 
-// testGrant builds a version 1 grant of project that expires at notAfter.
+// testGrant builds a version 3 grant of project that expires at notAfter.
 // The MAC is random: the gateway never checks it.
 func testGrant(t *testing.T, project int64, notAfter time.Time) string {
 	t.Helper()
-	raw := make([]byte, 81)
-	raw[0] = 2
+	raw := make([]byte, 89)
+	raw[0] = 3
 	put := func(at int, v int64) {
 		for i := 7; i >= 0; i-- {
 			raw[at+i] = byte(v)
@@ -224,8 +224,9 @@ func testGrant(t *testing.T, project int64, notAfter time.Time) string {
 	put(1, notAfter.UnixMilli())
 	id := objectids.ProjectIDFromTestNumber(uint64(project))
 	copy(raw[9:25], id[:])
-	put(25, 5)
-	if _, err := rand.Read(raw[33:]); err != nil {
+	user := objectids.UserIDFromTestNumber(5)
+	copy(raw[25:41], user[:])
+	if _, err := rand.Read(raw[41:]); err != nil {
 		t.Fatal(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw)

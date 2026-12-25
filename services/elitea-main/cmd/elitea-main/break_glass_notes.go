@@ -50,7 +50,7 @@ func breakGlassListElevationsTx(ctx context.Context, tx pgx.Tx, at time.Time) ([
 	}
 	lines := make([]string, 0, len(elevations))
 	for _, e := range elevations {
-		lines = append(lines, fmt.Sprintf("%s %s user=%d level=%s path=%s requested=%s",
+		lines = append(lines, fmt.Sprintf("%s %s user=%s level=%s path=%s requested=%s",
 			e.ID, e.State, e.UserID, e.Level, e.Path, e.RequestedAt.UTC().Format(time.RFC3339)))
 	}
 	return lines, nil

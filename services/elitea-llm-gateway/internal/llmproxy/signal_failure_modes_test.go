@@ -119,11 +119,11 @@ func failureRequest(t *testing.T, kind string) *http.Request {
 		req.Header.Set(headerProjectID, freeProject)
 		return req
 	case "rate_limited", "warmup":
-		req := memberChatRequest(t, limitedProject, "7")
+		req := memberChatRequest(t, limitedProject, "00000000-0000-0000-0000-000000000007")
 		req.Header.Set(headerExecutionID, "exec-1")
 		return req
 	default: // admitted
-		return memberChatRequest(t, freeProject, "8")
+		return memberChatRequest(t, freeProject, "00000000-0000-0000-0000-000000000008")
 	}
 }
 
@@ -666,18 +666,18 @@ type fixtureMessage struct {
 }
 
 type fixtureRow struct {
-	Table        string   `json:"table"`
-	OccurredAt   string   `json:"occurred_at"`
-	ProjectID    int64    `json:"project_id"`
-	UserID       int64    `json:"user_id"`
-	ExecutionID  string   `json:"execution_id"`
-	Route        string   `json:"route"`
-	Stage        string   `json:"stage,omitempty"`
-	DetectorType string   `json:"detector_type,omitempty"`
-	Outcome      string   `json:"outcome,omitempty"`
-	Labels       []string `json:"labels,omitempty"`
-	Status       int      `json:"status,omitempty"`
-	ErrorCode    string   `json:"error_code,omitempty"`
+	Table        string           `json:"table"`
+	OccurredAt   string           `json:"occurred_at"`
+	ProjectID    int64            `json:"project_id"`
+	UserID       objectids.UserID `json:"user_id,omitzero"`
+	ExecutionID  string           `json:"execution_id"`
+	Route        string           `json:"route"`
+	Stage        string           `json:"stage,omitempty"`
+	DetectorType string           `json:"detector_type,omitempty"`
+	Outcome      string           `json:"outcome,omitempty"`
+	Labels       []string         `json:"labels,omitempty"`
+	Status       int              `json:"status,omitempty"`
+	ErrorCode    string           `json:"error_code,omitempty"`
 }
 
 type fixtureDoc struct {
@@ -722,7 +722,7 @@ func fixtureVerdict(t *testing.T, name string, n int, project, user int64) fixtu
 	}
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := verdictSignalSource{
-		identity: identity{projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec},
+		identity: identity{projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: userText(user), executionID: exec},
 		route:    "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := verdictSignal(v, src)
@@ -730,7 +730,7 @@ func fixtureVerdict(t *testing.T, name string, n int, project, user int64) fixtu
 		t.Fatal("the verdict gave no signal")
 	}
 	return signFixture(t, name, s, fixtureRow{
-		Table: "gateway.guardrail_verdicts", OccurredAt: at.Format(time.RFC3339Nano), ProjectID: project, UserID: user,
+		Table: "gateway.guardrail_verdicts", OccurredAt: at.Format(time.RFC3339Nano), ProjectID: project, UserID: objectids.UserIDFromTestNumber(uint64(user)),
 		ExecutionID: exec, Route: src.route, Stage: string(v.Stage), DetectorType: string(v.DetectorType),
 		Outcome: string(v.Outcome), Labels: labels,
 	})
@@ -744,7 +744,7 @@ func fixtureRefusal(t *testing.T, name string, n int, project, user int64) fixtu
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := refusalSignalSource{
 		eventID:   uuid.MustParse(fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 0xf000+n)),
-		projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec,
+		projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: userText(user), executionID: exec,
 		route: "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := refusalSignal(v, src)
@@ -752,7 +752,7 @@ func fixtureRefusal(t *testing.T, name string, n int, project, user int64) fixtu
 		t.Fatal("the refusal gave no signal")
 	}
 	return signFixture(t, name, s, fixtureRow{
-		Table: "gateway.llm_request_logs", OccurredAt: at.Format(time.RFC3339Nano), ProjectID: project, UserID: user,
+		Table: "gateway.llm_request_logs", OccurredAt: at.Format(time.RFC3339Nano), ProjectID: project, UserID: objectids.UserIDFromTestNumber(uint64(user)),
 		ExecutionID: exec, Route: src.route, Status: v.status, ErrorCode: v.errType,
 	})
 }
@@ -813,4 +813,12 @@ func TestFailureModesFixtureIsWhatTheProducersSign(t *testing.T) {
 	if string(got) != string(want) {
 		t.Fatalf("%s differs from what the producers sign; run with %s=1 and commit both sides", failureModesFixture, envUpdateFixture)
 	}
+}
+
+// userText is the header text of fixture user n: its GUID, or empty for none.
+func userText(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return objectids.UserIDFromTestNumber(uint64(n)).String()
 }

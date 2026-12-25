@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // endingStore is a memoryStore that also records MarkEnded (EndMarker).
@@ -97,7 +99,7 @@ func TestNewSessionIsClampedToTheBounds(t *testing.T) {
 	manager, store, dial := newBoundedManager(t, Policy{IdleTimeout: 0, AbsoluteLifetime: 7 * 24 * time.Hour}, &bounds)
 
 	value, lifetime, err := manager.CreateCookie(context.Background(),
-		NewSession{UserID: 7, Email: "a@example.com", Provider: ProviderOIDC})
+		NewSession{UserID: objectids.UserIDFromTestNumber(7), Email: "a@example.com", Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("CreateCookie: %v", err)
 	}
@@ -118,7 +120,7 @@ func TestExistingSessionIsHeldToANewMaximum(t *testing.T) {
 	t.Parallel()
 	bounds := Bounds{}
 	manager, store, dial := newBoundedManager(t, Policy{IdleTimeout: 0, AbsoluteLifetime: 7 * 24 * time.Hour}, &bounds)
-	value, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	value, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -141,7 +143,7 @@ func TestExistingSessionIsHeldToANewMaximum(t *testing.T) {
 
 	// The absolute maximum applies to an old row too.
 	bounds = Bounds{MaxAbsoluteLifetime: time.Hour}
-	value2, err := manager.Create(context.Background(), NewSession{UserID: 8, Provider: ProviderSAML})
+	value2, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(8), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -160,7 +162,7 @@ func TestAnEndedSessionStaysEnded(t *testing.T) {
 	t.Parallel()
 	bounds := Bounds{MaxIdleTimeout: 30 * time.Minute}
 	manager, store, dial := newBoundedManager(t, Policy{IdleTimeout: 0, AbsoluteLifetime: 7 * 24 * time.Hour}, &bounds)
-	value, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	value, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -202,7 +204,7 @@ func TestUnreadableBoundsFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
-	if _, err := manager.Create(context.Background(), NewSession{UserID: 1, Provider: ProviderForm}); !errors.Is(err, broken) {
+	if _, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(1), Provider: ProviderForm}); !errors.Is(err, broken) {
 		t.Fatalf("Create = %v, want the read error", err)
 	}
 	if store.inserts != 0 {
@@ -212,7 +214,7 @@ func TestUnreadableBoundsFailClosed(t *testing.T) {
 
 func TestSessionUserCarriesTheReference(t *testing.T) {
 	t.Parallel()
-	if got := (Session{UserID: 3, Ref: 42}).User().BrowserSessionRef; got != 42 {
+	if got := (Session{UserID: objectids.UserIDFromTestNumber(3), Ref: 42}).User().BrowserSessionRef; got != 42 {
 		t.Fatalf("BrowserSessionRef = %d, want 42", got)
 	}
 }

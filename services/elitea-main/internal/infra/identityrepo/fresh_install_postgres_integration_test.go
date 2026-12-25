@@ -13,9 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // A FRESH INSTALL, not the sqlc baseline.
@@ -24,14 +22,14 @@ import (
 // dbschema.AuthCoreBaselineSQLCProjection, which is sqlc compiler input and
 // carries legacy tables the Go install never creates (auth_core__group and
 // auth_core__user_group among them). A database built only by elitea-migrate
-// (Bootstrap + ApplyShared, the Helm and standalone-full path) has no such
+// (Bootstrap + ApplyShared and the switch, the Helm and standalone-full path) has no such
 // tables, so a provisioning step that writes one rolled back every first login
 // on the Form/ForwardAuth plane while this suite stayed green.
 //
 // This test builds the schema exactly the way cmd/elitea-migrate does on an
 // empty database and signs a brand-new person in.
 func TestPostgresIdentityProvisioningFreshInstallNewUser(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	pool := newFreshInstallIdentityDatabase(t, ctx)
 
@@ -45,7 +43,7 @@ func TestPostgresIdentityProvisioningFreshInstallNewUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first login on a fresh-install database: %v", err)
 	}
-	if result.UserID <= 0 {
+	if !result.UserID.Valid() {
 		t.Fatalf("result = %+v, want a newly created user", result)
 	}
 	assertCount(t, ctx, pool, 1,
@@ -65,12 +63,12 @@ func TestPostgresIdentityProvisioningFreshInstallNewUser(t *testing.T) {
 		t.Fatalf("repeated login: %v", err)
 	}
 	if repeated.UserID != result.UserID {
-		t.Fatalf("repeated = %+v, want existing user %d", repeated, result.UserID)
+		t.Fatalf("repeated = %+v, want existing user %s", repeated, result.UserID)
 	}
 }
 
 // newFreshInstallIdentityDatabase creates a private empty database and runs
-// migrate.Bootstrap + ApplyShared on it, the same two calls cmd/elitea-migrate
+// dbtest.BuildConverted on it, the calls cmd/elitea-migrate
 // makes on a first install. It proves the legacy-only group table is absent, so
 // the test keeps discriminating if the schema source ever changes.
 func newFreshInstallIdentityDatabase(t *testing.T, ctx context.Context) *pgxpool.Pool {
@@ -112,15 +110,11 @@ func newFreshInstallIdentityDatabase(t *testing.T, ctx context.Context) *pgxpool
 	}
 	t.Cleanup(pool.Close)
 
-	applied, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial)
-	if err != nil {
-		t.Fatalf("bootstrap the fresh-install schema: %v", err)
-	}
-	if !applied {
-		t.Fatal("Bootstrap reported nothing to do on an empty database")
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared migration history: %v", err)
+	// elitea-migrate, then the switch to GUIDs: what a fresh install runs.
+	buildCtx, buildCancel := dbtest.BuildContext(ctx)
+	defer buildCancel()
+	if err := dbtest.BuildConverted(buildCtx, adminPool, databaseName); err != nil {
+		t.Fatalf("build the fresh-install database: %v", err)
 	}
 
 	var groupTable any

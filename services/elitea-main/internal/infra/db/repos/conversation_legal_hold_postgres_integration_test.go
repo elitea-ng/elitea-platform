@@ -40,7 +40,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := holds.CreateHold(ctx, retention.Hold{
-		Scope: retention.HoldUser, UserID: ptrInt64(7), Reason: "matter", CreatedBy: 1,
+		Scope: retention.HoldUser, UserID: ptrInt64(objectids.UserIDFromTestNumber(7)), Reason: "matter", CreatedBy: objectids.UserIDFromTestNumber(1),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	err = resetCurrentAgentResponse(ctx, tx, nil, uuid.NewString(), agentexecutionapp.CurrentRegenerateTurn{
 		Kind:      agentexecutionapp.CurrentRegenerationApplication,
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ConversationUUID: conversationUUID, TargetParticipantID: 1,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1),
 		QuestionID: groups[0], ResponseMessageID: groups[1],
 	})
@@ -99,7 +99,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	}
 
 	// Released: the same paths work again.
-	if _, err := holds.ReleaseHold(ctx, stored.ID, 1, "closed"); err != nil {
+	if _, err := holds.ReleaseHold(ctx, stored.ID, objectids.UserIDFromTestNumber(1), "closed"); err != nil {
 		t.Fatal(err)
 	}
 	if held, err := repo.ConversationHeld(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil || held {

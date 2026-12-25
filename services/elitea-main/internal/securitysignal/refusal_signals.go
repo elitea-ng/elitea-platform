@@ -32,7 +32,6 @@ package securitysignal
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
 
@@ -149,7 +148,7 @@ func traceIDOf(correlation string) string {
 // person.
 func userActorOf(principal string) InputActor {
 	if id, ok := strings.CutPrefix(principal, "user:"); ok {
-		if userID, err := strconv.ParseInt(id, 10, 64); err == nil && userID > 0 {
+		if userID, err := objectids.ParseUserID(id); err == nil && userID.Valid() {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}
@@ -225,7 +224,7 @@ type RemoteAgentRefusal struct {
 	Time      time.Time
 	ProjectID objectids.ProjectID
 	// UserID is the authenticated person (0: none).
-	UserID int64
+	UserID objectids.UserID
 	// Code is the refusal code (remoteagent.Code*).
 	Code string
 	// Operation is the operation the refused call named (mcp.endpoint,
@@ -242,7 +241,7 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 		return Input{}, false
 	}
 	actor := InputActor{Type: "unknown", Role: "subject"}
-	if r.UserID > 0 {
+	if r.UserID.Valid() {
 		actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}
 	}
 	labels := []string{LabelCode + r.Code}

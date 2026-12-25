@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"time"
 
@@ -59,26 +58,26 @@ var pinTenantTables = map[string]string{
 // the project is refused as a project the caller is no member of, and the
 // entity reads as the zero id, which no row carries, so it takes the same
 // branch an unknown entity takes.
-func validateSocialPin(ctx context.Context, projectID, entity, entityID string) (objectids.ProjectID, objectids.ObjectID, int32, error) {
+func validateSocialPin(ctx context.Context, projectID, entity, entityID string) (objectids.ProjectID, objectids.ObjectID, objectids.UserID, error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return objectids.ProjectID{}, objectids.ObjectID{}, 0, apierr.Unauthorized("unauthorized")
+		return objectids.ProjectID{}, objectids.ObjectID{}, objectids.UserID{}, apierr.Unauthorized("unauthorized")
 	}
 	actor, ok := user.OwningUserID()
-	if !ok || actor > math.MaxInt32 {
-		return objectids.ProjectID{}, objectids.ObjectID{}, 0, apierr.Forbidden("forbidden")
+	if !ok {
+		return objectids.ProjectID{}, objectids.ObjectID{}, objectids.UserID{}, apierr.Forbidden("forbidden")
 	}
 	project, ok := objectids.Param[objectids.ProjectID](projectID)
 	if !ok {
-		return objectids.ProjectID{}, objectids.ObjectID{}, 0, apierr.Forbidden("forbidden")
+		return objectids.ProjectID{}, objectids.ObjectID{}, objectids.UserID{}, apierr.Forbidden("forbidden")
 	}
 	id, _ := objectids.Param[objectids.ObjectID](entityID)
 	switch entity {
 	case "prompt", "collection", "datasource", "application", "toolkit", "configuration", "conversation", "skill", "agent", "pipeline", "mcp":
 	default:
-		return objectids.ProjectID{}, objectids.ObjectID{}, 0, apierr.BadRequest("invalid entity type")
+		return objectids.ProjectID{}, objectids.ObjectID{}, objectids.UserID{}, apierr.BadRequest("invalid entity type")
 	}
-	return project, id, int32(actor), nil
+	return project, id, actor, nil
 }
 
 // socialPinTimeout bounds one pin or unpin transaction.
@@ -90,7 +89,7 @@ const socialPinTimeout = 5 * time.Second
 // tenant schema does not exist cannot turn a refusal into a 500. The write
 // statement repeats the membership predicate: this call picks the status, the
 // write decides.
-func requirePinProjectAccess(ctx context.Context, tx pgx.Tx, project objectids.ProjectID, actor int32) error {
+func requirePinProjectAccess(ctx context.Context, tx pgx.Tx, project objectids.ProjectID, actor objectids.UserID) error {
 	var member, exists bool
 	if err := tx.QueryRow(ctx,
 		"SELECT "+projectaccess.Membership(1, 2)+", "+projectaccess.ProjectExists(1),
@@ -169,7 +168,7 @@ const pinUpsert = ` ON CONFLICT (entity, project_id, entity_id)
 //
 // table comes from pinTenantTables and schema from tenantschema.Quote; neither
 // is caller text.
-func pinEntity(ctx context.Context, tx pgx.Tx, schema, table, entity string, project objectids.ProjectID, id objectids.ObjectID, actor int32) error {
+func pinEntity(ctx context.Context, tx pgx.Tx, schema, table, entity string, project objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) error {
 	// A configuration is pinned by its uuid: its id is a number that is not a GUID.
 	key := "id"
 	if entity == "configuration" {
@@ -212,7 +211,7 @@ func pinEntity(ctx context.Context, tx pgx.Tx, schema, table, entity string, pro
 // is enough because Delete takes FOR UPDATE, which conflicts with it.
 // Pin, Unpin and Delete all lock the conversation row before the pin
 // row, so they queue on the conversation instead of deadlocking.
-func pinConversation(ctx context.Context, tx pgx.Tx, schema string, access chatauthority.Scope, entity string, project objectids.ProjectID, id objectids.ObjectID, actor int32) error {
+func pinConversation(ctx context.Context, tx pgx.Tx, schema string, access chatauthority.Scope, entity string, project objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) error {
 	visible, identity := access.Predicate(schema, "c", 5, chatauthority.Detail)
 	query := fmt.Sprintf(`WITH access AS (SELECT %s AS ok),
 	 visible AS (SELECT c.id FROM %s.chat_conversations c WHERE c.id=$3 AND %s FOR NO KEY UPDATE OF c),
@@ -300,7 +299,7 @@ func (r *CurrentSocialPinsRepository) Unpin(ctx context.Context, projectID, enti
 
 // unpinEntity deletes the pin of a non-conversation entity when the actor is a
 // member. A pin that is not there is a success, not a refusal.
-func unpinEntity(ctx context.Context, tx pgx.Tx, entity string, project objectids.ProjectID, id objectids.ObjectID, actor int32) error {
+func unpinEntity(ctx context.Context, tx pgx.Tx, entity string, project objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) error {
 	query := `WITH access AS (SELECT ` + projectaccess.Membership(2, 4) + ` AS ok),
 	 removed AS (
 	  DELETE FROM centry.social_pins WHERE entity=$1 AND project_id=$2 AND entity_id=$3
@@ -320,7 +319,7 @@ func unpinEntity(ctx context.Context, tx pgx.Tx, entity string, project objectid
 // `visible` has answered, so the conversation row is locked before the pin
 // row, in Pin's and Delete's order (see pinConversation). Taking the pin row
 // first deadlocked against a Delete or a Pin already holding the conversation.
-func unpinConversation(ctx context.Context, tx pgx.Tx, schema string, access chatauthority.Scope, entity string, project objectids.ProjectID, id objectids.ObjectID, actor int32) error {
+func unpinConversation(ctx context.Context, tx pgx.Tx, schema string, access chatauthority.Scope, entity string, project objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) error {
 	visible, identity := access.Predicate(schema, "c", 5, chatauthority.Detail)
 	query := fmt.Sprintf(`WITH access AS (SELECT %s AS ok),
 	 visible AS (

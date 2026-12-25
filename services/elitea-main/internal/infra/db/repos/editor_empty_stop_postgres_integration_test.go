@@ -105,7 +105,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		responseGroup, questionGroup := editorEmptyStopPair(t, pool, request, outcome, true)
 		before := editorLifecycleSnapshot(t, pool)
 		wrongActor := editorEmptyStopRequest(request)
-		wrongActor.ActorUserID = 2
+		wrongActor.ActorUserID = objectids.UserIDFromTestNumber(2)
 		cancelRepo := editorEmptyStopCancelRepo(t, pool)
 		if _, err := cancelRepo.CancelCurrentAgent(t.Context(), wrongActor); !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign actor Stop: %v", err)
@@ -120,7 +120,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		}
 		queries := sqlcgen.New(tx)
 		if _, err := queries.CancelCurrentAgentExecution(t.Context(), sqlcgen.CancelCurrentAgentExecutionParams{
-			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 1,
+			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(1)),
 		}); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("wrong durable project scope: %v", err)
 		}
@@ -235,7 +235,7 @@ func editorEmptyStopCancelRepo(t *testing.T, pool *pgxpool.Pool) *CurrentAgentCa
 }
 
 func editorEmptyStopRequest(request agentapp.SubmitRequest) agentapp.CurrentAgentCancelRequest {
-	return agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: 1, ResponseMessageID: request.ClientMessageID}
+	return agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ResponseMessageID: request.ClientMessageID}
 }
 
 func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {

@@ -29,7 +29,7 @@ import (
 // that owns the tenant schema satisfies it (DelegationGrants).
 type DelegationApplier interface {
 	ApplyDelegationTx(ctx context.Context, tx pgx.Tx, apply agentlifecycle.DelegationApply) error
-	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error
+	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error
 }
 
 // ComposeDelegationApplier sets the applier after construction. It is a
@@ -44,7 +44,7 @@ func (s *AgentLifecycle) ComposeDelegationApplier(applier DelegationApplier) {
 // runs in the transaction that proposes the grant, so a grant either has its
 // request or does not exist. It answers the request.
 func (s *AgentLifecycle) RecordDelegationChangeTx(ctx context.Context, tx pgx.Tx, change agentlifecycle.NewDelegationChange) (agentlifecycle.ChangeRequest, error) {
-	if change.ProposedBy <= 0 || change.GrantID <= 0 || !change.ApplicationID.Valid() {
+	if !change.ProposedBy.Valid() || change.GrantID <= 0 || !change.ApplicationID.Valid() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A delegation change request needs a signed-in user and a grant.")
 	}
 	if err := EnsureRegistryTx(ctx, tx, change.ProjectID, change.ApplicationID, change.ProposedBy); err != nil {
@@ -90,12 +90,12 @@ RETURNING `+changeRequestColumns,
 // WithdrawDelegationChangeTx withdraws the open change request of a grant that
 // was revoked outside the request, so it does not linger in the queue to be
 // approved against a revoked grant. A grant with no open request is left alone.
-func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error {
+func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error {
 	var id int64
 	var applicationID objectids.ApplicationID
 	err := tx.QueryRow(ctx, `
 UPDATE elitea_lifecycle.change_requests
-SET state = 'withdrawn', decided_by = NULLIF($3::bigint, 0), decided_at = clock_timestamp(),
+SET state = 'withdrawn', decided_by = NULLIF($3::uuid, 0), decided_at = clock_timestamp(),
     decision_reason = 'The delegation grant was revoked.', updated_at = clock_timestamp()
 WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $2 AND state IN ('draft', 'submitted')
 RETURNING id, application_id`, projectID, grantID, actorID).Scan(&id, &applicationID)
@@ -139,7 +139,7 @@ func delegationGrantID(ctx context.Context, tx pgx.Tx, changeID int64) (int64, e
 // finalizeDelegation is the final approval of a delegation change request: it
 // approves the grant (listing only what every approver holds access to) and
 // closes the request as approved, with no release and no certification.
-func (s *AgentLifecycle) finalizeDelegation(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID int64) error {
+func (s *AgentLifecycle) finalizeDelegation(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID objectids.UserID) error {
 	if s.delegationApplier == nil {
 		return errors.New("agent lifecycle: no delegation applier is composed")
 	}
@@ -147,7 +147,7 @@ func (s *AgentLifecycle) finalizeDelegation(ctx context.Context, tx pgx.Tx, chan
 	if err != nil {
 		return err
 	}
-	approvers := make([]int64, 0, len(change.Approvals)+1)
+	approvers := make([]objectids.UserID, 0, len(change.Approvals)+1)
 	for _, recorded := range change.Approvals {
 		approvers = append(approvers, recorded.ApproverID)
 	}
@@ -181,7 +181,7 @@ WHERE id = $1`, change.ID, approverID); err != nil {
 // closeDelegation revokes the grant of a delegation request that was rejected
 // or withdrawn. A grant already revoked (a detach got there first) is left as
 // it is.
-func (s *AgentLifecycle) closeDelegation(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, actorID int64) error {
+func (s *AgentLifecycle) closeDelegation(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, actorID objectids.UserID) error {
 	if s.delegationApplier == nil {
 		return errors.New("agent lifecycle: no delegation applier is composed")
 	}

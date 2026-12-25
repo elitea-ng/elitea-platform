@@ -9,11 +9,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
@@ -38,9 +38,9 @@ func TestExecutionInterruptHTTPAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := func(actor int64, method, path string, body []byte) *httptest.ResponseRecorder {
+	call := func(actor objectids.UserID, method string, path string, body []byte) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
-		authtest.SignIn(req, strconv.FormatInt(actor, 10))
+		authtest.SignIn(req, actor.String())
 		w := httptest.NewRecorder()
 		route.ServeHTTP(w, req)
 		return w
@@ -134,20 +134,20 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.exec(`INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES
- (9007, gen_random_uuid()::text, 7, 'owner pat'), (9009, gen_random_uuid()::text, 9, 'outsider pat')`)
+ ('00000000-0000-0000-0000-000000009007', gen_random_uuid()::text, '00000000-0000-0000-0000-000000000007', 'owner pat'), ('00000000-0000-0000-0000-000000009009', gen_random_uuid()::text, '00000000-0000-0000-0000-000000000009', 'outsider pat')`)
 	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-4000-8000-000000000001/" + response + "/interrupts"
 	decision := base + "/" + key + "/decision"
-	call := func(authType string, actor int64, method, path string, body []byte) *httptest.ResponseRecorder {
+	call := func(authType string, actor objectids.UserID, method, path string, body []byte) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
 		switch authType {
 		case "user":
-			authtest.SignIn(req, strconv.FormatInt(actor, 10))
+			authtest.SignIn(req, actor.String())
 		case "token":
 			// A personal access token: the token id differs from its owner.
-			authtest.BearerToken(req, "900"+strconv.FormatInt(actor, 10), strconv.FormatInt(actor, 10)) // the seeded token ids
+			authtest.BearerToken(req, "900"+actor.String(), actor.String()) // the seeded token ids
 		case "forged":
 			// The retired forward-auth identity headers, no credential.
-			authtest.ForgeXAuth(req, strconv.FormatInt(actor, 10))
+			authtest.ForgeXAuth(req, actor.String())
 		}
 		w := httptest.NewRecorder()
 		route.ServeHTTP(w, req)
@@ -158,18 +158,18 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 	}
 	type matrixCase struct {
 		name, authType string
-		actor          int64
+		actor          objectids.UserID
 		path           string
 		list, decide   int
 	}
 	foreignProject := strings.Replace(base, "/prompt_lib/00000000-0000-4000-8000-000000000001/", "/prompt_lib/00000000-0000-0000-0000-000000000002/", 1)
 	refused := []matrixCase{
-		{"unauthenticated", "", 0, base, http.StatusUnauthorized, http.StatusUnauthorized},
+		{"unauthenticated", "", objectids.UserID{}, base, http.StatusUnauthorized, http.StatusUnauthorized},
 		{"forged identity headers of the owner", "forged", interruptOwner, base, http.StatusUnauthorized, http.StatusUnauthorized},
 		{"project member outside the conversation", "user", interruptOutsider, base, http.StatusForbidden, http.StatusForbidden},
 		{"member of another project only", "user", interruptForeigner, base, http.StatusForbidden, http.StatusForbidden},
 		{"owner through another project", "user", interruptOwner, foreignProject, http.StatusForbidden, http.StatusForbidden},
-		{"other user, no membership", "user", 4242, base, http.StatusForbidden, http.StatusForbidden},
+		{"other user, no membership", "user", objectids.UserIDFromTestNumber(4242), base, http.StatusForbidden, http.StatusForbidden},
 		{"suspended participant", "user", interruptSuspended, base, http.StatusForbidden, http.StatusForbidden},
 		{"outsider token", "token", interruptOutsider, base, http.StatusForbidden, http.StatusForbidden},
 	}

@@ -24,7 +24,7 @@ func captureIdentity(t *testing.T, attributionID string) http.Header {
 	completer := NewGatewayCompleter(gatewaytest.Client(t, server, "shared-secret"))
 	if _, err := completer.Complete(context.Background(), CompletionRequest{
 		ProjectID:     servedProject,
-		UserID:        "42",
+		UserID:        "00000000-0000-0000-0000-000000000042",
 		Model:         "gpt-4o",
 		Messages:      []Message{{Role: "user", Content: "hello"}},
 		AttributionID: attributionID,

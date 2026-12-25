@@ -30,8 +30,8 @@ func scheduleTarget(cron, input string) runmandate.Target {
 func fixture() *runmandatetest.Store {
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", tenant, version11)
-	store.PutMandate("auto", tenant, mandate.KindAutonomous, "binding-1", 0)
-	store.PutMandate("background", tenant, mandate.KindDelegatedBackground, "binding-1", 42)
+	store.PutMandate("auto", tenant, mandate.KindAutonomous, "binding-1", objectids.UserID{})
+	store.PutMandate("background", tenant, mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(42))
 	return store
 }
 
@@ -41,11 +41,11 @@ func TestAdmitNamesTheMandateAndItsSubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Admit: %v", err)
 	}
-	if authority.MandateID != "background" || authority.MandateEpoch != 2 || authority.SubjectUserID != 42 {
+	if authority.MandateID != "background" || authority.MandateEpoch != 2 || authority.SubjectUserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("authority = %+v", authority)
 	}
 	authority, err = service.Admit(context.Background(), "auto", scheduleTarget("0 * * * *", "x"))
-	if err != nil || authority.SubjectUserID != 0 || authority.MandateID != "auto" {
+	if err != nil || !authority.SubjectUserID.IsZero() || authority.MandateID != "auto" {
 		t.Fatalf("autonomous authority = %+v, %v", authority, err)
 	}
 }
@@ -134,11 +134,11 @@ func TestCheckAttach(t *testing.T) {
 	if _, err := service.CheckAttach(context.Background(), "auto", target); !errors.Is(err, runmandate.ErrMandateNotUsable) {
 		t.Fatalf("revoked attach = %v", err)
 	}
-	store.PutMandate("interactive", tenant, mandate.Kind("interactive_delegation"), "binding-1", 42)
+	store.PutMandate("interactive", tenant, mandate.Kind("interactive_delegation"), "binding-1", objectids.UserIDFromTestNumber(42))
 	if _, err := service.CheckAttach(context.Background(), "interactive", target); !errors.Is(err, runmandate.ErrKindNotAllowed) {
 		t.Fatalf("interactive attach = %v", err)
 	}
-	store.PutMandate("foreign", othertenant, mandate.KindAutonomous, "binding-1", 0)
+	store.PutMandate("foreign", othertenant, mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	if _, err := service.CheckAttach(context.Background(), "foreign", target); !errors.Is(err, runmandate.ErrTenantMismatch) {
 		t.Fatalf("foreign attach = %v", err)
 	}

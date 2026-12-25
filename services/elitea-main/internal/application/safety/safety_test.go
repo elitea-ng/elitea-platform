@@ -69,7 +69,7 @@ func (m *memoryStore) ResumeSuspension(_ context.Context, r ResumeRecord) (Suspe
 	return Suspension{}, ErrNotFound
 }
 
-func (m *memoryStore) ApproveResume(_ context.Context, id, approvedBy int64) (Suspension, error) {
+func (m *memoryStore) ApproveResume(_ context.Context, id int64, approvedBy objectids.UserID) (Suspension, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.rows {
@@ -135,7 +135,7 @@ func newFixture(t *testing.T) (*memoryStore, *Gate, *Service, *clock) {
 	return store, gate, service, c
 }
 
-var platformAdmin = Actor{UserID: 1, PlatformAdmin: true}
+var platformAdmin = Actor{UserID: objectids.UserIDFromTestNumber(1), PlatformAdmin: true}
 
 func TestAdmissionRefusesEachScopeAndOnlyWhatItCovers(t *testing.T) {
 	t.Parallel()
@@ -357,7 +357,7 @@ func TestCreateValidation(t *testing.T) {
 	t.Parallel()
 	_, _, service, _ := newFixture(t)
 	ctx := context.Background()
-	projectAdmin := Actor{UserID: 2, ProjectID: objectids.ProjectIDFromTestNumber(7)}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(2), ProjectID: objectids.ProjectIDFromTestNumber(7)}
 	cases := []struct {
 		name    string
 		actor   Actor
@@ -390,10 +390,10 @@ func TestCreateValidation(t *testing.T) {
 func TestResumePermissions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	creator := Actor{UserID: 10, PlatformAdmin: true}
-	otherPlatform := Actor{UserID: 11, PlatformAdmin: true}
-	projectAdmin := Actor{UserID: 12, ProjectID: objectids.ProjectIDFromTestNumber(7)}
-	otherProjectAdmin := Actor{UserID: 13, ProjectID: objectids.ProjectIDFromTestNumber(8)}
+	creator := Actor{UserID: objectids.UserIDFromTestNumber(10), PlatformAdmin: true}
+	otherPlatform := Actor{UserID: objectids.UserIDFromTestNumber(11), PlatformAdmin: true}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(12), ProjectID: objectids.ProjectIDFromTestNumber(7)}
+	otherProjectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(13), ProjectID: objectids.ProjectIDFromTestNumber(8)}
 	agent := Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}
 
 	cases := []struct {
@@ -597,16 +597,16 @@ func TestResume_SystemTwoPersonNeedsTwoPlatformAdministrators(t *testing.T) {
 	store, _, service, _ := newFixture(t)
 	created, err := store.CreateSuspension(t.Context(), NewSuspension{
 		Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)},
-		Reason: "breaker", ActorID: 0, Source: SourceBreaker, ResumeRequires: ResumeTwoPerson,
+		Reason: "breaker", ActorID: objectids.UserID{}, Source: SourceBreaker, ResumeRequires: ResumeTwoPerson,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectAdmin := Actor{UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(3)}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(3)}
 	if _, err := service.Resume(t.Context(), projectAdmin, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
 		t.Fatalf("project admin err = %v, want ErrResumeForbidden", err)
 	}
-	first := Actor{UserID: 11, PlatformAdmin: true}
+	first := Actor{UserID: objectids.UserIDFromTestNumber(11), PlatformAdmin: true}
 	approved, err := service.Resume(t.Context(), first, ResumeRequest{ID: created.ID})
 	if !errors.Is(err, ErrResumeApprovalRecorded) || !approved.Active() || approved.ResumeApprovedBy == nil {
 		t.Fatalf("first person: err = %v, active = %v", err, approved.Active())
@@ -614,7 +614,7 @@ func TestResume_SystemTwoPersonNeedsTwoPlatformAdministrators(t *testing.T) {
 	if _, err := service.Resume(t.Context(), first, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrSecondPersonRequired) {
 		t.Fatalf("same person again: err = %v, want ErrSecondPersonRequired", err)
 	}
-	resumed, err := service.Resume(t.Context(), Actor{UserID: 12, PlatformAdmin: true}, ResumeRequest{ID: created.ID})
+	resumed, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(12), PlatformAdmin: true}, ResumeRequest{ID: created.ID})
 	if err != nil || resumed.Active() {
 		t.Fatalf("second person: err = %v, active = %v", err, resumed.Active())
 	}
@@ -625,15 +625,15 @@ func TestResume_BreakerGovernanceRoleRefusesProjectAdmin(t *testing.T) {
 	store, _, service, _ := newFixture(t)
 	created, err := store.CreateSuspension(t.Context(), NewSuspension{
 		Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)},
-		Reason: "breaker", ActorID: 0, Source: SourceBreaker, ResumeRequires: ResumeGovernanceRole,
+		Reason: "breaker", ActorID: objectids.UserID{}, Source: SourceBreaker, ResumeRequires: ResumeGovernanceRole,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Resume(t.Context(), Actor{UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(3)}, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
+	if _, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(3)}, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
 		t.Fatalf("err = %v, want ErrResumeForbidden", err)
 	}
-	if resumed, err := service.Resume(t.Context(), Actor{UserID: 6, PlatformAdmin: true}, ResumeRequest{ID: created.ID}); err != nil || resumed.Active() {
+	if resumed, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(6), PlatformAdmin: true}, ResumeRequest{ID: created.ID}); err != nil || resumed.Active() {
 		t.Fatalf("platform admin: err = %v", err)
 	}
 }

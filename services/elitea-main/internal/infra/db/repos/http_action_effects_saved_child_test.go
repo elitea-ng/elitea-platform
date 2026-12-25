@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -142,7 +143,7 @@ nodes:
 		t.Fatal(err)
 	}
 	full := scope.FrozenDefinitionDigest(g7Project(7), g7App(11), g7Version(12), raw)
-	srcWire, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), raw)
+	srcWire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
@@ -200,7 +201,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Parent:              &parentRef,
 		Family: scope.OriginalFamily{
@@ -269,7 +270,7 @@ nodes:
 		OutputBucket: "outputs",
 		Replay:       app.ReplayNever,
 		Enabled:      true,
-		UpdatedBy:    9,
+		UpdatedBy:    objectids.UserIDFromTestNumber(9),
 	}
 	rule.Normalize()
 	tpl, err := snap.Verify(g7App(11), g7Version(12), childYAML, inv)
@@ -284,7 +285,7 @@ nodes:
 		ExecutionID:      execID,
 		Generation:       1,
 		ProjectID:        g7Project(7),
-		ActorID:          9,
+		ActorID:          objectids.UserIDFromTestNumber(9),
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,
 		SavedChildScope:  inv.ScopeRef,

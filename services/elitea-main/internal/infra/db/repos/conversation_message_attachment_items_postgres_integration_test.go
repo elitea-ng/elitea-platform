@@ -37,11 +37,11 @@ func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversati
 	if err := repo.pool.QueryRow(ctx, `
 WITH conversation AS (
     INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-    VALUES (gen_random_uuid(), 'attachment transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+    VALUES (gen_random_uuid(), 'attachment transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ), participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)

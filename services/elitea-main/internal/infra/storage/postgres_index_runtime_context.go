@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -156,7 +155,7 @@ WHERE claim_id = $1
 // own conversation (chat_conversations.uuid).
 type PublicRuntimeClaimScope struct {
 	ProjectID      objectids.ProjectID
-	ActorID        int64
+	ActorID        objectids.UserID
 	ConversationID string
 }
 
@@ -204,8 +203,8 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return PublicRuntimeClaimScope{}, fmt.Errorf("resolve public runtime claim: %w", err)
 	}
-	scope.ActorID, err = strconv.ParseInt(actor, 10, 64)
-	if err != nil || scope.ActorID <= 0 || !scope.ProjectID.Valid() {
+	scope.ActorID, err = objectids.ParseUserID(actor)
+	if err != nil || !scope.ActorID.Valid() || !scope.ProjectID.Valid() {
 		return PublicRuntimeClaimScope{}, ErrContentUnauthorized
 	}
 	return scope, nil
@@ -244,15 +243,15 @@ const agentRuntimeContextCapabilityFilter = `
 // positive ActorUserID — the authenticated user who asked — and writes it as
 // BOTH actor_id and principal_ref. No schedule or system path creates one.
 //
-// So the job row itself must carry that interactive shape: a positive
-// integer user id as actor_id, repeated as principal_ref. A row in any other
+// So the job row itself must carry that interactive shape: the
+// GUID of a user as actor_id, repeated as principal_ref. A row in any other
 // shape (a system or schedule actor, a principal that is not the actor) is
 // not a user's run and is refused rather than labelled 'user'. A new
 // non-interactive creator must add a detail row with its own initiator, as
 // index_ingest_jobs does, and an arm here that reads it.
 const toolkitCallToolInteractiveJob = `
           j.capability_id = 'toolkit.call_tool.v1'
-          AND j.actor_id ~ '^[1-9][0-9]{0,18}$'
+          AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND j.actor_id <> '00000000-0000-0000-0000-000000000000'
           AND j.principal_ref = j.actor_id`
 
 // AuthorizeRuntimeContextForWorkload is AuthorizeRuntimeContext for a caller

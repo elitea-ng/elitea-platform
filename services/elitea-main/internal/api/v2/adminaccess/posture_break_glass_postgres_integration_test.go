@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -47,7 +48,7 @@ func breakGlassPosture(t *testing.T, pool *pgxpool.Pool, now time.Time, sources 
 		Now:        func() time.Time { return now },
 		BreakGlass: sources,
 	})
-	return decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: "1", UserID: "1"}))
+	return decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 }
 
 // facts answers the facts of one check.

@@ -1084,26 +1084,28 @@ func writeUnsupportedBecause(writer http.ResponseWriter, reasons []string) {
 // deduplicated, bounded slice.
 //
 // ABSENT on both is an ordinary message with no mentions, not an error. A
-// present value must be a JSON array of positive integers: anything else is a
+// present value must be a JSON array of user ids (canonical GUID text): anything
+// else, an old number included, is a
 // client that thinks it tagged somebody and did not, which is worth a 400
 // rather than a quietly empty audience.
 //
 // `maxMentionedUsers` bounds it because the list is attacker-influenced (it is
 // whatever the composer put on the wire) and every entry becomes a row: an
 // unbounded one turns a single message into an unbounded write.
-func parseMentionedUserIDs(snake, camel json.RawMessage) ([]int64, bool) {
-	ids := make([]int64, 0, 4)
-	seen := make(map[int64]struct{}, 4)
+func parseMentionedUserIDs(snake, camel json.RawMessage) ([]objectids.UserID, bool) {
+	ids := make([]objectids.UserID, 0, 4)
+	seen := make(map[objectids.UserID]struct{}, 4)
 	for _, raw := range []json.RawMessage{snake, camel} {
 		if absentJSON(raw) {
 			continue
 		}
-		var parsed []int64
+		var parsed []string
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return nil, false
 		}
-		for _, id := range parsed {
-			if id <= 0 {
+		for _, text := range parsed {
+			id, ok := objectids.Param[objectids.UserID](text)
+			if !ok {
 				return nil, false
 			}
 			if _, duplicate := seen[id]; duplicate {

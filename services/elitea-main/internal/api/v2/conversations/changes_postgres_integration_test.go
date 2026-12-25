@@ -51,7 +51,7 @@ func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, autho
 	for _, user := range users {
 		if _, err := pool.Exec(ctx, `WITH participant AS (
 			INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta)
-			VALUES ('user', jsonb_build_object('id', $1::integer)) RETURNING id)
+			VALUES ('user', jsonb_build_object('id', $1::uuid)) RETURNING id)
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			SELECT $2, id, now() AT TIME ZONE 'UTC' FROM participant`, user, id); err != nil {
 			t.Fatal(err)
@@ -202,7 +202,7 @@ func TestConversationListCarriesTheProjectPin(t *testing.T) {
 	plain := seedChat(t, pool, "plain", true, 7, 7)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES
-		('conversation', 8, $4, $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('prompt', 7, $4, $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('conversation', 7, $5, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		('conversation', '00000000-0000-0000-0000-000000000008', $4, $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('prompt', '00000000-0000-0000-0000-000000000007', $4, $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('conversation', '00000000-0000-0000-0000-000000000007', $5, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		pinned, samePinOtherType, samePinOtherProject, dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
@@ -413,11 +413,11 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_role (id, project_id, name)
-		VALUES (1, $1, 'admin') ON CONFLICT DO NOTHING`, dbtest.DefaultProject); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'admin') ON CONFLICT DO NOTHING`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::integer, 'user' || $1::integer::text || '@example.test', 'user')
+		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::uuid, 'user' || $1::text || '@example.test', 'user')
 		ON CONFLICT (id) DO NOTHING`, user); err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 	}
 	if admin {
 		if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			VALUES ($2, $1, 1)`, user, dbtest.DefaultProject); err != nil {
+			VALUES ($2, $1, '00000000-0000-0000-0000-000000000001')`, user, dbtest.DefaultProject); err != nil {
 			t.Fatal(err)
 		}
 	}

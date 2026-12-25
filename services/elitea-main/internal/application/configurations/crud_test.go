@@ -262,7 +262,7 @@ func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID
 // shared page is `shared = true` by construction and must stay unrestricted,
 // or a viewer id would start narrowing rows the whole platform publishes.
 func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
-	viewer := int32(11)
+	viewer := objectids.UserIDFromTestNumber(11)
 	repository := &currentConfigurationRepositoryStub{counts: []int64{0, 0}}
 	service, err := NewCurrentCRUDService(repository)
 	if err != nil {
@@ -279,7 +279,7 @@ func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
 	}
 	current, shared := repository.listFilters[0], repository.listFilters[1]
 	if current.ViewerID == nil || *current.ViewerID != viewer {
-		t.Fatalf("project page viewer = %v, want %d", current.ViewerID, viewer)
+		t.Fatalf("project page viewer = %v, want %s", current.ViewerID, viewer)
 	}
 	if shared.ViewerID != nil {
 		t.Fatalf("public shared page carried a viewer: %v", *shared.ViewerID)

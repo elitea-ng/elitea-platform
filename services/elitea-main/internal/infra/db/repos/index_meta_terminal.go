@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -96,11 +96,11 @@ WHERE j.execution_id = $1
 	if err != nil {
 		return indexingapp.CurrentIndexMetaTerminalBinding{}, fmt.Errorf("load current index metadata terminal binding: %w", err)
 	}
-	parsedActorID, err := strconv.ParseInt(actorID, 10, 32)
-	if err != nil || parsedActorID <= 0 || storedGeneration <= 0 || storedIndexGeneration <= 0 {
+	parsedActorID, err := objectids.ParseUserID(actorID)
+	if err != nil || !parsedActorID.Valid() || storedGeneration <= 0 || storedIndexGeneration <= 0 {
 		return indexingapp.CurrentIndexMetaTerminalBinding{}, indexingapp.ErrCurrentIndexMetaInitializationInvalid
 	}
-	binding.ActorUserID = int32(parsedActorID)
+	binding.ActorUserID = parsedActorID
 	binding.Generation = uint64(storedGeneration)
 	binding.IndexGeneration = uint64(storedIndexGeneration)
 	if err := binding.Validate(); err != nil ||

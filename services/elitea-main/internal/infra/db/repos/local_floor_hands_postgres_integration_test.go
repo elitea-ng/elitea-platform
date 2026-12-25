@@ -33,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const localHandsUser int64 = 4532
+var localHandsUser = objectids.UserIDFromTestNumber(4532)
 
 // localHands is one seeded desktop thread with a user and agents.
 type localHands struct {
@@ -52,14 +52,14 @@ func newLocalHands(t *testing.T, pool *pgxpool.Pool, agents ...[3]string) *local
 	t.Helper()
 	ctx := context.Background()
 	h := &localHands{t: t, pool: pool, ids: map[string]int64{},
-		credential: localturn.Credential{TokenID: "78", NativeClientID: "ai.elitea.desktop"}}
+		credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000078", NativeClientID: "ai.elitea.desktop"}}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'team', $1, 'local_work', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	h.seed("user", "user", fmt.Sprintf(`{"id": %d}`, localHandsUser), `{}`)
+	h.seed("user", "user", fmt.Sprintf(`{"id": %s}`, localHandsUser), `{}`)
 	for _, agent := range agents {
 		h.seedAgent(agent[0], agent[1], agent[2])
 	}
@@ -69,7 +69,7 @@ RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != 
 			h.next++
 			// The execution id carries the low half of the conversation GUID, so two
 			// threads on one pool never mint the same id.
-			return fmt.Sprintf("%016x%016x", localHandsUser, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
+			return fmt.Sprintf("%s%016x", localHandsUser, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
 		}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 		t.Fatalf("a committed turn's hand = %v, want ErrNotLive", err)
 	}
 	// Another user's or another credential's execution is not found.
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser + 1, Credential: h.credential,
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(987651), Credential: h.credential,
 		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's hand = %v, want ErrNotFound", err)
 	}
@@ -337,7 +337,7 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	if err != nil || !slices.Equal(skipped, []string{handed.HandedTo[0].HandID}) {
 		t.Fatalf("skip = %v, %v", skipped, err)
 	}
-	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), localHandsUser+1, first.QuestionID, []string{handed.HandedTo[1].HandID},
+	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(987651), first.QuestionID, []string{handed.HandedTo[1].HandID},
 		localturn.SkipSkippedByPerson); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's skip = %v", err)
 	}

@@ -94,7 +94,7 @@ WHERE entity_version_id = $1 ORDER BY id`, schema), objectids.ApplicationVersion
 		t.Fatal(err)
 	}
 	release, err := store.RecordRelease(t.Context(), RecordReleaseRequest{
-		ProjectID: project, ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), Name: name, ActorID: 11,
+		ProjectID: project, ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), Name: name, ActorID: objectids.UserIDFromTestNumber(11),
 	})
 	if err != nil {
 		t.Fatalf("record the release of version %d: %v", cloneID, err)
@@ -110,7 +110,7 @@ func releaseTestUnpublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases
 UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft', name = name || '-withdrawn' WHERE id = $1`, objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.WithdrawVersions(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))}, 11); err != nil {
+	if err := store.WithdrawVersions(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))}, objectids.UserIDFromTestNumber(11)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -118,7 +118,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET status = 'dra
 func releaseTestSave(t *testing.T, repo *ApplicationsRepo, version uint64, instructions string) {
 	t.Helper()
 	versionID := objectids.ApplicationVersionIDFromTestNumber(version).String()
-	v := applications.Version{Instructions: instructions, EditorID: 11}
+	v := applications.Version{Instructions: instructions, EditorID: objectids.UserIDFromTestNumber(11)}
 	v.Present.Instructions = true
 	if _, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", versionID, v); err != nil {
 		t.Fatalf("save version %s: %v", versionID, err)
@@ -138,7 +138,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_i
 func releaseTestResolve(t *testing.T, resolver *CurrentAgentStartRepository, releaseID int64) (agentapp.CurrentApplicationTarget, error) {
 	t.Helper()
 	return resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 		ConversationUUID: "10000000-0000-4000-8000-000000000031",
 		QuestionID:       uuid.NewString(), UserInput: "release run", ReleaseID: releaseID,
 	})
@@ -252,7 +252,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 		t.Fatal(err)
 	}
 	// baseline + "v1" + "v2"; the unchanged save appended nothing.
-	if len(revisions) != 3 || revisions[2].Kind != "baseline" || revisions[0].Revision != 3 || revisions[0].ActorID != 11 {
+	if len(revisions) != 3 || revisions[2].Kind != "baseline" || revisions[0].Revision != 3 || revisions[0].ActorID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("revisions = %+v", revisions)
 	}
 	var diff []agentrelease.Change
@@ -317,13 +317,13 @@ func TestAgentReleases_RollbackAndDrift(t *testing.T) {
 	releaseTestSave(t, repo, 41, "Release B")
 	b := releaseTestPublish(t, pool, store, 41, 142, "b")
 
-	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, 11, ""); !errors.Is(err, agentrelease.ErrAlreadyHead) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, objectids.UserIDFromTestNumber(11), ""); !errors.Is(err, agentrelease.ErrAlreadyHead) {
 		t.Fatalf("rollback to the published release: %v", err)
 	}
-	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(32), a.ID, 11, ""); !errors.Is(err, agentrelease.ErrNotPublished) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(32), a.ID, objectids.UserIDFromTestNumber(11), ""); !errors.Is(err, agentrelease.ErrNotPublished) {
 		t.Fatalf("rollback of an agent with no release: %v", err)
 	}
-	outcome, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), a.ID, 11, "B answers wrong")
+	outcome, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), a.ID, objectids.UserIDFromTestNumber(11), "B answers wrong")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ UPDATE p_00000000000000000000000000000001.configuration SET data = '{"token":"ro
 		t.Fatalf("a run of the drifted published release: %v", err)
 	}
 	// A rollback to a drifted release is refused, and the head stays.
-	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, 11, ""); !errors.As(err, &drift) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, objectids.UserIDFromTestNumber(11), ""); !errors.As(err, &drift) {
 		t.Fatalf("rollback to a drifted release: %v", err)
 	}
 
@@ -402,7 +402,7 @@ UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings |
 	if releases[0].ID != c.ID || releases[0].State != agentrelease.StateWithdrawn || !releases[1].IsHead || releases[1].ID != b.ID {
 		t.Fatalf("after the unpublish: %+v", releases)
 	}
-	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), c.ID, 11, ""); !errors.Is(err, agentrelease.ErrWithdrawn) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), c.ID, objectids.UserIDFromTestNumber(11), ""); !errors.Is(err, agentrelease.ErrWithdrawn) {
 		t.Fatalf("rollback to a withdrawn release: %v", err)
 	}
 }
@@ -476,13 +476,13 @@ CREATE SCHEMA p_00000000000000000000000000000099;
 CREATE TABLE p_00000000000000000000000000000099.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING DEFAULTS);
 INSERT INTO p_00000000000000000000000000000099.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41', '00000000-0000-0000-0000-000000000099', 'Jira', 'catalogue-jira', 'jira', 'credentials',
-        '{"token":"catalogue"}'::jsonb, '{}'::jsonb, true, true, 'user', 11, now() AT TIME ZONE 'UTC');
+        '{"token":"catalogue"}'::jsonb, '{}'::jsonb, true, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('1e5a2d3c-4b6f-4071-9c8b-ad9e8f7a6b52', '00000000-0000-0000-0000-000000000001', 'Git', 'team-git', 'github', 'credentials',
-        '{"token":"git"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+        '{"token":"git"}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +548,7 @@ INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, ent
 UPDATE p_00000000000000000000000000000099.configuration SET data = '{"token":"catalogue"}'::jsonb;
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('2f6b3e4d-5c70-4182-ad9c-be0f9a8b7c63', '00000000-0000-0000-0000-000000000001', 'Now', 'nowhere', 'github', 'credentials',
-        '{}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
+        '{}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(53) || drift.Reason != agentrelease.DriftConfigurationChanged {
@@ -575,7 +575,7 @@ func TestAgentReleases_WithdrawnReleaseWithRemovedSubAgentsIsRefused(t *testing.
 	seedAgentReleaseFixture(t, pool)
 	store, resolver := newReleaseTestStores(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	release := releaseTestPublish(t, pool, store, 41, 141, "with-sub-agent")

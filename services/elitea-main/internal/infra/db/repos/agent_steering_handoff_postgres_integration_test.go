@@ -69,7 +69,7 @@ func TestPostgresSteeringClientHandOffReplaysAndWaitsForTheEnd(t *testing.T) {
 	}
 	// Another participant's hand-off does not take the author's rows.
 	stranger := target
-	stranger.ActorUserID = 12
+	stranger.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if taken, err := repository.HandOffSteering(t.Context(), agentexecutionapp.SteeringHandOffRequest{SteeringTarget: stranger, IdempotencyKey: "h-3", QuestionID: uuid.NewString()}); err != nil || len(taken) != 0 {
 		t.Fatalf("stranger took %+v", taken)
 	}
@@ -101,7 +101,7 @@ func TestPostgresSteeringServerHandOffStartsRetriesAndDrops(t *testing.T) {
 		t.Fatalf("taken=%+v err=%v", taken, err)
 	}
 	handOff := taken[0]
-	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != 11 || handOff.ResponseMessageID != response ||
+	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != objectids.UserIDFromTestNumber(11) || handOff.ResponseMessageID != response ||
 		handOff.ConversationUUID == "" || handOff.ParticipantID <= 0 || handOff.Adhoc || handOff.QuestionID == "" ||
 		len(handOff.Texts) != 2 || handOff.Texts[0] != "use the staging branch" || len(handOff.SteeringIDs) != 2 {
 		t.Fatalf("handOff=%+v", handOff)
@@ -589,7 +589,7 @@ func TestPostgresSteeringListNeverHidesAWaitingMessage(t *testing.T) {
 INSERT INTO elitea_runtime.execution_steering_messages (
     steering_id, execution_id, generation, project_id, response_message_id, author_user_id, idempotency_key, content, state
 )
-SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, '00000000-0000-0000-0000-000000000001', $1::uuid, 11, 'old-' || n, 'old', 'removed'
+SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, '00000000-0000-0000-0000-000000000001', $1::uuid, '00000000-0000-0000-0000-000000000011', 'old-' || n, 'old', 'removed'
 FROM generate_series(1, 80) AS n`, response); err != nil {
 		t.Fatal(err)
 	}

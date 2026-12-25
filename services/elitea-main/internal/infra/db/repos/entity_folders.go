@@ -442,7 +442,7 @@ func (r *EntityFoldersRepo) SetPin(ctx context.Context, projectID string, kind e
 // overlay), a pin of an agent or pipeline the caller has no access to is neither
 // accepted nor counted, as the lists themselves apply it. `args` is `args` with
 // the placeholders of that predicate appended.
-func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind entityfolders.Kind, idExpr string, actor int64, args []any) (string, []any, error) {
+func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind entityfolders.Kind, idExpr string, actor objectids.UserID, args []any) (string, []any, error) {
 	if kind != entityfolders.KindAgent && kind != entityfolders.KindPipeline {
 		return "", args, nil
 	}
@@ -457,14 +457,14 @@ func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind en
 	return " AND " + foldervisibility.ExclusionSQL(s, idExpr, fmt.Sprintf("$%d", len(args)-1), fmt.Sprintf("$%d", len(args))), args, nil
 }
 
-func entityFolderActor(ctx context.Context) (int64, error) {
+func entityFolderActor(ctx context.Context) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, apierr.Forbidden("folders require an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("folders require an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, apierr.Forbidden("folders require an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("folders require an authenticated user")
 	}
 	return id, nil
 }

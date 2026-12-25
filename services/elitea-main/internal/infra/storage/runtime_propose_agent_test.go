@@ -27,7 +27,7 @@ func (f *fakeProposeSink) Propose(_ context.Context, _ ProposeAgentRun, write Pr
 
 type fakeCreatePermissions struct {
 	held   []string
-	userID int64
+	userID objectids.UserID
 	err    error
 	asked  []string
 }
@@ -43,7 +43,7 @@ func (f *fakeCreatePermissions) ResolvePermissions(_ context.Context, principal 
 func proposeService(t *testing.T, sink *fakeProposeSink, permissions *fakeCreatePermissions) *RuntimeProposeAgentService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: "c-1"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: "c-1"}, nil
 	})
 	service, err := NewRuntimeProposeAgentService(authorizer, sink, permissions)
 	if err != nil {
@@ -53,7 +53,7 @@ func proposeService(t *testing.T, sink *fakeProposeSink, permissions *fakeCreate
 }
 
 func proposingRun() ProposeAgentRun {
-	return ProposeAgentRun{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "e-1", ConversationUUID: "c-1", ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: 3, CanPropose: true}
+	return ProposeAgentRun{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "e-1", ConversationUUID: "c-1", ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: objectids.UserIDFromTestNumber(3), CanPropose: true}
 }
 
 func proposeRequest() agentproposal.Request {
@@ -66,7 +66,7 @@ func proposeRequest() agentproposal.Request {
 
 func TestRuntimeProposeAgentStoresADraftAtTierLowWithTheRuntimeDigest(t *testing.T) {
 	sink := &fakeProposeSink{run: proposingRun(), outcome: ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: 5}}
-	permissions := &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: 3}
+	permissions := &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(3)}
 	got, err := proposeService(t, sink, permissions).Propose(context.Background(), ContentClaim{ExecutionID: "e-1", Generation: 1}, proposeRequest())
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestRuntimeProposeAgentStoresADraftAtTierLowWithTheRuntimeDigest(t *testing
 	if write.Draft["risk_tier"] != "low" || write.SpecDigest != agentproposal.SpecDigest(write.Request.Profile) {
 		t.Fatalf("write %+v", write)
 	}
-	if len(permissions.asked) != 1 || permissions.asked[0] != "3@"+objectids.ProjectIDFromTestNumber(7).String() {
+	if len(permissions.asked) != 1 || permissions.asked[0] != "00000000-0000-0000-0000-000000000003@"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("the person the run served is resolved in the run's project: %v", permissions.asked)
 	}
 }
@@ -93,11 +93,11 @@ func TestRuntimeProposeAgentRefusesWithoutTheCapabilityOrThePermission(t *testin
 		run         func(*ProposeAgentRun)
 		permissions *fakeCreatePermissions
 	}{
-		"no capability":  {func(run *ProposeAgentRun) { run.CanPropose = false }, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: 3}},
-		"ad hoc run":     {func(run *ProposeAgentRun) { run.ApplicationID = objectids.ApplicationIDFromTestNumber(0) }, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: 3}},
-		"no create":      {func(*ProposeAgentRun) {}, &fakeCreatePermissions{held: []string{"models.applications.applications.list"}, userID: 3}},
+		"no capability":  {func(run *ProposeAgentRun) { run.CanPropose = false }, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(3)}},
+		"ad hoc run":     {func(run *ProposeAgentRun) { run.ApplicationID = objectids.ApplicationIDFromTestNumber(0) }, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(3)}},
+		"no create":      {func(*ProposeAgentRun) {}, &fakeCreatePermissions{held: []string{"models.applications.applications.list"}, userID: objectids.UserIDFromTestNumber(3)}},
 		"denied":         {func(*ProposeAgentRun) {}, &fakeCreatePermissions{err: auth.ErrPermissionDenied}},
-		"another person": {func(*ProposeAgentRun) {}, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: 4}},
+		"another person": {func(*ProposeAgentRun) {}, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(4)}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -121,13 +121,13 @@ func TestRuntimeProposeAgentTakesTheRunFromTheClaimNotTheWorker(t *testing.T) {
 	for name, mutate := range map[string]func(*ProposeAgentRun){
 		"another project":      func(run *ProposeAgentRun) { run.ProjectID = objectids.ProjectIDFromTestNumber(8) },
 		"another conversation": func(run *ProposeAgentRun) { run.ConversationUUID = "c-2" },
-		"another person":       func(run *ProposeAgentRun) { run.ActorID = 4 },
+		"another person":       func(run *ProposeAgentRun) { run.ActorID = objectids.UserIDFromTestNumber(4) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := proposingRun()
 			mutate(&run)
 			sink := &fakeProposeSink{run: run}
-			_, err := proposeService(t, sink, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: 3}).
+			_, err := proposeService(t, sink, &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(3)}).
 				Propose(ctx, claim, proposeRequest())
 			if !errors.Is(err, ErrContentUnauthorized) || len(sink.writes) != 0 {
 				t.Fatalf("err %v, writes %d", err, len(sink.writes))

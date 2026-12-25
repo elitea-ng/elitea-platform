@@ -8,11 +8,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -138,7 +138,7 @@ func recordLocalTurnExchanges(
 		case localturn.SourceTimeout:
 			entry.Outcome, entry.Reason = ApprovalOutcomeTimedOut, desktopTimeoutReason
 		default:
-			actor, _ := strconv.ParseInt(scope.actorID, 10, 64)
+			actor, _ := objectids.ParseUserID(scope.actorID)
 			entry.Outcome = localturn.ExchangeLedgerOutcome(exchange.Decision)
 			entry.Action, entry.ActorUserID = localturn.ExchangeLedgerAction(exchange.Decision), actor
 		}

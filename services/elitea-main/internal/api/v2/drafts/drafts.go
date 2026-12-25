@@ -808,7 +808,7 @@ func (h *Handler) authorizeSkillEdit(w http.ResponseWriter, r *http.Request) boo
 		return false
 	}
 	for _, permission := range resolution.Permissions {
-		if permission == "models.applications.skills.details" && resolution.UserID > 0 {
+		if permission == "models.applications.skills.details" && resolution.UserID.Valid() {
 			return true
 		}
 	}

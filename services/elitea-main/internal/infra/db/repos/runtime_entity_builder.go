@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -66,12 +65,12 @@ var (
 func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	name string,
 	description string,
 	instructions string,
 ) (storage.RuntimeSkillRecord, error) {
-	if actorID <= 0 || actorID > math.MaxInt32 {
+	if !actorID.Valid() {
 		return storage.RuntimeSkillRecord{}, errors.New("runtime skill write: actor is invalid")
 	}
 	// Model-written text: cut to the entity limits (issue 1968) rather than fail the write.

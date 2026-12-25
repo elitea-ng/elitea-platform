@@ -21,7 +21,7 @@ import (
 func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5301
+	var owner = objectids.UserIDFromTestNumber(5301)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	service, err := localturn.NewService(NewLocalTurnsRepo(pool), &localTurnPolicy{allowed: true}, NewMemoriesRepo(pool),
 		&localTurnAudit{}, func() (string, error) { return strings.Repeat("e", 32), nil }, nil)
@@ -29,7 +29,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID:       "7f1c2d3e-4a5b-4c6d-8e7f-901234567890", UserInput: "Fix it",
 	}
@@ -52,7 +52,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 		}
 		if _, err := service.Commit(ctx, localturn.CommitRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
-			Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+			Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 			UserMessage: "Fix it", AssistantMessage: "done",
 		}); !errors.Is(err, localturn.ErrThreadExecutorIsCloud) {
 			t.Fatalf("commit in %s = %v, want ErrThreadExecutorIsCloud", state, err)
@@ -61,7 +61,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateLocal, 4, false, "")
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
-		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+		Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fix it", AssistantMessage: "done",
 	}); err != nil {
 		t.Fatalf("commit after the thread came back = %v", err)
@@ -71,7 +71,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5311
+	var owner = objectids.UserIDFromTestNumber(5311)
 	web := seedLocalWorkThread(t, pool, owner, "elitea")
 	local := seedLocalWorkThread(t, pool, owner, "local_work")
 
@@ -181,7 +181,7 @@ VALUES ($1::uuid, $2, $3, jsonb_build_object('executed_by', $4::text), (now() AT
 func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5321
+	var owner = objectids.UserIDFromTestNumber(5321)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	memoriesRepo := NewMemoriesRepo(pool)
 	// Eight older memories that overlap the input fill every ranked slot, so
@@ -189,7 +189,7 @@ func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testin
 	// next-turn reservation, which the recall boundary decides.
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, projectOneText, owner.String(), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
@@ -208,20 +208,20 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 	}
 	const input = "Book a restaurant for dinner, same preference as before."
 	turn, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "79", ConversationUUID: fixture.thread.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000079", ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID: "41111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, projectOneText, owner.String(), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: turn.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000079"}, ExecutionID: turn.ExecutionID,
 		UserMessage: input, AssistantMessage: "Booked.",
 	}); err != nil {
 		t.Fatal(err)

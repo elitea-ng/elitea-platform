@@ -31,7 +31,7 @@ func runTokenFixture(t *testing.T, live *bool) (string, *runtoken.Validator) {
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: runProjectID, UserID: 9, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: runProjectID, UserID: objectids.UserIDFromTestNumber(9), TokenID: objectids.TokenIDFromTestNumber(11),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestRunTokenIsRefusedOutsideItsRouteGroups(t *testing.T) {
 	validatorCalls := 0
 	pat := tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
 		validatorCalls++
-		return auth.User{ID: "9", UserID: "9", TokenID: "11", AuthType: "token"}, nil
+		return auth.User{ID: objectids.TokenIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), TokenID: objectids.TokenIDFromTestNumber(11).String(), AuthType: "token"}, nil
 	})
 	principals := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	for _, header := range []struct{ name, value string }{
@@ -127,7 +127,7 @@ func TestRunTokenIsAcceptedOnTheModelGateway(t *testing.T) {
 	if response := serve(nil); response.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s, want 200", response.Code, response.Body.String())
 	}
-	if seen.UserID != "9" || seen.ID != "9" || seen.TokenID != "11" || seen.AuthType != "token" || principalCalls != 1 {
+	if seen.UserID != objectids.UserIDFromTestNumber(9).String() || seen.ID != "9" || seen.TokenID != objectids.TokenIDFromTestNumber(11).String() || seen.AuthType != "token" || principalCalls != 1 {
 		t.Fatalf("principal = %+v (principal checks %d), want the actor's validated token principal", seen, principalCalls)
 	}
 	if selector != runProjectID.String() {

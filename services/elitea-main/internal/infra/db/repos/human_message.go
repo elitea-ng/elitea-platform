@@ -74,14 +74,14 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 	}
 	// The sender, as a participant of this conversation (the same join a
 	// turn's question uses): a person who is not in it cannot post to it.
-	var authorID int32
+	var authorID objectids.UserID
 	err = tx.QueryRow(ctx, `
 SELECT participant.id
 FROM chat_participant_mapping AS mapping
 JOIN chat_participants AS participant ON participant.id = mapping.participant_id
 WHERE mapping.conversation_id = $1
   AND participant.entity_name = 'user'
-  AND participant.entity_meta ->> 'id' = $2::bigint::text
+  AND participant.entity_meta ->> 'id' = $2::uuid::text
 LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalSenderNotParticipant)
@@ -95,7 +95,7 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	// the insert. Only a replay of this very post by its sender stores nothing;
 	// an id that started a turn (a reply group, an addressee) or belongs to
 	// another sender or conversation is a conflict, never "posted, no turn".
-	var existingAuthor int32
+	var existingAuthor objectids.UserID
 	var existingConversation objectids.ConversationID
 	var startedTurn bool
 	err = tx.QueryRow(ctx, `

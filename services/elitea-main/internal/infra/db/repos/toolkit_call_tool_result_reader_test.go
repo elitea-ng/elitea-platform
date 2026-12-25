@@ -29,7 +29,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	scope := func(tenant, project uint64, actor int) string {
 		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + strconv.Itoa(actor)
 	}
-	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
+	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
 	recovered, err := repo.FindToolkitCallToolExecution(ctx, scope(1, 1, 7), input.IdempotencyKey)
 	if err != nil || recovered != request.ExecutionID {
 		t.Fatalf("request lookup: execution=%s err=%v", recovered, err)
@@ -67,7 +67,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 			case "project":
 				changed.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			case "actor":
-				changed.ActorUserID = 8
+				changed.ActorUserID = objectids.UserIDFromTestNumber(8)
 			case "toolkit":
 				changed.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 			case "execution":

@@ -43,7 +43,7 @@ func (l LifecycleGate) GateResult(ctx context.Context, tenantProjectID objectids
 }
 
 // Override records a governance override of a failed gate.
-func (l LifecycleGate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error {
+func (l LifecycleGate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
 	return lifecycleError(l.Gate.Override(ctx, tenantProjectID, gateID, actorID, reason))
 }
 

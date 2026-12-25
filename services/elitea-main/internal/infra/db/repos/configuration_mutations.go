@@ -454,7 +454,7 @@ func (s *currentConfigurationMutationStore) AppendLifecycleIntent(
 func (s *currentConfigurationMutationStore) validateIntent(
 	intent configurationapp.CurrentConfigurationLifecycleIntent,
 ) (string, error) {
-	if !validCurrentPersistenceUUID(intent.ID, true) || intent.ActorID <= 0 || intent.Operation != s.rowOperation {
+	if !validCurrentPersistenceUUID(intent.ID, true) || !intent.ActorID.Valid() || intent.Operation != s.rowOperation {
 		return "", ErrInvalidCurrentConfigurationTransaction
 	}
 	row := s.rowConfiguration
@@ -612,7 +612,7 @@ func validCurrentPersistenceUUID(value string, requireV4 bool) bool {
 func cloneCurrentConfigurationForPersistence(value configurationapp.CurrentConfiguration) configurationapp.CurrentConfiguration {
 	value.Label = cloneCurrentStringForPersistence(value.Label)
 	value.StatusLogs = cloneCurrentStringForPersistence(value.StatusLogs)
-	value.AuthorID = cloneCurrentInt32ForPersistence(value.AuthorID)
+	value.AuthorID = cloneCurrentUserIDForPersistence(value.AuthorID)
 	value.Data = cloneCurrentObjectForPersistence(value.Data)
 	value.Meta = cloneCurrentObjectForPersistence(value.Meta)
 	if value.UpdatedAt != nil {
@@ -647,7 +647,7 @@ func cloneCurrentStringForPersistence(value *string) *string {
 	return &cloned
 }
 
-func cloneCurrentInt32ForPersistence(value *int32) *int32 {
+func cloneCurrentUserIDForPersistence(value *objectids.UserID) *objectids.UserID {
 	if value == nil {
 		return nil
 	}

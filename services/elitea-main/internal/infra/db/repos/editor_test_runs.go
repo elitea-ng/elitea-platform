@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/responsepause"
@@ -78,7 +77,7 @@ func (r *ConversationsRepo) EditorTestRuns(ctx context.Context, projectID, conve
   AND job.resource_project_id=$2::uuid AND job.projection_project_id=$2::uuid
   AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
  ORDER BY job.admitted_at DESC,job.execution_id DESC,job.generation DESC,response.id DESC LIMIT $4 OFFSET $5`, s, predicate, responsepause.SQL(responsepause.Response))
-	rows, err := tx.Query(ctx, query, conversationID, projectID, strconv.FormatInt(access.ActorID, 10), limit+1, offset)
+	rows, err := tx.Query(ctx, query, conversationID, projectID, access.ActorID.String(), limit+1, offset)
 	if err != nil {
 		return page, err
 	}

@@ -29,14 +29,14 @@ type memoryCall struct {
 	kind    string // "toolkit" or "user"
 	project objectids.ProjectID
 	toolkit objectids.ToolkitID // set for "toolkit"
-	user    int64               // set for "user"
+	user    objectids.UserID    // set for "user"
 }
 
 func toolkitCall(project, toolkit uint64) memoryCall {
 	return memoryCall{kind: "toolkit", project: pid(project), toolkit: tid(toolkit)}
 }
 
-func userCall(project uint64, user int64) memoryCall {
+func userCall(project uint64, user objectids.UserID) memoryCall {
 	call := memoryCall{kind: "user", user: user}
 	if project != 0 {
 		call.project = pid(project)
@@ -70,7 +70,7 @@ func (f *fakeMemory) DeleteMemoryToolkit(_ context.Context, projectID objectids.
 	return f.err
 }
 
-func (f *fakeMemory) DeleteMemoryUser(_ context.Context, projectID objectids.ProjectID, userID int64) error {
+func (f *fakeMemory) DeleteMemoryUser(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	f.calls = append(f.calls, memoryCall{kind: "user", project: projectID, user: userID})
 	return f.err
 }
@@ -91,7 +91,7 @@ func enqueueMemory(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journa
 	return app
 }
 
-func enqueueUsers(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID uint64, userIDs ...int64) string {
+func enqueueUsers(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID uint64, userIDs ...objectids.UserID) string {
 	t.Helper()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -146,14 +146,14 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithMemory(memory, true))
 
 	// Deleted users: project 0 (every project). Non-positive ids are ignored.
-	if app := enqueueUsers(ctx, t, pool, journal, 0, 10, 11, 12, 0, -3); app != toolkitcleanup.AppMemoryUser {
+	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(10), objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserID{}, objectids.UserID{}); app != toolkitcleanup.AppMemoryUser {
 		t.Fatalf("enqueued app = %q", app)
 	}
 	if rows := countRows(ctx, t, pool); rows != 3 {
 		t.Fatalf("%d journal rows, want 3", rows)
 	}
 	// A user removed from one project: that project only.
-	enqueueUsers(ctx, t, pool, journal, 7, 10)
+	enqueueUsers(ctx, t, pool, journal, 7, objectids.UserIDFromTestNumber(10))
 	if rows := countRows(ctx, t, pool); rows != 4 {
 		t.Fatalf("%d journal rows, want 4", rows)
 	}
@@ -168,9 +168,9 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 		if c := a.project.Compare(b.project); c != 0 {
 			return c
 		}
-		return int(a.user - b.user)
+		return a.user.Compare(b.user)
 	})
-	want := []memoryCall{userCall(0, 10), userCall(0, 11), userCall(0, 12), userCall(7, 10)}
+	want := []memoryCall{userCall(0, objectids.UserIDFromTestNumber(10)), userCall(0, objectids.UserIDFromTestNumber(11)), userCall(0, objectids.UserIDFromTestNumber(12)), userCall(7, objectids.UserIDFromTestNumber(10))}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the vector store was asked %v, want %v", got, want)
 	}
@@ -178,7 +178,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 		t.Fatalf("closed row = %+v", row)
 	}
 	// The same user again reopens the row (generation bumped), it does not add one.
-	enqueueUsers(ctx, t, pool, journal, 0, 11)
+	enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(11))
 	if rows := countRows(ctx, t, pool); rows != 4 {
 		t.Fatalf("%d journal rows after a repeat, want 4", rows)
 	}
@@ -189,7 +189,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	if app := enqueueUsers(ctx, t, pool, journal, 0); app != "" {
 		t.Fatalf("an empty list enqueued %q", app)
 	}
-	if app := enqueueUsers(ctx, t, pool, journal, 0, 0, -1); app != "" {
+	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserID{}, objectids.UserID{}); app != "" {
 		t.Fatalf("non-positive ids enqueued %q", app)
 	}
 }
@@ -201,7 +201,7 @@ func TestAUsersCleanupSurvivesTheVectorServiceBeingDownAndRunsLater(t *testing.T
 	// The vector service is unavailable.
 	memory := &fakeMemory{err: errors.Join(platformops.ErrRetryLater)}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithMemory(memory, true))
-	enqueueUsers(ctx, t, pool, journal, 0, 10)
+	enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(10))
 	if completed, err := claimAndResume(ctx, t, journal); completed || !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("down: completed=%v err=%v", completed, err)
 	}
@@ -240,7 +240,7 @@ func TestAMemoryRowRollsBackWithTheDeleteAndANonRecordingReplicaWritesNone(t *te
 	if _, err := journal.EnqueueMemory(ctx, tx, pid(7), tid(70)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.EnqueueMemoryUsers(ctx, tx, objectids.ProjectID{}, 10); err != nil {
+	if _, err := journal.EnqueueMemoryUsers(ctx, tx, objectids.ProjectID{}, objectids.UserIDFromTestNumber(10)); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
@@ -255,7 +255,7 @@ func TestAMemoryRowRollsBackWithTheDeleteAndANonRecordingReplicaWritesNone(t *te
 	if app := enqueueMemory(ctx, t, pool, python); app != "" {
 		t.Fatalf("a non-recording replica enqueued %q", app)
 	}
-	if app := enqueueUsers(ctx, t, pool, python, 0, 10); app != "" {
+	if app := enqueueUsers(ctx, t, pool, python, 0, objectids.UserIDFromTestNumber(10)); app != "" {
 		t.Fatalf("a non-recording replica enqueued %q", app)
 	}
 	if rows := countRows(ctx, t, pool); rows != 0 {
@@ -329,8 +329,8 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 		    id serial PRIMARY KEY, project_id uuid NOT NULL,
 		    user_id integer NOT NULL REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
 		    role_id integer NOT NULL REFERENCES public.auth_core__project_role (id) ON DELETE CASCADE)`,
-		`INSERT INTO public.auth_core__user (id, email) VALUES (20, 'member@example.com') ON CONFLICT DO NOTHING`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9001, '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000020', 'member@example.com') ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009001', '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -347,8 +347,8 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 
 	// User 20 is removed from project 7 (the membership row is gone when the
 	// removal commits), then re-added before the reconciler runs.
-	enqueueUsers(ctx, t, pool, journal, 7, 20)
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(7))
+	enqueueUsers(ctx, t, pool, journal, 7, objectids.UserIDFromTestNumber(20))
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000009001')`, pid(7))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("re-added: completed=%v err=%v", completed, err)
 	}
@@ -361,13 +361,13 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 
 	// Removed again, and still gone at the drain: deleted. A membership in
 	// ANOTHER project does not keep this project's memories.
-	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 20`, pid(7))
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(8))
-	enqueueUsers(ctx, t, pool, journal, 7, 20)
+	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000020'`, pid(7))
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000009001')`, pid(8))
+	enqueueUsers(ctx, t, pool, journal, 7, objectids.UserIDFromTestNumber(20))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("still gone: completed=%v err=%v", completed, err)
 	}
-	if want := []memoryCall{userCall(7, 20)}; !slices.Equal(memory.calls, want) {
+	if want := []memoryCall{userCall(7, objectids.UserIDFromTestNumber(20))}; !slices.Equal(memory.calls, want) {
 		t.Fatalf("the vector store was asked %v, want %v", memory.calls, want)
 	}
 	if row := readRow(ctx, t, pool, projectOrZero(7), userRow(20)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted {
@@ -376,14 +376,14 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 
 	// A deleted user (project 0): a user row with the id existing again
 	// cancels it; with none, the delete runs.
-	exec(`INSERT INTO public.auth_core__user (id, email) VALUES (21, 'back@example.com')`)
-	enqueueUsers(ctx, t, pool, journal, 0, 21, 22)
+	exec(`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000021', 'back@example.com')`)
+	enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(21), objectids.UserIDFromTestNumber(22))
 	for range 2 {
 		if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 			t.Fatalf("project 0: completed=%v err=%v", completed, err)
 		}
 	}
-	if want := []memoryCall{userCall(7, 20), userCall(0, 22)}; !slices.Equal(memory.calls, want) {
+	if want := []memoryCall{userCall(7, objectids.UserIDFromTestNumber(20)), userCall(0, objectids.UserIDFromTestNumber(22))}; !slices.Equal(memory.calls, want) {
 		t.Fatalf("the vector store was asked %v, want %v", memory.calls, want)
 	}
 	if row := readRow(ctx, t, pool, projectOrZero(0), userRow(21)); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded {

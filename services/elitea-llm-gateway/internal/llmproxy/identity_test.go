@@ -10,7 +10,7 @@ import (
 // accepted, signed or not.
 func TestVerifySignature_EmptySecretRefusesEveryIdentity(t *testing.T) {
 	signed := http.Header{}
-	SignIdentityHeaders(signed, []byte("some-other-secret-of-thirty-two-bytes"), "00000000-0000-0000-0000-000000000042", "user-7", "tenant-1", "")
+	SignIdentityHeaders(signed, []byte("some-other-secret-of-thirty-two-bytes"), "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "tenant-1", "")
 	for name, h := range map[string]http.Header{
 		"no headers":     {},
 		"unsigned":       {headerProjectID: {"00000000-0000-0000-0000-000000000042"}},
@@ -47,7 +47,7 @@ func TestVerifySignature_MissingHeaderRejected(t *testing.T) {
 
 func TestVerifySignature_ValidRoundTrip(t *testing.T) {
 	secret := []byte("shared-secret")
-	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "user-7", tenantID: "tenant-1"}
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-1"}
 
 	h := http.Header{}
 	h.Set(headerProjectID, id.projectID)
@@ -62,7 +62,7 @@ func TestVerifySignature_ValidRoundTrip(t *testing.T) {
 
 func TestVerifySignature_TamperedFieldRejected(t *testing.T) {
 	secret := []byte("shared-secret")
-	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "user-7", tenantID: "tenant-1"}
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-1"}
 
 	h := http.Header{}
 	h.Set(headerProjectID, id.projectID)
@@ -89,8 +89,8 @@ func TestVerifySignature_WrongSecretRejected(t *testing.T) {
 }
 
 func TestCanonical_VersionPrefixedAndNewlineSeparated(t *testing.T) {
-	id := identity{projectID: "00000000-0000-0000-0000-000000000001", userID: "2", tenantID: "3"}
-	want := "v1\n00000000-0000-0000-0000-000000000001\n2\n3"
+	id := identity{projectID: "00000000-0000-0000-0000-000000000001", userID: "00000000-0000-0000-0000-000000000002", tenantID: "3"}
+	want := "v1\n00000000-0000-0000-0000-000000000001\n00000000-0000-0000-0000-000000000002\n3"
 	if got := id.canonical(signatureVersionV1); got != want {
 		t.Errorf("canonical() = %q, want %q", got, want)
 	}
@@ -98,7 +98,7 @@ func TestCanonical_VersionPrefixedAndNewlineSeparated(t *testing.T) {
 
 func TestCanonical_FieldConcatenationIsUnambiguous(t *testing.T) {
 	// project "1" + user "2" must not collide with project "12" + user "".
-	a := identity{projectID: "00000000-0000-0000-0000-000000000001", userID: "2"}
+	a := identity{projectID: "00000000-0000-0000-0000-000000000001", userID: "00000000-0000-0000-0000-000000000002"}
 	b := identity{projectID: "00000000-0000-0000-0000-000000000012", userID: ""}
 	if a.canonical(signatureVersionV1) == b.canonical(signatureVersionV1) {
 		t.Error("newline separation must disambiguate field boundaries")

@@ -22,25 +22,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // recordingEnsurer records the ids it was asked to provision.
 type recordingEnsurer struct {
 	mu       sync.Mutex
-	askedFor []int64
+	askedFor []objectids.UserID
 }
 
-func (e *recordingEnsurer) EnsureAsync(userID int64) {
+func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.askedFor = append(e.askedFor, userID)
 }
 
-func (e *recordingEnsurer) calls() []int64 {
+func (e *recordingEnsurer) calls() []objectids.UserID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]int64(nil), e.askedFor...)
+	return append([]objectids.UserID(nil), e.askedFor...)
 }
 
 // callerContext is the principal shape the Project middleware puts on the
@@ -80,7 +81,7 @@ func TestPersonalProjectIDAsksForAPersonalProjectTheCallerDoesNotHave(t *testing
 	if id.Valid() {
 		t.Fatalf("got project %s, want 0 while provisioning is still in flight", id)
 	}
-	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != 5 {
+	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != objectids.UserIDFromTestNumber(5) {
 		t.Fatalf("ensurer asked for %v, want [5]", calls)
 	}
 }
@@ -141,11 +142,11 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 func TestPersonalProjectIDAsksForNothingWhenThePrincipalIsNotAnOwningUser(t *testing.T) {
 	for name, principal := range map[string]auth.User{
 		// A token that resolved no owner: ID carries the token row's id.
-		"unresolved token principal": {ID: "5", TokenID: "5", AuthType: "token"},
+		"unresolved token principal": {ID: objectids.TokenIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"},
 		// A development stub or forwarded header with a non-numeric id.
 		"non-numeric principal": {ID: "dev-user", UserID: "dev-user"},
 		// The principal names a different account than the id under resolution.
-		"principal for another account": {ID: "6", UserID: "6"},
+		"principal for another account": {ID: objectids.TokenIDFromTestNumber(6).String(), UserID: objectids.UserIDFromTestNumber(6).String()},
 	} {
 		ensurer := &recordingEnsurer{}
 		resolver := newResolver(noPersonalProject(t)).WithPersonalProjectEnsurer(ensurer)

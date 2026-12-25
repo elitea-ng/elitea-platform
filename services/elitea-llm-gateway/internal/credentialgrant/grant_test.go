@@ -28,22 +28,23 @@ func guid(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumb
 
 func TestParseScope(t *testing.T) {
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	scope, ok := ParseScope(grantOf(2, at.UnixMilli(), guid(42), grantLen))
+	scope, ok := ParseScope(grantOf(3, at.UnixMilli(), guid(42), grantLen))
 	if !ok || scope.ProjectID != "00000000-0000-0000-0000-000000000042" || !scope.NotAfter.Equal(at) {
 		t.Fatalf("scope=%+v ok=%v", scope, ok)
 	}
 	for name, grant := range map[string]string{
-		"empty":        "",
-		"version 1":    grantOf(1, at.UnixMilli(), guid(42), grantLen),
-		"version 3":    grantOf(3, at.UnixMilli(), guid(42), grantLen),
-		"short":        grantOf(2, at.UnixMilli(), guid(42), grantLen-1),
-		"long":         grantOf(2, at.UnixMilli(), guid(42), grantLen+1),
-		"old size":     grantOf(2, at.UnixMilli(), guid(42), 73),
-		"nil project":  grantOf(2, at.UnixMilli(), objectids.ProjectID{}, grantLen),
-		"zero expiry":  grantOf(2, 0, guid(42), grantLen),
-		"padded":       grantOf(2, at.UnixMilli(), guid(42), grantLen) + "=",
-		"std alphabet": strings.ReplaceAll(strings.ReplaceAll(grantOf(2, at.UnixMilli(), guid(42), grantLen), "-", "+"), "_", "/") + "+",
-		"oversize":     strings.Repeat("A", MaxEncodedBytes+1),
+		"empty":          "",
+		"version 1":      grantOf(1, at.UnixMilli(), guid(42), grantLen),
+		"version 2":      grantOf(2, at.UnixMilli(), guid(42), grantLen),
+		"version 4":      grantOf(4, at.UnixMilli(), guid(42), grantLen),
+		"short":          grantOf(3, at.UnixMilli(), guid(42), grantLen-1),
+		"long":           grantOf(3, at.UnixMilli(), guid(42), grantLen+1),
+		"version 2 size": grantOf(3, at.UnixMilli(), guid(42), 81),
+		"nil project":    grantOf(3, at.UnixMilli(), objectids.ProjectID{}, grantLen),
+		"zero expiry":    grantOf(3, 0, guid(42), grantLen),
+		"padded":         grantOf(3, at.UnixMilli(), guid(42), grantLen) + "=",
+		"std alphabet":   strings.ReplaceAll(strings.ReplaceAll(grantOf(3, at.UnixMilli(), guid(42), grantLen), "-", "+"), "_", "/") + "+",
+		"oversize":       strings.Repeat("A", MaxEncodedBytes+1),
 	} {
 		if _, ok := ParseScope(grant); ok {
 			t.Errorf("%s: parsed", name)
@@ -65,18 +66,33 @@ func TestGrantContext(t *testing.T) {
 func scopeOf(grant string, kind byte, model string) string {
 	g, _ := base64.RawURLEncoding.DecodeString(grant)
 	raw := []byte{scopeVersion}
-	raw = append(raw, g[9:25]...)
-	raw = append(raw, g[33:49]...)
+	raw = append(raw, g[projectFrom:projectTo]...)
+	raw = append(raw, g[callIDFrom:callIDTo]...)
 	raw = append(raw, kind, byte(len(model)))
 	raw = append(raw, model...)
 	raw = append(raw, make([]byte, scopeMACLen)...)
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
+// withCallID is grant with the last byte of its call id set to b.
+func withCallID(grant string, b byte) string {
+	g, _ := base64.RawURLEncoding.DecodeString(grant)
+	g[callIDTo-1] = b
+	return base64.RawURLEncoding.EncodeToString(g)
+}
+
+// withScopeVersion is token with its version byte set to v.
+func withScopeVersion(token string, v byte) string {
+	raw, _ := base64.RawURLEncoding.DecodeString(token)
+	raw[0] = v
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
 func TestParseBinding(t *testing.T) {
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC).UnixMilli()
-	grant := grantOf(2, at, guid(42), grantLen)
-	other := grantOf(2, at, guid(43), grantLen)
+	grant := grantOf(3, at, guid(42), grantLen)
+	other := grantOf(3, at, guid(43), grantLen)
+	otherCall := withCallID(grant, 7)
 	for name, tc := range map[string]struct {
 		token, want string
 	}{
@@ -92,6 +108,8 @@ func TestParseBinding(t *testing.T) {
 	}
 	for name, token := range map[string]string{
 		"another project":  scopeOf(other, scopeModel, "gpt-4o"),
+		"another call":     scopeOf(otherCall, scopeModel, "gpt-4o"),
+		"version 2 token":  withScopeVersion(scopeOf(grant, scopeModel, "gpt-4o"), 2),
 		"empty model":      scopeOf(grant, scopeModel, ""),
 		"project + model":  scopeOf(grant, scopeProject, "gpt-4o"),
 		"unknown kind":     scopeOf(grant, 9, ""),

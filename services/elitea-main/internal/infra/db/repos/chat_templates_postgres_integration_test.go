@@ -20,7 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chattemplates"
 )
 
-const templateActor = 7
+var templateActor = objectids.UserIDFromTestNumber(7)
 
 func newChatTemplatesPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()
@@ -33,14 +33,14 @@ func newChatTemplatesPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		 ('00000000-0000-0000-0000-000000000231', 'Mira', 'agent', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000232', 'Nightly', 'pipeline', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
 		 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-		 ('00000000-0000-0000-0000-000000000241', '00000000-0000-0000-0000-000000000231', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::jsonb, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000241', '00000000-0000-0000-0000-000000000231', 'base', 'draft', '00000000-0000-0000-0000-000000000007', '{}'::jsonb, '', '[]'::jsonb, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 ('00000000-0000-0000-0000-000000000242', '00000000-0000-0000-0000-000000000232', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::jsonb, '', 'pipeline',
+		 ('00000000-0000-0000-0000-000000000242', '00000000-0000-0000-0000-000000000232', 'base', 'draft', '00000000-0000-0000-0000-000000000007', '{}'::jsonb, '', '[]'::jsonb, '', 'pipeline',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES
-		 ('00000000-0000-0000-0000-000000000251', 'github', 'GitHub', 'toolkit', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 ('00000000-0000-0000-0000-000000000252', 'mcp', 'Context7', 'mcp', '{"mcp": true}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000261', 'Release notes', 'skill', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`,
+		 ('00000000-0000-0000-0000-000000000251', 'github', 'GitHub', 'toolkit', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		 ('00000000-0000-0000-0000-000000000252', 'mcp', 'Context7', 'mcp', '{"mcp": true}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000261', 'Release notes', 'skill', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -64,7 +64,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 	store := NewChatTemplates(pool)
 
 	created, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "Everything", Default: true, Participants: everyKind()})
-	if err != nil || created.ID == 0 || !created.Default || created.CreatedBy != 0 && created.CreatedBy != templateActor {
+	if err != nil || created.ID == 0 || !created.Default || !created.CreatedBy.IsZero() && created.CreatedBy != templateActor {
 		t.Fatalf("created = %+v, err = %v", created, err)
 	}
 	names := make([]string, 0, len(created.Participants))
@@ -148,7 +148,7 @@ func TestChatTemplatesLimitAndDefaultAreDatabaseConstraints(t *testing.T) {
 		t.Fatalf("the sixth template: err = %v, want ErrLimit", err)
 	}
 	// Past the store: a raw write of a sixth slot and of a second default.
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.chat_templates (project_id, slot, name, created_by) VALUES (1, 6, 'raw', 7)`); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.chat_templates (project_id, slot, name, created_by) VALUES (1, 6, 'raw', '00000000-0000-0000-0000-000000000007')`); err == nil {
 		t.Fatal("the database accepted a sixth slot")
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_chat.chat_templates SET is_default = true WHERE name = 'T3'`); err == nil {

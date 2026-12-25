@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -59,13 +60,13 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 	var items []folders.Folder
 	for rows.Next() {
 		var f folders.Folder
-		var ownerID int
+		var ownerID objectids.UserID
 		var position int
 		if err := rows.Scan(&f.ID, &f.Name, &f.ParentID, &ownerID, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("folders: scan: %w", err)
 		}
 		f.ProjectID = projectID
-		f.OwnerID = strconv.Itoa(ownerID)
+		f.OwnerID = ownerID.String()
 		f.ParentID = "" // flat structure for now
 		f.Position = &position
 		items = append(items, f)
@@ -106,7 +107,7 @@ func (r *FoldersRepo) Create(ctx context.Context, projectID string, folder folde
 		return folders.Folder{}, fmt.Errorf("folders: create: %w", err)
 	}
 	f.ProjectID = projectID
-	f.OwnerID = strconv.FormatInt(actorID, 10)
+	f.OwnerID = actorID.String()
 	f.Position = &position
 	return f, nil
 }
@@ -145,7 +146,7 @@ func (r *FoldersRepo) Update(ctx context.Context, projectID, folderID string, fo
 		return folders.Folder{}, fmt.Errorf("folders: update: %w", err)
 	}
 	f.ProjectID = projectID
-	f.OwnerID = strconv.FormatInt(actorID, 10)
+	f.OwnerID = actorID.String()
 	f.Position = &position
 	return f, nil
 }

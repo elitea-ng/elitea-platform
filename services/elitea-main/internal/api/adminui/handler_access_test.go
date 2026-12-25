@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -26,7 +27,7 @@ func TestServeSPA_AccessReasonCookiePath(t *testing.T) {
 	t.Parallel()
 
 	noRole := resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{}}, nil
 	})
 	cases := map[string]struct {
 		cfg    Config
@@ -95,7 +96,7 @@ func TestServeSPA_AccessReasonForwardedIdentity(t *testing.T) {
 	// The forwarded path needs the resolver to report the owning user.
 	adminResolver := func(permissions ...string) auth.PermissionResolver {
 		return resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: permissions}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: permissions}, nil
 		})
 	}
 

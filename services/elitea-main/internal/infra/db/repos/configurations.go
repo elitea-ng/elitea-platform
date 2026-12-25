@@ -684,9 +684,9 @@ var _ configurationapp.CurrentConfigurationTypesRepository = (*CurrentConfigurat
 // out-of-range value cannot reach here: the filter's ViewerID is written from
 // an authenticated principal's own id. A viewer id of 0 leaves the page
 // unrestricted, which is what an absent viewer means (#922).
-func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) int32 {
-	if filter.ViewerID == nil || *filter.ViewerID <= 0 {
-		return 0
+func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) objectids.UserID {
+	if filter.ViewerID == nil || !filter.ViewerID.Valid() {
+		return objectids.UserID{}
 	}
 	return *filter.ViewerID
 }

@@ -158,7 +158,7 @@ UPDATE %s.delegation_grants SET state = 'stale', drift = $2, updated_at = clock_
 		if verdict.Action == dg.DriftUpdate {
 			action = dg.ActionDriftRecorded
 		}
-		if err := s.append(ctx, tx, grantEvent(updated, action, 0, "callee_drifted")); err != nil {
+		if err := s.append(ctx, tx, grantEvent(updated, action, objectids.UserID{}, "callee_drifted")); err != nil {
 			return err
 		}
 		out.NotifiedStale, err = s.notifyDrift(ctx, tx, schema, updated, "stale", verdict.Drift.Digest, driftMessage(agentName(ctx, tx, schema, updated.Edge.CallerEntityID), agentName(ctx, tx, schema, updated.Edge.CalleeEntityID), verdict.Drift))
@@ -181,7 +181,7 @@ WHERE caller_entity_id = $1 AND callee_entity_id = $2 AND edge_kind = $3 AND not
 			updated.Edge.CallerEntityID, updated.Edge.CalleeEntityID, string(updated.Edge.Kind)); err != nil {
 			return fmt.Errorf("delegation grants: forget the notices: %w", err)
 		}
-		return s.append(ctx, tx, grantEvent(updated, dg.ActionApproved, 0, "callee_restored"))
+		return s.append(ctx, tx, grantEvent(updated, dg.ActionApproved, objectids.UserID{}, "callee_restored"))
 	}
 	return nil
 }
@@ -246,7 +246,7 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 		meta["added"] = grant.Drift.Added
 	}
 	for _, person := range people {
-		key := fmt.Sprintf("delegation-%s-%s-%s-%s-%s-%s-%d", kind, grant.ProjectID,
+		key := fmt.Sprintf("delegation-%s-%s-%s-%s-%s-%s-%s", kind, grant.ProjectID,
 			grant.Edge.CallerEntityID, grant.Edge.CalleeEntityID, grant.Edge.Kind, digest, person)
 		if err := marketplace.Notify(ctx, tx, key, grant.ProjectID, person, eventType, meta); err != nil {
 			return 0, err
@@ -259,19 +259,19 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 // and technical owners (its registry row), the people who proposed and
 // approved the edge's grant, and the authors of the caller's recent versions,
 // who are the people that edit it. Each once, in a stable order.
-func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant) ([]int64, error) {
-	seen := map[int64]bool{}
-	var out []int64
-	add := func(id int64) {
-		if id > 0 && !seen[id] {
+func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant) ([]objectids.UserID, error) {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
+	add := func(id objectids.UserID) {
+		if id.Valid() && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}
 	}
-	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID, grant.Edge.CallerEntityID, 0) {
+	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID, grant.Edge.CallerEntityID, objectids.UserID{}) {
 		add(id)
 	}
-	for _, id := range []*int64{grant.ProposedBy, grant.ApprovedBy} {
+	for _, id := range []*objectids.UserID{grant.ProposedBy, grant.ApprovedBy} {
 		if id != nil {
 			add(*id)
 		}
@@ -285,7 +285,7 @@ SELECT DISTINCT author_id FROM (
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

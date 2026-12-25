@@ -94,7 +94,7 @@ func (e *DelegationEdges) ScanAll(ctx context.Context) (DelegationMigrationRepor
 // and covers what the attach dialog never sees: a pipeline's YAML Agent nodes, an
 // import, a version save that carries tools. It never fails the write that armed
 // it: a failure is logged and the administrator's scan makes it good.
-func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID objectids.ProjectID, actorID int64) {
+func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID) {
 	result, err := e.Run(ctx, projectID, DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: actorID})
 	switch {
 	case err != nil:

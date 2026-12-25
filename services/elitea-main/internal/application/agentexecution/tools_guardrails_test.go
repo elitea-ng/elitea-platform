@@ -23,9 +23,9 @@ const twoToolkitVersion = `{
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[
-    {"id":"00000000-0000-0000-0000-000000000019","type":"shell","name":"Shell","description":"d","author_id":11,
+    {"id":"00000000-0000-0000-0000-000000000019","type":"shell","name":"Shell","description":"d","author_id":"00000000-0000-0000-0000-000000000011",
      "settings":{"selected_tools":["execute"]},"meta":{},"is_pinned":false},
-    {"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
+    {"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":"00000000-0000-0000-0000-000000000011",
      "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}
   ]
 }`
@@ -51,7 +51,7 @@ func freezeWithPolicy(
 	encoded, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)
@@ -93,7 +93,7 @@ func TestFreezeDropsBlockedToolsFromSelectedTools(t *testing.T) {
 	version, err := freezeWithPolicy(t, policy,
 		map[string]any{"selected_tools": []any{"search", "read"}, "other": "kept"},
 		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
-  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestFreezeLeavesAnUnblockedSelectionIdentical(t *testing.T) {
 	})
 	version, err := freezeWithPolicy(t, policy, resolved,
 		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
-  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(twoToolkitVersion),
 		},
 	)
@@ -173,7 +173,7 @@ func TestFreezeDoesNotMatchToolkitPolicyAgainstNestedAgents(t *testing.T) {
 	version, err := freezeWithPolicy(t, policy, map[string]any{"selected_tools": []any{}},
 		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
   "tools":[{"id":"00000000-0000-0000-0000-000000000031","type":"application","name":"Child","toolkit_name":"Child",
-    "description":"d","author_id":11,"agent_type":"agent","created_at":"2026-01-01",
+    "description":"d","author_id":"00000000-0000-0000-0000-000000000011","agent_type":"agent","created_at":"2026-01-01",
     "settings":{"application_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000006"},
     "meta":{},"variables":[],"is_pinned":false}]}`)
 	if err != nil {

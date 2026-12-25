@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -54,7 +53,7 @@ func newCurrentNotificationRepository(queries currentNotificationQueries) (*Curr
 
 func (repository *CurrentNotificationRepository) Count(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) (int64, error) {
 	user, params, err := repository.listParams(ctx, userID, filter)
@@ -75,7 +74,7 @@ func (repository *CurrentNotificationRepository) Count(
 
 func (repository *CurrentNotificationRepository) List(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) ([]notificationapp.Notification, error) {
 	_, params, err := repository.listParams(ctx, userID, filter)
@@ -102,8 +101,7 @@ func (repository *CurrentNotificationRepository) List(
 
 func (repository *CurrentNotificationRepository) Get(
 	ctx context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) (notificationapp.Notification, error) {
 	user, id, err := currentNotificationOperationIDs(repository, ctx, userID, notificationID)
 	if err != nil {
@@ -127,8 +125,7 @@ func (repository *CurrentNotificationRepository) Get(
 
 func (repository *CurrentNotificationRepository) MarkSeen(
 	ctx context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) (notificationapp.Notification, error) {
 	user, id, err := currentNotificationOperationIDs(repository, ctx, userID, notificationID)
 	if err != nil {
@@ -145,15 +142,14 @@ func (repository *CurrentNotificationRepository) MarkSeen(
 		return notificationapp.Notification{}, fmt.Errorf("mark current notification seen: %w", err)
 	}
 	return currentNotificationFromRow(
-		row.ID, row.Uuid, row.IsSeen, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID), row.UserID, row.Meta,
+		row.ID, row.Uuid, row.IsSeen, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID), notificationUser(row.UserID), row.Meta,
 		row.EventType, row.CreatedAt, row.UpdatedAt,
 	)
 }
 
 func (repository *CurrentNotificationRepository) Delete(
 	ctx context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) error {
 	user, id, err := currentNotificationOperationIDs(repository, ctx, userID, notificationID)
 	if err != nil {
@@ -177,7 +173,7 @@ func (repository *CurrentNotificationRepository) Delete(
 
 func (repository *CurrentNotificationRepository) BulkSetSeen(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 	all,
 	isSeen bool,
@@ -204,7 +200,7 @@ func (repository *CurrentNotificationRepository) BulkSetSeen(
 
 func (repository *CurrentNotificationRepository) BulkDelete(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 ) (int64, error) {
 	user, ok := currentNotificationUserID(userID)
@@ -224,20 +220,20 @@ func (repository *CurrentNotificationRepository) BulkDelete(
 
 func (repository *CurrentNotificationRepository) listParams(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
-) (int32, sqlcgen.ListCurrentNotificationsParams, error) {
+) (objectids.UserID, sqlcgen.ListCurrentNotificationsParams, error) {
 	user, ok := currentNotificationUserID(userID)
 	if repository == nil || repository.queries == nil || ctx == nil || !ok ||
 		filter.Limit <= 0 || filter.Limit > maxCurrentNotificationPage || filter.Offset < 0 ||
 		!currentNotificationSortValid(filter.SortBy, filter.SortOrder) || len(filter.EventType) > 255 ||
 		len(filter.SearchWords) > 32 {
-		return 0, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
+		return objectids.UserID{}, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
 	}
 	words := make([]string, 0, len(filter.SearchWords))
 	for _, word := range filter.SearchWords {
 		if word == "" || len(word) > 256 {
-			return 0, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
+			return objectids.UserID{}, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
 		}
 		words = append(words, escapeLike(word))
 	}
@@ -256,13 +252,12 @@ func (repository *CurrentNotificationRepository) listParams(
 func currentNotificationOperationIDs(
 	repository *CurrentNotificationRepository,
 	ctx context.Context,
-	userID,
-	notificationID int64,
-) (int32, int32, error) {
+	userID objectids.UserID, notificationID int64,
+) (objectids.UserID, int32, error) {
 	user, userOK := currentNotificationUserID(userID)
 	id, idOK := currentNotificationCursor(notificationID)
 	if repository == nil || repository.queries == nil || ctx == nil || !userOK || !idOK || id == 0 {
-		return 0, 0, ErrInvalidCurrentNotificationOperation
+		return objectids.UserID{}, 0, ErrInvalidCurrentNotificationOperation
 	}
 	return user, id, nil
 }
@@ -296,13 +291,13 @@ func currentNotificationFromRow(
 	uuid string,
 	isSeen bool,
 	projectKey *objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	meta []byte,
 	eventType string,
 	createdAt,
 	updatedAt pgtype.Timestamptz,
 ) (notificationapp.Notification, error) {
-	if id <= 0 || uuid == "" || userID <= 0 || eventType == "" ||
+	if id <= 0 || uuid == "" || !userID.Valid() || eventType == "" ||
 		!createdAt.Valid || len(meta) == 0 || !json.Valid(meta) {
 		return notificationapp.Notification{}, ErrInvalidCurrentNotificationOperation
 	}
@@ -330,7 +325,7 @@ func currentNotificationFromRow(
 // tombstones are written by shared migration 0144's triggers.
 func (repository *CurrentNotificationRepository) ListChanges(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	changesSince string,
 	limit int,
 ) (notificationapp.Changes, error) {
@@ -341,7 +336,7 @@ func (repository *CurrentNotificationRepository) ListChanges(
 	if limit < 1 || limit > changesync.MaxLimit {
 		limit = changesync.DefaultLimit
 	}
-	cursor, err := changesync.Decode(changesSince, changesync.StreamNotifications, strconv.FormatInt(userID, 10))
+	cursor, err := changesync.Decode(changesSince, changesync.StreamNotifications, userID.String())
 	if err != nil {
 		return notificationapp.Changes{}, err
 	}
@@ -425,6 +420,13 @@ var (
 	_ notificationapp.Store        = (*CurrentNotificationRepository)(nil)
 	_ notificationapp.ChangesStore = (*CurrentNotificationRepository)(nil)
 )
+
+// notificationUser is the stored recipient; a row that names nobody gives the
+// zero id, which currentNotificationFromRow refuses.
+func notificationUser(value pgtype.UUID) objectids.UserID {
+	id, _ := objectids.FromPG[objectids.UserID](value)
+	return id
+}
 
 // notificationProject maps the stored project to the read model: NULL is a
 // platform notification (shared 0316, issue 2485). A row an older release

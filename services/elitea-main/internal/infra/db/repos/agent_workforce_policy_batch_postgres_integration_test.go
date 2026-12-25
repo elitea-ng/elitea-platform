@@ -41,7 +41,7 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 	var (
 		name, welcome, status, agentType, memoryWrite, soulName string
 		starters                                                []string
-		author                                                  int64
+		author                                                  objectids.UserID
 		owner                                                   objectids.ProjectID
 		stamped                                                 bool
 		llm                                                     string
@@ -57,7 +57,7 @@ FROM p_00000000000040008000000000000001.applications a JOIN p_000000000000400080
 	if name != "Hired 21" || owner != wfProject || !stamped || welcome != "Hello." || status != "draft" ||
 		agentType != defaultAgentType || author != wfOwner || len(starters) != 1 || starters[0] != "Summarise the repo" ||
 		llm != "{}" || memoryWrite != "review" || soulName != "Ada" {
-		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
+		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%s starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
 	agent, err := store.Agent(ctx, wfProject, app)
@@ -139,7 +139,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, `+day+`, now(), $2)`, wfApp(
 	card(quiet, "current_date", 0)
 	propose(t, store, reviewing, agentworkforce.StageWatch, agentworkforce.Narrowing{})
 	wfExec(t, pool, `INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source)
-VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`, wfApp(991882).String())
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', '00000000-0000-0000-0000-000000000007', 'manual')`, wfApp(991882).String())
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Applied != 1 {
@@ -155,7 +155,7 @@ VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`,
 	const late int64 = 991885
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
 	card(late, "current_date", 9)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', '00000000-0000-4000-8000-000000000001', 'audit', 1)`)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', '00000000-0000-4000-8000-000000000001', 'audit', '00000000-0000-0000-0000-000000000001')`)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 0 {
 		t.Fatalf("under a project hold: %+v %v", summary, err)
 	}

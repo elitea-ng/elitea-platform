@@ -96,7 +96,7 @@ func TestFilterPatchKeepsTheAbsentFields(t *testing.T) {
 func TestSinkTesterHonoursTheOperatorSwitch(t *testing.T) {
 	// The database and the recorder are never used: the switch refuses first.
 	tester := &SinkTester{DB: struct{ BackfillDB }{}, Factory: &SinkFactory{}, AdminAudit: &recordingRecorder{}, Enabled: func() bool { return false }}
-	_, err := tester.Test(context.Background(), "id", SinkActor{UserID: 1})
+	_, err := tester.Test(context.Background(), "id", SinkActor{UserID: objectids.UserIDFromTestNumber(1)})
 	var sinkErr *SinkError
 	if !errors.As(err, &sinkErr) || sinkErr.Code != SinkErrAdministratorSinksDisabled {
 		t.Fatalf("want administrator_sinks_disabled, got %v", err)

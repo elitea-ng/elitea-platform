@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -60,7 +59,7 @@ func NewDBActionCredentials(pool *pgxpool.Pool, unsecreter DBActionUnsecreter) (
 // unsecrets strictly the password at Worker claim time.
 func (c *DBActionCredentials) LoadFrozenRule(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	ruleName string,
 ) (dbaction.FrozenRule, error) {
 	if ctx == nil {
@@ -69,7 +68,7 @@ func (c *DBActionCredentials) LoadFrozenRule(
 	if err := ctx.Err(); err != nil {
 		return dbaction.FrozenRule{}, err
 	}
-	if !projectID.Valid() || actorID <= 0 || !dbaction.ValidRuleName(ruleName) {
+	if !projectID.Valid() || !actorID.Valid() || !dbaction.ValidRuleName(ruleName) {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
 	var frozen dbaction.FrozenRule
@@ -180,17 +179,17 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 func sqlConfigurationFreeze(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID objectids.ProjectID, actorID, ruleUpdatedBy int64,
+	projectID objectids.ProjectID, actorID, ruleUpdatedBy objectids.UserID,
 	configurationID int32,
 	dialect string,
 ) (map[string]any, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
+	if !ok || !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
 		return nil, dbaction.ErrPolicyDenied
 	}
 	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(
 		ctx,
-		auth.User{UserID: strconv.FormatInt(actorID, 10)},
+		auth.User{UserID: actorID.String()},
 		auth.PermissionModeDefault,
 		projectID.String(),
 	)
@@ -220,7 +219,7 @@ func sqlConfigurationFreeze(
 		kind   string
 		data   string
 		shared bool
-		author *int64
+		author *objectids.UserID
 	)
 	err = tx.QueryRow(ctx, `SELECT uuid::text, type, data::text, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2`,
 		configurationID, projectID).Scan(&uuid, &kind, &data, &shared, &author)
@@ -237,7 +236,7 @@ func sqlConfigurationFreeze(
 		}
 		return nil, dbaction.ErrUnavailable
 	}
-	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy > 0 && *author == ruleUpdatedBy
+	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy.Valid() && *author == ruleUpdatedBy
 	if kind != "sql" || (!shared && author != nil && !privateAllowed) || len(data) > maxDBConfigurationData || !validFrozenUUID(uuid) {
 		return nil, dbaction.ErrPolicyDenied
 	}

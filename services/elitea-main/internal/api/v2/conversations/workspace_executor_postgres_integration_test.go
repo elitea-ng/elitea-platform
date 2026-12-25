@@ -34,7 +34,7 @@ func TestPostgresConversationWorkspaceExecutor(t *testing.T) {
 	} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id)
-VALUES ($3, $1::uuid, gen_random_uuid(), $2, 1, 1)
+VALUES ($3, $1::uuid, gen_random_uuid(), $2, 1, '00000000-0000-0000-0000-000000000001')
 ON CONFLICT (project_id, conversation_uuid) DO UPDATE SET state = EXCLUDED.state`, conversation, state, dbtest.DefaultProject); err != nil {
 			t.Fatal(err)
 		}

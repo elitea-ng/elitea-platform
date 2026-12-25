@@ -25,7 +25,7 @@ type CurrentConfigurationDTO struct {
 	StatusOK    bool                `json:"status_ok"`
 	StatusLogs  *string             `json:"status_logs"`
 	Source      string              `json:"source"`
-	AuthorID    *int32              `json:"author_id"`
+	AuthorID    *objectids.UserID   `json:"author_id"`
 	CreatedAt   string              `json:"created_at"`
 	UpdatedAt   *string             `json:"updated_at"`
 	IsPinned    bool                `json:"is_pinned"`

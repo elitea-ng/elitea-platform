@@ -20,7 +20,7 @@ JOIN chat_participants AS response_author
 JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
@@ -32,7 +32,7 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.tenant_id = job.resource_project_id::text
  AND job.resource_project_id = sqlc.arg(project_id)
  AND job.projection_project_id = sqlc.arg(project_id)
- AND job.actor_id = sqlc.arg(actor_user_id)::bigint::text
+ AND job.actor_id = sqlc.arg(actor_user_id)::uuid::text
  AND job.capability_id = 'agent.execute.application.v1'
 JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
@@ -46,8 +46,8 @@ JOIN elitea_runtime.input_bundle_entries AS entry
 WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
-  AND (conversation.author_id = sqlc.arg(actor_user_id)::bigint
-       OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text)
+  AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
+       OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
   AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
   AND jsonb_typeof(response.meta -> 'pipeline_static_v1') = 'object'
   AND COALESCE(response.meta ->> 'thread_id', '') <> ''
@@ -72,7 +72,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
       ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
-     AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+     AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
     JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id AND application_mapping.participant_id = response_author.id
     JOIN application_versions AS application_version
@@ -83,7 +83,7 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.execution_jobs AS job
       ON job.execution_id = response.task_id AND job.tenant_id = job.resource_project_id::text
      AND job.resource_project_id = sqlc.arg(project_id) AND job.projection_project_id = sqlc.arg(project_id)
-     AND job.actor_id = sqlc.arg(actor_user_id)::bigint::text AND job.capability_id = 'agent.execute.application.v1'
+     AND job.actor_id = sqlc.arg(actor_user_id)::uuid::text AND job.capability_id = 'agent.execute.application.v1'
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
@@ -99,8 +99,8 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'hitl_interrupt') AND NOT (response.meta ? 'hitl_interrupts')
       AND NOT (response.meta ? 'authorization_requests') AND NOT (response.meta ? 'output_limit_reached')
       AND NOT (response.meta ? 'fanout_parked_v1')
-      AND (conversation.author_id = sqlc.arg(actor_user_id)::bigint
-           OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text)
+      AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
+           OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
       AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
     FOR UPDATE OF response
 ), updated AS (
@@ -133,7 +133,7 @@ JOIN chat_participants AS response_author
 JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
- AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+ AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
 JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
@@ -145,7 +145,7 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.tenant_id = job.resource_project_id::text
  AND job.resource_project_id = sqlc.arg(project_id)
  AND job.projection_project_id = sqlc.arg(project_id)
- AND job.actor_id = sqlc.arg(actor_user_id)::bigint::text
+ AND job.actor_id = sqlc.arg(actor_user_id)::uuid::text
  AND job.capability_id = 'agent.execute.application.v1'
 JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
@@ -159,8 +159,8 @@ JOIN elitea_runtime.input_bundle_entries AS entry
 WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
-  AND (conversation.author_id = sqlc.arg(actor_user_id)::bigint
-       OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text)
+  AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
+       OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
   AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
   AND jsonb_typeof(response.meta -> 'pipeline_static_tools_v1') = 'object'
   AND COALESCE(response.meta ->> 'thread_id', '') <> ''
@@ -183,7 +183,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
       ON actor_participant.id = actor_mapping.participant_id AND actor_participant.entity_name = 'user'
-     AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text
+     AND actor_participant.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text
     JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id AND application_mapping.participant_id = response_author.id
     JOIN application_versions AS application_version
@@ -194,7 +194,7 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.execution_jobs AS job
       ON job.execution_id = response.task_id AND job.tenant_id = job.resource_project_id::text
      AND job.resource_project_id = sqlc.arg(project_id) AND job.projection_project_id = sqlc.arg(project_id)
-     AND job.actor_id = sqlc.arg(actor_user_id)::bigint::text AND job.capability_id = 'agent.execute.application.v1'
+     AND job.actor_id = sqlc.arg(actor_user_id)::uuid::text AND job.capability_id = 'agent.execute.application.v1'
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
@@ -213,8 +213,8 @@ WITH resolved AS MATERIALIZED (
       AND response.meta ->> 'execution_generation' = sqlc.arg(execution_generation)::text
       AND response.meta ->> 'thread_id' = sqlc.arg(thread_id)::text
       AND NOT (response.meta ? 'output_limit_reached')
-      AND (conversation.author_id = sqlc.arg(actor_user_id)::bigint
-           OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::bigint::text)
+      AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
+           OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
       AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
     FOR UPDATE OF response
 ), updated AS (

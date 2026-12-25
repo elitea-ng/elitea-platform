@@ -112,7 +112,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot(t *testing.T
 	materialized, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		CapabilityID:      executiondomain.AgentApplicationCapability,
 		ResourceProjectID: "00000000-0000-0000-0000-000000000001",
-		ActorID:           "7",
+		ActorID:           "00000000-0000-0000-0000-000000000007",
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, requestBytes, 1<<20)
 	if err != nil {
@@ -197,7 +197,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot(t *testing.T
 			tc.mutate(&badSnap)
 			reqBytes := marshalAgentExecutionWithDBSnapshot(t, 31, 41, badSnap)
 			if _, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-				CapabilityID: executiondomain.AgentApplicationCapability, ResourceProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7", SemanticRole: executiondomain.AgentExecutionRequestRole,
+				CapabilityID: executiondomain.AgentApplicationCapability, ResourceProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "00000000-0000-0000-0000-000000000007", SemanticRole: executiondomain.AgentExecutionRequestRole,
 			}, reqBytes, 1<<20); err == nil {
 				t.Fatalf("expected MaterializeContent refusal for %s", tc.name)
 			}
@@ -230,7 +230,7 @@ type stubDBActionRuleLoader struct {
 	calls int
 }
 
-func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (dbaction.FrozenRule, error) {
+func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, ruleName string) (dbaction.FrozenRule, error) {
 	l.calls++
 	if l.err != nil {
 		return dbaction.FrozenRule{}, l.err
@@ -239,7 +239,7 @@ func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID obj
 	if !ok {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
-	if projectID != objectids.ProjectIDFromTestNumber(1) || actorID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(1) || actorID != objectids.UserIDFromTestNumber(7) {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
 	return rule, nil
@@ -265,7 +265,7 @@ func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testin
 		t.Fatal(err)
 	}
 
-	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 	if err != nil {
 		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
 	}
@@ -280,13 +280,13 @@ func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testin
 	}
 
 	// Foreign project, mismatched appID/versionID, and tampered snapshot fail closed.
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(2), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
 		t.Fatal("foreign project child DB snapshot was materialized")
 	}
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(99), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(99), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
 		t.Fatal("mismatched applicationID child DB snapshot was materialized")
 	}
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(99), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(99), source); err == nil {
 		t.Fatal("mismatched versionID child DB snapshot was materialized")
 	}
 }
@@ -371,7 +371,7 @@ nodes:
 	// 1. Authorized saved child with capture enabled: forged snapshots stripped BEFORE
 	//    digest & capture, captured bytes are strictly pre-secret and db_action_snapshot-free,
 	//    then db_action_snapshot is frozen and materialized for the claimed Worker.
-	svc := makeService(objectids.ProjectIDFromTestNumber(1), "7", loader, true)
+	svc := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7).String(), loader, true)
 	result, err := svc.Resolve(context.Background(), ContentClaim{ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 	if err != nil {
 		t.Fatalf("Resolve saved child DB pipeline: %v", err)
@@ -392,15 +392,15 @@ nodes:
 	}
 
 	// 2. Without WithDBActionRules, a saved child pipeline with DB nodes fails closed.
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), "7", nil, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7).String(), nil, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal when DBActionRules is nil")
 	}
 
 	// 3. Unauthorized actor / foreign project rule load fails closed.
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(2), "7", loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(7).String(), loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal for foreign project")
 	}
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), "99", loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(99).String(), loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal for unauthorized actor")
 	}
 }

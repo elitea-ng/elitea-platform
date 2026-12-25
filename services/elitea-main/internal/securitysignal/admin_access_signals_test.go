@@ -20,7 +20,7 @@ const testAuditEventID = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c"
 
 func accessEvent(subjectType, subjectID string, project int64, c securityaudit.AccessChange) securityaudit.SecurityEvent {
 	e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-		ActorUserID: 7, SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Change: c,
+		ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Change: c,
 	})
 	e.ID, e.Time = testAuditEventID, time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	return e
@@ -119,7 +119,7 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 				t.Fatal("no signal")
 			}
 			if in.Type != tc.typ || in.AttributeValue != tc.rating || numberOfTestProject(in.ProjectID) != tc.project {
-				t.Fatalf("got %s/%s/project %d, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
+				t.Fatalf("got %s/%s/project %s, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
 			}
 			if _, err := Builtin().DefaultSeverity(in.Type, in.Disposition, in.AttributeValue); err != nil {
 				t.Fatalf("the derived signal has no severity: %v", err)
@@ -134,17 +134,17 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 			if hasElevation != (tc.rating == RatingBreakGlass) {
 				t.Fatalf("labels %v: elevation label %v for rating %s", in.Labels, hasElevation, tc.rating)
 			}
-			if in.Actor != (InputActor{Type: "user", UserID: 7, Role: "subject"}) {
+			if in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(7), Role: "subject"}) {
 				t.Fatalf("actor %+v", in.Actor)
 			}
 			// A membership names the account that received it (#2578), by
 			// user id for ingest to replace; no other type names one.
-			wantRecipient := int64(0)
+			wantRecipient := objectids.UserID{}
 			if tc.typ == TypeAdminMembershipGranted {
-				wantRecipient = 9
+				wantRecipient = objectids.UserIDFromTestNumber(9)
 			}
 			if in.TargetUserID != wantRecipient || in.Target != nil {
-				t.Fatalf("target user %d target %+v, want user %d and no target", in.TargetUserID, in.Target, wantRecipient)
+				t.Fatalf("target user %s target %+v, want user %s and no target", in.TargetUserID, in.Target, wantRecipient)
 			}
 		})
 	}
@@ -153,15 +153,15 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 func TestMembershipRecipientIsTheSubjectUserOnly(t *testing.T) {
 	for _, tc := range []struct {
 		subjectType, subjectID string
-		want                   int64
+		want                   objectids.UserID
 	}{
-		{"user", "9", 9}, {"user", "0", 0}, {"user", "-3", 0}, {"user", "alice@example.com", 0}, {"group", "9", 0},
+		{"user", "9", objectids.UserIDFromTestNumber(9)}, {"user", "0", objectids.UserID{}}, {"user", "-3", objectids.UserID{}}, {"user", "alice@example.com", objectids.UserID{}}, {"group", "9", objectids.UserID{}},
 	} {
 		e := accessEvent(tc.subjectType, tc.subjectID, 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}})
 		in, ok := DeriveAdminAccessSignal(e)
 		if !ok || in.TargetUserID != tc.want || in.Target != nil {
-			t.Errorf("subject %s:%s: target user %d target %+v, want %d", tc.subjectType, tc.subjectID, in.TargetUserID, in.Target, tc.want)
+			t.Errorf("subject %s:%s: target user %s target %+v, want %s", tc.subjectType, tc.subjectID, in.TargetUserID, in.Target, tc.want)
 		}
 		if err := checkInputShape(in); err != nil {
 			t.Errorf("subject %s:%s: %v", tc.subjectType, tc.subjectID, err)
@@ -176,16 +176,19 @@ func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 	base := func() Input {
 		return Input{
 			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)),
-			Actor: InputActor{Type: "user", UserID: 7, Role: "subject"},
+			Actor: InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(7), Role: "subject"},
 			Type:  TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,
 		}
 	}
 	for name, mutate := range map[string]func(*Input){
-		"user target by id":         func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
-		"user target by email":      func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
-		"principal target":          func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
-		"negative target user id":   func(in *Input) { in.TargetUserID = -9 },
-		"target user id and target": func(in *Input) { in.TargetUserID = 9; in.Target = &Target{Type: "application", ID: "3"} },
+		"user target by id":       func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
+		"user target by email":    func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
+		"principal target":        func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
+		"negative target user id": func(in *Input) { in.TargetUserID = objectids.UserID{} },
+		"target user id and target": func(in *Input) {
+			in.TargetUserID = objectids.UserIDFromTestNumber(9)
+			in.Target = &Target{Type: "application", ID: "3"}
+		},
 	} {
 		in := base()
 		mutate(&in)
@@ -194,7 +197,7 @@ func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 		}
 	}
 	for name, mutate := range map[string]func(*Input){
-		"target user id": func(in *Input) { in.TargetUserID = 9 },
+		"target user id": func(in *Input) { in.TargetUserID = objectids.UserIDFromTestNumber(9) },
 		"agent target":   func(in *Input) { in.Target = &Target{Type: "application", ID: "3"} },
 	} {
 		in := base()
@@ -267,7 +270,7 @@ func TestAdminAccessActorWithoutAPerson(t *testing.T) {
 		"provisional": {Type: "unknown", Role: "subject"},
 	} {
 		e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			SubjectType: "user", SubjectID: "9",
+			SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000009",
 			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: source, After: []string{"helpdesk"}},
 		})
 		e.ID, e.Time = testAuditEventID, time.Now()

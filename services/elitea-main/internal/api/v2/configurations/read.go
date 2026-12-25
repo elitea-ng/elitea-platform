@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -133,7 +132,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 		// The viewer, so the project page can withhold another member's
 		// UNSHARED rows (#922). An unauthenticated request never reaches this
 		// handler — Auth runs in front of it — but a principal that carries no
-		// numeric user id (a service token) reads the page unrestricted, which
+		// user id (a service token) reads the page unrestricted, which
 		// is the behaviour every non-browser caller had before.
 		ViewerID: currentConfigurationViewerID(r.Context()),
 	})
@@ -183,7 +182,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 // does: the operator manages the project's settings, and the same operator
 // may update or delete any of those rows (the gate reads the stored type
 // unfiltered), so withholding one from the read would hide what it can change.
-func currentConfigurationViewerID(ctx context.Context) *int32 {
+func currentConfigurationViewerID(ctx context.Context) *objectids.UserID {
 	if admittedCentrally(ctx) {
 		return nil
 	}
@@ -192,10 +191,10 @@ func currentConfigurationViewerID(ctx context.Context) *int32 {
 		return nil
 	}
 	viewerID, ok := principal.OwningUserID()
-	if !ok || viewerID <= 0 || viewerID > math.MaxInt32 {
+	if !ok || !viewerID.Valid() {
 		return nil
 	}
-	value := int32(viewerID)
+	value := viewerID
 	return &value
 }
 
@@ -204,7 +203,7 @@ func currentConfigurationViewerID(ctx context.Context) *int32 {
 // spells (internal/db/queries/configurations.sql): shared, unauthored, or the
 // viewer's own. A nil viewer is a caller with no user identity, which reads
 // everything, as it did before #922.
-func currentConfigurationVisibleToViewer(configuration configurationapp.CurrentConfiguration, viewerID *int32) bool {
+func currentConfigurationVisibleToViewer(configuration configurationapp.CurrentConfiguration, viewerID *objectids.UserID) bool {
 	switch {
 	case viewerID == nil, configuration.Shared, configuration.AuthorID == nil:
 		return true

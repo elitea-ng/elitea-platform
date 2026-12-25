@@ -3,7 +3,6 @@ package authzcompose
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -38,10 +37,10 @@ func (g *RBACGate) Evaluate(ctx context.Context, r OperationRequest) (GateResult
 	if permission == "" {
 		return GateResult{Reasons: []ReasonCode{ReasonCapabilityUnknown}}, nil
 	}
-	if r.Subject.UserID <= 0 || !r.Context.TenantProjectID.Valid() {
+	if !r.Subject.UserID.Valid() || !r.Context.TenantProjectID.Valid() {
 		return GateResult{Reasons: []ReasonCode{ReasonSubjectMissing}}, nil
 	}
-	userID := strconv.FormatInt(r.Subject.UserID, 10)
+	userID := r.Subject.UserID.String()
 	resolution, err := g.resolver.ResolvePermissions(ctx,
 		auth.User{ID: userID, UserID: userID},
 		auth.PermissionModeDefault, r.Context.TenantProjectID.String())

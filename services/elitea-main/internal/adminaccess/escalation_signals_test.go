@@ -38,7 +38,7 @@ func writeWithSink(t *testing.T, refusal *adminaccess.Refusal) (*sinkRecorder, *
 	t.Helper()
 	sink := &sinkRecorder{}
 	ctx := accesssignal.WithSink(context.Background(), sink)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
 	req := httptest.NewRequest(http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 	adminaccess.Write(rec, req, refusal)
@@ -63,7 +63,7 @@ func TestEachRolePolicyRefusalIsOneEscalationSignal(t *testing.T) {
 			}
 			r := sink.got[0]
 			if r.Kind != accesssignal.KindEscalationRefused || r.Code != code || r.Role != "editor" ||
-				!r.ProjectID.IsZero() || r.UserID != 5 || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
+				!r.ProjectID.IsZero() || r.UserGUID != objectids.UserIDFromTestNumber(5) || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
 				t.Fatalf("refusal = %+v", r)
 			}
 		})

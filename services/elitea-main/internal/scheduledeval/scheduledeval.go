@@ -401,7 +401,7 @@ func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, v
 		return 0, faults.EvaluationScheduleStartFailed, err
 	}
 	if !allowed {
-		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %d may not start evaluation runs", *actor)
+		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %s may not start evaluation runs", *actor)
 	}
 	started, tried := 0, 0
 	refusal, cause := faults.EvaluationScheduleNotRunnable, errors.New("no scheduled suite has a dataset")
@@ -435,7 +435,7 @@ func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, v
 }
 
 // scheduleActor answers the user who last saved a suite with a period.
-func scheduleActor(suites []releasegate.SuiteConfig) *int64 {
+func scheduleActor(suites []releasegate.SuiteConfig) *objectids.UserID {
 	var newest *releasegate.SuiteConfig
 	for index, suite := range suites {
 		if suite.ReevaluateEveryDays != nil && (newest == nil || suite.UpdatedAt.After(newest.UpdatedAt)) {
@@ -490,7 +490,7 @@ func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt int64, r
 // startRun starts one run through the starter that the run route and the
 // release gate use, so the budget check and the run bounds are the same. The
 // definition is frozen: an edit after this moment changes nothing in the run.
-func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
+func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID objectids.UserID, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
 	project := agent.TenantProjectID.String()
 	exhausted, err := s.budget.ProjectBudgetExhausted(ctx, project)
 	if err != nil {
@@ -499,7 +499,7 @@ func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, ve
 	if exhausted {
 		return 0, errBudget
 	}
-	application, versionID, actor := agent.ApplicationID, version.ID, int(actorID)
+	application, versionID, actor := agent.ApplicationID, version.ID, actorID
 	input := evaluation.RunStartInput{
 		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: new(application),
 		ApplicationVersionID: new(versionID), DimensionIDs: suite.DimensionIDs(),

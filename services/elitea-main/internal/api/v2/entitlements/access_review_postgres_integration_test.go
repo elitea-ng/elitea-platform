@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -228,13 +229,13 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	}
 	holder := findHolder(body.RoleHolders, 702, "admin")
 	if holder == nil || holder.Since == nil || !holder.Since.Equal(time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)) ||
-		holder.GrantedByID == nil || *holder.GrantedByID != 703 {
+		holder.GrantedByID == nil || *holder.GrantedByID != objectids.UserIDFromTestNumber(703) {
 		t.Fatalf("holder 702 = %+v, want admin since 2026-01-10 granted by 703 (holders %+v)", holder, body.RoleHolders)
 	}
 	if findHolder(body.RoleHolders, 701, "security_auditor") == nil {
 		t.Fatalf("the auditor's own role is not listed: %+v", body.RoleHolders)
 	}
-	if len(body.RoleHistory) != 1 || body.RoleHistory[0].Action != "granted" || body.RoleHistory[0].UserID != 702 {
+	if len(body.RoleHistory) != 1 || body.RoleHistory[0].Action != "granted" || body.RoleHistory[0].UserID != objectids.UserIDFromTestNumber(702) {
 		t.Fatalf("history of January = %+v, want the one grant", body.RoleHistory)
 	}
 	if len(body.Tokens) != 1 || body.Tokens[0].Name == nil || *body.Tokens[0].Name != "audit-reader" ||
@@ -243,7 +244,7 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	}
 	if len(body.Elevations) != 1 || body.Elevations[0].ReasonCode != "incident" ||
 		body.Elevations[0].ReviewOutcome == nil || *body.Elevations[0].ReviewOutcome != "justified" ||
-		body.Elevations[0].ReviewedByUserID == nil || *body.Elevations[0].ReviewedByUserID != 701 {
+		body.Elevations[0].ReviewedByUserID == nil || *body.Elevations[0].ReviewedByUserID != objectids.UserIDFromTestNumber(701) {
 		t.Fatalf("elevations = %+v", body.Elevations)
 	}
 	if body.Counts[domain.SetRoleHistory] != 1 || body.Counts[domain.SetTokens] != 1 || body.Counts[domain.SetElevations] != 1 {

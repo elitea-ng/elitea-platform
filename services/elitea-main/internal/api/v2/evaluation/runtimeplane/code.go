@@ -36,7 +36,7 @@ import (
 // CodeScorerStore provisions the scorer pipeline: it returns the application
 // and version that run `instructions`, creating them when missing.
 type CodeScorerStore interface {
-	EnsureScorer(ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string) (applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, err error)
+	EnsureScorer(ctx context.Context, projectID objectids.ProjectID, authorID objectids.UserID, versionName, instructions string) (applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, err error)
 }
 
 // CodeRunner implements evaluation.CodeExecutor over the case runner.
@@ -78,7 +78,7 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		return evaluation.CodeExecution{}, evaluation.ErrCodeSandboxUnavailable
 	}
 	project, err := objectids.ParseProjectID(request.ProjectID)
-	if err != nil || !project.Valid() || request.ActorUserID <= 0 {
+	if err != nil || !project.Valid() || !request.ActorUserID.Valid() {
 		return evaluation.CodeExecution{}, errors.New("the validation needs a project and an author")
 	}
 	data, err := evaluation.CodeDataJSON(request.Data)
@@ -97,7 +97,7 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 	if err != nil {
 		return evaluation.CodeExecution{}, err
 	}
-	applicationID, versionID, err := c.store.EnsureScorer(ctx, project, int64(request.ActorUserID), "code-"+digest[:24], instructions)
+	applicationID, versionID, err := c.store.EnsureScorer(ctx, project, request.ActorUserID, "code-"+digest[:24], instructions)
 	if err != nil {
 		if ctx.Err() != nil {
 			return evaluation.CodeExecution{}, ctx.Err()

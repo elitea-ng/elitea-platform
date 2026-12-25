@@ -13,6 +13,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -62,7 +63,7 @@ func legacyPolicyValidator(t *testing.T, policy LegacyFormatPolicy) (*LocalValid
 	validator := (&LocalValidator{
 		secretKey: []byte(legacyPolicyTestKey),
 		queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
-			return sqlcgen.GetActivePATPrincipalByUUIDRow{TokenID: 42, UserID: 7, Email: "owner@example.test"}, nil
+			return sqlcgen.GetActivePATPrincipalByUUIDRow{TokenID: objectids.TokenIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test"}, nil
 		}),
 	}).WithLegacyFormatPolicy(policy)
 	return validator, token
@@ -142,7 +143,7 @@ func TestLegacyFormatWarnAcceptsAndRecordsTheAnnotation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("warn refused a legacy token: %v", err)
 	}
-	if !user.LegacyFormatWarned || user.UserID != "7" {
+	if !user.LegacyFormatWarned || user.UserID != objectids.UserIDFromTestNumber(7).String() {
 		t.Fatalf("warn did not mark the principal: %+v", user)
 	}
 	if got := results(); got[patResultWarned] != 1 || len(got) != 1 {
@@ -169,7 +170,7 @@ func TestLegacyFormatRejectRefusesWithItsReason(t *testing.T) {
 // The switch applies only to legacy tokens: a v2 token is accepted under
 // reject, and a bad legacy token keeps its ordinary answer.
 func TestLegacyFormatRejectLeavesV2AndBadTokensAlone(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	validator := (&LocalValidator{secretKey: []byte(legacyPolicyTestKey), v2queries: store}).
 		WithLegacyFormatPolicy(LegacyFormatReject)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -288,7 +289,7 @@ func TestAuthorityRules(t *testing.T) {
 	})
 	t.Run("delegated background names another user", func(t *testing.T) {
 		w := newWorld()
-		other := int64(6)
+		other := objectids.UserIDFromTestNumber(6)
 		w.mandates.mandate.Kind, w.mandates.mandate.SubjectUserID = mandate.KindDelegatedBackground, &other
 		requireDeny(t, w.decider(t).Decide(context.Background(), permitRequest()), "authority", ReasonAuthoritySubjectDiffer)
 	})

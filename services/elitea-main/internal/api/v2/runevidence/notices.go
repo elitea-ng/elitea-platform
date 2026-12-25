@@ -249,7 +249,7 @@ func (h *Handler) GuardrailNotices(w http.ResponseWriter, r *http.Request) {
 	// the user of the request, and the read is scoped to the caller.
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "reading guardrail notices needs a signed-in user")
 		return
 	}

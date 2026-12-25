@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -51,7 +52,7 @@ func eligibility(s, kind string, f Filters, a foldervisibility.Access, p *predic
 		value := p.bind("%" + f.Query + "%")
 		where = append(where, "(e.name ILIKE "+value+" OR e.description ILIKE "+value+")")
 	}
-	if f.AuthorID > 0 {
+	if f.AuthorID.Valid() {
 		where = append(where, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.%s fv WHERE fv.%s=e.id AND fv.author_id=%s)", s, versions, key, p.bind(f.AuthorID)))
 	}
 	if len(f.Statuses) > 0 && kind != "skill" {
@@ -335,7 +336,7 @@ func searchPage(ctx context.Context, tx pgx.Tx, s, kind string, f Filters, a fol
 	switch kind {
 	case "application", "pipeline", "skill":
 		if kind == "skill" {
-			f.AuthorID = 0
+			f.AuthorID = objectids.UserID{}
 			f.Statuses = nil
 			f.Tags = nil
 		}

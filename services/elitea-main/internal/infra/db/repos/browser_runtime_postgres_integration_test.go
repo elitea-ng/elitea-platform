@@ -44,7 +44,7 @@ func TestBrowserSecondsSinceSumsTheProjectsLedgerRows(t *testing.T) {
 INSERT INTO gateway.llm_usage_events
     (event_id, project_id, user_id, provider, model, cost_usd, period_start, period_end, occurred_at,
      operation, units, unit)
-VALUES (gen_random_uuid(), $1, 7, $2, $3, 0, $4::timestamptz, $4::timestamptz + interval '1 month', $5, $6, $7::bigint,
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000007', $2, $3, 0, $4::timestamptz, $4::timestamptz + interval '1 month', $5, $6, $7::bigint,
         CASE WHEN $7::bigint IS NULL THEN NULL ELSE 'second' END)`,
 			row.project, row.provider, row.model, monthStart, row.at, row.operation, row.units); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -55,7 +55,7 @@ VALUES (gen_random_uuid(), $1, 7, $2, $3, 0, $4::timestamptz, $4::timestamptz + 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, operation, units, unit)
-VALUES ($1, '00000000-0000-0000-0000-000000000041', 7, '/llm/v1/metered/settle', 'POST', 200, 10, 'browser', 'engine_seconds', 'tool', 500, 'second')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000007', '/llm/v1/metered/settle', 'POST', 200, 10, 'browser', 'engine_seconds', 'tool', 500, 'second')`,
 		monthStart.Add(time.Hour)); err != nil {
 		t.Fatalf("seed the request log: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestBrowserUnattendedGrantReadsTheRunChain(t *testing.T) {
 INSERT INTO elitea_runtime.run_chains (
     root_execution_id, project_id, owner_user_id, conversation_uuid, origin, trigger_origin,
     grant_id, grant_json, max_continuations, max_spend_usd, deadline, last_execution_id)
-VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, gen_random_uuid(), 'cloud', 'manual', gen_random_uuid(), '{}'::jsonb, 3, 0,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', gen_random_uuid(), 'cloud', 'manual', gen_random_uuid(), '{}'::jsonb, 3, 0,
         clock_timestamp() + interval '1 hour', $1)`, root); err != nil {
 		t.Fatalf("seed the chain: %v", err)
 	}

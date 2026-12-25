@@ -23,6 +23,8 @@ package adminaccess
 import (
 	"context"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // CodeElevationProtectedPerson is the stable code of the refusal.
@@ -47,7 +49,7 @@ func ElevationProtectedPersonRefusal() *Refusal {
 // access.breakglass.approve or access.breakglass.review through a standing
 // role. A caller that is not elevated is never refused here. q is the
 // transaction of the write, holding the role-writes lock.
-func ElevationProtectedTargets(ctx context.Context, q Querier, caller Caller, targetIDs ...int64) (*Refusal, error) {
+func ElevationProtectedTargets(ctx context.Context, q Querier, caller Caller, targetIDs ...objectids.UserID) (*Refusal, error) {
 	if !caller.Elevated || len(targetIDs) == 0 {
 		return nil, nil
 	}
@@ -63,7 +65,7 @@ func ElevationProtectedTargets(ctx context.Context, q Querier, caller Caller, ta
 
 // holdsStandingAny reports whether one of the accounts holds one of the
 // permissions through a standing administration role.
-func holdsStandingAny(ctx context.Context, q Querier, userIDs []int64, permissions []string) (bool, error) {
+func holdsStandingAny(ctx context.Context, q Querier, userIDs []objectids.UserID, permissions []string) (bool, error) {
 	var held bool
 	if err := q.QueryRow(ctx, `
 SELECT EXISTS (
@@ -73,7 +75,7 @@ SELECT EXISTS (
     JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = $3
     JOIN public.auth_core__role_permission grant_row
       ON grant_row.role_id = role.id AND grant_row.permission = ANY($2::text[])
-    WHERE account.id = ANY($1::bigint[]))`, userIDs, permissions, ModeAdministration).Scan(&held); err != nil {
+    WHERE account.id = ANY($1::uuid[]))`, userIDs, permissions, ModeAdministration).Scan(&held); err != nil {
 		return false, fmt.Errorf("read the protected people: %w", err)
 	}
 	return held, nil

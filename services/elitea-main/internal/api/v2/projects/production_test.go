@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -77,12 +78,12 @@ func TestCurrentProjectListRouteValidatesPeerPrincipalRBACBeforeQuery(t *testing
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
 		queryCalls++
 		if params.UserID != 7 {
-			t.Fatalf("query user = %d, want 7", params.UserID)
+			t.Fatalf("query user = %s, want 7", params.UserID)
 		}
 		return []sqlcgen.ListCurrentUserProjectsRow{}, nil
 	})
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "7" || user.UserID != "7" || user.AuthType != "session" {
+		if user.ID != objectids.UserIDFromTestNumber(7).String() || user.UserID != objectids.UserIDFromTestNumber(7).String() || user.AuthType != "session" {
 			t.Fatalf("forwarded principal = %+v", user)
 		}
 		user.Email = "server-derived@example.test"
@@ -93,7 +94,7 @@ func TestCurrentProjectListRouteValidatesPeerPrincipalRBACBeforeQuery(t *testing
 			t.Fatalf("permission input = user=%+v mode=%q", user, mode)
 		}
 		return auth.PermissionResolution{
-			UserID:      7,
+			UserID:      objectids.UserIDFromTestNumber(7),
 			Permissions: []string{handler.CurrentProjectListPermission},
 		}, nil
 	})
@@ -125,7 +126,7 @@ func TestCurrentProjectListRouteRejectsForgedPeerAndMissingPermission(t *testing
 	})
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	permissions := membershipResolverFunc(func(context.Context, auth.User, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{}}, nil
 	})
 	route, err := handler.NewCurrentProjectListRoute(store, apimw.AuthConfig{
 		PrincipalValidator: principal,

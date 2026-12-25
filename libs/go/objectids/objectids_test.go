@@ -142,6 +142,11 @@ func kinds() []kind {
 		kindOf("BucketID", objectids.ParseBucketID, objectids.BucketIDFromTestNumber),
 		kindOf("NotificationID", objectids.ParseNotificationID, objectids.NotificationIDFromTestNumber),
 		kindOf("FolderID", objectids.ParseFolderID, objectids.FolderIDFromTestNumber),
+		kindOf("ScopeID", objectids.ParseScopeID, objectids.ScopeIDFromTestNumber),
+		kindOf("GroupID", objectids.ParseGroupID, objectids.GroupIDFromTestNumber),
+		kindOf("TokenID", objectids.ParseTokenID, objectids.TokenIDFromTestNumber),
+		kindOf("ScimClientID", objectids.ParseScimClientID, objectids.ScimClientIDFromTestNumber),
+		kindOf("ScimGroupID", objectids.ParseScimGroupID, objectids.ScimGroupIDFromTestNumber),
 	}
 }
 

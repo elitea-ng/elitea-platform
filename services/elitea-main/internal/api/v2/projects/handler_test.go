@@ -5,12 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -49,7 +50,7 @@ func TestGetProjectRequiresAuthenticatedOwningUser(t *testing.T) {
 	for name, user := range map[string]*auth.User{
 		"missing principal":         nil,
 		"non-numeric principal":     {ID: "not-a-user"},
-		"token without owning user": {ID: "17", TokenID: "17", AuthType: "token"},
+		"token without owning user": {ID: objectids.TokenIDFromTestNumber(17).String(), TokenID: objectids.TokenIDFromTestNumber(17).String(), AuthType: "token"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil)
@@ -71,7 +72,7 @@ func TestGetProjectReportsMissingRepositoryAsUnavailable(t *testing.T) {
 	router := setupProjectRouter(nil)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -129,7 +130,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=true", nil),
-		auth.User{ID: "7", UserID: "7", AuthType: "user"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -165,7 +166,7 @@ func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=false&search=Private&offset=2&limit=5", nil),
-		auth.User{ID: "19", UserID: "7", TokenID: "19", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(19).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(19).String(), AuthType: "token"},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -183,7 +184,7 @@ func TestGetProjectDoesNotFabricateFallbackOnQueryFailure(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -209,7 +210,7 @@ func TestGetProjectRejectsUnusableNumericParametersBeforeQuery(t *testing.T) {
 		"/projects/project/default/00000000-0000-0000-0000-000000000001?offset=2147483648",
 	} {
 		t.Run(path, func(t *testing.T) {
-			request := withUser(httptest.NewRequest(http.MethodGet, path, nil), auth.User{ID: "7", UserID: "7"})
+			request := withUser(httptest.NewRequest(http.MethodGet, path, nil), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 			recorder := httptest.NewRecorder()
 
 			router.ServeHTTP(recorder, request)
@@ -236,7 +237,7 @@ func TestGetProjectTreatsANonGUIDPublicProjectLikeAnUnknownOne(t *testing.T) {
 		objectids.ProjectIDFromTestNumber(404).String(),
 	} {
 		request := withUser(httptest.NewRequest(http.MethodGet, "/projects/project/default/"+value, nil),
-			auth.User{ID: "7", UserID: "7"})
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != `[]` {
@@ -300,7 +301,7 @@ func TestGroupWritesAreGated(t *testing.T) {
 		t.Run("no resolver "+write.method+" "+write.path, func(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(write.method, write.path, body()),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()
@@ -359,7 +360,7 @@ func TestQuotaRoutesAreGated(t *testing.T) {
 		t.Run("no resolver "+route.method+" "+route.path, func(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(route.method, route.path, body()),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()

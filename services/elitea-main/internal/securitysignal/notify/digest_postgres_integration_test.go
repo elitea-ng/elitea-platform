@@ -56,7 +56,7 @@ func newClockedDispatcher(t *testing.T, pool *pgxpool.Pool, c *clock, m notify.M
 
 // digestRoute creates a route of the email_digest channel only, to named
 // users, at the default digest hour.
-func digestRoute(t *testing.T, pool *pgxpool.Pool, users ...int64) notify.Route {
+func digestRoute(t *testing.T, pool *pgxpool.Pool, users ...objectids.UserID) notify.Route {
 	t.Helper()
 	route, err := notify.NewStore(pool).CreateRoute(context.Background(), notify.Route{
 		Name: "daily digest", Enabled: true, MinSeverity: securitysignal.SeverityHigh,
@@ -115,7 +115,7 @@ func TestADigestRouteSendsOneDigestADayWithTheRightCounts(t *testing.T) {
 	route := digestRoute(t, pool, a, b)
 	// Named users without the central view: the recipient scope (scope.go)
 	// sends them only the signals of projects they may view.
-	for _, user := range []int64{a, b} {
+	for _, user := range []objectids.UserID{a, b} {
 		grantProjectView(t, pool, user, 7)
 		grantProjectView(t, pool, user, 9)
 	}
@@ -221,8 +221,8 @@ func TestADigestCarriesNoSignalOfARevokedProject(t *testing.T) {
 	}
 
 	// Before the digest hour, both lose the view of project 9.
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $2 AND user_id = ANY($1::bigint[])`,
-		[]int64{a, b}, objectids.ProjectIDFromTestNumber(9)); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $2 AND user_id = ANY($1::uuid[])`,
+		[]objectids.UserID{a, b}, objectids.ProjectIDFromTestNumber(9)); err != nil {
 		t.Fatal(err)
 	}
 	c.Set(time.Date(2026, 12, 7, 8, 5, 0, 0, time.UTC))
@@ -249,11 +249,11 @@ func TestADigestCarriesNoSignalOfARevokedProject(t *testing.T) {
  WHERE route_id = $1 AND recipient_user_id = $2`, route.ID, b); n != 0 {
 		t.Fatalf("b has %d digest rows, want none", n)
 	}
-	for _, user := range []int64{a, b} {
+	for _, user := range []objectids.UserID{a, b} {
 		if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
  WHERE route_id = $1 AND recipient_user_id = $2 AND channel = 'email_digest'
    AND state = 'suppressed' AND suppressed_reason = 'not_recipient'`, route.ID, user); n != 1 {
-			t.Fatalf("user %d: %d deliveries suppressed not_recipient, want 1 (the project 9 signal)", user, n)
+			t.Fatalf("user %s: %d deliveries suppressed not_recipient, want 1 (the project 9 signal)", user, n)
 		}
 	}
 }
@@ -308,7 +308,7 @@ func TestTwoPassesInTheSameHourSendOneDigest(t *testing.T) {
 	}
 
 	// Deleting the person removes their digests and digest deliveries.
-	erased, err := notify.RemoveUsers(ctx, pool, []int64{a})
+	erased, err := notify.RemoveUsers(ctx, pool, []objectids.UserID{a})
 	if err != nil || erased.Digests != 1 {
 		t.Fatalf("RemoveUsers = %+v, %v; want 1 digest removed", erased, err)
 	}
@@ -340,7 +340,7 @@ func TestADigestIsNotSentForAChangedRouteOrAFormerRecipient(t *testing.T) {
 
 	// Before the digest hour: one person leaves the first route, the
 	// second route is disabled.
-	stays.Recipients.UserIDs = []int64{kept}
+	stays.Recipients.UserIDs = []objectids.UserID{kept}
 	if _, err := store.UpdateRoute(ctx, stays); err != nil {
 		t.Fatal(err)
 	}
@@ -361,13 +361,13 @@ func TestADigestIsNotSentForAChangedRouteOrAFormerRecipient(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		route  int64
-		user   int64
+		user   objectids.UserID
 		reason string
 	}{{stays.ID, dropped, notify.SuppressedNotRecipient}, {goes.ID, kept, notify.SuppressedRouteChanged}} {
 		if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
  WHERE route_id = $1 AND recipient_user_id = $2 AND state = 'suppressed' AND suppressed_reason = $3`,
 			tc.route, tc.user, tc.reason); n != 1 {
-			t.Fatalf("route %d user %d: %d deliveries suppressed %s, want 1", tc.route, tc.user, n, tc.reason)
+			t.Fatalf("route %d user %s: %d deliveries suppressed %s, want 1", tc.route, tc.user, n, tc.reason)
 		}
 	}
 

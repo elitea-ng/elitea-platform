@@ -66,7 +66,7 @@ func TestCurrentConfigurationReadServiceEnrichesProjectAndSharedPages(t *testing
 					EliteaTitle: "public_github", Type: "github", Section: "credentials", Shared: true, ProjectID: objectids.ProjectIDFromTestNumber(1),
 				}}, nil
 			default:
-				t.Fatalf("unexpected options project %d", query.ProjectID)
+				t.Fatalf("unexpected options project %s", query.ProjectID)
 				return nil, nil
 			}
 		},

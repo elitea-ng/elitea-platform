@@ -121,7 +121,7 @@ func (handler *currentNotificationEventsHandler) serve(writer http.ResponseWrite
 			return
 		}
 	}
-	release, admitted := handler.admission.acquire(strconv.FormatInt(userID, 10))
+	release, admitted := handler.admission.acquire(userID.String())
 	if !admitted {
 		writer.Header().Set("Retry-After", "2")
 		http.Error(writer, "too many active notification streams", http.StatusTooManyRequests)
@@ -232,9 +232,9 @@ func (handler *currentNotificationEventsHandler) authorize(
 	ctx context.Context,
 	principal auth.User,
 	projectID string,
-) (int64, error) {
+) (objectids.UserID, error) {
 	if handler == nil || handler.permissions == nil {
-		return 0, ErrInvalidCurrentNotificationEventsRoute
+		return objectids.UserID{}, ErrInvalidCurrentNotificationEventsRoute
 	}
 	authorizationContext, cancel := context.WithTimeout(ctx, currentNotificationAuthTimeout)
 	defer cancel()
@@ -244,9 +244,9 @@ func (handler *currentNotificationEventsHandler) authorize(
 		CurrentNotificationEventsMode,
 		projectID,
 	)
-	if err != nil || resolution.UserID <= 0 ||
+	if err != nil || !resolution.UserID.Valid() ||
 		!currentNotificationHasPermission(resolution.Permissions) {
-		return 0, errors.New("notification events are forbidden")
+		return objectids.UserID{}, errors.New("notification events are forbidden")
 	}
 	return resolution.UserID, nil
 }
@@ -297,7 +297,7 @@ type currentNotificationPayload struct {
 	IsSeen    bool                 `json:"is_seen"`
 	ProjectID *objectids.ProjectID `json:"project_id"`
 	Scope     string               `json:"scope"`
-	UserID    int32                `json:"user_id"`
+	UserID    objectids.UserID     `json:"user_id"`
 	Meta      json.RawMessage      `json:"meta"`
 	CreatedAt string               `json:"created_at"`
 	UpdatedAt *string              `json:"updated_at"`
@@ -323,7 +323,7 @@ func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) err
 
 func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificationapp.Event) error {
 	if event.Cursor <= 0 || event.Cursor > math.MaxInt32 || event.UUID == "" ||
-		event.UserID <= 0 || event.EventType == "" ||
+		!event.UserID.Valid() || event.EventType == "" ||
 		event.CreatedAt.IsZero() || len(event.Meta) == 0 || !json.Valid(event.Meta) {
 		return errors.New("invalid current notification event")
 	}

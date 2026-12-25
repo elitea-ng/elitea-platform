@@ -257,7 +257,7 @@ func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, proj
 // answered in. A resumed turn keeps that group (its continuation runs under a
 // new execution id, which `ExecutionID` reports).
 func (r *LocalChildTurnsRepo) ReadChildTurn(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, parentExecutionID, childExecutionID string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, parentExecutionID, childExecutionID string,
 ) (localturn.ChildTurnState, error) {
 	if r == nil || r.pool == nil {
 		return localturn.ChildTurnState{}, localturn.ErrUnavailable

@@ -380,7 +380,7 @@ func resolveSignalActors(ctx context.Context, db RowQuerier, events []Event) err
 			case err != nil:
 				return fmt.Errorf("resolve the actor of %s: %w", events[i].Ref(), err)
 			default:
-				id = strconv.FormatInt(userID, 10)
+				id = userID.String()
 			}
 			resolved[actor.ID] = id
 		}

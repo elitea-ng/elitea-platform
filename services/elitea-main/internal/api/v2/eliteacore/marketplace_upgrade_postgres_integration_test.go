@@ -326,7 +326,7 @@ func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project obj
 type adminResolver struct{}
 
 func (adminResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
 }
 
 // TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend proves the yank notice:
@@ -384,7 +384,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String()})))
 		})
 	})
 	router.Post("/elitea_core/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}", handler.MarketplaceVersionState)

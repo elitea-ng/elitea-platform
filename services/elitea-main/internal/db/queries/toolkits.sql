@@ -54,7 +54,7 @@ WHERE toolkit.id = sqlc.arg(toolkit_id)
         ON access.folder_id = item.folder_id
       WHERE item.entity IN ('toolkit', 'mcp')
         AND item.entity_id = toolkit.id
-        AND access.user_id = sqlc.arg(actor_id)::integer
+        AND access.user_id = sqlc.arg(actor_id)::uuid
         AND access.access_level = 'no_access'
   )
 LIMIT 1;

@@ -18,7 +18,7 @@ const currentConfigurationLifecycleSchemaVersion = 1
 type currentConfigurationLifecycleEnvelope struct {
 	SchemaVersion int                                    `json:"schema_version"`
 	Operation     CurrentConfigurationLifecycleOperation `json:"operation"`
-	ActorID       int32                                  `json:"actor_id"`
+	ActorID       objectids.UserID                       `json:"actor_id"`
 	Before        *currentConfigurationLifecycleSnapshot `json:"before,omitempty"`
 	After         *currentConfigurationLifecycleSnapshot `json:"after,omitempty"`
 }
@@ -34,7 +34,7 @@ type currentConfigurationLifecycleSnapshot struct {
 	Shared        bool                `json:"shared"`
 	StatusOK      bool                `json:"status_ok"`
 	Source        string              `json:"source"`
-	AuthorID      *int32              `json:"author_id"`
+	AuthorID      *objectids.UserID   `json:"author_id"`
 	DataAvailable bool                `json:"data_available"`
 	Data          map[string]any      `json:"data"`
 }

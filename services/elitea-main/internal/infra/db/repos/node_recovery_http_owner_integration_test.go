@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,8 +17,8 @@ import (
 // The HTTP owner fixture is actual frozen request/receipt input, pinned externally.
 func owningHTTPRecordRow(r httpRecoveryRecord) scriptedRow {
 	actorText := ""
-	if r.actorID > 0 {
-		actorText = strconv.FormatInt(r.actorID, 10)
+	if r.actorID.Valid() {
+		actorText = r.actorID.String()
 	}
 	return scriptedRow{values: []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}}
 }

@@ -359,7 +359,7 @@ func (r *WorkspaceStoreRepository) Publish(ctx context.Context, record workspace
 	var (
 		state       string
 		epoch       int64
-		owner       int64
+		owner       objectids.UserID
 		running     *string
 		response    *string
 		hasUpstream bool

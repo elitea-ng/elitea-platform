@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestParseSealedCredentialAcceptsOnlyTheFormat(t *testing.T) {
@@ -79,7 +81,7 @@ func TestSealedDigestRefusesParametersOutsideTheBounds(t *testing.T) {
 }
 
 func TestSealedIssueValidate(t *testing.T) {
-	base := SealedIssue{UserID: 7, At: time.Unix(1, 0)}
+	base := SealedIssue{UserID: objectids.UserIDFromTestNumber(7), At: time.Unix(1, 0)}
 	if err := base.Validate(); err != nil {
 		t.Fatalf("a valid issue: %v", err)
 	}
@@ -87,7 +89,7 @@ func TestSealedIssueValidate(t *testing.T) {
 		t.Fatalf("defaults: level %q, lifetime %s", base.level(), base.lifetime())
 	}
 	for name, mutate := range map[string]func(*SealedIssue){
-		"no person":         func(s *SealedIssue) { s.UserID = 0 },
+		"no person":         func(s *SealedIssue) { s.UserID = objectids.UserIDFromTestNumber(0) },
 		"an unknown level":  func(s *SealedIssue) { s.Level = "owner" },
 		"no time":           func(s *SealedIssue) { s.At = time.Time{} },
 		"366 days":          func(s *SealedIssue) { s.Lifetime = 366 * 24 * time.Hour },

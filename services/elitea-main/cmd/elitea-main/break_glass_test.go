@@ -559,7 +559,7 @@ FROM public.auth_core__user u WHERE lower(u.email) = $1`, adminaccess.ReservedBr
 		t.Fatalf("read the reserved account: %v", err)
 	}
 	if first.stored.UserID != reservedID || roles != 0 || memberships != 0 {
-		t.Fatalf("credential bound to %d (reserved %d); the account holds %d roles and %d memberships",
+		t.Fatalf("credential bound to %s (reserved %d); the account holds %d roles and %d memberships",
 			first.stored.UserID, reservedID, roles, memberships)
 	}
 	if first.stored.Label != "envelope A, safe 2" {
@@ -579,7 +579,7 @@ WHERE event -> 'data' ->> 'action' = 'admin.elevation.credential_issued'
 
 	second := issueThroughCommand(t, pool, dsn, "--unbound", "--ticket", "CHG-12", "--label", "envelope B", "--level", "super_admin")
 	if second.stored.UserID != reservedID || strings.Contains(second.run.stdout, "created the reserved account") {
-		t.Fatalf("the second unbound issue did not reuse account %d: bound to %d\n%s",
+		t.Fatalf("the second unbound issue did not reuse account %d: bound to %s\n%s",
 			reservedID, second.stored.UserID, second.run.stdout)
 	}
 	var accounts int

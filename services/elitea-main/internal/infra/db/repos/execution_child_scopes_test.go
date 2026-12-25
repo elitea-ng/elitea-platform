@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -316,7 +317,7 @@ nodes:
 		t.Fatal(err)
 	}
 	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
-	srcWire, err := scope.NewSourceWire(pn(7), 9, na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +340,7 @@ nodes:
 	input := storage.HTTPActionInput{
 		Payload:             payload,
 		ProjectID:           pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
 		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
@@ -364,7 +365,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   pn(7),
 		ProjectionProjectID: pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -609,7 +610,7 @@ nodes:
 		t.Fatal(err)
 	}
 	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
-	srcWire, err := scope.NewSourceWire(pn(7), 9, na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +637,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   pn(7),
 		ProjectionProjectID: pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -675,7 +676,7 @@ nodes:
 		claimInput: storage.HTTPActionInput{
 			Payload:             payload,
 			ProjectID:           pn(7),
-			ActorID:             9,
+			ActorID:             objectids.UserIDFromTestNumber(9),
 			TenantID:            "tenant-a",
 			ProjectionProjectID: pn(7),
 			ClaimID:             "claim-1",
@@ -745,7 +746,7 @@ nodes:
 		ExecutionID:      execID,
 		Generation:       1,
 		ProjectID:        pn(7),
-		ActorID:          9,
+		ActorID:          objectids.UserIDFromTestNumber(9),
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,
 		SavedChildScope:  &app.ScopeRef{ScopeID: scopeRef.ScopeID, Revision: 1, DigestSHA256: scopeRef.DigestSHA256},
@@ -802,7 +803,7 @@ nodes:
 		t.Fatal(err)
 	}
 	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
-	srcWire, err := scope.NewSourceWire(pn(7), 9, na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -829,7 +830,7 @@ nodes:
 		t.Fatal(err)
 	}
 	childFull := scope.FrozenDefinitionDigest(pn(7), na(21), nv(22), childRaw)
-	childSrcWire, err := scope.NewSourceWire(pn(7), 9, na(21), nv(22), childRaw)
+	childSrcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(21), nv(22), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -853,7 +854,7 @@ nodes:
 	input := storage.HTTPActionInput{
 		Payload:             payload,
 		ProjectID:           pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
 		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
@@ -879,7 +880,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   pn(7),
 		ProjectionProjectID: pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -1061,7 +1062,7 @@ nodes:
 			t.Fatal(err)
 		}
 		full := scope.FrozenDefinitionDigest(pn(7), na(appID), nv(verID), raw)
-		srcWire, err := scope.NewSourceWire(pn(7), 9, na(appID), nv(verID), raw)
+		srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(appID), nv(verID), raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1096,7 +1097,7 @@ nodes:
 	})
 	childSrcRef := childSrcWire.Reference()
 
-	rootSrcWire, err := scope.NewSourceWire(pn(7), 9, na(11), nv(12), parentRaw)
+	rootSrcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), parentRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1118,7 +1119,7 @@ nodes:
 	input := storage.HTTPActionInput{
 		Payload:             payload,
 		ProjectID:           pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
 		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
@@ -1141,7 +1142,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   pn(7),
 		ProjectionProjectID: pn(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",

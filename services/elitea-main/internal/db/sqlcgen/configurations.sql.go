@@ -29,9 +29,9 @@ WHERE project_id = $1
   -- ` + "`" + `environment_settings_seed.py` + "`" + `).
   AND (
       configuration.shared = true
-      OR $6::integer = 0
+      OR $6 = 0
       OR configuration.author_id IS NULL
-      OR configuration.author_id = $6::integer
+      OR configuration.author_id = $6
   )
 `
 
@@ -41,7 +41,7 @@ type CountCurrentConfigurationsParams struct {
 	Types      []string            `db:"types" json:"types"`
 	Sections   []string            `db:"sections" json:"sections"`
 	LabelQuery string              `db:"label_query" json:"label_query"`
-	ViewerID   int32               `db:"viewer_id" json:"viewer_id"`
+	ViewerID   interface{}         `db:"viewer_id" json:"viewer_id"`
 }
 
 func (q *Queries) CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error) {
@@ -401,7 +401,7 @@ INSERT INTO configuration (
     $10::boolean,
     $11::text,
     $12::text,
-    $13::integer,
+    $13,
     now() AT TIME ZONE 'UTC'
 )
 RETURNING id,
@@ -436,7 +436,7 @@ type InsertCurrentConfigurationParams struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
 }
 
 type InsertCurrentConfigurationRow struct {
@@ -644,9 +644,9 @@ WHERE configuration.project_id = $1
   -- identical or the page total stops describing the page (#922).
   AND (
       configuration.shared = true
-      OR $6::integer = 0
+      OR $6 = 0
       OR configuration.author_id IS NULL
-      OR configuration.author_id = $6::integer
+      OR configuration.author_id = $6
   )
 ORDER BY
   (social_pins.id IS NOT NULL) DESC,
@@ -694,7 +694,7 @@ type ListCurrentConfigurationsParams struct {
 	Types      []string             `db:"types" json:"types"`
 	Sections   []string             `db:"sections" json:"sections"`
 	LabelQuery string               `db:"label_query" json:"label_query"`
-	ViewerID   int32                `db:"viewer_id" json:"viewer_id"`
+	ViewerID   interface{}          `db:"viewer_id" json:"viewer_id"`
 	SortOrder  string               `db:"sort_order" json:"sort_order"`
 	SortBy     string               `db:"sort_by" json:"sort_by"`
 	OffsetRows int32                `db:"offset_rows" json:"offset_rows"`

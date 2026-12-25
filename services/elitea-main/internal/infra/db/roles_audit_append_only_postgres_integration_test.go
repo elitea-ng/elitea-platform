@@ -18,15 +18,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 )
 
-func insertAuditAsApp(t *testing.T, ctx context.Context, d twoRoleDatabase, at time.Time, action string, userID *int64, email *string) int64 {
+func insertAuditAsApp(t *testing.T, ctx context.Context, d twoRoleDatabase, at time.Time, action string, userID *objectids.UserID, email *string) int64 {
 	t.Helper()
 	var id int64
 	if err := d.app.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action, user_id, user_email)
+INSERT INTO centry.audit_events (timestamp, event_type, action, user_guid, user_email)
 VALUES ($1, 'admin_task', $2, $3, $4) RETURNING id`, at, action, userID, email).Scan(&id); err != nil {
 		t.Fatalf("insert audit row %q as the app role: %v", action, err)
 	}
@@ -46,6 +47,7 @@ func requireAppendOnly(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 		"DELETE FROM elitea_runtime.audit_events_chain_erasures",
 		"DELETE FROM elitea_runtime.audit_events_erasure_pending",
 		"INSERT INTO elitea_runtime.audit_events_erasure_pending (user_id) VALUES (42)",
+		"INSERT INTO elitea_runtime.audit_events_erasure_pending_guid (user_guid) VALUES ('00000000-0000-0000-0000-000000000042')",
 	} {
 		requireRefused(t, ctx, d.app, statement)
 	}
@@ -60,7 +62,7 @@ func TestTheAuditTablesAreAppendOnlyForTheAppRole(t *testing.T) {
 
 	now := time.Now().UTC()
 	old := now.Add(-400 * 24 * time.Hour)
-	userID := int64(777001)
+	userID := objectids.UserIDFromTestNumber(777001)
 	email := "erased-person@example.test"
 
 	// Inserted and read as the app role; the chain trigger, which now runs
@@ -83,7 +85,7 @@ SELECT count(*) FROM elitea_runtime.audit_events_chain WHERE audit_id = ANY ($1)
 
 	t.Run("cannot call the owner functions it was not granted", func(t *testing.T) {
 		for _, statement := range []string{
-			"SELECT elitea_runtime.audit_events_erase_rows(ARRAY[1::bigint], ARRAY['x@example.test'])",
+			"SELECT elitea_runtime.audit_events_erase_rows(ARRAY['00000000-0000-0000-0000-000000000001'::uuid], ARRAY['x@example.test'])",
 			"SELECT elitea_runtime.audit_tables_append_only('" + d.appRole + "')",
 			"SELECT elitea_runtime.grant_app_role_dml('" + d.appRole + "')",
 		} {
@@ -248,8 +250,8 @@ func TestTheRetentionFunctionFollowsTheSavedPolicy(t *testing.T) {
 		t.Helper()
 		if _, err := d.owner.Exec(ctx, `
 INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-VALUES ('admin_audit', 'platform', $1, 1)
-ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = EXCLUDED.max_age_days, updated_by = 1`, maxDays); err != nil {
+VALUES ('admin_audit', 'platform', $1, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = EXCLUDED.max_age_days, updated_by = '00000000-0000-0000-0000-000000000001'`, maxDays); err != nil {
 			t.Fatalf("save the policy: %v", err)
 		}
 	}

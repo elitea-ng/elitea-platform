@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,17 +56,17 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 	ctx := context.Background()
 	statements := []string{
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(1, 'ada@example.com', 'Ada'), (2, 'plain@example.com', 'Plain'),
-			(3, 'system_user_7@centry.user', 'System')`,
+			('00000000-0000-0000-0000-000000000001', 'ada@example.com', 'Ada'), ('00000000-0000-0000-0000-000000000002', 'plain@example.com', 'Plain'),
+			('00000000-0000-0000-0000-000000000003', 'system_user_7@centry.user', 'System')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(5, 'admin', 'administration'), (6, 'editor', 'developer')`,
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 5), (1, 6), (3, 5)`,
+			('00000000-0000-0000-0000-000000000005', 'admin', 'administration'), ('00000000-0000-0000-0000-000000000006', 'editor', 'developer')`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006'), ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000005')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
-			(6, '` + credentialFixtureDeveloperPermission + `')`,
+			('00000000-0000-0000-0000-000000000006', '` + credentialFixtureDeveloperPermission + `')`,
 	}
 	for _, name := range credentialFixtureAdminSet {
 		statements = append(statements,
-			`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES (5, '`+name+`')`)
+			`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES ('00000000-0000-0000-0000-000000000005', '`+name+`')`)
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -78,23 +77,23 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 }
 
 // token inserts a token row of owner with access and scopes and returns its id.
-func (f credentialFixture) token(t *testing.T, owner int, access string, scopes ...string) string {
+func (f credentialFixture) token(t *testing.T, owner uint64, access string, scopes ...string) string {
 	t.Helper()
 	if scopes == nil {
 		scopes = []string{}
 	}
-	var id int
+	var id objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access, admin_scopes)
 VALUES (gen_random_uuid()::text, $1, 'credential-kind', $2, $3) RETURNING id`,
-		owner, access, scopes).Scan(&id); err != nil {
+		objectids.UserIDFromTestNumber(owner), access, scopes).Scan(&id); err != nil {
 		t.Fatalf("seed a %s token of user %d: %v", access, owner, err)
 	}
-	return strconv.Itoa(id)
+	return id.String()
 }
 
-func credentialPrincipal(kind auth.CredentialKind, owner int, tokenID string) auth.User {
-	id := strconv.Itoa(owner)
+func credentialPrincipal(kind auth.CredentialKind, owner uint64, tokenID string) auth.User {
+	id := objectids.UserIDFromTestNumber(owner).String()
 	authType := "token"
 	if tokenID == "" {
 		authType = "session"
@@ -155,7 +154,7 @@ func TestAScopedTokenLosesAScopeItsOwnerLoses(t *testing.T) {
 		[]string{adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage})
 
 	if _, err := f.pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__user_role WHERE user_id = 1 AND role_id = 5`); err != nil {
+		`DELETE FROM public.auth_core__user_role WHERE user_id = '00000000-0000-0000-0000-000000000001' AND role_id = '00000000-0000-0000-0000-000000000005'`); err != nil {
 		t.Fatalf("take the admin role away: %v", err)
 	}
 	wantSet(t, "the scoped token after its owner lost admin", f.administration(t, principal).Permissions, nil)
@@ -171,7 +170,7 @@ func TestANoneTokenGainsNothingWhenItsOwnerBecomesAdmin(t *testing.T) {
 	wantSet(t, "the plain user's token", f.administration(t, principal).Permissions, nil)
 
 	if _, err := f.pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (2, 5)`); err != nil {
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005')`); err != nil {
 		t.Fatalf("give the owner admin: %v", err)
 	}
 	wantSet(t, "the owner's session after it became admin",
@@ -185,12 +184,12 @@ func TestANativeSessionKeepsOnlyTheNativeClientNames(t *testing.T) {
 	f := newCredentialFixture(t)
 	// The device anchor: a token row with no uuid (ADR-0025), `none` as 0265
 	// leaves it. The native rule does not read admin_access.
-	var anchor int
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(), `
-INSERT INTO public.auth_core__token (user_id, name) VALUES (1, 'device') RETURNING id`).Scan(&anchor); err != nil {
+INSERT INTO public.auth_core__token (user_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'device') RETURNING id`).Scan(&anchor); err != nil {
 		t.Fatalf("seed the device anchor: %v", err)
 	}
-	principal := credentialPrincipal(auth.CredentialKindNative, 1, strconv.Itoa(anchor))
+	principal := credentialPrincipal(auth.CredentialKindNative, 1, anchor.String())
 	principal.NativeClientID = "desktop"
 	wantSet(t, "a native session of an admin", f.administration(t, principal).Permissions,
 		[]string{adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents})
@@ -210,11 +209,11 @@ func TestARunTokenAndASystemTokenResolveNothing(t *testing.T) {
 func TestTheZeroKindResolvesNothingAndTheDeveloperModeIsUnchanged(t *testing.T) {
 	f := newCredentialFixture(t)
 	wantSet(t, "a principal no authenticating site built",
-		f.administration(t, auth.User{ID: "1", UserID: "1"}).Permissions, nil)
+		f.administration(t, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}).Permissions, nil)
 
 	none := f.token(t, 1, legacyrbac.TokenAdminAccessNone)
 	for _, principal := range []auth.User{
-		{ID: "1", UserID: "1"},
+		{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
 		credentialPrincipal(auth.CredentialKindSession, 1, ""),
 		credentialPrincipal(auth.CredentialKindToken, 1, none),
 		credentialPrincipal(auth.CredentialKindRun, 1, none),
@@ -257,9 +256,9 @@ func TestOnlyABrowserSessionWithARowCanHoldAnElevation(t *testing.T) {
 type runTokenOf struct{ anchor string }
 
 func (v runTokenOf) ValidateRunToken(context.Context, string, string) (auth.User, runtoken.Binding, error) {
-	return auth.User{ID: "1", UserID: "1", TokenID: v.anchor, AuthType: "token",
+	return auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: v.anchor, AuthType: "token",
 			CredentialKind: auth.CredentialKindRun},
-		runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: 1}, nil
+		runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: objectids.UserIDFromTestNumber(1)}, nil
 }
 
 type passThroughPrincipals struct{}

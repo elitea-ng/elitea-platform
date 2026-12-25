@@ -42,11 +42,11 @@ SELECT confdeltype::text FROM pg_constraint
 			if err := pool.QueryRow(ctx, tq(`
 WITH conversation AS (
     INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, source, created_at)
-    VALUES ('run', 7, $1, now() AT TIME ZONE 'UTC')
+    VALUES ('run', '00000000-0000-0000-0000-000000000007', $1, now() AT TIME ZONE 'UTC')
     RETURNING id
 ), participants AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 7}'), (gen_random_uuid(), 'application', '{"id": 21}')
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'), (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000021"}')
     RETURNING id
 ), mappings AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)

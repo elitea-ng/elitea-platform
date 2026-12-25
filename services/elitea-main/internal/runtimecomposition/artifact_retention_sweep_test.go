@@ -47,7 +47,7 @@ func newArtifactRetentionSweepFixtureWithGrants(t *testing.T) (
 	t.Helper()
 	objects := &artifactRetentionFakeObjectsRepo{}
 	buckets := &artifactRetentionFakeBucketsRepo{buckets: map[int64]repos.BucketRow{}, notFoundIDs: map[int64]bool{}}
-	notifier := &artifactRetentionFakeNotifier{ownerByProject: map[objectids.ProjectID]int64{}}
+	notifier := &artifactRetentionFakeNotifier{ownerByProject: map[objectids.ProjectID]objectids.UserID{}}
 	grants := &artifactRetentionFakeGrantsRepo{}
 	store := &artifactRetentionFakeStore{existing: map[string]bool{}, failKeys: map[string]bool{}}
 	sweep, err := newArtifactRetentionSweep(objects, buckets, notifier, grants, store)
@@ -203,7 +203,7 @@ func TestArtifactRetentionSweepNotifiesExpiringBucketsAndMarksThemNotified(t *te
 	buckets.needingNotice = []repos.BucketRow{
 		{ID: 5, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports", ExpiresAt: &expiresAt},
 	}
-	notifier.ownerByProject[objectids.ProjectIDFromTestNumber(100)] = 777
+	notifier.ownerByProject[objectids.ProjectIDFromTestNumber(100)] = objectids.UserIDFromTestNumber(777)
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
 	if err != nil || outcome != schedulingapp.OutcomeLocalCompleted {
@@ -213,7 +213,7 @@ func TestArtifactRetentionSweepNotifiesExpiringBucketsAndMarksThemNotified(t *te
 		t.Fatalf("expected exactly 1 notify call, got %d", len(notifier.notifyCalls))
 	}
 	call := notifier.notifyCalls[0]
-	if call.projectID != objectids.ProjectIDFromTestNumber(100) || call.userID != 777 || call.bucketID != 5 || !call.expiresAt.Equal(expiresAt) {
+	if call.projectID != objectids.ProjectIDFromTestNumber(100) || call.userID != objectids.UserIDFromTestNumber(777) || call.bucketID != 5 || !call.expiresAt.Equal(expiresAt) {
 		t.Fatalf("unexpected notify call: %+v", call)
 	}
 	if len(buckets.markedNotified) != 1 || buckets.markedNotified[0] != 5 {
@@ -507,24 +507,25 @@ func (r *artifactRetentionFakeBucketsRepo) ListProjectIDsWithBuckets(_ context.C
 }
 
 type artifactRetentionNotifyCall struct {
-	projectID        objectids.ProjectID
-	userID, bucketID int64
-	expiresAt        time.Time
+	projectID objectids.ProjectID
+	userID    objectids.UserID
+	bucketID  int64
+	expiresAt time.Time
 }
 
 type artifactRetentionFakeNotifier struct {
 	mu             sync.Mutex
-	ownerByProject map[objectids.ProjectID]int64
+	ownerByProject map[objectids.ProjectID]objectids.UserID
 	notifyCalls    []artifactRetentionNotifyCall
 }
 
-func (n *artifactRetentionFakeNotifier) ProjectOwnerUserID(_ context.Context, projectID objectids.ProjectID) (int64, error) {
+func (n *artifactRetentionFakeNotifier) ProjectOwnerUserID(_ context.Context, projectID objectids.ProjectID) (objectids.UserID, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.ownerByProject[projectID], nil
 }
 
-func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID objectids.ProjectID, userID int64, bucketID int64, expiresAt time.Time) error {
+func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.notifyCalls = append(n.notifyCalls, artifactRetentionNotifyCall{projectID, userID, bucketID, expiresAt})

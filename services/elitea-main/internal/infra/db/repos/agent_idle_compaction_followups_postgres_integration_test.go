@@ -52,12 +52,12 @@ func governIdleHarness(t *testing.T, h *idleHarness) {
 	h.exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '100', '200')`, idleBindingExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, idleBindingExternal)
 	h.exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		idleBindingID, bytes.Repeat([]byte{9}, 32), idleBindingExternal, revision.ID)
 }
 
@@ -182,7 +182,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 	users, _, err := repo.GetUserActivity(ctx, params)
 	require.NoError(t, err)
 	require.Len(t, users, 1)
-	require.Equal(t, "7", users[0].UserID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", users[0].UserID)
 
 	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	require.NoError(t, err)

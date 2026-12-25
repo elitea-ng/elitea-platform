@@ -72,7 +72,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 				gotOwnerID, gotName, gotExpires = input.OwnerID, input.Name, input.Expires
 				gotProjectID = input.ProjectID
 				return tokenRecord{
-					ID:      11,
+					ID:      objectids.TokenIDFromTestNumber(11),
 					UUID:    stringAddress(tokenUUID),
 					Expires: input.Expires,
 					UserID:  input.OwnerID,
@@ -186,7 +186,7 @@ func TestTokenCreateDistinguishesMissingAndExplicitNullName(t *testing.T) {
 					if input.Name != nil || input.Expires != nil {
 						t.Fatalf("name = %v, expires = %v; want explicit nulls", input.Name, input.Expires)
 					}
-					return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
+					return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
 				},
 			},
 		}
@@ -216,7 +216,7 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				gotProjectID = input.ProjectID
 				return tokenRecord{
-					ID:        11,
+					ID:        objectids.TokenIDFromTestNumber(11),
 					UUID:      stringAddress(tokenUUID),
 					UserID:    input.OwnerID,
 					Name:      input.Name,
@@ -261,7 +261,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 				tokens: tokenRepositoryStub{
 					createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 						seen, gotProjectID = true, input.ProjectID
-						return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
+						return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
 					},
 				},
 			}
@@ -271,7 +271,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 				t.Fatalf("status = %d, create called = %v, body = %s", rec.Code, seen, rec.Body.String())
 			}
 			if gotProjectID != nil {
-				t.Fatalf("repository project = %d, want unbound", *gotProjectID)
+				t.Fatalf("repository project = %s, want unbound", *gotProjectID)
 			}
 			var response map[string]json.RawMessage
 			if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
@@ -372,12 +372,12 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
-					{ID: 12, UUID: stringAddress(tokenUUID), UserID: ownerID},
+					{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
+					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
 			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
-				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
 	}
@@ -435,7 +435,7 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				gotOwnerID = ownerID
-				return []tokenRecord{{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, Name: stringAddress("ci-token")}}, nil
+				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, Name: stringAddress("ci-token")}}, nil
 			},
 		},
 	}
@@ -463,7 +463,7 @@ func TestTokenListPreservesNullableCurrentBaselineMetadata(t *testing.T) {
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
-				return []tokenRecord{{ID: 11, UserID: ownerID}}, nil
+				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UserID: ownerID}}, nil
 			},
 		},
 	}
@@ -572,7 +572,7 @@ func (s scopeResolver) ResolvePermissions(_ context.Context, _ identity.User, mo
 	if s.err != nil {
 		return identity.PermissionResolution{}, s.err
 	}
-	resolution := identity.PermissionResolution{UserID: 7, Permissions: s.set}
+	resolution := identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: s.set}
 	if s.elevated {
 		resolution.ElevationID = "0b9f7e8a-3c2d-4e1f-9a8b-7c6d5e4f3a2b"
 	}
@@ -645,13 +645,13 @@ func scopeHandler(resolver identity.PermissionResolver, out *scopeOutcome) *Hand
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				copied := input
 				out.created = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress(scopeTokenUUID), UserID: input.OwnerID,
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(scopeTokenUUID), UserID: input.OwnerID,
 					Name: input.Name, Admin: input.Admin}, nil
 			},
 			setFunc: func(_ context.Context, update tokenAdminAccessUpdate) (tokenRecord, error) {
 				copied := update
 				out.set = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress(update.UUID), UserID: update.OwnerID, Admin: update.Admin}, nil
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(update.UUID), UserID: update.OwnerID, Admin: update.Admin}, nil
 			},
 		},
 	}
@@ -890,7 +890,7 @@ func TestTokenSetAdminScopesReplacesUnderTheSameRules(t *testing.T) {
 	if got.status != http.StatusOK || got.set == nil {
 		t.Fatalf("status %d: %s", got.status, got.body)
 	}
-	if got.set.OwnerID != 7 || got.set.UUID != scopeTokenUUID || got.set.OnChange == nil ||
+	if got.set.OwnerID != objectids.UserIDFromTestNumber(7) || got.set.UUID != scopeTokenUUID || got.set.OnChange == nil ||
 		strings.Join(got.set.Admin.Scopes, ",") != "access.roles.view,admin.auth.users" {
 		t.Fatalf("update %+v, want the sorted, de-duplicated scopes of user 7's token with its event hook", got.set)
 	}

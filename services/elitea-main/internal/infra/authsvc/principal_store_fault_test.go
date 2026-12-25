@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -31,18 +32,18 @@ func TestValidatePrincipalMarksAStoreFaultAsUnavailable(t *testing.T) {
 	}{
 		{
 			name:      "user",
-			principal: auth.User{ID: "7", UserID: "7", AuthType: "user"},
+			principal: auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"},
 			queries: principalQueriesStub{
-				activeUser: func(context.Context, int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+				activeUser: func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 					return sqlcgen.GetActiveUserPrincipalByIDRow{}, errPoolTimeout
 				},
 			},
 		},
 		{
 			name:      "token",
-			principal: auth.User{ID: "42", TokenID: "42", UserID: "7", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "token"},
 			queries: principalQueriesStub{
-				activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+				activePAT: func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 					return sqlcgen.GetActivePATPrincipalByIDRow{}, errPoolTimeout
 				},
 			},
@@ -73,13 +74,13 @@ func TestValidatePrincipalKeepsNoRowsInactive(t *testing.T) {
 	t.Parallel()
 
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activeUser: func(context.Context, int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+		activeUser: func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 			return sqlcgen.GetActiveUserPrincipalByIDRow{}, pgx.ErrNoRows
 		},
 	}}
 
 	_, err := validator.ValidatePrincipal(context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "user"})
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"})
 
 	if !errors.Is(err, ErrPrincipalInactive) {
 		t.Fatalf("error = %v, want ErrPrincipalInactive", err)

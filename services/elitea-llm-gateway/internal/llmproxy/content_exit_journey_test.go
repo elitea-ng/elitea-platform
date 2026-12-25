@@ -56,8 +56,8 @@ var journeyAgent = objectids.ApplicationIDFromTestNumber(9001)
 
 const (
 	journeyProject  = "00000000-0000-0000-0000-000000000042"
-	journeyUploader = "736251421" // user A, who uploaded the attachment
-	journeyReader   = "736251437" // user B, who reads it in a run
+	journeyUploader = "00000000-0000-0000-0000-000736251421" // user A, who uploaded the attachment
+	journeyReader   = "00000000-0000-0000-0000-000736251437" // user B, who reads it in a run
 )
 
 // journeyAgents resolves every run to the journey's agent, as the

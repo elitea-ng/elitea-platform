@@ -18,14 +18,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
 
-func reanchorUser(t *testing.T, pool *pgxpool.Pool) int64 {
+func reanchorUser(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('anchor@example.test', 'anchor') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -166,7 +167,7 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 		if err := VerifyLink(public, links[0], d); err != nil {
 			t.Fatalf("sink %s: the link does not verify: %v", sink.name, err)
 		}
-		if d.AcknowledgedBy != strconv.FormatInt(user, 10) || d.BreakSequence != planted || d.AcknowledgedAtSequence != ack {
+		if d.AcknowledgedBy != user.String() || d.BreakSequence != planted || d.AcknowledgedAtSequence != ack {
 			t.Fatalf("sink %s: link details %+v", sink.name, d)
 		}
 	}

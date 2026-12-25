@@ -15,7 +15,7 @@ import (
 type RunReadEvent struct {
 	ProjectID objectids.ProjectID
 	RunID     int64
-	Actor     int64
+	Actor     objectids.UserID
 	ConsentID int64
 	Mode      string
 }
@@ -24,7 +24,7 @@ type RunReadEvent struct {
 type TurnViewEvent struct {
 	ProjectID        objectids.ProjectID
 	RunID            int64
-	Viewer           int64
+	Viewer           objectids.UserID
 	ConversationUUID string
 }
 

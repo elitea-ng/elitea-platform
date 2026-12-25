@@ -406,7 +406,7 @@ func (h *Handler) auditSinksReady(w http.ResponseWriter) bool {
 
 func sinkActor(r *http.Request) auditexport.SinkActor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
 			return auditexport.SinkActor{UserID: id}
 		}
 	}

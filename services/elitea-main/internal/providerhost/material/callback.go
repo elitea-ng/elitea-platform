@@ -19,8 +19,8 @@ import (
 // with. Satisfied by v2auth.CallbackTokenMinter through each facade's adapter;
 // narrowed to what a rewrite uses so a facade's tests need no database.
 type Minter interface {
-	Mint(ctx context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error)
-	Revoke(ctx context.Context, ownerID int64, tokenUUID string) error
+	Mint(ctx context.Context, ownerID objectids.UserID, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error)
+	Revoke(ctx context.Context, ownerID objectids.UserID, tokenUUID string) error
 }
 
 // Grant is one minted bearer.
@@ -194,7 +194,7 @@ func Revoke(
 	ctx context.Context,
 	minter Minter,
 	logger *slog.Logger,
-	ownerID int64,
+	ownerID objectids.UserID,
 	tokenUUID string,
 ) {
 	if minter == nil || tokenUUID == "" {

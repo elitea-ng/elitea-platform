@@ -179,7 +179,7 @@ func TestProxy_BindsVerifiedExecutionIDAsSupportRef(t *testing.T) {
 	// Even when middleware already stamped a random sr-*, verified execution_id binds support_ref.
 	ctx := faults.WithSupportRef(req.Context(), "sr-random-middleware")
 	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: pid(7)})
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "11"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000011"})
 
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, req.WithContext(ctx))

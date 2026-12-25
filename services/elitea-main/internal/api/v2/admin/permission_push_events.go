@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -91,7 +92,7 @@ func (p pushChanges) changedPermissionsByRole(
 // appendPushEvents appends the summary event of every role the push changed,
 // in role name order, in tx. mode is "default" for Apply to Projects.
 func (h *Handler) appendPushEvents(
-	ctx context.Context, tx pgx.Tx, r *http.Request, actorUserID int64, target, mode string, changes pushChanges,
+	ctx context.Context, tx pgx.Tx, r *http.Request, actorUserID objectids.UserID, target, mode string, changes pushChanges,
 ) error {
 	roles := make([]string, 0, len(changes))
 	for role := range changes {

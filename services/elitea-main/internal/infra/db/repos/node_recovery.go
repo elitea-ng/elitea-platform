@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -51,7 +50,7 @@ func checkRecoveryPermission(ctx context.Context, tx sqlExecutor, selector app.S
 		return app.ErrNotAllowed
 	}
 	result, err := legacyrbac.NewTransactionResolver(e.queryer).ResolvePermissions(ctx,
-		auth.User{UserID: strconv.FormatInt(selector.ActorUserID, 10)}, auth.PermissionModeDefault, selector.ProjectID.String())
+		auth.User{UserID: selector.ActorUserID.String()}, auth.PermissionModeDefault, selector.ProjectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return app.ErrNotAllowed
 	}
@@ -92,12 +91,12 @@ JOIN elitea_runtime.command_outbox command USING(execution_id,generation)
 JOIN centry.project project ON project.id=j.resource_project_id
 WHERE response.uuid=$1::uuid AND j.tenant_id=$2::uuid::text
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
- AND j.actor_id=$3::bigint::text AND j.capability_id=binding.capability_id
+ AND j.actor_id=$3::uuid::text AND j.capability_id=binding.capability_id
  AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
  AND j.state='RUNNING' AND j.desired_state IN ('SUSPENDED','RUNNING')
  AND project.suspended=FALSE AND command.retired_at IS NULL
  AND command.authority_granted_at IS NOT NULL AND command.deadline>clock_timestamp()
- AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND author.entity_meta->>'id'= $3::bigint::text))
+ AND (conversation.author_id=$3 OR author.entity_meta->>'id' = $3::uuid::text)
  AND NOT EXISTS(SELECT 1 FROM elitea_runtime.output_inbox terminal WHERE terminal.execution_id=j.execution_id AND terminal.generation=j.generation)
 FOR NO KEY UPDATE OF j FOR UPDATE OF command,response,conversation`, selector.ResponseMessageID, selector.ProjectID, selector.ActorUserID).
 		Scan(&scope.executionID, &scope.generation, &scope.desired)
@@ -255,7 +254,7 @@ WHERE execution_id=$1 AND generation=$2 AND activation_id=$3 AND journal_revisio
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.node_recovery_control_outbox
 (execution_id,generation,activation_id,expected_revision,request_id,request_json,action_json,actor_id)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, scope.executionID, scope.generation, request.ActivationID, int64(request.ExpectedRevision), request.RequestID, requestBytes, actionBytes, strconv.FormatInt(submission.ActorUserID, 10))
+VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, scope.executionID, scope.generation, request.ActivationID, int64(request.ExpectedRevision), request.RequestID, requestBytes, actionBytes, submission.ActorUserID.String())
 		if err != nil {
 			return err
 		}
@@ -272,7 +271,7 @@ WHERE execution_id=$1 AND generation=$2 AND activation_id=$3 AND journal_revisio
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO elitea_runtime.node_recovery_audit
 (execution_id,generation,request_id,transition,actor_id,activation_id,journal_revision)
-VALUES($1,$2,$3,'AUTHORIZED',$4,$5,$6)`, scope.executionID, scope.generation, request.RequestID, strconv.FormatInt(submission.ActorUserID, 10), request.ActivationID, int64(request.ExpectedRevision))
+VALUES($1,$2,$3,'AUTHORIZED',$4,$5,$6)`, scope.executionID, scope.generation, request.RequestID, submission.ActorUserID.String(), request.ActivationID, int64(request.ExpectedRevision))
 		if err != nil {
 			return err
 		}

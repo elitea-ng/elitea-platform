@@ -51,7 +51,7 @@ func (f *fakeAgentMemorySink) ForgetAgentMemory(_ context.Context, _ AgentMemory
 func agentMemoryService(t *testing.T, sink *fakeAgentMemorySink, conversation string) *RuntimeAgentMemoryService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: conversation}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: conversation}, nil
 	})
 	service, err := NewRuntimeAgentMemoryService(authorizer, sink)
 	if err != nil {
@@ -62,8 +62,8 @@ func agentMemoryService(t *testing.T, sink *fakeAgentMemorySink, conversation st
 
 func attendedRun() AgentMemoryRun {
 	return AgentMemoryRun{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: 3, ConversationUUID: "c-1",
-		Settings: agentmemory.DefaultNew, Attended: true, Present: map[int64]string{3: "Dana"},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: objectids.UserIDFromTestNumber(3), ConversationUUID: "c-1",
+		Settings: agentmemory.DefaultNew, Attended: true, Present: map[objectids.UserID]string{objectids.UserIDFromTestNumber(3): "Dana"},
 	}
 }
 
@@ -132,7 +132,7 @@ func TestRuntimeAgentMemoryRememberRefusals(t *testing.T) {
 	run := attendedRun()
 	run.Tainted = true
 	sink := &fakeAgentMemorySink{run: run}
-	if _, err := agentMemoryService(t, sink, "c-1").Remember(ctx, claim, RuntimeAgentMemoryRememberRequest{Kind: "preference", Content: "bullets", AboutUser: true}); err != nil || sink.writes[0].SubjectUserID != 3 {
+	if _, err := agentMemoryService(t, sink, "c-1").Remember(ctx, claim, RuntimeAgentMemoryRememberRequest{Kind: "preference", Content: "bullets", AboutUser: true}); err != nil || sink.writes[0].SubjectUserID != objectids.UserIDFromTestNumber(3) {
 		t.Fatalf("tainted write about the person: %v %+v", err, sink.writes)
 	}
 	// An opted-out subject is a refusal, not an outage.
@@ -146,8 +146,8 @@ func TestRuntimeAgentMemoryRecallHonoursPresence(t *testing.T) {
 	now := time.Now()
 	sink := &fakeAgentMemorySink{run: attendedRun(), active: []agentmemory.Candidate{
 		{ID: 1, Kind: agentmemory.KindFact, Content: "uses pnpm", UpdatedAt: now},
-		{ID: 2, Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: 3, UpdatedAt: now},
-		{ID: 3, Kind: agentmemory.KindPreference, Content: "Lee wants prose", SubjectUserID: 9, UpdatedAt: now},
+		{ID: 2, Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: objectids.UserIDFromTestNumber(3), UpdatedAt: now},
+		{ID: 3, Kind: agentmemory.KindPreference, Content: "Lee wants prose", SubjectUserID: objectids.UserIDFromTestNumber(9), UpdatedAt: now},
 	}}
 	got, err := agentMemoryService(t, sink, "c-1").Recall(context.Background(), ContentClaim{ExecutionID: "e-1"}, RuntimeAgentMemoryRecallRequest{Query: "wants"})
 	if err != nil {

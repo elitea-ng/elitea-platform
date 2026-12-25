@@ -493,7 +493,7 @@ func TestStreamContext_PreservesIdentityValues(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil, WithStreamGrace(DefaultStreamGrace))
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader("{}"))
 	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000004242")
-	req.Header.Set(headerUserID, "user-7")
+	req.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
 
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 	ctx, sc, ok := h.newStreamContext(httptest.NewRecorder(), req.WithContext(reqCtx))
@@ -505,7 +505,7 @@ func TestStreamContext_PreservesIdentityValues(t *testing.T) {
 	if got, _ := ctx.Value(schemas.BifrostContextKeyVirtualKey).(string); got != "00000000-0000-0000-0000-000000004242" {
 		t.Errorf("virtual key = %q, want 00000000-0000-0000-0000-000000004242 (per-project credentials resolve from this)", got)
 	}
-	if got, _ := ctx.Value(schemas.BifrostContextKeyUserID).(string); got != "user-7" { //nolint:staticcheck // SA1019: the key the handler sets
+	if got, _ := ctx.Value(schemas.BifrostContextKeyUserID).(string); got != "00000000-0000-0000-0000-000000000007" { //nolint:staticcheck // SA1019: the key the handler sets
 		t.Errorf("user id = %q, want user-7", got)
 	}
 	// The whole point: the request's cancellation must NOT reach it. Fire the

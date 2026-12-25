@@ -358,7 +358,7 @@ func TestAdmitPipelineChildren(t *testing.T) {
 }
 
 type principalStub struct {
-	userID int64
+	userID objectids.UserID
 	err    error
 	calls  *atomic.Int64
 }
@@ -374,7 +374,7 @@ func (s principalStub) RunPrincipal(context.Context, *runtimev1.WorkerCommandV1)
 // the end (the response's window); the admission of each execution is
 // admitted[execution].
 type escalationStub struct {
-	user     int64
+	user     objectids.UserID
 	from, to int
 	admitted map[string]int
 	anyErr   error
@@ -387,7 +387,7 @@ func (s *escalationStub) AnyEscalated(_ context.Context, execution string) (bool
 	return at >= s.from && at < s.to, s.anyErr
 }
 
-func (s *escalationStub) ApprovalEscalated(_ context.Context, userID int64, execution string) (bool, error) {
+func (s *escalationStub) ApprovalEscalated(_ context.Context, userID objectids.UserID, execution string) (bool, error) {
 	s.reads = append(s.reads, execution)
 	at := s.admitted[execution]
 	return userID == s.user && at >= s.from && at < s.to, s.err
@@ -409,21 +409,21 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 		return c
 	}
 	// The response runs from admission 10 to 20.
-	escalations := &escalationStub{user: 42, from: 10, to: 20,
+	escalations := &escalationStub{user: objectids.UserIDFromTestNumber(42), from: 10, to: 20,
 		admitted: map[string]int{"before": 5, "during": 15, "after": 25}}
 	for name, test := range map[string]struct {
 		settings platformconfig.ApprovalPolicySettings
-		user     int64
+		user     objectids.UserID
 		root     string
 		want     []string
 	}{
-		"unsaved, escalated":                 {platformconfig.DefaultApprovalPolicySettings(), 42, "during", escalatedAll},
-		"saved high tier, escalated (union)": {saved(), 42, "during", escalatedAll},
-		"admitted before the start":          {saved(), 42, "before", []string{"delete", "external_send", "payment"}},
-		"admitted after the end":             {saved(), 42, "after", []string{"delete", "external_send", "payment"}},
-		"another person":                     {saved(), 7, "during", []string{"delete", "external_send", "payment"}},
-		"unsaved, admitted after the end":    {platformconfig.DefaultApprovalPolicySettings(), 42, "after", nil},
-		"no person (autonomous mandate)":     {platformconfig.DefaultApprovalPolicySettings(), 0, "during", nil},
+		"unsaved, escalated":                 {platformconfig.DefaultApprovalPolicySettings(), objectids.UserIDFromTestNumber(42), "during", escalatedAll},
+		"saved high tier, escalated (union)": {saved(), objectids.UserIDFromTestNumber(42), "during", escalatedAll},
+		"admitted before the start":          {saved(), objectids.UserIDFromTestNumber(42), "before", []string{"delete", "external_send", "payment"}},
+		"admitted after the end":             {saved(), objectids.UserIDFromTestNumber(42), "after", []string{"delete", "external_send", "payment"}},
+		"another person":                     {saved(), objectids.UserIDFromTestNumber(7), "during", []string{"delete", "external_send", "payment"}},
+		"unsaved, admitted after the end":    {platformconfig.DefaultApprovalPolicySettings(), objectids.UserIDFromTestNumber(42), "after", nil},
+		"no person (autonomous mandate)":     {platformconfig.DefaultApprovalPolicySettings(), objectids.UserID{}, "during", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -449,7 +449,7 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 			// The person's escalation is read, at the root execution, only
 			// when some escalation covered the run's admission.
 			covered := test.root == "during"
-			if test.user > 0 && covered && (len(stub.reads) != 1 || stub.reads[0] != test.root) {
+			if test.user.Valid() && covered && (len(stub.reads) != 1 || stub.reads[0] != test.root) {
 				t.Fatalf("escalation read %v, want the root execution %q", stub.reads, test.root)
 			}
 			if !covered && len(stub.reads) != 0 {
@@ -473,7 +473,7 @@ func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		with.WithEscalations(&escalationStub{user: 42, from: 0, to: 0}, principalStub{userID: 42})
+		with.WithEscalations(&escalationStub{user: objectids.UserIDFromTestNumber(42), from: 0, to: 0}, principalStub{userID: objectids.UserIDFromTestNumber(42)})
 		a, errA := plain.WorkerApprovalPolicy(context.Background(), agentCommand())
 		b, errB := with.WorkerApprovalPolicy(context.Background(), agentCommand())
 		if errA != nil || errB != nil {
@@ -494,8 +494,8 @@ func TestEscalationReadFailsClosed(t *testing.T) {
 		escalations EscalationReader
 		principals  PrincipalReader
 	}{
-		"escalations down": {&escalationStub{to: 1, err: errors.New("down")}, principalStub{userID: 42}},
-		"check down":       {&escalationStub{anyErr: errors.New("down")}, principalStub{userID: 42}},
+		"escalations down": {&escalationStub{to: 1, err: errors.New("down")}, principalStub{userID: objectids.UserIDFromTestNumber(42)}},
+		"check down":       {&escalationStub{anyErr: errors.New("down")}, principalStub{userID: objectids.UserIDFromTestNumber(42)}},
 		"principal down":   {&escalationStub{to: 1}, principalStub{err: errors.New("down")}},
 	} {
 		resolver, err := NewResolver(settingsStub{settings: saved()}, input, &tierStub{})
@@ -534,7 +534,7 @@ func TestNoEscalationReadsNoPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := &atomic.Int64{}
-	resolver.WithEscalations(&escalationStub{user: 42, from: 10, to: 20}, principalStub{userID: 42, err: errors.New("bad context"), calls: calls})
+	resolver.WithEscalations(&escalationStub{user: objectids.UserIDFromTestNumber(42), from: 10, to: 20}, principalStub{userID: objectids.UserIDFromTestNumber(42), err: errors.New("bad context"), calls: calls})
 	policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
 	if err != nil || policy != nil || calls.Load() != 0 {
 		t.Fatalf("policy %v, err %v, principal reads %d; want none, nil, 0", policy, err, calls.Load())

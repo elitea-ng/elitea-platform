@@ -28,7 +28,7 @@ LEFT JOIN centry.social_users AS social_user
 WHERE assignment.project_id = $1
   AND user_account.email IS DISTINCT FROM
       ('system_user_' || $1::uuid::text || '@centry.user')
-ORDER BY user_account.id
+ORDER BY user_account.email, user_account.id
 `
 
 type ListCurrentProjectAuthorsRow struct {

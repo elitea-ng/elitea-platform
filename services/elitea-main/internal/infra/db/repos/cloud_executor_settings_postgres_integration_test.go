@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -166,7 +167,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 	if err != nil {
 		t.Fatal(err)
 	}
-	const actor = 77
+	var actor = objectids.UserIDFromTestNumber(77)
 	on, off := true, false
 	// nil without a row writes nothing, not even an event.
 	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, nil); err != nil {
@@ -176,7 +177,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 		t.Fatalf("nil created a row: found %v, %v", found, err)
 	}
 	// No acting user, no write.
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), 0, &on); err == nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), objectids.UserID{}, &on); err == nil {
 		t.Fatal("a write without an actor was accepted")
 	}
 	// Concurrent first writes create exactly one row.
@@ -209,14 +210,15 @@ WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configura
 		}
 		defer result.Close()
 		for result.Next() {
-			var revision, actorID int64
+			var revision int64
+			var actorID objectids.UserID
 			var operation string
 			if err := result.Scan(&revision, &operation, &actorID); err != nil {
 				t.Fatal(err)
 			}
 			count++
 			if revision != int64(count) || actorID != actor {
-				t.Fatalf("event %d: revision %d, actor %d; want %d and %d", count, revision, actorID, count, actor)
+				t.Fatalf("event %d: revision %d, actor %s; want %d and %s", count, revision, actorID, count, actor)
 			}
 			maxRevision = revision
 			operations = append(operations, operation)

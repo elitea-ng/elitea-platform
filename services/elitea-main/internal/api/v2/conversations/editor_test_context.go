@@ -2,7 +2,6 @@ package conversations
 
 import (
 	"reflect"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -68,11 +67,11 @@ type EditorTestRunsPage struct {
 }
 
 // EditorTestIdentity accepts one saved application. Actor and project are server authority.
-func EditorTestIdentity(conv Conversation, actorID int64, projectID string) (EditorTestContext, error) {
+func EditorTestIdentity(conv Conversation, actorID objectids.UserID, projectID string) (EditorTestContext, error) {
 	fail := func() (EditorTestContext, error) {
 		return EditorTestContext{}, apierr.BadRequest("invalid editor Test identity")
 	}
-	if actorID <= 0 || guidID(projectID) == "" || len(conv.Participants) != 1 {
+	if !actorID.Valid() || guidID(projectID) == "" || len(conv.Participants) != 1 {
 		return fail()
 	}
 	if _, supplied := conv.Meta[EditorTestSource]; supplied {
@@ -88,7 +87,7 @@ func EditorTestIdentity(conv Conversation, actorID int64, projectID string) (Edi
 	if applicationID == "" || participantProject != projectID || versionID == "" {
 		return fail()
 	}
-	return EditorTestContext{Revision: 1, ActorID: strconv.FormatInt(actorID, 10), ProjectID: projectID, ApplicationID: applicationID, ApplicationVersionID: versionID}, nil
+	return EditorTestContext{Revision: 1, ActorID: actorID.String(), ProjectID: projectID, ApplicationID: applicationID, ApplicationVersionID: versionID}, nil
 }
 
 // guidID is the id text when it is the canonical lower-case GUID of an object

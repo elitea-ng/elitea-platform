@@ -35,7 +35,7 @@ func userProjectPermissionsRouter(handler *admin.Handler) chi.Router {
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(
-				auth.ContextWithUser(r.Context(), auth.User{ID: "1", UserID: "1"})))
+				auth.ContextWithUser(r.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})))
 		})
 	})
 	router.Get("/admin/user_project_permissions/administration", handler.UserProjectPermissions)

@@ -197,11 +197,11 @@ type Run struct {
 	// the scorecard names them, and it is on the ROW because the run's model
 	// calls happen long after the HTTP request is over — the orchestrator has
 	// no request context to read a principal from.
-	CreatedBy     *int        `json:"created_by"`
-	Status        string      `json:"status"`
-	ExecutionMode string      `json:"execution_mode"`
-	Snapshot      RunSnapshot `json:"snapshot"`
-	Progress      RunProgress `json:"progress"`
+	CreatedBy     *objectids.UserID `json:"created_by"`
+	Status        string            `json:"status"`
+	ExecutionMode string            `json:"execution_mode"`
+	Snapshot      RunSnapshot       `json:"snapshot"`
+	Progress      RunProgress       `json:"progress"`
 	// HeadlineScore is a POINTER. A run that errored before scoring anything
 	// has NO headline, which is not the same as a headline of 0 — and 0 is a
 	// legitimate score, so the two must stay distinguishable on the wire.

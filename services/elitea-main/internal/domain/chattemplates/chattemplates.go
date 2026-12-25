@@ -107,7 +107,7 @@ type Stored struct {
 	Name         string
 	Default      bool
 	Participants []Resolved
-	CreatedBy    int64
+	CreatedBy    objectids.UserID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

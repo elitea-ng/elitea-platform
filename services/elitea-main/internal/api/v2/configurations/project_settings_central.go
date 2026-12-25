@@ -36,7 +36,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -99,7 +98,7 @@ func (g settingsOverrideGate) fallback(pattern string) middleware.CentralFallbac
 		// the guarded types whatever the body says (projectSettingsWriteForbidden).
 		ctx := next.Context()
 		if user, hasUser := auth.UserFromContext(ctx); hasUser {
-			user.UserID = strconv.FormatInt(userID, 10)
+			user.UserID = userID.String()
 			ctx = auth.ContextWithUser(ctx, user)
 		}
 		ctx = context.WithValue(ctx, centralSettingsAdmittedKey{}, true)

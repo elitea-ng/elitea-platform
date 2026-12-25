@@ -59,7 +59,7 @@ type usersListBody struct {
 // which is exempt from the no-escalation rule (issue 2488); the rule itself is
 // covered by users_write_escalation_postgres_integration_test.go.
 func usersWriteRouter(handler *eliteacore.Handler) chi.Router {
-	return usersWriteRouterAs(handler, auth.User{ID: "1", UserID: "1"})
+	return usersWriteRouterAs(handler, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 }
 
 func usersWriteRouterAs(handler *eliteacore.Handler, principal auth.User) chi.Router {

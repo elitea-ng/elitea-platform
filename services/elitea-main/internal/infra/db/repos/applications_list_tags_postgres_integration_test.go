@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -24,8 +25,8 @@ import (
 // named tags on that version, as the version editor's tag control does.
 func tagTestApplication(t *testing.T, repo *ApplicationsRepo, pool *pgxpool.Pool, name string, tags ...string) applications.Application {
 	t.Helper()
-	app := createTestApplication(t, repo, name, 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+	app := createTestApplication(t, repo, name, objectids.UserIDFromTestNumber(1), &applications.Version{
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	for _, tag := range tags {
 		var tagID int
@@ -105,7 +106,7 @@ func TestApplicationsRepoPostgres_ListUnionsTheTagsOfEveryVersion(t *testing.T) 
 	var secondVersionID string
 	if err := pool.QueryRow(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
-VALUES ($1, 'v1', 'draft', 1, 'openai', now() AT TIME ZONE 'UTC') RETURNING id::text`, app.ID).Scan(&secondVersionID); err != nil {
+VALUES ($1, 'v1', 'draft', '00000000-0000-0000-0000-000000000001', 'openai', now() AT TIME ZONE 'UTC') RETURNING id::text`, app.ID).Scan(&secondVersionID); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
 	for _, tag := range []string{"shared", "only-on-v1"} {

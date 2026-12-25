@@ -13,23 +13,25 @@ import (
 )
 
 const createPATForActiveUser = `-- name: CreatePATForActiveUser :one
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose)
+INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name, secret_hash, purpose)
 SELECT
-    $1::varchar(36),
+    $1::uuid,
+    ($1::uuid)::text,
     $2::timestamp without time zone,
     owner.id,
     $3::text,
     $4::bytea,
     $5::text
 FROM public.auth_core__user AS owner
-WHERE owner.id = $6::integer
+WHERE owner.id = $6
   AND owner.suspended = false
   AND lower(owner.email) IS DISTINCT FROM 'break-glass@centry.user'
 RETURNING
     id,
+    lookup_no,
     uuid,
     expires,
-    COALESCE(user_id, 0)::integer AS user_id,
+    user_id,
     name,
     admin_access,
     admin_scopes,
@@ -37,23 +39,24 @@ RETURNING
 `
 
 type CreatePATForActiveUserParams struct {
-	Uuid       string           `db:"uuid" json:"uuid"`
+	ID         pgtype.UUID      `db:"id" json:"id"`
 	Expires    pgtype.Timestamp `db:"expires" json:"expires"`
 	Name       *string          `db:"name" json:"name"`
 	SecretHash []byte           `db:"secret_hash" json:"secret_hash"`
 	Purpose    *string          `db:"purpose" json:"purpose"`
-	UserID     int32            `db:"user_id" json:"user_id"`
+	UserID     objectids.UserID `db:"user_id" json:"user_id"`
 }
 
 type CreatePATForActiveUserRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          objectids.TokenID `db:"id" json:"id"`
+	LookupNo    int64             `db:"lookup_no" json:"lookup_no"`
+	Uuid        *string           `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp  `db:"expires" json:"expires"`
+	UserID      *objectids.UserID `db:"user_id" json:"user_id"`
+	Name        *string           `db:"name" json:"name"`
+	AdminAccess string            `db:"admin_access" json:"admin_access"`
+	AdminScopes []string          `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool              `db:"hashed" json:"hashed"`
 }
 
 // admin_access and admin_scopes (shared 0265, ADR-0059 R1.1) are returned here
@@ -68,7 +71,7 @@ type CreatePATForActiveUserRow struct {
 // passes NULL and never reads it from a request.
 func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForActiveUserParams) (CreatePATForActiveUserRow, error) {
 	row := q.db.QueryRow(ctx, createPATForActiveUser,
-		arg.Uuid,
+		arg.ID,
 		arg.Expires,
 		arg.Name,
 		arg.SecretHash,
@@ -78,6 +81,7 @@ func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForAc
 	var i CreatePATForActiveUserRow
 	err := row.Scan(
 		&i.ID,
+		&i.LookupNo,
 		&i.Uuid,
 		&i.Expires,
 		&i.UserID,
@@ -91,11 +95,11 @@ func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForAc
 
 const createTokenProjectBinding = `-- name: CreateTokenProjectBinding :exec
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-VALUES ($1::integer, $2)
+VALUES ($1, $2)
 `
 
 type CreateTokenProjectBindingParams struct {
-	TokenID   int32               `db:"token_id" json:"token_id"`
+	TokenID   objectids.TokenID   `db:"token_id" json:"token_id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
@@ -110,10 +114,10 @@ func (q *Queries) CreateTokenProjectBinding(ctx context.Context, arg CreateToken
 
 const deletePATByID = `-- name: DeletePATByID :execrows
 DELETE FROM public.auth_core__token
-WHERE id = $1::integer
+WHERE id = $1
 `
 
-func (q *Queries) DeletePATByID(ctx context.Context, id int32) (int64, error) {
+func (q *Queries) DeletePATByID(ctx context.Context, id objectids.TokenID) (int64, error) {
 	result, err := q.db.Exec(ctx, deletePATByID, id)
 	if err != nil {
 		return 0, err
@@ -124,7 +128,7 @@ func (q *Queries) DeletePATByID(ctx context.Context, id int32) (int64, error) {
 const deleteTokenProjectBinding = `-- name: DeleteTokenProjectBinding :exec
 
 DELETE FROM elitea_identity.token_project_binding
-WHERE token_id = $1::integer
+WHERE token_id = $1
 `
 
 // The list and get responses read the binding back through the LEFT JOIN
@@ -137,7 +141,7 @@ WHERE token_id = $1::integer
 // migration is still ledgered as applied and no later run adds the constraint,
 // so that database has no cascade for its whole life. The constraint stays as
 // the second of two independent guarantees; this query is the first.
-func (q *Queries) DeleteTokenProjectBinding(ctx context.Context, tokenID int32) error {
+func (q *Queries) DeleteTokenProjectBinding(ctx context.Context, tokenID objectids.TokenID) error {
 	_, err := q.db.Exec(ctx, deleteTokenProjectBinding, tokenID)
 	return err
 }
@@ -164,30 +168,31 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
 LEFT JOIN centry.project AS bound_project
        ON bound_project.id = binding.project_id
-WHERE token.id = $1::integer
+WHERE token.lookup_no = $1::bigint
   AND token.uuid IS NOT NULL
   AND owner.suspended = false
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 `
 
 type GetActivePATPrincipalByIDForSecretRow struct {
-	TokenID            objectids.ObjectID `db:"token_id" json:"token_id"`
-	UserID             objectids.UserID   `db:"user_id" json:"user_id"`
-	Email              string             `db:"email" json:"email"`
-	ProjectID          pgtype.UUID        `db:"project_id" json:"project_id"`
-	BoundProjectActive bool               `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string             `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string           `db:"admin_scopes" json:"admin_scopes"`
-	SecretHash         []byte             `db:"secret_hash" json:"secret_hash"`
-	Purpose            *string            `db:"purpose" json:"purpose"`
+	TokenID            objectids.TokenID `db:"token_id" json:"token_id"`
+	UserID             objectids.UserID  `db:"user_id" json:"user_id"`
+	Email              string            `db:"email" json:"email"`
+	ProjectID          pgtype.UUID       `db:"project_id" json:"project_id"`
+	BoundProjectActive bool              `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string            `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string          `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash         []byte            `db:"secret_hash" json:"secret_hash"`
+	Purpose            *string           `db:"purpose" json:"purpose"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
-// GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+// GetActivePATPrincipalByUUID, found by the lookup number the bearer names (the
+// digits of elitea_pat_<digits>_<secret>: an opaque handle, not the id), with
 // the secret hash the validator compares in constant time. A legacy row has
 // no hash and is refused by the validator, never by a comparison with NULL.
-func (q *Queries) GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDForSecretRow, error) {
-	row := q.db.QueryRow(ctx, getActivePATPrincipalByIDForSecret, tokenID)
+func (q *Queries) GetActivePATPrincipalByIDForSecret(ctx context.Context, lookupNo int64) (GetActivePATPrincipalByIDForSecretRow, error) {
+	row := q.db.QueryRow(ctx, getActivePATPrincipalByIDForSecret, lookupNo)
 	var i GetActivePATPrincipalByIDForSecretRow
 	err := row.Scan(
 		&i.TokenID,
@@ -231,13 +236,13 @@ WHERE token.uuid = $1::text
 `
 
 type GetActivePATPrincipalByUUIDRow struct {
-	TokenID            objectids.ObjectID `db:"token_id" json:"token_id"`
-	UserID             objectids.UserID   `db:"user_id" json:"user_id"`
-	Email              string             `db:"email" json:"email"`
-	ProjectID          pgtype.UUID        `db:"project_id" json:"project_id"`
-	BoundProjectActive bool               `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string             `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string           `db:"admin_scopes" json:"admin_scopes"`
+	TokenID            objectids.TokenID `db:"token_id" json:"token_id"`
+	UserID             objectids.UserID  `db:"user_id" json:"user_id"`
+	Email              string            `db:"email" json:"email"`
+	ProjectID          pgtype.UUID       `db:"project_id" json:"project_id"`
+	BoundProjectActive bool              `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string            `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string          `db:"admin_scopes" json:"admin_scopes"`
 }
 
 // This is the single query the credential validator runs for every request.
@@ -287,7 +292,7 @@ WHERE project.id = $1
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false
-ORDER BY owner.id
+ORDER BY owner.seq
 LIMIT 1
 `
 
@@ -311,9 +316,10 @@ func (q *Queries) GetActiveProjectSystemIdentity(ctx context.Context, projectID 
 const getOwnedPAT = `-- name: GetOwnedPAT :one
 SELECT
     token.id,
+    token.lookup_no,
     token.uuid,
     token.expires,
-    COALESCE(token.user_id, 0)::integer AS user_id,
+    token.user_id,
     token.name,
     -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
     -- typing it as a plain id, which could not read the NULL.
@@ -324,34 +330,36 @@ SELECT
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
-WHERE token.uuid = $1::text
+WHERE token.id = $1
   AND token.uuid IS NOT NULL
   AND token.purpose IS NULL
-  AND token.user_id = $2::integer
+  AND token.user_id = $2
 `
 
 type GetOwnedPATParams struct {
-	Uuid   string `db:"uuid" json:"uuid"`
-	UserID int32  `db:"user_id" json:"user_id"`
+	ID     objectids.TokenID `db:"id" json:"id"`
+	UserID *objectids.UserID `db:"user_id" json:"user_id"`
 }
 
 type GetOwnedPATRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	ProjectID   pgtype.UUID        `db:"project_id" json:"project_id"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          objectids.TokenID `db:"id" json:"id"`
+	LookupNo    int64             `db:"lookup_no" json:"lookup_no"`
+	Uuid        *string           `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp  `db:"expires" json:"expires"`
+	UserID      *objectids.UserID `db:"user_id" json:"user_id"`
+	Name        *string           `db:"name" json:"name"`
+	ProjectID   pgtype.UUID       `db:"project_id" json:"project_id"`
+	AdminAccess string            `db:"admin_access" json:"admin_access"`
+	AdminScopes []string          `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool              `db:"hashed" json:"hashed"`
 }
 
 func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOwnedPATRow, error) {
-	row := q.db.QueryRow(ctx, getOwnedPAT, arg.Uuid, arg.UserID)
+	row := q.db.QueryRow(ctx, getOwnedPAT, arg.ID, arg.UserID)
 	var i GetOwnedPATRow
 	err := row.Scan(
 		&i.ID,
+		&i.LookupNo,
 		&i.Uuid,
 		&i.Expires,
 		&i.UserID,
@@ -367,9 +375,10 @@ func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOw
 const listOwnedPATs = `-- name: ListOwnedPATs :many
 SELECT
     token.id,
+    token.lookup_no,
     token.uuid,
     token.expires,
-    COALESCE(token.user_id, 0)::integer AS user_id,
+    token.user_id,
     token.name,
     -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
     -- typing it as a plain id, which could not read the NULL.
@@ -380,24 +389,25 @@ SELECT
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
-WHERE token.user_id = $1::integer
+WHERE token.user_id = $1
   AND token.uuid IS NOT NULL
   -- A token the platform issued for a run, a toolkit or a callback (shared
   -- 0375, issue 2961) is short-lived and nobody holds it: it is not listed.
   AND token.purpose IS NULL
-ORDER BY token.id
+ORDER BY token.seq
 `
 
 type ListOwnedPATsRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	ProjectID   pgtype.UUID        `db:"project_id" json:"project_id"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          objectids.TokenID `db:"id" json:"id"`
+	LookupNo    int64             `db:"lookup_no" json:"lookup_no"`
+	Uuid        *string           `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp  `db:"expires" json:"expires"`
+	UserID      *objectids.UserID `db:"user_id" json:"user_id"`
+	Name        *string           `db:"name" json:"name"`
+	ProjectID   pgtype.UUID       `db:"project_id" json:"project_id"`
+	AdminAccess string            `db:"admin_access" json:"admin_access"`
+	AdminScopes []string          `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool              `db:"hashed" json:"hashed"`
 }
 
 // The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user
@@ -407,7 +417,7 @@ type ListOwnedPATsRow struct {
 // Native device sessions (ADR-0025, shared 0141) anchor on exactly such rows,
 // so the filter keeps a signed-in phone from showing up in Settings > Tokens
 // as a key named `native:<client>`. The device registry lists those instead.
-func (q *Queries) ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedPATsRow, error) {
+func (q *Queries) ListOwnedPATs(ctx context.Context, userID *objectids.UserID) ([]ListOwnedPATsRow, error) {
 	rows, err := q.db.Query(ctx, listOwnedPATs, userID)
 	if err != nil {
 		return nil, err
@@ -418,6 +428,7 @@ func (q *Queries) ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedP
 		var i ListOwnedPATsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.LookupNo,
 			&i.Uuid,
 			&i.Expires,
 			&i.UserID,
@@ -437,23 +448,24 @@ func (q *Queries) ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedP
 	return items, nil
 }
 
-const lockPATByUUID = `-- name: LockPATByUUID :one
+const lockPATByID = `-- name: LockPATByID :one
 SELECT
     token.id,
-    COALESCE(token.user_id, 0)::integer AS user_id
+    token.user_id
 FROM public.auth_core__token AS token
-WHERE token.uuid = $1::text
+WHERE token.id = $1
+  AND token.uuid IS NOT NULL
 FOR UPDATE
 `
 
-type LockPATByUUIDRow struct {
-	ID     objectids.ObjectID `db:"id" json:"id"`
-	UserID int32              `db:"user_id" json:"user_id"`
+type LockPATByIDRow struct {
+	ID     objectids.TokenID `db:"id" json:"id"`
+	UserID *objectids.UserID `db:"user_id" json:"user_id"`
 }
 
-func (q *Queries) LockPATByUUID(ctx context.Context, uuid string) (LockPATByUUIDRow, error) {
-	row := q.db.QueryRow(ctx, lockPATByUUID, uuid)
-	var i LockPATByUUIDRow
+func (q *Queries) LockPATByID(ctx context.Context, id objectids.TokenID) (LockPATByIDRow, error) {
+	row := q.db.QueryRow(ctx, lockPATByID, id)
+	var i LockPATByIDRow
 	err := row.Scan(&i.ID, &i.UserID)
 	return i, err
 }

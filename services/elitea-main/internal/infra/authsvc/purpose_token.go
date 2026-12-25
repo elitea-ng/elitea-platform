@@ -25,10 +25,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -66,12 +64,12 @@ type purposeTokenQueries interface {
 // the bearer token.
 type ProjectSystemToken struct {
 	projectID objectids.ProjectID
-	userID    int64
+	userID    objectids.UserID
 	token     string
 }
 
 func (t ProjectSystemToken) ProjectID() objectids.ProjectID { return t.projectID }
-func (t ProjectSystemToken) UserID() int64                  { return t.userID }
+func (t ProjectSystemToken) UserID() objectids.UserID       { return t.userID }
 func (t ProjectSystemToken) Token() string                  { return t.token }
 func (t ProjectSystemToken) String() string                 { return "authsvc.ProjectSystemToken{redacted}" }
 func (t ProjectSystemToken) GoString() string               { return t.String() }
@@ -94,42 +92,42 @@ func NewPurposeTokenMinter(pool *pgxpool.Pool) *PurposeTokenMinter {
 
 // MintActorToken mints a `run` token for the person userID. A suspended or
 // unknown person gets no token (ErrTokenRejected).
-func (m *PurposeTokenMinter) MintActorToken(ctx context.Context, userID int64) (string, error) {
+func (m *PurposeTokenMinter) MintActorToken(ctx context.Context, userID objectids.UserID) (string, error) {
 	if m == nil || m.queries == nil {
 		return "", fmt.Errorf("%w: the purpose token minter is not configured", ErrTokenValidationUnavailable)
 	}
-	if userID <= 0 || userID > math.MaxInt32 {
+	if !userID.Valid() {
 		return "", fmt.Errorf("%w: the token owner is invalid", ErrTokenValidationUnavailable)
 	}
-	return m.mint(ctx, int32(userID), PurposeRun, runTokenName)
+	return m.mint(ctx, userID, PurposeRun, runTokenName)
 }
 
 // CheckProjectSystemIdentity answers the user id of projectID's active
 // system identity, or ErrTokenRejected when the project has none (not
 // provisioned, suspended, or its identity suspended or without its role).
 // It mints nothing: a scheduled run's preflight uses it.
-func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
+func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error) {
 	if m == nil || m.queries == nil {
-		return 0, fmt.Errorf("%w: the purpose token minter is not configured", ErrTokenValidationUnavailable)
+		return objectids.UserID{}, fmt.Errorf("%w: the purpose token minter is not configured", ErrTokenValidationUnavailable)
 	}
 	if !projectID.Valid() {
-		return 0, fmt.Errorf("%w: project identity is invalid", ErrTokenValidationUnavailable)
+		return objectids.UserID{}, fmt.Errorf("%w: project identity is invalid", ErrTokenValidationUnavailable)
 	}
 	row, err := m.queries.GetActiveProjectSystemIdentity(ctx, projectID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return 0, contextErr
+			return objectids.UserID{}, contextErr
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, fmt.Errorf("%w: active project system identity not found", ErrTokenRejected)
+			return objectids.UserID{}, fmt.Errorf("%w: active project system identity not found", ErrTokenRejected)
 		}
-		return 0, fmt.Errorf("%w: project system identity lookup failed: %w", ErrTokenValidationUnavailable, err)
+		return objectids.UserID{}, fmt.Errorf("%w: project system identity lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
-	if row.ProjectID != projectID || row.UserID <= 0 ||
+	if row.ProjectID != projectID || !row.UserID.Valid() ||
 		row.Email != fmt.Sprintf("system_user_%s@centry.user", projectID) {
-		return 0, fmt.Errorf("%w: the project system identity contains invalid data", ErrTokenValidationUnavailable)
+		return objectids.UserID{}, fmt.Errorf("%w: the project system identity contains invalid data", ErrTokenValidationUnavailable)
 	}
-	return int64(row.UserID), nil
+	return row.UserID, nil
 }
 
 // MintProjectSystemToken mints a `project_system` token for projectID's
@@ -140,14 +138,14 @@ func (m *PurposeTokenMinter) MintProjectSystemToken(ctx context.Context, project
 	if err != nil {
 		return ProjectSystemToken{}, err
 	}
-	token, err := m.mint(ctx, int32(userID), PurposeProjectSystem, projectSystemTokenName)
+	token, err := m.mint(ctx, userID, PurposeProjectSystem, projectSystemTokenName)
 	if err != nil {
 		return ProjectSystemToken{}, err
 	}
 	return ProjectSystemToken{projectID: projectID, userID: userID, token: token}, nil
 }
 
-func (m *PurposeTokenMinter) mint(ctx context.Context, userID int32, purpose, name string) (string, error) {
+func (m *PurposeTokenMinter) mint(ctx context.Context, userID objectids.UserID, purpose, name string) (string, error) {
 	secret, err := NewPATv2Secret()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrTokenValidationUnavailable, err)
@@ -159,7 +157,7 @@ func (m *PurposeTokenMinter) mint(ctx context.Context, userID int32, purpose, na
 	expires := now().UTC().Add(PurposeTokenLifetime)
 	tokenName, tokenPurpose := name, purpose
 	row, err := m.queries.CreatePATForActiveUser(ctx, sqlcgen.CreatePATForActiveUserParams{
-		Uuid:       uuid.NewString(),
+		ID:         objectids.PG(objectids.New[objectids.TokenID]()),
 		Expires:    pgtype.Timestamp{Time: expires, Valid: true},
 		Name:       &tokenName,
 		SecretHash: secret.Hash(),
@@ -177,8 +175,8 @@ func (m *PurposeTokenMinter) mint(ctx context.Context, userID int32, purpose, na
 		}
 		return "", fmt.Errorf("%w: mint a %s token: %w", ErrTokenValidationUnavailable, purpose, err)
 	}
-	if row.ID <= 0 || row.UserID != userID || !row.Hashed {
+	if !row.ID.Valid() || row.LookupNo <= 0 || row.UserID == nil || *row.UserID != userID || !row.Hashed {
 		return "", fmt.Errorf("%w: the minted token row is invalid", ErrTokenValidationUnavailable)
 	}
-	return secret.Bearer(int64(row.ID)), nil
+	return secret.Bearer(row.LookupNo), nil
 }

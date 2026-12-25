@@ -54,7 +54,7 @@ func authenticatedOAuthRequest(t *testing.T, body string) *http.Request {
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "11"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: objectids.UserIDFromTestNumber(11).String()}))
 	return request
 }
 
@@ -162,7 +162,7 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 		t.Fatalf("stored client secret crossed the browser boundary: %#v", response)
 	}
 	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 
 	assertStatus(t, recorder, http.StatusOK)
 	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 

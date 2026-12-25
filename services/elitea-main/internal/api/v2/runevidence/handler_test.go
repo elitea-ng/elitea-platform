@@ -57,9 +57,9 @@ func (f *fakeStore) GuardrailVerdicts(_ context.Context, projectID objectids.Pro
 	return f.verdicts, nil
 }
 
-func (f *fakeStore) GuardrailNoticeVerdicts(_ context.Context, projectID objectids.ProjectID, userID int64, runID string, _ int) ([]repos.GuardrailNoticeVerdict, error) {
+func (f *fakeStore) GuardrailNoticeVerdicts(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, runID string, _ int) ([]repos.GuardrailNoticeVerdict, error) {
 	// The real store filters on the caller's user id; the fake's rows belong to user 8.
-	if projectID != f.head.ProjectID || runID != f.head.RunID || userID != 8 {
+	if projectID != f.head.ProjectID || runID != f.head.RunID || userID != (objectids.UserIDFromTestNumber(8)) {
 		return nil, nil
 	}
 	return f.notices, nil
@@ -109,7 +109,7 @@ func (f *fakeStore) ConversationRuns(context.Context, objectids.ProjectID, strin
 	return []repos.ConversationRun{{RunID: "run-1", Steps: 2}}, nil
 }
 
-func (f *fakeStore) RecordContentRead(_ context.Context, userID int64, _ objectids.ProjectID, runID string, stepID string, side runevidence.Side, route string) error {
+func (f *fakeStore) RecordContentRead(_ context.Context, userID objectids.UserID, _ objectids.ProjectID, runID string, stepID string, side runevidence.Side, route string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}
@@ -136,10 +136,10 @@ func chain(t *testing.T, body []byte) *fakeStore {
 	digest := sha256.Sum256(body)
 	expired := at.Add(time.Hour)
 	records := []runevidence.Record{
-		{RunID: "run-1", Seq: 1, StepID: stepOne, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindToolCall, Actor: "user:8",
+		{RunID: "run-1", Seq: 1, StepID: stepOne, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindToolCall, Actor: "user:00000000-0000-0000-0000-000000000008",
 			StartedAt: at, EndedAt: at, Summary: []byte(`{}`),
 			Inputs: runevidence.ContentMeta{Digest: digest[:], Size: int64(len(body)), OriginalSize: int64(len(body)), MediaType: runevidence.MediaJSON, ObjectKey: "3/runs/run-1/a1/inputs"}},
-		{RunID: "run-1", Seq: 2, StepID: stepTwo, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindOutput, Actor: "user:8",
+		{RunID: "run-1", Seq: 2, StepID: stepTwo, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindOutput, Actor: "user:00000000-0000-0000-0000-000000000008",
 			StartedAt: at, EndedAt: at, Summary: []byte(`{}`),
 			Outputs:          runevidence.ContentMeta{Digest: digest[:], Size: 2, OriginalSize: 2, MediaType: runevidence.MediaText},
 			ContentExpiredAt: &expired, ContentExpiredPolicy: "retention.step_content:30d"},
@@ -161,7 +161,7 @@ func serve(t *testing.T, pattern, target string, handler http.HandlerFunc) *http
 	router := chi.NewRouter()
 	router.Get(pattern, handler)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "8", UserID: "8"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

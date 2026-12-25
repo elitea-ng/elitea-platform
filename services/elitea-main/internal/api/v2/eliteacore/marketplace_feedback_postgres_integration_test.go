@@ -44,7 +44,7 @@ func (moderatorResolver) ResolvePermissions(_ context.Context, principal auth.Us
 	if principal.ID == strconv.Itoa(moderatorUser) {
 		return auth.PermissionResolution{UserID: moderatorUser, Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: nil}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: nil}, nil
 }
 
 // managesAgents is the agent manager check of the fixture's handler: the

@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -17,17 +18,17 @@ import (
 
 // Device is one row of the registry.
 type Device struct {
-	ID            string     `json:"id"`
-	UserID        int64      `json:"user_id"`
-	Email         string     `json:"email,omitempty"`
-	ClientID      string     `json:"client_id"`
-	DeviceName    string     `json:"device_name"`
-	Platform      string     `json:"platform"`
-	ClientVersion string     `json:"client_version"`
-	CreatedAt     time.Time  `json:"created_at"`
-	LastSeenAt    time.Time  `json:"last_seen_at"`
-	RevokedAt     *time.Time `json:"revoked_at"`
-	RevokeReason  *string    `json:"revoke_reason"`
+	ID            string           `json:"id"`
+	UserID        objectids.UserID `json:"user_id"`
+	Email         string           `json:"email,omitempty"`
+	ClientID      string           `json:"client_id"`
+	DeviceName    string           `json:"device_name"`
+	Platform      string           `json:"platform"`
+	ClientVersion string           `json:"client_version"`
+	CreatedAt     time.Time        `json:"created_at"`
+	LastSeenAt    time.Time        `json:"last_seen_at"`
+	RevokedAt     *time.Time       `json:"revoked_at"`
+	RevokeReason  *string          `json:"revoke_reason"`
 	// Resource is the audience of an `mcp` session ("" for an `app` one).
 	Resource string `json:"resource,omitempty"`
 	// Scopes are the scopes the person granted an `mcp` session.
@@ -36,13 +37,13 @@ type Device struct {
 	// a call names none; the zero id for every other session.
 	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitzero"`
 	// anchor is the live auth_core__token id; it decides `current`.
-	anchor *int64
+	anchor *objectids.TokenID
 }
 
 // IsAnchor reports whether this device is anchored on the token row tokenID
 // (the caller's own credential when it authenticated with this device).
 func (d Device) IsAnchor(tokenID string) bool {
-	return d.anchor != nil && tokenID != "" && formatID(*d.anchor) == tokenID
+	return d.anchor != nil && tokenID != "" && d.anchor.String() == tokenID
 }
 
 // Kind is the kind of the client the session was made for. A session with an
@@ -84,7 +85,7 @@ func scanDevices(rows pgx.Rows) ([]Device, error) {
 
 // UserDevices lists one user's devices, newest first. Revoked devices are
 // included only when asked for.
-func (s *Store) UserDevices(ctx context.Context, userID int64, includeRevoked bool) ([]Device, error) {
+func (s *Store) UserDevices(ctx context.Context, userID objectids.UserID, includeRevoked bool) ([]Device, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+deviceColumns+`
 		FROM elitea_auth.native_sessions AS s
@@ -105,13 +106,13 @@ func (s *Store) UserDevices(ctx context.Context, userID int64, includeRevoked bo
 // Another user's device, an unknown id and an already-revoked device are all
 // ErrDeviceNotFound — except that an already-revoked device of the caller's
 // own is a no-op success, so a double click is not an error.
-func (s *Store) RevokeUserDevice(ctx context.Context, userID int64, deviceID string) error {
+func (s *Store) RevokeUserDevice(ctx context.Context, userID objectids.UserID, deviceID string) error {
 	return s.revokeDevice(ctx, deviceID, &userID, ReasonUser, userID)
 }
 
 // AdminDeviceFilter narrows the admin list.
 type AdminDeviceFilter struct {
-	UserID   int64
+	UserID   objectids.UserID
 	ClientID string
 	// State is "active" (the default), "revoked" or "all".
 	State  string
@@ -127,8 +128,8 @@ func (s *Store) AdminDevices(ctx context.Context, filter AdminDeviceFilter) ([]D
 		args = append(args, value)
 		clauses = append(clauses, fmt.Sprintf(clause, len(args)))
 	}
-	if filter.UserID > 0 {
-		add("s.user_id = $%d", filter.UserID)
+	if filter.UserID.Valid() {
+		add("s.user_id = $%s", filter.UserID)
 	}
 	if filter.ClientID != "" {
 		add("s.client_id = $%d", filter.ClientID)
@@ -172,11 +173,11 @@ func (s *Store) AdminDevices(ctx context.Context, filter AdminDeviceFilter) ([]D
 }
 
 // AdminRevokeDevice revokes any device (reason `admin`, revoked_by = actor).
-func (s *Store) AdminRevokeDevice(ctx context.Context, deviceID string, actor int64) error {
+func (s *Store) AdminRevokeDevice(ctx context.Context, deviceID string, actor objectids.UserID) error {
 	return s.revokeDevice(ctx, deviceID, nil, ReasonAdmin, actor)
 }
 
-func (s *Store) revokeDevice(ctx context.Context, deviceID string, owner *int64, reason string, actor int64) error {
+func (s *Store) revokeDevice(ctx context.Context, deviceID string, owner *objectids.UserID, reason string, actor objectids.UserID) error {
 	if !validUUID(deviceID) {
 		return ErrDeviceNotFound
 	}
@@ -185,7 +186,7 @@ func (s *Store) revokeDevice(ctx context.Context, deviceID string, owner *int64,
 		return unavailable("begin device revoke", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var userID int64
+	var userID objectids.UserID
 	err = tx.QueryRow(ctx, `
 		SELECT user_id FROM elitea_auth.native_sessions WHERE id = $1 FOR UPDATE`, deviceID).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != nil && userID != *owner) {
@@ -194,8 +195,8 @@ func (s *Store) revokeDevice(ctx context.Context, deviceID string, owner *int64,
 	if err != nil {
 		return unavailable("lock device", err)
 	}
-	var by *int64
-	if actor > 0 {
+	var by *objectids.UserID
+	if actor.Valid() {
 		by = &actor
 	}
 	if _, err := revokeFamily(ctx, tx, deviceID, reason, by); err != nil {
@@ -231,9 +232,9 @@ func validUUID(value string) bool {
 // see the project, so a device row names the project of a sign-in only to a
 // viewer who belongs to it. A project the viewer does not belong to, or that
 // does not exist, or that is suspended or not yet created, is absent from the answer.
-func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []objectids.ProjectID) (map[objectids.ProjectID]string, error) {
+func (s *Store) VisibleProjectNames(ctx context.Context, viewer objectids.UserID, ids []objectids.ProjectID) (map[objectids.ProjectID]string, error) {
 	names := map[objectids.ProjectID]string{}
-	if len(ids) == 0 || viewer <= 0 {
+	if len(ids) == 0 || !viewer.Valid() {
 		return names, nil
 	}
 	rows, err := s.pool.Query(ctx, `

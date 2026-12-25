@@ -81,11 +81,13 @@ type Event struct {
 	// which built it from the span's end time.
 	Timestamp time.Time
 
-	UserID *int64
+	// UserGUID is the person of the row (ADR-0068). It is written to user_guid;
+	// the old number column user_id is only on rows from before the switch.
+	UserGUID *objectids.UserID
 	// ActorLabel names a caller that is not a user, for example
 	// `scim:<client name>` (shared 0336, ADR-0058 E11.1b). It is written only
-	// when UserID is nil. A person is never named by a stored email: the
-	// readers resolve the current email of the account UserID names.
+	// when UserGUID is nil. A person is never named by a stored email: the
+	// readers resolve the current email of the account it names.
 	ActorLabel string
 	// ProjectID is the GUID of the project of the row (ADR-0068). A row with a
 	// project is written to project_guid and leaves the old number column empty;
@@ -108,8 +110,8 @@ type Event struct {
 	IsError    bool
 
 	EntityType string
-	// EntityID is the number of an entity that keeps its number: a user, a
-	// proposal, a listing. An entity with a GUID (a project, agent, version,
+	// EntityID is the number of an entity that keeps its number: a
+	// proposal, a listing. An entity with a GUID (a user, project, agent, version,
 	// toolkit, skill or chat) goes in EntityGUID, never in this field.
 	EntityID *int64
 	// EntityGUID is the GUID of the entity of the row (shared 0432, column
@@ -464,8 +466,16 @@ func (s *AnnotationSlot) ElevationID() string {
 }
 
 // ID is a convenience for the pointer fields above. It is for numbers only
-// (a user, a proposal, a listing); an entity with a GUID uses GUID.
+// (a proposal, a listing); an entity with a GUID uses GUID.
 func ID[T ~int64](value T) *T { return &value }
+
+// UserGUID is the value of Event.UserGUID. The zero id names nobody and gives nil.
+func UserGUID(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
 
 // GUID is the value of Event.EntityGUID and Annotation.EntityGUID for any
 // typed id (a project, agent, version, toolkit, skill, chat). The zero id

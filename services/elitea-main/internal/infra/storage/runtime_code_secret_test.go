@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -18,7 +17,7 @@ type codeSecretAuthorizer struct {
 }
 
 func (a *codeSecretAuthorizer) AuthorizeAgentRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: strconv.FormatInt(a.actor, 10)}, a.err
+	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: objectids.UserIDFromTestNumber(uint64(a.actor)).String()}, a.err
 }
 
 type codeSecretPermissions struct {
@@ -30,7 +29,7 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 	if mode != auth.PermissionModeDefault || project != objectids.ProjectIDFromTestNumber(9).String() {
 		return auth.PermissionResolution{}, errors.New("wrong permission scope")
 	}
-	actor, _ := strconv.ParseInt(u.UserID, 10, 64)
+	actor, _ := objectids.ParseUserID(u.UserID)
 	permissions := []string{}
 	if !p.deny {
 		permissions = []string{"configuration.secrets.secret.unsecret"}
@@ -38,10 +37,18 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 	return auth.PermissionResolution{UserID: actor, Permissions: permissions}, p.err
 }
 
+// personalProjectOf is the personal project of a test person: the number
+// of the person plus 100.
+func personalProjectOf(actor objectids.UserID) objectids.ProjectID {
+	project := objectids.ProjectID(actor)
+	project[14]++
+	return project
+}
+
 type codeSecretScope struct{ err error }
 
-func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (objectids.ProjectID, error) {
-	return objectids.ProjectIDFromTestNumber(uint64(actor) + 100), s.err
+func (s codeSecretScope) PersonalProjectID(_ context.Context, actor objectids.UserID) (objectids.ProjectID, error) {
+	return personalProjectOf(actor), s.err
 }
 
 type codeSecretVault struct {

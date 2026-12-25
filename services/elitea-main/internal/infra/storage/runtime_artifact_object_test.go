@@ -21,7 +21,7 @@ import (
 // anything the request carried.
 type artifactSourceStub struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	bucket    string
 	name      string
 	prefix    string
@@ -47,24 +47,24 @@ func (stub *artifactSourceStub) RuntimeBucketIsSystem(_ context.Context, _ objec
 	return false, nil
 }
 
-func (stub *artifactSourceStub) ListRuntimeArtifacts(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, prefix string, recursive bool, _ int32) ([]RuntimeArtifactRecord, bool, error) {
+func (stub *artifactSourceStub) ListRuntimeArtifacts(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, prefix string, recursive bool, _ int32) ([]RuntimeArtifactRecord, bool, error) {
 	stub.projectID, stub.actorID, stub.bucket = projectID, actorID, bucket
 	stub.prefix, stub.recursive = prefix, recursive
 	return stub.listRecords, false, stub.err
 }
 
-func (stub *artifactSourceStub) ReadRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, _ int64) (RuntimeArtifactContentRecord, error) {
+func (stub *artifactSourceStub) ReadRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string, _ int64) (RuntimeArtifactContentRecord, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	return stub.readRecord, stub.err
 }
 
-func (stub *artifactSourceStub) WriteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, content []byte) (RuntimeArtifactRecord, error) {
+func (stub *artifactSourceStub) WriteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string, content []byte) (RuntimeArtifactRecord, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	stub.content = content
 	return stub.writeRecord, stub.err
 }
 
-func (stub *artifactSourceStub) DeleteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string) (bool, error) {
+func (stub *artifactSourceStub) DeleteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string) (bool, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	return !stub.missing, stub.err
 }
@@ -109,7 +109,7 @@ func TestArtifactRoutesActOnTheClaimsProjectAndActor(t *testing.T) {
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), listed.ProjectID)
 	require.Len(t, listed.Files, 1)
 	require.Equal(t, "2026-09-20T10:00:00Z", listed.Files[0].ModifiedAt)
-	require.Equal(t, int64(11), source.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 	require.True(t, source.recursive)
 
 	read := artifactCall[RuntimeArtifactReadContext](
@@ -132,7 +132,7 @@ func TestArtifactRoutesActOnTheClaimsProjectAndActor(t *testing.T) {
 	require.Equal(t, RuntimeArtifactDeleteSchemaVersion, deleted.SchemaVersion)
 	require.True(t, deleted.Deleted)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-	require.Equal(t, int64(11), source.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 }
 
 // A file past the agent-path cap comes back as a MEASUREMENT with a 200, not
@@ -330,9 +330,7 @@ func (stub *attachmentArtifactSourceStub) AttachmentBucket(context.Context, obje
 	return stub.policyBucket, nil
 }
 
-func (stub *attachmentArtifactSourceStub) ListAttachmentsNewestFirst(
-	_ context.Context, projectID objectids.ProjectID, actorID int64, bucket, prefix string, limit int32,
-) ([]RuntimeArtifactRecord, bool, error) {
+func (stub *attachmentArtifactSourceStub) ListAttachmentsNewestFirst(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, prefix string, limit int32) ([]RuntimeArtifactRecord, bool, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.prefix, stub.limit = projectID, actorID, bucket, prefix, limit
 	stub.listed++
 	return stub.records, stub.truncated, nil
@@ -360,7 +358,7 @@ func TestArtifactListWithoutABucketListsTheClaimsConversationInTheProjectsBucket
 		require.Equal(t, "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1/", source.prefix,
 			"the claim's conversation, not the request's prefix")
 		require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-		require.Equal(t, int64(11), source.actorID)
+		require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 		require.Equal(t, int32(500), source.limit)
 	}
 }
@@ -489,7 +487,7 @@ func TestArtifactReadsAdmitAToolRunAndWritesStayAgentOnly(t *testing.T) {
 	t.Parallel()
 
 	toolRun := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	}
 	refused := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
@@ -507,7 +505,7 @@ func TestArtifactReadsAdmitAToolRunAndWritesStayAgentOnly(t *testing.T) {
 	read := artifactCall[RuntimeArtifactReadContext](t, server, "read", `{"bucket":"agent-artifacts","name":"one.txt"}`)
 	require.Equal(t, "data", read.Content)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-	require.Equal(t, int64(11), source.actorID, "the run's own user, through the bucket access list")
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID, "the run's own user, through the bucket access list")
 
 	for operation, body := range map[string]string{
 		"write":  `{"bucket":"agent-artifacts","name":"one.txt","content":"x"}`,
@@ -571,7 +569,7 @@ func TestArtifactRoutesRefuseSystemBucketsByName(t *testing.T) {
 
 	// A test-tool claim carries no conversation: no system bucket at all.
 	toolRun := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	}
 	refused := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized

@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -159,7 +160,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`, operatorID); err !=
 	}
 	options = append(options, admin.WithPermissionResolver(resolver))
 	options = append(options, extra...)
-	router := modesRouter(admin.NewHandler(pool, options...), &auth.User{ID: "1", UserID: "1"})
+	router := modesRouter(admin.NewHandler(pool, options...), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	return pool, router, operatorID, memberID
 }
 

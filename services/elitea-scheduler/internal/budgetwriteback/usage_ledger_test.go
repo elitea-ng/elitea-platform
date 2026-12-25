@@ -23,7 +23,7 @@ import (
 // fell back to now() would produce a visibly wrong value.
 const occurredAt int64 = 1_767_312_000 // 2026-01-02T00:00:00Z
 
-func dims(userID *int, model string, prompt, completion int64) *UsageDimensions {
+func dims(userID *objectids.UserID, model string, prompt, completion int64) *UsageDimensions {
 	return &UsageDimensions{
 		UserID: userID, Provider: "openai", Model: model,
 		PromptTokens: prompt, CompletionTokens: completion,
@@ -31,7 +31,7 @@ func dims(userID *int, model string, prompt, completion int64) *UsageDimensions 
 	}
 }
 
-func intPtr(v int) *int { return &v }
+func intPtr(v int) *objectids.UserID { id := objectids.UserIDFromTestNumber(uint64(v)); return &id }
 
 func delta(eventID string, nano int64, usage *UsageDimensions) BudgetDelta {
 	return BudgetDelta{
@@ -199,9 +199,9 @@ func TestApply_LedgerRowCarriesDimensions(t *testing.T) {
 	}
 	for i, w := range want {
 		if i == 2 {
-			got, ok := args[i].(*int)
-			if !ok || got == nil || *got != 7 {
-				t.Fatalf("arg %d (user_id) = %v, want a *int holding 7", i, args[i])
+			got, ok := args[i].(*objectids.UserID)
+			if !ok || got == nil || *got != objectids.UserIDFromTestNumber(7) {
+				t.Fatalf("arg %d (user_id) = %v, want a *UserID holding user 7", i, args[i])
 			}
 			continue
 		}
@@ -223,12 +223,12 @@ func TestApply_NilUserIDStaysNull(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	userArg, ok := tx.usageInserts[0][2].(*int)
+	userArg, ok := tx.usageInserts[0][2].(*objectids.UserID)
 	if !ok {
-		t.Fatalf("user_id arg is %T, want *int", tx.usageInserts[0][2])
+		t.Fatalf("user_id arg is %T, want *objectids.UserID", tx.usageInserts[0][2])
 	}
 	if userArg != nil {
-		t.Fatalf("user_id = %d, want NULL for a call with no member", *userArg)
+		t.Fatalf("user_id = %v, want NULL for a call with no member", *userArg)
 	}
 }
 

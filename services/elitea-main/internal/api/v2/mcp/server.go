@@ -403,7 +403,7 @@ func (h *Handler) callInternalApplicationTool(
 	if h.internalApplications == nil {
 		return errorResult("this deployment cannot execute internal application tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "application", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "application", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		// Linking a toolkit is its own permission on the REST route; a version
 		// update that links at least one must hold it too. Checked after the
 		// tool's own permission, so a caller who holds neither is told about
@@ -443,7 +443,7 @@ func (h *Handler) callInternalSkillTool(
 			return errorResult("internal OBO tokens cannot call delete_elitea_core_skill_file directly; use builder_propose with delete_files and user confirmation")
 		}
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "skill", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "skill", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalSkills.Execute(
 			r.Context(), projectID, actorID, target.internalSkillOperation, arguments,
 		)
@@ -459,7 +459,7 @@ func (h *Handler) callInternalToolkitTool(
 	if h.internalToolkits == nil {
 		return errorResult("this deployment cannot execute internal toolkit tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "toolkit", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "toolkit", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalToolkits.Execute(
 			r.Context(), projectID, actorID, target.internalToolkitOperation, arguments,
 		)
@@ -475,7 +475,7 @@ func (h *Handler) callInternalConfigurationTool(
 	if h.internalConfigurations == nil {
 		return errorResult("this deployment cannot execute internal configuration tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "configuration", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "configuration", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalConfigurations.Execute(
 			r.Context(), projectID, actorID, target.internalConfigurationOperation, arguments,
 		)
@@ -491,7 +491,7 @@ func (h *Handler) callInternalNotificationTool(
 	if h.internalNotifications == nil {
 		return errorResult("this deployment cannot execute internal notification tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "notification", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "notification", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalNotifications.Execute(
 			r.Context(), projectID, actorID, target.internalNotificationOperation, arguments,
 		)
@@ -507,7 +507,7 @@ func (h *Handler) callInternalProjectContextTool(
 	if h.internalProjectContext == nil {
 		return errorResult("this deployment cannot execute internal project context tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "project context", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "project context", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalProjectContext.Execute(
 			r.Context(), projectID, actorID, target.internalProjectContextOperation, arguments,
 		)
@@ -523,7 +523,7 @@ func (h *Handler) callInternalSecretTool(
 	if h.internalSecrets == nil {
 		return errorResult("this deployment cannot execute internal secret tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "secret", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "secret", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalSecrets.Execute(
 			r.Context(), projectID, actorID, target.internalSecretOperation, arguments,
 		)
@@ -558,7 +558,7 @@ func (h *Handler) callInternalTool(
 	target Tool,
 	arguments map[string]any,
 	category string,
-	execute func(int64) (internalApplicationExecution, error),
+	execute func(objectids.UserID) (internalApplicationExecution, error),
 ) map[string]any {
 	if arguments == nil {
 		arguments = make(map[string]any)
@@ -610,7 +610,7 @@ func (h *Handler) callInternalTool(
 // importing the route package from this one would point the dependency the
 // wrong way. If those constants ever change, TestMCPRunUsesTheChatStartPermission
 // fails.
-func (h *Handler) authorizeRun(r *http.Request, projectID objectids.ProjectID) (int64, map[string]any) {
+func (h *Handler) authorizeRun(r *http.Request, projectID objectids.ProjectID) (objectids.UserID, map[string]any) {
 	return h.authorizePermission(r, projectID, runPermission, "running an agent")
 }
 
@@ -619,22 +619,22 @@ func (h *Handler) authorizePermission(
 	projectID objectids.ProjectID,
 	permission string,
 	action string,
-) (int64, map[string]any) {
+) (objectids.UserID, map[string]any) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, errorResult(action + " requires an authenticated caller; nothing was executed")
+		return objectids.UserID{}, errorResult(action + " requires an authenticated caller; nothing was executed")
 	}
 	if h.permissions == nil {
 		// FAIL CLOSED. A handler with no resolver cannot decide, and "cannot
 		// decide" must not mean "allowed" for the one capability on this
 		// endpoint that spends money and drives tools.
-		return 0, errorResult("this deployment cannot authorize " + action + ", so nothing was executed")
+		return objectids.UserID{}, errorResult("this deployment cannot authorize " + action + ", so nothing was executed")
 	}
 	resolution, err := h.permissions.ResolvePermissions(
 		r.Context(), user, runPermissionMode, projectID.String(),
 	)
 	if err != nil {
-		return 0, errorResult("your permissions for this project could not be resolved, so nothing was executed")
+		return objectids.UserID{}, errorResult("your permissions for this project could not be resolved, so nothing was executed")
 	}
 	allowed := false
 	for _, heldPermission := range resolution.Permissions {
@@ -644,14 +644,14 @@ func (h *Handler) authorizePermission(
 		}
 	}
 	if !allowed {
-		return 0, errorResult(action + " in this project requires the '" + permission +
+		return objectids.UserID{}, errorResult(action + " in this project requires the '" + permission +
 			"' permission, which this caller does not hold. Nothing was executed.")
 	}
-	if resolution.UserID <= 0 {
+	if !resolution.UserID.Valid() {
 		// The resolver's contract is to populate this on success. A zero here
 		// is a resolver bug, and admitting a turn authored by user 0 would
 		// write chat rows nobody can be held to.
-		return 0, errorResult("your user identity could not be resolved, so nothing was executed")
+		return objectids.UserID{}, errorResult("your user identity could not be resolved, so nothing was executed")
 	}
 	return resolution.UserID, nil
 }

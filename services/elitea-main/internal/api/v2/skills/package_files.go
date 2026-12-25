@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -114,8 +115,8 @@ type PackageFileRepository interface {
 	PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (SkillFileEntry, error)
 	RenameVersionFile(ctx context.Context, projectID, skillID, versionID, path, newPath string) (SkillFileEntry, error)
 	DeleteVersionFile(ctx context.Context, projectID, skillID, versionID, path string) error
-	ImportSkillPackage(ctx context.Context, projectID string, authorID int64, pkg SkillPackageImport) (Skill, error)
-	ImportPluginPackages(ctx context.Context, projectID string, authorID int64, pkgs []SkillPackageImport) ([]Skill, error)
+	ImportSkillPackage(ctx context.Context, projectID string, authorID objectids.UserID, pkg SkillPackageImport) (Skill, error)
+	ImportPluginPackages(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []SkillPackageImport) ([]Skill, error)
 	ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (SkillExportPackage, error)
 }
 

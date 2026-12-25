@@ -51,7 +51,7 @@ func newVectorClaimFixture(t *testing.T, name string) vectorClaimFixture {
 UPDATE elitea_runtime.execution_jobs
 SET capability_id = $3,
     capability_version = '1',
-    actor_id = '42',
+    actor_id = '00000000-0000-0000-0000-000000000042',
     configuration_revision_id = NULL,
     configuration_type = NULL,
     catalog_revision = NULL,
@@ -120,7 +120,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The binding comes from the execution, never from the caller.
-	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != 42 ||
+	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != objectids.UserIDFromTestNumber(42) ||
 		!slices.Equal(minted.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected mint %+v", minted)
 	}
@@ -135,7 +135,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.ProjectID != g7Project(1) || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
+	if facts.ProjectID != g7Project(1) || facts.ActorID != objectids.UserIDFromTestNumber(42) || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
 		!slices.Equal(facts.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected facts %+v", facts)
 	}
@@ -184,7 +184,7 @@ func TestPostgresVectorClaimTokenIsNotMintedForOtherExecutions(t *testing.T) {
 		"a passed deadline":  `UPDATE elitea_runtime.command_outbox SET deadline = clock_timestamp() - interval '1 minute' WHERE execution_id = $1`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			f.exec(t, `UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', actor_id = '42' WHERE execution_id = $1`, f.fence.ExecutionID)
+			f.exec(t, `UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', actor_id = '00000000-0000-0000-0000-000000000042' WHERE execution_id = $1`, f.fence.ExecutionID)
 			f.exec(t, `UPDATE elitea_runtime.command_outbox SET deadline = clock_timestamp() + interval '1 hour' WHERE execution_id = $1`, f.fence.ExecutionID)
 			f.exec(t, update, f.fence.ExecutionID)
 			minted, err := f.mint(t, f.fence, "bearer-"+name)
@@ -437,7 +437,7 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id int NOT NULL)`,
 		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id uuid NOT NULL, task_id varchar(64))`,
 		`INSERT INTO @S@.chat_participants (id, entity_name, entity_meta) VALUES
-		    (1, 'user', '{"id": 42}'), (2, 'user', '{"id": 43}'), (3, 'application', '{"id": 7}'), (4, 'dummy', '{}')`,
+		    (1, 'user', '{"id": "00000000-0000-0000-0000-000000000042"}'), (2, 'user', '{"id": "00000000-0000-0000-0000-000000000043"}'), (3, 'application', '{"id": "00000000-0000-0000-0000-000000000007"}'), (4, 'dummy', '{}')`,
 		`INSERT INTO @S@.chat_conversations (id, is_private, source) VALUES
 		    (@C1@, true, 'elitea'),
 		    (@C2@, true, 'elitea'),

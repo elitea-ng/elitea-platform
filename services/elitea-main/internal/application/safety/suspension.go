@@ -186,7 +186,7 @@ type Suspension struct {
 	ID             int64
 	Target         Target
 	Reason         string
-	ActorID        int64
+	ActorID        objectids.UserID
 	Source         Source
 	ResumeRequires ResumeRequirement
 	CreatedAt      time.Time
@@ -194,7 +194,7 @@ type Suspension struct {
 	// it was created.
 	CancelledRuns int
 	ResumedAt     *time.Time
-	ResumedBy     *int64
+	ResumedBy     *objectids.UserID
 	ResumeReason  string
 	// Detail is what a breaker suspension recorded about its trip: the rule
 	// and the observed values (BreakerDetail keys). Nil for every other
@@ -202,7 +202,7 @@ type Suspension struct {
 	Detail map[string]any
 	// ResumeApprovedBy and ResumeApprovedAt are the first of two persons of
 	// a system-written two_person suspension (NeedsSecondPerson).
-	ResumeApprovedBy *int64
+	ResumeApprovedBy *objectids.UserID
 	ResumeApprovedAt *time.Time
 }
 
@@ -211,7 +211,7 @@ type Suspension struct {
 // the circuit breaker). For a suspension a person wrote, "a platform
 // administrator who did not suspend it" is the second person.
 func (s Suspension) NeedsSecondPerson() bool {
-	return s.ResumeRequires == ResumeTwoPerson && s.ActorID == 0 && s.Source != SourceSelfTest
+	return s.ResumeRequires == ResumeTwoPerson && s.ActorID.IsZero() && s.Source != SourceSelfTest
 }
 
 // Active reports whether the suspension is still in force.

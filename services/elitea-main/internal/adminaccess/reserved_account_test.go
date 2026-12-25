@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 )
@@ -40,11 +41,11 @@ func TestSealedIssueValidateUnbound(t *testing.T) {
 		t.Fatalf("a valid unbound issue: %v", err)
 	}
 	for name, issue := range map[string]adminaccess.SealedIssue{
-		"with a person":    {Unbound: true, UserID: 7, Ticket: "INC-1", Label: "A"},
+		"with a person":    {Unbound: true, UserID: objectids.UserIDFromTestNumber(7), Ticket: "INC-1", Label: "A"},
 		"no ticket":        {Unbound: true, Label: "A"},
 		"no label":         {Unbound: true, Ticket: "INC-1"},
 		"free-text ticket": {Unbound: true, Ticket: "outage on monday", Label: "A"},
-		"bound, bad tick":  {UserID: 7, Ticket: "a\nb"},
+		"bound, bad tick":  {UserID: objectids.UserIDFromTestNumber(7), Ticket: "a\nb"},
 		"bound, no person": {Ticket: "INC-1"},
 	} {
 		issue.At = valid.At

@@ -102,7 +102,7 @@ type SearchParams struct {
 	// liked flag. PublicSchema is the quoted schema of the public project,
 	// which holds the likes.
 	ProjectID    objectids.ProjectID
-	UserID       int64
+	UserID       objectids.UserID
 	PublicSchema string
 
 	Kind         string
@@ -110,7 +110,7 @@ type SearchParams struct {
 	Categories   []string
 	Tags         []string
 	Requires     []string
-	PublisherID  int64
+	PublisherID  objectids.UserID
 	EntityID     objectids.ObjectID
 	MaxTier      string
 	MinRating    float64
@@ -219,7 +219,7 @@ func (p SearchParams) where(args *argList, exclude string) string {
 	if len(p.Requires) > 0 && exclude != facetRequires {
 		conds = append(conds, "l.required_types && "+args.add(p.Requires)+"::text[]")
 	}
-	if p.PublisherID > 0 && exclude != facetPublisher {
+	if p.PublisherID.Valid() && exclude != facetPublisher {
 		conds = append(conds, "l.publisher_id = "+args.add(p.PublisherID))
 	}
 	if p.MaxTier != "" && exclude != facetTier {
@@ -255,13 +255,13 @@ const currentVersionSQL = `(SELECT cv.version_id || '|' || cv.name || '|' || to_
 // (`entity_id`) in the public project's `social_likes`; skills epic 2169, S6
 // (ADR-0051 amendment 1, A1.5). A listing whose twin was deleted by an
 // unpublish (`entity_id` null) has none.
-func likeExpressions(publicSchema string, userID int64, args *argList) (likes, liked string) {
+func likeExpressions(publicSchema string, userID objectids.UserID, args *argList) (likes, liked string) {
 	likes = fmt.Sprintf(`CASE WHEN l.entity_id IS NOT NULL THEN
 		    (SELECT count(*) FROM %s.social_likes sl
 		     WHERE sl.entity_name = CASE l.kind WHEN 'skill' THEN 'skill' ELSE 'application' END
 		       AND sl.entity_id = l.entity_id) ELSE 0 END`, publicSchema)
 	liked = "false"
-	if userID > 0 {
+	if userID.Valid() {
 		liked = fmt.Sprintf(`(l.entity_id IS NOT NULL AND EXISTS (SELECT 1 FROM %s.social_likes sm
 		    WHERE sm.entity_name = CASE l.kind WHEN 'skill' THEN 'skill' ELSE 'application' END
 		      AND sm.entity_id = l.entity_id AND sm.user_id = %s))`, publicSchema, args.add(userID))
@@ -337,7 +337,7 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 			row       ListingSummary
 			id        int64
 			entity    *objectids.ObjectID
-			publisher *int64
+			publisher *objectids.UserID
 			pubName   string
 			current   *string
 		)
@@ -353,9 +353,9 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 		if publisher != nil {
 			name := pubName
 			if name == "" {
-				name = "Publisher " + strconv.FormatInt(*publisher, 10)
+				name = "Publisher " + publisher.String()
 			}
-			row.Publisher = &Publisher{ID: strconv.FormatInt(*publisher, 10), Name: name}
+			row.Publisher = &Publisher{ID: publisher.String(), Name: name}
 		}
 		if row.Tags == nil {
 			row.Tags = []string{}
@@ -524,7 +524,7 @@ type VersionJSON struct {
 type GetParams struct {
 	ListingID    int64
 	ProjectID    objectids.ProjectID
-	UserID       int64
+	UserID       objectids.UserID
 	PublicSchema string
 	// Moderator is a platform administrator.
 	Moderator bool
@@ -536,14 +536,14 @@ type GetParams struct {
 // not told apart from a missing one.
 func Get(ctx context.Context, db DB, p GetParams) (Detail, error) {
 	var kind, state string
-	var publisher *int64
+	var publisher *objectids.UserID
 	if err := db.QueryRow(ctx, `SELECT kind, state, publisher_id FROM elitea_marketplace.listings WHERE id = $1`, p.ListingID).
 		Scan(&kind, &state, &publisher); errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, ErrNotFound
 	} else if err != nil {
 		return Detail{}, fmt.Errorf("marketplace: read the listing: %w", err)
 	}
-	isPublisher := publisher != nil && *publisher == p.UserID && p.UserID > 0
+	isPublisher := publisher != nil && *publisher == p.UserID && p.UserID.Valid()
 	hired, err := hiredIn(ctx, db, p.ProjectID, []int64{p.ListingID})
 	if err != nil {
 		return Detail{}, err

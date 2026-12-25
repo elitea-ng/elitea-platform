@@ -48,14 +48,14 @@ var ErrEntitlementNotFound = errors.New("entitlements: not found")
 
 // EntitlementFilter narrows the admin export. Zero fields match everything.
 type EntitlementFilter struct {
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 }
 
 // EntitlementExportAudit is the audit_events row of one export.
 type EntitlementExportAudit struct {
-	// UserID is the administrator; 0 for a SCIM client.
-	UserID int64
+	// UserID is the administrator; the zero id for a SCIM client.
+	UserID objectids.UserID
 	// Actor is the account address, or `scim:<client name>`. Only a caller
 	// with no UserID is recorded by it (actor_label); a person is recorded by
 	// the id.
@@ -80,26 +80,26 @@ func NewEntitlements(pool *pgxpool.Pool) *Entitlements {
 // grantsSQL produces one row per (user, scope, role, capability, granted_via).
 //
 // $1 permissions, $2 capabilities (parallel), $3 owner capabilities,
-// $4 user id (0 = all), $5 project id (nil GUID = all), $6 user ids (NULL = all).
+// $4 user id (nil GUID = all), $5 project id (nil GUID = all), $6 user ids (NULL = all).
 const grantsSQL = `
 WITH cap_map AS (
     SELECT m.permission, m.capability FROM unnest($1::text[], $2::text[]) AS m(permission, capability)
 ),
 platform_assignment AS (
-    SELECT ur.user_id::bigint AS user_id, r.id::bigint AS role_id, r.name AS role_name, r.mode
+    SELECT ur.user_id AS user_id, r.id AS role_id, r.name AS role_name, r.mode
     FROM public.auth_core__user_role AS ur
     JOIN public.auth_core__role AS r ON r.id = ur.role_id
     WHERE r.mode <> 'default'
-      AND ($4::bigint = 0 OR ur.user_id = $4::bigint)
-      AND ($6::bigint[] IS NULL OR ur.user_id = ANY($6::bigint[]))
+      AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR ur.user_id = $4::uuid)
+      AND ($6::uuid[] IS NULL OR ur.user_id = ANY($6::uuid[]))
       AND $5::uuid = '00000000-0000-0000-0000-000000000000'::uuid
 ),
 project_assignment AS (
-    SELECT a.user_id::bigint AS user_id, a.project_id, pr.id::bigint AS role_id, pr.name AS role_name
+    SELECT a.user_id AS user_id, a.project_id, pr.id AS role_id, pr.name AS role_name
     FROM public.auth_core__project_user_role AS a
     JOIN public.auth_core__project_role AS pr ON pr.id = a.role_id AND pr.project_id = a.project_id
-    WHERE ($4::bigint = 0 OR a.user_id = $4::bigint)
-      AND ($6::bigint[] IS NULL OR a.user_id = ANY($6::bigint[]))
+    WHERE ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.user_id = $4::uuid)
+      AND ($6::uuid[] IS NULL OR a.user_id = ANY($6::uuid[]))
       AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.project_id = $5::uuid)
 ),
 own_rows AS (
@@ -136,15 +136,15 @@ grants AS (
     UNION ALL
     SELECT o.user_id, 3, 'agent', reg.application_id::text,
            '', reg.tenant_project_id, COALESCE(NOT p.suspended, false),
-           o.role, 0::bigint, oc.capability, NULL::text, 'owner'
+           o.role, '00000000-0000-0000-0000-000000000000'::uuid, oc.capability, NULL::text, 'owner'
     FROM elitea_lifecycle.agent_registry AS reg
     LEFT JOIN centry.project AS p ON p.id = reg.tenant_project_id
     CROSS JOIN LATERAL (VALUES (reg.business_owner_id, 'business_owner'::text),
                                (reg.technical_owner_id, 'technical_owner'::text)) AS o(user_id, role)
     CROSS JOIN unnest($3::text[]) AS oc(capability)
     WHERE o.user_id IS NOT NULL
-      AND ($4::bigint = 0 OR o.user_id = $4::bigint)
-      AND ($6::bigint[] IS NULL OR o.user_id = ANY($6::bigint[]))
+      AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR o.user_id = $4::uuid)
+      AND ($6::uuid[] IS NULL OR o.user_id = ANY($6::uuid[]))
       AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR reg.tenant_project_id = $5::uuid)
 )
 SELECT g.user_id, COALESCE(u.email, ''), COALESCE(u.name, ''), NOT u.suspended,
@@ -154,9 +154,9 @@ SELECT g.user_id, COALESCE(u.email, ''), COALESCE(u.name, ''), NOT u.suspended,
        g.granted_via
 FROM grants AS g
 JOIN public.auth_core__user AS u ON u.id = g.user_id
-GROUP BY g.user_id, u.email, u.name, u.suspended, g.scope_order, g.scope_type, g.scope_id,
+GROUP BY g.user_id, u.seq, u.email, u.name, u.suspended, g.scope_order, g.scope_type, g.scope_id,
          g.scope_name, g.project_id, g.scope_active, g.role, g.role_id, g.capability, g.granted_via
-ORDER BY g.user_id, g.scope_order, g.scope_name, g.project_id, g.scope_id, g.role, COALESCE(g.capability, '')`
+ORDER BY u.seq, g.scope_order, g.scope_name, g.project_id, g.scope_id, g.role, COALESCE(g.capability, '')`
 
 // agentKey names one registry agent: its project and its own id.
 type agentKey struct {
@@ -169,7 +169,7 @@ type entitlementQueryer interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func grantArgs(filter EntitlementFilter, userIDs []int64) []any {
+func grantArgs(filter EntitlementFilter, userIDs []objectids.UserID) []any {
 	permissions, capabilities := entitlements.PermissionCapabilityPairs()
 	owner := make([]string, 0, len(entitlements.OwnerCapabilities))
 	for _, capability := range entitlements.OwnerCapabilities {
@@ -194,20 +194,20 @@ func scanEntitlementGrant(rows pgx.Rows) (entitlements.Grant, error) {
 // (project, application), narrowed to one project and to the agents the
 // listed accounts own (nil: every account). A project whose tenant schema is
 // missing is skipped: the name is a display field.
-func agentNames(ctx context.Context, q entitlementQueryer, filter EntitlementFilter, userIDs []int64) (map[agentKey]string, error) {
+func agentNames(ctx context.Context, q entitlementQueryer, filter EntitlementFilter, userIDs []objectids.UserID) (map[agentKey]string, error) {
 	var owners any // NULL: every owner
 	if userIDs != nil {
 		owners = userIDs
 	}
-	if filter.UserID > 0 {
-		owners = []int64{filter.UserID}
+	if filter.UserID.Valid() {
+		owners = []objectids.UserID{filter.UserID}
 	}
 	rows, err := q.Query(ctx, `
 SELECT tenant_project_id, array_agg(application_id)
 FROM elitea_lifecycle.agent_registry
 WHERE (business_owner_id IS NOT NULL OR technical_owner_id IS NOT NULL)
   AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR tenant_project_id = $1::uuid)
-  AND ($2::bigint[] IS NULL OR business_owner_id = ANY($2::bigint[]) OR technical_owner_id = ANY($2::bigint[]))
+  AND ($2::uuid[] IS NULL OR business_owner_id = ANY($2::uuid[]) OR technical_owner_id = ANY($2::uuid[]))
 GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: registry agents: %w", err)
@@ -387,7 +387,7 @@ func (s *Entitlements) RecordExport(ctx context.Context, record EntitlementExpor
 	// (ADR-0058 E11.1b, issue 2709). A caller with no user id (a SCIM
 	// client) is named by its label in actor_label.
 	var user, label any
-	if record.UserID > 0 {
+	if record.UserID.Valid() {
 		user = record.UserID
 	} else {
 		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
@@ -395,7 +395,7 @@ func (s *Entitlements) RecordExport(ctx context.Context, record EntitlementExpor
 	action := fmt.Sprintf("export entitlements %s: %d rows", record.Format, record.Rows)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_guid, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, 'entitlements', $5)`,
 		user, label, truncateEvidence(action, 512),
 		truncateEvidence(record.Route, 512), record.Format); err != nil {
@@ -431,10 +431,10 @@ func (s *Entitlements) ListUsers(ctx context.Context, filter entitlements.Filter
 	position := len(args) + 1
 	args = append(args, startIndex-1, count)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT account.id::bigint, COALESCE(account.email, ''), COALESCE(account.name, ''), NOT account.suspended
+SELECT account.id, COALESCE(account.email, ''), COALESCE(account.name, ''), NOT account.suspended
 FROM public.auth_core__user AS account
 WHERE %s
-ORDER BY account.id
+ORDER BY account.seq
 OFFSET $%d LIMIT $%d`, condition, position, position+1), args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("entitlements: list users: %w", err)
@@ -460,13 +460,13 @@ OFFSET $%d LIMIT $%d`, condition, position, position+1), args...)
 }
 
 // GetUser answers one account and its grants.
-func (s *Entitlements) GetUser(ctx context.Context, id int64) (entitlements.UserEntitlements, error) {
+func (s *Entitlements) GetUser(ctx context.Context, id objectids.UserID) (entitlements.UserEntitlements, error) {
 	if err := s.ready(); err != nil {
 		return entitlements.UserEntitlements{}, err
 	}
 	var user entitlements.UserEntitlements
 	err := s.pool.QueryRow(ctx, `
-SELECT id::bigint, COALESCE(email, ''), COALESCE(name, ''), NOT suspended
+SELECT id, COALESCE(email, ''), COALESCE(name, ''), NOT suspended
 FROM public.auth_core__user WHERE id = $1`, id).Scan(&user.UserID, &user.UserName, &user.DisplayName, &user.Active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return entitlements.UserEntitlements{}, ErrEntitlementNotFound
@@ -486,8 +486,8 @@ func (s *Entitlements) attachGrants(ctx context.Context, users []entitlements.Us
 	if len(users) == 0 {
 		return nil
 	}
-	ids := make([]int64, 0, len(users))
-	index := map[int64]int{}
+	ids := make([]objectids.UserID, 0, len(users))
+	index := map[objectids.UserID]int{}
 	for i, user := range users {
 		ids = append(ids, user.UserID)
 		index[user.UserID] = i
@@ -521,14 +521,14 @@ func (s *Entitlements) attachGrants(ctx context.Context, users []entitlements.Us
 // other than default) and every project role.
 const groupsSQL = `
 WITH grp AS (
-    SELECT ('platform-role-' || r.id)::text AS id, r.id::bigint AS role_id, 'platform'::text AS scope_type,
+    SELECT ('platform-role-' || r.id)::text AS id, r.id AS role_id, r.seq AS role_seq, 'platform'::text AS scope_type,
            r.mode::text AS scope_id, ('Platform (' || r.mode || ')')::text AS scope_name, '00000000-0000-0000-0000-000000000000'::uuid AS project_id,
            true AS scope_active, r.name::text AS role,
            ('Platform (' || r.mode || ') / ' || r.name)::text AS display_name, 1 AS kind
     FROM public.auth_core__role AS r
     WHERE r.mode <> 'default'
     UNION ALL
-    SELECT ('project-role-' || pr.id)::text, pr.id::bigint, 'project', pr.project_id::text,
+    SELECT ('project-role-' || pr.id)::text, pr.id, pr.seq, 'project', pr.project_id::text,
            COALESCE(p.name, '')::text, pr.project_id, COALESCE(NOT p.suspended, false), pr.name::text,
            (COALESCE(NULLIF(p.name, ''), 'Project ' || pr.project_id) || ' / ' || pr.name)::text, 2
     FROM public.auth_core__project_role AS pr
@@ -553,7 +553,7 @@ func (s *Entitlements) ListGroups(ctx context.Context, filter entitlements.Filte
 	args = append(args, startIndex-1, count)
 	groups, err := s.readGroups(ctx, fmt.Sprintf(groupsSQL+`
 SELECT id, role_id, scope_type, scope_id, scope_name, project_id, scope_active, role, display_name
-FROM grp WHERE %s ORDER BY kind, role_id OFFSET $%d LIMIT $%d`, condition, position, position+1), args...)
+FROM grp WHERE %s ORDER BY kind, role_seq OFFSET $%d LIMIT $%d`, condition, position, position+1), args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -603,7 +603,7 @@ func (s *Entitlements) readGroups(ctx context.Context, sql string, args ...any) 
 	if len(groups) == 0 {
 		return groups, nil
 	}
-	var platformRoleIDs, projectRoleIDs []int64
+	var platformRoleIDs, projectRoleIDs []objectids.RoleID
 	byKey := map[string]int{}
 	for i, g := range groups {
 		byKey[g.ID] = i
@@ -616,15 +616,15 @@ func (s *Entitlements) readGroups(ctx context.Context, sql string, args ...any) 
 	// One query for members and one for permissions, both keyed by the
 	// SCIM group id.
 	members, err := s.pool.Query(ctx, `
-SELECT 'platform-role-' || ur.role_id, u.id::bigint, COALESCE(u.email, '')
+SELECT 'platform-role-' || ur.role_id, u.id, COALESCE(u.email, '')
 FROM public.auth_core__user_role AS ur JOIN public.auth_core__user AS u ON u.id = ur.user_id
-WHERE ur.role_id = ANY($1::bigint[])
+WHERE ur.role_id = ANY($1::uuid[])
 UNION ALL
-SELECT 'project-role-' || a.role_id, u.id::bigint, COALESCE(u.email, '')
+SELECT 'project-role-' || a.role_id, u.id, COALESCE(u.email, '')
 FROM public.auth_core__project_user_role AS a
 JOIN public.auth_core__project_role AS pr ON pr.id = a.role_id AND pr.project_id = a.project_id
 JOIN public.auth_core__user AS u ON u.id = a.user_id
-WHERE a.role_id = ANY($2::bigint[])
+WHERE a.role_id = ANY($2::uuid[])
 ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: group members: %w", err)
@@ -651,18 +651,18 @@ ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	permissions, err := s.pool.Query(ctx, `
 SELECT 'platform-role-' || rp.role_id, rp.permission::text
 FROM public.auth_core__role_permission AS rp
-WHERE rp.role_id = ANY($1::bigint[]) AND rp.permission IS NOT NULL
+WHERE rp.role_id = ANY($1::uuid[]) AND rp.permission IS NOT NULL
 UNION
 SELECT 'project-role-' || pr.id, g.permission
 FROM public.auth_core__project_role AS pr
 JOIN public.auth_core__project_role_permission AS g ON g.project_id = pr.project_id AND g.role_id = pr.id
-WHERE pr.id = ANY($2::bigint[])
+WHERE pr.id = ANY($2::uuid[])
 UNION
 SELECT 'project-role-' || pr.id, cg.permission::text
 FROM public.auth_core__project_role AS pr
 JOIN public.auth_core__role AS cr ON cr.name = pr.name AND cr.mode = 'default'
 JOIN public.auth_core__role_permission AS cg ON cg.role_id = cr.id
-WHERE pr.id = ANY($2::bigint[]) AND cg.permission IS NOT NULL
+WHERE pr.id = ANY($2::uuid[]) AND cg.permission IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM public.auth_core__project_role_permission AS own
                   WHERE own.project_id = pr.project_id AND own.role_id = pr.id)
 ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)

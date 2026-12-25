@@ -38,7 +38,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 		intent := CurrentConfigurationLifecycleIntent{
 			ID:        eventID,
 			Operation: CurrentConfigurationCreated,
-			ActorID:   17,
+			ActorID:   objectids.UserIDFromTestNumber(17),
 			After: &CurrentConfigurationLifecycleSnapshot{
 				ID:          configurationID,
 				UUID:        configurationUUID,
@@ -55,7 +55,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			t.Fatalf("%s: encode lifecycle intent: %v", test.name, err)
 		}
 		expected := fmt.Sprintf(
-			`{"schema_version":1,"operation":"configuration_created","actor_id":17,"after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
+			`{"schema_version":1,"operation":"configuration_created","actor_id":"00000000-0000-0000-0000-000000000017","after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
 			configurationID,
 			configurationUUID,
 			"config_"+test.name,
@@ -74,7 +74,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			ConfigurationUUID: configurationUUID,
 			Revision:          1,
 			Operation:         CurrentConfigurationCreated,
-			ActorID:           17,
+			ActorID:           objectids.UserIDFromTestNumber(17),
 			Snapshot:          encoded,
 			SnapshotDigest:    sha256.Sum256(encoded),
 			AttemptCount:      1,

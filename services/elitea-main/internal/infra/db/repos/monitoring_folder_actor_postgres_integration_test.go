@@ -41,20 +41,23 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 		t.Fatal(err)
 	}
 	scheduler, err := agentmonitoring.NewScheduler(gate, watch, fixedPlanner{}, runner,
-		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil }, watch.HiddenAgents, runs.SetReason, nil)
+		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return true, nil }, watch.HiddenAgents, runs.SetReason, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Person 8 saved the list first and person 7 last: 7 is the actor of the
 	// project's agents, 8 the next person by the same rule.
 	f.applications("p_00000000000040008000000000000001", 4)
-	for _, save := range []struct{ app, by int64 }{{3, 8}, {4, 7}} {
+	for _, save := range []struct {
+		app int64
+		by  objectids.UserID
+	}{{3, objectids.UserIDFromTestNumber(8)}, {4, objectids.UserIDFromTestNumber(7)}} {
 		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(save.app)), agentmonitoring.ModeHistory, save.by, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
 	targets, err := watch.Targets(t.Context())
-	if err != nil || len(targets) != 2 || targets[0].Actor != 7 || len(targets[0].Fallbacks) != 1 || targets[0].Fallbacks[0] != 8 {
+	if err != nil || len(targets) != 2 || targets[0].Actor != objectids.UserIDFromTestNumber(7) || len(targets[0].Fallbacks) != 1 || targets[0].Fallbacks[0] != objectids.UserIDFromTestNumber(8) {
 		t.Fatalf("targets = %+v err = %v", targets, err)
 	}
 
@@ -63,14 +66,14 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	if _, err := scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	var createdBy int64
+	var createdBy objectids.UserID
 	f.scan(&createdBy, `SELECT created_by FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003' ORDER BY id DESC LIMIT 1`)
-	if createdBy != 8 || len(judge.billing) == 0 {
-		t.Fatalf("the run acted for %d with %d judge calls, want person 8", createdBy, len(judge.billing))
+	if createdBy != objectids.UserIDFromTestNumber(8) || len(judge.billing) == 0 {
+		t.Fatalf("the run acted for %s with %d judge calls, want person 8", createdBy, len(judge.billing))
 	}
 	for _, billing := range judge.billing {
-		if billing.Actor != 8 {
-			t.Fatalf("a judge call was charged to %d", billing.Actor)
+		if billing.Actor != objectids.UserIDFromTestNumber(8) {
+			t.Fatalf("a judge call was charged to %s", billing.Actor)
 		}
 	}
 
@@ -97,20 +100,20 @@ func TestHiddenAgentsAnswersForTheWholeProjectAndOnlyWhereAFolderDenies(t *testi
 	watch := newWatchStore(t, f)
 	f.applications("p_00000000000040008000000000000001", 401, 402, 403)
 	for _, id := range []int64{401, 402, 403} {
-		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(id)), agentmonitoring.ModeLive, 7, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(id)), agentmonitoring.ModeLive, objectids.UserIDFromTestNumber(7), 25); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// No folder tables: nothing is hidden.
-	if hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 8); err != nil || len(hidden) != 0 {
+	if hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.UserIDFromTestNumber(8)); err != nil || len(hidden) != 0 {
 		t.Fatalf("without a folder projection: %v err = %v", hidden, err)
 	}
 	f.foldersDenying(8, 402)
-	hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 8)
+	hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.UserIDFromTestNumber(8))
 	if err != nil || len(hidden) != 1 || !hidden[objectids.ApplicationIDFromTestNumber(402)] {
 		t.Fatalf("person 8: %v err = %v", hidden, err)
 	}
-	if other, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 7); err != nil || len(other) != 0 {
+	if other, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.UserIDFromTestNumber(7)); err != nil || len(other) != 0 {
 		t.Fatalf("person 7 is denied nothing: %v err = %v", other, err)
 	}
 }

@@ -42,7 +42,7 @@ WHERE response.uuid = $1::uuid
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
    WHERE mapping.conversation_id = conversation.id
-    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND participant.entity_meta->>'id' = $2::bigint::text)`
+    AND participant.entity_meta->>'id' = $2::uuid::text)`
 
 // authorizeWaitCaller checks the caller on the transaction: a user
 // participant of the response's conversation, and with author the person who
@@ -75,14 +75,14 @@ func (r *ExternalWaitRepository) checkWaitPermission(ctx context.Context, tx sql
 }
 
 func validWaitSelector(selector conditionwait.Selector) bool {
-	return selector.ProjectID.Valid() && selector.ActorUserID > 0 && domain.ValidResponseMessageID(selector.ResponseMessageID)
+	return selector.ProjectID.Valid() && selector.ActorUserID.Valid() && domain.ValidResponseMessageID(selector.ResponseMessageID)
 }
 
 const waitDetailSelect = `
 SELECT w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.conversation_uuid::text,
        w.root_response_id::text, w.state, w.interrupt_key IS NOT NULL, w.governed, w.toolkit_id, w.spec::text,
        w.created_at, w.wait_until, w.timeout_lowered, COALESCE(t.host, ''), COALESCE(t.sha, ''), t.last_state,
-       w.last_checked_at, w.summary, COALESCE(w.resumed_by, ''), COALESCE(w.resumed_by_user_id, 0),
+       w.last_checked_at, w.summary, COALESCE(w.resumed_by, ''), COALESCE(w.resumed_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(w.interrupt_key, ''), w.tool_call_id,
        COALESCE((SELECT jsonb_path_query_array(convert_from(card.card_json, 'UTF8')::jsonb, '$.parent_agent_path[*].name')
                  FROM elitea_runtime.execution_interrupts card
@@ -372,7 +372,7 @@ WHERE wait_id = $1::uuid AND state = 'WAITING' AND interrupt_key IS NOT NULL`, w
 		if err != nil {
 			return nil, fmt.Errorf("external wait update notice: %w", err)
 		}
-		var audience []int64
+		var audience []objectids.UserID
 		if err := r.interrupts.projects.WithinProjectTx(ctx, projectID,
 			pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 				return tx.QueryRow(ctx, `SELECT `+conversationReadersSQL("$1::text"), conversationID).Scan(&audience)
@@ -402,7 +402,7 @@ type externalWaitResumeEntry struct {
 	Status                 string               `json:"status"`
 	Outcome                string               `json:"outcome,omitempty"`
 	ResumedBy              string               `json:"resumed_by"`
-	PersonID               int64                `json:"person_id,omitempty"`
+	PersonID               objectids.UserID     `json:"person_id,omitzero"`
 	PersonName             string               `json:"person_name,omitempty"`
 	Counts                 *externalwait.Counts `json:"counts,omitempty"`
 	WaitedMinutes          int                  `json:"waited_minutes"`
@@ -418,9 +418,9 @@ type externalWaitResumeEntry struct {
 func markExternalWaitResume(ctx context.Context, tx sqlExecutor, responseID, waitID string) error {
 	var raw []byte
 	var resumedBy string
-	var personID int64
+	var personID objectids.UserID
 	err := tx.QueryRow(ctx, `
-SELECT result, COALESCE(resumed_by, ''), COALESCE(resumed_by_user_id, 0)
+SELECT result, COALESCE(resumed_by, ''), COALESCE(resumed_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_runtime.external_waits WHERE wait_id = $1::uuid`, waitID).Scan(&raw, &resumedBy, &personID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -442,7 +442,7 @@ FROM elitea_runtime.external_waits WHERE wait_id = $1::uuid`, waitID).Scan(&raw,
 	entry := externalWaitResumeEntry{WaitID: waitID, Status: result.Status, Outcome: result.Outcome,
 		ResumedBy: resumedBy, Counts: result.Counts, WaitedMinutes: result.WaitedMinutes, PRNumber: result.PRNumber,
 		NewSHA: result.NewSHA, ContinuedAutomatically: resumedBy != string(externalwait.ResumedByPerson)}
-	if personID > 0 {
+	if personID.Valid() {
 		entry.PersonID = personID
 		// The name the conversation shows for the person, bounded; none when
 		// the participant row has no name (the line then says "a participant").
@@ -451,8 +451,7 @@ FROM elitea_runtime.external_waits WHERE wait_id = $1::uuid`, waitID).Scan(&raw,
 SELECT NULLIF(left(btrim(COALESCE(NULLIF(btrim(participant.entity_meta ->> 'user_name'), ''),
                                   NULLIF(btrim(participant.entity_meta ->> 'name'), ''), '')), 128), '')
 FROM chat_participants participant
-WHERE participant.entity_name = 'user' AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
-  AND participant.entity_meta ->> 'id' = $1::bigint::text
+WHERE participant.entity_name = 'user' AND participant.entity_meta ->> 'id' = $1::uuid::text
 ORDER BY participant.id LIMIT 1`, personID).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read the person's name: %w", err)
 		}

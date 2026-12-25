@@ -39,12 +39,12 @@ func TestPermissionTrimming_GrantIsDatedByItsLastChange(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-trim', 'active', '11', '11')`, trimGrantExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-trim', 'active', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000011')`, trimGrantExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', $2, 'dedicated_agent', $3::uuid, $4, '11', '12', '12', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000012', 'active')`,
 		trimGrantBinding, bytes.Repeat([]byte{9}, 32), trimGrantExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
@@ -60,7 +60,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-00
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by, updated_at)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-0000-0000-0000-000000000051', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.read'], 'active', 1, '11', '12', '12',
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-0000-0000-0000-000000000051', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.read'], 'active', 1, '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000012',
         now() - interval '1 day')`,
 		trimGrantID, trimGrantBinding, trimGrantReference, trimGrantTarget)
 	key := trimGrantBinding + "/" + objectids.ToolkitIDFromTestNumber(51).String() + "/" + trimGrantReference
@@ -80,7 +80,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-00
 	}
 	var refusal *TrimRefusal
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
-		Key: key, ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
+		Key: key, ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
 		t.Fatalf("removing a too-new grant = %v, want %s", err, TrimRefusalTooNew)
 	}
 
@@ -94,7 +94,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-00
 		t.Fatalf("grant unchanged for 40 days = %+v, want a removable candidate", grant)
 	}
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
-		Key: key, ActorID: 11}); err != nil {
+		Key: key, ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatal(err)
 	}
 	var state string

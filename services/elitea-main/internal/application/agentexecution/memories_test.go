@@ -106,7 +106,7 @@ type stubMemoryRecallResolver struct {
 	}
 }
 
-func (s *stubMemoryRecallResolver) ResolveCurrentMemoryRecall(_ context.Context, _ objectids.ProjectID, _ int64, _ string) (CurrentMemoryRecall, error) {
+func (s *stubMemoryRecallResolver) ResolveCurrentMemoryRecall(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ string) (CurrentMemoryRecall, error) {
 	if s.resolveErr != nil {
 		return CurrentMemoryRecall{}, s.resolveErr
 	}
@@ -125,7 +125,7 @@ func (s *stubMemoryRecallResolver) RecordCurrentMemoryUsage(_ context.Context, p
 func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.T) {
 	t.Run("no resolver attached answers the zero value", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
-		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), "hello")
 		if got.Text != "" || got.Count != 0 || len(got.IDs) != 0 {
 			t.Errorf("resolveCurrentMemoryRecall with no resolver = %+v, want zero value", got)
 		}
@@ -134,7 +134,7 @@ func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.
 	t.Run("a failing resolver degrades to the zero value, not an error", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
 		service = service.WithMemories(&stubMemoryRecallResolver{resolveErr: errors.New("store unavailable")})
-		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), "hello")
 		if got.Text != "" || got.Count != 0 || len(got.IDs) != 0 {
 			t.Errorf("resolveCurrentMemoryRecall on a failing resolver = %+v, want zero value (fail open)", got)
 		}
@@ -144,7 +144,7 @@ func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.
 		want := CurrentMemoryRecall{Text: "Remembers: likes Go.", Count: 1, IDs: []string{"9"}}
 		service := &CurrentApplicationStartService{}
 		service = service.WithMemories(&stubMemoryRecallResolver{recall: want})
-		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), "hello")
 		if got.Text != want.Text || got.Count != want.Count {
 			t.Errorf("resolveCurrentMemoryRecall = %+v, want %+v", got, want)
 		}

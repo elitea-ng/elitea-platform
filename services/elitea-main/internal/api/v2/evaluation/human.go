@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -45,8 +46,8 @@ type HumanScore struct {
 	Note            string  `json:"note"`
 	// ReviewerID is the person who scored. Nil only for a score recorded with
 	// no authenticated user (the integration harness).
-	ReviewerID *int   `json:"reviewer_id"`
-	CreatedAt  string `json:"created_at"`
+	ReviewerID *objectids.UserID `json:"reviewer_id"`
+	CreatedAt  string            `json:"created_at"`
 }
 
 // HumanScoreInput is the POST body.
@@ -68,7 +69,7 @@ type HumanScoreWrite struct {
 	NormalizedScore float64
 	TargetMet       *bool
 	Note            string
-	ReviewerID      *int
+	ReviewerID      *objectids.UserID
 }
 
 // HumanScoreRecorded is the outcome of recording a score.

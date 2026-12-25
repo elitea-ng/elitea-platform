@@ -35,7 +35,7 @@ func onSettings() *stubSettings {
 
 func TestGateConsentMatrix(t *testing.T) {
 	grantAt := func(d time.Duration) *stubConsents {
-		return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: 7, DecidedAt: testNow.Add(d)}}
+		return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(d)}}
 	}
 	cases := []struct {
 		name     string

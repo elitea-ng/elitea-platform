@@ -133,7 +133,7 @@ func TestMarkCreatedSeedsOnlyTheKeptSeedsIntoTheNewAgent(t *testing.T) {
 	store := &fakeStore{}
 	got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/created", `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[1,1]}`)
 	if got.Code != http.StatusOK || store.created != objectids.ApplicationIDFromTestNumber(42) {
-		t.Fatalf("mark created: %d %d", got.Code, store.created)
+		t.Fatalf("mark created: %d %s", got.Code, store.created)
 	}
 	if store.seedTo != [2]string{objectids.ProjectIDFromTestNumber(7).String(), objectids.ApplicationIDFromTestNumber(42).String()} || len(store.seeded) != 1 || store.seeded[0].Content != "short answers" {
 		t.Fatalf("seeded %v into %v", store.seeded, store.seedTo)

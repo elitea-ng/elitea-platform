@@ -7,7 +7,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -25,12 +24,12 @@ const (
 
 type CurrentRegenerationResolveRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentRegenerationResolveRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -74,7 +73,7 @@ type CurrentRegenerationResolver interface {
 
 type CurrentRegenerationRequest struct {
 	ProjectID              objectids.ProjectID
-	ActorUserID            int64
+	ActorUserID            objectids.UserID
 	ConversationUUID       string
 	QuestionID             string
 	ResponseMessageID      string
@@ -129,7 +128,7 @@ func (edit CurrentRegenerationEdit) Validate() error {
 }
 
 func (request CurrentRegenerationRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		request.RequestedParticipantID < 0 ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
@@ -146,7 +145,7 @@ func (request CurrentRegenerationRequest) Validate() error {
 // ownership and reply-edge recheck in the admission transaction.
 type CurrentRegenerateTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
 	TargetParticipantID  int64
 	Kind                 CurrentRegenerationKind
@@ -166,7 +165,7 @@ type CurrentRegenerateTurn struct {
 }
 
 func (turn CurrentRegenerateTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validUUID(turn.ExecutionGeneration) {
 		return ErrInvalidCurrentAgentStart
@@ -236,7 +235,6 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
 		(request.RequestedParticipantID > 0 && target.TargetParticipantID != request.RequestedParticipantID) ||
-		request.ActorUserID > math.MaxInt32 ||
 		target.TargetParticipantID > math.MaxInt32 {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
@@ -246,7 +244,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 		return CurrentApplicationStartOutcome{}, err
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: projectID, ResourceProjectID: projectID,
@@ -282,16 +280,10 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 	request CurrentRegenerationRequest,
 	target CurrentRegenerationTarget,
 ) (*runtimev1.AgentExecutionInputV1, *CurrentRegenerateTurn, string, error) {
-	// Narrow the ids once, before the branch, because BOTH arms freeze a version
-	// with them. int64->int32 truncates silently and these address rows, so an
-	// out-of-range value would freeze against a DIFFERENT, valid project rather
-	// than fail. Refusing is the only correct answer: the columns are Postgres
-	// `integer`, so such an id cannot denote a real row.
 	if !request.ProjectID.Valid() {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
-	actorUserID32, ok := narrowRowID(request.ActorUserID)
-	if !ok {
+	if !request.ActorUserID.Valid() {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
 	turn := &CurrentRegenerateTurn{
@@ -341,7 +333,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: request.ProjectID, ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 				VersionDetails: resolved.VersionDetails,
 				InternalTools:  resolved.InternalTools,
 				Delegated:      resolved.DelegatedChild,
@@ -421,7 +413,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: request.ProjectID, ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 				VersionDetails: snapshot,
 			},
 			target.ConversationUUID,
@@ -464,24 +456,4 @@ func regeneratedQuestionID(target CurrentRegenerationTarget) *string {
 	}
 	id := target.QuestionID
 	return &id
-}
-
-// narrowRowID converts a domain id (int64) to the int32 the freeze request and
-// the sqlc params use, refusing anything the target type cannot hold.
-//
-// Go's int64->int32 conversion is a SILENT TRUNCATION and these ids address
-// rows: 4294967300 becomes 4, so an out-of-range id would not fail — it would
-// freeze a version against a DIFFERENT, valid project. The columns are Postgres
-// `integer`, so a value above MaxInt32 cannot denote a real row and refusing is
-// the only correct answer.
-//
-// The API boundary (positiveCanonicalID) already bounds ids on the way in; this
-// is defence in depth at the point of narrowing, and unlike the boundary check
-// it is local enough for CodeQL's dataflow to see
-// (go/incorrect-integer-conversion).
-func narrowRowID(value int64) (int32, bool) {
-	if value < 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }

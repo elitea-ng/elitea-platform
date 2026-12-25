@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // store_healthy_test.go — PersistHealthyDelta ([human decision] 2026-10-16,
@@ -15,7 +17,7 @@ import (
 
 func healthyDeltaWithUsage() OutageDelta {
 	d := validDelta()
-	user := 9
+	user := objectids.UserIDFromTestNumber(9)
 	d.Usage = &UsageDimensions{
 		UserID: &user, Provider: "openai", Model: "gpt-4o",
 		PromptTokens: 1, CompletionTokens: 2, OccurredAtUnix: 1500, ExecutionID: "exec-1",

@@ -13,6 +13,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -189,7 +190,7 @@ func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunR
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionHistoryRead, Effect: securityaudit.EffectAllow,
 		Reasons:      []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
-		PrincipalRef: "user:" + strconv.FormatInt(e.Actor, 10),
+		PrincipalRef: userref.Ref(e.Actor),
 		ResourceType: "monitoring_run",
 		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
 	}.InProject(uuid.UUID(e.ProjectID)))
@@ -201,7 +202,7 @@ func (m *MonitoringEvidence) TurnViewed(ctx context.Context, e agentmonitoring.T
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionTurnViewed, Effect: securityaudit.EffectAllow,
 		Reasons:      []string{"run:" + strconv.FormatInt(e.RunID, 10), "conversation:" + e.ConversationUUID},
-		PrincipalRef: "user:" + strconv.FormatInt(e.Viewer, 10),
+		PrincipalRef: userref.Ref(e.Viewer),
 		ResourceType: "monitoring_turn",
 		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
 	}.InProject(uuid.UUID(e.ProjectID)))

@@ -457,7 +457,7 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.queueWake(response)
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	if created := w.sweep(); created != 0 {
 		t.Fatalf("a wake for a revoked actor created %d jobs", created)
 	}
@@ -472,14 +472,14 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	}
 
 	// Revoked between the claim and the admission transaction.
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 8, 9101)`, w.project)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101')`, w.project)
 	late := w.newResponse()
 	w.queueWake(late)
 	targets, err := w.repo.ClaimFanoutWakes(t.Context(), agentexecutionapp.FanoutWakeSweepBatch, time.Hour, agentexecutionapp.FanoutWakeMaxAttempts)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("claim: %d %v", len(targets), err)
 	}
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	input, err := agentexecutionapp.FanoutWakeInput(targets[0])
 	if err != nil {
 		t.Fatal(err)
@@ -768,7 +768,7 @@ func TestWakeAdmissionLogsCarryNoValues(t *testing.T) {
 		t.Fatalf("created %d", created)
 	}
 	// The parked actor (8) loses the project role; the owner (7) decides.
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	revoked := w.newResponse()
 	revokedKey := w.queueWake(revoked)
 	if created := w.sweep(); created != 0 {

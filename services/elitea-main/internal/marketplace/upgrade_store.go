@@ -18,7 +18,7 @@ import (
 // moved, so the next update diffs from there. A fork made before forks recorded
 // their origin gets the record here, as its first one. schema is the quoted
 // tenant schema.
-func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, actor int64) error {
+func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, actor objectids.UserID) error {
 	origin, err := json.Marshal(map[string]any{
 		MetaOriginKind:        OriginForked,
 		MetaOriginListingID:   strconv.FormatInt(version.ListingID, 10),

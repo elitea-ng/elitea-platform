@@ -25,6 +25,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -46,9 +47,9 @@ func TestApplicationsRepoPostgres_UpdateVersionMergesMetaInsteadOfReplacingIt(t 
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "meta-merge", 1, &applications.Version{
+	app := createTestApplication(t, repo, "meta-merge", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name:     "base",
-		AuthorID: 1,
+		AuthorID: objectids.UserIDFromTestNumber(1),
 		Meta:     seedFullVersionMeta(),
 	})
 	versionID := app.Versions[0].ID
@@ -107,9 +108,9 @@ func TestApplicationsRepoPostgres_UpdateVersionMetaStillOverwritesTheKeysItCarri
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "meta-overwrite", 1, &applications.Version{
+	app := createTestApplication(t, repo, "meta-overwrite", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name:     "base",
-		AuthorID: 1,
+		AuthorID: objectids.UserIDFromTestNumber(1),
 		Meta:     seedFullVersionMeta(),
 	})
 	versionID := app.Versions[0].ID

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -493,7 +492,7 @@ type Configuration struct {
 	StatusOK   bool                `json:"status_ok"`
 	StatusLogs string              `json:"status_logs,omitempty"`
 	Source     string              `json:"source"`
-	AuthorID   *int                `json:"author_id,omitempty"`
+	AuthorID   *objectids.UserID   `json:"author_id,omitempty"`
 	CreatedAt  string              `json:"created_at"`
 	UpdatedAt  string              `json:"updated_at,omitempty"`
 }
@@ -1321,16 +1320,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var authorID any
-	var snapshotAuthorID *int
+	var snapshotAuthorID *objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
 		// author_id is an INTEGER column, so an id above math.MaxInt32 names
 		// no row. The sibling mutation service applies the same bound
 		// (application/configurations/mutation.go). Without the bound,
 		// `int(owningUserID)` truncates on a 32-bit build. The row is then
 		// stored against a different person's id.
-		if owningUserID, safe := user.OwningUserID(); safe && owningUserID > 0 && owningUserID <= math.MaxInt32 {
+		if owningUserID, safe := user.OwningUserID(); safe && owningUserID.Valid() {
 			authorID = owningUserID
-			owner := int(owningUserID)
+			owner := owningUserID
 			snapshotAuthorID = &owner
 		}
 	}

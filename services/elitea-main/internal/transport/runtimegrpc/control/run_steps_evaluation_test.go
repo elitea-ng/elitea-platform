@@ -75,14 +75,14 @@ func (s *storedRunSteps) Steps(context.Context, objectids.ProjectID, string) ([]
 	return s.records, nil
 }
 
-func (s *storedRunSteps) RecordContentRead(context.Context, int64, objectids.ProjectID, string, string, runevidence.Side, string) error {
+func (s *storedRunSteps) RecordContentRead(context.Context, objectids.UserID, objectids.ProjectID, string, string, runevidence.Side, string) error {
 	return nil
 }
 
 // completedTurn is a chat turn that already answered.
 type completedTurn struct{ runtimeplane.Store }
 
-func (completedTurn) PrepareConversation(context.Context, objectids.ProjectID, int64, objectids.ApplicationID, objectids.ApplicationVersionID, string) (string, int64, error) {
+func (completedTurn) PrepareConversation(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, string) (string, int64, error) {
 	return "conversation-1", 5, nil
 }
 
@@ -107,7 +107,7 @@ type oneCaseRun struct {
 }
 
 func (r *oneCaseRun) run() evaluation.Run {
-	author := 7
+	author := objectids.UserIDFromTestNumber(7)
 	return evaluation.Run{
 		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromTestNumber(4)), ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(9)), CreatedBy: &author,
 		Status: evaluation.RunStatusRunning, ExecutionMode: evaluation.ExecutionModeRuntimePlane,

@@ -21,7 +21,7 @@ func probeInput(c *clock, signalType string, project int64) securitysignal.Input
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: c.Now(), Type: signalType, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Disposition: securitysignal.DispositionRejected,
-		Actor:       securitysignal.InputActor{Type: "user", UserID: 777, Role: "subject"},
+		Actor:       securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(777), Role: "subject"},
 	}
 }
 
@@ -62,7 +62,7 @@ func TestThreeForeignEntitiesInTenMinutesGiveOneProbe(t *testing.T) {
 	ingest(t, pool, r, crossTenant(c, "", 12)) // a foreign project, no entity
 	got := derivedSignals(t, pool, securitysignal.TypeAuthzProbe)
 	if len(got) != 1 || !hasLabel(got[0], "half:"+rules.HalfCrossTenant) ||
-		got[0].Canonical.Actor.ID != surrogateOf(t, pool, 777) {
+		got[0].Canonical.Actor.ID != surrogateOf(t, pool, objectids.UserIDFromTestNumber(777)) {
 		t.Fatalf("probes %+v", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestThreeRefusedEscalationsGiveOneProbeAndTheHalvesFireOncePerWindow(t *tes
 	}
 	// Two principals never add up.
 	other := escalation(c)
-	other.Actor.UserID = 778
+	other.Actor.UserID = objectids.UserIDFromTestNumber(778)
 	ingest(t, pool, r, other)
 	if n := len(derivedSignals(t, pool, securitysignal.TypeAuthzProbe)); n != 1 {
 		t.Fatalf("another principal's one refusal fired: %d", n)

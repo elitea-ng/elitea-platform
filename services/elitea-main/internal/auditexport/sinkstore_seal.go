@@ -32,7 +32,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
@@ -162,12 +164,12 @@ ON CONFLICT (sink_id, name) DO UPDATE
        updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`
 
 // putSinkSecret seals plaintext for (sinkID, name) and stores it in tx.
-func (s *SinkSecretSealer) putSinkSecret(ctx context.Context, tx pgx.Tx, sinkID, name string, plaintext []byte, actor int64) error {
+func (s *SinkSecretSealer) putSinkSecret(ctx context.Context, tx pgx.Tx, sinkID, name string, plaintext []byte, actor objectids.UserID) error {
 	ciphertext, err := s.seal(sinkID, name, plaintext)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, upsertSinkSecretSQL, sinkID, name, ciphertext, currentSinkSecretKeyVersion, actorID(actor)); err != nil {
+	if _, err := tx.Exec(ctx, upsertSinkSecretSQL, sinkID, name, ciphertext, currentSinkSecretKeyVersion, audit.UserGUID(actor)); err != nil {
 		return fmt.Errorf("store the export sink secret %s: %w", name, err)
 	}
 	return nil
@@ -240,12 +242,4 @@ func clearSecrets(m map[string][]byte) {
 		clear(b)
 		delete(m, name)
 	}
-}
-
-// actorID is a user id column value: NULL for no user.
-func actorID(id int64) *int64 {
-	if id <= 0 {
-		return nil
-	}
-	return &id
 }

@@ -134,7 +134,7 @@ type fakeAdmissionReplays struct {
 
 func (f *fakeAdmissionReplays) AgentAdmissionReplay(_ context.Context, scope, key string) (executionapp.AdmissionOutcome, runtimedomain.Digest, bool, error) {
 	f.calls++
-	if scope != "tenant/"+objectids.ProjectIDFromTestNumber(7).String()+"/19" || key != "message-1" {
+	if scope != "tenant/"+objectids.ProjectIDFromTestNumber(7).String()+"/"+objectids.UserIDFromTestNumber(19).String() || key != "message-1" {
 		return executionapp.AdmissionOutcome{}, runtimedomain.Digest{}, false, errors.New("unexpected replay lookup")
 	}
 	return f.outcome, f.digest, f.found, nil
@@ -190,7 +190,7 @@ func governedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitReque
 	input.Application = application
 	input.ExecutionGeneration = proto.String(question)
 	return SubmitRequest{
-		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "19"},
+		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000019"},
 		IdempotencyKey:  "message-1",
 		CapabilityID:    executiondomain.AgentApplicationCapability,
 		ClientStreamID:  conversation,
@@ -198,7 +198,7 @@ func governedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitReque
 		SIOEvent:        "chat_predict",
 		Input:           input,
 		CurrentTurn: &CurrentApplicationTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 19, ConversationUUID: conversation, TargetParticipantID: 21,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(19), ConversationUUID: conversation, TargetParticipantID: 21,
 			ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), QuestionID: question,
 			QuestionItemID: "3d3f33b7-e629-4db7-b4ee-c2914067897a", ResponseMessageID: response,
 			QuestionMeta: []byte(`{}`), UserInput: "hello",

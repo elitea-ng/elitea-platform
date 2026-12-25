@@ -26,11 +26,12 @@ import (
 )
 
 const (
-	crossCaller   = 5101 // a member of project 51 only
 	crossProjectA = 51
 	crossProjectB = 52
 	crossProjectC = 53
 )
+
+var crossCaller = objectids.UserIDFromTestNumber(5101)
 
 // crossGUID is the GUID of a project of this file's tests.
 func crossGUID(n int) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }
@@ -45,9 +46,9 @@ func seedCrossTenant(t *testing.T, pool *pgxpool.Pool) (inB, inBoth, inA string)
 		db.CreateProject(t, objectids.ProjectIDFromTestNumber(uint64(n)), "cross")
 	}
 	for _, q := range []string{
-		`INSERT INTO auth_core__user (id, email) VALUES (5101, NULL) ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES (5100, '` + pa + `', 'member') ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT '` + pa + `', 5101, 5100 WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = '` + pa + `' AND user_id = 5101)`,
+		`INSERT INTO auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000005101', NULL) ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000005100', '` + pa + `', 'member') ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT '` + pa + `', '00000000-0000-0000-0000-000000005101', '00000000-0000-0000-0000-000000005100' WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = '` + pa + `' AND user_id = '00000000-0000-0000-0000-000000005101')`,
 		`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('r-b', '` + pb + `', $1::uuid), ('r-both-1', '` + pb + `', $2::uuid), ('r-both-2', '` + pc + `', $2::uuid), ('r-a', '` + pa + `', $3::uuid) ON CONFLICT DO NOTHING`,
 	} {
@@ -66,7 +67,7 @@ func seedCrossTenant(t *testing.T, pool *pgxpool.Pool) (inB, inBoth, inA string)
 
 func crossCandidate(t *testing.T, r accesssignal.Refusal) Input {
 	t.Helper()
-	r.Kind, r.UserID = accesssignal.KindCrossTenant, crossCaller
+	r.Kind, r.UserGUID = accesssignal.KindCrossTenant, crossCaller
 	if r.ProjectID == objectids.ProjectIDFromTestNumber(uint64(0)) {
 		r.ProjectID = objectids.ProjectIDFromTestNumber(uint64(crossProjectA))
 	}
@@ -125,7 +126,7 @@ func TestCrossTenantCandidatesAreCheckedBeforeIngest(t *testing.T) {
 			if row.Partition != tc.partition || c.Signal.Type != TypeCrossTenant || c.Signal.Severity != SeverityMedium {
 				t.Fatalf("row %s %s %s, want partition %s", row.Partition, c.Signal.Type, c.Signal.Severity, tc.partition)
 			}
-			if c.Actor.Type != "user" || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(crossCaller) {
+			if c.Actor.Type != "user" || c.Actor.ID == "" || c.Actor.ID == crossCaller.String() {
 				t.Fatalf("actor %+v: the row must name a surrogate, never the user id", c.Actor)
 			}
 		})
@@ -143,9 +144,9 @@ func TestTheBufferChecksCrossTenantCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	sink := AccessRefusalSignals{Buffer: buf}
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserGUID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation, EntityID: inB})
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserGUID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation, EntityID: uuid.NewString()})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

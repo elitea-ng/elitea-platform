@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -168,7 +167,11 @@ WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
 	if err != nil {
 		return refreshapp.Grant{}, false, fmt.Errorf("read inventory refresh grant: %w", err)
 	}
-	grant.Key, grant.ActorUserID = key, parseID(actor)
+	owner, ok := objectids.Param[objectids.UserID](actor)
+	if !ok {
+		return refreshapp.Grant{}, false, errors.New("read inventory refresh grant: the grant names no person")
+	}
+	grant.Key, grant.ActorUserID = key, owner
 	return grant, true, nil
 }
 
@@ -180,7 +183,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id, scope_hash = EXCLUDED.scope_hash,
     source_fingerprint = EXCLUDED.source_fingerprint, enabled_at = EXCLUDED.enabled_at`,
-		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), idText(grant.ActorUserID),
+		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), grant.ActorUserID.String(),
 		grant.ScopeHash, grant.Fingerprint, grant.EnabledAt.UTC())
 	if err != nil {
 		return fmt.Errorf("record inventory refresh grant: %w", err)
@@ -254,8 +257,6 @@ func decodeSettings(raw string) map[string]any {
 	return settings
 }
 
-func idText(id int64) string { return strconv.FormatInt(id, 10) }
-
 // projectCursorText is the scan cursor as the table keeps it: "0" is no round,
 // any other value is the GUID of the project the round goes on after.
 func projectCursorText(project objectids.ProjectID) string {
@@ -270,12 +271,6 @@ func projectCursorText(project objectids.ProjectID) string {
 func parseProjectCursor(text string) objectids.ProjectID {
 	project, _ := objectids.Param[objectids.ProjectID](text)
 	return project
-}
-
-// parseID reads a user number (the actor of a grant).
-func parseID(text string) int64 {
-	id, _ := strconv.ParseInt(text, 10, 64)
-	return id
 }
 
 // refreshScanLease keeps a second replica from working on the same round.
