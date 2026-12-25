@@ -30,7 +30,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	approval := securityaudit.SecurityEvent{
 		ID: "0190a6c8-0000-7000-8000-00000000e377", Type: securityaudit.TypeAgentApproval,
-		Action: securitysignal.ApprovalRejectedAction, PrincipalRef: "user:1",
+		Action: securitysignal.ApprovalRejectedAction, PrincipalRef: "user:" + objectids.UserIDFromTestNumber(1).String(),
 		Reasons:     []string{"path:interrupt", "origin:manual", "guardrail:" + m.PromptText(), m.SecretText()},
 		ExecutionID: "exec-runtime-safety", InvocationID: m.ToolResultText(), ResourceID: m.PromptText(),
 		ToolName: m.ToolResultText(), ToolkitName: m.SecretText(),

@@ -52,7 +52,7 @@ func (j *contentJourney) floodRefusals(t *testing.T) []journeyMessage {
 	for _, m := range out {
 		var body struct {
 			Type   string `json:"type"`
-			UserID int64  `json:"user_id"`
+			UserID string `json:"user_id"`
 			Count  int64  `json:"count"`
 		}
 		if err := json.Unmarshal([]byte(m.Body), &body); err != nil {
