@@ -1,0 +1,63 @@
+name: Trial — Go packages with a database
+# Only on trial/go-* branches of the GUID work (ADR-0068). Never merged.
+on:
+  push:
+    branches: ["trial/go-**"]
+permissions:
+  contents: read
+concurrency:
+  group: trial-go-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  go:
+    name: ci-go trial
+    runs-on: eng-runner
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      - name: Start the services as processes (eng-runner)
+        id: native
+        uses: ./.github/actions/native-services
+        with:
+          postgres: "true"
+          postgres-args: -c max_locks_per_transaction=512
+          nats: "true"
+          nats-args: -js
+          storage: "false"
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+          go-version-file: go.work
+      - uses: ./.github/actions/go-cache
+        with:
+          save: 'false'
+          cache-dependency-path: |
+            services/elitea-main/go.sum
+            libs/go/*/go.sum
+            libs/proto/gen/go/go.sum
+      - name: Isolated databases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for database in elitea_legacy_rbac_test elitea_projects_test elitea_social_authors_test; do
+            psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${database}"
+          done
+      - name: Run tests
+        env:
+          ELITEA_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+          ELITEA_AGENTSTATE_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+          ELITEA_AUTH_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+          ELITEA_LEGACY_RBAC_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/elitea_legacy_rbac_test?sslmode=disable"
+          ELITEA_PROJECTS_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/elitea_projects_test?sslmode=disable"
+          ELITEA_SOCIAL_AUTHORS_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/elitea_social_authors_test?sslmode=disable"
+          ELITEA_REQUIRE_LEGACY_RBAC_POSTGRES_TEST: "true"
+          ELITEA_REQUIRE_PROMPT_CONTEXT_POSTGRES_TEST: "true"
+          ELITEA_TEST_NATS_URL: "nats://127.0.0.1:4222"
+          ELITEA_TEST_NATS_SERVER_BIN: "${{ steps.native.outputs.nats-server-bin }}"
+        working-directory: services/elitea-main
+        run: |
+          mapfile -t packages < ../../.trial-packages
+          go test -count=1 -run "$(cat .trial-run)" -p 4 -timeout 40m "${packages[@]}"
