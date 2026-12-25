@@ -60,6 +60,16 @@ INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, settings) VALUES
   ('find', 'inventory_search', 1, 1, '{"inventory_toolkit": 2}'),
   ('foreign', 'x', 1, 1, '{"sources": [5], "code_toolkit": 8}');
 
+INSERT INTO elitea_runtime.configuration_lifecycle_outbox
+ (event_id, resource_project_id, configuration_uuid, revision, operation, actor_id, sanitized_snapshot, snapshot_digest, state, attempt_count, last_attempt_at, delivered_at) 
+SELECT event::uuid, 1, 'c0000000-0000-4000-8000-000000000008', revision, 'configuration_updated', actor, snapshot::json, sha256(convert_to(snapshot, 'UTF8')), state,
+       CASE state WHEN 'PENDING' THEN 0 ELSE 1 END, CASE state WHEN 'PENDING' THEN NULL ELSE clock_timestamp() END, CASE state WHEN 'DELIVERED' THEN clock_timestamp() END
+  FROM (VALUES ('10000000-0000-4000-8000-000000000001', 1, 1, 'PENDING'), ('10000000-0000-4000-8000-000000000002', 2, 1, 'DELIVERED'),
+               ('10000000-0000-4000-8000-000000000003', 3, 9999, 'PENDING')) AS e(event, revision, actor, state),
+       LATERAL (SELECT '{"schema_version":1,"operation":"configuration_updated","actor_id":' || actor
+         || ',"before":{"id":8,"uuid":"c0000000-0000-4000-8000-000000000008","project_id":1,"elitea_title":"a<b","author_id":9999,"data":{"n":1.50}}'
+         || ',"after":{"id":8,"uuid":"c0000000-0000-4000-8000-000000000008","project_id":1,"elitea_title":"b","author_id":1,"data":{}}}' AS snapshot) AS s;
+
 INSERT INTO p_1.pipeline_schedules (application_id, version_id, cron, author_id) VALUES (2, 2, '0 0 * * *', 1);
 INSERT INTO p_1.chat_conversations (name, author_id, meta) VALUES
   ('scheduled', 1, '{"schedule_id": "1"}'),
@@ -122,6 +132,21 @@ func TestTheConfigurationsAndWhatNamesThemAreGUIDsAfterTheUpgrade(t *testing.T) 
 	require.JSONEq(t, fmt.Sprintf(`{"sources": [%q, %q], "source_configs": {%q: {"branch": "main"}}}`, toolkit1, toolkit2, toolkit1), settings("graph"))
 	require.JSONEq(t, fmt.Sprintf(`{"inventory_toolkit": %q}`, toolkit2), settings("find"))
 	require.JSONEq(t, `{"sources": [5], "code_toolkit": 8}`, settings("foreign"), "the same keys of another type are its own")
+
+	// A change that no server has handled is readable after the upgrade, one that
+	// was handled is history, and one of a person who is gone is given up.
+	user1 := guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 1`)
+	const open, handled, nobody = "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002", "10000000-0000-4000-8000-000000000003"
+	event := func(id string) string {
+		return guid(`SELECT sanitized_snapshot::text FROM elitea_runtime.configuration_lifecycle_outbox WHERE event_id = $1::uuid`, id)
+	}
+	require.JSONEq(t, fmt.Sprintf(`{"schema_version":1,"operation":"configuration_updated","actor_id":%q,
+ "before":{"id":%q,"project_id":%q,"elitea_title":"a<b","author_id":null,"data":{"n":1.50}},
+ "after":{"id":%q,"project_id":%q,"elitea_title":"b","author_id":%q,"data":{}}}`, user1, second, project1, second, project1, user1), event(open))
+	require.Contains(t, event(open), "1.50", "the text of a number does not change")
+	require.Contains(t, event(handled), `"id":8,"uuid"`)
+	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox WHERE snapshot_digest = sha256(convert_to(sanitized_snapshot::text, 'UTF8'))`))
+	require.Equal(t, "DEAD/ACTOR_NOT_FOUND", guid(`SELECT state || '/' || last_error_code FROM elitea_runtime.configuration_lifecycle_outbox WHERE event_id = $1::uuid`, nobody))
 
 	// Tags, memory, folders, indexes and schedules.
 	require.Equal(t, blue, guid(q(`SELECT tag_id::text FROM $S.application_version_tag_association`)))

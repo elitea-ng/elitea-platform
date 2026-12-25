@@ -66,7 +66,7 @@ func dbActionRuleContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func dbAuditRows(t *testing.T, pool *pgxpool.Pool, ruleID int64) []struct {
+func dbAuditRows(t *testing.T, pool *pgxpool.Pool, ruleID objectids.ObjectID) []struct {
 	revision int64
 	action   string
 	actor    objectids.UserID
@@ -122,7 +122,7 @@ func TestDBActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create write rule: %v", err)
 	}
-	if first.ID <= 0 || first.Revision != 1 || first.ProjectID != objectids.ProjectIDFromTestNumber(1) || first.SchemaVersion != dbaction.RuleSchema ||
+	if !first.ID.Valid() || first.Revision != 1 || first.ProjectID != objectids.ProjectIDFromTestNumber(1) || first.SchemaVersion != dbaction.RuleSchema ||
 		first.MarkerTable != dbaction.DefaultMarkerTable || first.CreatedAt.IsZero() || first.UpdatedAt.IsZero() {
 		t.Fatalf("created write rule = %+v", first)
 	}
@@ -209,8 +209,8 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elit
 
 	// Own private SQL config accepted; default port 5432 resolved.
 	own := testDBActionRule("own.private")
-	own.ConfigurationID = 730
-	target, err := repo.LookupConfigurationTarget(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), 730, dbaction.DialectPostgres)
+	own.ConfigurationID = objectids.ConfigurationIDFromTestNumber(730)
+	target, err := repo.LookupConfigurationTarget(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(730), dbaction.DialectPostgres)
 	if err != nil || target.Host != "priv.example.com" || target.Port != 5432 {
 		t.Fatalf("LookupConfigurationTarget = %+v, %v", target, err)
 	}
@@ -223,7 +223,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elit
 	for _, tc := range []struct {
 		label    string
 		ruleName string
-		cfgID    int32
+		cfgID    uint64
 	}{
 		{"other user private", "bad.other_user_private", 731},
 		{"non-sql type", "bad.non_sql_type", 732},
@@ -232,7 +232,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elit
 		{"missing config", "bad.missing_config", 999},
 	} {
 		rule := testDBActionRule(tc.ruleName)
-		rule.ConfigurationID = tc.cfgID
+		rule.ConfigurationID = objectids.ConfigurationIDFromTestNumber(tc.cfgID)
 		if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), rule, testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
 			t.Errorf("%s: err = %v, want ErrDBActionRuleConfigurationInvalid", tc.label, err)
 		}
@@ -344,7 +344,7 @@ VALUES ('00000000-0000-0000-0000-000000000739','00000000-0000-0000-0000-00000000
 		t.Fatal(err)
 	}
 	unsealedRule := testDBActionRule("warehouse.unsealed")
-	unsealedRule.ConfigurationID = 739
+	unsealedRule.ConfigurationID = objectids.ConfigurationIDFromTestNumber(739)
 	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), unsealedRule, testDBActionRuleTarget); err != nil {
 		t.Fatal(err)
 	}

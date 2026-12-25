@@ -42,7 +42,7 @@ VALUES ($1,'00000000-0000-0000-0000-000000000001','shared_openapi','openapi','cr
 func testHTTPActionRule(name string) httpaction.Rule {
 	return httpaction.Rule{
 		Name: name, Origin: "https://api.example.com", PathTemplate: "/v1/items/{id}", Method: "GET",
-		QueryNames: []string{"page"}, ConfigurationID: testHTTPActionRuleConfigID, Toolkit: "openapi", Tool: "get_item", Enabled: true,
+		QueryNames: []string{"page"}, ConfigurationID: &testHTTPActionRuleConfigID, Toolkit: "openapi", Tool: "get_item", Enabled: true,
 	}
 }
 
@@ -53,7 +53,7 @@ func httpActionRuleContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func auditRows(t *testing.T, pool *pgxpool.Pool, ruleID int64) []struct {
+func auditRows(t *testing.T, pool *pgxpool.Pool, ruleID objectids.ObjectID) []struct {
 	revision int64
 	action   string
 	actor    objectids.UserID
@@ -107,7 +107,7 @@ func TestHTTPActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if first.ID <= 0 || first.Revision != 1 || first.ProjectID != g7Project(1) || first.SchemaVersion != httpaction.RuleSchema ||
+	if !first.ID.Valid() || first.Revision != 1 || first.ProjectID != g7Project(1) || first.SchemaVersion != httpaction.RuleSchema ||
 		first.Replay != httpaction.ReplayNever || first.CreatedAt.IsZero() || first.UpdatedAt.IsZero() {
 		t.Fatalf("created rule = %+v", first)
 	}
@@ -208,7 +208,7 @@ func TestHTTPActionRulesRepoPostgres_ConflictsAndScoping(t *testing.T) {
 	}
 	// The same name in another project is a different rule (no config in project 2).
 	p2Rule := testHTTPActionRule("same.name")
-	p2Rule.ConfigurationID = 0
+	p2Rule.ConfigurationID = nil
 	if _, err := repo.Create(ctx, g7Project(2), objectids.UserIDFromTestNumber(7), p2Rule); err != nil {
 		t.Fatalf("same name in project 2: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestHTTPActionRulesRepoPostgres_ConflictsAndScoping(t *testing.T) {
 	if _, err := repo.Update(ctx, g7Project(2), created.ID, objectids.UserIDFromTestNumber(7), p2Rule, 2); !errors.Is(err, ErrHTTPActionRuleNotFound) {
 		t.Fatalf("cross-project update = %v, want not found", err)
 	}
-	if _, err := repo.Get(ctx, g7Project(1), created.ID+1000); !errors.Is(err, ErrHTTPActionRuleNotFound) {
+	if _, err := repo.Get(ctx, g7Project(1), objectids.ObjectIDFromTestNumber(1000)); !errors.Is(err, ErrHTTPActionRuleNotFound) {
 		t.Fatalf("missing get = %v, want not found", err)
 	}
 
@@ -296,28 +296,28 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elit
 	}
 	// Own private openapi config is accepted.
 	own := testHTTPActionRule("own.private")
-	own.ConfigurationID = 710
+	own.ConfigurationID = ruleConfiguration(710)
 	if _, err := repo.Create(ctx, g7Project(1), objectids.UserIDFromTestNumber(7), own); err != nil {
 		t.Fatalf("own private openapi config refused: %v", err)
 	}
 	for _, tc := range []struct {
 		label    string
 		ruleName string
-		cfgID    int32
+		cfgID    uint64
 	}{
 		{label: "other user private", ruleName: "bad.other", cfgID: 711},
 		{label: "non-openapi type", ruleName: "bad.type", cfgID: 712},
 		{label: "missing config", ruleName: "bad.missing", cfgID: 999},
 	} {
 		rule := testHTTPActionRule(tc.ruleName)
-		rule.ConfigurationID = tc.cfgID
+		rule.ConfigurationID = ruleConfiguration(tc.cfgID)
 		if _, err := repo.Create(ctx, g7Project(1), objectids.UserIDFromTestNumber(7), rule); !errors.Is(err, ErrHTTPActionRuleConfigurationInvalid) {
 			t.Errorf("%s: err = %v, want ErrHTTPActionRuleConfigurationInvalid", tc.label, err)
 		}
 	}
 	// Foreign project config (testHTTPActionRuleConfigID exists in p_00000000000000000000000000000001, not p_00000000000000000000000000000002).
 	foreign := testHTTPActionRule("foreign.cfg")
-	foreign.ConfigurationID = testHTTPActionRuleConfigID
+	foreign.ConfigurationID = &testHTTPActionRuleConfigID
 	if _, err := repo.Create(ctx, g7Project(2), objectids.UserIDFromTestNumber(7), foreign); !errors.Is(err, ErrHTTPActionRuleConfigurationInvalid) {
 		t.Fatalf("foreign project config err = %v, want ErrHTTPActionRuleConfigurationInvalid", err)
 	}
@@ -336,7 +336,7 @@ func TestHTTPActionRulesRepoPostgres_LimitHoldsAtTheBoundary(t *testing.T) {
 	}
 	// The limit is per project.
 	overflowP2 := testHTTPActionRule("rule_overflow")
-	overflowP2.ConfigurationID = 0
+	overflowP2.ConfigurationID = nil
 	if _, err := repo.Create(ctx, g7Project(2), objectids.UserIDFromTestNumber(7), overflowP2); err != nil {
 		t.Fatalf("project 2 is not bounded by project 1's rules: %v", err)
 	}

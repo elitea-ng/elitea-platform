@@ -403,7 +403,7 @@ func newCurrentConfigurationMutationRepositoryForTest(
 
 func currentMutationCreateInput() configurationapp.CurrentConfigurationCreate {
 	return configurationapp.CurrentConfigurationCreate{
-		UUID:        "00000000-0000-0000-0000-000000000021",
+		ID:          objectids.ConfigurationIDFromTestNumber(21),
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "github-team",
 		Type:        "github",
@@ -420,7 +420,6 @@ func currentMutationLifecycleSnapshot(
 ) *configurationapp.CurrentConfigurationLifecycleSnapshot {
 	return &configurationapp.CurrentConfigurationLifecycleSnapshot{
 		ID:          configuration.ID,
-		UUID:        configuration.UUID,
 		ProjectID:   configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle,
 		Type:        configuration.Type,

@@ -24,23 +24,21 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
-		ConfigurationUUID: "00000000-0000-0000-0000-000000000011",
-		StatusOK:          false,
+		StatusOK: false,
 	})
 	if err != nil || !updated {
 		t.Fatalf("set exact status updated=%t error=%v", updated, err)
 	}
 	updated, err = repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
-		ConfigurationUUID: "22222222-2222-4222-8222-222222222222",
-		StatusOK:          true,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(222),
+		StatusOK: true,
 	})
 	if err != nil || updated {
 		t.Fatalf("stale status updated=%t error=%v", updated, err)
 	}
 	var statusOK bool
 	var label string
-	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_00000000000000000000000000000001.configuration WHERE id = 11`).Scan(&statusOK, &label); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_00000000000000000000000000000001.configuration WHERE id = '00000000-0000-0000-0000-000000000011'`).Scan(&statusOK, &label); err != nil {
 		t.Fatal(err)
 	}
 	if statusOK || label != "preserved-label" {

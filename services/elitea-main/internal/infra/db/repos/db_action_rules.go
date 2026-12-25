@@ -97,7 +97,7 @@ func scanDBActionRule(row sqlRow) (DBActionRuleRecord, error) {
 		return DBActionRuleRecord{}, err
 	}
 	if err := record.Validate(); err != nil {
-		return DBActionRuleRecord{}, fmt.Errorf("%w: rule %d: %v", ErrDBActionRuleStoredInvalid, record.ID, err)
+		return DBActionRuleRecord{}, fmt.Errorf("%w: rule %s: %v", ErrDBActionRuleStoredInvalid, record.ID, err)
 	}
 	return record, nil
 }
@@ -145,7 +145,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerPr
 }
 
 // Get returns one DB action rule of the project.
-func (r *DBActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (DBActionRuleRecord, error) {
 	record, err := scanDBActionRule(r.store.QueryRow(ctx, `SELECT `+dbActionRuleColumns+`
 FROM elitea_runtime.db_action_rules WHERE project_id = $1 AND id = $2`, projectID, ruleID))
 	if err != nil {
@@ -184,7 +184,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerPr
 func (r *DBActionRulesRepo) LookupConfigurationTarget(
 	ctx context.Context,
 	projectID objectids.ProjectID, actorID objectids.UserID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 	dialect string,
 ) (DBActionConfigurationTarget, error) {
 	var target DBActionConfigurationTarget
@@ -253,7 +253,7 @@ RETURNING `+dbActionRuleColumns,
 // expectedRevision, incrementing revision by one and recording an audit row.
 // Inside the FOR SHARE configuration lock, lockedTarget must still match
 // expectedTarget (the egress-validated destination from admit).
-func (r *DBActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
 	if err := checkDBActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return DBActionRuleRecord{}, err
 	}
@@ -305,11 +305,11 @@ func checkDBActionRuleConfiguration(
 	ctx context.Context,
 	tx sqlExecutor,
 	projectID objectids.ProjectID, actorID objectids.UserID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 	dialect string,
 	lock bool,
 ) (DBActionConfigurationTarget, error) {
-	if !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
+	if !projectID.Valid() || !actorID.Valid() || !configurationID.Valid() {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
@@ -361,7 +361,7 @@ func decodeSQLConfigurationJSON(raw []byte) (map[string]any, error) {
 
 func checkDBActionRuleWrite(projectID objectids.ProjectID, actorID objectids.UserID, rule *dbaction.Rule) error {
 	if !projectID.Valid() || !actorID.Valid() {
-		return errors.New("db action rules: project and actor ids must be positive")
+		return errors.New("db action rules: project and actor ids are required")
 	}
 	rule.Normalize()
 	return rule.Validate()

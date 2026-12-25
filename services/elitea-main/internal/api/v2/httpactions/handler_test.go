@@ -33,7 +33,7 @@ type fakeRepo struct {
 func (f *fakeRepo) List(context.Context, objectids.ProjectID) ([]repos.HTTPActionRuleRecord, error) {
 	return []repos.HTTPActionRuleRecord{}, f.err
 }
-func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -47,10 +47,10 @@ func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, acto
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
 	f.created, f.actor = append(f.created, rule), actorID
-	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
+	rule.ID, rule.ProjectID, rule.Revision = objectids.ObjectIDFromTestNumber(41), projectID, 1
 	return repos.HTTPActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -97,7 +97,7 @@ func testGuard(t *testing.T, allowlist string) *egress.Guard {
 func validBody() map[string]any {
 	return map[string]any{
 		"name": "orders.lookup", "origin": "https://api.example.com", "path_template": "/v1/orders/{id}",
-		"method": "GET", "query_names": []string{"page"}, "configuration_id": 0, "toolkit": "openapi",
+		"method": "GET", "query_names": []string{"page"}, "configuration_id": nil, "toolkit": "openapi",
 		"tool": "get_order", "enabled": true,
 	}
 }
@@ -156,6 +156,9 @@ func TestCreateValidationBoundaries(t *testing.T) {
 		{name: "private host, allowlisted", allowlist: "10.0.0.0/8", mutate: func(b map[string]any) { b["origin"] = "https://internal.example.com" }, want: http.StatusCreated},
 		{name: "missing enabled", mutate: func(b map[string]any) { delete(b, "enabled") }, want: http.StatusBadRequest, field: "enabled"},
 		{name: "missing configuration_id", mutate: func(b map[string]any) { delete(b, "configuration_id") }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "old number as configuration_id", mutate: func(b map[string]any) { b["configuration_id"] = 7 }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "zero as configuration_id", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "empty GUID as configuration_id", mutate: func(b map[string]any) { b["configuration_id"] = objectids.ConfigurationID{} }, want: http.StatusBadRequest, field: "configuration_id"},
 		{name: "missing query_names", mutate: func(b map[string]any) { delete(b, "query_names") }, want: http.StatusBadRequest, field: "query_names"},
 		{name: "unknown field", mutate: func(b map[string]any) { b["schema_version"] = httpaction.RuleSchema }, want: http.StatusBadRequest},
 		{name: "unknown field id", mutate: func(b map[string]any) { b["id"] = 9 }, want: http.StatusBadRequest},
@@ -321,7 +324,7 @@ func TestWritesAnnotateTheAuditRow(t *testing.T) {
 		t.Fatalf("create = %d", response.Code)
 	}
 	annotation, ok := slot.Read()
-	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityID == nil || *annotation.EntityID != 41 ||
+	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectIDFromTestNumber(41) ||
 		annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(3) {
 		t.Fatalf("annotation = %+v (%v)", annotation, ok)
 	}
@@ -331,14 +334,14 @@ func TestConfigReferenceRequiresConfigurationAccessPermission(t *testing.T) {
 	repo := &fakeRepo{}
 	h := NewHandler(repo, testGuard(t, ""), grantManageOnly{})
 	body := validBody()
-	body["configuration_id"] = 42
+	body["configuration_id"] = objectids.ConfigurationIDFromTestNumber(42)
 	response := serve(t, h, http.MethodPost, rulesPath, body)
 	if response.Code != http.StatusForbidden || len(repo.created) != 0 {
 		t.Fatalf("manage-only admin bound configuration_id: %d %s (created=%d)", response.Code, response.Body.String(), len(repo.created))
 	}
-	// configuration_id=0 (no credential) still succeeds without configuration access.
-	body["configuration_id"] = 0
+	// configuration_id null (no credential) still succeeds without configuration access.
+	body["configuration_id"] = nil
 	if response := serve(t, h, http.MethodPost, rulesPath, body); response.Code != http.StatusCreated {
-		t.Fatalf("configuration_id=0 refused: %d %s", response.Code, response.Body.String())
+		t.Fatalf("configuration_id null refused: %d %s", response.Code, response.Body.String())
 	}
 }

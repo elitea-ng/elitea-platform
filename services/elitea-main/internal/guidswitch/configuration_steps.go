@@ -1,6 +1,7 @@
 package guidswitch
 
-// The steps of the kinds of story #4681 that the core cannot do.
+// The steps of the kinds of story #4681 that the core cannot do. The open changes
+// of configurations have their own file (configuration_events_step.go).
 //
 //   - actionRulesStep (Options.Before) removes an HTTP or a database rule whose
 //     configuration does not exist any more. The number that is left names no

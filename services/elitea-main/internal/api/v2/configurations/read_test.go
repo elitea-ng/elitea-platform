@@ -137,7 +137,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 				CurrentConfigurationPage: configurationapp.CurrentConfigurationPage{
 					Total: 1, Offset: 0, Limit: 25,
 					Items: []configurationapp.CurrentConfiguration{{
-						ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 						Data: map[string]any{"url": "https://example.invalid"}, Meta: map[string]any{},
 						Source: "user", CreatedAt: createdAt, Options: &options,
@@ -197,7 +197,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 				t.Fatalf("configuration id = %d, want 9", configurationID)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 				Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				CreatedAt: createdAt, Options: &options,

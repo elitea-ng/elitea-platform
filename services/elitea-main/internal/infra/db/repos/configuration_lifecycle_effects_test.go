@@ -21,10 +21,9 @@ func TestCurrentConfigurationLifecycleEffectsStatusUsesExactTenantFence(t *testi
 	projects := &currentConfigurationLifecycleEffectsProjectStore{}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 	target := configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ConfigurationID:   objectids.ConfigurationIDFromTestNumber(41),
-		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-		StatusOK:          true,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(41),
+		StatusOK:        true,
 	}
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(context.Background(), target)
@@ -242,7 +241,6 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 	before := queries.statusCalls
 	_, err := repository.SetCurrentConfigurationLifecycleStatus(canceled, configurationapp.CurrentConfigurationLifecycleStatusTarget{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(1),
-		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, context.Canceled) || queries.statusCalls != before {
 		t.Fatalf("canceled error=%v calls=%d", err, queries.statusCalls)
@@ -251,7 +249,6 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 	queries.statusErr = errors.New("password=TEST_ONLY_DO_NOT_EMIT")
 	_, err = repository.SetCurrentConfigurationLifecycleStatus(context.Background(), configurationapp.CurrentConfigurationLifecycleStatusTarget{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(1),
-		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) || strings.Contains(err.Error(), "password") {
 		t.Fatalf("storage error=%v", err)

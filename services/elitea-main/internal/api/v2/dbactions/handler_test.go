@@ -38,7 +38,7 @@ type fakeRepo struct {
 func (f *fakeRepo) List(context.Context, objectids.ProjectID) ([]repos.DBActionRuleRecord, error) {
 	return []repos.DBActionRuleRecord{}, f.err
 }
-func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (repos.DBActionRuleRecord, error) {
 	if f.getErr != nil {
 		return repos.DBActionRuleRecord{}, f.getErr
 	}
@@ -56,7 +56,7 @@ func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.DBAc
 	}
 	return []repos.DBActionRuleName{}, nil
 }
-func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, objectids.UserID, int32, string) (repos.DBActionConfigurationTarget, error) {
+func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, objectids.UserID, objectids.ConfigurationID, string) (repos.DBActionConfigurationTarget, error) {
 	f.lookupCalls++
 	if f.lookupErr != nil {
 		return repos.DBActionConfigurationTarget{}, f.lookupErr
@@ -71,10 +71,10 @@ func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, acto
 		return repos.DBActionRuleRecord{}, f.err
 	}
 	f.created, f.actor, f.expectedTarget = append(f.created, rule), actorID, expectedTarget
-	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
+	rule.ID, rule.ProjectID, rule.Revision = objectids.ObjectIDFromTestNumber(41), projectID, 1
 	return repos.DBActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.DBActionRuleRecord{}, f.err
 	}
@@ -120,7 +120,7 @@ func testGuard(t *testing.T, allowlist string) *egress.Guard {
 func validBody() map[string]any {
 	return map[string]any{
 		"name":             "warehouse.read",
-		"configuration_id": 7,
+		"configuration_id": objectids.ConfigurationIDFromTestNumber(7),
 		"dialect":          "postgres",
 		"database_name":    "analytics",
 		"mode":             "read",
@@ -171,6 +171,8 @@ func TestCreateValidationAndEgressBoundaries(t *testing.T) {
 		{name: "write rule injection marker refused", mutate: func(b map[string]any) { b["mode"] = "write"; b["marker_table"] = "t; DROP TABLE x" }, want: http.StatusBadRequest, field: "marker_table"},
 		{name: "unsupported dialect", mutate: func(b map[string]any) { b["dialect"] = "sqlite" }, want: http.StatusBadRequest, field: "dialect"},
 		{name: "zero configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "empty configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = objectids.ConfigurationID{} }, want: http.StatusBadRequest},
+		{name: "old number as configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 7 }, want: http.StatusBadRequest},
 		{name: "missing configuration_id", mutate: func(b map[string]any) { delete(b, "configuration_id") }, want: http.StatusBadRequest, field: "configuration_id"},
 		{name: "missing enabled", mutate: func(b map[string]any) { delete(b, "enabled") }, want: http.StatusBadRequest, field: "enabled"},
 		{name: "unknown field host refused", mutate: func(b map[string]any) { b["host"] = "db.example.com" }, want: http.StatusBadRequest},
@@ -349,7 +351,7 @@ func TestMalformedIDsAuditAndConfigurationPermission(t *testing.T) {
 		t.Fatalf("create = %d", response.Code)
 	}
 	annotation, ok := slot.Read()
-	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityID == nil || *annotation.EntityID != 41 ||
+	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectIDFromTestNumber(41) ||
 		annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(3) {
 		t.Fatalf("annotation = %+v (%v)", annotation, ok)
 	}

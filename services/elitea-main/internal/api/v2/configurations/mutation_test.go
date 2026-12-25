@@ -155,7 +155,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 				t.Fatalf("create data was not preserved for the mutation service: %#v", request.Data)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Label: &label, Type: "github", Section: "credentials",
 				Data: map[string]any{"username": "octocat", "password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Shared: true, StatusOK: true, Source: "user",
@@ -213,7 +213,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 						t.Fatalf("label = %q, want nil", *request.Label)
 					}
 					return configurationapp.CurrentConfiguration{
-						ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_github", Type: "github", Section: "credentials",
 						Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 						CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -249,7 +249,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 				t.Fatalf("PUT presence was not preserved: %+v", request)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Type: "github", Section: "credentials",
 				Data: map[string]any{"password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Source: "user", CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),

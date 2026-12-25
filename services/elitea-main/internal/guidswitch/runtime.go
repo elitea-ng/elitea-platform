@@ -126,7 +126,7 @@ type RuntimeOptions struct {
 // After list, because they use the server code on the converted database. Put
 // them first, before the steps that read the converted tables.
 func RuntimeAfterSteps() []Step {
-	return []Step{endedRunWaitsStep{}, PersonalProjectsStep{}, agentMemoryVectorsStep{}}
+	return []Step{endedRunWaitsStep{}, PersonalProjectsStep{}, agentMemoryVectorsStep{}, configurationEventsStep{}}
 }
 
 // RuntimeSteps returns the steps for Options.Before, in the order they must run.

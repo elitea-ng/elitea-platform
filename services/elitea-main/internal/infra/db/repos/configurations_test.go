@@ -288,7 +288,7 @@ func TestCurrentConfigurationsRepositoryWritesExactMutableColumns(t *testing.T) 
 	logs := "ok"
 	authorID := objectids.UserIDFromTestNumber(42)
 	created, err := repository.Create(context.Background(), configurationapp.CurrentConfigurationCreate{
-		UUID: "00000000-0000-0000-0000-000000000021", ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &label,
+		ID: objectids.ConfigurationIDFromTestNumber(21), ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &label,
 		EliteaTitle: "github-team", Type: "github", Section: "credentials", Data: data, Meta: meta,
 		Shared: true, StatusOK: true, StatusLogs: &logs, Source: "user", AuthorID: &authorID,
 	})

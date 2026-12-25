@@ -99,7 +99,7 @@ type Credentials interface {
 	// Resolve checks the original actor may use the configuration now, reads
 	// its live revision and returns the auth headers. It never reaches YAML,
 	// invocations, receipts, events or logs.
-	Resolve(ctx context.Context, admission Admission, configurationID int32) (Credential, error)
+	Resolve(ctx context.Context, admission Admission, configurationID objectids.ConfigurationID) (Credential, error)
 }
 
 type Artifacts interface {

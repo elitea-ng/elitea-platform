@@ -342,6 +342,12 @@ ON CONFLICT (project_id) DO UPDATE
 		pending := 0
 		unresolved = 0
 		for _, group := range groups {
+			// The key of a vector of the agent memory is the id of its entry, and the
+			// entries get GUIDs in the same upgrade. The conversion queues every active
+			// entry and the server embeds it again, so a copy would never be found.
+			if group.GetSource() == vectorv1.Source_SOURCE_AGENT_MEMORY {
+				continue
+			}
 			target, ok := project.Target(group.GetSource(), group.GetNamespaceId(), group.GetOwner())
 			if !ok {
 				unresolved += int64(group.GetPoints())

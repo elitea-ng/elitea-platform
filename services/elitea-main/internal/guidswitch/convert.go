@@ -271,8 +271,13 @@ func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, ident, ident)); err != nil {
-		return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
+	// seq can have a unique index, which PostgreSQL checks row by row. A row whose
+	// seq is not its number first gets the negative number, which no row has, so the
+	// second statement never meets the number of a row that has not moved yet.
+	for _, value := range []string{"-" + ident, ident} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, value, ident)); err != nil {
+			return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
+		}
 	}
 	var next int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(max(seq), 0) + 1 FROM %s`, qualified)).Scan(&next); err != nil {

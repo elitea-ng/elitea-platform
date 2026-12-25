@@ -258,7 +258,7 @@ nodes:
 		t.Fatal(err)
 	}
 	rule := app.Rule{
-		ID:           5,
+		ID:           objectids.ObjectIDFromTestNumber(5),
 		ProjectID:    g7Project(7),
 		Revision:     1,
 		Name:         "items.create",

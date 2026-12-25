@@ -207,8 +207,8 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 		if err != nil || rule.ID != intent.Rule.ID || rule.Revision != intent.Rule.Revision || !rule.Enabled || rule.PolicyDigest() != intent.Rule.PolicyDigest() {
 			return httpPolicyDenied(err)
 		}
-		if rule.ConfigurationID > 0 {
-			access, err := httpConfigurationAccess(ctx, tx, admitted.ProjectID, admitted.ActorID, rule.UpdatedBy, rule.ConfigurationID, true)
+		if rule.ConfigurationID != nil {
+			access, err := httpConfigurationAccess(ctx, tx, admitted.ProjectID, admitted.ActorID, rule.UpdatedBy, *rule.ConfigurationID, true)
 			if err != nil {
 				return err
 			}

@@ -136,13 +136,13 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			}
 
 			after := configurationapp.CurrentConfigurationLifecycleSnapshot{
-				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "configuration-uuid", ProjectID: test.projectID,
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: test.projectID,
 				EliteaTitle: "OpenAI", Type: "open_ai", Section: "ai_credentials",
 				StatusOK: true, Source: configurationapp.CurrentConfigurationSourceUser,
 				Data: map[string]any{},
 			}
 			event := configurationapp.CurrentConfigurationLifecycleEvent{
-				EventID: "event-1", ProjectID: after.ProjectID, ConfigurationUUID: after.UUID,
+				EventID: "event-1", ProjectID: after.ProjectID, ConfigurationUUID: after.ID.String(),
 				Revision: 4, Operation: configurationapp.CurrentConfigurationCreated,
 				ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 			}

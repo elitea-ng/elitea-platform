@@ -79,7 +79,6 @@ var internalRows = map[string]string{
 	"project.chat_sync_tombstones":                        "journal",
 	"project.entity_skill_mapping":                        "join row, has seq",
 	"project.entity_tool_mapping":                         "join row, has seq",
-	"project.index_meta":                                  "internal index record",
 	"project.project_proactivity_settings":                "singleton setting",
 }
 
