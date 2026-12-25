@@ -55,7 +55,7 @@ const AVAILABLE = [
 ];
 
 const EXISTING_ROW = {
-  id: 42,
+  id: '00000042-0000-4000-8001-000000000000',
   project_id: PROJECT,
   elitea_title: 'environment_settings',
   label: 'environment_settings',

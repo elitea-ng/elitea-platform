@@ -89,11 +89,11 @@ const TAIL_TEXT = 'AUTOTESTTAIL after the block';
  * that starts reading a different key still meets real data.
  */
 const CANVAS_ITEM = {
-  id: 9102,
+  id: '00009102-0000-4000-8001-000000000000',
   item_type: 'canvas_message',
   order_index: 1,
   item_details: {
-    id: 9102,
+    id: '00009102-0000-4000-8001-000000000000',
     uuid: CANVAS_UUID,
     item_type: 'canvas_message',
     name: CANVAS_NAME,
@@ -120,14 +120,14 @@ function messagesBody(): Record<string, unknown> {
   return {
     items: [
       {
-        id: 900,
+        id: '00000900-0000-4000-8001-000000000000',
         uid: 'group-user-1',
         role: 'user',
         content: 'make me a canvas',
         created_at: '2026-09-08T10:00:00Z',
       },
       {
-        id: 901,
+        id: '00000901-0000-4000-8001-000000000000',
         uid: 'group-answer-1',
         role: 'assistant',
         content: `${HEAD_TEXT}\n${TAIL_TEXT}`,

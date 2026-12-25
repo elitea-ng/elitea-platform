@@ -9,7 +9,7 @@ const FOLDERS = [
   { id: '1', name: 'Release', item_ids: [] },
 ] as unknown as EntityFolder[];
 
-const nameOf = (id: string | number): string => `Agent ${id}`;
+const nameOf = (id: string): string => `Agent ${id}`;
 
 describe('entity drag ids', () => {
   it('round-trips an entity id and refuses any other id', () => {

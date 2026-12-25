@@ -223,7 +223,7 @@ describe("idle editor Test context", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
-      project_id: '00000009-0000-4000-8001-000000000000', participant_id: 901,
+      project_id: '00000009-0000-4000-8001-000000000000', participant_id: '00000901-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"], payload: { user_input: question },
     });
     expect(routes.created[0]?.["participants"]).toMatchObject([
@@ -299,7 +299,7 @@ describe("idle editor Test context", () => {
     expect(routes.admitted[0]?.body).toMatchObject({
       project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
-      participant_id: 901,
+      participant_id: '00000901-0000-4000-8001-000000000000',
       payload: { user_input: question },
     });
     expect(routes.admitted[0]?.url.searchParams.get("execution_contract")).toBe("agent.execute.application.v1");
@@ -341,7 +341,7 @@ describe("idle editor Test context", () => {
     expect(routes.admitted[0]?.body).toMatchObject({
       project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
-      participant_id: 901,
+      participant_id: '00000901-0000-4000-8001-000000000000',
     });
     expect(routes.admitted[0]?.url.searchParams.get("execution_contract")).toBe(
       "agent.execute.application.v1",
@@ -388,7 +388,7 @@ describe("idle editor Test context", () => {
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
       conversation_uuid: context(2)["uuid"],
-      participant_id: 902,
+      participant_id: '00000902-0000-4000-8001-000000000000',
     });
     await waitFor(() => expect(streams.getOpen()).toHaveLength(1));
     expect(routes.created).toHaveLength(2);

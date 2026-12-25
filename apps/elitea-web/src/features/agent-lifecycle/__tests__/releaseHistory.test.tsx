@@ -15,7 +15,7 @@ import { server } from '@/test/setup';
 import { ReleaseHistoryDialog } from '../ui/ReleaseHistoryDialog';
 import { renderWithProviders } from './testUtils';
 
-const release = (id: number, current: boolean, name: string): ApplicationRelease => ({
+const release = (id: string, current: boolean, name: string): ApplicationRelease => ({
   id,
   application_id: '00000031-0000-4000-8001-000000000000',
   application_version_id: '00000100-0000-4000-8001-000000000000' + id,
@@ -45,12 +45,12 @@ const REVISIONS: VersionRevisionList = {
       id: 12,
       revision: 2,
       kind: 'save',
-      actor_id: 4,
+      actor_id: '00000004-0000-4000-8001-000000000000',
       created_at: '2026-10-28T10:00:00Z',
       snapshot: {},
       diff: [{ op: 'replace', path: '/llm_settings/temperature', before: 0.2, after: 0.7 }],
     },
-    { id: 11, revision: 1, kind: 'baseline', actor_id: 4, created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
+    { id: 11, revision: 1, kind: 'baseline', actor_id: '00000004-0000-4000-8001-000000000000', created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
   ],
 };
 

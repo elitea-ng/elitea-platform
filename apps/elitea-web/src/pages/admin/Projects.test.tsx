@@ -44,7 +44,7 @@ const PROJECTS_BODY = {
     {
       id: '00000041-0000-4000-8001-000000000000',
       name: 'atlas',
-      owner_id: 7,
+      owner_id: '00000007-0000-4000-8001-000000000000',
       owner_name: 'Ada Owner',
       admin_names: ['Bo Admin', 'Cy Admin'],
       status: 'active',
@@ -56,7 +56,7 @@ const PROJECTS_BODY = {
     {
       id: '00000042-0000-4000-8001-000000000000',
       name: 'borealis',
-      owner_id: 8,
+      owner_id: '00000008-0000-4000-8001-000000000000',
       owner_name: 'Bea Owner',
       admin_names: [],
       status: 'suspended',
@@ -68,7 +68,7 @@ const PROJECTS_BODY = {
     {
       id: '00000043-0000-4000-8001-000000000000',
       name: 'cirrus',
-      owner_id: 9,
+      owner_id: '00000009-0000-4000-8001-000000000000',
       owner_name: '',
       admin_names: [],
       status: 'failed',
@@ -427,7 +427,7 @@ describe('Admin › Projects', () => {
               {
                 id: 99,
                 name: 'cygnus',
-                owner_id: 7,
+                owner_id: '00000007-0000-4000-8001-000000000000',
                 owner_name: 'Ada Owner',
                 admin_names: ['Bo Admin'],
                 status: 'active',

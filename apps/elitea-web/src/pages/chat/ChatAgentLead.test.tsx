@@ -46,10 +46,10 @@ describe('useConversationLead', () => {
     expect(result.current.leadParticipantId).toBe(0);
 
     await act(async () => { await result.current.setLead(13); });
-    expect(bodies[0]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: 13 } } });
+    expect(bodies[0]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } } });
     expect(result.current.leadParticipantId).toBe(13);
 
-    const withLead = { ...meta, floor: { policy: 'lead', lead_participant_id: 13 } };
+    const withLead = { ...meta, floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } };
     rerender({ current: withLead });
     expect(result.current.leadParticipantId).toBe(13);
 
@@ -60,7 +60,7 @@ describe('useConversationLead', () => {
 });
 
 describe('AgentLeadControl', () => {
-  function renderControl(participantId: number, leadParticipantId: number, onSetLead = vi.fn()) {
+  function renderControl(participantId: string, leadParticipantId: string, onSetLead = vi.fn()) {
     render(
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <AgentLeadControl participantId={participantId} leadParticipantId={leadParticipantId} onSetLead={onSetLead} />
@@ -89,7 +89,7 @@ describe('AgentLeadControl', () => {
     const onModel = vi.fn();
     render(
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <AgentLeadControl participantId={12} leadParticipantId={13} onSetLead={vi.fn()} onModel={onModel} />
+        <AgentLeadControl participantId={'00000012-0000-4000-8001-000000000000'} leadParticipantId={'00000013-0000-4000-8001-000000000000'} onSetLead={vi.fn()} onModel={onModel} />
       </ThemeProvider>,
     );
     fireEvent.click(screen.getByTestId('participant-lead-menu'));

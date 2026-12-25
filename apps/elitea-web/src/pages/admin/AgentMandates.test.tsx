@@ -40,7 +40,7 @@ const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 describe('AdminAgentMandates', () => {
   it('lists the mandates with their authority, and filters by state', async () => {
-    const reads = serveList(LIST, [{ ...MANDATE, kind: 'delegated_background', subject_user_id: 41 }]);
+    const reads = serveList(LIST, [{ ...MANDATE, kind: 'delegated_background', subject_user_id: '00000041-0000-4000-8001-000000000000' }]);
     renderAdminRoute(<AdminAgentMandates />);
     const line = await row();
     expect(line).toHaveTextContent('For a user, in the background');
@@ -123,7 +123,7 @@ describe('AdminAgentMandates', () => {
       tenant_project_id: PROJECT,
       kind: 'delegated_background',
       agent_binding_id: BINDING_ID,
-      subject_user_id: 41,
+      subject_user_id: '00000041-0000-4000-8001-000000000000',
       operation_scopes: ['jira.issue.read'],
       expires_at: new Date(until).toISOString(),
     });

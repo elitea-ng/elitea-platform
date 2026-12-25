@@ -18,7 +18,7 @@ function figures(tokens: number, cost: number) {
 
 function analytics(overrides: Record<string, unknown> = {}) {
   return {
-    run_id: '9', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: 1,
+    run_id: '9', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000',
     created_at: '2026-11-02T00:00:00Z', available: true,
     totals: figures(1000, 0.5), agent: figures(800, 0.4), judge: figures(200, 0.1),
     ...overrides,
@@ -123,7 +123,7 @@ describe('RunInsights', () => {
 
   it('says a run from before attribution has no figures rather than showing zero', async () => {
     server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
-      HttpResponse.json({ run_id: '2', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: 1, created_at: '2026-11-02T00:00:00Z', available: false, unavailable_reason: 'before_attribution' })));
+      HttpResponse.json({ run_id: '2', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-11-02T00:00:00Z', available: false, unavailable_reason: 'before_attribution' })));
     mockHistory({ previous: false });
     renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80)])} />);
     expect(await screen.findByTestId('run-consumption-gap')).toHaveTextContent('before consumption was recorded');

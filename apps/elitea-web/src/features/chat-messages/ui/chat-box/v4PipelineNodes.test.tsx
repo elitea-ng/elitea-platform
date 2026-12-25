@@ -274,16 +274,16 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
       http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/201', () =>
-        HttpResponse.json({ id: 201, message_group_id: 9, kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
+        HttpResponse.json({ id: 201, message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
       ),
       http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/202', () =>
-        HttpResponse.json({ id: 202, message_group_id: 9, kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
+        HttpResponse.json({ id: 202, message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
       ),
     );
     const grouped = groupTraceStepsByMessageGroup([
       {
         id: 201,
-        message_group_id: 9,
+        message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'thinking_step',
         model_name: 'gpt-4.1',
         started_at: AT,
@@ -292,7 +292,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
       },
       {
         id: 202,
-        message_group_id: 9,
+        message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'Calc',
         started_at: AT,
@@ -301,7 +301,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
       },
       {
         id: 203,
-        message_group_id: 9,
+        message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'Pipe / state',
         started_at: AT,
@@ -310,7 +310,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
       },
       {
         id: 204,
-        message_group_id: 9,
+        message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'ParallelContainer',
         started_at: AT,

@@ -48,7 +48,7 @@ function analytics(byCase: Record<string, { tokens: number; cost?: number; unpri
     application_id: '00000001-0000-4000-8001-000000000000',
     application_version_id: '00000001-0000-4000-8001-000000000000',
     status: 'finished',
-    created_by: 1,
+    created_by: '00000001-0000-4000-8001-000000000000',
     created_at: '2026-11-01T00:00:00Z',
     available: true,
     by_case: Object.entries(byCase).map(([caseId, entry]) => ({

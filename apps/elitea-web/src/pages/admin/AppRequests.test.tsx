@@ -43,8 +43,8 @@ interface RecordedRequest {
 }
 
 interface AppRequestFixture {
-  readonly id: number;
-  readonly user_id: number;
+  readonly id: string;
+  readonly user_id: string;
   readonly user_email: string;
   readonly project_id: string;
   readonly issue_type: string;
@@ -61,8 +61,8 @@ let recorded: RecordedRequest[] = [];
 
 const REQUESTS: AppRequestFixture[] = [
   {
-    id: 501,
-    user_id: 4001,
+    id: '00000501-0000-4000-8001-000000000000',
+    user_id: '00004001-0000-4000-8001-000000000000',
     user_email: 'ada@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
@@ -74,8 +74,8 @@ const REQUESTS: AppRequestFixture[] = [
     updated_at: '2026-08-01 09:00:00',
   },
   {
-    id: 502,
-    user_id: 4001,
+    id: '00000502-0000-4000-8001-000000000000',
+    user_id: '00004001-0000-4000-8001-000000000000',
     user_email: 'ada@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',
@@ -89,8 +89,8 @@ const REQUESTS: AppRequestFixture[] = [
   {
     // Carries a reason on purpose: the reference page has no column for it, so
     // the operator's own words vanish the moment the reject dialog closes.
-    id: 503,
-    user_id: 4002,
+    id: '00000503-0000-4000-8001-000000000000',
+    user_id: '00004002-0000-4000-8001-000000000000',
     user_email: 'grace@example.com',
     project_id: '00000002-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
@@ -105,8 +105,8 @@ const REQUESTS: AppRequestFixture[] = [
     // #871: approving a "Project Request" row provisions a real project,
     // unlike every issue type above — the queue is the only place an
     // operator can see WHICH project one of their approvals created.
-    id: 504,
-    user_id: 4003,
+    id: '00000504-0000-4000-8001-000000000000',
+    user_id: '00004003-0000-4000-8001-000000000000',
     user_email: 'alice@example.com',
     project_id: '00000003-0000-4000-8001-000000000000',
     issue_type: 'Project Request',
@@ -289,8 +289,8 @@ describe('AdminAppRequests — the queue', () => {
       HttpResponse.json({
         rows: [
           {
-            id: 601,
-            user_id: 4010,
+            id: '00000601-0000-4000-8001-000000000000',
+            user_id: '00004010-0000-4000-8001-000000000000',
             user_email: 'grace2@example.com',
             project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',
@@ -302,8 +302,8 @@ describe('AdminAppRequests — the queue', () => {
             updated_at: '2026-08-20 09:00:00',
           },
           {
-            id: 602,
-            user_id: 4011,
+            id: '00000602-0000-4000-8001-000000000000',
+            user_id: '00004011-0000-4000-8001-000000000000',
             user_email: 'hank@example.com',
             project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',

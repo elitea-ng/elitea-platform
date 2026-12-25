@@ -13,12 +13,12 @@ import { describe, expect, it } from 'vitest';
 
 import { createdCanvasEditPayload, findGroup, findSelectedItem } from './useCanvasCreation';
 
-const textItem = (id: number, content: string) => ({ id, item_type: 'text_message', item_details: { content } });
+const textItem = (id: string, content: string) => ({ id, item_type: 'text_message', item_details: { content } });
 
 describe('findGroup', () => {
   const groups = [
-    { id: 900, uuid: 'group-user-1', message_items: [] },
-    { id: 901, uuid: 'group-answer-1', message_items: [] },
+    { id: '00000900-0000-4000-8001-000000000000', uuid: 'group-user-1', message_items: [] },
+    { id: '00000901-0000-4000-8001-000000000000', uuid: 'group-answer-1', message_items: [] },
   ];
 
   it('matches on the uuid the transcript names a group by', () => {
@@ -36,12 +36,12 @@ describe('findGroup', () => {
 
 describe('findSelectedItem', () => {
   it('picks the item that actually holds the words, not the first text item', () => {
-    const group = { id: 901, message_items: [textItem(1, 'before the block'), textItem(3, 'after the block')] };
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'before the block'), textItem(3, 'after the block')] };
     expect(findSelectedItem(group, 'after', undefined)?.id).toBe(3);
   });
 
   it('uses the row id only to break a tie between two items that both hold them', () => {
-    const group = { id: 901, message_items: [textItem(1, 'the same words'), textItem(3, 'the same words')] };
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'the same words'), textItem(3, 'the same words')] };
     expect(findSelectedItem(group, 'same words', 3)?.id).toBe(3);
     // …and an id that no longer names one of them does not veto the match: an
     // earlier create rewrites the very item a transcript row was rendered from.
@@ -50,14 +50,14 @@ describe('findSelectedItem', () => {
 
   it('ignores a canvas item, which the create route cannot split', () => {
     const group = {
-      id: 901,
-      message_items: [{ id: 2, item_type: 'canvas_message', item_details: { content: 'carve me' } }, textItem(3, 'not here')],
+      id: '00000901-0000-4000-8001-000000000000',
+      message_items: [{ id: '00000002-0000-4000-8001-000000000000', item_type: 'canvas_message', item_details: { content: 'carve me' } }, textItem(3, 'not here')],
     };
     expect(findSelectedItem(group, 'carve me', undefined)).toBeUndefined();
   });
 
   it('answers nothing for an empty selection', () => {
-    const group = { id: 901, message_items: [textItem(1, 'anything')] };
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'anything')] };
     expect(findSelectedItem(group, '   ', undefined)).toBeUndefined();
   });
 });

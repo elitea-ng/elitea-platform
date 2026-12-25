@@ -387,7 +387,7 @@ describe('usePipelineEditorHandle', () => {
   it('forwards onRcvAgentEvent only when activeParticipantId matches pipelineId', () => {
     const editorPanelRef = makeRef();
     const { result, rerender } = renderHookWithProviders(
-      ({ activeParticipantId }: { activeParticipantId: string | number | undefined }) =>
+      ({ activeParticipantId }: { activeParticipantId: string | undefined }) =>
         usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId, stopRunOnNodeStop: vi.fn() }),
       undefined,
       { initialProps: { activeParticipantId: '00000009-0000-4000-8001-000000000000' } },

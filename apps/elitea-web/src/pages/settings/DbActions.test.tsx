@@ -24,7 +24,7 @@ const READ_RULE = {
   id: 21,
   revision: 3,
   name: 'warehouse_pg.read',
-  configuration_id: 9,
+  configuration_id: '00000009-0000-4000-8001-000000000000',
   dialect: 'postgres',
   database_name: 'analytics',
   mode: 'read',
@@ -37,7 +37,7 @@ const WRITE_RULE = {
   id: 22,
   revision: 2,
   name: 'warehouse_mysql.load',
-  configuration_id: 10,
+  configuration_id: '00000010-0000-4000-8001-000000000000',
   dialect: 'mysql',
   database_name: 'etl_prod',
   mode: 'write',
@@ -75,8 +75,8 @@ function adminHandlers(calls: Calls, items: unknown[], respond?: () => Response)
       expect(new URL(request.url).searchParams.getAll('type')).toEqual(['sql']);
       return HttpResponse.json({
         items: [
-          { id: 9, label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
-          { id: 10, label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: '00000009-0000-4000-8001-000000000000', label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: '00000010-0000-4000-8001-000000000000', label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
         ],
         total: 2,
         offset: 0,
@@ -165,7 +165,7 @@ describe('DbActionsContent — manage', () => {
     expect(calls.writes[0]!.method).toBe('POST');
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_pg.orders',
-      configuration_id: 9,
+      configuration_id: '00000009-0000-4000-8001-000000000000',
       dialect: 'postgres',
       database_name: 'analytics',
       mode: 'read',
@@ -208,7 +208,7 @@ describe('DbActionsContent — manage', () => {
     });
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_mysql.merge',
-      configuration_id: 10,
+      configuration_id: '00000010-0000-4000-8001-000000000000',
       dialect: 'mysql',
       database_name: 'etl_prod',
       mode: 'write',
@@ -233,7 +233,7 @@ describe('DbActionsContent — manage', () => {
     expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '21' });
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_pg.read',
-      configuration_id: 9,
+      configuration_id: '00000009-0000-4000-8001-000000000000',
       dialect: 'postgres',
       database_name: 'analytics_v2',
       mode: 'read',

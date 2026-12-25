@@ -20,7 +20,7 @@ const OTHER_KEY = `other-credential:${ISSUER}`;
 
 function installHandlers(type: string, delegated = true) {
   const credential = {
-    id: 27, uuid: 'credential-uuid', type, elitea_title: 'selected-credential', label: 'Selected credential',
+    id: '00000027-0000-4000-8001-000000000000', uuid: 'credential-uuid', type, elitea_title: 'selected-credential', label: 'Selected credential',
     project_id: 'proj-1', section: 'credentials',
     data: delegated ? { oauth_discovery_endpoint: ISSUER, client_secret: '{{secret.SAVED_SECRET}}' } : { client_id: 'app', client_secret: '{{secret.SAVED_SECRET}}' },
   };

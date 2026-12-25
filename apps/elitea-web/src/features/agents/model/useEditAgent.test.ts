@@ -87,7 +87,7 @@ describe('useEditAgent', () => {
     const setActiveParticipant = vi.fn();
     const onChangeParticipantSettings = vi.fn();
     const activeParticipant = {
-      id: 1,
+      id: '00000001-0000-4000-8001-000000000000',
       entity_meta: { id: 'agent-1' },
       entity_settings: { variables: [{ name: 'x', value: 'custom' }], version_id: 'old-version' },
     };
@@ -112,9 +112,9 @@ describe('useEditAgent', () => {
     expect(refreshed.entity_settings.llm_settings).toEqual({ model: 'gpt' });
 
     const updater = setActiveParticipant.mock.calls[0]?.[0] as (
-      prev: { id: number } | undefined,
-    ) => { id: number } | undefined;
-    expect(updater({ id: 1 })).toBe(refreshed as unknown as { id: number });
+      prev: { id: string } | undefined,
+    ) => { id: string } | undefined;
+    expect(updater({ id: 1 })).toBe(refreshed as unknown as { id: string });
     expect(updater({ id: 2 })).toEqual({ id: 2 });
   });
 
@@ -122,7 +122,7 @@ describe('useEditAgent', () => {
     const blocker = navBlocker();
     const setActiveParticipant = vi.fn();
     const activeParticipant = {
-      id: 1,
+      id: '00000001-0000-4000-8001-000000000000',
       entity_meta: { id: 'agent-1' },
       entity_settings: { variables: [], version_id: 'kept-version' },
     };
@@ -133,7 +133,7 @@ describe('useEditAgent', () => {
     result.current.handleAgentSaved({ id: 'agent-1', version_details: {} });
 
     const updater = setActiveParticipant.mock.calls[0]?.[0] as (
-      prev: { id: number; entity_settings: { version_id: unknown } } | undefined,
+      prev: { id: string; entity_settings: { version_id: unknown } } | undefined,
     ) => { entity_settings: { version_id: unknown } } | undefined;
     const next = updater({ id: 1, entity_settings: { version_id: 'kept-version' } });
     expect(next?.entity_settings.version_id).toBe('kept-version');

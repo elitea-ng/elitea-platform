@@ -41,7 +41,7 @@ const SHAREPOINT_TOOLKIT_ROW = {
   settings: { sharepoint_configuration: { elitea_title: 'sp-cred', private: false } },
   meta: {},
   created_at: '2026-01-01T00:00:00Z',
-  author_id: 1,
+  author_id: '00000001-0000-4000-8001-000000000000',
 };
 
 /** A schema whose `title` is `sharepoint` (the gate `ToolBaseStatusSlots` reads) and which has a `type`, so `getToolComponent` resolves `ToolBase` rather than `ToolCustom`. */

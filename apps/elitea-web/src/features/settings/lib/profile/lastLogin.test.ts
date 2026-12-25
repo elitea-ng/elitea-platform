@@ -5,7 +5,7 @@ import { formatLastLogin, selectLastLogin } from './lastLogin';
 /** The exact body a running stack returned for `GET /api/v2/social/authors/00000002-0000-4000-8001-000000000000`. */
 const LIVE_BODY = [
   {
-    id: 2,
+    id: '00000002-0000-4000-8001-000000000000',
     email: 'admin@client.local',
     name: 'Client Admin',
     last_login: 'Sun, 06 Sep 2026 14:36:57 GMT',
@@ -38,7 +38,7 @@ describe('selectLastLogin', () => {
   it('returns undefined when the deployment serves the spec shape (no last_login)', () => {
     // `SocialAuthorSummary` — what `v2.yaml` documents and the legacy handler
     // emits. The row must not throw and must not fabricate a timestamp.
-    expect(selectLastLogin([{ id: 2, name: 'n', email: 'e' }], '2')).toBeUndefined();
+    expect(selectLastLogin([{ id: '00000002-0000-4000-8001-000000000000', name: 'n', email: 'e' }], '2')).toBeUndefined();
   });
 
   it('returns undefined for a null, empty, absent or non-list body', () => {

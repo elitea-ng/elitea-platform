@@ -22,7 +22,7 @@ const PAT: CredentialInventoryCredential = {
   kind: 'pat',
   credential_id: '501',
   name: 'ci token',
-  owner_id: 4,
+  owner_id: '00000004-0000-4000-8001-000000000000',
   project_id: '00000012-0000-4000-8001-000000000000',
   scope: 'project 12',
   state: 'active',
@@ -77,7 +77,7 @@ beforeEach(() => {
         kind: 'pat',
         credential_id: '501',
         project_id: '00000012-0000-4000-8001-000000000000',
-        owner_id: 4,
+        owner_id: '00000004-0000-4000-8001-000000000000',
         revoked_at: '2026-10-29T09:00:00Z',
       });
     }),

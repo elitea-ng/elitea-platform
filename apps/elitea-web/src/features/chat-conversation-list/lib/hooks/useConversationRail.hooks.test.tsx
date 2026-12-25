@@ -22,7 +22,7 @@ import { useConversationRail } from './useConversationRail.hooks';
 
 const BASE = '/api/v2';
 const at = '2026-11-01T10:00:00Z';
-const row = (id: number) => ({ id, name: `chat ${String(id)}`, author_id: 3, updated_at: at, created_at: at });
+const row = (id: string) => ({ id, name: `chat ${String(id)}`, author_id: '00000003-0000-4000-8001-000000000000', updated_at: at, created_at: at });
 
 let listingReads: URL[];
 let pageReads: URL[];
@@ -50,8 +50,8 @@ beforeEach(() => {
         pinned: { conversations: [] },
         date_groups: [{ name: 'Today', total: 3, offset: 2, conversations: [row(1), row(2)] }],
         folders: [
-          { id: '11', name: 'Mine', owner_id: 3, total: 3, offset: 2, conversations: [row(4), row(5)] },
-          { id: '12', name: 'Theirs', owner_id: 8, conversations: [] },
+          { id: '11', name: 'Mine', owner_id: '00000003-0000-4000-8001-000000000000', total: 3, offset: 2, conversations: [row(4), row(5)] },
+          { id: '12', name: 'Theirs', owner_id: '00000008-0000-4000-8001-000000000000', conversations: [] },
           { id: '13', name: 'Nobody', conversations: [] },
         ],
         total_folders: 3,

@@ -56,7 +56,7 @@ const TRACE_LISTING: MessageTraceListing = {
   rows: [
     {
       id: 7,
-      message_group_id: 1,
+      message_group_id: '00000001-0000-4000-8001-000000000000',
       kind: 'tool_call',
       tool_name: 'list_issues',
       parent_agent_name: null,

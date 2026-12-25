@@ -37,7 +37,7 @@ const BEARER_CLIENT = {
   auth_method: "bearer" as const,
   secret_hint: "ab12",
   status: "active" as const,
-  created_by: 1,
+  created_by: '00000001-0000-4000-8001-000000000000',
   created_by_name: "admin",
   created_at: "2026-09-01T10:00:00Z",
   last_used_at: null,

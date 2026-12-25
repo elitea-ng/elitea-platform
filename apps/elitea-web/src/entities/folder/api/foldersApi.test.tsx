@@ -133,9 +133,9 @@ describe('foldersList', () => {
     server.use(
       http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          pinned: { conversations: [{ id: 'p1', author_id: 42 }] },
-          date_groups: [{ name: 'today', conversations: [{ id: 't1', author_id: 7 }] }],
-          folders: [{ id: 'f1', name: 'Folder', conversations: [{ id: 'c1', author_id: 7 }] }],
+          pinned: { conversations: [{ id: 'p1', author_id: '00000042-0000-4000-8001-000000000000' }] },
+          date_groups: [{ name: 'today', conversations: [{ id: 't1', author_id: '00000007-0000-4000-8001-000000000000' }] }],
+          folders: [{ id: 'f1', name: 'Folder', conversations: [{ id: 'c1', author_id: '00000007-0000-4000-8001-000000000000' }] }],
           total_folders: 1,
         }),
       ),
@@ -159,7 +159,7 @@ describe('foldersList', () => {
           date_groups: [],
           folders: [
             { id: 'f1', name: 'Mine', owner_id: '7', conversations: [] },
-            { id: 'f2', name: 'Numeric', owner_id: 9, conversations: [] },
+            { id: 'f2', name: 'Numeric', owner_id: '00000009-0000-4000-8001-000000000000', conversations: [] },
             { id: 'f3', name: 'Unowned', conversations: [] },
           ],
           total_folders: 3,

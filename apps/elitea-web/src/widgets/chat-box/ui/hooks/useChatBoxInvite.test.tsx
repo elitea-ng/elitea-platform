@@ -17,6 +17,7 @@ import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.m
 import { server } from '@/test/setup';
 
 import { useChatBoxInvite } from './useChatBoxInvite';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const USERS_VIEW = 'configuration.users.users.view';
@@ -36,7 +37,7 @@ function serve(options: { personal?: string; grants?: string[]; addFails?: boole
       added.push({ path: new URL(request.url).pathname, body });
       if (options.addFails) return HttpResponse.json({ error: 'no' }, { status: 500 });
       // The rows of this request, in order (v2.yaml `addConversationParticipants`): row id 100 + position.
-      return HttpResponse.json(body.map((row, index) => ({ id: 100 + index, entity_name: 'user', entity_meta: row.entity_meta })));
+      return HttpResponse.json(body.map((row, index) => ({ id: guid(100 + index), entity_name: 'user', entity_meta: row.entity_meta })));
     }),
     http.delete(`*/elitea_core/participant/prompt_lib/:projectId/:conversationId/:participantId`, ({ request }) => {
       options.removed?.push(new URL(request.url).pathname);
@@ -225,9 +226,9 @@ describe('useChatBoxInvite', () => {
   it('neither checks nor offers the chat\'s people who joined another way; it checks the people it added (issue 3910)', async () => {
     serve();
     const participants = [
-      { id: 10, entity_name: 'user', entity_meta: { id: 'me' } },
-      { id: 11, entity_name: 'user', entity_meta: { id: 'u-1' }, meta: { user_name: 'Ida' } },
-      { id: 12, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
+      { id: '00000010-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: 'me' } },
+      { id: '00000011-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: 'u-1' }, meta: { user_name: 'Ida' } },
+      { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
     ];
     const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000', participants });
     await waitFor(() => expect(result.current.menu).toBeDefined());

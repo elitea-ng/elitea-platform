@@ -103,26 +103,26 @@ describe('a people-only message whose REST start did not deliver it never become
 describe('sendQuestion that still has an answerer', () => {
   it('an agent addressed with @Agent keeps its turn and shows the pending answer', async () => {
     const t = setup({ startStreamedExecution: vi.fn(() => Promise.resolve<StreamStartOutcome>({ started: true })) });
-    await t.handlers.sendQuestion({ question: '@Aksana @Mira look', isSendingToUser: true, userIds: ['11'], addressedTo: [901] });
+    await t.handlers.sendQuestion({ question: '@Aksana @Mira look', isSendingToUser: true, userIds: ['11'], addressedTo: ['00000901-0000-4000-8001-000000000000'] });
     expect(t.setStreamingInfo).toHaveBeenCalledTimes(1);
   });
 
   it('an agent picked on purpose is an address, so the people it mentions do not turn the message into a people-only one', async () => {
     const start = vi.fn<NonNullable<ChatBoxHandlerDeps['startStreamedExecution']>>(() => Promise.resolve({ started: true }));
     const t = setup({
-      getActiveParticipant: () => ({ id: 901, entity_name: 'application' }),
-      participants: [{ id: 901, entity_name: 'application' }],
+      getActiveParticipant: () => ({ id: '00000901-0000-4000-8001-000000000000', entity_name: 'application' }),
+      participants: [{ id: '00000901-0000-4000-8001-000000000000', entity_name: 'application' }],
       startStreamedExecution: start,
     });
     await t.handlers.sendQuestion({ question: '@Aksana check this', isSendingToUser: true, userIds: ['11'] });
     expect(t.setStreamingInfo).toHaveBeenCalledTimes(1);
-    expect(start.mock.calls[0]?.[0].payload).toMatchObject({ addressedTo: [901] });
+    expect(start.mock.calls[0]?.[0].payload).toMatchObject({ addressedTo: ['00000901-0000-4000-8001-000000000000'] });
   });
 
   it('a picked agent that is not a participant of this conversation is not an address (Main would 422 the whole message)', async () => {
     const t = setup({
-      getActiveParticipant: () => ({ id: 777, entity_name: 'application' }),
-      participants: [{ id: 901, entity_name: 'application' }],
+      getActiveParticipant: () => ({ id: '00000777-0000-4000-8001-000000000000', entity_name: 'application' }),
+      participants: [{ id: '00000901-0000-4000-8001-000000000000', entity_name: 'application' }],
     });
     await t.handlers.sendQuestion({ question: '@Aksana check this', isSendingToUser: true, userIds: ['11'] });
     expect(t.setStreamingInfo).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ describe('sendQuestion that still has an answerer', () => {
   });
 
   it('a picked model is not an address: the message stays people-only', async () => {
-    const t = setup({ getActiveParticipant: () => ({ id: 5, entity_name: 'dummy' }) });
+    const t = setup({ getActiveParticipant: () => ({ id: '00000005-0000-4000-8001-000000000000', entity_name: 'dummy' }) });
     await t.handlers.sendQuestion({ question: '@Aksana check this', isSendingToUser: true, userIds: ['11'] });
     expect(t.setStreamingInfo).not.toHaveBeenCalled();
     expect(t.emitSocket).not.toHaveBeenCalled();

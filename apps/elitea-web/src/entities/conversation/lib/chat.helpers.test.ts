@@ -171,7 +171,7 @@ describe('getSelectedConversationModel', () => {
    */
   it('matches a user participant whose id is a number', () => {
     const numericIdConversation = {
-      participants: [{ entity_name: 'user', entity_meta: { id: 5 }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }],
+      participants: [{ entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }],
     };
     expect(getSelectedConversationModel(numericIdConversation, [{ name: 'gpt-4' }], '5')).toEqual({ name: 'gpt-4' });
   });
@@ -179,7 +179,7 @@ describe('getSelectedConversationModel', () => {
   it('falls back to the dummy participant when the user participant carries no llm settings', () => {
     const dummyOnly = {
       participants: [
-        { entity_name: 'user', entity_meta: { id: 5 } },
+        { entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
         { entity_name: 'dummy', entity_meta: { name: 'gpt-4' }, entity_settings: { llm_settings: { model_name: 'gpt-4', stream: true } } },
       ],
     };
@@ -189,7 +189,7 @@ describe('getSelectedConversationModel', () => {
   it('prefers the user participant over the dummy one', () => {
     const both = {
       participants: [
-        { entity_name: 'user', entity_meta: { id: 5 }, entity_settings: { llm_settings: { model_name: 'user-model' } } },
+        { entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'user-model' } } },
         { entity_name: 'dummy', entity_settings: { llm_settings: { model_name: 'dummy-model' } } },
       ],
     };

@@ -297,7 +297,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
     const data = draftToData(
       draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11\n12', requestsPerMin: '5' }),
     );
-    expect(data.scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: [11, 12] });
+    expect(data.scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] });
   });
 
   it('never writes throttle ids on another type, whatever the draft carries', () => {
@@ -312,7 +312,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
       section: 'governance',
       name: 'agent-cap',
       enabled: true,
-      data: { scope: { project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01'], user_ids: [11, 12] }, rate_limit: { requests_per_min: 5 } },
+      data: { scope: { project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01'], user_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] }, rate_limit: { requests_per_min: 5 } },
     });
     expect(back.scopeAgentIds).toBe('3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01');
     expect(back.scopeUserIds).toBe('11, 12');
@@ -325,7 +325,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
       section: 'governance',
       name: 'agent-cap',
       enabled: true,
-      data: { scope: { project_ids: [7], agent_ids: [3], user_ids: [11] } },
+      data: { scope: { project_ids: [7], agent_ids: [3], user_ids: ['00000011-0000-4000-8001-000000000000'] } },
     });
     expect(text).toContain('agents 3');
     expect(text).toContain('users 11');
@@ -336,7 +336,7 @@ describe('draftFieldErrors', () => {
   it('accepts a list of positive integers and sends every entry', () => {
     const valid = draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11' });
     expect(draftFieldErrors(valid)).toEqual({});
-    expect(draftToData(valid).scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: [11] });
+    expect(draftToData(valid).scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: ['00000011-0000-4000-8001-000000000000'] });
   });
 
   it('refuses a throttle list with an entry that is not an integer, rather than dropping it', () => {

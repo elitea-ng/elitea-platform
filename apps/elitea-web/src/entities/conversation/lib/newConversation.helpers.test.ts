@@ -48,7 +48,7 @@ describe('getChatUserSettings', () => {
    * `entity_meta: { id: 'u1' }` — a string no producer ever writes.
    */
   it('matches a numeric participant id against a string user id', () => {
-    const conversation = { participants: [{ entity_name: 'user', entity_meta: { id: 5 }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }] };
+    const conversation = { participants: [{ entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }] };
     expect(getChatUserSettings(conversation, '5')).toEqual({ model_name: 'gpt-4' });
   });
 
@@ -76,7 +76,7 @@ describe('setUserLLmSettings', () => {
 
   /** Same number-versus-string defect as `getChatUserSettings` — the write predicate was identical. */
   it('merges onto a participant whose id is a number', () => {
-    const participants = [{ entity_name: 'user', entity_meta: { id: 5 }, entity_settings: { llm_settings: { model_name: 'old' } } }];
+    const participants = [{ entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'old' } } }];
     const result = setUserLLmSettings(participants, '5', { temperature: 0.5 });
     expect(result[0]?.entity_settings?.llm_settings).toEqual({ model_name: 'old', temperature: 0.5 });
   });

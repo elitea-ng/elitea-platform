@@ -111,7 +111,7 @@ function installRoutes(): Routes {
           },
         },
         participants: [
-          { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
+          { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
           {
             id: '901',
             entity_name: 'application',

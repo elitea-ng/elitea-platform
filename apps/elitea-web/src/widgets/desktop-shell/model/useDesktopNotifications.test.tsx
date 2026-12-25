@@ -25,7 +25,7 @@ import { useDesktopBell, useDesktopNotifications } from './useDesktopNotificatio
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const row = (id: number, message: string) => ({ id, event_type: 'agent_run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { message } });
+const row = (id: string, message: string) => ({ id, event_type: 'agent_run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { message } });
 
 let rows: ReturnType<typeof row>[];
 
@@ -101,7 +101,7 @@ describe('useDesktopNotifications', () => {
     createStorage('local').setJSON('desktop.systemNotifications', false);
     const { hook, notices, arrive, finished } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    const runFinished = (id: number, meta: Record<string, string>) =>
+    const runFinished = (id: string, meta: Record<string, string>) =>
       ({ id, event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta }) as unknown as ReturnType<typeof row>;
     await arrive(runFinished(4, { outcome: 'completed', origin: 'desktop', conversation_uuid: 'c-desk' }));
     await arrive(row(5, 'Nightly report is ready'));

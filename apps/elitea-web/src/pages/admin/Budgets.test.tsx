@@ -64,7 +64,7 @@ const PROJECT_BUDGET = {
 
 const MEMBER_ROW = {
   project_id: '00000021-0000-4000-8001-000000000000',
-  user_id: 502,
+  user_id: '00000502-0000-4000-8001-000000000000',
   name: 'Bo',
   email: 'bo@example.com',
   roles: ['editor'],

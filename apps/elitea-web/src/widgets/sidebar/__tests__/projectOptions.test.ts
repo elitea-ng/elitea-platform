@@ -6,7 +6,7 @@ import { orderedProjectOptions } from '../lib/projectOptions';
 
 const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
-function project(id: number, name: string): Project {
+function project(id: string, name: string): Project {
   return { id: guid(id), name, suspended: false };
 }
 

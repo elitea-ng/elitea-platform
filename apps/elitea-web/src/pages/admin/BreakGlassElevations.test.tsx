@@ -25,7 +25,7 @@ import { createAdminRouter } from './router';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const BASE = '*/api/v2/admin/access';
 
-function reviewed(id: number): Elevation {
+function reviewed(id: string): Elevation {
   return {
     id: `0193a1c4-7a5e-7cc1-9a51-${String(id).padStart(12, '0')}`,
     state: 'review_pending',
@@ -35,7 +35,7 @@ function reviewed(id: number): Elevation {
     reason: 'The model provider is down.',
     ticket: null,
     duration_minutes: 60,
-    person: { id: 12, name: 'Rui Responder', email: 'rui@example.com' },
+    person: { id: '00000012-0000-4000-8001-000000000000', name: 'Rui Responder', email: 'rui@example.com' },
     approver: null,
     denial_reason_code: null,
     requested_at: '2026-11-25T10:00:00Z',

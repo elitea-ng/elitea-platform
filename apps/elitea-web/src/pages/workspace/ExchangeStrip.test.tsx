@@ -17,16 +17,16 @@ import { ExchangeStrip, exchangeOf } from './ExchangeStrip';
 import { addressedText } from './SteeringQueue';
 
 const AGENTS = [
-  { participantId: 1, name: 'Mira' },
-  { participantId: 2, name: 'CI Doctor' },
-  { participantId: 3, name: 'Docs Writer' },
+  { participantId: '00000001-0000-4000-8001-000000000000', name: 'Mira' },
+  { participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor' },
+  { participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer' },
 ];
 
 function event(turnId: string, seq: number, rest: Omit<AgentEvent, 'turn_id' | 'seq'>): AgentEvent {
   return { turn_id: turnId, seq, ...rest } as AgentEvent;
 }
 
-function running(turnId: string, participantId: number, name: string, position: number, exchange: number[]): AgentEvent {
+function running(turnId: string, participantId: string, name: string, position: number, exchange: number[]): AgentEvent {
   return event(turnId, 1, { kind: 'status', payload: { phase: 'running', floor: { position, targets: 3, participant_id: participantId, agent_name: name, executor: 'local', exchange } } });
 }
 
@@ -41,7 +41,7 @@ function fakeIpc() {
 describe('the exchange strip (issue 3058)', () => {
   it('shows Now and Next from a three-target start, updates on the next turn and goes on a done with no agent after it', () => {
     const first = { turnId: 't1', view: replayView([running('t1', 1, 'Mira', 0, [2, 3])]) };
-    expect(exchangeOf(first, AGENTS)).toEqual({ turnId: 't1', now: 'Mira', next: [{ participantId: 2, name: 'CI Doctor' }, { participantId: 3, name: 'Docs Writer' }] });
+    expect(exchangeOf(first, AGENTS)).toEqual({ turnId: 't1', now: 'Mira', next: [{ participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor' }, { participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer' }] });
 
     const ipc = fakeIpc();
     const { rerender } = renderWithTheme(<ExchangeStrip exchange={exchangeOf(first, AGENTS)} ipc={ipc} />);
@@ -69,7 +69,7 @@ describe('the exchange strip (issue 3058)', () => {
 
   it('sends Stop exchange and Skip to the host for the running turn', () => {
     const ipc = fakeIpc();
-    renderWithTheme(<ExchangeStrip exchange={{ turnId: 't1', now: 'Mira', next: [{ participantId: 2, name: 'CI Doctor' }, { participantId: 3, name: 'Docs Writer' }] }} ipc={ipc} />);
+    renderWithTheme(<ExchangeStrip exchange={{ turnId: 't1', now: 'Mira', next: [{ participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor' }, { participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer' }] }} ipc={ipc} />);
     fireEvent.click(screen.getAllByTestId('workspace-exchange-skip')[0]!);
     expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', 2, undefined);
     fireEvent.click(screen.getByTestId('workspace-exchange-stop'));
@@ -77,9 +77,9 @@ describe('the exchange strip (issue 3058)', () => {
   });
 
   it('names the hand-off of a handed agent when Skip drops it (ADR-0061 decision 3d)', () => {
-    const view = replayView([running('t1', 1, 'Mira', 0, [2]), event('t1', 2, { kind: 'exchange', payload: { remaining: [2], queue: [{ participant_id: 2, hand_id: 'hand-1' }] } })]);
+    const view = replayView([running('t1', 1, 'Mira', 0, [2]), event('t1', 2, { kind: 'exchange', payload: { remaining: [2], queue: [{ participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-1' }] } })]);
     const exchange = exchangeOf({ turnId: 't1', view }, AGENTS);
-    expect(exchange?.next).toEqual([{ participantId: 2, name: 'CI Doctor', handId: 'hand-1' }]);
+    expect(exchange?.next).toEqual([{ participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor', handId: 'hand-1' }]);
     const ipc = fakeIpc();
     renderWithTheme(<ExchangeStrip exchange={exchange} ipc={ipc} />);
     fireEvent.click(screen.getByTestId('workspace-exchange-skip'));
@@ -87,7 +87,7 @@ describe('the exchange strip (issue 3058)', () => {
   });
 
   it('gives an agent queued twice a chip per place, each Skip naming its own hand-off, and keeps no stale one', () => {
-    const queued = event('t1', 2, { kind: 'exchange', payload: { remaining: [2, 3, 2], queue: [{ participant_id: 2, hand_id: 'hand-1' }, { participant_id: 3 }, { participant_id: 2, hand_id: 'hand-2' }] } });
+    const queued = event('t1', 2, { kind: 'exchange', payload: { remaining: [2, 3, 2], queue: [{ participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-1' }, { participant_id: '00000003-0000-4000-8001-000000000000' }, { participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-2' }] } });
     const exchange = exchangeOf({ turnId: 't1', view: replayView([running('t1', 1, 'Mira', 0, [2, 3, 2]), queued]) }, AGENTS);
     expect(exchange?.next.map((agent) => agent.handId)).toEqual(['hand-1', undefined, 'hand-2']);
     const ipc = fakeIpc();
@@ -96,22 +96,22 @@ describe('the exchange strip (issue 3058)', () => {
     expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', 2, 'hand-1');
 
     // After that Skip the host's queue is the rest: the first hand-off is gone, not remembered.
-    const after = event('t1', 3, { kind: 'exchange', payload: { remaining: [3, 2], queue: [{ participant_id: 3 }, { participant_id: 2, hand_id: 'hand-2' }] } });
+    const after = event('t1', 3, { kind: 'exchange', payload: { remaining: [3, 2], queue: [{ participant_id: '00000003-0000-4000-8001-000000000000' }, { participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-2' }] } });
     const rest = exchangeOf({ turnId: 't1', view: replayView([running('t1', 1, 'Mira', 0, [2, 3, 2]), queued, after]) }, AGENTS);
-    expect(rest?.next).toEqual([{ participantId: 3, name: 'Docs Writer' }, { participantId: 2, name: 'CI Doctor', handId: 'hand-2' }]);
+    expect(rest?.next).toEqual([{ participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer' }, { participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor', handId: 'hand-2' }]);
   });
 
   it('reads the queue of the running status', () => {
-    const status = event('t1', 1, { kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: 1, agent_name: 'Mira', executor: 'local', exchange: [2], queue: [{ participant_id: 2, hand_id: 'hand-9' }] } } });
-    expect(exchangeOf({ turnId: 't1', view: replayView([status]) }, AGENTS)?.next).toEqual([{ participantId: 2, name: 'CI Doctor', handId: 'hand-9' }]);
+    const status = event('t1', 1, { kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: '00000001-0000-4000-8001-000000000000', agent_name: 'Mira', executor: 'local', exchange: [2], queue: [{ participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-9' }] } } });
+    expect(exchangeOf({ turnId: 't1', view: replayView([status]) }, AGENTS)?.next).toEqual([{ participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor', handId: 'hand-9' }]);
   });
 
   it('folds the host\'s agent_state and exchange events into the turn', () => {
     const view = replayView([running('t1', 1, 'Mira', 0, [2, 3])]);
     const skipped = applyChainEvent(view, event('t1', 2, { kind: 'exchange', payload: { remaining: [3] } }) as never);
     expect(skipped.agent?.exchange).toEqual([3]);
-    const state = applyChainEvent(skipped, event('t1', 3, { kind: 'agent_state', payload: { participant_id: 1, state: 'working', activity: { tool: 'read_file' } } }) as never);
-    expect(state.agentState).toEqual({ participant_id: 1, state: 'working', activity: { tool: 'read_file' } });
+    const state = applyChainEvent(skipped, event('t1', 3, { kind: 'agent_state', payload: { participant_id: '00000001-0000-4000-8001-000000000000', state: 'working', activity: { tool: 'read_file' } } }) as never);
+    expect(state.agentState).toEqual({ participant_id: '00000001-0000-4000-8001-000000000000', state: 'working', activity: { tool: 'read_file' } });
   });
 
   it('says the person stopped the exchange as a system line', () => {

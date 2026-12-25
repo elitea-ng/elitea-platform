@@ -28,7 +28,7 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     const grouped = groupTraceStepsByMessageGroup([
       {
         id: 101,
-        message_group_id: 42,
+        message_group_id: '00000042-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'transform_items / execution',
         started_at: '2026-12-08T10:00:00Z',
@@ -46,11 +46,11 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     ]);
 
     const groupWire: MessageGroupWire = {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       uuid: MSG_ID,
       author_participant_id: 'pipeline-bot',
       sent_to_id: 'user-1',
-      reply_to_id: 41,
+      reply_to_id: '00000041-0000-4000-8001-000000000000',
       content: 'Done',
       created_at: '2026-12-08T10:00:00Z',
       meta: {

@@ -210,7 +210,7 @@ describe('ToolMenu attach review', () => {
   });
 
   it('under the governed profile says Request approval, attaches, and approves nothing (a different approver decides)', async () => {
-    const calls = serve({ preview: preview({ governed: true }), grants: [pendingGrant({ governed: true, change_request_id: 9 })] });
+    const calls = serve({ preview: preview({ governed: true }), grants: [pendingGrant({ governed: true, change_request_id: '00000009-0000-4000-8001-000000000000' })] });
     let changed = 0;
     renderMenu(() => (changed += 1));
 

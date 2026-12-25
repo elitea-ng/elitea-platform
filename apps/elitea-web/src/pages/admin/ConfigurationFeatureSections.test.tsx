@@ -245,7 +245,7 @@ function useAdminProjectsHandler(rows: readonly { id: string; name: string; is_p
     http.get('*/admin/projects/administration', () =>
       HttpResponse.json({
         rows: rows.map((row) => ({
-          owner_id: 1,
+          owner_id: '00000001-0000-4000-8001-000000000000',
           owner_name: 'owner',
           admin_names: [],
           status: 'active',

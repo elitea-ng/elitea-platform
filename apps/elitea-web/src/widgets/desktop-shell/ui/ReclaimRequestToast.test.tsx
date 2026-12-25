@@ -47,7 +47,7 @@ function serve(rows: unknown[]): Served {
   return served;
 }
 
-const reclaim = (id: number, conversation: string, extra: Record<string, unknown> = {}) => ({
+const reclaim = (id: string, conversation: string, extra: Record<string, unknown> = {}) => ({
   id,
   event_type: 'workspace_reclaim_requested',
   created_at: '2026-10-15T10:00:00Z',

@@ -29,7 +29,7 @@ describe('fetchBucketPermissions', () => {
     server.use(http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         total: 1,
-        rows: [{ user_id: 11, name: 'A', email: 'a@b.c', bucket_permissions: { reports: [] } }],
+        rows: [{ user_id: '00000011-0000-4000-8001-000000000000', name: 'A', email: 'a@b.c', bucket_permissions: { reports: [] } }],
       })));
     const rows = await fetchBucketPermissions('00000007-0000-4000-8001-000000000000');
     expect(rows).toHaveLength(1);
@@ -40,7 +40,7 @@ describe('fetchBucketPermissions', () => {
 
   it('normalises a row with no map at all to an empty map', async () => {
     server.use(http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
-      HttpResponse.json({ total: 1, rows: [{ user_id: 11 }] })));
+      HttpResponse.json({ total: 1, rows: [{ user_id: '00000011-0000-4000-8001-000000000000' }] })));
     const rows = await fetchBucketPermissions('00000007-0000-4000-8001-000000000000');
     expect(rows[0]?.bucket_permissions).toEqual({});
   });
@@ -57,7 +57,7 @@ describe('saveBucketPermissions', () => {
 
   it('resolves on a stored write', async () => {
     server.use(http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
-      HttpResponse.json({ user_id: 11, bucket_permissions: {} })));
+      HttpResponse.json({ user_id: '00000011-0000-4000-8001-000000000000', bucket_permissions: {} })));
     await expect(saveBucketPermissions('00000007-0000-4000-8001-000000000000', 11, {})).resolves.toBeUndefined();
   });
 });

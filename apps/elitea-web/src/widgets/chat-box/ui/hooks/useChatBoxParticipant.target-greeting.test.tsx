@@ -18,7 +18,7 @@ import { server } from '@/test/setup';
 import { useChatBoxParticipant, type UseChatBoxParticipantParams } from './useChatBoxParticipant';
 
 const STARTERS = ['Say hello', 'Tell me a fact', 'Give me a tip', 'Summarise yourself'];
-const AGENT = { id: 41, entity_name: 'application', entity_meta: { id: '00000285-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const AGENT = { id: '00000041-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000285-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
 
 function Probe(props: UseChatBoxParticipantParams): ReactElement {
   const { welcomeMessage, participantStarters } = useChatBoxParticipant(props);
@@ -55,13 +55,13 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 it('shows the resolved agent greeting when nothing is picked as active (issue 3551)', async () => {
-  renderProbe({ activeParticipant: undefined, conversationParticipants: [AGENT], target: { participant: AGENT, participantId: 41 }, isAgentsPage: false });
+  renderProbe({ activeParticipant: undefined, conversationParticipants: [AGENT], target: { participant: AGENT, participantId: '00000041-0000-4000-8001-000000000000' }, isAgentsPage: false });
   await waitFor(() => expect(screen.getByTestId('greeting')).toHaveTextContent('Hi from the greeter'));
   expect(screen.getByTestId('greeting')).toHaveAttribute('data-starters', STARTERS.join('|'));
 });
 
 it('keeps reading the editor participant on the agent editor surface', async () => {
-  renderProbe({ activeParticipant: AGENT, conversationParticipants: [AGENT], target: { participant: AGENT, participantId: 41 }, isAgentsPage: true });
+  renderProbe({ activeParticipant: AGENT, conversationParticipants: [AGENT], target: { participant: AGENT, participantId: '00000041-0000-4000-8001-000000000000' }, isAgentsPage: true });
   await waitFor(() => expect(screen.getByTestId('greeting')).toHaveTextContent('Hi from the greeter'));
 });
 

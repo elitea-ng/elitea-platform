@@ -16,7 +16,7 @@ Parameters<typeof BucketAccessDialog>[0] {
     open: true,
     bucket: 'reports',
     rows: [],
-    candidates: [{ id: 11, name: 'Blocked Member', email: 'blocked@example.test' }],
+    candidates: [{ id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test' }],
     isLoading: false,
     isSaving: false,
     onClose: vi.fn(),
@@ -42,7 +42,7 @@ describe('BucketAccessDialog', () => {
 
   it('names a member by id when the user row is gone', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      rows: [{ user_id: 42, bucket_permissions: { reports: ['read'] } }],
+      rows: [{ user_id: '00000042-0000-4000-8001-000000000000', bucket_permissions: { reports: ['read'] } }],
     })} />);
     expect(await screen.findByText('#42')).toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe('BucketAccessDialog', () => {
   // second one for the same person would silently replace the first.
   it('does not offer a member who is already listed', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      rows: [{ user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
+      rows: [{ user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
     })} />);
     await userEvent.click(screen.getByLabelText('Users'));
     expect(screen.queryByRole('option', { name: 'Blocked Member' })).toBeNull();
@@ -82,7 +82,7 @@ describe('BucketAccessDialog', () => {
   /* elitea_issues: #6236 — a candidate who has never logged in (empty display name) is offered by email, not as a blank entry */
   it('offers a never-logged-in candidate by email, not a blank entry', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      candidates: [{ id: 99, name: '', email: 'never-logged-in@example.test' }],
+      candidates: [{ id: '00000099-0000-4000-8001-000000000000', name: '', email: 'never-logged-in@example.test' }],
     })} />);
     await userEvent.click(screen.getByLabelText('Users'));
     expect(await screen.findByRole('option', { name: 'never-logged-in@example.test' })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('BucketAccessDialog', () => {
   it('disables the row controls while a write is in flight', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
       isSaving: true,
-      rows: [{ user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
+      rows: [{ user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
     })} />);
     expect(await screen.findByLabelText('Remove exception for Blocked Member')).toBeDisabled();
   });
@@ -112,9 +112,9 @@ describe('BucketAccessDialog', () => {
  */
 describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
   const threeRows = [
-    { user_id: 1, name: 'User A', email: 'a@example.test', bucket_permissions: { reports: ['read'] } },
-    { user_id: 2, name: 'User B', email: 'b@example.test', bucket_permissions: { reports: ['read'] } },
-    { user_id: 3, name: 'User C', email: 'c@example.test', bucket_permissions: { reports: [] } },
+    { user_id: '00000001-0000-4000-8001-000000000000', name: 'User A', email: 'a@example.test', bucket_permissions: { reports: ['read'] } },
+    { user_id: '00000002-0000-4000-8001-000000000000', name: 'User B', email: 'b@example.test', bucket_permissions: { reports: ['read'] } },
+    { user_id: '00000003-0000-4000-8001-000000000000', name: 'User C', email: 'c@example.test', bucket_permissions: { reports: [] } },
   ];
 
   it('keeps the bulk-edit icon disabled until at least one row is selected', async () => {

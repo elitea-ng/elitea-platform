@@ -21,7 +21,7 @@ const DISPATCHED = {
   configured: true,
   cron: '* * * * *',
   active: true,
-  author_id: 6,
+  author_id: '00000006-0000-4000-8001-000000000000',
   last_result: 'dispatched',
   last_execution_id: 'execution-1',
 };

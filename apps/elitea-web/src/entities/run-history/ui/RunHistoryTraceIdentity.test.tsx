@@ -36,10 +36,10 @@ function run(generation = "original"): EditorTestRun {
     },
   };
 }
-function step(id: number, name: string): object {
+function step(id: string, name: string): object {
   return {
     id,
-    message_group_id: 100,
+    message_group_id: '00000100-0000-4000-8001-000000000000',
     kind: "tool_call",
     tool_name: name,
     is_error: false,
@@ -128,7 +128,7 @@ describe("receipt-bound trace races", () => {
       http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/1", () =>
         HttpResponse.json({
           ...step(1, "original-tool"),
-          message_group_id: 101,
+          message_group_id: '00000101-0000-4000-8001-000000000000',
           text: "foreign detail",
         }),
       ),

@@ -67,7 +67,7 @@ beforeEach(() => {
       return HttpResponse.json({
         created: 2,
         skipped: 1,
-        requests: [{ ...ROW, id: 9, origin: 'inventory', requested_by: null, created_by: 12 }],
+        requests: [{ ...ROW, id: 9, origin: 'inventory', requested_by: null, created_by: '00000012-0000-4000-8001-000000000000' }],
         skipped_connectors: [{ target_kind: 'toolkit_type', target: 'github', reason: 'covered' }],
         failed: [{ target_kind: 'custom_mcp', target: 'https://odd.example/mcp', reason: 'a target is required' }],
       });
@@ -128,7 +128,7 @@ describe('AdminConnectorRequests', () => {
       http.get('*/admin/connector_requests', () =>
         HttpResponse.json({
           total: 1,
-          rows: [{ ...ROW, origin: 'inventory', requested_by: null, created_by: 12, requester_name: 'Bob' }],
+          rows: [{ ...ROW, origin: 'inventory', requested_by: null, created_by: '00000012-0000-4000-8001-000000000000', requester_name: 'Bob' }],
         }),
       ),
     );

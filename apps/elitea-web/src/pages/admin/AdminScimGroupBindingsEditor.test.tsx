@@ -40,8 +40,8 @@ const BINDING_TEMPLATE = {
   project_name: "Platform",
   role_name: "editor",
   members: [
-    { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-    { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+    { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+    { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
   ],
 };
 
@@ -54,8 +54,8 @@ const BINDINGS = [
     project_name: "Platform",
     role_name: "editor",
     members: [
-      { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-      { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+      { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+      { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
     ],
   },
 ];

@@ -34,7 +34,7 @@ const user = { id: '6', name: 'Code test user', avatar: '' };
 const participant = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'pipeline' } };
 const conversation = { id: start['stream_id'] as string, uuid: start['stream_id'] as string, name: 'Code pipeline', source: 'conversation', is_private: true,
-  participants: [{ id: '900', entity_name: 'user', entity_meta: { id: 6 } }, participant] };
+  participants: [{ id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } }, participant] };
 let registry: TestEventSourceRegistry;
 let admissions: number;
 let artifactReads: number;
@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 function renderChat(mode: 'editor' | 'main' | 'reload') {
-  const groups = mode === 'reload' ? [{ id: 51, uuid: start['message_id'] as string, author_participant_id: '901', role: 'assistant',
+  const groups = mode === 'reload' ? [{ id: '00000051-0000-4000-8001-000000000000', uuid: start['message_id'] as string, author_participant_id: '901', role: 'assistant',
     created_at: start['created_at'] as string, content: finalText, is_streaming: false, meta: {},
     message_items: [{ id: 1, item_details: { content: finalText } }] }] : [];
   return renderPipelinesRoute(mode === 'editor'
@@ -154,14 +154,14 @@ it.each(['editor', 'main'] as const)('opens and downloads the exact live replay 
 it('opens the same grouped receipt after persisted trace restoration without admitting a new run', async () => {
   const user = userEvent.setup();
   server.use(http.get('*/elitea_core/message_traces/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ rows: [
-    { id: 101, message_group_id: 51, kind: 'tool_call', tool_name: entry['tool_name'],
+    { id: 101, message_group_id: '00000051-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: entry['tool_name'],
       is_error: false,
       started_at: entry['timestamp_start'], finished_at: entry['timestamp_finish'],
       attrs: { metadata: entry['metadata'], tool_meta: entry['tool_meta'] } },
   ], limit: 50, offset: 0, has_more: false })),
   http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/101', ({ request }) => {
     expect(new URL(request.url).searchParams.get('message_group_id')).toBe('51');
-    return HttpResponse.json<MessageTraceStepDetail>({ id: 101, message_group_id: 51, kind: 'tool_call', is_error: false,
+    return HttpResponse.json<MessageTraceStepDetail>({ id: 101, message_group_id: '00000051-0000-4000-8001-000000000000', kind: 'tool_call', is_error: false,
       tool_name: String(entry['tool_name']),
       attrs: entry, tool_inputs: {}, tool_output: null });
   }));
@@ -173,12 +173,12 @@ it('opens the same grouped receipt after persisted trace restoration without adm
 
 it('downloads the same receipt through the persisted trace detail fallback', async () => {
   const user = userEvent.setup();
-  const step = { id: 101, message_group_id: 51, kind: 'tool_call', tool_name: String(entry['tool_name']), is_error: false };
+  const step = { id: 101, message_group_id: '00000051-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: String(entry['tool_name']), is_error: false };
   server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/101', ({ request }) => {
     expect(new URL(request.url).searchParams.get('message_group_id')).toBe('51');
     return HttpResponse.json<MessageTraceStepDetail>({ ...step, attrs: entry, tool_inputs: {}, tool_output: null });
   }));
-  renderPipelinesRoute(<PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: start['stream_id'] as string, messageGroupId: 51,
+  renderPipelinesRoute(<PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: start['stream_id'] as string, messageGroupId: '00000051-0000-4000-8001-000000000000',
     steps: [step], failed: false }} />, '/pipelines/all/00000143-0000-4000-8001-000000000000', { projectId: '00000002-0000-4000-8001-000000000000' });
   await user.click(await screen.findByRole('button', { name: 'Execution details' }));
   expect(await screen.findByText('Code debug · debug_probe · attempt 1')).toBeVisible();

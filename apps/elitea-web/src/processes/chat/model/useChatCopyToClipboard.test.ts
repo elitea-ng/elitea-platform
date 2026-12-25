@@ -6,10 +6,10 @@ import type { CopyableChatMessage } from './useChatCopyToClipboard';
 
 const HISTORY: readonly CopyableChatMessage[] = [
   { id: 1, content: 'plain text' },
-  { id: 2, message_items: [{ content: 'first' }, { item_details: { content: 'second' } }, { content: '' }] },
+  { id: '00000002-0000-4000-8001-000000000000', message_items: [{ content: 'first' }, { item_details: { content: 'second' } }, { content: '' }] },
   { id: 3, exception: { message: 'boom' } },
   { id: 4 },
-  { id: 5, message_items: [{ content: '', item_details: { content: 'fallback text' } }] },
+  { id: '00000005-0000-4000-8001-000000000000', message_items: [{ content: '', item_details: { content: 'fallback text' } }] },
 ];
 
 describe('useChatCopyToClipboard', () => {

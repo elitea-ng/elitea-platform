@@ -39,12 +39,12 @@ const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
+const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
 const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 /** A asked first, then B: the history last addressed B. */
-function group(id: number, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {
+function group(id: string, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {
   return { id, uuid: `00000000-0000-4000-8000-00000000${String(id).padStart(4, '0')}`, created_at: `2026-11-09T10:0${id}:00Z`, meta: {},
     message_items: [{ id, item_details: { content: fields.content } }], ...fields };
 }
@@ -170,7 +170,7 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
   await user.keyboard('{Enter}');
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   expect(startBodies).toHaveLength(1);
-  expect(startBodies[0]).toMatchObject({ participant_id: 902 });
+  expect(startBodies[0]).toMatchObject({ participant_id: '00000902-0000-4000-8001-000000000000' });
 
   // The stream reducer attributes a frame that names no participant to B.
   act(() => {
@@ -232,7 +232,7 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   expect(requests).toHaveLength(1);
   expect(requests[0]?.url).toContain('execution_contract=agent.execute.orchestrator.v1');
-  expect(requests[0]?.body).toMatchObject({ participant_id: 903, orchestrator: { enabled: true } });
+  expect(requests[0]?.body).toMatchObject({ participant_id: '00000903-0000-4000-8001-000000000000', orchestrator: { enabled: true } });
 
   // Finish the turn with Main's terminal full_message frame so the composer re-enables, then toggle Orchestrator off for raw LLM chat.
   act(() => {
@@ -250,7 +250,7 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
   await user.keyboard('{Enter}');
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1]?.url).toContain('execution_contract=agent.execute.adhoc.v1');
-  expect(requests[1]?.body).toMatchObject({ participant_id: 903, orchestrator: { enabled: false } });
+  expect(requests[1]?.body).toMatchObject({ participant_id: '00000903-0000-4000-8001-000000000000', orchestrator: { enabled: false } });
 }, INTEGRATION_TIMEOUT_MS);
 
 /** The keys of the rows that + > Modules lists now; closes the menu again. */

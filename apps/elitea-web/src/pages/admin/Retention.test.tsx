@@ -53,10 +53,10 @@ const HOLD: LegalHold = {
   scope: 'user',
   project_id: null,
   agent_id: null,
-  user_id: 42,
+  user_id: '00000042-0000-4000-8001-000000000000',
   reason: 'matter 7',
   active: true,
-  created_by: 1,
+  created_by: '00000001-0000-4000-8001-000000000000',
   created_at: '2026-10-28T00:00:00Z',
   released_by: null,
   released_at: null,
@@ -205,7 +205,7 @@ describe('AdminRetention - legal holds', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Place hold' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds$/);
-    expect(recorded[0]!.body).toEqual({ scope: 'user', user_id: 42, reason: 'matter 8' });
+    expect(recorded[0]!.body).toEqual({ scope: 'user', user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter 8' });
   });
 
   it('releases a hold with the reason given, after saying deletion resumes', async () => {

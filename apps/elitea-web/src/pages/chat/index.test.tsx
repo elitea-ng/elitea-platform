@@ -50,13 +50,13 @@ describe('findActiveParticipantById', () => {
     { rowId: 135, storedId: '135' },
     { rowId: '135', storedId: 135 },
   ])('restores the selected pipeline across id spellings: $rowId/$storedId', ({ rowId, storedId }) => {
-    const roster = [{ id: rowId, entity_name: 'application' }, { id: 136, entity_name: 'application' }];
+    const roster = [{ id: rowId, entity_name: 'application' }, { id: '00000136-0000-4000-8001-000000000000', entity_name: 'application' }];
     expect(findActiveParticipantById(roster, storedId)).toBe(roster[0]);
     expect(findActiveParticipantById(roster, '137')).toBeUndefined();
   });
 
   it('does not restore a toolkit across id spellings', () => {
-    expect(findActiveParticipantById([{ id: 25, entity_name: 'toolkit' }], '25')).toBeUndefined();
+    expect(findActiveParticipantById([{ id: '00000025-0000-4000-8001-000000000000', entity_name: 'toolkit' }], '25')).toBeUndefined();
     expect(findActiveParticipantById([{ entity_name: 'application' }], 'undefined')).toBeUndefined();
   });
 
@@ -670,8 +670,8 @@ describe('ChatPage clear history', () => {
   it('clears the whole transcript from the composer, and only after the confirmation', async () => {
     const cleared: string[] = [];
     server.use(...chatHandlers((id) => cleared.push(id), [
-      { id: 1, uid: 'message-1', role: 'user', content: 'autotest_first question' },
-      { id: 2, uid: 'message-2', role: 'user', content: 'autotest_second question' },
+      { id: '00000001-0000-4000-8001-000000000000', uid: 'message-1', role: 'user', content: 'autotest_first question' },
+      { id: '00000002-0000-4000-8001-000000000000', uid: 'message-2', role: 'user', content: 'autotest_second question' },
     ]));
 
     renderAt(`/chat/${CONVERSATION}`);
@@ -872,7 +872,7 @@ describe('ChatPage fresh-chat participant reload', () => {
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'Reload test' } });
     localStorage.removeItem(key);
     const savedPipeline = { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
-    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participant = { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
     const creates: string[] = [];
     let attached = false;
     server.use(
@@ -941,8 +941,8 @@ describe('ChatPage fresh-chat participant reload', () => {
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'SPA scope test' } });
     localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '135' }] }));
     const CONV_B = '00777002-0000-4000-8001-000000000000';
-    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
-    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
+    const participantA = { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participantB = { id: '00000235-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
     server.use(
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000247-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '00000270-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000270-0000-4000-8001-000000000000', name: 'base' }] })),

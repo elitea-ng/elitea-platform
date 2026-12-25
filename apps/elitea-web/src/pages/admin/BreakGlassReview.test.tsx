@@ -42,9 +42,9 @@ function serveReview(review: ElevationReview): void {
 
 function change(overrides: Partial<ElevationReviewChange>): ElevationReviewChange {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     at: '2026-11-25T10:10:00Z',
-    user_id: 12,
+    user_id: '00000012-0000-4000-8001-000000000000',
     action: 'projects.project.update',
     method: 'PUT',
     route: '/api/v2/admin/projects/administration/{projectID}',

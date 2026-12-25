@@ -205,7 +205,7 @@ describe('Admin › Users', () => {
           ...USERS_BODY,
           rows: [
             ...USERS_BODY.rows,
-            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
+            { ...USERS_BODY.rows[0]!, id: '00000077-0000-4000-8001-000000000000', name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
           ],
           total: USERS_BODY.total + 1,
           counts: { ...USERS_BODY.counts, platform: USERS_BODY.counts.platform + 1 },
@@ -261,7 +261,7 @@ describe('Admin › Users', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({
       action: 'set_admin_role',
-      user_id: 12,
+      user_id: '00000012-0000-4000-8001-000000000000',
       role_names: ['llm_manager', 'security_auditor'],
       reason_code: 'incident',
       reason: 'ticket 42',
@@ -282,7 +282,7 @@ describe('Admin › Users', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({
       action: 'set_admin_role',
-      user_id: 11,
+      user_id: '00000011-0000-4000-8001-000000000000',
       role_names: ['admin', 'llm_manager', 'e2e_ops'],
       reason_code: 'incident',
       reason: 'ticket 42',

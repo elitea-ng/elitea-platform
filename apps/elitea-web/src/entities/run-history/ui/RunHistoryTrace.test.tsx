@@ -30,7 +30,7 @@ function renderTrace(ui: ReactElement) {
 
 const BASE_STEP = {
   id: 7,
-  message_group_id: 1,
+  message_group_id: '00000001-0000-4000-8001-000000000000',
   kind: 'tool_call' as const,
   tool_name: 'get_issue',
   parent_agent_name: null,

@@ -19,6 +19,7 @@ import { renderWithTheme } from "@/shared/ui/lib/testTheme";
 
 import { server } from "../../../test/setup";
 import { RunHistoryPanel } from "./RunHistoryPanel";
+import { guid } from '@/test/guid';
 
 const identity = {
   revision: 1 as const,
@@ -66,7 +67,7 @@ function run(index = 0): EditorTestRun {
   };
 }
 function detail(
-  id: number,
+  id: string,
   rows: readonly EditorTestRun[],
   offset = 0,
   hasMore = false,
@@ -80,10 +81,10 @@ function detail(
     editor_test_runs: { rows, limit: 50, offset, has_more: hasMore },
   };
 }
-function trace(id: number, group: number, label: string): MessageTraceStep {
+function trace(id: string, group: number, label: string): MessageTraceStep {
   return {
     id,
-    message_group_id: group,
+    message_group_id: guid(group),
     kind: "tool_call",
     tool_name: label,
     is_error: false,
@@ -541,7 +542,7 @@ describe("editor Test receipt History", () => {
     const user = userEvent.setup();
     listing();
     const failed = { ...run(1), state: "FAILED", question_id: "30000000-0000-4000-8000-000000000002" };
-    const text = (id: number, uuid: string, role: string, content: string): object => ({
+    const text = (id: string, uuid: string, role: string, content: string): object => ({
       id,
       uuid,
       role,

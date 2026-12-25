@@ -44,7 +44,7 @@ const TEAM_ROW = {
     { application_id: '00000031-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000041-0000-4000-8001-000000000000', name: 'Mira' },
     { application_id: '00000032-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' },
   ],
-  created_by: 7,
+  created_by: '00000007-0000-4000-8001-000000000000',
   created_at: '2026-11-09T10:00:00Z',
   updated_at: '2026-11-09T10:00:00Z',
 };
@@ -93,7 +93,7 @@ describe('TeamsPanel', () => {
   it('pages past the first 200 teams by the last team held, not by offset', async () => {
     grant('models.teams.list');
     const cursors: string[] = [];
-    const row = (id: number) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const params = new URL(request.url).searchParams;
@@ -116,7 +116,7 @@ describe('TeamsPanel', () => {
   it('stops at the total, not at a short page: a full last page ends the walk', async () => {
     grant('models.teams.list');
     const cursors: string[] = [];
-    const row = (id: number) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');
@@ -132,7 +132,7 @@ describe('TeamsPanel', () => {
 
   it('shows a team the next page repeats once', async () => {
     grant('models.teams.list');
-    const row = (id: number) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');

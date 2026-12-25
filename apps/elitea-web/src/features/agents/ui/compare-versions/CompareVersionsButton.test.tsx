@@ -239,7 +239,7 @@ describe('CompareVersionsButton', () => {
    * toolkit. The rows below are the shape the version read serves. */
   it('issue 3467: labels an attached toolkit "Toolkit" and a sub-agent "Agent", and pairs the toolkit across versions', async () => {
     const user = userEvent.setup();
-    const toolkitRow = (id: number) => ({ id, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
+    const toolkitRow = (id: string) => ({ id, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
     serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow(301)] });
     serveVersion('00000002-0000-4000-8001-000000000000', {
       id: '2',

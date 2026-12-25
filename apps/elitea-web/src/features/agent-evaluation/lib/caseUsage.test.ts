@@ -8,7 +8,7 @@ const figures = (tokens: number) => ({ llm_calls: 1, prompt_tokens: tokens, comp
 
 function analytics(extra: Partial<AnalyticsEvaluationRun> = {}): AnalyticsEvaluationRun {
   return {
-    run_id: '1', application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000', status: 'finished', created_by: 1, created_at: '2026-11-01T00:00:00Z', available: true,
+    run_id: '1', application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-11-01T00:00:00Z', available: true,
     totals: figures(66),
     by_case: [
       { case_id: 'a', agent: figures(10), judge: figures(1) },

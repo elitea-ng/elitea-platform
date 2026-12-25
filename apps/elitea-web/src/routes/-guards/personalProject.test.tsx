@@ -35,8 +35,8 @@ const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 
 /** One shared project (id 1) and one real personal project (id 7). */
 const PROJECTS = [
-  { id: 1, name: 'Default Project', owner_id: 1, suspended: false, create_success: true },
-  { id: 7, name: 'project_user_7', owner_id: 7, suspended: false, create_success: true },
+  { id: 1, name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true },
+  { id: 7, name: 'project_user_7', owner_id: '00000007-0000-4000-8001-000000000000', suspended: false, create_success: true },
 ];
 
 function mockProjects(rows: unknown[] = PROJECTS): void {

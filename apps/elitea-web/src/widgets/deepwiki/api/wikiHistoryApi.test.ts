@@ -113,7 +113,7 @@ describe('loadWikiTranscript', () => {
         HttpResponse.json({
           // Newest first, as the route answers `sort_order=desc`.
           message_groups: [
-            textGroup('In wiki_pages/.', { reply_to_id: 1 }),
+            textGroup('In wiki_pages/.', { reply_to_id: '00000001-0000-4000-8001-000000000000' }),
             textGroup('Where do the pages live?', { meta: { capability: 'research' } }),
           ],
         }),
@@ -134,8 +134,8 @@ describe('loadWikiTranscript', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
         HttpResponse.json({
           message_groups: [
-            textGroup('a fine answer', { reply_to_id: 2 }),
-            textGroup('the clone failed', { reply_to_id: 1, meta: { is_error: true } }),
+            textGroup('a fine answer', { reply_to_id: '00000002-0000-4000-8001-000000000000' }),
+            textGroup('the clone failed', { reply_to_id: '00000001-0000-4000-8001-000000000000', meta: { is_error: true } }),
             textGroup('q', { meta: { capability: 'telepathy' } }),
           ],
         }),

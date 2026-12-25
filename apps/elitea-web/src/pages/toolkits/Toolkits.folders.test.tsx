@@ -25,7 +25,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const FOLDERS = '/api/v2/elitea_core/entity_folders/prompt_lib/project-1/toolkit';
 
 function row(id: string, name: string) {
-  return { id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 };
+  return { id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' };
 }
 
 function renderAt(path: string, content: ReactElement) {

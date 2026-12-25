@@ -22,14 +22,14 @@ import { foldTranscript } from './SideTalk';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const PARTICIPANTS: MessageParticipantWire[] = [
-  { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Reader' } },
+  { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } },
   { id: '2', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' } },
   { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
   { id: '4', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'Scribe' } },
   { id: '5', entity_name: 'system', kind: 'system', entity_meta: {}, meta: { name: 'turn_taking' } },
 ];
 
-function group(id: number, fields: Partial<MessageGroupWire> & { readonly role: string }): MessageGroupWire {
+function group(id: string, fields: Partial<MessageGroupWire> & { readonly role: string }): MessageGroupWire {
   return {
     id: String(id),
     uuid: `00000000-0000-4000-8000-00000000000${id}`,
@@ -42,11 +42,11 @@ function group(id: number, fields: Partial<MessageGroupWire> & { readonly role: 
 
 const GROUPS: MessageGroupWire[] = [
   group(1, { role: 'user', author_participant_id: '1', author_kind: 'human', content: '@Mira @CI Doctor is the release ready?' }),
-  group(2, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: [1], content: 'Checking with CI Doctor.' }),
-  group(3, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: [3], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
-  group(4, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: [2, 4], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
+  group(2, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'Checking with CI Doctor.' }),
+  group(3, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: ['00000003-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
+  group(4, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: ['00000002-0000-4000-8001-000000000000', '00000004-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
   group(5, { role: 'assistant', author_participant_id: '5', author_kind: 'system', cause: 'system', content: 'The agents reached their turn limit for this message.' }),
-  group(6, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: [1], content: 'It is ready.' }),
+  group(6, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'It is ready.' }),
 ];
 
 function transcript() {

@@ -55,7 +55,7 @@ beforeEach(() => {
   server.use(
     getListAdministrationRoleHoldersMockHandler({
       total: 1,
-      rows: [{ user_id: 23, name: 'Hana Holder', email: 'hana@example.com', suspended: false, roles: [] }],
+      rows: [{ user_id: '00000023-0000-4000-8001-000000000000', name: 'Hana Holder', email: 'hana@example.com', suspended: false, roles: [] }],
     }),
   );
 });

@@ -34,7 +34,7 @@ import { server } from '../../test/setup';
 const BASE = 'http://elitea.test/api/v2';
 const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
-const PROJECTS = [{ id: PROJECT_ID, name: 'Default Project', owner_id: 1, suspended: false, create_success: true }];
+const PROJECTS = [{ id: PROJECT_ID, name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true }];
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);

@@ -24,7 +24,7 @@ function renderPanel(ui: ReactElement): RenderResult {
   return renderWithTheme(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
-function row(id: number, createdAt: string): Record<string, unknown> {
+function row(id: string, createdAt: string): Record<string, unknown> {
   return {
     id,
     name: 'text generator',

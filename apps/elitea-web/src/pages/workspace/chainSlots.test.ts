@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@/shared/desktop/workspaceIpc';
 
 import { isContinuedRecord, turnSlots } from './chainSlots';
+import { guid } from '@/test/guid';
 
 describe('turnSlots', () => {
   it('pairs the person’s prompts with the turns they started, and marks the turns the host continued', () => {
@@ -18,7 +19,7 @@ describe('turnSlots', () => {
   });
 
   it('gives a later agent of a message addressed to several no prompt of its own (ADR-0050 decision 7f)', () => {
-    const agent = (position: number, name: string) => ({ name, participantId: 70 + position, executor: 'local' as const, position, targets: 2 });
+    const agent = (position: number, name: string) => ({ name, participantId: guid(70 + position), executor: 'local' as const, position, targets: 2 });
     const slots = turnSlots([
       { turnId: 'a', view: { agent: agent(0, 'Coder'), continuedTo: { nextTurnId: 'b', index: 1, kind: 'floor', agentName: 'Reviewer' } } },
       // Known from the turn before it, before its own status arrived.
@@ -44,7 +45,7 @@ describe('isContinuedRecord', () => {
     expect(isContinuedRecord([running({ continued_automatically: true, continuation_index: 1 })])).toBe(true);
     expect(isContinuedRecord([running({})])).toBe(false);
     // A later agent's recorded turn holds the floor note, not the person's message.
-    expect(isContinuedRecord([running({ floor: { position: 1, targets: 2, participant_id: 88, agent_name: 'Reviewer', executor: 'cloud' } })])).toBe(true);
-    expect(isContinuedRecord([running({ floor: { position: 0, targets: 2, participant_id: 77, agent_name: 'Coder', executor: 'local' } })])).toBe(false);
+    expect(isContinuedRecord([running({ floor: { position: 1, targets: 2, participant_id: '00000088-0000-4000-8001-000000000000', agent_name: 'Reviewer', executor: 'cloud' } })])).toBe(true);
+    expect(isContinuedRecord([running({ floor: { position: 0, targets: 2, participant_id: '00000077-0000-4000-8001-000000000000', agent_name: 'Coder', executor: 'local' } })])).toBe(false);
   });
 });

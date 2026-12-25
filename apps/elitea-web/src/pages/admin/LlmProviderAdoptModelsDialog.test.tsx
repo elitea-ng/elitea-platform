@@ -32,7 +32,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import type { LlmProvider } from './api/adminLlmProvidersApi';
 
 const PROVIDER: LlmProvider = {
-  id: 4,
+  id: '00000004-0000-4000-8001-000000000000',
   uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
@@ -51,7 +51,7 @@ const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', '
 /** One row of the platform-model listing, filled in around what a test cares about. */
 function platformModel(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
-    id: 91,
+    id: '00000091-0000-4000-8001-000000000000',
     uuid: 'uuid-91',
     elitea_title: '',
     type: 'llm_model',

@@ -39,7 +39,7 @@ const BASE = '/api/v2';
 const EVENTS_URL = '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events';
 const CONVERSATION_UUID = '00000000-0000-4000-8000-0000000000ff';
 /** A pipeline participant: `entity_name: 'application'` is what routes the turn to the application contract. */
-const PIPELINE_PARTICIPANT = { id: 42, entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
+const PIPELINE_PARTICIPANT = { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
 
 const globals = globalThis as unknown as Record<string, unknown>;
 let registry: TestEventSourceRegistry;
@@ -136,8 +136,8 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     );
     const overrides = {
       isAgentsPage: false,
-      target: resolvedTarget({ id: 2, entity_name: 'dummy' }),
-      participants: [{ id: 2, entity_name: 'dummy' }],
+      target: resolvedTarget({ id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' }),
+      participants: [{ id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' }],
       userId: '5',
       llmSettings: selectedSettings,
       model: { name: 'vllm/CONTINUATION-REPAIR-FIXTURE' },
@@ -154,7 +154,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     });
     const expectedSettings = { ...selectedSettings, stream: true };
     expect(participantsBody).toEqual([
-      { entity_name: 'user', entity_meta: { id: 5 } },
+      { entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
       { entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: expectedSettings } },
     ]);
     expect(redundantParticipantWrites).toBe(0);
@@ -219,7 +219,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     render(withQueryClient(<Probe />));
     await act(async () => {
       await api.current?.startStreamedExecution({
-        conversationUuid: CONVERSATION_UUID, payload: { question: 'echo marker', question_id: 'q-1', participant_id: 42 },
+        conversationUuid: CONVERSATION_UUID, payload: { question: 'echo marker', question_id: 'q-1', participant_id: '00000042-0000-4000-8001-000000000000' },
       });
     });
     await act(async () => {
@@ -241,7 +241,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     await act(async () => {
       await api.current?.startStreamedExecution({
         conversationUuid: CONVERSATION_UUID,
-        payload: { question: 'run the graph', question_id: 'q-1', participant_id: 42 },
+        payload: { question: 'run the graph', question_id: 'q-1', participant_id: '00000042-0000-4000-8001-000000000000' },
       });
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
@@ -272,7 +272,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     await act(async () => {
       await api.current?.startStreamedExecution({
         conversationUuid: CONVERSATION_UUID,
-        payload: { question: 'run the graph', question_id: 'q-1', participant_id: 42 },
+        payload: { question: 'run the graph', question_id: 'q-1', participant_id: '00000042-0000-4000-8001-000000000000' },
       });
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
@@ -303,7 +303,7 @@ describe('internal tools persistence before chat execution', () => {
     }));
     const { api, Probe } = harness({ getInternalToolsForSend: async () => { await saved; return ['elitea']; } });
     render(withQueryClient(<Probe />));
-    const started = api.current?.startStreamedExecution({ conversationUuid: CONVERSATION_UUID, payload: { question: 'save skill', question_id: 'q-1', participant_id: 42 } });
+    const started = api.current?.startStreamedExecution({ conversationUuid: CONVERSATION_UUID, payload: { question: 'save skill', question_id: 'q-1', participant_id: '00000042-0000-4000-8001-000000000000' } });
     await act(async () => { await Promise.resolve(); });
     expect(posted).not.toHaveBeenCalled();
     await act(async () => { release(); await started; });
@@ -348,7 +348,7 @@ it("rejects unsupported durable Test transport without permitting socket fallbac
     expect(
       await api.current?.startStreamedExecution({
         conversationUuid: CONVERSATION_UUID,
-        payload: { participant_id: 42, message: "hello" },
+        payload: { participant_id: '00000042-0000-4000-8001-000000000000', message: "hello" },
       }),
     ).toMatchObject({ started: false, reason: "rejected" }),
   );

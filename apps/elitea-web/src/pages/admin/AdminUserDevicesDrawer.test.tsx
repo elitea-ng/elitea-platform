@@ -18,8 +18,8 @@ import { serveConsoleLevel } from './__tests__/viewOnly';
 
 const USERS_BODY = {
   rows: [
-    { id: 11, name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
-    { id: 12, name: 'Cy Client', email: 'cy@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
+    { id: '00000011-0000-4000-8001-000000000000', name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
+    { id: '00000012-0000-4000-8001-000000000000', name: 'Cy Client', email: 'cy@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
   ],
   total: 2,
   counts: { platform: 2, system: 0 },
@@ -43,7 +43,7 @@ const DEVICES = [
     resource: null,
     default_project_id: null,
     default_project_name: null,
-    user_id: 12,
+    user_id: '00000012-0000-4000-8001-000000000000',
     email: 'cy@example.com',
   },
   {
@@ -63,7 +63,7 @@ const DEVICES = [
     resource: null,
     default_project_id: null,
     default_project_name: null,
-    user_id: 12,
+    user_id: '00000012-0000-4000-8001-000000000000',
     email: 'cy@example.com',
   },
 ];

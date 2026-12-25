@@ -5,7 +5,7 @@ import type { AgentTeam, AgentTeamMember } from '@/shared/api/generated/model';
 import { MAX_TEAM_MEMBERS, defaultVersionOf, draftOf, draftProblem, withMember, withMemberMoved, withoutMember, writeOf, type TeamDraft } from './teamDraft';
 
 const gid = (n: number, kind: number): string => `${String(n).padStart(8, '0')}-0000-4000-8${String(kind).padStart(3, '0')}-000000000000`;
-const member = (id: number, project = 1): AgentTeamMember => ({ application_id: gid(id, 2), project_id: gid(project, 1), version_id: gid(id * 10, 3), name: `Agent ${id}` });
+const member = (id: string, project = 1): AgentTeamMember => ({ application_id: gid(id, 2), project_id: gid(project, 1), version_id: gid(id * 10, 3), name: `Agent ${id}` });
 
 const team: AgentTeam = {
   id: '00000003-0000-4000-8001-000000000000',
@@ -15,7 +15,7 @@ const team: AgentTeam = {
   floor_policy: 'lead',
   lead_position: 2,
   members: [member(1), member(2)],
-  created_by: 7,
+  created_by: '00000007-0000-4000-8001-000000000000',
   created_at: '2026-11-09T10:00:00Z',
   updated_at: '2026-11-09T10:00:00Z',
 };

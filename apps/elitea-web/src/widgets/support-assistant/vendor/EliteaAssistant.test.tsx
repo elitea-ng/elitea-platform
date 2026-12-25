@@ -37,7 +37,7 @@ const CONFIG: TAssistantConfig = {
   welcome_message: 'Hi! Ask me anything about ELITEA.',
   placeholder: 'Type a message...',
   support_project_id: '00000007-0000-4000-8001-000000000000',
-  user: { id: 1, name: 'Alice', avatar: '' },
+  user: { id: '00000001-0000-4000-8001-000000000000', name: 'Alice', avatar: '' },
 };
 
 let registry: TestEventSourceRegistry;
@@ -62,7 +62,7 @@ function useHistoryOf(items: { uuid: string; name: string }[], conversations: Re
 const conversationRow = {
   id: 1,
   is_private: true,
-  author_id: 1,
+  author_id: '00000001-0000-4000-8001-000000000000',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   meta: {

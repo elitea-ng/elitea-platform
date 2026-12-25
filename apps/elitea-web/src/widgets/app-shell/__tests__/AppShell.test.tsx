@@ -35,11 +35,11 @@ function authorHandler(personalProjectId = '00000099-0000-4000-8001-000000000000
 }
 
 /** One `ProjectWithGroups` row: the eight keys `internal/api/v2/projects/handler.go` marshals. */
-function projectRow(id: number, name: string) {
+function projectRow(id: string, name: string) {
   return {
     id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
     name,
-    owner_id: 1,
+    owner_id: '00000001-0000-4000-8001-000000000000',
     plugins: [],
     keycloak_groups: {},
     create_success: true,
@@ -111,7 +111,7 @@ beforeEach(() => {
       {
         id: '00000011-0000-4000-8001-000000000000',
         name: 'Public',
-        owner_id: 1,
+        owner_id: '00000001-0000-4000-8001-000000000000',
         plugins: [],
         keycloak_groups: {},
         create_success: true,
@@ -121,7 +121,7 @@ beforeEach(() => {
       {
         id: '00000002-0000-4000-8001-000000000000',
         name: 'Acme',
-        owner_id: 1,
+        owner_id: '00000001-0000-4000-8001-000000000000',
         plugins: [],
         keycloak_groups: {},
         create_success: true,

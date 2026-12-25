@@ -60,7 +60,7 @@ describe('summarizeEfficiency', () => {
       application_id: '00000001-0000-4000-8001-000000000000',
       application_version_id: '00000001-0000-4000-8001-000000000000',
       status: 'finished',
-      created_by: 1,
+      created_by: '00000001-0000-4000-8001-000000000000',
       created_at: '2026-11-01T00:00:00Z',
       available: true,
       totals: { llm_calls: 4, prompt_tokens: 600, completion_tokens: 400, total_tokens: 1000, errors: 0, avg_duration_ms: 1, unpriced_calls: 0, total_cost: 0.5 },
@@ -81,7 +81,7 @@ describe('summarizeEfficiency', () => {
 
   it('reads no cost from an unavailable analytics answer', () => {
     const efficiency = summarizeEfficiency(caseTurns([result('a', '1', 80)]), {
-      run_id: '1', application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000', status: 'finished', created_by: 1,
+      run_id: '1', application_id: '00000001-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000',
       created_at: '2026-11-01T00:00:00Z', available: false, unavailable_reason: 'log_pruned',
     });
     expect(efficiency.tokensPerCase).toBeUndefined();

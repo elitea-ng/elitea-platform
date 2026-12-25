@@ -46,7 +46,7 @@ function tiers(actions: readonly SubAgentGroupable[]) {
   return blocks.flatMap((block) => (block.kind === 'sub' ? [block] : []));
 }
 
-const reference = { projectId: '00000118-0000-4000-8001-000000000000', conversationId: '00000028-0000-4000-8001-000000000000', messageGroupId: 146, steps: traceRows, failed: false };
+const reference = { projectId: '00000118-0000-4000-8001-000000000000', conversationId: '00000028-0000-4000-8001-000000000000', messageGroupId: '00000146-0000-4000-8001-000000000000', steps: traceRows, failed: false };
 
 describe('a reloaded turn keeps its members\' thinking', () => {
   it('restores one tier per Parallel member, inline branches without a tool call included', () => {
@@ -56,7 +56,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
 
   it('puts each restored step in its owner\'s tier, next to that owner\'s tool call', () => {
     const byName = new Map(tiers(answerActions(reference)).map((block) => [block.name, block.actions]));
-    const ids = (name: string) => (byName.get(name) ?? []).map((action) => (action as { traceStepId?: number }).traceStepId);
+    const ids = (name: string) => (byName.get(name) ?? []).map((action) => (action as { traceStepId?: string }).traceStepId);
     // The saved pipeline's tier holds its wrapper call and its inner thinking.
     expect(ids('FP llm reverse')).toEqual([570, 573]);
     expect(ids('approve_llm')).toEqual([572]);
@@ -70,7 +70,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     const coordinator = (actions: readonly SubAgentGroupable[]) => actions.filter((action) => getSubAgentName(action as never) === '');
     const withPersisted = coordinator(answerActions(reference));
     const withoutPersisted = coordinator(answerActions(undefined));
-    expect(withPersisted.map((action) => (action as { traceStepId?: number }).traceStepId)).toEqual([579]);
+    expect(withPersisted.map((action) => (action as { traceStepId?: string }).traceStepId)).toEqual([579]);
     expect(withoutPersisted).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     // again, under a second member call id, interleaved with the first.
     const first = 'fo1_be57b086cd1499d9c53730cfdca6c5131ca600f314029f50b4293b7528316bef';
     const second = `fo1_${'9'.repeat(64)}`;
-    const again = (row: TraceStepRow, id: number): TraceStepRow => JSON.parse(JSON.stringify(row).replaceAll(first, second).replace(`"id":${String(row.id)}`, `"id":${String(id)}`)) as TraceStepRow;
+    const again = (row: TraceStepRow, id: string): TraceStepRow => JSON.parse(JSON.stringify(row).replaceAll(first, second).replace(`"id":${String(row.id)}`, `"id":${String(id)}`)) as TraceStepRow;
     const wrapper = traceRows.find((row) => row.id === 570)!;
     const inner = traceRows.find((row) => row.id === 573)!;
     const steps = [wrapper, again(wrapper, 970), inner, again(inner, 973)];
@@ -87,12 +87,12 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     const answer = convertMessagesToChatHistory(transcript({ ...reference, steps }), [], undefined, twoListing)
       .find((message) => message.role === 'assistant');
     const blocks = tiers((answer?.toolActions ?? []) as SubAgentGroupable[]);
-    expect(blocks.map((block) => block.actions.map((action) => (action as { traceStepId?: number }).traceStepId)))
+    expect(blocks.map((block) => block.actions.map((action) => (action as { traceStepId?: string }).traceStepId)))
       .toEqual([[570, 573], [970, 973]]);
   });
 
   it('restores coordinator thinking steps even when there is no member thinking', () => {
     const own = { ...reference, steps: traceRows.filter((row) => row.kind === 'tool_call' || !row.parent_agent_name) };
-    expect(answerActions(own).some((action) => (action as { traceStepId?: number }).traceStepId === 579)).toBe(true);
+    expect(answerActions(own).some((action) => (action as { traceStepId?: string }).traceStepId === 579)).toBe(true);
   });
 });

@@ -24,7 +24,7 @@ const ROW: ExecutionSuspensionRow = {
   application_id: '00000031-0000-4000-8001-000000000000',
   toolkit_type: null,
   reason: 'The agent sends repeated messages',
-  actor_id: 4,
+  actor_id: '00000004-0000-4000-8001-000000000000',
   source: 'manual',
   resume_requires: 'any_admin',
   created_at: '2026-10-28T09:15:02Z',

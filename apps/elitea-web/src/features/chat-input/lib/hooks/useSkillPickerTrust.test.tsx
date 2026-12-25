@@ -17,12 +17,12 @@ function pin(skillNumber: number, state: 'trusted' | 'untrusted'): ConversationS
     description: '',
     trust: { state },
     available: true,
-    pinned_by: 1,
+    pinned_by: '00000001-0000-4000-8001-000000000000',
     pinned_at: '2026-11-18T00:00:00Z',
   };
 }
 
-function entry(id: number, untrusted?: boolean): ProjectSkillEntry {
+function entry(id: string, untrusted?: boolean): ProjectSkillEntry {
   return { id: sid(id), name: `skill ${String(id)}`, ...(untrusted === undefined ? {} : { untrusted }) };
 }
 

@@ -15,13 +15,13 @@ import { AgentStateAnnouncer, ANNOUNCE_INTERVAL_MS, agentRowViews, announcements
 import type { ParticipantRowView } from './ParticipantRowControls';
 
 const AGENTS: PresenceAgent[] = [
-  { participantId: 1, name: 'Mira', cloud: false },
-  { participantId: 2, name: 'CI Doctor', cloud: true },
-  { participantId: 3, name: 'Docs Writer', cloud: false },
+  { participantId: '00000001-0000-4000-8001-000000000000', name: 'Mira', cloud: false },
+  { participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor', cloud: true },
+  { participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer', cloud: false },
 ];
 
 const STATES: AvatarStates = {
-  1: { state: 'waiting', since: 1_000, activity: { waiting_on: 'agent', peer_participant_id: 2 } },
+  1: { state: 'waiting', since: 1_000, activity: { waiting_on: 'agent', peer_participant_id: '00000002-0000-4000-8001-000000000000' } },
   2: { state: 'working', since: 2_000, activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } },
   3: { state: 'thinking', since: 1_500 },
 };
@@ -68,7 +68,7 @@ describe('agent rows (issue 3067)', () => {
 
 describe('the hand-off baton (issue 3067)', () => {
   it('reads the newest hand-off from a finished turn', () => {
-    expect(handoffOf({ 1: { state: 'success', since: 5, activity: { handoff_to: [3, 2] } }, 2: { state: 'working', since: 9 } })).toEqual({ from: 1, to: 3, since: 5 });
+    expect(handoffOf({ 1: { state: 'success', since: 5, activity: { handoff_to: ['00000003-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] } }, 2: { state: 'working', since: 9 } })).toEqual({ from: 1, to: 3, since: 5 });
     expect(handoffOf(STATES)).toBeUndefined();
   });
 
@@ -77,7 +77,7 @@ describe('the hand-off baton (issue 3067)', () => {
     const container = createRef<HTMLDivElement>();
     renderWithTheme(
       <div ref={container}>
-        <HandoffBaton container={container} states={{ 1: { state: 'success', since: 5, activity: { handoff_to: [2] } } }} />
+        <HandoffBaton container={container} states={{ 1: { state: 'success', since: 5, activity: { handoff_to: ['00000002-0000-4000-8001-000000000000'] } } }} />
       </div>,
     );
     expect(screen.queryByTestId('handoff-baton')).toBeNull();
@@ -85,7 +85,7 @@ describe('the hand-off baton (issue 3067)', () => {
 });
 
 describe('the live region (issue 3067)', () => {
-  const row = (participantId: number, name: string, label: string): ParticipantRowView => ({ participantId, name, cloud: false, isLead: false, label, motion: 'still' });
+  const row = (participantId: string, name: string, label: string): ParticipantRowView => ({ participantId, name, cloud: false, isLead: false, label, motion: 'still' });
 
   it('announces a change once for a burst of identical frames, and at most once per agent per second', () => {
     let now = 10_000;

@@ -24,7 +24,7 @@ import ArchivedChatsPage from './ArchivedChatsPage';
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
-const row = (id: number, name: string, extra: Record<string, unknown>) => ({ id, name, created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 1, is_pinned: false, is_archived: true, ...extra });
+const row = (id: string, name: string, extra: Record<string, unknown>) => ({ id, name, created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 1, is_pinned: false, is_archived: true, ...extra });
 
 let unarchived: string[];
 let archivedParam: string | null;

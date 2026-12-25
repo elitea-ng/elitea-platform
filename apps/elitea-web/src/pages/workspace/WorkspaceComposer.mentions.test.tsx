@@ -17,11 +17,11 @@ import type { ThreadAgent } from './useEnsureConversation';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { toTarget } from './WorkspaceToChip';
 
-const MIRA: ThreadAgent = { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Mira', versionId: null, cloud: false };
-const DOCTOR: ThreadAgent = { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'CI Doctor', versionId: null, cloud: true };
+const MIRA: ThreadAgent = { participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Mira', versionId: null, cloud: false };
+const DOCTOR: ThreadAgent = { participantId: '00000012-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'CI Doctor', versionId: null, cloud: true };
 const AGENTS = [MIRA, DOCTOR];
 const FILES = [{ path: 'src/mirror.rs', kind: 'file' as const }, { path: 'src/main.rs', kind: 'file' as const }];
-const LEAD_META = { floor: { policy: 'lead', lead_participant_id: 12 } };
+const LEAD_META = { floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } };
 
 async function mount(ipc: FakeWorkspaceIpc, onSend = vi.fn().mockResolvedValue(true), conversationId = '42', agents: readonly ThreadAgent[] = AGENTS): Promise<HTMLElement> {
   useDesktopLayout.getState().setSession({ workspaceId: 'w1', newThread: () => undefined, togglePlanMode: () => undefined });

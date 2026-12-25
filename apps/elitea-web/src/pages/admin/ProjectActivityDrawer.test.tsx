@@ -46,11 +46,11 @@ import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import type { AdminProjectRow } from './api/adminProjectsApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-function project(id: number, name: string): AdminProjectRow {
+function project(id: string, name: string): AdminProjectRow {
   return {
     id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
     name,
-    owner_id: 1,
+    owner_id: '00000001-0000-4000-8001-000000000000',
     owner_name: 'Ada Owner',
     admin_names: [],
     status: 'active',

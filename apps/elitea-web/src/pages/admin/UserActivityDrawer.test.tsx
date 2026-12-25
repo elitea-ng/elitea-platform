@@ -43,7 +43,7 @@ import { UserActivityDrawer } from './UserActivityDrawer';
 import type { AdminUserRow } from './api/adminUsersApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-function person(id: number, name: string): AdminUserRow {
+function person(id: string, name: string): AdminUserRow {
   return {
     id,
     name,

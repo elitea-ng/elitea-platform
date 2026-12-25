@@ -122,7 +122,7 @@ describe('readToolkitParticipantSnapshot', () => {
   });
 
   it('drops an id that is an old number instead of passing it on', () => {
-    const queued = { id: '9', entity_meta: { id: 9, project_id: '1', name: 'T' }, meta: { id: '3' } };
+    const queued = { id: '9', entity_meta: { id: '00000009-0000-4000-8001-000000000000', project_id: '1', name: 'T' }, meta: { id: '3' } };
     expect(readToolkitParticipantSnapshot(queued)).toEqual({ id: '9', entity_meta: { name: 'T' }, meta: {} });
   });
 });

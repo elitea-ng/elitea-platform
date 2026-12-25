@@ -24,10 +24,10 @@ const BASE = '/api/v2';
 const DETAILS = `${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`;
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const coder = { id: 11, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
-const reviewer = { id: 12, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud', llm_settings: { model: 'm' } } };
-const toolkit = { id: 13, entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } };
-const META = { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: 11 } };
+const coder = { id: '00000011-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
+const reviewer = { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud', llm_settings: { model: 'm' } } };
+const toolkit = { id: '00000013-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } };
+const META = { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: '00000011-0000-4000-8001-000000000000' } };
 
 interface Calls { meta: unknown[]; settings: { id: string; body: unknown }[]; deleted: string[]; order: string[] }
 
@@ -81,7 +81,7 @@ function mount(onAddress = vi.fn(), models?: AgentModels): void {
   );
 }
 
-async function openMenu(participantId: number): Promise<void> {
+async function openMenu(participantId: string): Promise<void> {
   const row = await waitFor(() => {
     const found = screen.getAllByTestId('participant-lead').find((node) => node.getAttribute('data-participant-id') === String(participantId));
     expect(found).toBeDefined();
@@ -131,12 +131,12 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     const media = (sha: string, ext: string) => `/api/v2/agent_media/00000042-0000-4000-8001-000000000000/${sha.repeat(32)}.${ext}`;
     const packed = { ...coder, persona: { display_name: 'Coder', avatar_pack_v1: { schema: 'elitea.avatar_pack/v1', slots: { still: { url: media('ab', 'png') }, working: { url: media('cd', 'mp4'), poster_url: media('ab', 'png') } } } } };
     const logo = { ...reviewer, entity_settings: { ...reviewer.entity_settings, icon_meta: { url: '/icons/00000042-0000-4000-8001-000000000000/reviewer.png' } } };
-    const plain = { id: 14, entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' }, entity_settings: { version_id: '00000011-0000-4000-8001-000000000000' } };
+    const plain = { id: '00000014-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' }, entity_settings: { version_id: '00000011-0000-4000-8001-000000000000' } };
     serve([packed, logo, plain]);
     mount();
     const tab = await screen.findByTestId('side-panel-tab-team');
     await waitFor(() => expect(within(tab).getAllByTestId('participant-avatar')).toHaveLength(3));
-    const avatarOf = (id: number) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
+    const avatarOf = (id: string) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
     // On the deployment's origin (#3132): the page is served from another one here.
     expect(avatarOf(11)?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
     expect(avatarOf(12)?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
@@ -168,7 +168,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     await openMenu(12);
     fireEvent.click(await screen.findByTestId('participant-lead-make'));
     await waitFor(() => expect(calls.meta).toHaveLength(1));
-    expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: 12 } } });
+    expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } } });
 
     // The lead is Reviewer now: its menu clears it.
     await openMenu(12);

@@ -156,11 +156,11 @@ function mockSignInBackend(check: () => Response | Promise<Response>) {
   server.use(
     http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       calls.created.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', uuid: UUID, uid: UUID, type: 'outlook' });
     }),
     http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/11`, async ({ request }) => {
       calls.updated.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', uuid: UUID, uid: UUID, type: 'outlook' });
     }),
     http.post(`${BASE}/microsoft_login\\:start`, () => HttpResponse.json(START)),
     http.post(`${BASE}/microsoft_login\\:redeem`, () => {

@@ -25,7 +25,7 @@ const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a1';
 const GENERATION = '00000000-0000-4000-8000-0000000016b1';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
+const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT = {
   id: '901',
   entity_name: 'application',
@@ -134,7 +134,7 @@ it('hides Run to completion and omits unattended for a pipeline target across re
   await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
   await user.keyboard('{Enter}');
   await waitFor(() => expect(startBodies).toHaveLength(1));
-  expect(startBodies[0]).toMatchObject({ participant_id: 902 });
+  expect(startBodies[0]).toMatchObject({ participant_id: '00000902-0000-4000-8001-000000000000' });
   expect(Object.hasOwn(startBodies[0] ?? {}, 'unattended')).toBe(false);
 
   // Unmount and remount (simulating page reload): control stays hidden and unattended stays omitted.
@@ -157,7 +157,7 @@ it('hides Run to completion and omits unattended for a pipeline target across re
   await user.keyboard('{Enter}');
   await waitFor(() => expect(startBodies).toHaveLength(1));
   expect(startBodies[0]).toMatchObject({
-    participant_id: 901,
+    participant_id: '00000901-0000-4000-8001-000000000000',
     unattended: { continue_step_limit: true, continue_output_limit: true, goal_check: true },
   });
 }, INTEGRATION_TIMEOUT_MS);
@@ -225,7 +225,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
 
   gate.release();
   await waitFor(() => expect(startBodies).toHaveLength(1));
-  expect(startBodies[0]).toMatchObject({ participant_id: 903 });
+  expect(startBodies[0]).toMatchObject({ participant_id: '00000903-0000-4000-8001-000000000000' });
   expect(Object.hasOwn(startBodies[0] ?? {}, 'unattended')).toBe(false);
   expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
   pendingView.unmount();

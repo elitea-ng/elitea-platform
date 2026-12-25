@@ -19,7 +19,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const PROVIDER = {
-  id: 4,
+  id: '00000004-0000-4000-8001-000000000000',
   uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
@@ -34,7 +34,7 @@ const PROVIDER = {
 };
 
 const MODEL = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   uuid: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',

@@ -51,7 +51,7 @@ const PROVIDER_TYPES = [
 const NARROWED_PROVIDER_TYPES = ['open_ai', 'azure_open_ai', 'ai_dial', 'amazon_bedrock', 'vertex_ai', 'ollama'];
 
 const SEALED_OPENAI = {
-  id: 4,
+  id: '00000004-0000-4000-8001-000000000000',
   uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
@@ -416,7 +416,7 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
       }),
       http.post('*/admin/gateway/providers/4/revalidate', () =>
         HttpResponse.json({
-          id: 4,
+          id: '00000004-0000-4000-8001-000000000000',
           project_id: '00000001-0000-4000-8001-000000000000',
           name: 'platform-openai',
           type: 'open_ai',
@@ -615,7 +615,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
 describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch', () => {
   const DIAL_KEYLESS = {
     ...SEALED_OPENAI,
-    id: 9,
+    id: '00000009-0000-4000-8001-000000000000',
     elitea_title: 'platform-dial',
     type: 'ai_dial',
     endpoint: 'https://dial.example.com/openai',
@@ -696,7 +696,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 11,
+        id: '00000011-0000-4000-8001-000000000000',
         elitea_title: 'platform-vllm',
         type: 'vllm',
         endpoint: 'http://vllm:8000/v1',
@@ -730,7 +730,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 12,
+        id: '00000012-0000-4000-8001-000000000000',
         elitea_title: 'platform-bedrock',
         type: 'amazon_bedrock',
         endpoint: '',
@@ -777,7 +777,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 12,
+        id: '00000012-0000-4000-8001-000000000000',
         elitea_title: 'platform-bedrock',
         type: 'amazon_bedrock',
         endpoint: '',

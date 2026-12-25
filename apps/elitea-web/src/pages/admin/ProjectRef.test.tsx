@@ -15,7 +15,7 @@ function listing(): void {
   server.use(
     http.get('*/admin/projects/administration', () =>
       HttpResponse.json({
-        rows: [{ id: ID, name: 'Default Project', owner_id: 1, owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false }],
+        rows: [{ id: ID, name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false }],
         total: 1,
         counts: { team: 1, personal: 0 },
       }),

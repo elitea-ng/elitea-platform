@@ -19,6 +19,7 @@ import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/sh
 
 import { BulkInviteResults } from './AdminBulkInviteResults';
 import type { BulkInviteOutcome, BulkInviteResultRow } from './api/adminBulkInviteApi';
+import { guid } from '@/test/guid';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
@@ -36,7 +37,7 @@ const OUTCOMES: ReadonlyArray<readonly [BulkInviteOutcome, string]> = [
 
 function row(outcome: BulkInviteOutcome, index: number): BulkInviteResultRow {
   return {
-    user_id: index + 1,
+    user_id: guid(index + 1),
     user_email: `person${index}@example.com`,
     project_id: `${String(index + 100).padStart(8, '0')}-0000-4000-8001-000000000000`,
     project_name: `project-${index}`,
@@ -69,7 +70,7 @@ describe('BulkInviteResults', () => {
   it('falls back to the id when the pair named a user or project that does not exist', () => {
     renderResults([
       {
-        user_id: 4242,
+        user_id: '00004242-0000-4000-8001-000000000000',
         user_email: '',
         project_id: '00009191-0000-4000-8001-000000000000',
         project_name: '',

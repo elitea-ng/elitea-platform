@@ -24,11 +24,11 @@ import { conversationApi } from '@/entities/conversation';
 
 import { buildRegenerateBody, buildStartBody, resolveSendLlmSettings, resolveSendModelName, resolveStartContract, resolveTargetParticipant, stickyAgentParticipantId } from './useChatBoxSend.helpers';
 
-const agent = { id: 42, entity_name: 'application' };
-const pipeline = { id: 43, entity_name: 'pipeline' };
-const model = { id: 7, entity_name: 'llm' };
-const dummy = { id: 2, entity_name: 'dummy' };
-const toolkit = { id: 25, entity_name: 'toolkit' };
+const agent = { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application' };
+const pipeline = { id: '00000043-0000-4000-8001-000000000000', entity_name: 'pipeline' };
+const model = { id: '00000007-0000-4000-8001-000000000000', entity_name: 'llm' };
+const dummy = { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' };
+const toolkit = { id: '00000025-0000-4000-8001-000000000000', entity_name: 'toolkit' };
 
 describe('resolveSendModelName', () => {
   it('uses picker settings before the saved default', () => {
@@ -232,7 +232,7 @@ function startPayload(body: Record<string, unknown> | undefined): Record<string,
 
 describe('buildStartBody', () => {
   it('omits llm_settings entirely for an application turn', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     // `absentJSON(body.LLMSettings)` — a present key, even an empty object,
     // is answered 422.
     expect(body).toBeDefined();
@@ -242,18 +242,18 @@ describe('buildStartBody', () => {
 
   it('carries the unattended grant when unattended mode is on, on both contracts (ADR-0045)', () => {
     const unattended = { grant_id: 'g-1', continue_step_limit: true, continue_output_limit: true, sensitive_tools: [{ toolkit_name: 'github', tool_name: 'delete_branch' }] };
-    expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, unattended })?.['unattended']).toEqual(unattended);
-    expect(buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 2, unattended })?.['unattended']).toEqual(unattended);
+    expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', unattended })?.['unattended']).toEqual(unattended);
+    expect(buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000002-0000-4000-8001-000000000000', unattended })?.['unattended']).toEqual(unattended);
   });
 
   it('sends no unattended key while unattended mode is off', () => {
-    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 }) ?? {}, 'unattended')).toBe(false);
-    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, unattended: undefined }) ?? {}, 'unattended')).toBe(false);
+    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' }) ?? {}, 'unattended')).toBe(false);
+    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', unattended: undefined }) ?? {}, 'unattended')).toBe(false);
   });
 
   it('sends the picked project skills as ids only, on an application turn', () => {
     const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000008-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
-    const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: 42 });
+    const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(startPayload(body)['skills']).toEqual([
       { source: 'project', id: '00000009-0000-4000-8001-000000000000' },
       { source: 'project', id: '00000008-0000-4000-8001-000000000000' },
@@ -261,7 +261,7 @@ describe('buildStartBody', () => {
   });
 
   it('sends no skills key when none was picked, and the picks on a model chat too (skills epic 2169)', () => {
-    const none = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const none = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(Object.hasOwn(startPayload(none), 'skills')).toBe(false);
     const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000'] };
     const adhoc = buildStartBody({ ...commonBody, payload, isApplicationTurn: false, participantId: undefined });
@@ -288,7 +288,7 @@ describe('buildStartBody', () => {
     const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: false });
     expect(disabled?.['orchestrator']).toEqual({ enabled: false });
 
-    const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, orchestratorEnabled: true });
+    const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', orchestratorEnabled: true });
     expect(Object.hasOwn(pinned ?? {}, 'orchestrator')).toBe(false);
   });
 
@@ -299,7 +299,7 @@ describe('buildStartBody', () => {
   });
 
   it('encodes project_id as a number, which the route decodes into int64', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 7 });
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000007-0000-4000-8001-000000000000' });
     expect(body?.['project_id']).toBe('00000001-0000-4000-8001-000000000000');
     expect(body?.['participant_id']).toBe(7);
   });
@@ -318,7 +318,7 @@ describe('buildStartBody', () => {
       ...commonBody,
       payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['11', '12'] },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
     // NUMBERS: `parseMentionedUserIDs` unmarshals into []int64 and answers 400
     // for a list of strings, so forwarding the composer's own spelling would
@@ -335,7 +335,7 @@ describe('buildStartBody', () => {
         isSendingToUser: true, userIds: ['11'], isMentioningEveryone: true,
       },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
     expect(body?.['is_mentioning_everyone']).toBe(true);
   });
@@ -345,13 +345,13 @@ describe('buildStartBody', () => {
       ...commonBody,
       payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['0', 'abc', '11', '11'] },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
     expect(body?.['user_ids']).toEqual([11]);
   });
 
   it('emits no mention keys for an ordinary message', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(Object.hasOwn(body ?? {}, 'user_ids')).toBe(false);
     expect(Object.hasOwn(body ?? {}, 'is_mentioning_everyone')).toBe(false);
   });
@@ -401,7 +401,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
 
     expect(body?.['participant_id']).toBe(42);
@@ -420,7 +420,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
       updatedItems,
     });
 
@@ -434,7 +434,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
 
     expect(body).toMatchObject({ updated_items: [], payload: { user_input: 'try again' } });
@@ -447,7 +447,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
       updatedItems: [{ content: 'edited' }, { content: 'also edited' }],
     });
 

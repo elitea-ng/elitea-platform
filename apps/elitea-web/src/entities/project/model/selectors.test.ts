@@ -5,7 +5,7 @@ import type { Project } from './types';
 
 const gid = (n: number): string => `0000000${n}-0000-4000-8001-000000000000`;
 
-const project = (id: number, name: string, suspended = false): Project => ({
+const project = (id: string, name: string, suspended = false): Project => ({
   id: gid(id),
   name,
   suspended,

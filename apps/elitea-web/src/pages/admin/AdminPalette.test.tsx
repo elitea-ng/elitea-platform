@@ -30,6 +30,7 @@ import { server } from '@/test/setup';
 import { installWebStorageShim } from '../../test/webstorage';
 import { AdminLayout } from './AdminLayout';
 import { consoleGolden } from './__tests__/consoleActions';
+import { guid } from '@/test/guid';
 
 installWebStorageShim();
 
@@ -56,7 +57,7 @@ let requests: string[] = [];
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   requests = [];
-  window.admin_ui_config = { user_id: 7 };
+  window.admin_ui_config = { user_id: '00000007-0000-4000-8001-000000000000' };
 });
 
 afterEach(() => {
@@ -425,7 +426,7 @@ describe('finding a page by plain words', () => {
 
 describe('the entity groups', () => {
   const USERS = Array.from({ length: 6 }, (_, index) => ({
-    id: 100 + index,
+    id: guid(100 + index),
     name: `Ada ${String(index)}`,
     email: `ada${String(index)}@example.test`,
     last_login: null,

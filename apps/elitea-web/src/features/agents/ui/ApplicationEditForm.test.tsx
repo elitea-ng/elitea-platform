@@ -234,7 +234,7 @@ describe('ApplicationEditForm', () => {
     const input = await screen.findByLabelText('Tags');
     const user = userEvent.setup();
     await user.type(input, 'billing{Enter}');
-    const lastCallTags = onTagsChange.mock.calls.at(-1)?.[0] as { id: number; name: string }[];
+    const lastCallTags = onTagsChange.mock.calls.at(-1)?.[0] as { id: string; name: string }[];
     expect(lastCallTags).toEqual([{ id: 1, name: 'billing', data: null }]);
   });
 });

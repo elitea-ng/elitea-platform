@@ -622,26 +622,26 @@ describe('several agents in a thread (ADR-0050 decision 7f)', () => {
     turn_id: turnId,
     seq: 1,
     kind: 'status',
-    payload: { phase: 'running', floor: { position, targets: 2, participant_id: position === 0 ? 77 : 88, agent_name: name, executor } },
+    payload: { phase: 'running', floor: { position, targets: 2, participant_id: position === 0 ? '00000077-0000-4000-8001-000000000000' : '00000088-0000-4000-8001-000000000000', agent_name: name, executor } },
   });
   const done: AgentEvent = {
     turn_id: T,
     seq: 2,
     kind: 'done',
-    payload: { committed: false, conversation_id: 'c', message_ids: [], changed_files: 0, continuing: true, floor_next: { participant_id: 88, agent_name: 'Reviewer', position: 1 } },
+    payload: { committed: false, conversation_id: 'c', message_ids: [], changed_files: 0, continuing: true, floor_next: { participant_id: '00000088-0000-4000-8001-000000000000', agent_name: 'Reviewer', position: 1 } },
   };
   const continued: AgentEvent = {
     turn_id: T,
     seq: 3,
     kind: 'turn_continued',
-    payload: { next_turn_id: NEXT, execution_id: 'e2', continuation_index: 1, kind: 'floor', participant_id: 88, agent_name: 'Reviewer', executor: 'cloud' },
+    payload: { next_turn_id: NEXT, execution_id: 'e2', continuation_index: 1, kind: 'floor', participant_id: '00000088-0000-4000-8001-000000000000', agent_name: 'Reviewer', executor: 'cloud' },
   };
 
   it('names the answering agent, and makes the next agent’s turn the active one', () => {
     const state = run([running(T, 0, 'Coder', 'local'), done, continued, running(NEXT, 1, 'Reviewer', 'cloud')]);
     expect(state.activeTurnId).toBe(NEXT);
     const first = earlierViews(state)[0]?.view;
-    expect(first?.agent).toEqual({ name: 'Coder', participantId: 77, executor: 'local', position: 0, targets: 2 });
+    expect(first?.agent).toEqual({ name: 'Coder', participantId: '00000077-0000-4000-8001-000000000000', executor: 'local', position: 0, targets: 2 });
     expect(first?.continuedTo).toEqual({ nextTurnId: NEXT, index: 1, kind: 'floor', agentName: 'Reviewer', executor: 'cloud' });
     expect(activeView(state).agent?.executor).toBe('cloud');
     // A later agent's turn is no chain continuation: no "Continued automatically" marker.
@@ -653,7 +653,7 @@ describe('several agents in a thread (ADR-0050 decision 7f)', () => {
       turn_id: T,
       seq: 3,
       kind: 'turn_continued',
-      payload: { next_turn_id: NEXT, execution_id: 'e2', continuation_index: 1, kind: 'hand', participant_id: 88, agent_name: 'Reviewer', executor: 'local', hand_id: 'hand-1' },
+      payload: { next_turn_id: NEXT, execution_id: 'e2', continuation_index: 1, kind: 'hand', participant_id: '00000088-0000-4000-8001-000000000000', agent_name: 'Reviewer', executor: 'local', hand_id: 'hand-1' },
     };
     const state = run([running(T, 0, 'Coder', 'local'), done, handed]);
     expect(state.activeTurnId).toBe(NEXT);

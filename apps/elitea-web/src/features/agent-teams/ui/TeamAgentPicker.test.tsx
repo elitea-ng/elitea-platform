@@ -18,7 +18,7 @@ const BASE = '/api/v2';
 const APPLICATIONS = `${BASE}/elitea_core/applications/prompt_lib/:projectId`;
 
 const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
-const agent = (id: number, name: string) => ({ id: guid(id), project_id: '00000001-0000-4000-8001-000000000000', name });
+const agent = (id: string, name: string) => ({ id: guid(id), project_id: '00000001-0000-4000-8001-000000000000', name });
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());

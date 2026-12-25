@@ -73,8 +73,8 @@ describe('useRunInCloud', () => {
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.participants.push(await request.json());
         return HttpResponse.json([
-          { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-          { id: 31, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000011-0000-4000-8001-000000000000' } },
+          { id: '00000030-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
+          { id: '00000031-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000011-0000-4000-8001-000000000000' } },
         ]);
       }),
       http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
@@ -126,7 +126,7 @@ describe('useRunInCloud', () => {
     expect(calls.created).toEqual([{ name: 'ship it', is_private: true }]);
     expect(calls.participants).toEqual([
       [
-        { entity_name: 'user', entity_meta: { id: 3 } },
+        { entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
         {
           entity_name: 'application',
           entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Release pipeline', project_id: '00000042-0000-4000-8001-000000000000' },
@@ -137,7 +137,7 @@ describe('useRunInCloud', () => {
     expect(calls.executions).toHaveLength(1);
     const [execution] = calls.executions;
     expect(execution?.url).toContain('execution_contract=agent.execute.application.v1');
-    expect(execution?.body).toMatchObject({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, participant_id: 31, payload: { user_input: 'ship it' } });
+    expect(execution?.body).toMatchObject({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'ship it' } });
     expect(await screen.findByText('chat page')).toBeInTheDocument();
   });
 

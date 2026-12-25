@@ -33,8 +33,8 @@ vi.setConfig({ testTimeout: testTimeout(30_000) });
 
 const USERS_BODY = {
   rows: [
-    { id: 11, name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
-    { id: 12, name: 'Bo Builder', email: 'bo@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
+    { id: '00000011-0000-4000-8001-000000000000', name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
+    { id: '00000012-0000-4000-8001-000000000000', name: 'Bo Builder', email: 'bo@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
   ],
   total: 2,
   counts: { platform: 2, system: 0 },
@@ -42,8 +42,8 @@ const USERS_BODY = {
 
 const PROJECTS_BODY = {
   rows: [
-    { id: 7, name: 'alpha-team', owner_id: 11, owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
-    { id: 8, name: 'beta-team', owner_id: 11, owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
+    { id: 7, name: 'alpha-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
+    { id: 8, name: 'beta-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
   ],
   total: 2,
   counts: { team: 2, personal: 0 },
@@ -70,8 +70,8 @@ beforeEach(() => {
     skipped: 0,
     failed: 0,
     results: [
-      { user_id: 11, user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
-      { user_id: 11, user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'ok', outcome: 'added', msg: 'added' },
+      { user_id: '00000011-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
+      { user_id: '00000011-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'ok', outcome: 'added', msg: 'added' },
     ],
   };
   configureGeneratedClient({ baseUrl: '/api/v2' });
@@ -163,8 +163,8 @@ describe('Admin › Users › Bulk invite', () => {
       skipped: 0,
       failed: 1,
       results: [
-        { user_id: 11, user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
-        { user_id: 11, user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'error', outcome: 'unknown_role', msg: 'no such role' },
+        { user_id: '00000011-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
+        { user_id: '00000011-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'error', outcome: 'unknown_role', msg: 'no such role' },
       ],
     };
     const user = userEvent.setup();

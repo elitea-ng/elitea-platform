@@ -24,13 +24,14 @@ import { ParticipantDetailsProvider } from '../lib/context/ParticipantDetailsCon
 import { credentialChecks } from '../lib/hooks/useToolkitCredentialIssues';
 
 import { Participants } from './Participants';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function toolkitRow(id: number, name: string): Record<string, unknown> {
+function toolkitRow(id: string, name: string): Record<string, unknown> {
   return {
-    id: id + 100,
+    id: guid(id + 100),
     entity_name: 'toolkit',
     entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: 'github' },
@@ -38,7 +39,7 @@ function toolkitRow(id: number, name: string): Record<string, unknown> {
   };
 }
 
-function toolkitRecord(id: number, name: string, credentialTitle: string): Record<string, unknown> {
+function toolkitRecord(id: string, name: string, credentialTitle: string): Record<string, unknown> {
   return {
     id,
     name,
@@ -59,7 +60,7 @@ function serve(credentialTitles: readonly string[]): void {
     ),
     http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
-        items: credentialTitles.map((title, index) => ({ id: index + 1, type: 'github', elitea_title: title })),
+        items: credentialTitles.map((title, index) => ({ id: guid(index + 1), type: 'github', elitea_title: title })),
         total: credentialTitles.length,
         shared: { items: [], total: 0 },
       }),
@@ -122,13 +123,13 @@ describe('Participants panel — a project with more credentials than one page (
 
   it('reads every page before calling a credential missing', async () => {
     serve([]);
-    const filler = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, type: 'github', elitea_title: `filler_${index}` }));
+    const filler = Array.from({ length: 500 }, (_, index) => ({ id: guid(index + 1), type: 'github', elitea_title: `filler_${index}` }));
     const offsets: string[] = [];
     server.use(
       http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         const offset = new URL(request.url).searchParams.get('offset') ?? '0';
         offsets.push(offset);
-        const items = offset === '0' ? filler : [{ id: 501, type: 'github', elitea_title: 'qa_gone' }];
+        const items = offset === '0' ? filler : [{ id: '00000501-0000-4000-8001-000000000000', type: 'github', elitea_title: 'qa_gone' }];
         return HttpResponse.json({ items, total: 501, shared: { items: [], total: 0 } });
       }),
     );

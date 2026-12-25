@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { useScreenConversationKey } from "./useScreenConversationKey";
 
-type Props = { readonly uuid: string | undefined; readonly pendingId: string | number | undefined };
+type Props = { readonly uuid: string | undefined; readonly pendingId: string | undefined };
 
 function render(initialProps: Props) {
   const onCreated = vi.fn();

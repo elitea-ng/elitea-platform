@@ -103,7 +103,7 @@ describe('an "@" query with a space (issue 4079)', () => {
   it('ends a "#" query on the chat\'s agents after a complete name too', () => {
     const onCloseHash = vi.fn();
     const base = mention('', vi.fn());
-    const agents = { agents: [{ participantId: 2, name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
+    const agents = { agents: [{ participantId: '00000002-0000-4000-8001-000000000000', name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
     renderWithTheme(<ChatBoxPopups {...base} userMentions={{ ...base.userMentions, isProcessingAtSymbol: false }} agents={agents} />);
     expect(onCloseHash).toHaveBeenCalledOnce();
   });

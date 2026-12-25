@@ -35,7 +35,7 @@ const PERSON = {
   signal_id: SIGNAL.signal_id,
   role: 'actor',
   outcome: 'resolved',
-  person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' },
+  person: { user_id: '00000042-0000-4000-8001-000000000000', display_name: 'Ada Lovelace', email: 'ada@example.com' },
 };
 
 interface Call {
@@ -159,7 +159,7 @@ describe('Resolve', () => {
 
   it('keeps one answer per person', async () => {
     serveReidentify(() => HttpResponse.json(PERSON));
-    const author = { ...PERSON, role: 'author', person: { user_id: 43, display_name: 'Grace Hopper', email: 'grace@example.com' } };
+    const author = { ...PERSON, role: 'author', person: { user_id: '00000043-0000-4000-8001-000000000000', display_name: 'Grace Hopper', email: 'grace@example.com' } };
     render({ ...SIGNAL, signal: { ...SIGNAL.signal, provenance: { kind: 'attachment', author: '8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e' } } });
     let dialog = await openDialog('actor');
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'other' } });
@@ -177,7 +177,7 @@ describe('Resolve', () => {
 
   it('lists the active user holds for a caller who manages them', async () => {
     setActions([SIGNAL_ACTION.reidentify, ADMIN_ACTION.legalHoldManage]);
-    const hold = { scope: 'user', project_id: null, agent_id: null, user_id: 42, reason: 'matter', created_by: 1, created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
+    const hold = { scope: 'user', project_id: null, agent_id: null, user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
     server.use(
       http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: 5 }, { ...hold, id: 6, scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
     );

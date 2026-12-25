@@ -43,7 +43,7 @@ beforeEach(() => {
   globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
-  server.use(http.get('*/social/author', () => HttpResponse.json({ id: 3, name: 'Alex K', email: 'alex@example.com', avatar: '' })));
+  server.use(http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Alex K', email: 'alex@example.com', avatar: '' })));
   administration([]);
   server.use(http.get('*/.well-known/elitea-client', () => HttpResponse.json({ server_version: '1.72' })));
 });
@@ -73,7 +73,7 @@ describe('AccountMenu', () => {
   });
 
   it('names an account that has only an email by its email', async () => {
-    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: null, email: 'sso@example.com' })));
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000', name: null, email: 'sso@example.com' })));
     mount();
     const button = screen.getByTestId('shell-account');
     await waitFor(() => expect(button).toHaveTextContent('sso@example.com'));
@@ -82,7 +82,7 @@ describe('AccountMenu', () => {
   });
 
   it('keeps the icon fallback decorative and the button named for an empty identity', async () => {
-    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 5, name: null, email: null, avatar: '' })));
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: null, email: null, avatar: '' })));
     mount();
     const button = screen.getByTestId('shell-account');
     await waitFor(() => expect(button).toHaveAccessibleName('Account menu'));
@@ -97,7 +97,7 @@ describe('AccountMenu', () => {
     ['desktop', false],
     ['desktop', true],
   ] as const)('shows first and last initials without changing the button name (%s, collapsed=%s)', async (platform, collapsed) => {
-    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '' })));
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000', name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '' })));
     mount(platform, collapsed);
     const button = screen.getByTestId('shell-account');
     const initials = await within(button).findByText('AL');
@@ -114,7 +114,7 @@ describe('AccountMenu', () => {
     ['desktop', false],
     ['desktop', true],
   ] as const)('keeps the photo decorative and the button name unchanged (%s, collapsed=%s)', async (platform, collapsed) => {
-    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '/portrait.png' })));
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000', name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '/portrait.png' })));
     mount(platform, collapsed);
     const button = screen.getByTestId('shell-account');
     await waitFor(() => expect(button).toHaveAccessibleName(collapsed ? 'Ada King Lovelace, Account menu' : 'Ada King Lovelace , Account menu'));

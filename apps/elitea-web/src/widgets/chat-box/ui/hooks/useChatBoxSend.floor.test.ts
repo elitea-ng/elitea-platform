@@ -18,13 +18,13 @@ const base = {
   llmSettings: undefined,
   modelName: undefined,
   isApplicationTurn: true,
-  participantId: 12,
+  participantId: '00000012-0000-4000-8001-000000000000',
 };
 
 const chosen = [
-  { participantId: 12, name: 'Mira' },
-  { participantId: 13, name: 'CI Doctor' },
-  { participantId: 14, name: 'Scribe' },
+  { participantId: '00000012-0000-4000-8001-000000000000', name: 'Mira' },
+  { participantId: '00000013-0000-4000-8001-000000000000', name: 'CI Doctor' },
+  { participantId: '00000014-0000-4000-8001-000000000000', name: 'Scribe' },
 ];
 
 describe('addressed_to on the start body', () => {
@@ -43,7 +43,7 @@ describe('addressed_to on the start body', () => {
   });
 
   it('builds a body the generated ChatSendRequest schema accepts', () => {
-    const payload = { question: 'hi @Mira @Scribe', question_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', addressedTo: [12, 14] };
+    const payload = { question: 'hi @Mira @Scribe', question_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', addressedTo: ['00000012-0000-4000-8001-000000000000', '00000014-0000-4000-8001-000000000000'] };
     const body = buildStartBody({ ...base, payload });
     const parsed = ChatSendRequest.safeParse(body);
     expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
@@ -69,7 +69,7 @@ describe('targetForAddressed', () => {
   });
 
   it('sends to the first addressee when the target is not addressed', () => {
-    expect(targetForAddressed(toDoctor, participants, [12])).toEqual({ participant: mira, participantId: 12 });
+    expect(targetForAddressed(toDoctor, participants, [12])).toEqual({ participant: mira, participantId: '00000012-0000-4000-8001-000000000000' });
     expect(targetForAddressed(NO_TARGET, participants, [13])).toEqual(toDoctor);
   });
 

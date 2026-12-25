@@ -17,7 +17,7 @@ describe('filtersToParams', () => {
       query: 'short',
       kind: 'fact',
       status: 'pending',
-      subject_user_id: 12,
+      subject_user_id: '00000012-0000-4000-8001-000000000000',
       source: 'person',
       created_after: new Date(2026, 10, 1).toISOString(),
       // "to" covers the whole day: the bound is the start of the next one.

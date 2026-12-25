@@ -712,7 +712,7 @@ describe('talking to the pipeline', () => {
     expect(captured.body).toHaveLength(2);
     expect(captured.body[0]).toMatchObject({
       entity_name: 'user',
-      entity_meta: { id: 6 },
+      entity_meta: { id: '00000006-0000-4000-8001-000000000000' },
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',

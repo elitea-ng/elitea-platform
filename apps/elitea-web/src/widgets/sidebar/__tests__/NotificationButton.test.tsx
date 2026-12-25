@@ -384,7 +384,7 @@ describe('NotificationButton — popover', () => {
 describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => {
   const MESSAGE_TEXT = 'Project was successfully created.';
 
-  function makeGroup(startId: number, count: number): Record<string, unknown>[] {
+  function makeGroup(startId: string, count: number): Record<string, unknown>[] {
     return Array.from({ length: count }, (_, index) => wireNotification({ id: startId + index }));
   }
 

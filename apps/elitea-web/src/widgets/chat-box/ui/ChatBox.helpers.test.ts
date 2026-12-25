@@ -171,7 +171,7 @@ describe('toParticipant', () => {
   });
 
   it('coerces numeric id to string', () => {
-    expect(toParticipant({ id: 99, entity_name: 'llm' })?.id).toBe('99');
+    expect(toParticipant({ id: '00000099-0000-4000-8001-000000000000', entity_name: 'llm' })?.id).toBe('99');
   });
 
   it('defaults unknown entity_name to dummy', () => {

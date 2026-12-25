@@ -679,7 +679,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         requestedGroupIds.push(url.searchParams.get('message_group_id') ?? '');
         return HttpResponse.json({
           id: 103,
-          message_group_id: 24,
+          message_group_id: '00000024-0000-4000-8001-000000000000',
           kind: 'tool_call',
           tool_name: 'run_skill_script',
           tool_inputs: { skill: 'w3a-multi-artifact-skill', script_path: 'scripts/generate_artifacts.py' },

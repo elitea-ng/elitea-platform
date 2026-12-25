@@ -18,7 +18,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
 function toolkitRow(id: string, type = 'github') {
-  return { id, type, name: `toolkit-${id}`, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 };
+  return { id, type, name: `toolkit-${id}`, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' };
 }
 
 beforeEach(() => {

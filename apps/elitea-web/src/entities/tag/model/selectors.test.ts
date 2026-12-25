@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dedupeTagsById, dedupeTagsByName, filterTagsByQuery, sortTagsByName, tagLabel } from './selectors';
 import type { Tag } from './types';
 
-const tag = (id: number, name: string): Tag => ({ id, name, data: null });
+const tag = (id: string, name: string): Tag => ({ id, name, data: null });
 
 describe('sortTagsByName', () => {
   it('sorts case-insensitively', () => {

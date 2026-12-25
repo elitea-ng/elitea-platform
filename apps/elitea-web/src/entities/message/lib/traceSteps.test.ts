@@ -13,7 +13,7 @@ import type { MessageGroupWire } from './wire';
 const ROWS: readonly TraceStepRow[] = [
   {
     id: 11,
-    message_group_id: 1121,
+    message_group_id: '00001121-0000-4000-8001-000000000000',
     kind: 'tool_call',
     tool_name: 'mock_tool_status',
     parent_agent_name: null,
@@ -25,7 +25,7 @@ const ROWS: readonly TraceStepRow[] = [
   },
   {
     id: 12,
-    message_group_id: 1121,
+    message_group_id: '00001121-0000-4000-8001-000000000000',
     kind: 'tool_call',
     tool_name: 'mock_tool_create',
     started_at: '2026-09-18T10:00:03Z',
@@ -36,8 +36,8 @@ const ROWS: readonly TraceStepRow[] = [
   // A thinking step. The listing has already dropped the BLANK ones
   // (`has_visible_content`), so a listed one has something to show — just not
   // in this projection, which carries no `text`.
-  { id: 13, message_group_id: 1121, kind: 'thinking_step', started_at: '2026-09-18T10:00:01Z', is_error: false },
-  { id: 14, message_group_id: 1130, kind: 'tool_call', tool_name: 'other', is_error: false },
+  { id: 13, message_group_id: '00001121-0000-4000-8001-000000000000', kind: 'thinking_step', started_at: '2026-09-18T10:00:01Z', is_error: false },
+  { id: 14, message_group_id: '00001130-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'other', is_error: false },
 ];
 
 const EMPTY: PersistedTraceSteps = { toolCalls: [], thinkingSteps: [] };
@@ -119,7 +119,7 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
   it('includes coordinator thinking_step rows lacking parent_agent_name and deduplicates by trace_step_id', () => {
     const coordinatorThinking: TraceStepRow = {
       id: 99,
-      message_group_id: 1121,
+      message_group_id: '00001121-0000-4000-8001-000000000000',
       kind: 'thinking_step',
       parent_agent_name: null,
       started_at: '2026-09-18T10:00:01Z',
@@ -145,7 +145,7 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     const semanticRows: readonly TraceStepRow[] = [
       {
         id: 201,
-        message_group_id: 1121,
+        message_group_id: '00001121-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'run_skill_script',
         started_at: '2026-09-18T10:00:01Z',
@@ -177,7 +177,7 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     const topLevelRows: readonly TraceStepRow[] = [
       {
         id: 301,
-        message_group_id: 1121,
+        message_group_id: '00001121-0000-4000-8001-000000000000',
         kind: 'thinking_step',
         model_name: 'claude-sonnet-4',
         started_at: '2026-09-18T10:00:01Z',
@@ -186,7 +186,7 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
       },
       {
         id: 302,
-        message_group_id: 1121,
+        message_group_id: '00001121-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'run_check',
         finish_reason: 'error',

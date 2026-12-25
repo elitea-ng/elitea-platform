@@ -66,7 +66,7 @@ function serve(messages: { id: string; role: 'user' | 'assistant'; content: stri
     ),
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-    http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] })),
+    http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] })),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ items: [...messages].reverse().map((m) => ({ ...m, uid: m.id, conversation_id: '00000077-0000-4000-8001-000000000000' })), total: messages.length, page: 1, page_size: 100, total_pages: 1 }),
     ),
@@ -320,7 +320,7 @@ describe('chatting with the cloud copy', () => {
     await typeAndSend(user, 'run the tests in the cloud');
     await waitFor(() => expect(started).toHaveLength(1));
     expect(started[0]?.query).toBe('agent.execute.application.v1');
-    expect(started[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: 3, payload: { user_input: 'run the tests in the cloud' } });
+    expect(started[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: '00000003-0000-4000-8001-000000000000', payload: { user_input: 'run the tests in the cloud' } });
     expect(typeof started[0]?.body['question_id']).toBe('string');
   });
 

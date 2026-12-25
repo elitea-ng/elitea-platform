@@ -145,7 +145,7 @@ describe('useApplicationCatalog', () => {
             settings: {},
             meta: {},
             created_at: '2026-01-01T00:00:00Z',
-            author_id: 1,
+            author_id: '00000001-0000-4000-8001-000000000000',
           },
         ],
         total: 1,

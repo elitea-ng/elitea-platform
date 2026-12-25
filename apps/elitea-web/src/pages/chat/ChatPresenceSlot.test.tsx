@@ -15,12 +15,12 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { presenceAgents, usePresenceSlot } from './ChatPresenceSlot';
 
 const PARTICIPANTS = [
-  { id: 5, entity_name: 'user' },
-  { id: 11, entity_name: 'application', entity_meta: { name: 'Mira' } },
-  { id: 12, entity_name: 'application', entity_meta: { name: 'Reviewer' }, entity_settings: { executor: 'cloud' }, persona: { display_name: 'CI Doctor' } },
-  { id: 13, entity_name: 'toolkit', entity_meta: { name: 'Jira' } },
+  { id: '00000005-0000-4000-8001-000000000000', entity_name: 'user' },
+  { id: '00000011-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Mira' } },
+  { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Reviewer' }, entity_settings: { executor: 'cloud' }, persona: { display_name: 'CI Doctor' } },
+  { id: '00000013-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { name: 'Jira' } },
 ];
-const CONVERSATION = { uuid: 'conv-1', meta: { local_work: { folder_name: 'repo' }, floor: { policy: 'lead', lead_participant_id: 11 } }, participants: PARTICIPANTS };
+const CONVERSATION = { uuid: 'conv-1', meta: { local_work: { folder_name: 'repo' }, floor: { policy: 'lead', lead_participant_id: '00000011-0000-4000-8001-000000000000' } }, participants: PARTICIPANTS };
 
 beforeEach(() => {
   useAgentAvatarStore.resetForTests();
@@ -31,8 +31,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe('the read-only team view on the web (issue 3069)', () => {
   it('reads the agents and where each runs, persona names first', () => {
     expect(presenceAgents(PARTICIPANTS)).toEqual([
-      { participantId: 11, name: 'Mira', cloud: false },
-      { participantId: 12, name: 'CI Doctor', cloud: true },
+      { participantId: '00000011-0000-4000-8001-000000000000', name: 'Mira', cloud: false },
+      { participantId: '00000012-0000-4000-8001-000000000000', name: 'CI Doctor', cloud: true },
     ]);
   });
 
@@ -40,10 +40,10 @@ describe('the read-only team view on the web (issue 3069)', () => {
     const lead = vi.fn(() => <span data-testid="chat-lead-menu" />);
     const { result } = renderHook(() => usePresenceSlot(CONVERSATION, lead, true));
     expect(result.current.panelProps).toMatchObject({ context: 'local_work', readOnly: true });
-    act(() => { applyLocalAgentState('conv-1', { participant_id: 12, state: 'working', activity: { tool: 'jira_get_issue' } }); });
+    act(() => { applyLocalAgentState('conv-1', { participant_id: '00000012-0000-4000-8001-000000000000', state: 'working', activity: { tool: 'jira_get_issue' } }); });
     const render = result.current.panelProps.renderAgentLead;
     expect(render).toBeDefined();
-    renderWithTheme(<>{render?.({ conversationId: 'conv-1', participantId: 11 })}{render?.({ conversationId: 'conv-1', participantId: 12 })}</>);
+    renderWithTheme(<>{render?.({ conversationId: 'conv-1', participantId: '00000011-0000-4000-8001-000000000000' })}{render?.({ conversationId: 'conv-1', participantId: '00000012-0000-4000-8001-000000000000' })}</>);
     const executors = screen.getAllByTestId('participant-executor').map((chip) => chip.getAttribute('data-executor'));
     expect(executors).toEqual(['local', 'cloud']);
     expect(screen.getAllByTestId('participant-lead-badge')).toHaveLength(1);
@@ -56,8 +56,8 @@ describe('the read-only team view on the web (issue 3069)', () => {
     const lead = vi.fn(() => <span data-testid="chat-lead-menu" />);
     const { result } = renderHook(() => usePresenceSlot({ ...CONVERSATION, meta: {} }, lead, false));
     expect(result.current.panelProps).not.toHaveProperty('context');
-    act(() => { applyLocalAgentState('conv-1', { participant_id: 11, state: 'thinking' }); });
-    renderWithTheme(<>{result.current.panelProps.renderAgentLead?.({ conversationId: 'conv-1', participantId: 11 })}</>);
+    act(() => { applyLocalAgentState('conv-1', { participant_id: '00000011-0000-4000-8001-000000000000', state: 'thinking' }); });
+    renderWithTheme(<>{result.current.panelProps.renderAgentLead?.({ conversationId: 'conv-1', participantId: '00000011-0000-4000-8001-000000000000' })}</>);
     expect(screen.getByTestId('chat-lead-menu')).toBeInTheDocument();
     expect(screen.getByTestId('participant-state')).toHaveTextContent('Thinking');
     expect(screen.queryByTestId('participant-executor')).toBeNull();

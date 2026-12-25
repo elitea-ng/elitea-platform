@@ -16,7 +16,7 @@ describe('agentContextSlot', () => {
   });
 
   it('renders the slot for the agent and nothing without one', () => {
-    const render = ({ participantId }: { participantId: number }) => `meter ${participantId}`;
+    const render = ({ participantId }: { participantId: string }) => `meter ${participantId}`;
     expect(agentContextOf(render, row(ChatParticipantType.Applications, 12))).toEqual({ contextSlot: 'meter 12' });
     expect(agentContextOf(render, row(ChatParticipantType.Toolkits, 12))).toEqual({});
     expect(agentContextOf(undefined, row(ChatParticipantType.Applications, 12))).toEqual({});

@@ -15,23 +15,23 @@ import { server } from '../../test/setup';
 import { ConversationSkillsSection, type ConversationSkillsSectionProps } from './ConversationSkillsSection';
 
 interface Pin {
-  id: number;
+  id: string;
   kind: 'project' | 'listing';
   skill_id?: string | undefined;
-  listing_id?: number | undefined;
+  listing_id?: string | undefined;
   listing_version_id?: string | undefined;
   name: string;
   description: string;
   version_name?: string;
   trust: { state: 'trusted' | 'untrusted' };
   available: boolean;
-  pinned_by: number;
+  pinned_by: string;
   pinned_at: string;
 }
 
 const skillGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
-function pin(id: number, name: string, overrides: Partial<Pin> = {}): Pin {
+function pin(id: string, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
@@ -40,7 +40,7 @@ function pin(id: number, name: string, overrides: Partial<Pin> = {}): Pin {
     description: '',
     trust: { state: 'trusted' },
     available: true,
-    pinned_by: 7,
+    pinned_by: '00000007-0000-4000-8001-000000000000',
     pinned_at: '2026-11-16T10:00:00Z',
     ...overrides,
   };
@@ -123,7 +123,7 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
       pin(1, 'Triage'),
-      pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: 9 }),
+      pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
       pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });

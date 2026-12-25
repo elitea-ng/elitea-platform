@@ -17,12 +17,12 @@ import { targetParticipant } from './useResolvedTarget';
 const coordinator = { id: '41', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' } };
 const reviewer = { id: '42', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Reviewer' } };
 const model = { id: '43', entity_name: 'dummy', entity_meta: {} };
-const person = { id: '44', entity_name: 'user', entity_meta: { id: 1 } };
+const person = { id: '44', entity_name: 'user', entity_meta: { id: '00000001-0000-4000-8001-000000000000' } };
 const participants = [coordinator, reviewer, person, model];
-const leadMeta = { floor: { policy: 'lead', lead_participant_id: 41 } };
+const leadMeta = { floor: { policy: 'lead', lead_participant_id: '00000041-0000-4000-8001-000000000000' } };
 const agents = [
-  { participantId: 41, name: 'Dev Coordinator' },
-  { participantId: 42, name: 'Reviewer' },
+  { participantId: '00000041-0000-4000-8001-000000000000', name: 'Dev Coordinator' },
+  { participantId: '00000042-0000-4000-8001-000000000000', name: 'Reviewer' },
 ];
 
 describe('the send target under a lead', () => {
@@ -54,9 +54,9 @@ describe('the send target under a lead', () => {
   });
 
   it('ignores a lead that is no longer an agent of the conversation', () => {
-    const gone = { floor: { policy: 'lead', lead_participant_id: 99 } };
+    const gone = { floor: { policy: 'lead', lead_participant_id: '00000099-0000-4000-8001-000000000000' } };
     expect(leadParticipantOf(gone, participants)).toBeUndefined();
-    expect(leadParticipantOf({ floor: { policy: 'lead', lead_participant_id: 44 } }, participants)).toBeUndefined();
+    expect(leadParticipantOf({ floor: { policy: 'lead', lead_participant_id: '00000044-0000-4000-8001-000000000000' } }, participants)).toBeUndefined();
   });
 });
 
@@ -64,8 +64,8 @@ describe('the send target under a lead', () => {
 // sent the next message to the agent the history last addressed instead of the one just picked.
 describe('targetParticipant with a normalised pick (issue 3537)', () => {
   it('sends to the picked agent, not to the one the history last addressed', () => {
-    const agentA = { id: 21, entity_name: 'application' };
-    const created = { id: 22, entity_name: 'application' };
+    const agentA = { id: '00000021-0000-4000-8001-000000000000', entity_name: 'application' };
+    const created = { id: '00000022-0000-4000-8001-000000000000', entity_name: 'application' };
     const pick = { id: '22', entityName: 'application' };
     expect(targetParticipant(pick, [agentA, created], undefined, '21')).toBe(pick);
   });

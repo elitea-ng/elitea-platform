@@ -174,7 +174,7 @@ describe('ToolModal on a restored trace pin', () => {
   const restored = { name: 'mock_tool_status', traceStepId: 11, traceMessageGroupId: 1121 } as const;
 
   function renderUnderLoader(
-    load: (stepId: number, groupId: number) => Promise<{ toolInputs: unknown; output: string }>,
+    load: (stepId: string, groupId: string) => Promise<{ toolInputs: unknown; output: string }>,
     toolAction: Record<string, unknown> = restored,
   ) {
     return renderWithTheme(

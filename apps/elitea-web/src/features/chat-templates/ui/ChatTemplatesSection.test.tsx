@@ -18,7 +18,7 @@ import { ChatTemplatesSection } from './ChatTemplatesSection';
 const BASE = '/api/v2';
 const LIST = `${BASE}/elitea_core/chat_templates/prompt_lib/7/templates`;
 
-function template(id: number, name: string, isDefault = false) {
+function template(id: string, name: string, isDefault = false) {
   return {
     id,
     name,

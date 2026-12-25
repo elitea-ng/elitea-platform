@@ -97,7 +97,7 @@ describe('loadAskTranscript', () => {
   });
 
   it('keeps a question whose answer never came, with an empty answer', async () => {
-    serveGroups([{ id: 1, message_items: [text('Who refunds?')] }]);
+    serveGroups([{ id: '00000001-0000-4000-8001-000000000000', message_items: [text('Who refunds?')] }]);
     await expect(loadAskTranscript('7', '100')).resolves.toEqual([
       { question: 'Who refunds?', answer: '', citations: [] },
     ]);
@@ -106,10 +106,10 @@ describe('loadAskTranscript', () => {
   it('reads the text item of a group, and an empty text when it has none', async () => {
     // Newest first, as the route answers.
     serveGroups([
-      { id: 4, reply_to_id: 3, message_items: [text(42)] },
+      { id: '00000004-0000-4000-8001-000000000000', reply_to_id: '00000003-0000-4000-8001-000000000000', message_items: [text(42)] },
       { id: 3 },
-      { id: 2, reply_to_id: 1, message_items: [{ item_type: 'attachment' }, text('The refund service.')] },
-      { id: 1, message_items: [{ item_type: 'text_message' }, text('Who refunds?')] },
+      { id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'attachment' }, text('The refund service.')] },
+      { id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message' }, text('Who refunds?')] },
     ]);
     await expect(loadAskTranscript('7', '100')).resolves.toEqual([
       { question: 'Who refunds?', answer: 'The refund service.', citations: [] },
@@ -119,9 +119,9 @@ describe('loadAskTranscript', () => {
 
   it('keeps the first answer to a question and drops a second one', async () => {
     serveGroups([
-      { id: 3, reply_to_id: 1, message_items: [text('A retry.')] },
-      { id: 2, reply_to_id: 1, message_items: [text('The refund service.')] },
-      { id: 1, message_items: [text('Who refunds?')] },
+      { id: '00000003-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', message_items: [text('A retry.')] },
+      { id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', message_items: [text('The refund service.')] },
+      { id: '00000001-0000-4000-8001-000000000000', message_items: [text('Who refunds?')] },
     ]);
     const turns = await loadAskTranscript('7', '100');
     expect(turns).toEqual([{ question: 'Who refunds?', answer: 'The refund service.', citations: [] }]);
@@ -129,11 +129,11 @@ describe('loadAskTranscript', () => {
 
   it('maps stored citations onto the chips a live answer shows, and ignores a result that is not a document', async () => {
     serveGroups([
-      { id: 4, reply_to_id: 3, meta: { result: 'not a document' }, message_items: [text('Second.')] },
-      { id: 3, message_items: [text('And approvals?')] },
+      { id: '00000004-0000-4000-8001-000000000000', reply_to_id: '00000003-0000-4000-8001-000000000000', meta: { result: 'not a document' }, message_items: [text('Second.')] },
+      { id: '00000003-0000-4000-8001-000000000000', message_items: [text('And approvals?')] },
       {
-        id: 2,
-        reply_to_id: 1,
+        id: '00000002-0000-4000-8001-000000000000',
+        reply_to_id: '00000001-0000-4000-8001-000000000000',
         meta: {
           result: {
             citations: [
@@ -146,7 +146,7 @@ describe('loadAskTranscript', () => {
         },
         message_items: [text('First.')],
       },
-      { id: 1, message_items: [text('Who refunds?')] },
+      { id: '00000001-0000-4000-8001-000000000000', message_items: [text('Who refunds?')] },
     ]);
     await expect(loadAskTranscript('7', '100')).resolves.toEqual([
       {
@@ -163,10 +163,10 @@ describe('loadAskTranscript', () => {
 
   it('marks a turn failed only when the server stored it so', async () => {
     serveGroups([
-      { id: 4, reply_to_id: 3, meta: { is_error: 'yes' }, message_items: [text('Not a failure.')] },
-      { id: 3, message_items: [text('And approvals?')] },
-      { id: 2, reply_to_id: 1, meta: { is_error: true }, message_items: [text('The model refused.')] },
-      { id: 1, message_items: [text('Who refunds?')] },
+      { id: '00000004-0000-4000-8001-000000000000', reply_to_id: '00000003-0000-4000-8001-000000000000', meta: { is_error: 'yes' }, message_items: [text('Not a failure.')] },
+      { id: '00000003-0000-4000-8001-000000000000', message_items: [text('And approvals?')] },
+      { id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', meta: { is_error: true }, message_items: [text('The model refused.')] },
+      { id: '00000001-0000-4000-8001-000000000000', message_items: [text('Who refunds?')] },
     ]);
     const turns = await loadAskTranscript('7', '100');
     expect(turns[0]).toEqual({ question: 'Who refunds?', answer: 'The model refused.', citations: [], failed: true });

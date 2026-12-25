@@ -25,7 +25,7 @@ const BASE = '/api/v2';
 const REASON = "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker does not run toolkits from the inventory provider.";
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function toolkitParticipant(id: number, name: string, toolkitType: string): Record<string, unknown> {
+function toolkitParticipant(id: string, name: string, toolkitType: string): Record<string, unknown> {
   return {
     entity_name: 'toolkit',
     entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },

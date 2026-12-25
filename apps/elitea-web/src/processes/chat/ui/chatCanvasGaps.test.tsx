@@ -81,11 +81,11 @@ const TABLE_DOCUMENT = '| Metric | Value |\n| --- | --- |\n| alpha | 1 |\n';
 /** One canvas item, in the shape the repository projects it. */
 function canvasItem(options: { uuid: string; name: string; type: string; language: string; content: string }): Record<string, unknown> {
   return {
-    id: 9102,
+    id: '00009102-0000-4000-8001-000000000000',
     item_type: 'canvas_message',
     order_index: 1,
     item_details: {
-      id: 9102,
+      id: '00009102-0000-4000-8001-000000000000',
       uuid: options.uuid,
       item_type: 'canvas_message',
       name: options.name,
@@ -140,7 +140,7 @@ let startBodies: Record<string, unknown>[] = [];
 function messagesBody(): Record<string, unknown> {
   return {
     items: [
-      { id: 900, uid: 'group-user-1', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
+      { id: '00000900-0000-4000-8001-000000000000', uid: 'group-user-1', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
       {
         id: GROUP_ID,
         uid: GROUP_UUID,

@@ -52,8 +52,8 @@ describe('RequestProjectDialog — history', () => {
           total: 2,
           rows: [
             {
-              id: 1,
-              user_id: 10,
+              id: '00000001-0000-4000-8001-000000000000',
+              user_id: '00000010-0000-4000-8001-000000000000',
               user_email: 'ada@example.com',
               project_id: '00000002-0000-4000-8001-000000000000',
               issue_type: 'Project Request',
@@ -66,8 +66,8 @@ describe('RequestProjectDialog — history', () => {
               created_project_id: 42,
             },
             {
-              id: 2,
-              user_id: 10,
+              id: '00000002-0000-4000-8001-000000000000',
+              user_id: '00000010-0000-4000-8001-000000000000',
               user_email: 'ada@example.com',
               project_id: '00000002-0000-4000-8001-000000000000',
               issue_type: 'Project Request',
@@ -103,8 +103,8 @@ describe('RequestProjectDialog — submit', () => {
         createdBody = (await request.json()) as typeof createdBody;
         return HttpResponse.json(
           {
-            id: 3,
-            user_id: 10,
+            id: '00000003-0000-4000-8001-000000000000',
+            user_id: '00000010-0000-4000-8001-000000000000',
             user_email: 'ada@example.com',
             project_id: '00000002-0000-4000-8001-000000000000',
             issue_type: 'Project Request',

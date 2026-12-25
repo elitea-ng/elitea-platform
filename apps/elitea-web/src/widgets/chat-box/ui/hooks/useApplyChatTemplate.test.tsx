@@ -66,7 +66,7 @@ describe('useApplyChatTemplate', () => {
         if (addStatus !== 200) return HttpResponse.json({ error: 'forbidden' }, { status: addStatus });
         const body = (await request.json()) as { entity_name: string; entity_meta: { id: string } }[];
         added.push(...body);
-        return HttpResponse.json(body.map((entry) => ({ id: 501, entity_name: entry.entity_name, entity_meta: { ...entry.entity_meta, id: String(entry.entity_meta.id), project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: {} })));
+        return HttpResponse.json(body.map((entry) => ({ id: '00000501-0000-4000-8001-000000000000', entity_name: entry.entity_name, entity_meta: { ...entry.entity_meta, id: String(entry.entity_meta.id), project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: {} })));
       }),
     );
   });

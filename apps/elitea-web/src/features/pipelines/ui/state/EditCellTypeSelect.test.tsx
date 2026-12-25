@@ -15,7 +15,7 @@ import { EditCellTypeSelect } from './EditCellTypeSelect';
 // has one (a real TS rule, not an oversight — same fix `StateVariableTable.
 // columns.tsx`'s `StateTableRow` applies for the identical reason).
 interface Row {
-  readonly id: number;
+  readonly id: string;
   readonly type: string;
   readonly [key: string]: unknown;
 }

@@ -40,7 +40,7 @@ const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const globals = globalThis as unknown as Record<string, unknown>;
 
 const LLM_CONFIG = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   project_id: PROJECT_ID,
   elitea_title: 'OpenAI GPT-4o',
   label: 'openai',
@@ -50,8 +50,8 @@ const LLM_CONFIG = {
   data: { name: 'gpt-4o' },
 };
 
-const SECOND_CONFIG = { ...LLM_CONFIG, id: 2, elitea_title: 'Claude Opus', label: 'anthropic', type: 'anthropic', data: { name: 'opus' } };
-const THIRD_CONFIG = { ...LLM_CONFIG, id: 3, elitea_title: 'Ollama Local', label: 'ollama', type: 'ollama', data: { name: 'llama' } };
+const SECOND_CONFIG = { ...LLM_CONFIG, id: '00000002-0000-4000-8001-000000000000', elitea_title: 'Claude Opus', label: 'anthropic', type: 'anthropic', data: { name: 'opus' } };
+const THIRD_CONFIG = { ...LLM_CONFIG, id: '00000003-0000-4000-8001-000000000000', elitea_title: 'Ollama Local', label: 'ollama', type: 'ollama', data: { name: 'llama' } };
 
 /**
  * THE MODEL CATALOGUE, which is what the default-model selects offer (#80).
@@ -325,7 +325,7 @@ describe('ConfigurationsPanel connection health', () => {
       http.post(`${BASE}/configurations/revalidate/${PROJECT_ID}/1`, async ({ request }) => {
         revalidateBody = await request.text();
         return HttpResponse.json({
-          id: 1,
+          id: '00000001-0000-4000-8001-000000000000',
           name: 'gpt-4o',
           type: 'openai',
           section: 'llm',
@@ -455,7 +455,7 @@ describe('ConfigurationsPanel card navigation', () => {
  */
 describe('ConfigurationsPanel reveal (?reveal=) opens the saved row\'s section', () => {
   const AI_CREDENTIAL_CONFIG = {
-    id: 42,
+    id: '00000042-0000-4000-8001-000000000000',
     project_id: PROJECT_ID,
     elitea_title: 'GitHub token',
     label: 'GitHub token',
@@ -467,7 +467,7 @@ describe('ConfigurationsPanel reveal (?reveal=) opens the saved row\'s section',
   // A second non-LLM, non-matching section — proves `revealConfigurationId`
   // opens ONLY the section holding it, not every non-LLM section at once.
   const EMBEDDING_CONFIG = {
-    id: 7,
+    id: '00000007-0000-4000-8001-000000000000',
     project_id: PROJECT_ID,
     elitea_title: 'Embed model',
     label: 'embed',

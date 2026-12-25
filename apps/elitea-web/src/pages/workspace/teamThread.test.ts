@@ -18,8 +18,8 @@ import type { WorkTeam } from './workTeams';
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const reviewer: ThreadAgent = { participantId: 88, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: false };
-const coder: ThreadAgent = { participantId: 77, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false };
+const reviewer: ThreadAgent = { participantId: '00000088-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: false };
+const coder: ThreadAgent = { participantId: '00000077-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false };
 const crew: WorkTeam = {
   id: '00000003-0000-4000-8001-000000000000',
   name: 'Review crew',
@@ -70,7 +70,7 @@ describe('a team thread is created with its lead', () => {
       edits.push(params);
       return Promise.resolve();
     });
-    const written = { local_work: { folder_name: 'repo' }, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: 88 } };
+    const written = { local_work: { folder_name: 'repo' }, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } };
     expect(meta).toEqual(written);
     expect(edits).toEqual([{ projectId: '00000042-0000-4000-8001-000000000000', id: '00000077-0000-4000-8001-000000000000', meta: written }]);
   });
@@ -81,8 +81,8 @@ describe('a team thread is created with its lead', () => {
   });
 
   it('routes the new thread\'s first message to the lead it wrote', () => {
-    const meta = { floor: { policy: 'lead', lead_participant_id: 88 } };
-    expect(floorFields('fix the flaky test', [reviewer, coder], meta)).toEqual({ application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000010-0000-4000-8001-000000000000', participant_id: 88 });
+    const meta = { floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } };
+    expect(floorFields('fix the flaky test', [reviewer, coder], meta)).toEqual({ application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000010-0000-4000-8001-000000000000', participant_id: '00000088-0000-4000-8001-000000000000' });
     // Without the written floor the start named nobody (Main then chose the composer's agent).
     expect(floorFields('fix the flaky test', [reviewer, coder], undefined)).toEqual({});
   });
@@ -90,25 +90,25 @@ describe('a team thread is created with its lead', () => {
 
 describe('cloudRoute: a cloud work thread routes as the chat does', () => {
   const participants = [
-    { id: 7, entity_name: 'user', entity_meta: { id: 3 } },
-    { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
-    { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } },
+    { id: '00000007-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
+    { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
+    { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } },
   ];
-  const lead = { floor: { policy: 'lead', lead_participant_id: 88 } };
+  const lead = { floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } };
 
   it('an unaddressed message goes to the lead', () => {
-    expect(cloudRoute('carry on', participants, lead, 77)).toEqual({ participant_id: 88 });
+    expect(cloudRoute('carry on', participants, lead, 77)).toEqual({ participant_id: '00000088-0000-4000-8001-000000000000' });
   });
 
   it('a message naming agents is addressed to them, the first named answering first', () => {
-    expect(cloudRoute('@Coder fix it, then @Reviewer check it', participants, lead, 77)).toEqual({ participant_id: 77, addressed_to: [77, 88] });
+    expect(cloudRoute('@Coder fix it, then @Reviewer check it', participants, lead, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000', addressed_to: ['00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000'] });
   });
 
   it('with no lead an unaddressed message goes to the thread\'s agent', () => {
-    expect(cloudRoute('carry on', participants, {}, 77)).toEqual({ participant_id: 77 });
+    expect(cloudRoute('carry on', participants, {}, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('one agent: as before, no address', () => {
-    expect(cloudRoute('@Coder carry on', participants.slice(0, 2), lead, 77)).toEqual({ participant_id: 77 });
+    expect(cloudRoute('@Coder carry on', participants.slice(0, 2), lead, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
   });
 });

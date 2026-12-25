@@ -22,7 +22,7 @@ function card(projectId: string): AttentionCardProps {
     isActive: true, collapsed: false, displayName: 'Agent', iconNode: null, isBeingEdited: true,
     s: participantItemStyles(theme as never), onClickHandler: () => undefined, onMouseEnter: () => undefined, onMouseLeave: () => undefined,
     containerInfoRow: null, participant: {}, showEditButton: false, isHovering: false,
-    entityMeta: { id: 7, project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
+    entityMeta: { id: '00000007-0000-4000-8001-000000000000', project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
     someToolsAreUnavailable: false, blockedToolkitNames: undefined, isVersionUnavailable: false, isPublishedAgentGone: false,
     remoteMcpLoggedOut: false, spOAuthLoggedOut: false, spConfig: undefined, handleEditClick: () => undefined, isToolkitParticipant: false,
   };

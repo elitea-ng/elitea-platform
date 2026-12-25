@@ -42,7 +42,7 @@ const CREATED = 42;
 const globals = globalThis as unknown as Record<string, unknown>;
 
 interface StoredConversation {
-  id: number;
+  id: string;
   name: string;
   folderId: string | null;
   /** The date group the server puts it in; a message moves it to Today. */
@@ -55,7 +55,7 @@ let folderPosts: unknown[];
 let conversationPuts: { id: string; body: Record<string, unknown> }[];
 let messagesSent: string[];
 
-const wireRow = (c: StoredConversation, at: string) => ({ id: String(c.id), name: c.name, is_private: true, author_id: 1, updated_at: at, created_at: at });
+const wireRow = (c: StoredConversation, at: string) => ({ id: String(c.id), name: c.name, is_private: true, author_id: '00000001-0000-4000-8001-000000000000', updated_at: at, created_at: at });
 
 const OLD = new Date(Date.now() - 20 * 86_400_000).toISOString();
 
@@ -71,7 +71,7 @@ function listing() {
   };
 }
 
-function conversationHandlers(id: number) {
+function conversationHandlers(id: string) {
   return [
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${id}`, () =>
       HttpResponse.json({ id: String(id), uuid: `conversation-uuid-${String(id)}`, name: conversations.find((c) => c.id === id)?.name ?? '', participants: [] }),

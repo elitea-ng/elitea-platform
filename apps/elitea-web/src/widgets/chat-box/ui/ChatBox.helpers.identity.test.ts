@@ -5,8 +5,8 @@ import { toParticipant } from './ChatBox.helpers';
 describe('participant identity wire fields', () => {
   it('normalizes numeric Main identities without coercing names', () => {
     const participant = toParticipant({
-      id: 13, entity_name: 'user',
-      entity_meta: { id: 3, project_id: '00000001-0000-4000-8001-000000000000', name: 99 },
+      id: '00000013-0000-4000-8001-000000000000', entity_name: 'user',
+      entity_meta: { id: '00000003-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', name: 99 },
       meta: { user_name: 'E2E Admin' },
     });
 

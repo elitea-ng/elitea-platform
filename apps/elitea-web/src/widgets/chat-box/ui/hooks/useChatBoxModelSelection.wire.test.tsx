@@ -67,8 +67,8 @@ describe('model selection with the Main catalogue wire shape', () => {
     const activeConversation = {
       id: '777', meta: { steps_limit: 25 },
       participants: [
-        { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {} },
-        { id: 2, entity_name: 'dummy', entity_meta: {}, entity_settings: {
+        { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: {} },
+        { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy', entity_meta: {}, entity_settings: {
           llm_settings: { model_name: 'eu.anthropic.claude-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', stream: true },
         } },
       ],
@@ -121,8 +121,8 @@ describe('model selection with the Main catalogue wire shape', () => {
     const activeConversation = {
       id: '778',
       participants: [
-        { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {} },
-        { id: 2, entity_name: 'dummy', entity_meta: {}, entity_settings: {
+        { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: {} },
+        { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy', entity_meta: {}, entity_settings: {
           llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6, integration_uid: 'legacy-uid' },
         } },
       ],

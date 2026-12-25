@@ -65,7 +65,7 @@ const MODEL_CATALOGUE = {
 };
 
 const LLM_CONFIGURATION = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   project_id: PROJECT_ID,
   elitea_title: 'OpenAI GPT-4o',
   label: 'openai',

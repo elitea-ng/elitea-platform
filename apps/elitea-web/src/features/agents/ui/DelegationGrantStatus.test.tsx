@@ -97,7 +97,7 @@ afterEach(() => resetGeneratedClient());
 describe('DelegationGrantStatus', () => {
   it.each([
     ['pending', grant(), 'Delegation not approved'],
-    ['awaiting', grant({ governed: true, change_request_id: 9 }), 'Awaiting approval'],
+    ['awaiting', grant({ governed: true, change_request_id: '00000009-0000-4000-8001-000000000000' }), 'Awaiting approval'],
     ['stale', grant({ state: 'stale' }), 'Needs re-approval'],
     ['approved', grant({ state: 'approved', items: [GIT, GIT_PUSH] }), 'Delegation approved'],
   ])('says %s on the row, with the Review delegation action', (view, value, label) => {
@@ -134,7 +134,7 @@ describe('DelegationGrantStatus', () => {
 
   it('opens a governed grant read-only: it says a different approver decides and offers no Approve', async () => {
     serve(preview({ governed: true }));
-    renderStatus(grant({ governed: true, change_request_id: 9 }));
+    renderStatus(grant({ governed: true, change_request_id: '00000009-0000-4000-8001-000000000000' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 

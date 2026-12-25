@@ -66,7 +66,7 @@ describe('toSelectedCodeBlockInfo', () => {
       language: 'javascript',
       isBlock: true,
       canvasId: 'cv-1',
-      messageItemId: 42,
+      messageItemId: '00000042-0000-4000-8001-000000000000',
       viewOnly: true,
     });
     expect(info).toEqual({
@@ -74,7 +74,7 @@ describe('toSelectedCodeBlockInfo', () => {
       language: 'javascript',
       isBlock: true,
       canvasId: 'cv-1',
-      messageItemId: 42,
+      messageItemId: '00000042-0000-4000-8001-000000000000',
       viewOnly: true,
     });
   });

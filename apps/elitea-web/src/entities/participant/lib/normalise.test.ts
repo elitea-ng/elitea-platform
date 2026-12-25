@@ -5,7 +5,7 @@ import { normaliseParticipant, normaliseParticipants } from './normalise';
 describe('normaliseParticipant', () => {
   it('stringifies the numeric wire id and maps entity_meta/meta/entity_settings to camelCase', () => {
     const result = normaliseParticipant({
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       entity_name: 'application',
       entity_meta: { id: 'a1', name: 'Agent', project_id: '00000007-0000-4000-8001-000000000000', model_name: 'gpt-4', integration_uid: 'iu-1' },
       meta: { name: 'Agent', user_name: 'alice', user_avatar: 'a.png', is_container: true, mcp: false },
@@ -38,7 +38,7 @@ describe('normaliseParticipant', () => {
   });
 
   it('omits entityMeta/meta/entitySettings entirely when the wire field is null or absent', () => {
-    const result = normaliseParticipant({ id: 1, entity_name: 'user' });
+    const result = normaliseParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' });
     expect(result).toEqual({ id: '1', entityName: 'user' });
     expect('entityMeta' in result).toBe(false);
     expect('meta' in result).toBe(false);
@@ -46,13 +46,13 @@ describe('normaliseParticipant', () => {
   });
 
   it('falls back an unrecognised entity_name to "dummy"', () => {
-    const result = normaliseParticipant({ id: 1, entity_name: 'not-a-type' });
+    const result = normaliseParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'not-a-type' });
     expect(result.entityName).toBe('dummy');
   });
 
   it('accepts every real ParticipantType wire value', () => {
     for (const type of ['application', 'toolkit', 'llm', 'user', 'pipeline', 'skill', 'dummy'] as const) {
-      expect(normaliseParticipant({ id: 1, entity_name: type }).entityName).toBe(type);
+      expect(normaliseParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: type }).entityName).toBe(type);
     }
   });
 });
@@ -60,8 +60,8 @@ describe('normaliseParticipant', () => {
 describe('normaliseParticipants', () => {
   it('maps an array', () => {
     const result = normaliseParticipants([
-      { id: 1, entity_name: 'user' },
-      { id: 2, entity_name: 'toolkit' },
+      { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' },
+      { id: '00000002-0000-4000-8001-000000000000', entity_name: 'toolkit' },
     ]);
     expect(result).toEqual([
       { id: '1', entityName: 'user' },

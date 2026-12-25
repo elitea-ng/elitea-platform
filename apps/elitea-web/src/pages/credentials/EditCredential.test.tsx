@@ -262,7 +262,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
   };
 
   const STORED_MODEL = {
-    id: 42,
+    id: '00000042-0000-4000-8001-000000000000',
     uid: '42',
     type: 'llm_model',
     section: 'models',
@@ -278,7 +278,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   /** The rows the `ai_credentials` picker draws its options from. */
   const CREDENTIAL_ROWS = {
-    items: [{ id: 7, uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
+    items: [{ id: '00000007-0000-4000-8001-000000000000', uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
     total: 1,
     limit: 200,
     offset: 0,

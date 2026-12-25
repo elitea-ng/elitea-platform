@@ -26,14 +26,14 @@ describe('AgentContextMeter', () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json({
       current_tokens: 1, max_tokens: 2,
       agent_contexts: [
-        { participant_id: 5, current_tokens: 116000, max_tokens: 128000, idle_compacted: false, active: false },
-        { participant_id: 6, current_tokens: 8000, max_tokens: 200000, idle_compacted: true, active: false },
+        { participant_id: '00000005-0000-4000-8001-000000000000', current_tokens: 116000, max_tokens: 128000, idle_compacted: false, active: false },
+        { participant_id: '00000006-0000-4000-8001-000000000000', current_tokens: 8000, max_tokens: 200000, idle_compacted: true, active: false },
       ],
     })));
     const { findByTestId } = renderWithTheme(wrap(
       <>
-        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={5} />
-        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={6} />
+        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={'00000005-0000-4000-8001-000000000000'} />
+        <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={'00000006-0000-4000-8001-000000000000'} />
       </>,
     ));
     const first = await findByTestId('agent-context-meter-5');
@@ -46,7 +46,7 @@ describe('AgentContextMeter', () => {
 
   it('renders nothing for an agent that has not answered', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json({ agent_contexts: [] })));
-    const { container } = renderWithTheme(wrap(<AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={5} />));
+    const { container } = renderWithTheme(wrap(<AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={'00000005-0000-4000-8001-000000000000'} />));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(container.querySelector('[data-testid^="agent-context-meter"]')).toBeNull();
   });

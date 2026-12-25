@@ -1455,7 +1455,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
   // `entity_meta.id` is the AUTH USER id — two different values, which is the
   // whole point (measured on the live stack: row 1 / user 6).
   const PARTICIPANTS = [
-    { id: 'p-author', entity_meta: { id: 6, email: 'alice@example.com' }, meta: { user_name: 'Alice', user_avatar: 'alice.png' } },
+    { id: 'p-author', entity_meta: { id: '00000006-0000-4000-8001-000000000000', email: 'alice@example.com' }, meta: { user_name: 'Alice', user_avatar: 'alice.png' } },
     { id: 'p-agent', meta: { user_name: 'Support Agent' } },
   ];
   const ECHO_CONTEXT: ChatStreamContext = { ...CONTEXT, participants: PARTICIPANTS };
@@ -1531,12 +1531,12 @@ describe('applyChatStreamFrame — chat_user_message', () => {
 
   it('resolves a NUMERIC frame id against STRING participant ids', () => {
     const stringRoster = [
-      { id: '1', entity_meta: { id: 6 }, meta: NUMERIC_ID_AUTHOR },
+      { id: '1', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
       { id: '2', meta: { user_name: 'Support Agent' } },
     ];
     const history = applyChatStreamFrame(
       [],
-      echo({ author_participant_id: 1, sent_to_id: 2 }),
+      echo({ author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' }),
       { ...CONTEXT, participants: stringRoster },
     );
 
@@ -1550,7 +1550,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
     // The roster spelling the Go payloads actually produce, which
     // `MessageParticipantWire.id: string` does not describe — hence the cast.
     const numericRoster = [
-      { id: 1, entity_meta: { id: 6 }, meta: NUMERIC_ID_AUTHOR },
+      { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
       { id: 2, meta: { user_name: 'Support Agent' } },
     ] as unknown as NonNullable<ChatStreamContext['participants']>;
     const history = applyChatStreamFrame(

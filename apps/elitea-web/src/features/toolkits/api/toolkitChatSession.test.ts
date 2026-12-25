@@ -21,7 +21,7 @@ describe('addToolkitConversationParticipant', () => {
     const participants = [
       { entity_name: 'toolkit', entity_meta: { id: 'tk-1', project_id: 'proj-1' }, entity_settings: { toolkit_type: 'github' } },
     ];
-    const added = [{ id: 5, entity_name: 'toolkit', entity_meta: { id: 'tk-1', project_id: 'proj-1' } }];
+    const added = [{ id: '00000005-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: 'tk-1', project_id: 'proj-1' } }];
     let body: unknown;
     server.use(
       http.post(PATH, async ({ request }) => {

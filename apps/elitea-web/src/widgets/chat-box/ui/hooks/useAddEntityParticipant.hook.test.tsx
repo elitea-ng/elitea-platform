@@ -62,7 +62,7 @@ beforeEach(() => {
     http.post(`${BASE}/elitea_core/participants/prompt_lib/00000002-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, async ({ request }) => {
       addedBodies.push(await request.json());
       return HttpResponse.json([
-        { id: 101, entity_name: 'application', entity_meta: { id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'RustProbe' }, entity_settings: { version_id: '00000034-0000-4000-8001-000000000000' } },
+        { id: '00000101-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'RustProbe' }, entity_settings: { version_id: '00000034-0000-4000-8001-000000000000' } },
       ]);
     }),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000002-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'New Chat', participants: [] })),

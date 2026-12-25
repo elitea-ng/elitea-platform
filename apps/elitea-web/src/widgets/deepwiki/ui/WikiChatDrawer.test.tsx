@@ -91,7 +91,7 @@ let historyQueries: URLSearchParams[] = [];
 /** One stored turn, in the shape the conversation-details route embeds. */
 function group(content: string, options: { reply?: boolean; error?: boolean } = {}) {
   return {
-    ...(options.reply === true ? { reply_to_id: 1 } : {}),
+    ...(options.reply === true ? { reply_to_id: '00000001-0000-4000-8001-000000000000' } : {}),
     ...(options.error === true ? { meta: { is_error: true } } : {}),
     message_items: [{ item_type: 'text_message', item_details: { content } }],
   };

@@ -6,8 +6,8 @@ describe('readAgentContexts', () => {
   it('keys each agent meter by its participant id', () => {
     const meters = readAgentContexts({
       agent_contexts: [
-        { participant_id: 7, current_tokens: 64000, max_tokens: 128000, idle_compacted: false, active: true },
-        { participant_id: 9, current_tokens: 9000, max_tokens: 200000, idle_compacted: true, active: false },
+        { participant_id: '00000007-0000-4000-8001-000000000000', current_tokens: 64000, max_tokens: 128000, idle_compacted: false, active: true },
+        { participant_id: '00000009-0000-4000-8001-000000000000', current_tokens: 9000, max_tokens: 200000, idle_compacted: true, active: false },
       ],
     });
     expect(meters.get(7)).toMatchObject({ percentage: 50, active: true, idleCompacted: false, tokensDisplay: '64 000 / 128 000' });
@@ -18,9 +18,9 @@ describe('readAgentContexts', () => {
     const meters = readAgentContexts({
       agent_contexts: [
         { participant_id: 0, current_tokens: 1, max_tokens: 2 },
-        { participant_id: 3, current_tokens: 1, max_tokens: 0 },
-        { participant_id: 4, current_tokens: '1', max_tokens: 2 },
-        { participant_id: 5, current_tokens: 300, max_tokens: 200 },
+        { participant_id: '00000003-0000-4000-8001-000000000000', current_tokens: 1, max_tokens: 0 },
+        { participant_id: '00000004-0000-4000-8001-000000000000', current_tokens: '1', max_tokens: 2 },
+        { participant_id: '00000005-0000-4000-8001-000000000000', current_tokens: 300, max_tokens: 200 },
       ],
     });
     expect([...meters.keys()]).toEqual([5]);

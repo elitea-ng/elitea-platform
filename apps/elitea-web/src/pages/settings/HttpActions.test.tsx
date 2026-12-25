@@ -66,7 +66,7 @@ function adminHandlers(calls: Calls, items: unknown[], respond?: () => Response)
     http.get(CONFIGURATIONS_PATH, ({ request }) => {
       expect(new URL(request.url).searchParams.getAll('type')).toEqual(['openapi']);
       return HttpResponse.json({
-        items: [{ id: 7, label: 'CRM key', type: 'openapi', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: false, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' }],
+        items: [{ id: '00000007-0000-4000-8001-000000000000', label: 'CRM key', type: 'openapi', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: false, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' }],
         total: 1,
         offset: 0,
         limit: 200,
@@ -157,7 +157,7 @@ describe('HttpActionsContent — manage', () => {
       path_template: '/charges/{charge_id}',
       method: 'POST',
       query_names: ['currency'],
-      configuration_id: 7,
+      configuration_id: '00000007-0000-4000-8001-000000000000',
       toolkit: 'billing',
       tool: 'charge',
       replay: 'idempotency_key',

@@ -25,7 +25,7 @@ const noBody = () => undefined;
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
 
-function memoryRow(id: number, overrides: Record<string, unknown> = {}) {
+function memoryRow(id: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
     application_id: '00000041-0000-4000-8001-000000000000',
@@ -92,7 +92,7 @@ describe('ProposalCards', () => {
 
 describe('CopyToProjectButton', () => {
   it('keeps memory about a person, a pending note and a cursor out of the picker', () => {
-    const rows = [memoryRow(1), memoryRow(2, { subject_user_id: 7 }), memoryRow(3, { status: 'pending' }), memoryRow(4, { kind: 'cursor' })];
+    const rows = [memoryRow(1), memoryRow(2, { subject_user_id: '00000007-0000-4000-8001-000000000000' }), memoryRow(3, { status: 'pending' }), memoryRow(4, { kind: 'cursor' })];
     expect(copyableEntries(rows as never).map((row) => row.id)).toEqual([1]);
   });
 

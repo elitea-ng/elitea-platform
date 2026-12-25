@@ -32,7 +32,7 @@ describe('addParticipantIntoConversation', () => {
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json([
-          { id: 42, entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One', project_id: '00000007-0000-4000-8001-000000000000' } },
+          { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One', project_id: '00000007-0000-4000-8001-000000000000' } },
         ]);
       }),
     );
@@ -56,7 +56,7 @@ describe('addParticipantIntoConversation', () => {
   it('falls back entity_name to "dummy" for an unrecognised wire value', async () => {
     server.use(
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, () =>
-        HttpResponse.json([{ id: 1, entity_name: 'not-a-real-type' }]),
+        HttpResponse.json([{ id: '00000001-0000-4000-8001-000000000000', entity_name: 'not-a-real-type' }]),
       ),
     );
     const result = await addParticipantIntoConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', participants: [] });

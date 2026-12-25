@@ -136,27 +136,27 @@ const EDIT_LABEL = 'Edit the message and regenerate answer';
  * `entity_meta` at all, so `userOptionalFields` omits `userId` and the
  * question reaches the list stating no author.
  */
-function buildPersistedTranscript(authorUserId: number | undefined): readonly ChatMessage[] {
+function buildPersistedTranscript(authorUserId: string | undefined): readonly ChatMessage[] {
   const participants = [
     {
-      id: 1,
+      id: '00000001-0000-4000-8001-000000000000',
       entity_name: 'user',
       ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: '00090106-0000-4000-8001-000000000000' } }),
       meta: { user_name: 'Reader' },
     },
-    { id: 229, entity_name: 'application', entity_meta: { id: '00000274-0000-4000-8001-000000000000', name: 'agent' }, meta: { name: 'agent' } },
+    { id: '00000229-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000274-0000-4000-8001-000000000000', name: 'agent' }, meta: { name: 'agent' } },
   ] as unknown as MessageParticipantWire[];
   const messageGroups = [
     {
-      id: 1069,
+      id: '00001069-0000-4000-8001-000000000000',
       uuid: 'q-uuid',
-      author_participant_id: 1,
-      sent_to_id: 229,
+      author_participant_id: '00000001-0000-4000-8001-000000000000',
+      sent_to_id: '00000229-0000-4000-8001-000000000000',
       content: 'my own question',
       created_at: '2026-08-29T10:00:00Z',
       message_items: [{ id: 1, item_details: { content: 'my own question' } }],
     },
-    { id: 1070, uuid: 'a-uuid', author_participant_id: 229, reply_to_id: 1069, content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
+    { id: '00001070-0000-4000-8001-000000000000', uuid: 'a-uuid', author_participant_id: '00000229-0000-4000-8001-000000000000', reply_to_id: '00001069-0000-4000-8001-000000000000', content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
   ] as unknown as MessageGroupWire[];
   return convertMessagesToChatHistory(messageGroups, participants);
 }
@@ -452,12 +452,12 @@ describe('ChatMessageList persisted assistant attribution', () => {
   it('keeps two reloaded pipeline authors when the composer selection changes', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const participants = [
-      { id: 135, entity_name: 'application', entity_meta: { name: 'Pipeline Alpha' } },
+      { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Pipeline Alpha' } },
       { id: '136', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
     ] as unknown as readonly MessageParticipantWire[];
     const messages = [
-      { id: 1, uuid: 'alpha', role: 'assistant', author_participant_id: '135', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
-      { id: 2, uuid: 'beta', role: 'assistant', author_participant_id: 136, content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
+      { id: '00000001-0000-4000-8001-000000000000', uuid: 'alpha', role: 'assistant', author_participant_id: '135', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
+      { id: '00000002-0000-4000-8001-000000000000', uuid: 'beta', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
     ] as unknown as readonly MessageGroupWire[];
     const history = convertMessagesToChatHistory(messages, participants);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

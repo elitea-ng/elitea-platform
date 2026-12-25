@@ -54,8 +54,8 @@ function buildProdParityQueryClient(): QueryClient {
  */
 function moderationRow(status: string): ModerationRequestRow {
   return {
-    id: 1,
-    user_id: 7,
+    id: '00000001-0000-4000-8001-000000000000',
+    user_id: '00000007-0000-4000-8001-000000000000',
     user_email: 'requester@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',

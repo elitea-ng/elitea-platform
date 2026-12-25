@@ -28,7 +28,7 @@ import { ChatsSection } from '../ui/ChatsSection';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const at = new Date().toISOString();
-const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: /^\d+$/.test(id) ? `${id.padStart(8, '0')}-0000-4000-8001-000000000000` : id, name, author_id: 3, updated_at: at, created_at: at, ...extra });
+const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: /^\d+$/.test(id) ? `${id.padStart(8, '0')}-0000-4000-8001-000000000000` : id, name, author_id: '00000003-0000-4000-8001-000000000000', updated_at: at, created_at: at, ...extra });
 
 const LISTING = {
   pinned: { conversations: [row('81', 'Release checklist')] },
@@ -230,7 +230,7 @@ describe('ChatsSection', () => {
   it('tells the person when a folder cannot be deleted, and keeps the folder (issue 3702)', async () => {
     server.use(
       http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
-        HttpResponse.json({ ...LISTING, folders: [{ id: 'f1', name: 'Alpha', owner_id: 3, conversations: [row('79', 'In a folder', { folder_id: 1 })], total: 1, offset: 1 }], total_folders: 1 }),
+        HttpResponse.json({ ...LISTING, folders: [{ id: 'f1', name: 'Alpha', owner_id: '00000003-0000-4000-8001-000000000000', conversations: [row('79', 'In a folder', { folder_id: 1 })], total: 1, offset: 1 }], total_folders: 1 }),
       ),
       http.delete('*/elitea_core/folder/prompt_lib/:projectId/:folderId', () => HttpResponse.json({ error: 'the folder could not be deleted' }, { status: 409 })),
     );
@@ -474,7 +474,7 @@ describe('ChatsSection — a folder\'s "N needs you" (issue 3965)', () => {
     http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
       HttpResponse.json({
         pinned: { conversations: [], needs_you: 0 },
-        folders: [{ id: 'f1', name: 'Alpha', owner_id: 3, conversations, total: conversations.length, offset: conversations.length }],
+        folders: [{ id: 'f1', name: 'Alpha', owner_id: '00000003-0000-4000-8001-000000000000', conversations, total: conversations.length, offset: conversations.length }],
         date_groups: [],
         total_folders: 1,
       }),

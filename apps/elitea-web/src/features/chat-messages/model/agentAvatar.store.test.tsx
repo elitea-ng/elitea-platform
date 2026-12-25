@@ -77,10 +77,10 @@ describe('the chat stream', () => {
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
 
     act(() => {
-      registry.emit('execution.node_event', JSON.stringify({ type: 'agent_state', message_id: MESSAGE_ID, participant_id: 4, addressed_to: [], state: 'thinking', response_metadata: {} }));
+      registry.emit('execution.node_event', JSON.stringify({ type: 'agent_state', message_id: MESSAGE_ID, participant_id: '00000004-0000-4000-8001-000000000000', addressed_to: [], state: 'thinking', response_metadata: {} }));
     });
 
-    expect(history.current).toEqual([{ ...initial[0], authorParticipantId: 4 }]);
+    expect(history.current).toEqual([{ ...initial[0], authorParticipantId: '00000004-0000-4000-8001-000000000000' }]);
     expect(history.current[0]?.content).toBe('');
     expect(useAgentAvatarStore.getState().byConversation['uuid-1']?.[4]?.state).toBe('thinking');
 
@@ -95,37 +95,37 @@ describe('useAgentAvatarMotion', () => {
     vi.useFakeTimers({ now: 1_000 });
     const { result } = renderHook(() => useAgentAvatarMotion('uuid-1'));
     act(() => {
-      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: 4, state: 'speaking' });
+      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: '00000004-0000-4000-8001-000000000000', state: 'speaking' });
     });
-    expect(result.current({ participantId: 4, newest: true })).toBe('speaking');
-    expect(result.current({ participantId: 4, newest: false })).toBe('still');
-    expect(result.current({ participantId: 9, newest: true })).toBe('still');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: true })).toBe('speaking');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: false })).toBe('still');
+    expect(result.current({ participantId: '00000009-0000-4000-8001-000000000000', newest: true })).toBe('still');
 
     act(() => {
-      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: 4, state: 'success' });
+      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: '00000004-0000-4000-8001-000000000000', state: 'success' });
     });
-    expect(result.current({ participantId: 4, newest: true })).toBe('success');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: true })).toBe('success');
     act(() => {
       vi.advanceTimersByTime(3_000);
     });
-    expect(result.current({ participantId: 4, newest: true })).toBe('still');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: true })).toBe('still');
   });
 
   it('shows the still under reduced motion', () => {
     mockReducedMotion(true);
     const { result } = renderHook(() => useAgentAvatarMotion('uuid-1'));
     act(() => {
-      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: 4, state: 'speaking' });
+      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: '00000004-0000-4000-8001-000000000000', state: 'speaking' });
     });
-    expect(result.current({ participantId: 4, newest: true })).toBe('still');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: true })).toBe('still');
   });
 
   it('keys states by conversation', () => {
     const { result } = renderHook(() => useAgentAvatarMotion('uuid-2'));
     act(() => {
-      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: 4, state: 'speaking' });
+      applyAgentAvatarFrame('uuid-1', { type: 'agent_state', participant_id: '00000004-0000-4000-8001-000000000000', state: 'speaking' });
     });
-    expect(result.current({ participantId: 4, newest: true })).toBe('still');
+    expect(result.current({ participantId: '00000004-0000-4000-8001-000000000000', newest: true })).toBe('still');
   });
 });
 
@@ -133,16 +133,16 @@ describe('a desktop Local work turn (issue 3057)', () => {
   it('records the host agent_state events for the right agent of a two-agent thread, activity kept', () => {
     const { result } = renderHook(() => useAgentAvatarStates('thread-77'));
     act(() => {
-      applyLocalAgentState('thread-77', { participant_id: 77, state: 'thinking' });
-      applyLocalAgentState('thread-77', { participant_id: 77, state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } });
+      applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'thinking' });
+      applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } });
     });
     expect(result.current[77]?.state).toBe('working');
     expect(result.current[77]?.activity).toEqual({ tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' });
     expect(result.current[88]).toBeUndefined();
 
     act(() => {
-      applyLocalAgentState('thread-77', { participant_id: 77, state: 'success' });
-      applyLocalAgentState('thread-77', { participant_id: 88, state: 'waiting', activity: { waiting_on: 'person' } });
+      applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'success' });
+      applyLocalAgentState('thread-77', { participant_id: '00000088-0000-4000-8001-000000000000', state: 'waiting', activity: { waiting_on: 'person' } });
     });
     expect(result.current[77]?.state).toBe('success');
     expect(result.current[77]?.activity).toBeUndefined();
@@ -150,7 +150,7 @@ describe('a desktop Local work turn (issue 3057)', () => {
   });
 
   it('ignores a thread without a conversation yet', () => {
-    applyLocalAgentState('', { participant_id: 77, state: 'thinking' });
+    applyLocalAgentState('', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'thinking' });
     expect(useAgentAvatarStore.getState().byConversation).toEqual({});
   });
 });

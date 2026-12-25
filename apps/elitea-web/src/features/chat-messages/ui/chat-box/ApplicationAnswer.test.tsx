@@ -200,8 +200,8 @@ describe('ApplicationAnswer', () => {
     const user = userEvent.setup();
     const answer = { id: 'items', role: 'assistant', content: 'Stale group text',
       exception: 'Incomplete', failureCode: 'OUTPUT_CONTINUATION_EXHAUSTED',
-      messageItems: [{ id: 1, item_type: 'text_message', item_details: { content: 'First fragment' } },
-        { id: 2, item_type: 'text_message', item_details: { content: 'Second fragment' } }],
+      messageItems: [{ id: '00000001-0000-4000-8001-000000000000', item_type: 'text_message', item_details: { content: 'First fragment' } },
+        { id: '00000002-0000-4000-8001-000000000000', item_type: 'text_message', item_details: { content: 'Second fragment' } }],
     } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} />);
     await user.click(screen.getByRole('button', { name: 'Copy partial response' }));
@@ -550,11 +550,11 @@ describe('ApplicationAnswer "Open as document" action (issue #879)', () => {
  */
 describe('ApplicationAnswer regenerate with a canvas (#1098)', () => {
   const canvasItem = {
-    id: 9102,
+    id: '00009102-0000-4000-8001-000000000000',
     item_type: 'canvas_message',
     order_index: 0,
     item_details: {
-      id: 9102,
+      id: '00009102-0000-4000-8001-000000000000',
       uuid: '60000000-0000-4000-8000-000000001098',
       item_type: 'canvas_message',
       name: 'Edited canvas',

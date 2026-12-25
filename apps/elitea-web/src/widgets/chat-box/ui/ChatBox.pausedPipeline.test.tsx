@@ -32,7 +32,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000003544';
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000035a1';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
+const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const PIPELINE = {
   id: '902',
   entity_name: 'application',
@@ -51,16 +51,16 @@ const CARD = {
 };
 
 const MESSAGE_GROUPS = [
-  { id: 1, uuid: '00000000-0000-4000-8000-0000000035a0', role: 'user', content: 'Refund order 2001 for 12 EUR', created_at: '2026-12-10T10:00:00Z', author_participant_id: 900, meta: {} },
+  { id: '00000001-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-0000000035a0', role: 'user', content: 'Refund order 2001 for 12 EUR', created_at: '2026-12-10T10:00:00Z', author_participant_id: '00000900-0000-4000-8001-000000000000', meta: {} },
   {
-    id: 2,
+    id: '00000002-0000-4000-8001-000000000000',
     uuid: RESPONSE_ID,
     role: 'assistant',
-    reply_to_id: 1,
+    reply_to_id: '00000001-0000-4000-8001-000000000000',
     content: '',
     is_streaming: false,
     created_at: '2026-12-10T10:00:01Z',
-    author_participant_id: 902,
+    author_participant_id: '00000902-0000-4000-8001-000000000000',
     meta: { thread_id: 'thread-3544', hitl_interrupt: CARD, hitl_interrupts: [CARD] },
   },
 ];

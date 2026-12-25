@@ -316,7 +316,7 @@ describe('buildOptimisticUserMessage', () => {
   it('gives synthetic items ids and uuids that never repeat across messages', () => {
     const first = buildOptimisticUserMessage('q1', 'a', undefined, undefined, [{ filepath: '/b/u/a.txt', name: 'a.txt' }]);
     const second = buildOptimisticUserMessage('q2', 'b', undefined, undefined, [{ filepath: '/b/u/b.txt', name: 'b.txt' }]);
-    const ids = [...(first.messageItems as unknown as { id: number }[]), ...(second.messageItems as unknown as { id: number }[])].map((item) => item.id);
+    const ids = [...(first.messageItems as unknown as { id: string }[]), ...(second.messageItems as unknown as { id: string }[])].map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((id) => id < 0)).toBe(true);
   });

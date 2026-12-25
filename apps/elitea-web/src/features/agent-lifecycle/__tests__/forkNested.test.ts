@@ -84,7 +84,7 @@ describe('forkEntityWithNested (#2109)', () => {
   it('creates a shared sub-agent once and links it under every agent that nests it', async () => {
     const links: string[] = [];
     let forks = 0;
-    const standIn = (id: number) => ({ name: `N${String(id)}`, type: 'application', settings: { application_id: g(id) } });
+    const standIn = (id: string) => ({ name: `N${String(id)}`, type: 'application', settings: { application_id: g(id) } });
     server.use(
       http.get(`${BASE}/elitea_core/export_import/prompt_lib/:projectId/:entityId`, ({ params }) => {
         const id = Number(String(params['entityId']).slice(0, 8));

@@ -10,7 +10,7 @@ describe('normalizeCredential', () => {
   it('maps every wire field to its camelCase entity counterpart', () => {
     const result = normalizeCredential({
       uid: 'u1',
-      id: 5,
+      id: '00000005-0000-4000-8001-000000000000',
       type: 'openai',
       data: { base_url: 'https://x' },
       elitea_title: 'My Cred',

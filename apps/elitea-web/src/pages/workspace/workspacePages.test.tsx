@@ -866,8 +866,8 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
           HttpResponse.json([
-            { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-            { id: 31, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
+            { id: '00000030-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
+            { id: '00000031-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
           ]),
         ),
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'release', participants: [] })),
@@ -896,7 +896,7 @@ describe('WorkspaceSessionPage', () => {
       await user.click(within(offer).getByRole('button', { name: 'Run in cloud' }));
       expect(await screen.findByText('chat page')).toBeInTheDocument();
       expect(executions).toHaveLength(1);
-      expect(executions[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: 31, payload: { user_input: 'release' } });
+      expect(executions[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'release' } });
       expect(ipc.calls.started).toHaveLength(1);
     });
 
@@ -1609,7 +1609,7 @@ describe('WorkspaceSessionPage', () => {
       // The thread once it exists: Coder is its agent.
       server.use(
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
-          HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
+          HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build', participants: [{ id: '00000011-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
         ),
       );
       const input = screen.getByTestId('chat-message-input');
@@ -1800,7 +1800,7 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [{ id: '00000007-0000-4000-8001-000000000000', name: 'style', description: 'The house style' }]);
       const pages: string[] = [];
-      const row = (id: number, name: string) => ({ id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`, project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
+      const row = (id: string, name: string) => ({ id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`, project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
       server.use(
         http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           const page = new URL(request.url).searchParams.get('page') ?? '1';

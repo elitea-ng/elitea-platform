@@ -38,7 +38,7 @@ import { testTimeout } from '@/test/timeouts';
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
-const CONVERSATION = { id: '00000072-0000-4000-8001-000000000000', name: 'quick overview', participants: [{ id: 7, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } }] };
+const CONVERSATION = { id: '00000072-0000-4000-8001-000000000000', name: 'quick overview', participants: [{ id: '00000007-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' }, meta: { name: 'Me' } }] };
 
 vi.setConfig({ testTimeout: testTimeout(30_000) });
 let asyncUtilTimeout = 1000;

@@ -137,7 +137,7 @@ describe('buildSwitchVersionInput', () => {
     expect(input).toMatchObject({
       projectId: 'p1',
       conversationId: '00000007-0000-4000-8001-000000000000',
-      participantId: 9,
+      participantId: '00000009-0000-4000-8001-000000000000',
       versionId: '00000005-0000-4000-8001-000000000000',
       variables: [{ name: 'x' }],
       llmSettings: { model_name: 'gpt' },

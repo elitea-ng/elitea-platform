@@ -29,7 +29,7 @@ function buildLiveActions(toolCalls: readonly ToolCallStepWire[]) {
   return buildToolActions([], toolCalls, AT, undefined, undefined) as unknown as ChatMessage['toolActions'];
 }
 
-function buildActionsFromRows(rows: readonly TraceStepRow[], groupId: number) {
+function buildActionsFromRows(rows: readonly TraceStepRow[], groupId: string) {
   const grouped = groupTraceStepsByMessageGroup(rows).get(String(groupId))!;
   return buildToolActions(grouped.thinkingSteps, grouped.toolCalls, AT, undefined, undefined) as unknown as ChatMessage['toolActions'];
 }
@@ -230,7 +230,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     const restoredSteps: TraceStepRow[] = [
       {
         id: 201,
-        message_group_id: 80,
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
         parent_agent_name: 'saved-analyst',
@@ -246,7 +246,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       },
       {
         id: 202,
-        message_group_id: 80,
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
         parent_agent_name: 'saved-analyst',
@@ -263,7 +263,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       },
       {
         id: 203,
-        message_group_id: 80,
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-code-branch / result',
         parent_agent_name: 'empty-code-branch',
@@ -292,7 +292,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       },
       {
         id: 204,
-        message_group_id: 80,
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-analyst',
         parent_agent_name: 'empty-analyst',
@@ -309,7 +309,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       },
       {
         id: 205,
-        message_group_id: 80,
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'reverse',
         parent_agent_name: 'empty-analyst',
