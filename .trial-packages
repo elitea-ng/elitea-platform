@@ -1,0 +1,12 @@
+./internal/infra/db/repos
+./internal/auditexport
+./internal/securityaudit
+./internal/microsoftapps
+./internal/microsoftlogin
+./internal/upgrade/stored
+./internal/llmproxy
+./internal/api/middleware
+./internal/api/v2/conversations
+./internal/api/v2/agentexecution
+./internal/api/v2/messagetraces
+./internal/api/v2/runevidence
