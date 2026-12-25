@@ -54,6 +54,7 @@ import Typography from '@mui/material/Typography';
 
 import { docsLink } from '@/shared/brand';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
@@ -126,7 +127,7 @@ function UserActivityContent({
       */}
       <ResizableDrawerHeader
         title={t('pages.admin.users.activity.heading', 'User activity')}
-        subtitle={`${user.name || user.email} (ID: ${user.id})`}
+        subtitle={<ShortIds text={`${user.name || user.email} (ID: ${user.id})`} />}
         actions={
           <Tooltip title={t('pages.admin.users.activity.refresh', 'Refresh')}>
             <IconButton

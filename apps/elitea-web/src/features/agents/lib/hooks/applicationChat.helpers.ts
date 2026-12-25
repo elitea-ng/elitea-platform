@@ -3,7 +3,7 @@ import type { Participant } from '@/entities/participant';
 import type { ApplicationChatSwitchVersionInput } from '../../model/useApplicationChatSwitchVersion';
 
 import type { ChatApplicationVersionDetails, ChatConversation, ChatHistoryMessage } from './applicationChat.types';
-import { idOrNone, type AgentId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Pure helpers extracted out of `useApplicationChat.hooks.ts` (both to keep
@@ -151,8 +151,8 @@ function conversationIdOf(activeConversation: ChatConversation | null): string |
   return activeConversation?.id ?? null;
 }
 
-function participantIdOf(activeParticipant: Participant | null): string {
-  return idOrNone(activeParticipant?.id) ?? '';
+function participantIdOf(activeParticipant: Participant | null): string | null {
+  return parseObjectId(activeParticipant?.id);
 }
 
 function switchVersionId(

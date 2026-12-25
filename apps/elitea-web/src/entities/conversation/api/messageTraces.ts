@@ -1,7 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { MessageTraceStep } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
-import { hasId, idOrNone, parseObjectId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
@@ -33,7 +33,7 @@ function traceConversationIdentity(rows: readonly unknown[], requested: string):
 export async function attachMessageTraces(payload: unknown, projectId: ProjectId, conversationId: ChatId, signal?: AbortSignal): Promise<unknown> {
   const rows = messageRows(payload);
   if (!rows) return payload;
-  const ids = [...new Set(rows.map(row => idOrNone(record(row)?.['id'])).filter(hasId))];
+  const ids = [...new Set(rows.map(row => parseObjectId(record(row)?.['id'])).filter(id => id !== null))];
   if (ids.length === 0) return payload;
   const byGroup = new Map<string, MessageTraceStep[]>();
   const traceConversationId = traceConversationIdentity(rows, conversationId);
@@ -69,9 +69,9 @@ async function collectTracePages(projectId: ProjectId, traceConversationId: Chat
 function enrichPayload(payload: unknown, rows: readonly unknown[], byGroup: ReadonlyMap<string, MessageTraceStep[]>, projectId: string, conversationId: string, failed: boolean): unknown {
   const enriched = rows.map(row => {
     const value = record(row);
-    const id = idOrNone(value?.['id']);
-    const steps = (id === undefined ? undefined : byGroup.get(id)) ?? [];
-    if (!value || id === undefined || (!failed && steps.length === 0)) return row;
+    const id = parseObjectId(value?.['id']);
+    const steps = (id === null ? undefined : byGroup.get(id)) ?? [];
+    if (!value || id === null || (!failed && steps.length === 0)) return row;
     return { ...value, persisted_trace: { projectId: String(projectId), conversationId: String(conversationId), messageGroupId: id, steps, failed } };
   });
   if (Array.isArray(payload)) return enriched;

@@ -1,4 +1,4 @@
-import { idOrNone } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 import { ROLES, WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import type { Participant } from '@/entities/participant';
 
@@ -120,12 +120,12 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
   return Boolean(msg.isStreaming || msg.isLoading || msg.isRegenerating);
 }
 
-function conversationIdOf(activeConversation: ChatConversation | null): string {
-  return activeConversation?.id ?? '';
+function conversationIdOf(activeConversation: ChatConversation | null): string | null {
+  return activeConversation?.id ?? null;
 }
 
-function participantIdOf(activeParticipant: Participant | null): string {
-  return idOrNone(activeParticipant?.id) ?? '';
+function participantIdOf(activeParticipant: Participant | null): string | null {
+  return parseObjectId(activeParticipant?.id);
 }
 
 function switchVersionId(

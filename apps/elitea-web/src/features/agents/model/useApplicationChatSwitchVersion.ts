@@ -6,7 +6,7 @@ import { getReplaceParticipantSettingsQueryOptions } from '@/shared/api/generate
 import type { ParticipantSettingsRequest } from '@/shared/api/generated/model';
 
 import { applicationErrorMessage } from '../lib/errorMessage';
-import { type ChatId, type VersionId } from '@elitea/client-core/ids';
+import { type ChatId, type ParticipantId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of
@@ -64,7 +64,8 @@ export interface ApplicationChatSwitchVersionInput {
   readonly projectId: string;
   /** `null` when there is no conversation yet: nothing is sent. */
   readonly conversationId: ChatId | null;
-  readonly participantId: string;
+  /** `null` when no participant is chosen, or its id is not a GUID: nothing is sent. */
+  readonly participantId: ParticipantId | null;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
   readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;
@@ -109,7 +110,7 @@ export function useApplicationChatSwitchVersion(): UseApplicationChatSwitchVersi
 
   const updateParticipantWithNewVersionId = useCallback(
     async (input: ApplicationChatSwitchVersionInput): Promise<Readonly<Record<string, unknown>> | undefined> => {
-      if (input.conversationId === null) return undefined;
+      if (input.conversationId === null || input.participantId === null) return undefined;
       setIsUpdating(true);
       setError(undefined);
       try {
