@@ -89,18 +89,18 @@ func TestProposeCarriesTheManagerFlagAndTheInput(t *testing.T) {
 
 func TestDecisionsMapRefusalsAndAcceptAnEmptyBody(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/00000000-0000-4000-8000-000000000003/approve", ""); got.Code != http.StatusOK {
 		t.Fatalf("empty body: %d %s", got.Code, got.Body)
 	}
 	if store.decided.ProposalID != objectids.V4FromTestNumber[objectids.ObjectID](3) || store.decided.Actor.Manager {
 		t.Fatalf("decided %+v", store.decided)
 	}
-	serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", `{"confirm_nested":true,"note":"ok"}`)
+	serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/00000000-0000-4000-8000-000000000003/approve", `{"confirm_nested":true,"note":"ok"}`)
 	if !store.decided.ConfirmNested || store.decided.Note != "ok" || !store.decided.Actor.Manager {
 		t.Fatalf("decided %+v", store.decided)
 	}
 	store.refuse = &agentworkforce.Refusal{Code: agentworkforce.ConfirmNestedCode, Message: "confirm", Detail: map[string]any{"nested_by": []int{1}}}
-	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", "")
+	got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/00000000-0000-4000-8000-000000000003/approve", "")
 	var body map[string]any
 	_ = json.Unmarshal(got.Body.Bytes(), &body)
 	if got.Code != http.StatusConflict || body["code"] != agentworkforce.ConfirmNestedCode || body["nested_by"] == nil {
@@ -114,7 +114,7 @@ func TestDecisionsMapRefusalsAndAcceptAnEmptyBody(t *testing.T) {
 
 func TestAppealDecisionAndListValidation(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/appeal/decide", `{"grant":true}`); got.Code != http.StatusOK || !store.appeal.Grant {
+	if got := serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/00000000-0000-4000-8000-000000000003/appeal/decide", `{"grant":true}`); got.Code != http.StatusOK || !store.appeal.Grant {
 		t.Fatalf("appeal %d %+v", got.Code, store.appeal)
 	}
 	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=open", ""); got.Code != http.StatusBadRequest {
@@ -216,7 +216,7 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	reads := []string{
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/scorecards",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/impact",
-		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/00000000-0000-4000-8000-000000000003",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?application_id=00000000-0000-0000-0000-000000000009",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals",
 	}

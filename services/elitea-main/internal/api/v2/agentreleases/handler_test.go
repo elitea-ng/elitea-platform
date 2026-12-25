@@ -69,7 +69,7 @@ func serve(t *testing.T, handler *Handler, method, target, body string, signedIn
 func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	store := &fakeStore{}
 	recorder, slot := serve(t, NewHandler(store), http.MethodPost,
-		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", `{"reason":"  v3 is wrong "}`, true)
+		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/rollback", `{"reason":"  v3 is wrong "}`, true)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
@@ -89,19 +89,20 @@ func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	}
 }
 
-// A reason at the 200-character limit is accepted and survives whole in
-// the audit entity name, which the audit store clamps at 256 bytes.
+// A reason at the 200-character limit is accepted and survives whole in the
+// reason column of the audit event; the entity name holds the two releases and
+// stays inside the 256 bytes the audit store keeps.
 func TestRollbackReasonAtTheLimitFitsTheAuditName(t *testing.T) {
 	reason := strings.Repeat("r", maxReasonLength)
 	store := &fakeStore{}
 	recorder, slot := serve(t, NewHandler(store), http.MethodPost,
-		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-002147483647/5/rollback", `{"reason":"`+reason+`"}`, true)
+		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-002147483647/00000000-0000-4000-8000-000000000005/rollback", `{"reason":"`+reason+`"}`, true)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
 	annotation, ok := slot.Read()
-	if !ok || !strings.HasSuffix(annotation.EntityName, " reason: "+reason) || len(annotation.EntityName) > 256 {
-		t.Fatalf("entity name %q (%d bytes)", annotation.EntityName, len(annotation.EntityName))
+	if !ok || annotation.Reason != reason || len(annotation.EntityName) > 256 || strings.Contains(annotation.EntityName, "reason") {
+		t.Fatalf("entity name %q (%d bytes), reason %q", annotation.EntityName, len(annotation.EntityName), annotation.Reason)
 	}
 }
 
@@ -126,7 +127,7 @@ func TestRollbackRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			recorder, slot := serve(t, NewHandler(&fakeStore{rollbackErr: c.err}), http.MethodPost,
-				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", c.body, c.signed)
+				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/rollback", c.body, c.signed)
 			if recorder.Code != c.status {
 				t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 			}
@@ -145,12 +146,12 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"total":1`) {
 		t.Fatalf("list %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005", "", true)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"toolkit_pins":[]`) ||
 		!strings.Contains(recorder.Body.String(), `"changes":[]`) || !strings.Contains(recorder.Body.String(), `"previous_release_id":null`) {
 		t.Fatalf("get %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{getErr: agentrelease.ErrNotFound}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{getErr: agentrelease.ErrNotFound}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005", "", true)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("missing release %d", recorder.Code)
 	}
@@ -172,12 +173,10 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 	}
 }
 
-func TestRollbackEntityNameCarriesTheReason(t *testing.T) {
-	if got := rollbackEntityName(objectids.V4FromTestNumber[objectids.ReleaseID](5), objectids.V4FromTestNumber[objectids.ReleaseID](3), ""); got != "from release:5 to release:3" {
-		t.Fatalf("no reason: %q", got)
-	}
-	if got := rollbackEntityName(objectids.V4FromTestNumber[objectids.ReleaseID](5), objectids.V4FromTestNumber[objectids.ReleaseID](3), "regression in v6"); got != "from release:5 to release:3 reason: regression in v6" {
-		t.Fatalf("with reason: %q", got)
+func TestRollbackEntityNameNamesBothReleases(t *testing.T) {
+	from, to := objectids.V4FromTestNumber[objectids.ReleaseID](5), objectids.V4FromTestNumber[objectids.ReleaseID](3)
+	if got := rollbackEntityName(from, to); got != "from release:"+from.String()+" to release:"+to.String() {
+		t.Fatalf("name: %q", got)
 	}
 }
 
@@ -206,7 +205,7 @@ func TestRollbackOfGovernedAgentNeedsTheGovernanceRole(t *testing.T) {
 			store := &fakeStore{}
 			holds := func(*http.Request) (bool, error) { return c.governance, nil }
 			recorder, slot := serve(t, NewHandler(store, WithGovernance(c.governor, holds)), http.MethodPost,
-				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", `{"reason":"bad"}`, true)
+				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/rollback", `{"reason":"bad"}`, true)
 			if recorder.Code != c.want {
 				t.Fatalf("status %d, want %d: %s", recorder.Code, c.want, recorder.Body)
 			}

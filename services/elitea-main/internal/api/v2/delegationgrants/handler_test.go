@@ -89,14 +89,14 @@ func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
 	if rec := serve(t, ok, http.MethodGet, "/preview/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002?callee_application_id=00000000-0000-0000-0000-000000000001", ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("preview without a version: %d", rec.Code)
 	}
-	if rec := serve(t, ok, http.MethodGet, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/x", ""); rec.Code != http.StatusBadRequest {
-		t.Fatalf("a bad grant id: %d", rec.Code)
+	if rec := serve(t, &fakeService{err: dg.ErrNotFound, view: grantView()}, http.MethodGet, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/x", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("a bad grant id answers like an unknown one: %d", rec.Code)
 	}
 	for err, want := range map[error]int{
 		dg.ErrNotFound: 404, dg.ErrCalleeNotFound: 404, dg.ErrActiveEdgeExists: 409, dg.ErrWrongState: 409,
 		dg.ErrSelfApproval: 403, dg.ErrNothingToApprove: 400, dg.ErrInvalid: 400,
 	} {
-		if rec := serve(t, &fakeService{err: err, view: grantView()}, http.MethodDelete, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3", ""); rec.Code != want {
+		if rec := serve(t, &fakeService{err: err, view: grantView()}, http.MethodDelete, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003", ""); rec.Code != want {
 			t.Errorf("%v: %d, want %d", err, rec.Code, want)
 		}
 	}
@@ -105,16 +105,16 @@ func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
 func TestApproveTakesTheChosenItemsAndPointsAGovernedGrantAtItsChangeRequest(t *testing.T) {
 	f := &fakeService{view: grantView()}
 	body := `{"items":[{"kind":"toolkit","name":"toolkit:11"}]}`
-	if rec := serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", body); rec.Code != http.StatusOK || len(f.approve) != 1 || f.approve[0].Name != "toolkit:11" {
+	if rec := serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", body); rec.Code != http.StatusOK || len(f.approve) != 1 || f.approve[0].Name != "toolkit:11" {
 		t.Fatalf("approve with items: %d %s %+v", rec.Code, rec.Body, f.approve)
 	}
 	// No body, or items: null, keeps everything (nil), an empty list keeps nothing.
 	f = &fakeService{view: grantView()}
-	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", "")
+	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", "")
 	if f.approves != 1 || f.approve != nil {
 		t.Fatalf("no body keeps all: %+v", f.approve)
 	}
-	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", `{"items":[]}`)
+	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", `{"items":[]}`)
 	if f.approve == nil || len(f.approve) != 0 {
 		t.Fatalf("an empty list keeps none: %+v", f.approve)
 	}
@@ -122,10 +122,10 @@ func TestApproveTakesTheChosenItemsAndPointsAGovernedGrantAtItsChangeRequest(t *
 	governed := grantView()
 	governed.ChangeRequestID = objectids.V4FromTestNumber[objectids.ObjectID](77)
 	gf := &fakeService{err: dg.ErrGoverned, view: governed}
-	rec := serve(t, gf, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", "")
+	rec := serve(t, gf, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", "")
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if rec.Code != http.StatusConflict || out["code"] != GovernedCode || out["change_request_id"] != float64(77) {
+	if rec.Code != http.StatusConflict || out["code"] != GovernedCode || out["change_request_id"] != "00000000-0000-4000-8000-000000000077" {
 		t.Fatalf("governed: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -167,8 +167,8 @@ func TestAnIdThatIsNotAGUIDAnswersLikeAnUnknownOne(t *testing.T) {
 	service := &knownAgents{fakeService: fakeService{view: grantView()}, known: objectids.ApplicationIDFromTestNumber(2)}
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/p/" + project + "/%s"},
-		{http.MethodGet, "/g/" + project + "/%s/3"},
-		{http.MethodDelete, "/g/" + project + "/%s/3"},
+		{http.MethodGet, "/g/" + project + "/%s/00000000-0000-4000-8000-000000000003"},
+		{http.MethodDelete, "/g/" + project + "/%s/00000000-0000-4000-8000-000000000003"},
 	} {
 		want := serve(t, service, route.method, strings.Replace(route.path, "%s", unknown, 1), "")
 		for _, id := range []string{"7", "0000000A-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000000", "%20"} {

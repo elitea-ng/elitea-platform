@@ -128,14 +128,14 @@ func TestSetPolicyCarriesTheManagerFlagAndRefusesUnknownFields(t *testing.T) {
 // row reads to find the action is refused too, so the row has nothing to offer.
 func TestUndoHireIsRefusedWithoutTheWorkforcePermission(t *testing.T) {
 	store := &fakePolicyStore{}
-	recorder := servePolicy(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/5/undo", "")
+	recorder := servePolicy(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/00000000-0000-4000-8000-000000000005/undo", "")
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), agentworkforce.ForbiddenCode) {
 		t.Fatalf("undo as a member: %d %s", recorder.Code, recorder.Body.String())
 	}
 	if recorder := servePolicy(t, store, false, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions?status=applied", ""); recorder.Code != http.StatusForbidden {
 		t.Fatalf("list as a member: %d", recorder.Code)
 	}
-	if recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/5/undo", ""); recorder.Code != http.StatusOK {
+	if recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/00000000-0000-4000-8000-000000000005/undo", ""); recorder.Code != http.StatusOK {
 		t.Fatalf("undo as a manager: %d", recorder.Code)
 	}
 }
@@ -149,14 +149,14 @@ func TestActionRoutes(t *testing.T) {
 	if recorder := servePolicy(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions?status=bogus", ""); recorder.Code != http.StatusBadRequest {
 		t.Fatalf("bad status: %d", recorder.Code)
 	}
-	recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/12/undo", `{"confirm_nested":true}`)
+	recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/00000000-0000-4000-8000-000000000012/undo", `{"confirm_nested":true}`)
 	if recorder.Code != http.StatusOK || store.undo.action != objectids.V4FromTestNumber[objectids.ObjectID](12) || !store.undo.confirm || !store.undo.actor.Manager {
 		t.Fatalf("undo: %d %+v", recorder.Code, store.undo)
 	}
-	if recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/12/keep", ""); recorder.Code != http.StatusOK {
+	if recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/00000000-0000-4000-8000-000000000012/keep", ""); recorder.Code != http.StatusOK {
 		t.Fatalf("keep: %d", recorder.Code)
 	}
-	recorder = servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/12/object", "")
+	recorder = servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/00000000-0000-4000-8000-000000000012/object", "")
 	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), agentworkforce.ActionClosedCode) {
 		t.Fatalf("object: %d %s", recorder.Code, recorder.Body.String())
 	}

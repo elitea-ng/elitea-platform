@@ -52,8 +52,9 @@ const (
 const AuditActionRolledBack = "application_release.rolled_back"
 
 // maxReasonLength bounds the rollback reason in characters (the column
-// CHECK). It keeps the reason whole in the audit event's entity name,
-// which the audit store clamps at 256 bytes (rollbackEntityName).
+// CHECK). The reason goes whole into the reason column of the audit event
+// (2048 bytes), not into its entity name: the name is clamped at 256 bytes
+// and two release GUIDs alone take 97 of them.
 const maxReasonLength = 200
 
 // maxRollbackBody bounds the rollback request body.
@@ -277,7 +278,8 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		Action:     AuditActionRolledBack,
 		EntityType: "application",
 		EntityGUID: audit.GUID(applicationID),
-		EntityName: rollbackEntityName(outcome.From.ID, outcome.To.ID, body.Reason),
+		EntityName: rollbackEntityName(outcome.From.ID, outcome.To.ID),
+		Reason:     body.Reason,
 		ProjectID:  &project,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -410,14 +412,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 // rollbackEntityName names the rollback in the audit event: the release it
-// moved away from, the release it moved to and the operator's reason. The
-// agent is the entity of the event (EntityGUID), never part of the name. The release pointer
-// keeps only its latest move, so the event is where a rollback's reason
-// survives; the audit store clamps the name to 256 characters.
-func rollbackEntityName(fromReleaseID, toReleaseID objectids.ReleaseID, reason string) string {
-	name := "from release:" + fromReleaseID.String() + " to release:" + toReleaseID.String()
-	if reason != "" {
-		name += " reason: " + reason
-	}
-	return name
+// moved away from and the release it moved to. The agent is the entity of the
+// event (EntityGUID), never part of the name. The release pointer keeps only
+// its latest move, so the event is where a rollback is kept; the operator's
+// reason is the reason column of the same event.
+func rollbackEntityName(fromReleaseID, toReleaseID objectids.ReleaseID) string {
+	return "from release:" + fromReleaseID.String() + " to release:" + toReleaseID.String()
 }

@@ -114,7 +114,7 @@ func TestGetGate(t *testing.T) {
 	}}
 	handler := router(gates)
 
-	status, body := call(t, handler, http.MethodGet, "/release_gates/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/9", "")
+	status, body := call(t, handler, http.MethodGet, "/release_gates/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-4000-8000-000000000009", "")
 	if status != http.StatusOK || body["state"] != "failed" || body["blocks"] != true {
 		t.Fatalf("get = %d %v", status, body)
 	}
@@ -124,7 +124,7 @@ func TestGetGate(t *testing.T) {
 	}
 
 	// A gate of another agent of the project is not found under this one.
-	status, body = call(t, handler, http.MethodGet, "/release_gates/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000004/9", "")
+	status, body = call(t, handler, http.MethodGet, "/release_gates/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000004/00000000-0000-4000-8000-000000000009", "")
 	if status != http.StatusNotFound || body["code"] != "release_gate_not_found" {
 		t.Fatalf("other agent = %d %v", status, body)
 	}

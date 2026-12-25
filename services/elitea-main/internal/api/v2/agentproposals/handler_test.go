@@ -110,29 +110,29 @@ func TestListRefusesAnUnknownStatus(t *testing.T) {
 
 func TestDismissTakesCreateOrOwnershipOfTheProposer(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/dismiss", ""); got.Code != http.StatusForbidden || store.dismissed {
+	if got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/dismiss", ""); got.Code != http.StatusForbidden || store.dismissed {
 		t.Fatalf("a reader dismissing: %d", got.Code)
 	}
 	store = &fakeStore{}
-	if got := serve(t, store, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/dismiss", ""); got.Code != http.StatusOK || !store.dismissed {
+	if got := serve(t, store, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/dismiss", ""); got.Code != http.StatusOK || !store.dismissed {
 		t.Fatalf("the owner dismissing: %d", got.Code)
 	}
 	store = &fakeStore{}
-	if got := serve(t, store, false, map[string]bool{"00000000-0000-0000-0000-000000000007:" + CreatePermission: true}, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/dismiss", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, false, map[string]bool{"00000000-0000-0000-0000-000000000007:" + CreatePermission: true}, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/dismiss", ""); got.Code != http.StatusOK {
 		t.Fatalf("a creator dismissing: %d", got.Code)
 	}
 	store = &fakeStore{decideErr: repos.ErrProposalDecided}
-	if got := serve(t, store, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/dismiss", ""); got.Code != http.StatusConflict {
+	if got := serve(t, store, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/dismiss", ""); got.Code != http.StatusConflict {
 		t.Fatalf("dismissing a decided proposal: %d", got.Code)
 	}
-	if got := serve(t, &fakeStore{}, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/6/dismiss", ""); got.Code != http.StatusNotFound {
+	if got := serve(t, &fakeStore{}, true, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000006/dismiss", ""); got.Code != http.StatusNotFound {
 		t.Fatalf("an unknown proposal: %d", got.Code)
 	}
 }
 
 func TestMarkCreatedSeedsOnlyTheKeptSeedsIntoTheNewAgent(t *testing.T) {
 	store := &fakeStore{}
-	got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/created", `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[1,1]}`)
+	got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/created", `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[1,1]}`)
 	if got.Code != http.StatusOK || store.created != objectids.ApplicationIDFromTestNumber(42) {
 		t.Fatalf("mark created: %d %s", got.Code, store.created)
 	}
@@ -140,7 +140,7 @@ func TestMarkCreatedSeedsOnlyTheKeptSeedsIntoTheNewAgent(t *testing.T) {
 		t.Fatalf("seeded %v into %v", store.seeded, store.seedTo)
 	}
 	for _, body := range []string{`{}`, `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[2]}`, `{"application_id":"00000000-0000-0000-0000-000000000042","extra":1}`} {
-		if got := serve(t, &fakeStore{}, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/created", body); got.Code != http.StatusBadRequest {
+		if got := serve(t, &fakeStore{}, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/created", body); got.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", body, got.Code)
 		}
 	}
@@ -179,7 +179,7 @@ func TestCopyMemoryOnlyFromTheCallersPersonalAgent(t *testing.T) {
 // store refuses any other and the route answers 403, seeding nothing.
 func TestMarkCreatedRefusesAnAgentTheCallerDidNotJustMake(t *testing.T) {
 	store := &fakeStore{decideErr: repos.ErrNotYourNewAgent}
-	got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/5/created", `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[0]}`)
+	got := serve(t, store, false, nil, 0, http.MethodPost, "/agent_proposals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000005/created", `{"application_id":"00000000-0000-0000-0000-000000000042","memory_seeds":[0]}`)
 	if got.Code != http.StatusForbidden || store.seeded != nil {
 		t.Fatalf("someone else's agent: %d, seeded %v", got.Code, store.seeded)
 	}
