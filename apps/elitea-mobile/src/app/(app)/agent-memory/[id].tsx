@@ -20,7 +20,7 @@ import { useShareOut } from '@/security/policy';
 import { useSelfUserId } from '@/state/selfIdentity';
 import { getSession, useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
-import { parseObjectId } from '@/api/ids';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /** The agent's name as passed in the route, cut to something a title can hold. */
 function nameParam(value: unknown): string {
@@ -53,13 +53,13 @@ export default function AgentMemoryScreen() {
   const selfUserId = useSelfUserId();
   const selectable = useShareOut();
   const [note, setNote] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<ObjectId | null>(null);
   const [optOutBusy, setOptOutBusy] = useState(false);
 
   const pages = memory.data?.pages ?? [];
   // Offset paging over a newest-first list: a note saved between two page reads pushes a row
   // already shown into the next page. Keep the first copy of each id.
-  const seen = new Set<number>();
+  const seen = new Set<ObjectId>();
   const rows = pages
     .flatMap((page) => page.rows)
     .filter((entry) => {
@@ -69,7 +69,7 @@ export default function AgentMemoryScreen() {
     });
   const first = pages[0];
   const last = pages.at(-1);
-  const people = Object.assign({}, ...pages.map((page) => page.people)) as Record<number, string>;
+  const people = Object.assign({}, ...pages.map((page) => page.people)) as Record<ObjectId, string>;
   const canDelete = first?.canDelete === true;
   // A failed refresh keeps the old rows on screen: say so above them. A write's note wins.
   const banner = note ?? (memory.error && rows.length > 0 ? agentMemoryErrorText(memory.error) : null);

@@ -47,8 +47,8 @@ describe('delegation notices (client contract 1.60)', () => {
 
   it('reads a reloaded transcript the same as live', () => {
     const detail = {
-      participants: [{ id: 1, entity_name: 'agent' }],
-      message_groups: [{ id: 5, author_participant_id: 1, meta: { delegation_notices_v1: [notice(), { bad: true }] } }],
+      participants: [{ id: gid(1), entity_name: 'agent' }],
+      message_groups: [{ id: gid(5), author_participant_id: gid(1), meta: { delegation_notices_v1: [notice(), { bad: true }] } }],
     };
     const [message] = toChatMessages(detail as any);
     const live = reduceTurn(INITIAL_TURN, frame('delegation_refused', notice())).delegationNotices;

@@ -18,13 +18,11 @@ import { objectIdSchema, parseObjectId, type ObjectId } from '@/api/ids';
 export const DELTA_LIMIT = 100;
 
 /**
- * One removal. A message or a notification is named by its integer id (the contract's `id`); a
- * conversation by its GUID, which is read from `uuid` first and from `id` when that is a GUID
- * (ADR-0068: nothing counts a conversation by a number). A tombstone that names nothing the app can
+ * One removal, named by the GUID of what was removed (the contract's `id`, ADR-0068). A tombstone that names nothing the app can
  * use is skipped and counted, like a malformed row.
  */
-export interface Tombstone<TId = number> {
-  id: TId;
+export interface Tombstone {
+  id: ObjectId;
   /** `deleted` | `access_lost`; any other reason is a removal too. */
   reason: string;
   deleted_at: string;
@@ -37,16 +35,10 @@ const TombstoneBase = z.object({
   deleted_at: z.string().max(64),
 });
 
-const numberTombstone = (raw: unknown): Tombstone | null => {
-  const parsed = TombstoneBase.safeParse(raw);
-  if (!parsed.success || typeof parsed.data.id !== 'number' || !Number.isSafeInteger(parsed.data.id) || parsed.data.id <= 0) return null;
-  return { id: parsed.data.id, reason: parsed.data.reason, deleted_at: parsed.data.deleted_at };
-};
-
-const guidTombstone = (raw: unknown): Tombstone<ObjectId> | null => {
+const readTombstone = (raw: unknown): Tombstone | null => {
   const parsed = TombstoneBase.safeParse(raw);
   if (!parsed.success) return null;
-  const id = parseObjectId(parsed.data.uuid) ?? parseObjectId(parsed.data.id);
+  const id = parseObjectId(parsed.data.id);
   return id === null ? null : { id, reason: parsed.data.reason, deleted_at: parsed.data.deleted_at };
 };
 
@@ -57,12 +49,12 @@ const Envelope = z.looseObject({
 });
 
 const ConversationRow = z.looseObject({ id: objectIdSchema });
-const MessageRow = z.looseObject({ id: z.union([z.string().regex(/^\d{1,16}$/), z.number().int().positive()]) });
-const NotificationRow = z.looseObject({ id: z.number().int().positive(), is_seen: z.boolean().optional() });
+const MessageRow = z.looseObject({ id: objectIdSchema });
+const NotificationRow = z.looseObject({ id: objectIdSchema, is_seen: z.boolean().optional() });
 
-export interface DeltaPage<Row, TId = number> {
+export interface DeltaPage<Row> {
   rows: Row[];
-  tombstones: Tombstone<TId>[];
+  tombstones: Tombstone[];
   nextCursor: string;
   hasMore: boolean;
 }
@@ -74,13 +66,12 @@ export class DeltaShapeError extends Error {
   }
 }
 
-function parsePage<Row, TId = number>(
+function parsePage<Row>(
   list: string,
   body: unknown,
   rowsKey: 'rows' | 'items',
   rowSchema: z.ZodType,
-  readTombstone: (raw: unknown) => Tombstone<TId> | null = numberTombstone as unknown as (raw: unknown) => Tombstone<TId> | null,
-): DeltaPage<Row, TId> {
+): DeltaPage<Row> {
   const envelope = Envelope.safeParse(body);
   // A Go nil slice is marshalled as null: an empty page.
   const rawRows = (body as Record<string, unknown> | null)?.[rowsKey] ?? [];
@@ -92,7 +83,7 @@ function parsePage<Row, TId = number>(
     if (rowSchema.safeParse(raw).success) rows.push(raw as Row);
     else skipped++;
   }
-  const tombstones: Tombstone<TId>[] = [];
+  const tombstones: Tombstone[] = [];
   for (const raw of envelope.data.tombstones ?? []) {
     const parsed = readTombstone(raw);
     if (parsed !== null) tombstones.push(parsed);
@@ -119,7 +110,7 @@ export async function fetchConversationChanges(
   signal?: AbortSignal,
   kind: ListKind = 'chat',
   options: { archived?: ConversationDeltaArchived } = {},
-): Promise<DeltaPage<ConversationSummary, ObjectId>> {
+): Promise<DeltaPage<ConversationSummary>> {
   const body = await unwrap(
     client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
       params: {
@@ -138,7 +129,7 @@ export async function fetchConversationChanges(
       signal,
     }),
   );
-  return parsePage<ConversationSummary, ObjectId>('conversations', body, 'rows', ConversationRow, guidTombstone);
+  return parsePage<ConversationSummary>('conversations', body, 'rows', ConversationRow);
 }
 
 export async function fetchMessageChanges(

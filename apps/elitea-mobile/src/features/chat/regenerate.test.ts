@@ -64,7 +64,7 @@ describe('regeneration body', () => {
     const { bodyJson } = prepareRegeneration({
       ...target,
       questionText: '  ',
-      participantId: 0,
+      participantId: null,
       model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(1) },
       regenerationId: REGENERATION_ID,
     });

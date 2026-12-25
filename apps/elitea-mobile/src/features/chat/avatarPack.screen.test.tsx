@@ -13,7 +13,7 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
-import { AGENT, VERSION } from '@/test/ids';
+import { gid, AGENT, VERSION } from '@/test/ids';
 
 // Issue 1835: the thread draws the answering agent's avatar pack, and only from a server that
 // speaks client contract 1.46: from `persona.avatar_pack_v1` (1.49, #1881), else from the object a
@@ -34,8 +34,8 @@ const PNG_DATA = `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`;
 const isStillFile = (uri: unknown, still = STILL) => typeof uri === 'string' && uri.startsWith('file:') && uri.endsWith(still.slice(still.lastIndexOf('/')));
 
 const withPack = (key: 'avatar_pack' | 'avatar_pack_v1', still = STILL) => {
-  const detail = structuredClone(conversationDetail13) as { participants: { id: number; persona?: unknown }[] };
-  const agent = detail.participants.find((p) => p.id === 3)!;
+  const detail = structuredClone(conversationDetail13) as { participants: { id: string; persona?: unknown }[] };
+  const agent = detail.participants.find((p) => p.id === gid(3))!;
   agent.persona = { display_name: 'Mira', [key]: { schema: 'elitea.avatar_pack/v1', slots: { still: { url: still, media_type: 'image/png' } } } };
   return detail;
 };
@@ -138,8 +138,8 @@ describe('agent logos in the participants sheet (#3130, the #3135 rule)', () => 
     setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.49' })) });
     const icon = `/icons/${P}/0123456789abcdef.png`;
     server.on('GET', icon, { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
-    const detail = structuredClone(conversationDetail13) as { participants: { id: number; entity_settings?: Record<string, unknown> | null }[] };
-    const agent = detail.participants.find((p) => p.id === 3)!;
+    const detail = structuredClone(conversationDetail13) as { participants: { id: string; entity_settings?: Record<string, unknown> | null }[] };
+    const agent = detail.participants.find((p) => p.id === gid(3))!;
     agent.entity_settings = { ...agent.entity_settings, icon_meta: { url: icon } };
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
@@ -156,8 +156,8 @@ describe('agent logos in the participants sheet (#3130, the #3135 rule)', () => 
     setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.49' })) });
     const icon = `/icons/${P}/fedcba9876543210.png`;
     server.on('GET', STILL.replace(/^\/api\/v2/, ''), { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
-    const detail = withPack('avatar_pack_v1') as unknown as { participants: { id: number; entity_settings?: Record<string, unknown> | null }[] };
-    const agent = detail.participants.find((p) => p.id === 3)!;
+    const detail = withPack('avatar_pack_v1') as unknown as { participants: { id: string; entity_settings?: Record<string, unknown> | null }[] };
+    const agent = detail.participants.find((p) => p.id === gid(3))!;
     agent.entity_settings = { ...agent.entity_settings, icon_meta: { url: icon } };
     queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(

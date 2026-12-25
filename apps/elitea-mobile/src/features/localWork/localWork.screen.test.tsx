@@ -19,7 +19,7 @@ import { gid } from '@/test/ids';
 // cloud executor runs the thread, and the notice offers Take back (owner) and Erase (owner or a
 // project settings editor).
 
-let mockSelf: number | null = 8;
+let mockSelf: string | null = null;
 jest.mock('@/state/selfIdentity', () => ({
   ...jest.requireActual('@/state/selfIdentity'),
   useSelfUserId: () => mockSelf,
@@ -61,12 +61,12 @@ let server: FakeServer;
 
 async function open(setup: Setup = {}) {
   const { executor = 'cloud', owner = true, contract = '1.8' } = setup;
-  mockSelf = owner ? 8 : 99;
+  mockSelf = owner ? gid(8) : gid(99);
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
   server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   const groups = conversationDetail13.message_groups.map((g) =>
-    setup.answerRanOn === undefined || g.author_participant_id !== 3 ? g : { ...g, meta: { ...g.meta, executed_by: setup.answerRanOn } },
+    setup.answerRanOn === undefined || g.author_participant_id !== gid(3) ? g : { ...g, meta: { ...g.meta, executed_by: setup.answerRanOn } },
   );
   server.on('GET', DETAIL, {
     status: 200,

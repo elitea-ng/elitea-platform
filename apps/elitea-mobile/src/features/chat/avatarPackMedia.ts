@@ -6,6 +6,7 @@ import { noRedirectFetch } from '@/api/noRedirectFetch';
 import { agentMediaFileName, agentMediaFiles, type AgentMediaFiles } from '@/features/chat/agentMediaFiles';
 import { fetchVettedMedia, type VettedMediaType } from '@/features/media/vettedMedia';
 import { base64Of } from '@/theme/brandAssets';
+import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * An agent's avatar pack on mobile (ADR-0050 decision 6, issues 1835 and 1864).
@@ -44,12 +45,11 @@ export function participantAvatarPack(participant: Participant | undefined): Ava
  * Every agent participant's usable pack by participant id, validated once (issue 1883): the thread
  * builds it once per conversation read, not once per avatar per render.
  */
-export function avatarPacksById(participants: readonly Participant[] | undefined): ReadonlyMap<number, AvatarPack> {
-  const packs = new Map<number, AvatarPack>();
+export function avatarPacksById(participants: readonly Participant[] | undefined): ReadonlyMap<ObjectId, AvatarPack> {
+  const packs = new Map<ObjectId, AvatarPack>();
   for (const participant of participants ?? []) {
     const pack = participantAvatarPack(participant);
-    const id = Number(participant.id);
-    if (pack !== undefined && Number.isFinite(id)) packs.set(id, pack);
+    if (pack !== undefined && isObjectId(participant.id)) packs.set(participant.id, pack);
   }
   return packs;
 }

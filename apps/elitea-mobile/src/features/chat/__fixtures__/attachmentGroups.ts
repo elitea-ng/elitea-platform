@@ -1,3 +1,4 @@
+import { gid } from '@/test/ids';
 /**
  * Message groups with files, in the shapes the server writes (client contract
  * 1.1): the transcript list row (ConversationMessage with
@@ -15,11 +16,11 @@ export const PNG_DATA_URL =
 
 export function imageItem(id = 501, order = 1) {
   return {
-    id,
+    id: gid(id),
     item_type: 'attachment_message',
     order_index: order,
     item_details: {
-      id,
+      id: gid(id),
       item_type: 'attachment_message',
       name: `${CONV}/photo-a1b2.jpg`,
       bucket: 'chat-attachments',
@@ -35,11 +36,11 @@ export function imageItem(id = 501, order = 1) {
 
 export function documentItem(id = 502, order = 2, name = 'report-c3d4.pdf') {
   return {
-    id,
+    id: gid(id),
     item_type: 'attachment_message',
     order_index: order,
     item_details: {
-      id,
+      id: gid(id),
       item_type: 'attachment_message',
       name: `${CONV}/${name}`,
       bucket: 'chat-attachments',
@@ -53,22 +54,22 @@ export function documentItem(id = 502, order = 2, name = 'report-c3d4.pdf') {
 /** A conversation-details message group (the thread's read). */
 export function detailsGroup(items: unknown[], text = 'what is in these?') {
   return {
-    id: 40,
+    id: gid(40),
     uuid: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
-    author_participant_id: 1,
+    author_participant_id: gid(1),
     created_at: '2026-10-05 10:00:00',
-    message_items: [{ id: 500, item_type: 'text_message', order_index: 0, item_details: { content: text } }, ...items],
+    message_items: [{ id: gid(500), item_type: 'text_message', order_index: 0, item_details: { content: text } }, ...items],
   };
 }
 
 /** A listConversationMessages row (the delta sync's shape). */
 export function transcriptRow(items: unknown[]) {
   return {
-    id: '40',
+    id: gid(40),
     uid: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
-    conversation_id: '3',
+    conversation_id: gid(3),
     role: 'user',
-    author_participant_id: 1,
+    author_participant_id: gid(1),
     content: 'what is in these?',
     created_at: '2026-10-05T10:00:00Z',
     message_items: items,

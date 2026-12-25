@@ -19,8 +19,8 @@ jest.mock('expo-router', () => ({
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 let mockRows: unknown[] = [];
-const mockDismiss = jest.fn(async (id: number) => {
-  mockRows = mockRows.filter((r) => (r as { id: number }).id !== id);
+const mockDismiss = jest.fn(async (id: string) => {
+  mockRows = mockRows.filter((r) => (r as { id: string }).id !== id);
   return true;
 });
 jest.mock('@/api/queries/notifications', () => {
@@ -51,37 +51,37 @@ it('filters the inbox by type', async () => {
   expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['All, 3', 'Agent finished, 1', 'Mentions, 1', 'Moderation approved, 1']);
   await fireEvent.press(screen.getByTestId('filter-chat_user_mentioned'));
   expect(screen.getByText('Bob Elitea mentioned you')).toBeTruthy();
-  expect(screen.queryByTestId('notification-10')).toBeNull();
+  expect(screen.queryByTestId(`notification-${gid(10)}`)).toBeNull();
   expect(screen.getByTestId('filter-chat_user_mentioned').props.accessibilityState).toMatchObject({ selected: true });
 });
 
 it('dismisses a row through its screen-reader action (the same path as the swipe)', async () => {
   const view = await render(<NotificationsScreen />);
-  const row = within(screen.getByTestId('notification-10')).getByLabelText(/^Agent finished, /);
+  const row = within(screen.getByTestId(`notification-${gid(10)}`)).getByLabelText(/^Agent finished, /);
   expect(row.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Dismiss' }]);
   await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(mockDismiss).toHaveBeenCalledWith(10);
+  expect(mockDismiss).toHaveBeenCalledWith(gid(10));
   await view.rerender(<NotificationsScreen />);
-  expect(screen.queryByTestId('notification-10')).toBeNull();
+  expect(screen.queryByTestId(`notification-${gid(10)}`)).toBeNull();
 });
 
 it('the Dismiss action sits on the element a screen reader focuses, linked or not', async () => {
   await render(<NotificationsScreen />);
   // VoiceOver/TalkBack offer only the focused accessibility element's custom actions, so the
   // action must be on the accessible row itself, not on a non-accessible wrapper around it.
-  const plain = within(screen.getByTestId('notification-10')).getByLabelText(/^Agent finished, /);
+  const plain = within(screen.getByTestId(`notification-${gid(10)}`)).getByLabelText(/^Agent finished, /);
   expect(plain.props.accessible).toBe(true);
   expect(plain.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Dismiss' }]);
   const link = screen.getByRole('link');
   expect(link.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Dismiss' }]);
   await fireEvent(link, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(mockDismiss).toHaveBeenCalledWith(9);
+  expect(mockDismiss).toHaveBeenCalledWith(gid(9));
 });
 
 it('a server before client mockContract 1.3 offers no mockDismiss', async () => {
   mockContract = '1.2';
   await render(<NotificationsScreen />);
-  expect(within(screen.getByTestId('notification-10')).getByLabelText(/^Agent finished, /).props.accessibilityActions).toBeUndefined();
+  expect(within(screen.getByTestId(`notification-${gid(10)}`)).getByLabelText(/^Agent finished, /).props.accessibilityActions).toBeUndefined();
   expect(screen.getByRole('link').props.accessibilityActions).toBeUndefined();
 });
 
@@ -90,7 +90,7 @@ it('falls back to All when the last row of the chosen type is dismissed', async 
   await fireEvent.press(screen.getByTestId('filter-chat_user_mentioned'));
   await fireEvent(screen.getByRole('link'), 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
   await view.rerender(<NotificationsScreen />);
-  expect(screen.getByTestId('notification-10')).toBeTruthy();
+  expect(screen.getByTestId(`notification-${gid(10)}`)).toBeTruthy();
   expect(screen.getByTestId('filter-all').props.accessibilityState).toMatchObject({ selected: true });
 });
 
@@ -126,23 +126,23 @@ it('an empty inbox says you are all caught up', async () => {
 // The RN jest window reports font scale 2, an accessibility size: the row layout switch is on.
 it('at accessibility sizes a row stacks: symbol, age and chevron on top, then the full-width title (S2)', async () => {
   await render(<NotificationsScreen />);
-  const body = screen.getByTestId('notification-10-body');
+  const body = screen.getByTestId(`notification-${gid(10)}-body`);
   expect(StyleSheet.flatten(body.props.style).flexDirection).not.toBe('row');
   const [top, title] = body.children as unknown as { props: { style?: object; children?: unknown } }[];
   expect(StyleSheet.flatten(top.props.style)).toMatchObject({ flexDirection: 'row' });
   // The title is a line of its own, not a column beside the age.
-  expect(within(screen.getByTestId('notification-10-body')).getByText('Agent finished')).toBe(title);
+  expect(within(screen.getByTestId(`notification-${gid(10)}-body`)).getByText('Agent finished')).toBe(title);
 });
 
 it('renders a platform notification that names no project (client contract 1.75, issue 2485)', async () => {
   mockRows = [
     {
-      id: 31, uuid: 'n-31', is_seen: false, project_id: null, scope: 'platform', user_id: 2,
+      id: gid(31), uuid: 'n-31', is_seen: false, project_id: null, scope: 'platform', user_id: gid(2),
       meta: { message: 'Your token ci-deploy-key expires tomorrow.' }, event_type: 'personal_access_token_expiring',
       created_at: '2026-12-06T09:00:00Z', updated_at: null,
     },
   ];
   await render(<NotificationsScreen />);
-  const row = within(screen.getByTestId('notification-31')).getByLabelText(/^Personal access token expiring, /);
+  const row = within(screen.getByTestId(`notification-${gid(31)}`)).getByLabelText(/^Personal access token expiring, /);
   expect(row.props.accessibilityLabel).toContain('Your token ci-deploy-key expires tomorrow.');
 });

@@ -43,7 +43,7 @@ describe('offline send', () => {
     const prepared = prepareTurn({
       projectId: gid(7),
       conversationUuid: UUID,
-      participantId: 2,
+      participantId: gid(2),
       questionId: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
       userInput: 'written offline',
     });
@@ -60,7 +60,7 @@ describe('hand-off of an unanswered live send', () => {
     prepareTurn({
       projectId: gid(7),
       conversationUuid: UUID,
-      participantId: 2,
+      participantId: gid(2),
       questionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
       userInput: 'sent while the workspace hung',
     });

@@ -30,7 +30,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const renderTurn = () =>
-  renderHook(() => useTurn({ projectId: P, conversationRef: '42', conversationUuid: UUID, participantId: 2 }), { wrapper });
+  renderHook(() => useTurn({ projectId: P, conversationRef: '42', conversationUuid: UUID, participantId: gid(2) }), { wrapper });
 
 async function openStore(): Promise<Db> {
   const db = new Db(openNodeSqlite());
@@ -64,7 +64,7 @@ describe('useTurn.send', () => {
     const server = fakeServer();
     globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
     // A: handed off after a lost answer, now in backoff.
-    await enqueue(db, prepareTurn({ projectId: P, conversationUuid: UUID, participantId: 2, questionId: QA, userInput: 'A' }), '42', Date.now(), {
+    await enqueue(db, prepareTurn({ projectId: P, conversationUuid: UUID, participantId: gid(2), questionId: QA, userInput: 'A' }), '42', Date.now(), {
       failedAttempts: 1,
     });
     const drain = jest.spyOn(outboxDrainer, 'drain').mockResolvedValue({ sent: 0, failed: 0, waiting: 2 });
@@ -114,11 +114,11 @@ describe('useTurn.send', () => {
     globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
     const { result } = await renderTurn();
     await act(async () => {
-      await result.current.send('@Anna @Everyone hi', { mentions: { userIds: [42], everyone: true } });
+      await result.current.send('@Anna @Everyone hi', { mentions: { userIds: [gid(42)], everyone: true } });
     });
     // The workspace answered 503, so the turn went to the outbox; the bytes sent are the stored ones.
     const post = server.requests.find((r) => r.method === 'POST');
-    expect(JSON.parse(post!.body!)).toMatchObject({ user_ids: [42], is_mentioning_everyone: true });
+    expect(JSON.parse(post!.body!)).toMatchObject({ user_ids: [gid(42)], is_mentioning_everyone: true });
     const [queued] = await listOutbox(db, P, UUID);
     expect(queued.bodyJson).toBe(post!.body);
   });
@@ -128,7 +128,7 @@ describe('useTurn.send', () => {
     const { result } = await renderTurn();
     let problem: string | null = null;
     await act(async () => {
-      problem = await result.current.send('hi', { mentions: { userIds: Array.from({ length: 65 }, (_, i) => i + 1), everyone: false } });
+      problem = await result.current.send('hi', { mentions: { userIds: Array.from({ length: 65 }, (_, i) => gid(i + 1)), everyone: false } });
     });
     expect(problem).toBe('This message mentions too many people.');
   });
@@ -171,7 +171,7 @@ describe('useTurn settling', () => {
     const traces = ['p', P, 'traces', 42, '34'];
     const conversation = ['p', P, 'conversation', '42'];
     queries!.setQueryData(traces, new Map([[34, [{ id: 'trace-19' }]]]));
-    queries!.setQueryData(conversation, { id: 42 });
+    queries!.setQueryData(conversation, { id: gid(42) });
     const snapshot = { settled: true, turn: { phase: 'done' } };
     const ended = {
       getSnapshot: () => snapshot,
@@ -212,7 +212,7 @@ describe('useTurn.stop', () => {
       // The server stop, then the transcript as the refetch reads it.
       stop: async () => {
         if (typeof groupsAfterStop === 'function') groupsAfterStop(queries!);
-        else queries!.setQueryData(conversation, { id: 42, message_groups: groupsAfterStop });
+        else queries!.setQueryData(conversation, { id: gid(42), message_groups: groupsAfterStop });
         return 'stopped';
       },
     } as unknown as TurnController;
@@ -251,7 +251,7 @@ describe('useTurn.stop', () => {
   }
 
   it('the transcript refetch after the stop failed (5xx, connection lost): nothing is handed back', async () => {
-    queries!.setQueryData(conversation, { id: 42, message_groups: [] });
+    queries!.setQueryData(conversation, { id: gid(42), message_groups: [] });
     streaming((c) => {
       c.getQueryCache().find({ queryKey: conversation })!.setState({ status: 'error', error: new Error('503'), fetchStatus: 'idle' });
     });
@@ -260,14 +260,14 @@ describe('useTurn.stop', () => {
 
   it('the refetch fell back to the device copy: nothing is handed back', async () => {
     streaming((c) => {
-      c.setQueryData(conversation, __markOfflineCopyForTests({ id: 42, message_groups: [] }));
+      c.setQueryData(conversation, __markOfflineCopyForTests({ id: gid(42), message_groups: [] }));
     });
     expect(await stopOutcome()).toEqual({ problem: null, restoreText: null, lostAttachments: [] });
   });
 
   it('the cached transcript predates the stop (no refetch ran): nothing is handed back', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
-    queries!.setQueryData(conversation, { id: 42, message_groups: [] });
+    queries!.setQueryData(conversation, { id: gid(42), message_groups: [] });
     now.mockReturnValue(2_000);
     streaming(() => {});
     expect(await stopOutcome()).toEqual({ problem: null, restoreText: null, lostAttachments: [] });

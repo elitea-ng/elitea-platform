@@ -34,7 +34,7 @@ async function setup() {
   return { db, server, manager, onChanged };
 }
 
-const ids = async (db: Db, sql: string) => (await db.all<{ id: number | string }>(sql)).map((r) => r.id);
+const ids = async (db: Db, sql: string) => (await db.all<{ id: string }>(sql)).map((r) => r.id);
 const requested = (server: FakeServer, prefix: string) =>
   server.requests.filter((r) => r.url.pathname === `/api/v2${prefix}` && r.url.searchParams.get('source') === null).map((r) => r.url.searchParams.get('changes_since'));
 
@@ -57,8 +57,8 @@ describe('SyncManager.syncProject', () => {
 
     expect(await manager.syncProject(gid(7))).toEqual({ conversations: 'ok', transcripts: 2, notifications: 'ok', dropped: false });
     expect(await ids(db, 'SELECT id FROM conversations ORDER BY id')).toEqual([gid(41), gid(42)].sort());
-    expect(await ids(db, 'SELECT id FROM messages ORDER BY rowid')).toEqual([1, 3, 4]);
-    expect(await ids(db, 'SELECT id FROM notifications')).toEqual([9]);
+    expect(await ids(db, 'SELECT id FROM messages ORDER BY rowid')).toEqual([gid(1), gid(3), gid(4)]);
+    expect(await ids(db, 'SELECT id FROM notifications')).toEqual([gid(9)]);
     expect(await db.get('SELECT cursor FROM sync_state WHERE scope = ?', [conversationsScope(gid(7))])).toEqual({ cursor: 'conv-1' });
     expect(await db.get('SELECT cursor FROM sync_state WHERE scope = ?', [messagesScope(gid(7), gid(42))])).toEqual({ cursor: 'm42-1' });
     expect(onChanged).toHaveBeenCalledWith(gid(7));
@@ -104,7 +104,7 @@ describe('SyncManager.syncProject', () => {
     server.on('GET', msgs(42), { status: 200, body: messageDelta([messageRow(4, { content: 'final answer' })], { next: 'm2' }) });
     await manager.syncProject(gid(7));
 
-    const row = await db.get<{ row_json: string }>('SELECT row_json FROM messages WHERE id = 4');
+    const row = await db.get<{ row_json: string }>('SELECT row_json FROM messages WHERE id = ?', [gid(4)]);
     expect(JSON.parse(row?.row_json ?? '{}')).toMatchObject({ content: 'final answer' });
     expect(JSON.parse(row?.row_json ?? '{}').is_streaming).toBeUndefined();
   });
@@ -123,7 +123,7 @@ describe('SyncManager.syncProject', () => {
     server.on('GET', msgs(42), { status: 200, body: messageDelta([messageRow(5)], { next: 'm-done' }) });
     await manager.syncProject(gid(7));
     expect(requested(server, msgs(42)).slice(-1)).toEqual(['m-part']);
-    expect(await ids(db, 'SELECT id FROM messages ORDER BY rowid')).toEqual([3, 5]);
+    expect(await ids(db, 'SELECT id FROM messages ORDER BY rowid')).toEqual([gid(3), gid(5)]);
     expect(await db.get(`SELECT messages_dirty FROM conversations WHERE id = '${gid(42)}'`)).toEqual({ messages_dirty: 0 });
   });
 
@@ -164,8 +164,8 @@ describe('SyncManager.syncProject', () => {
       }),
     });
     await manager.syncProject(gid(7));
-    const rows = await db.all<{ id: number; row_json: string }>('SELECT id, row_json FROM messages');
-    expect(rows.map((r) => r.id)).toEqual([4]);
+    const rows = await db.all<{ id: string; row_json: string }>('SELECT id, row_json FROM messages');
+    expect(rows.map((r) => r.id)).toEqual([gid(4)]);
     expect(JSON.parse(rows[0].row_json)).toMatchObject({ content: 'final answer' });
     expect(JSON.parse(rows[0].row_json).is_streaming).toBeUndefined();
   });
@@ -382,7 +382,7 @@ describe('SyncManager: the Local work list', () => {
     server.on('GET', NOTIF, { status: 200, body: notificationDelta([]) });
     await manager.syncProject(gid(7));
     // Chat delta first, then promoted by the Local work delta; never demoted.
-    const kinds = await db.all<{ id: number; list_kind: string }>('SELECT id, list_kind FROM conversations ORDER BY rowid');
+    const kinds = await db.all<{ id: string; list_kind: string }>('SELECT id, list_kind FROM conversations ORDER BY rowid');
     expect(kinds).toEqual([{ id: gid(41), list_kind: 'chat' }, { id: gid(61), list_kind: 'local_work' }]);
     // The chat delta again (full resync) must neither demote 61 nor sweep it.
     server.on('GET', CONV, { status: 410, body: cursorExpired }, { status: 200, body: conversationDelta([conversationRow(41), conversationRow(61, { name: 'again' })], { next: 'conv-2' }) });
@@ -431,14 +431,14 @@ describe('SyncManager: archived chats (client contract 1.10)', () => {
     await manager.syncProject(gid(7));
     expect((await readConversationRows(db, gid(7), 30, 0)).rows.map((r) => r.id)).toEqual([gid(42)]);
     expect(await searchConversations(db, gid(7), 'budget')).toEqual([]);
-    expect(await ids(db, `SELECT id FROM messages WHERE conversation_id = '${gid(41)}' ORDER BY id`)).toEqual([1, 2]);
+    expect(await ids(db, `SELECT id FROM messages WHERE conversation_id = '${gid(41)}' ORDER BY rowid`)).toEqual([gid(1), gid(2)]);
 
     // Unarchived: back on the list with the transcript it kept; the transcript continues from its cursor.
     server.on('GET', CONV, { status: 200, body: conversationDelta([conversationRow(41, { name: 'Budget plan', is_archived: false })], { next: 'conv-3' }) });
     server.on('GET', msgs(41), { status: 200, body: messageDelta([], { next: 'm41-3' }) });
     await manager.syncProject(gid(7));
     expect((await readConversationRows(db, gid(7), 30, 0)).rows.map((r) => r.id).sort()).toEqual([gid(41), gid(42)].sort());
-    expect(await ids(db, `SELECT id FROM messages WHERE conversation_id = '${gid(41)}' ORDER BY id`)).toEqual([1, 2]);
+    expect(await ids(db, `SELECT id FROM messages WHERE conversation_id = '${gid(41)}' ORDER BY rowid`)).toEqual([gid(1), gid(2)]);
     expect(requested(server, msgs(41))).toEqual(['0', 'm41-1', 'm41-2']);
     expect(archivedParams(server)).toEqual(['include', 'include', 'include']);
   });

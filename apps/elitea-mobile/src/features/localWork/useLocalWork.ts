@@ -72,7 +72,7 @@ export function useLocalWork({
   conversationRef: string;
   detail: ConversationDetail | undefined;
   offlineCopy: boolean;
-  selfUserId: number | null;
+  selfUserId: ObjectId | null;
   notify: (text: string) => void;
   fail: (text: string) => void;
 }): LocalWorkState {
