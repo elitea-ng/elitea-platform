@@ -978,6 +978,11 @@ impl GitCheckpoints {
                 continue;
             }
             let name = self.ref_name(info.seq);
+            if self.reftable().is_some() {
+                // No loose refs, no `packed-refs`: git alone removes the ref.
+                self.prune_reftable(&name, &info.id, info.seq);
+                continue;
+            }
             let packed = match self.prune_loose(info) {
                 Pruned::Busy => continue,
                 // A packed copy under the same name would bring the ref
@@ -995,6 +1000,33 @@ impl GitCheckpoints {
                     "a packed checkpoint ref could not be pruned"
                 );
             }
+        }
+    }
+
+    /// The `reftable` directory of a repository that keeps its refs in the
+    /// reftable format (`git init --ref-format=reftable`), else `None`. Such a
+    /// repository has no loose ref files and no `packed-refs`: the refs and
+    /// their reflogs live in the tables there (#2317).
+    fn reftable(&self) -> Option<PathBuf> {
+        let dir = self.repo.common_dir().join("reftable");
+        dir.is_dir().then_some(dir)
+    }
+
+    /// Remove checkpoint ref `name` from a reftable repository with
+    /// `update-ref -d`, which locks and rewrites the tables itself. The old
+    /// value (`expected`) is given, so a ref that moved since is left alone.
+    /// A failure leaves the ref for the next prune.
+    fn prune_reftable(&self, name: &str, expected: &str, seq: u64) {
+        let Some(tables) = self.reftable() else {
+            return;
+        };
+        let removed =
+            self.repo
+                .git(self.top())
+                .writes(&[tables])
+                .run(&["update-ref", "-d", name, expected]);
+        if let Err(error) = removed {
+            tracing::warn!(checkpoint = seq, %error, "a reftable checkpoint ref could not be pruned");
         }
     }
 
@@ -1211,7 +1243,9 @@ impl GitCheckpoints {
         let commit = self.commit_tree(&tree, &message)?;
         std::fs::create_dir_all(self.refs())
             .map_err(|error| ToolError::io("cannot store the checkpoint", &error))?;
-        self.repo.git(self.top()).writes(&[self.refs()]).run(&[
+        let mut writable = vec![self.refs()];
+        writable.extend(self.reftable());
+        self.repo.git(self.top()).writes(&writable).run(&[
             "update-ref",
             &self.ref_name(seq),
             &commit,
@@ -2280,6 +2314,51 @@ mod tests {
                 assert_eq!(objects, 2, "contents only the kept checkpoints use");
             }
         }
+    }
+
+    /// A reftable repository has no loose refs and no `packed-refs`: pruning
+    /// removes its old checkpoint refs with `update-ref -d` (#2317). Needs
+    /// git 2.45 or later; an older git cannot make such a repository, and the
+    /// test ends there.
+    #[test]
+    fn old_checkpoints_are_pruned_in_a_reftable_repository() {
+        let dir = tempfile::tempdir().expect("dir");
+        let init = Command::new("git")
+            .current_dir(dir.path())
+            .args(["init", "-q", "--ref-format=reftable"])
+            .status();
+        if !init.is_ok_and(|status| status.success()) {
+            return;
+        }
+        std::fs::write(dir.path().join("tracked.txt"), "v1\n").expect("tracked");
+        git(dir.path(), &["add", "-A"]);
+        git(dir.path(), &["commit", "-q", "-m", "init"]);
+        assert!(dir.path().join(".git/reftable").is_dir());
+        let workspace = Workspace::open(dir.path(), &[]).expect("workspace");
+        let data = tempfile::tempdir().expect("data");
+        let checkpoints = Checkpoints::open(&workspace, "s", data.path())
+            .expect("open")
+            .with_limits(CheckpointLimits {
+                keep: 2,
+                ..CheckpointLimits::default()
+            });
+        assert_eq!(checkpoints.kind(), "git");
+        for turn in 0..4 {
+            std::fs::write(dir.path().join("tracked.txt"), format!("turn {turn}\n")).expect("edit");
+            checkpoints.create(&format!("turn {turn}")).expect("create");
+        }
+        let seqs: Vec<u64> = checkpoints
+            .list()
+            .expect("list")
+            .iter()
+            .map(|info| info.seq)
+            .collect();
+        assert_eq!(seqs, [3, 4]);
+        let refs = git(
+            dir.path(),
+            &["for-each-ref", "--format=%(refname)", REF_PREFIX],
+        );
+        assert_eq!(refs.lines().count(), 2, "{refs}");
     }
 
     /// A pruned loose ref goes under git's own `<ref>.lock` protocol: a ref
