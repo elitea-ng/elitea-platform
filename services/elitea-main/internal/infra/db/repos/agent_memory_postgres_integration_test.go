@@ -180,7 +180,7 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 		Kind: agentmemory.KindFact, Content: "nested only fact", Status: agentmemory.StatusActive,
 	})
 	require.NoError(t, err)
-	require.Greater(t, id, int64(0))
+	require.True(t, id.Valid())
 
 	// Only nestedApp sees the entry; rootApp and siblingApp see none.
 	nestedEntries, err := store.ActiveAgentMemory(ctx, project, nestedApp)

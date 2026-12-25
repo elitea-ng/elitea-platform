@@ -495,7 +495,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::uuid`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}

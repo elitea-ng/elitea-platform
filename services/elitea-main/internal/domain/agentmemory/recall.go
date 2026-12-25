@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +16,10 @@ import (
 
 // Candidate is one active entry recall may choose.
 type Candidate struct {
-	ID            int64
+	ID objectids.ObjectID
+	// Seq is the order the entries were made in: the last tie-break of recall.
+	// It is never sent anywhere.
+	Seq           int64
 	Kind          Kind
 	Content       string
 	SubjectUserID objectids.UserID // 0: about nobody
@@ -36,7 +38,7 @@ const RecallPool = 200
 // (not embedded yet) is simply absent. An error means the index could not
 // answer (an embedding or vector outage): the caller recalls by keyword.
 type Ranker interface {
-	Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error)
+	Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[objectids.ObjectID]float32, error)
 }
 
 // Select picks the entries a turn recalls: pinned entries first, then the
@@ -81,7 +83,7 @@ func RankingMatters(candidates []Candidate, present map[objectids.UserID]bool, s
 // similarity, highest first; then the others, by keyword overlap; each tie by
 // recency. With no similarity (nil or empty: the index was down, or holds
 // nothing of this agent) the order is Select's keyword order exactly.
-func SelectRanked(candidates []Candidate, present map[objectids.UserID]bool, input string, settings Settings, similarity map[int64]float32) []Candidate {
+func SelectRanked(candidates []Candidate, present map[objectids.UserID]bool, input string, settings Settings, similarity map[objectids.ObjectID]float32) []Candidate {
 	if !settings.Enabled || settings.MaxEntries <= 0 {
 		return nil
 	}
@@ -120,7 +122,7 @@ func SelectRanked(candidates []Candidate, present map[objectids.UserID]bool, inp
 		if !pool[i].UpdatedAt.Equal(pool[j].UpdatedAt) {
 			return pool[i].UpdatedAt.After(pool[j].UpdatedAt)
 		}
-		return pool[i].ID > pool[j].ID
+		return pool[i].Seq > pool[j].Seq
 	})
 	budget := settings.RecallBytes()
 	selected := make([]Candidate, 0, settings.MaxEntries)
@@ -209,7 +211,7 @@ func Render(entries []Candidate, names map[objectids.UserID]string, tag string) 
 
 // RecalledEntry is one entry a turn recalled, for the run input (#1826).
 type RecalledEntry struct {
-	ID      int64
+	ID      objectids.ObjectID
 	Content string
 }
 
@@ -233,11 +235,11 @@ func RecalledEntries(entries []Candidate) []RecalledEntry {
 func shown(entries []Candidate) []Candidate {
 	kept := entries
 	for i, entry := range entries {
-		if entry.ID <= 0 {
+		if entry.ID.IsZero() {
 			kept = make([]Candidate, 0, len(entries))
 			kept = append(kept, entries[:i]...)
 			for _, rest := range entries[i:] {
-				if rest.ID > 0 {
+				if rest.ID.Valid() {
 					kept = append(kept, rest)
 				}
 			}
@@ -260,7 +262,7 @@ const (
 	MarkTagLength   = 10
 	markTagAlphabet = "abcdefghijklmnopqrstuvwxyz234567"
 	// markTagSeparator joins an entry id and the tag: a middle dot, which
-	// no decimal id contains.
+	// no id contains.
 	markTagSeparator = "·"
 )
 
@@ -318,9 +320,9 @@ func ValidMarkTag(tag string) bool {
 }
 
 // MarkRef is how an entry's mark names it and how a brief cites it:
-// `N·TAG`.
-func MarkRef(id int64, tag string) string {
-	return strconv.FormatInt(id, 10) + markTagSeparator + tag
+// `ID·TAG`.
+func MarkRef(id objectids.ObjectID, tag string) string {
+	return id.String() + markTagSeparator + tag
 }
 
 // Neutralize writes every bracket that opens `memory` (any case) as

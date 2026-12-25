@@ -77,7 +77,7 @@ type Store interface {
 	DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID) error
 	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, applicationID objectids.ApplicationID) error
 	SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, entries []repos.CopiedMemory, action, resource string) (int, error)
-	MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]repos.CopiedMemory, error)
+	MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []objectids.ObjectID) ([]repos.CopiedMemory, error)
 	IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error)
 }
 
@@ -312,7 +312,7 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 type copyBody struct {
 	SourceProjectID     objectids.ProjectID     `json:"source_project_id"`
 	SourceApplicationID objectids.ApplicationID `json:"source_application_id"`
-	EntryIDs            []int64                 `json:"entry_ids"`
+	EntryIDs            []objectids.ObjectID    `json:"entry_ids"`
 }
 
 // CopyMemory copies the entries the person picked from a personal agent's

@@ -28,7 +28,7 @@ func (f *fakeUseCase) Start(_ context.Context, request localturn.StartRequest) (
 	return localturn.StartOutcome{
 		ExecutionID: "0123456789abcdef0123456789abcdef", QuestionID: request.QuestionID,
 		ExpiresAt: time.Unix(0, 0), Created: true,
-		Recall: localturn.MemoryRecall{Text: "recall", Count: 1, IDs: []string{"9"}},
+		Recall: localturn.MemoryRecall{Text: "recall", Count: 1, IDs: []string{"00000000-0000-0000-0000-000000000009"}},
 	}, f.startErr
 }
 

@@ -358,8 +358,8 @@ type LocalWorkReport struct {
 	// MemoriesSaved and MemoriesDeleted are the ids of the person's memories
 	// the turn's memory tools saved and deleted, in call order (#1415).
 	// omitempty keeps the commit digest of a report without them unchanged.
-	MemoriesSaved   []int64 `json:"memories_saved,omitempty"`
-	MemoriesDeleted []int64 `json:"memories_deleted,omitempty"`
+	MemoriesSaved   []objectids.ObjectID `json:"memories_saved,omitempty"`
+	MemoriesDeleted []objectids.ObjectID `json:"memories_deleted,omitempty"`
 	// HostCommands is how many commands ran outside the OS sandbox in a
 	// trusted folder, and Trusted whether the folder was trusted when the
 	// turn ran (ADR-0061 decision 5i, client contract 1.67). omitempty keeps
@@ -908,13 +908,13 @@ type boundedReport struct {
 	CommandsTotal int             `json:"commands_total"`
 	Paths         []string        `json:"paths_touched"`
 	PathsTotal    int             `json:"paths_total"`
-	// The memory ids (at most MaxReportedMemoryIDs each, positive only) and
+	// The memory ids (at most MaxReportedMemoryIDs each) and
 	// how many the client reported.
-	MemoriesSaved        []int64 `json:"memories_saved"`
-	MemoriesSavedTotal   int     `json:"memories_saved_total"`
-	MemoriesDeleted      []int64 `json:"memories_deleted"`
-	MemoriesDeletedTotal int     `json:"memories_deleted_total"`
-	Reported             string  `json:"reported_by"`
+	MemoriesSaved        []objectids.ObjectID `json:"memories_saved"`
+	MemoriesSavedTotal   int                  `json:"memories_saved_total"`
+	MemoriesDeleted      []objectids.ObjectID `json:"memories_deleted"`
+	MemoriesDeletedTotal int                  `json:"memories_deleted_total"`
+	Reported             string               `json:"reported_by"`
 	// HostCommands and Trusted as the client reported them, and
 	// RanOutsideSandbox when HostCommands is above 0: the "Ran outside the
 	// sandbox" marker web and mobile show on the turn (ADR-0061, issue 3069).
@@ -1020,15 +1020,15 @@ func boundReport(report LocalWorkReport) boundedReport {
 	return out
 }
 
-// boundMemoryIDs keeps the first MaxReportedMemoryIDs positive ids; a memory
-// id is a positive row id, so anything else is not one.
-func boundMemoryIDs(ids []int64) []int64 {
-	out := []int64{}
+// boundMemoryIDs keeps the first MaxReportedMemoryIDs ids; the empty GUID names
+// no memory.
+func boundMemoryIDs(ids []objectids.ObjectID) []objectids.ObjectID {
+	out := []objectids.ObjectID{}
 	for _, id := range ids {
 		if len(out) == MaxReportedMemoryIDs {
 			break
 		}
-		if id > 0 {
+		if id.Valid() {
 			out = append(out, id)
 		}
 	}

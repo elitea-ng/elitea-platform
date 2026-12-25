@@ -339,7 +339,7 @@ func (s *AgentHeartbeats) Material(ctx context.Context, agent heartbeat.Agent, b
 SELECT kind, content, written_by_kind = 'person' AND pinned AND kind = 'fact'
 FROM %s.agent_memory_entries
 WHERE application_id = $1 AND status = 'active' AND kind <> 'cursor' AND subject_user_id IS NULL
-ORDER BY pinned DESC, updated_at DESC, id DESC
+ORDER BY pinned DESC, updated_at DESC, seq DESC
 LIMIT $2`, schema), agent.ApplicationID, heartbeat.MaxMemoryEntries+heartbeat.MaxNotes)
 	if err != nil && !undefinedTable(err) {
 		return heartbeat.Material{}, fmt.Errorf("agent heartbeat: read the memory: %w", err)

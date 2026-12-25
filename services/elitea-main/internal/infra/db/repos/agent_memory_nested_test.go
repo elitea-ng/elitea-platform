@@ -370,7 +370,7 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 		t.Fatalf("empty root reasons = %v, want []", got)
 	}
 
-	delegated := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990189), 42, objectids.ApplicationIDFromTestNumber(990188), "active", "exec-1")
+	delegated := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990189), objectids.ObjectIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(990188), "active", "exec-1")
 	delegated.ID = "11111111-1111-4111-8111-111111111111"
 	delegated.Source = "elitea-main/test"
 	if err := delegated.Validate(); err != nil {
@@ -383,7 +383,7 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 		t.Fatalf("delegated actor chain = %v, want [agent:<GUID>]", delegated.ActorChain)
 	}
 
-	rootEvent := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990188), 43, objectids.ApplicationIDFromTestNumber(0), "active", "exec-2")
+	rootEvent := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990188), objectids.ObjectIDFromTestNumber(43), objectids.ApplicationIDFromTestNumber(0), "active", "exec-2")
 	rootEvent.ID = "22222222-2222-4222-8222-222222222222"
 	rootEvent.Source = "elitea-main/test"
 	if err := rootEvent.Validate(); err != nil {

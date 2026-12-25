@@ -285,7 +285,7 @@ func TestCopyMemoryMakesIndependentRows(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	store := proposalStore(t, pool, &now)
-	var ids []int64
+	var ids []objectids.ObjectID
 	rows, err := pool.Query(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind, pinned)
 VALUES ($1, 'fact', 'Uses pnpm', NULL, 'active', 'person', true),
@@ -297,7 +297,7 @@ RETURNING id`, proposalPersonalSrc)
 		t.Fatal(err)
 	}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +317,7 @@ RETURNING id`, proposalPersonalSrc)
 	if err != nil || copied != 1 {
 		t.Fatalf("copied %d %v", copied, err)
 	}
-	var copyID int64
+	var copyID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, proposalTeamCopy).Scan(&copyID); err != nil {
 		t.Fatal(err)
 	}
