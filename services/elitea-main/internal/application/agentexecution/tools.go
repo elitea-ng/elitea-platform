@@ -677,7 +677,7 @@ func freezeCurrentAdhocApplicationReference(
 	agentType, validAgentType := boundedCurrentAgentReferenceString(tool["agent_type"], false)
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
 	authorID, validAuthorID := jsonAnyID[objectids.UserID](tool["author_id"])
-	participantID, validParticipantID := positiveCurrentAgentJSONInteger(tool["participant_id"])
+	participantID, validParticipantID := jsonAnyID[objectids.ParticipantID](tool["participant_id"])
 	toolProjectID, validProjectID := jsonAnyID[objectids.ProjectID](tool["project_id"])
 	settings, validSettings := tool["settings"].(map[string]any)
 	if !validName || !validToolkitName || name != toolkitName || !validDescription ||
@@ -705,7 +705,7 @@ func freezeCurrentAdhocApplicationReference(
 		"name":           name,
 		"description":    description,
 		"author_id":      authorID.String(),
-		"participant_id": participantID,
+		"participant_id": participantID.String(),
 		"project_id":     toolProjectID.String(),
 		"settings": map[string]any{
 			"variables":              []any{},

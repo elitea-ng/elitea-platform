@@ -311,7 +311,7 @@ func (r *RunChainsRepository) RootRequest(ctx context.Context, root string) (str
 	}
 	var text string
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index), '')
+SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), '')
 FROM %[1]s.chat_message_group AS answer
 JOIN %[1]s.chat_message_group AS question ON question.id = answer.reply_to_id
 JOIN %[1]s.chat_message_items AS i ON i.message_group_id = question.id
@@ -361,7 +361,7 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                             'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.seq)
                  FROM %[1]s.chat_message_trace_step AS s
                  WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), '[]'::jsonb),
-       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index)
+       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq)
                  FROM %[1]s.chat_message_items AS i
                  JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
                  WHERE i.message_group_id = g.id), '')

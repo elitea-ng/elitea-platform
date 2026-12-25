@@ -1005,6 +1005,9 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		return conversations.Conversation{}, apierr.BadRequest("Public conversation can not exist in public project")
 	}
 	if conv.FolderID != nil && *conv.FolderID != "" {
+		if _, ok := objectids.Param[objectids.FolderID](*conv.FolderID); !ok {
+			return conversations.Conversation{}, apierr.NotFound("folder not found")
+		}
 		actorID, err := chatauthority.Actor(ctx)
 		if err != nil {
 			return conversations.Conversation{}, err
@@ -1257,7 +1260,7 @@ func collectGroupAttachments(ctx context.Context, q attachmentQuerier, s string,
 		    JOIN %[1]s.chat_message_items other_item ON other_item.id = other.id
 		    WHERE other.bucket = att.bucket AND other.name = att.name
 		      AND other_item.message_group_id <> ALL($1))
-		ORDER BY mi.message_group_id, mi.order_index`, s), groupIDs)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s), groupIDs)
 }
 
 // collectConversationAttachments reports every stored attachment any message in
@@ -1279,7 +1282,7 @@ func collectConversationAttachments(ctx context.Context, q attachmentQuerier, s 
 		    JOIN %[1]s.chat_message_group other_group ON other_group.id = other_item.message_group_id
 		    WHERE other.bucket = att.bucket AND other.name = att.name
 		      AND other_group.conversation_id <> $1)
-		ORDER BY mi.message_group_id, mi.order_index`, s), conversationID)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s), conversationID)
 }
 
 // AttachmentReferenced reports whether any attachment row in the project's
@@ -2337,7 +2340,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 		LEFT JOIN %s.chat_messages_text mt ON mt.id = mi.id
 		LEFT JOIN %s.chat_messages_canvas mc ON mc.id = mi.id
 		WHERE mi.message_group_id = $1
-		ORDER BY mi.order_index ASC`, s, s, s)
+		ORDER BY mi.order_index ASC, mi.seq ASC`, s, s, s)
 
 	rows, err := r.pool.Query(ctx, qi, groupID)
 	if err != nil {
@@ -3158,7 +3161,7 @@ func (r *ConversationsRepo) attachmentItemsByGroup(ctx context.Context, s string
 		FROM %s.chat_message_items mi
 		JOIN %s.chat_messages_attachment ma ON ma.id = mi.id
 		WHERE mi.message_group_id = ANY($1) AND mi.item_type = 'attachment_message'
-		ORDER BY mi.message_group_id, mi.order_index`, s, s)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s, s)
 
 	rows, err := r.pool.Query(ctx, q, groupIDs)
 	if err != nil {
@@ -3222,7 +3225,7 @@ func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, gr
 			LIMIT 1
 		) ver ON true
 		WHERE mi.message_group_id = ANY($1) AND mi.item_type = 'canvas_message'
-		ORDER BY mi.message_group_id, mi.order_index`, s, s, s)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s, s, s)
 
 	rows, err := r.pool.Query(ctx, q, groupIDs)
 	if err != nil {
@@ -3420,7 +3423,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 			LIMIT 1
 		) ver ON true
 		WHERE mi.message_group_id = ANY($1)
-		ORDER BY mi.message_group_id, mi.order_index`, s, s, s, s, s)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s, s, s, s, s)
 
 	// PROPAGATED, not swallowed. `if err == nil { ... }` returned every group
 	// with an empty `message_items` and a 200, which a caller cannot tell from

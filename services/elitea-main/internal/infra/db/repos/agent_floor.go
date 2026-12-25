@@ -523,7 +523,7 @@ WITH peers AS (
     JOIN %[1]s.chat_message_group AS answer ON answer.id = CASE
         WHEN binding.client_message_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN binding.client_message_id::uuid END
     JOIN LATERAL (
-        SELECT string_agg(text.content, E'\n' ORDER BY item.order_index) AS content
+        SELECT string_agg(text.content, E'\n' ORDER BY item.order_index, item.seq) AS content
         FROM %[1]s.chat_message_items AS item
         JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
         WHERE item.message_group_id = answer.id

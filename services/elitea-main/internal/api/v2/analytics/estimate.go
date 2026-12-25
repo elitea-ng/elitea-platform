@@ -835,7 +835,7 @@ WITH calls AS (
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT DISTINCT execution_id FROM calls)
       AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    ORDER BY g.task_id, g.id
+    ORDER BY g.task_id, g.seq
 )
 SELECT agent.application_id,
        ` + nameSelect + `,

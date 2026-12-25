@@ -415,7 +415,7 @@ updated_trace AS (
           ON candidate.message_group_id = selected_group.id
         WHERE candidate.kind = $13
           AND candidate.run_id = $15
-        ORDER BY candidate.id
+        ORDER BY candidate.seq
         LIMIT 1
         FOR UPDATE
     )

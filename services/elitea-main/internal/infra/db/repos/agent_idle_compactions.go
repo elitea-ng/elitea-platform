@@ -882,7 +882,7 @@ func (r *AgentIdleCompactionsRepository) LatestAgentContexts(ctx context.Context
 WITH conversation AS (
     SELECT id FROM %[1]s.chat_conversations WHERE id = $1::uuid
 ), agents AS (
-    SELECT DISTINCT participant.id
+    SELECT DISTINCT participant.id, participant.seq
     FROM %[1]s.chat_participant_mapping AS mapping
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     JOIN conversation ON conversation.id = mapping.conversation_id
@@ -919,7 +919,7 @@ LEFT JOIN LATERAL (
     ORDER BY row.updated_at DESC, row.id DESC
     LIMIT 1
 ) AS idle ON TRUE
-ORDER BY agents.id`, schema), conversationUUID, projectID)
+ORDER BY agents.seq`, schema), conversationUUID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("idle compaction: read the agents' context: %w", err)
 	}

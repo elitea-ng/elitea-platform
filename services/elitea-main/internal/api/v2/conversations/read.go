@@ -7,9 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -92,23 +90,16 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 	}
 	messageID := ""
 	if value, present := body["message_id"]; present && value != nil {
-		switch typed := value.(type) {
-		case string:
-			if typed == "" {
-				apierr.Write(w, apierr.NotFound("message not found"))
-				return
-			}
-			messageID = typed
-		case float64:
-			if typed != math.Trunc(typed) || typed <= 0 || typed > math.MaxInt32 {
-				apierr.Write(w, apierr.NotFound("message not found"))
-				return
-			}
-			messageID = strconv.FormatInt(int64(typed), 10)
-		default:
+		text, ok := value.(string)
+		if !ok {
 			apierr.Write(w, apierr.BadRequest("message_id must be a string"))
 			return
 		}
+		if text == "" {
+			apierr.Write(w, apierr.NotFound("message not found"))
+			return
+		}
+		messageID = text
 	}
 
 	state, err := marker.MarkConversationRead(r.Context(), projectID, conversationID, messageID)

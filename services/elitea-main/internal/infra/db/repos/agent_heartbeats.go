@@ -396,7 +396,7 @@ WITH agent_conversations AS (
 ), recent AS (
     SELECT conversation.name, author.entity_name, author.entity_meta, author.meta::jsonb AS author_meta,
            message.created_at, message.seq,
-           (SELECT string_agg(text.content, E'\n' ORDER BY item.order_index)
+           (SELECT string_agg(text.content, E'\n' ORDER BY item.order_index, item.seq)
             FROM %[1]s.chat_message_items AS item
             JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
             WHERE item.message_group_id = message.id) AS content

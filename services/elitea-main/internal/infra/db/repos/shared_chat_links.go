@@ -316,7 +316,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		LEFT JOIN %s.chat_messages_text mt ON mt.id = mi.id
 		LEFT JOIN %s.chat_messages_attachment ma ON ma.id = mi.id
 		WHERE mi.message_group_id = ANY($1)
-		ORDER BY mi.message_group_id, mi.order_index`, s, s, s)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s, s, s)
 
 	itemRows, err := r.pool.Query(ctx, itemQ, ids)
 	if err != nil {

@@ -415,7 +415,7 @@ JOIN LATERAL (
     FROM %[1]s.chat_participant_mapping AS mapping
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     WHERE mapping.conversation_id = conversation.id AND participant.entity_name IN ('application', 'dummy')
-    ORDER BY (participant.entity_name = 'application') DESC, participant.id
+    ORDER BY (participant.entity_name = 'application') DESC, participant.seq
     LIMIT 1
 ) AS answering ON TRUE
 WHERE conversation.id = $1::uuid
