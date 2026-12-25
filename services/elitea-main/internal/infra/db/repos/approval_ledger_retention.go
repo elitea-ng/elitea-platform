@@ -77,7 +77,7 @@ func deleteRunApprovals(ctx context.Context, tx ApprovalLedgerExecer, runID stri
 // actor_kind 'erased' with no person. The row stays (it is the run's evidence
 // and follows the run's retention); only the person goes. A row written before
 // the switch to GUIDs names the person by the old number, which is the seq of
-// the account, so the accounts must still exist. A person an active `user`
+// the account: only for such rows the account must still exist. A person an active `user`
 // legal hold names is skipped: the hold defers the erasure, as it defers the
 // signal ledger's, and the step_record pass erases them once the last such hold
 // is released (EraseReleasedApprovalActors). One statement covers every person.
@@ -95,9 +95,11 @@ func EraseApprovalActors(ctx context.Context, tx ApprovalLedgerExecer, userIDs [
 	}
 	var people approvalActors
 	if err := tx.QueryRow(ctx, `
-SELECT coalesce(array_agg(u.id::text), '{}'), coalesce(array_agg(u.seq::bigint), '{}')
-  FROM public.auth_core__user AS u
- WHERE u.id = ANY ($1::uuid[]) AND NOT elitea_runtime.approval_ledger_user_held(u.id)`, userIDs).
+SELECT coalesce(array_agg(person.id::text), '{}'),
+       coalesce(array_agg(u.seq::bigint) FILTER (WHERE u.seq IS NOT NULL), '{}')
+  FROM unnest($1::uuid[]) AS person(id)
+  LEFT JOIN public.auth_core__user AS u ON u.id = person.id
+ WHERE NOT elitea_runtime.approval_ledger_user_held(person.id)`, userIDs).
 		Scan(&people.guids, &people.numbers); err != nil {
 		return 0, fmt.Errorf("erase approval actors: people: %w", err)
 	}

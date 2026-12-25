@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -677,16 +678,14 @@ var _ configurationapp.CurrentConfigurationTypesRepository = (*CurrentConfigurat
 // currentConfigurationViewerID is the one place the "no viewer" sentinel is
 // spelled.
 //
-// The queries take a plain integer because a NULL parameter would make every
-// comparison in the visibility predicate NULL, which reads as false and would
-// hide the whole project page rather than widen it. 0 is not a user id (the
-// column is a positive identity), so it is unambiguous, and a NEGATIVE or
-// out-of-range value cannot reach here: the filter's ViewerID is written from
-// an authenticated principal's own id. A viewer id of 0 leaves the page
-// unrestricted, which is what an absent viewer means (#922).
-func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) objectids.UserID {
-	if filter.ViewerID == nil || !filter.ViewerID.Valid() {
-		return objectids.UserID{}
+// The queries read the nil GUID as "no viewer": a NULL parameter would make
+// every comparison in the visibility predicate NULL, which reads as false and
+// would hide the whole project page rather than widen it. The nil GUID is no
+// user, and the filter's ViewerID is written from an authenticated principal's
+// own id. No viewer leaves the page unrestricted (#922).
+func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) pgtype.UUID {
+	if filter.ViewerID == nil {
+		return pgtype.UUID{Valid: true}
 	}
-	return *filter.ViewerID
+	return pgtype.UUID{Bytes: *filter.ViewerID, Valid: true}
 }

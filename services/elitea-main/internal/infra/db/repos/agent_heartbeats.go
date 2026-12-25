@@ -120,7 +120,7 @@ func (s *AgentHeartbeats) SetProjectEnabled(ctx context.Context, projectID objec
 	}
 	_, err = s.pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.project_proactivity_settings (id, proactive_agents_enabled, updated_by)
-VALUES (1, $1, NULLIF($2, 0))
+VALUES (1, $1, NULLIF($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 ON CONFLICT (id) DO UPDATE SET proactive_agents_enabled = EXCLUDED.proactive_agents_enabled,
     updated_by = EXCLUDED.updated_by, updated_at = clock_timestamp()`, schema), enabled, actorID)
 	if err != nil {
@@ -847,7 +847,7 @@ func (s *AgentHeartbeats) SaveHeartbeatSettings(ctx context.Context, projectID o
 	_, err = s.pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.agent_heartbeat_settings
     (application_id, enabled, owner_user_id, mandate_id, updated_by, next_wake_at)
-VALUES ($1, $2, $3, $4::uuid, NULLIF($6, 0), clock_timestamp())
+VALUES ($1, $2, $3, $4::uuid, NULLIF($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid), clock_timestamp())
 ON CONFLICT (application_id) DO UPDATE SET
     enabled = EXCLUDED.enabled,
     owner_user_id = EXCLUDED.owner_user_id,

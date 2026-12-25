@@ -22,16 +22,16 @@ WHERE project_id = $1
   AND ($5::text = '' OR label ILIKE ('%' || $5::text || '%'))
   -- Visibility. A row that is not ` + "`" + `shared` + "`" + ` belongs to the member who created
   -- it: ` + "`" + `shared` + "`" + ` is an ACL on the LIST read, not only a hint for how a later
-  -- reference resolves (#922). viewer_id = 0 means "no viewer was supplied"
+  -- reference resolves (#922). the nil viewer_id means "no viewer was supplied"
   -- and keeps the unrestricted project page for a service-internal read; a
   -- row with no author cannot be attributed to anybody and stays visible,
   -- which is the shape the seeds write (author_id NULL, legacy
   -- ` + "`" + `environment_settings_seed.py` + "`" + `).
   AND (
       configuration.shared = true
-      OR $6 = 0
+      OR $6::uuid = '00000000-0000-0000-0000-000000000000'::uuid
       OR configuration.author_id IS NULL
-      OR configuration.author_id = $6
+      OR configuration.author_id = $6::uuid
   )
 `
 
@@ -41,7 +41,7 @@ type CountCurrentConfigurationsParams struct {
 	Types      []string            `db:"types" json:"types"`
 	Sections   []string            `db:"sections" json:"sections"`
 	LabelQuery string              `db:"label_query" json:"label_query"`
-	ViewerID   interface{}         `db:"viewer_id" json:"viewer_id"`
+	ViewerID   pgtype.UUID         `db:"viewer_id" json:"viewer_id"`
 }
 
 func (q *Queries) CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error) {
@@ -644,9 +644,9 @@ WHERE configuration.project_id = $1
   -- identical or the page total stops describing the page (#922).
   AND (
       configuration.shared = true
-      OR $6 = 0
+      OR $6::uuid = '00000000-0000-0000-0000-000000000000'::uuid
       OR configuration.author_id IS NULL
-      OR configuration.author_id = $6
+      OR configuration.author_id = $6::uuid
   )
 ORDER BY
   (social_pins.id IS NOT NULL) DESC,
@@ -694,7 +694,7 @@ type ListCurrentConfigurationsParams struct {
 	Types      []string             `db:"types" json:"types"`
 	Sections   []string             `db:"sections" json:"sections"`
 	LabelQuery string               `db:"label_query" json:"label_query"`
-	ViewerID   interface{}          `db:"viewer_id" json:"viewer_id"`
+	ViewerID   pgtype.UUID          `db:"viewer_id" json:"viewer_id"`
 	SortOrder  string               `db:"sort_order" json:"sort_order"`
 	SortBy     string               `db:"sort_by" json:"sort_by"`
 	OffsetRows int32                `db:"offset_rows" json:"offset_rows"`

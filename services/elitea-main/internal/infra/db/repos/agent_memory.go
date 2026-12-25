@@ -804,7 +804,7 @@ func (s *AgentMemory) InsertAgentMemory(ctx context.Context, run storage.AgentMe
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.agent_memory_entries
     (application_id, kind, content, subject_user_id, status, conversation_uuid, message_id, execution_id, written_by_kind)
-VALUES ($1, $2, $3, NULLIF($4, 0), $5, $6::uuid, NULLIF($7, ''), NULLIF($8, ''), 'agent')
+VALUES ($1, $2, $3, NULLIF($4::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $5, $6::uuid, NULLIF($7, ''), NULLIF($8, ''), 'agent')
 RETURNING id`, schema),
 			run.ApplicationID, string(write.Kind), write.Content, write.SubjectUserID, string(write.Status),
 			run.ConversationUUID, run.MessageID, run.ExecutionID).Scan(&id); err != nil {
