@@ -1,0 +1,3 @@
+./internal/api/v2/toolkits
+./internal/api/v2/configurations
+./internal/application/configurations
