@@ -1,0 +1,12 @@
+./internal/domain/codeplatform
+./internal/domain/delegationgrant
+./internal/domain/execution
+./internal/domain/executioninterrupt
+./internal/domain/mandate
+./internal/domain/retention
+./internal/domain/runtime/securitycontext
+./internal/domain/toolkits
+./internal/governedmcp
+./internal/infra/db/chatactivity
+./internal/infra/egress
+./internal/infra/identity/entra/agentid
