@@ -1,0 +1,8 @@
+./internal/api
+./internal/api/v2/folders
+./internal/api/v2/conversationskills
+./internal/api/v2/security
+./internal/audit
+./internal/api/v2/eliteacore
+./internal/adminaccess
+./migrations
