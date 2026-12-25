@@ -83,7 +83,7 @@ const (
 
 type loadGateThread struct {
 	thread  workspacestore.Thread
-	owner   int64
+	owner   objectids.UserID
 	content []byte
 }
 

@@ -337,7 +337,7 @@ func (discardRecorder) Record(context.Context, audit.Event) {}
 
 type noCanceller struct{}
 
-func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, int64, string) error {
+func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, objectids.UserID, string) error {
 	return errors.New("the cloud turn simulator cannot cancel a turn")
 }
 
@@ -442,7 +442,7 @@ RETURNING id, created_at`, schema), uuid.NewString(), userID, conversationID, an
 		return "", err
 	}
 	answer := uuid.NewString()
-	var answerID int64
+	var answerID objectids.MessageID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
     (id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
