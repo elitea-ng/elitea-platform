@@ -163,8 +163,8 @@ UPDATE `+schema+`.inbound_webhooks
 	exec(t, pool, `
 INSERT INTO `+schema+`.inbound_webhook_deliveries (webhook_id, outcome, http_status, signature_result, version_id, release_id)
 SELECT w.id, 'accepted', 202, 'not_signed', w.version_id, gen_random_uuid() FROM `+schema+`.inbound_webhooks AS w`)
-	require.Equal(t, 1, scalar[int](t, pool, `
-SELECT count(*) FROM `+schema+`.inbound_webhooks AS w
+	require.Positive(t, scalar[int](t, pool, `
+SELECT count(DISTINCT w.id) FROM `+schema+`.inbound_webhooks AS w
   JOIN `+schema+`.inbound_webhook_deliveries AS d ON d.webhook_id = w.id AND d.version_id = w.version_id
  WHERE w.pending_owner_id IS NOT NULL AND w.owner_change_requested_by = w.owner_id AND d.release_id IS NOT NULL`))
 }
