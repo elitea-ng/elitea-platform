@@ -56,15 +56,29 @@ func (h *Handler) VoidWebhookGrants(
 	return nil
 }
 
+// voidGrant lapses the grant of a webhook after a change to the webhook, and
+// logs a failure. The delivery check (webhook_grant_admit.go) judges every
+// run again, so a failure here never lets a run use a grant that no longer
+// holds; it only leaves the row to the next delivery or the sweep to end.
+func (h *Handler) voidGrant(ctx context.Context, projectID objectids.ProjectID, webhookID uuid.UUID, reason string) {
+	if err := h.VoidWebhookGrants(context.WithoutCancel(ctx), projectID, webhookID, reason); err != nil {
+		h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "reason", reason, "err", err)
+	}
+}
+
 // afterGrantsEnded writes the audit row of each lapsed grant and tells its
 // owner. A failure of either is logged: the grant has ended, and nothing here
 // may bring it back.
 func (h *Handler) afterGrantsEnded(ctx context.Context, lapsed []repos.LapsedWebhookGrant) {
 	ctx = context.WithoutCancel(ctx)
+	ids := make([]string, 0, len(lapsed))
 	for _, item := range lapsed {
 		h.recordGrantEvent(ctx, webhookActionGrantLapsed, item.ProjectID, item.Grant)
 		h.notifyGrantEnded(ctx, item.ProjectID, item.Grant)
+		ids = append(ids, item.Grant.ID.String())
 	}
+	// A run that started under the grant stops with it.
+	h.stopGrantRuns(ctx, objectids.ProjectID{}, ids)
 }
 
 // recordGrantEvent writes the audit row of a grant event that has no request
@@ -112,6 +126,7 @@ func grantEndedMessage(name, reason string) string {
 		repos.WebhookGrantLapseProjectOff:     "webhook grants were turned off in the project",
 		repos.WebhookGrantLapseAgentSuspended: "the agent was suspended",
 		repos.WebhookGrantLapseMandateEnded:   "the mandate of the webhook ended",
+		repos.WebhookGrantLapsePolicyChanged:  "a rule of the platform now requires a person to approve one of its tools",
 	}[reason]
 	if text == "" {
 		text = "it was ended"

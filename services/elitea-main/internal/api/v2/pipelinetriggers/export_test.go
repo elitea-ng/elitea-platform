@@ -104,3 +104,31 @@ func (h *Handler) RecordDeliveriesForTest(ctx context.Context, project objectids
 func (h *Handler) EndOneOverlapForTest(ctx context.Context, schema, id string) (bool, error) {
 	return h.endOneOverlap(ctx, schema, id)
 }
+
+// GrantHoldsForTest reads the active grant of a webhook and says why it no
+// longer holds: the lapse reason and true, ("", false) when it holds, or
+// ("check_failed", false) when the check could not be made.
+func (h *Handler) GrantHoldsForTest(ctx context.Context, projectID objectids.ProjectID, webhookID string) (string, bool) {
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		return "check_failed", false
+	}
+	id, ok := parseWebhookID(webhookID)
+	if !ok {
+		return "check_failed", false
+	}
+	stored, err := h.grantStore.Active(ctx, projectID, id)
+	if err != nil {
+		return "check_failed", false
+	}
+	return h.grantLapseReason(ctx, schema, projectID, id, stored)
+}
+
+// GrantDigestForTest is the digest of the tool set of a version, as the grant
+// stores it.
+func (h *Handler) GrantDigestForTest(
+	ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
+) (string, error) {
+	return h.versionToolDigest(ctx, projectID, applicationID, versionID)
+}

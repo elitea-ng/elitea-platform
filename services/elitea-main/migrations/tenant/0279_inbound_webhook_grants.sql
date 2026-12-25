@@ -81,6 +81,7 @@ BEGIN
             state            varchar(16) NOT NULL DEFAULT 'active',
             lapse_reason     varchar(32),
             expires_at       timestamptz NOT NULL,
+            secret_rotated_at timestamptz NOT NULL,
             max_runs_per_hour integer NOT NULL,
             max_uses_per_day  integer NOT NULL,
             max_spend_per_day numeric(18, 4) NOT NULL DEFAULT 0,
@@ -151,6 +152,8 @@ $$;
 
 COMMENT ON TABLE inbound_webhook_grants IS
     'A grant of "run without asking" (ADR-0069 decision 14): the named tools of a webhook that run without a person, until it lapses, expires or is withdrawn. At most one is active for a binding.';
+COMMENT ON COLUMN inbound_webhook_grants.secret_rotated_at IS
+    'The rotated_at of the webhook secret the grant was made under. A secret with another rotated_at is a changed secret, and the grant lapses.';
 COMMENT ON COLUMN inbound_webhook_grants.tool_set_digest IS
     'The digest of the tool set of the bound version when the grant was made (delegationgrant.GrantSet.Digest). Checked at each delivery.';
 COMMENT ON COLUMN pipeline_trigger_deliveries.retain_until IS

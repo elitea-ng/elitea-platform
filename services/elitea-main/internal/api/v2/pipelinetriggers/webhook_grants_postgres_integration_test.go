@@ -58,7 +58,7 @@ func (h *harness) grantFor(t *testing.T, hook seededWebhook) repos.WebhookGrant 
 	grant, err := store.Create(context.Background(), repos.NewWebhookGrant{
 		ProjectID: grantProject, WebhookID: id, VersionID: hook.version, OwnerID: ownerUserID, CreatedBy: ownerUserID,
 		Tools:         []repos.WebhookGrantTool{{ToolkitName: "github", ToolName: "create_issue", Category: "write"}},
-		ToolSetDigest: "sha256:test", ExpiresAt: time.Now().Add(48 * time.Hour),
+		ToolSetDigest: "sha256:test", ExpiresAt: time.Now().Add(48 * time.Hour), SecretRotatedAt: time.Now(),
 	})
 	if err != nil {
 		t.Fatalf("create a grant: %v", err)

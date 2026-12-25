@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -561,6 +562,7 @@ func (h *Handler) RevokeWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "revoke a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseRevoked)
 	h.removeRevokedSecrets(r.Context(), route.schema, hook.ID)
 	h.annotateWebhook(r, webhookActionRevoke, revoked, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, revoked)
@@ -637,6 +639,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "move a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseVersionMoved)
 	h.annotateWebhook(r, webhookActionMove, moved, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, moved)
 }
