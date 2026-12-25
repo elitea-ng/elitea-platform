@@ -168,13 +168,13 @@ func TestCheckTierChange(t *testing.T) {
 }
 
 func TestCheckGate(t *testing.T) {
-	if err := CheckGate(0, GateResult{State: GateFailed}, false); err != nil {
+	if err := CheckGate(objectids.ObjectID{}, GateResult{State: GateFailed}, false); err != nil {
 		t.Fatalf("no gate: %v", err)
 	}
-	if got := refusalCode(t, CheckGate(4, GateResult{State: GatePending}, false)); got != GatePendingCode {
+	if got := refusalCode(t, CheckGate(objectids.V4FromTestNumber[objectids.ObjectID](4), GateResult{State: GatePending}, false)); got != GatePendingCode {
 		t.Fatalf("pending: %q", got)
 	}
-	err := CheckGate(4, GateResult{State: GateFailed, Failures: []string{"case refund-policy"}}, false)
+	err := CheckGate(objectids.V4FromTestNumber[objectids.ObjectID](4), GateResult{State: GateFailed, Failures: []string{"case refund-policy"}}, false)
 	refusal, _ := AsRefusal(err)
 	if refusal == nil || refusal.Code != GateFailedCode || refusal.Status() != http.StatusConflict {
 		t.Fatalf("failed: %v", err)
@@ -182,10 +182,10 @@ func TestCheckGate(t *testing.T) {
 	if failures, _ := refusal.Body()["failures"].([]string); len(failures) != 1 {
 		t.Fatalf("failures not in the body: %v", refusal.Body())
 	}
-	if err := CheckGate(4, GateResult{State: GateFailed}, true); err != nil {
+	if err := CheckGate(objectids.V4FromTestNumber[objectids.ObjectID](4), GateResult{State: GateFailed}, true); err != nil {
 		t.Fatalf("overridden: %v", err)
 	}
-	if err := CheckGate(4, GateResult{State: GatePassed}, false); err != nil {
+	if err := CheckGate(objectids.V4FromTestNumber[objectids.ObjectID](4), GateResult{State: GatePassed}, false); err != nil {
 		t.Fatalf("passed: %v", err)
 	}
 }

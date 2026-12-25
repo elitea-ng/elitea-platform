@@ -514,7 +514,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_rando
 	if fmt.Sprintf("%+v", detail) != strings.ReplaceAll(fmt.Sprintf("%+v", detail), text, "") {
 		t.Fatalf("the figures carry the text: %+v", detail)
 	}
-	got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3)
+	got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, objectids.V4FromTestNumber[objectids.ObjectID](3))
 	if err != nil || got.Rationale != text {
 		t.Fatalf("text = %+v err = %v", got, err)
 	}
@@ -524,7 +524,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_rando
 			return err
 		},
 		"another agent's turn": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row.ID, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row.ID, turnID, objectids.V4FromTestNumber[objectids.ObjectID](3))
 			return err
 		},
 		"another project": func() error {
@@ -532,11 +532,11 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_rando
 			return err
 		},
 		"another project's turn": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, objectids.V4FromTestNumber[objectids.ObjectID](3))
 			return err
 		},
 		"a turn of another run": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID+99, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID+99, turnID, objectids.V4FromTestNumber[objectids.ObjectID](3))
 			return err
 		},
 	} {
@@ -547,12 +547,12 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_rando
 	// A consent that was withdrawn and granted again is a new consent: the text
 	// of a run made under the old one is not served, whatever the sweeper has
 	// done yet.
-	if _, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 4); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
+	if _, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, objectids.V4FromTestNumber[objectids.ObjectID](4)); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
 		t.Fatalf("the text of a run under an earlier consent was served: err = %v", err)
 	}
 	// Erased text reads as nothing.
 	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
-	if got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3); err != nil || got.Rationale != "" {
+	if got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, objectids.V4FromTestNumber[objectids.ObjectID](3)); err != nil || got.Rationale != "" {
 		t.Fatalf("erased text = %+v err = %v", got, err)
 	}
 	if detail, _ := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID); detail.Turns[0].HasText {
@@ -619,7 +619,7 @@ func TestAnAbandonedRunIsEndedAndItsAgentCanRunAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	started, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
-		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 3, Actor: objectids.UserIDFromTestNumber(7),
+		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](3), Actor: objectids.UserIDFromTestNumber(7),
 		Want: 50, DailyCap: 500, Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
 	})
 	if err != nil {

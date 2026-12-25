@@ -180,7 +180,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 	settings := onSettings()
 	settings.settings.Caps.MinTurns = 3
 	settings.settings.Caps.MaxJudgedTurnsPerProjectPerDay = 500
-	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
+	consents := &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
 	gate, err := NewGate(settings, consents)
 	if err != nil {
 		t.Fatal(err)
@@ -504,7 +504,7 @@ func TestTheReadIsAuditedFirstAndNothingIsReadWithoutTheEvent(t *testing.T) {
 	if len(f.auditor.reads) != 1 || f.auditor.readsAtAudit != 0 {
 		t.Fatalf("events %+v, reads before the event %d", f.auditor.reads, f.auditor.readsAtAudit)
 	}
-	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: ModeHistory}) {
+	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: objectids.UserIDFromTestNumber(7), ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](3), Mode: ModeHistory}) {
 		t.Fatalf("event = %+v", got)
 	}
 

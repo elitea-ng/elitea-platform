@@ -27,7 +27,7 @@ type fakeService struct {
 func (f *fakeService) List(context.Context, objectids.ProjectID, objectids.ApplicationID, bool) ([]appgrants.View, error) {
 	return []appgrants.View{f.view}, f.err
 }
-func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (appgrants.View, error) {
+func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID) (appgrants.View, error) {
 	if f.err == dg.ErrGoverned { // the refusal is the approve route's, the read still works
 		return f.view, nil
 	}
@@ -36,12 +36,12 @@ func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.Applic
 func (f *fakeService) Propose(context.Context, appgrants.ProposeRequest) (appgrants.View, error) {
 	return f.view, f.err
 }
-func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, _ objectids.UserID, choose []dg.Item) (appgrants.View, error) {
+func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ objectids.ObjectID, _ objectids.UserID, choose []dg.Item) (appgrants.View, error) {
 	f.approves++
 	f.approve = choose
 	return f.view, f.err
 }
-func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, objectids.UserID) (appgrants.View, error) {
+func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID, objectids.UserID) (appgrants.View, error) {
 	return f.view, f.err
 }
 func (f *fakeService) Preview(context.Context, appgrants.PreviewRequest) (appgrants.Preview, error) {
@@ -66,7 +66,7 @@ func serve(t *testing.T, f Service, method, target, body string) *httptest.Respo
 }
 
 func grantView() appgrants.View {
-	return appgrants.View{Grant: dg.Grant{ID: 3, ProjectID: objectids.ProjectIDFromTestNumber(1), Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(2), CalleeEntityID: objectids.ApplicationIDFromTestNumber(1), Kind: dg.EdgeSubAgent}, State: dg.StatePending}}
+	return appgrants.View{Grant: dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), ProjectID: objectids.ProjectIDFromTestNumber(1), Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(2), CalleeEntityID: objectids.ApplicationIDFromTestNumber(1), Kind: dg.EdgeSubAgent}, State: dg.StatePending}}
 }
 
 func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
@@ -120,7 +120,7 @@ func TestApproveTakesTheChosenItemsAndPointsAGovernedGrantAtItsChangeRequest(t *
 	}
 
 	governed := grantView()
-	governed.ChangeRequestID = 77
+	governed.ChangeRequestID = objectids.V4FromTestNumber[objectids.ObjectID](77)
 	gf := &fakeService{err: dg.ErrGoverned, view: governed}
 	rec := serve(t, gf, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", "")
 	var out map[string]any
@@ -144,14 +144,14 @@ func (k *knownAgents) List(_ context.Context, _ objectids.ProjectID, caller obje
 	return []appgrants.View{k.view}, nil
 }
 
-func (k *knownAgents) Get(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64) (appgrants.View, error) {
+func (k *knownAgents) Get(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ objectids.ObjectID) (appgrants.View, error) {
 	if caller != k.known {
 		return appgrants.View{}, dg.ErrNotFound
 	}
 	return k.view, nil
 }
 
-func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64, _ objectids.UserID) (appgrants.View, error) {
+func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ objectids.ObjectID, _ objectids.UserID) (appgrants.View, error) {
 	if caller != k.known {
 		return appgrants.View{}, dg.ErrNotFound
 	}

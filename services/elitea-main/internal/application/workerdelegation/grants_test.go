@@ -258,13 +258,13 @@ func (s *graphGrantSourceStub) ReachableApplicationCallees(_ context.Context, pr
 	return out, nil
 }
 
-func collectGrantIDs(t *testing.T, r *Resolver) []uint64 {
+func collectGrantIDs(t *testing.T, r *Resolver) []string {
 	t.Helper()
 	policy, err := r.WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil {
 		t.Fatalf("WorkerDelegationPolicy: policy=%v err=%v", policy, err)
 	}
-	ids := make([]uint64, 0, len(policy.GetGrants()))
+	ids := make([]string, 0, len(policy.GetGrants()))
 	for _, g := range policy.GetGrants() {
 		ids = append(ids, g.GetGrantId())
 	}
@@ -298,7 +298,7 @@ func TestClosureGrantsWalksThreeHopGraphWithoutHop1Grant(t *testing.T) {
 		r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(10)+`}`), nil)
 		r.WithGrants(source, true)
 		ids := collectGrantIDs(t, r)
-		if !slices.Equal(ids, []uint64{300}) {
+		if !slices.Equal(ids, []string{gid(300).String()}) {
 			t.Fatalf("3-hop grant ids = %v, want [300]", ids)
 		}
 	})
@@ -323,7 +323,7 @@ func TestClosureGrantsWalksThreeHopGraphWithoutHop1Grant(t *testing.T) {
 		r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(10)+`}`), nil)
 		r.WithGrants(source, true)
 		ids := collectGrantIDs(t, r)
-		if !slices.Equal(ids, []uint64{200, 300}) {
+		if !slices.Equal(ids, []string{gid(200).String(), gid(300).String()}) {
 			t.Fatalf("hop2+hop3 grant ids = %v, want [200 300]", ids)
 		}
 	})
@@ -346,7 +346,7 @@ func TestClosureGrantsWalksThreeHopGraphWithoutHop1Grant(t *testing.T) {
 		r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), input, nil)
 		r.WithGrants(source, true)
 		ids := collectGrantIDs(t, r)
-		if !slices.Equal(ids, []uint64{301}) {
+		if !slices.Equal(ids, []string{gid(301).String()}) {
 			t.Fatalf("frozen-input seeded 3-hop grant ids = %v, want [301]", ids)
 		}
 	})
@@ -372,7 +372,7 @@ func TestClosureGrantsHandlesCyclesWithoutLoopingOrDuplicates(t *testing.T) {
 	r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(1)+`}`), nil)
 	r.WithGrants(source, true)
 	ids := collectGrantIDs(t, r)
-	if !slices.Equal(ids, []uint64{31, 32}) {
+	if !slices.Equal(ids, []string{gid(31).String(), gid(32).String()}) {
 		t.Fatalf("cycle grant ids = %v, want [31 32]", ids)
 	}
 	if source.calls > 4 {
@@ -406,7 +406,7 @@ func TestClosureGrantsEnforcesDepthAndNodeBounds(t *testing.T) {
 		r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(1)+`}`), nil)
 		r.WithGrants(source, true)
 		ids := collectGrantIDs(t, r)
-		if !slices.Equal(ids, []uint64{1600}) {
+		if !slices.Equal(ids, []string{gid(1600).String()}) {
 			t.Fatalf("depth bound grant ids = %v, want [1600]", ids)
 		}
 	})
@@ -436,7 +436,7 @@ func TestClosureGrantsEnforcesDepthAndNodeBounds(t *testing.T) {
 		r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(1)+`}`), nil)
 		r.WithGrants(source, true)
 		ids := collectGrantIDs(t, r)
-		if !slices.Equal(ids, []uint64{7001}) {
+		if !slices.Equal(ids, []string{gid(7001).String()}) {
 			t.Fatalf("node bound grant ids = %v, want [7001]", ids)
 		}
 	})
@@ -489,7 +489,7 @@ func TestClosureGrantsEnforcesForeignProjectBoundaries(t *testing.T) {
 	r, _ := resolver(t, platformconfig.DefaultDelegationSettings(), input, nil)
 	r.WithGrants(source, true)
 	ids := collectGrantIDs(t, r)
-	if !slices.Equal(ids, []uint64{333}) {
+	if !slices.Equal(ids, []string{gid(333).String()}) {
 		t.Fatalf("foreign-project boundary grant ids = %v, want [333]", ids)
 	}
 }
@@ -501,7 +501,7 @@ func TestClosureGrantsEnforcesMaxGrantEdgesAndPropagatesEdgeErrors(t *testing.T)
 		t.Parallel()
 		hop2Grants := make([]dg.Grant, 0, MaxGrantEdges+10)
 		for i := int64(1); i <= int64(MaxGrantEdges+10); i++ {
-			hop2Grants = append(hop2Grants, approved(1000+i, 20, uint64(2000+i), git()))
+			hop2Grants = append(hop2Grants, approved(uint64(1000+i), 20, uint64(2000+i), git()))
 		}
 		source := &graphGrantSourceStub{
 			grantSourceStub: grantSourceStub{
@@ -519,8 +519,8 @@ func TestClosureGrantsEnforcesMaxGrantEdgesAndPropagatesEdgeErrors(t *testing.T)
 		if len(ids) != MaxGrantEdges {
 			t.Fatalf("len(grants) = %d, want %d", len(ids), MaxGrantEdges)
 		}
-		if ids[0] != 1001 || ids[MaxGrantEdges-1] != uint64(1000+MaxGrantEdges) {
-			t.Fatalf("unexpected truncation boundaries: first=%d last=%d", ids[0], ids[MaxGrantEdges-1])
+		if ids[0] != gid(1001).String() || ids[MaxGrantEdges-1] != gid(uint64(1000+MaxGrantEdges)).String() {
+			t.Fatalf("unexpected truncation boundaries: first=%s last=%s", ids[0], ids[MaxGrantEdges-1])
 		}
 	})
 
@@ -542,37 +542,37 @@ func TestClosureGrantsEnforcesMaxGrantEdgesAndPropagatesEdgeErrors(t *testing.T)
 		// revoked, superseded, empty), non-positive ID, and unsolicited caller
 		// 999 -> 1000 which must all be ignored.
 		hop2 := dg.Grant{
-			ID: 210, ProjectID: pid(17), State: dg.StateApproved,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](210), ProjectID: pid(17), State: dg.StateApproved,
 			Edge:     dg.Edge{CallerEntityID: aid(20), CalleeEntityID: aid(30), Kind: dg.EdgePipelineChild},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		hop3 := dg.Grant{
-			ID: 310, ProjectID: pid(17), State: dg.StateStale,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](310), ProjectID: pid(17), State: dg.StateStale,
 			Edge:     dg.Edge{CallerEntityID: aid(30), CalleeEntityID: aid(40), Kind: dg.EdgePipelineNode},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		pending := dg.Grant{
-			ID: 211, ProjectID: pid(17), State: dg.StatePending,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](211), ProjectID: pid(17), State: dg.StatePending,
 			Edge:     dg.Edge{CallerEntityID: aid(20), CalleeEntityID: aid(31), Kind: dg.EdgeAgentTool},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		revoked := dg.Grant{
-			ID: 212, ProjectID: pid(17), State: dg.StateRevoked,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](212), ProjectID: pid(17), State: dg.StateRevoked,
 			Edge:     dg.Edge{CallerEntityID: aid(20), CalleeEntityID: aid(32), Kind: dg.EdgeAgentTool},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		superseded := dg.Grant{
-			ID: 213, ProjectID: pid(17), State: dg.StateSuperseded,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](213), ProjectID: pid(17), State: dg.StateSuperseded,
 			Edge:     dg.Edge{CallerEntityID: aid(20), CalleeEntityID: aid(33), Kind: dg.EdgeAgentTool},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		zeroID := dg.Grant{
-			ID: 0, ProjectID: pid(17), State: dg.StateApproved,
+			ID: objectids.ObjectID{}, ProjectID: pid(17), State: dg.StateApproved,
 			Edge:     dg.Edge{CallerEntityID: aid(20), CalleeEntityID: aid(34), Kind: dg.EdgeAgentTool},
 			GrantSet: git(), Digest: git().Digest(),
 		}
 		unsolicitedCaller := dg.Grant{
-			ID: 999, ProjectID: pid(17), State: dg.StateApproved,
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](999), ProjectID: pid(17), State: dg.StateApproved,
 			Edge:     dg.Edge{CallerEntityID: aid(999), CalleeEntityID: aid(1000), Kind: dg.EdgeAgentTool},
 			GrantSet: git(), Digest: git().Digest(),
 		}
@@ -598,10 +598,10 @@ func TestClosureGrantsEnforcesMaxGrantEdgesAndPropagatesEdgeErrors(t *testing.T)
 		if len(policy.GetGrants()) != 2 {
 			t.Fatalf("got %d grants (%+v), want 2", len(policy.GetGrants()), policy.GetGrants())
 		}
-		if policy.GetGrants()[0].GetGrantId() != 210 || policy.GetGrants()[0].GetEdgeKind() != string(dg.EdgePipelineChild) {
+		if policy.GetGrants()[0].GetGrantId() != gid(210).String() || policy.GetGrants()[0].GetEdgeKind() != string(dg.EdgePipelineChild) {
 			t.Fatalf("hop2 grant = %+v", policy.GetGrants()[0])
 		}
-		if policy.GetGrants()[1].GetGrantId() != 310 || policy.GetGrants()[1].GetEdgeKind() != string(dg.EdgePipelineNode) {
+		if policy.GetGrants()[1].GetGrantId() != gid(310).String() || policy.GetGrants()[1].GetEdgeKind() != string(dg.EdgePipelineNode) {
 			t.Fatalf("hop3 grant = %+v", policy.GetGrants()[1])
 		}
 	})

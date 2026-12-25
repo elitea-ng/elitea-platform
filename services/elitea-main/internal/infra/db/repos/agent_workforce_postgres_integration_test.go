@@ -166,7 +166,7 @@ func TestWorkforceWatchStageAndRejection(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT COALESCE(array_agg(event->'data'->>'action' ORDER BY seq), '{}') FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1 AND event->'data'->>'resource_id' = $2`,
-		string(securityaudit.TypeAgentWorkforceChanged), strconv.FormatInt(watch.ID, 10)).Scan(&actions); err != nil {
+		string(securityaudit.TypeAgentWorkforceChanged), watch.ID.String()).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(actions, []string{"agent.workforce.proposed", "agent.workforce.approved"}) {
@@ -190,7 +190,7 @@ func seedWorkforceReleases(t *testing.T, pool *pgxpool.Pool) *AgentReleases {
 
 // wfRecordRelease records the release of a published version and points
 // the head at it, as a publish does.
-func wfRecordRelease(t *testing.T, releases *AgentReleases, app, version int64) int64 {
+func wfRecordRelease(t *testing.T, releases *AgentReleases, app, version int64) objectids.ReleaseID {
 	t.Helper()
 	release, err := releases.RecordRelease(context.Background(), RecordReleaseRequest{
 		ProjectID: wfProject, ApplicationID: wfApp(app), VersionID: wfVer(version), SourceVersionID: wfVer(version), Name: "v" + strconv.FormatInt(version, 10), ActorID: wfOwner,
@@ -211,7 +211,18 @@ SELECT COALESCE(array_agg(tool_id ORDER BY tool_id), '{}') FROM p_00000000000040
 	return ids
 }
 
-func wfHead(t *testing.T, pool *pgxpool.Pool, app int64) (release int64, cause, reason string) {
+// wfOlderRelease reports that a was recorded before b.
+func wfOlderRelease(t *testing.T, pool *pgxpool.Pool, a, b objectids.ReleaseID) bool {
+	t.Helper()
+	var older bool
+	if err := pool.QueryRow(t.Context(), `
+SELECT (SELECT seq FROM elitea_lifecycle.application_releases WHERE id = $1) < (SELECT seq FROM elitea_lifecycle.application_releases WHERE id = $2)`, a, b).Scan(&older); err != nil {
+		t.Fatal(err)
+	}
+	return older
+}
+
+func wfHead(t *testing.T, pool *pgxpool.Pool, app int64) (release objectids.ReleaseID, cause, reason string) {
 	t.Helper()
 	if err := pool.QueryRow(context.Background(), `
 SELECT release_id, cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = $1`,
@@ -263,7 +274,7 @@ FROM p_00000000000040008000000000000001.application_versions WHERE id = $2`, wfV
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageDemote, agentworkforce.Narrowing{
 		RemoveToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9917021)}, MemoryReview: true, RemoveCapabilities: []string{"can_review_agents"}, RemoveLead: true, ProactivityOff: true,
 	}), false)
-	narrowed, ok := appliedInt(decided.Applied, "release_id")
+	narrowed, ok := objectids.Param[objectids.ReleaseID](fmt.Sprint(decided.Applied["release_id"]))
 	if decided.Kind != "demote" || !ok || narrowed == wide || decided.Applied["published"] != true ||
 		decided.Applied["publish_needed"] != false || decided.Applied["published_version_id"] != wfVer(published).String() ||
 		decided.Applied["draft_version_id"] != wfVer(draft).String() {
@@ -281,8 +292,8 @@ FROM p_00000000000040008000000000000001.application_versions WHERE id = $2`, wfV
 		t.Fatalf("toolkits on the published version = %v", got)
 	}
 	head, cause, reason := wfHead(t, pool, app)
-	if head != narrowed || cause != "publish" || !strings.Contains(reason, strconv.FormatInt(decided.ID, 10)) {
-		t.Fatalf("head = %d %s %q, want %d", head, cause, reason, narrowed)
+	if head != narrowed || cause != "publish" || !strings.Contains(reason, decided.ID.String()) {
+		t.Fatalf("head = %s %s %q, want %s", head, cause, reason, narrowed)
 	}
 	var (
 		wideState, narrowedState, definition, pins string
@@ -306,20 +317,20 @@ FROM elitea_lifecycle.application_releases WHERE id = $1`, narrowed).Scan(
 	// The older version: its wide release withdrawn, a new one below the
 	// head's, and a run of it resolves that new release.
 	var olderWideState string
-	var olderNarrowed int64
+	var olderNarrowed objectids.ReleaseID
 	_ = pool.QueryRow(ctx, `SELECT state FROM elitea_lifecycle.application_releases WHERE id = $1`, olderWide).Scan(&olderWideState)
 	_ = pool.QueryRow(ctx, `
 SELECT id FROM elitea_lifecycle.application_releases WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_version_id = $1 AND state = 'published'`,
 		wfVer(older)).Scan(&olderNarrowed)
-	if olderWideState != "withdrawn" || olderNarrowed == 0 || olderNarrowed >= narrowed || !slices.Equal(wfToolkits(t, pool, older), []objectids.ToolkitID{}) {
-		t.Fatalf("older version: wide %s, narrowed %d (head %d), toolkits %v", olderWideState, olderNarrowed, narrowed, wfToolkits(t, pool, older))
+	if olderWideState != "withdrawn" || !olderNarrowed.Valid() || !wfOlderRelease(t, pool, olderNarrowed, narrowed) || !slices.Equal(wfToolkits(t, pool, older), []objectids.ToolkitID{}) {
+		t.Fatalf("older version: wide %s, narrowed %s (head %s), toolkits %v", olderWideState, olderNarrowed, narrowed, wfToolkits(t, pool, older))
 	}
 	if run, _, err := wfResolveRelease(t, pool, app, older); err != nil || run == nil || run.ID != olderNarrowed {
-		t.Fatalf("a run of the older version resolves %+v %v, want %d", run, err, olderNarrowed)
+		t.Fatalf("a run of the older version resolves %+v %v, want %s", run, err, olderNarrowed)
 	}
 	// A run of the published version resolves the narrowed release.
 	if run, _, err := wfResolveRelease(t, pool, app, published); err != nil || run == nil || run.ID != narrowed {
-		t.Fatalf("the run resolves %+v %v, want release %d", run, err, narrowed)
+		t.Fatalf("the run resolves %+v %v, want release %s", run, err, narrowed)
 	}
 
 	// The draft gets the same narrowing and keeps its own edits.
@@ -344,7 +355,7 @@ SELECT id FROM elitea_lifecycle.application_releases WHERE tenant_project_id = '
 	_ = pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1 AND event->'data'->>'action' = 'agent.workforce.demotion_published' AND event->'data'->>'resource_id' = $2`,
-		string(securityaudit.TypeAgentWorkforceChanged), strconv.FormatInt(decided.ID, 10)).Scan(&published1873)
+		string(securityaudit.TypeAgentWorkforceChanged), decided.ID.String()).Scan(&published1873)
 	if published1873 != 1 {
 		t.Fatalf("demotion_published audit events = %d", published1873)
 	}
@@ -380,7 +391,7 @@ func wfResolveRelease(t *testing.T, pool *pgxpool.Pool, app, version int64) (*ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return objectids.ProjectIDFromTestNumber(99) }, wfProject, wfApp(app), wfVer(version), []byte(row.ApplicationVersionDetailsJson), 0)
+	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return objectids.ProjectIDFromTestNumber(99) }, wfProject, wfApp(app), wfVer(version), []byte(row.ApplicationVersionDetailsJson), objectids.ReleaseID{})
 }
 
 // An agent with no published version: only the draft is narrowed, and no
@@ -477,7 +488,7 @@ VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-0000000
 		t.Fatalf("releases: older %s, newer %s, count %d", olderState, newerState, releaseCount)
 	}
 	if head, cause, reason := wfHead(t, pool, app); head != newerRelease || cause != "rollback" || reason != "kept" {
-		t.Fatalf("head = %d %s %q, want %d rollback kept", head, cause, reason, newerRelease)
+		t.Fatalf("head = %s %s %q, want %s rollback kept", head, cause, reason, newerRelease)
 	}
 	versions, _ := decided.Applied["published_versions"].([]any)
 	if decided.Applied["published"] != true || decided.Applied["release_id"] != nil || len(versions) != 2 {
@@ -824,7 +835,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000
 		"unknown agent":             {run, 99171999, "retire", agentworkforce.OutcomeUnknownAgent},
 		"invalid stage":             {run, target, "fire", agentworkforce.OutcomeInvalid},
 	} {
-		if got := ask(c.run, c.app, c.stage); got.Status != c.want || got.ProposalID != 0 {
+		if got := ask(c.run, c.app, c.stage); got.Status != c.want || got.ProposalID.Valid() {
 			t.Errorf("%s: %+v, want %s", name, got, c.want)
 		}
 	}
@@ -835,7 +846,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000
 	}
 
 	proposed := ask(run, target, "suspend")
-	if proposed.Status != agentworkforce.OutcomeProposed || proposed.ProposalID == 0 {
+	if proposed.Status != agentworkforce.OutcomeProposed || !proposed.ProposalID.Valid() {
 		t.Fatalf("proposed = %+v", proposed)
 	}
 	if again := ask(run, target, "retire"); again.Status != agentworkforce.OutcomeAlreadyOpen {

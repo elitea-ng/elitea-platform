@@ -21,7 +21,7 @@ type fakePolicyStore struct {
 	set      agentworkforce.Policy
 	setActor repos.WorkforceActor
 	undo     struct {
-		action  int64
+		action  objectids.ObjectID
 		actor   repos.WorkforceActor
 		confirm bool
 	}
@@ -45,7 +45,7 @@ func (f *fakePolicyStore) ListAutomaticActions(_ context.Context, _ objectids.Pr
 	return []repos.AutomaticAction{}, 0, nil
 }
 
-func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _ objectids.ProjectID, actionID int64, actor repos.WorkforceActor, _ string, confirm bool) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _ objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, _ string, confirm bool) (repos.AutomaticAction, error) {
 	f.undo.action, f.undo.actor, f.undo.confirm = actionID, actor, confirm
 	// The real store refuses anyone who is not an agent manager (decideHire).
 	if !actor.Manager {
@@ -54,11 +54,11 @@ func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _ objectids.ProjectID,
 	return repos.AutomaticAction{ID: actionID, Status: agentworkforce.ActionUndone}, nil
 }
 
-func (f *fakePolicyStore) KeepAutoHire(_ context.Context, _ objectids.ProjectID, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) KeepAutoHire(_ context.Context, _ objectids.ProjectID, actionID objectids.ObjectID, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
 	return repos.AutomaticAction{ID: actionID, Status: agentworkforce.ActionKept}, nil
 }
 
-func (f *fakePolicyStore) ObjectToAction(_ context.Context, _ objectids.ProjectID, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) ObjectToAction(_ context.Context, _ objectids.ProjectID, actionID objectids.ObjectID, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
 	return repos.AutomaticAction{}, agentworkforce.Refuse(agentworkforce.ActionClosedCode, "closed")
 }
 
@@ -150,7 +150,7 @@ func TestActionRoutes(t *testing.T) {
 		t.Fatalf("bad status: %d", recorder.Code)
 	}
 	recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/12/undo", `{"confirm_nested":true}`)
-	if recorder.Code != http.StatusOK || store.undo.action != 12 || !store.undo.confirm || !store.undo.actor.Manager {
+	if recorder.Code != http.StatusOK || store.undo.action != objectids.V4FromTestNumber[objectids.ObjectID](12) || !store.undo.confirm || !store.undo.actor.Manager {
 		t.Fatalf("undo: %d %+v", recorder.Code, store.undo)
 	}
 	if recorder := servePolicy(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions/12/keep", ""); recorder.Code != http.StatusOK {

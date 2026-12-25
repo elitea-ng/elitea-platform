@@ -64,7 +64,7 @@ func TestAgentSoul_ChangesTheReleaseDigestAndClearingRestoresIt(t *testing.T) {
 	}
 
 	// The run definition carries the soul for the worker.
-	target, err := releaseTestResolve(t, resolver, 0)
+	target, err := releaseTestResolve(t, resolver, objectids.ReleaseID{})
 	if err != nil {
 		t.Fatal(err)
 	}

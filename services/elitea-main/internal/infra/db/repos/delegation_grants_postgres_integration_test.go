@@ -43,7 +43,7 @@ func newDelegationGrantStore(t *testing.T, pool *pgxpool.Pool) *DelegationGrants
 
 type noChangeRecorder struct{}
 
-func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, objectids.ProjectID, int64, objectids.UserID) error {
+func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, objectids.ProjectID, objectids.ObjectID, objectids.UserID) error {
 	return nil
 }
 
@@ -159,7 +159,7 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 	if err != nil || len(live) != 1 || live[0].ID != next.ID {
 		t.Fatalf("live: %+v %v", live, err)
 	}
-	if _, err := store.Get(ctx, pn(1), next.ID+1000); !errors.Is(err, dg.ErrNotFound) {
+	if _, err := store.Get(ctx, pn(1), objectids.V4FromTestNumber[objectids.ObjectID](1000)); !errors.Is(err, dg.ErrNotFound) {
 		t.Fatalf("a missing grant: %v", err)
 	}
 
@@ -444,7 +444,7 @@ func TestDelegationGrantConcurrentProposalsReturnOneGrant(t *testing.T) {
 	edge := dg.Edge{CallerEntityID: na(2), CalleeEntityID: na(1), Kind: dg.EdgeAgentTool}
 	const workers = 6
 	type result struct {
-		id  int64
+		id  objectids.ObjectID
 		err error
 	}
 	results := make(chan result, workers)
@@ -454,13 +454,13 @@ func TestDelegationGrantConcurrentProposalsReturnOneGrant(t *testing.T) {
 			results <- result{grant.ID, err}
 		}()
 	}
-	first := int64(0)
+	var first objectids.ObjectID
 	for range workers {
 		r := <-results
 		if r.err != nil {
 			t.Fatalf("a concurrent retry: %v", r.err)
 		}
-		if first == 0 {
+		if !first.Valid() {
 			first = r.id
 		} else if r.id != first {
 			t.Fatalf("two grants for one edge: %d and %d", first, r.id)

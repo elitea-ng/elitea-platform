@@ -187,7 +187,7 @@ func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 		t.Fatal("a consent row was deleted")
 	}
 	revoked, changed, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", objectids.UserIDFromTestNumber(7), "", time.Time{})
-	if err != nil || !changed || revoked.Granted() || revoked.ID <= granted.ID {
+	if err != nil || !changed || revoked.Granted() || revoked.ID == granted.ID {
 		t.Fatalf("revoke: %+v changed = %v err = %v", revoked, changed, err)
 	}
 	// One audit event per decision, in the project's chain, with no note in it.

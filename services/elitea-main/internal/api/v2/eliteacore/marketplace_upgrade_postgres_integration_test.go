@@ -253,7 +253,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 	if h.pinnedVersion(appID) != v2 {
 		t.Fatalf("the agent moved before the approval")
 	}
-	changeID := mustInt(t, body["change_request_id"].(string))
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(11)}); err == nil {
 		t.Fatal("the proposer approved their own upgrade")
 	}
@@ -493,7 +493,7 @@ UPDATE p_00000000000000000000000000000002.application_versions SET instructions 
 	if origin["version_id"] != v1 {
 		t.Fatalf("the fork's origin moved before the approval: %v", origin["version_id"])
 	}
-	changeID := mustInt(t, body["change_request_id"].(string))
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 	var kind string
 	if err := h.pool.QueryRow(ctx, `SELECT kind FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&kind); err != nil || kind != "upstream_merge" {
 		t.Fatalf("change request kind = %q (%v), want upstream_merge", kind, err)
@@ -616,7 +616,7 @@ func TestReviewsShowOnlyVersionsTheProjectCanUse(t *testing.T) {
 		t.Errorf("the default review of a fork whose base was yanked = %d %v", status, body)
 	}
 	// The listing delisted: every version but the base answers the same way.
-	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustInt(t, id), mustAppVersion(t, v3)); err != nil {
+	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustObject[objectids.ListingID](t, id), mustAppVersion(t, v3)); err != nil {
 		t.Fatalf("withdraw v3: %v", err)
 	}
 	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v3), nil); status != http.StatusConflict || body["error"] != "version_not_hireable" {

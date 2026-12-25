@@ -468,7 +468,7 @@ func TestHireAboveLowTierNeedsApproval(t *testing.T) {
 		t.Fatalf("a write-tool hire = %v, want tools disabled and a change request", body)
 	}
 	appID := mustApp(t, body["application_id"].(string))
-	changeID, _ := strconv.ParseInt(body["change_request_id"].(string), 10, 64)
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 
 	ctx := context.Background()
 	var mapped int
@@ -765,7 +765,7 @@ func TestFeaturedFlagNeedsAnAdministrator(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Errorf("featuring without the permission answered %d, want 403", status)
 	}
-	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustInt(t, id), true, objectids.UserIDFromTestNumber(1)); err != nil || !ok {
+	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustObject[objectids.ListingID](t, id), true, objectids.UserIDFromTestNumber(1)); err != nil || !ok {
 		t.Fatalf("set featured: %v %v", ok, err)
 	}
 	if n := len(rowsOf(h.search("?featured=true"))); n != 1 {
@@ -854,13 +854,13 @@ func mustAppVersion(t *testing.T, text string) objectids.ApplicationVersionID {
 	return id
 }
 
-func mustInt(t *testing.T, text string) int64 {
+func mustObject[T ~[16]byte](t *testing.T, text string) T {
 	t.Helper()
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
-		t.Fatal(err)
+	id, ok := objectids.Param[T](text)
+	if !ok {
+		t.Fatalf("%q is not the id of an object", text)
 	}
-	return n
+	return id
 }
 
 // seedSkillListing inserts a skill listing the way a publish would leave it,

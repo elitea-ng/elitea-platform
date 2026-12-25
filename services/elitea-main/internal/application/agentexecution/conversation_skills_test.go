@@ -35,8 +35,8 @@ func pinnedConversation(request CurrentAdhocStartRequest, pins ConversationSkill
 	return &conversationSkillsStub{pinned: map[string]ConversationSkills{request.ConversationUUID: pins}}
 }
 
-func listingSkill(listing, version int64, name, instructions string) CurrentListingSkill {
-	return CurrentListingSkill{ListingID: listing, VersionID: objectids.SkillVersionIDFromTestNumber(uint64(version)), Name: name, Description: name + " d", Instructions: instructions}
+func listingSkill(listing, version uint64, name, instructions string) CurrentListingSkill {
+	return CurrentListingSkill{ListingID: objectids.V4FromTestNumber[objectids.ListingID](listing), VersionID: objectids.SkillVersionIDFromTestNumber(version), Name: name, Description: name + " d", Instructions: instructions}
 }
 
 func TestAConversationPinAppliesToTheTurnWithoutBeingPicked(t *testing.T) {

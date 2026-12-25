@@ -135,7 +135,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_i
 	}
 }
 
-func releaseTestResolve(t *testing.T, resolver *CurrentAgentStartRepository, releaseID int64) (agentapp.CurrentApplicationTarget, error) {
+func releaseTestResolve(t *testing.T, resolver *CurrentAgentStartRepository, releaseID objectids.ReleaseID) (agentapp.CurrentApplicationTarget, error) {
 	t.Helper()
 	return resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
@@ -284,12 +284,12 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 		t.Fatal("the run definition is not the definition release 1 addresses")
 	}
 	// A draft runs no release.
-	if target, err := releaseTestResolve(t, resolver, 0); err != nil || target.Release != nil {
+	if target, err := releaseTestResolve(t, resolver, objectids.ReleaseID{}); err != nil || target.Release != nil {
 		t.Fatalf("a draft run resolved release %+v (%v)", target.Release, err)
 	}
 	// A run of the published version records its release.
 	releaseTestPoint(t, pool, 142)
-	target, err = releaseTestResolve(t, resolver, 0)
+	target, err = releaseTestResolve(t, resolver, objectids.ReleaseID{})
 	if err != nil || target.Release == nil || target.Release.ID != second.ID {
 		t.Fatalf("the published version ran release %+v (%v)", target.Release, err)
 	}
@@ -297,7 +297,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 		t.Fatalf("release 2 ran instructions %q", got)
 	}
 	// A release of another agent is not found.
-	if _, err := releaseTestResolve(t, resolver, first.ID+1000); !errors.Is(err, agentrelease.ErrNotFound) {
+	if _, err := releaseTestResolve(t, resolver, objectids.V4FromTestNumber[objectids.ReleaseID](1000)); !errors.Is(err, agentrelease.ErrNotFound) {
 		t.Fatalf("an unknown release: %v", err)
 	}
 }
@@ -340,7 +340,7 @@ SELECT cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenan
 	}
 	// A participant on B's version now runs A.
 	releaseTestPoint(t, pool, 142)
-	target, err := releaseTestResolve(t, resolver, 0)
+	target, err := releaseTestResolve(t, resolver, objectids.ReleaseID{})
 	if err != nil || target.Release == nil || target.Release.ID != a.ID {
 		t.Fatalf("after the rollback version 142 ran %+v (%v)", target.Release, err)
 	}
@@ -360,7 +360,7 @@ UPDATE p_00000000000000000000000000000001.configuration SET data = '{"token":"ro
 	}
 	// The rolled-back published release is drifted too: a run on 142 is
 	// refused rather than run with what A did not pin.
-	if _, err := releaseTestResolve(t, resolver, 0); !errors.As(err, &drift) {
+	if _, err := releaseTestResolve(t, resolver, objectids.ReleaseID{}); !errors.As(err, &drift) {
 		t.Fatalf("a run of the drifted published release: %v", err)
 	}
 	// A rollback to a drifted release is refused, and the head stays.
@@ -387,7 +387,7 @@ UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings |
 		t.Fatal(err)
 	}
 	releaseTestPoint(t, pool, 143)
-	target, err = releaseTestResolve(t, resolver, 0)
+	target, err = releaseTestResolve(t, resolver, objectids.ReleaseID{})
 	if err != nil || target.Release != nil {
 		t.Fatalf("the edited published version ran release %+v (%v), want none (release %d drifted)", target.Release, err, c.ID)
 	}
@@ -419,23 +419,23 @@ func TestAgentReleases_AdmissionRecordsTheRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index, releaseID := range []int64{0, 77} {
+	for index, releaseID := range []objectids.ReleaseID{{}, objectids.V4FromTestNumber[objectids.ReleaseID](77)} {
 		admission := postgresAgentCapacityAdmission(890 + index)
 		admission.ReleaseID = releaseID
 		outcome, err := repository.AdmitAgentExecution(ctx, admission)
 		if err != nil || !outcome.Created {
 			t.Fatalf("admit with release %d: outcome=%+v err=%v", releaseID, outcome, err)
 		}
-		var stored *int64
+		var stored *objectids.ReleaseID
 		if err := pool.QueryRow(ctx,
 			`SELECT release_id FROM elitea_runtime.agent_execution_jobs WHERE execution_id = $1`,
 			outcome.ExecutionID).Scan(&stored); err != nil {
 			t.Fatalf("read release_id: %v", err)
 		}
 		switch {
-		case releaseID == 0 && stored != nil:
+		case !releaseID.Valid() && stored != nil:
 			t.Fatalf("a run of no release recorded release %d", *stored)
-		case releaseID > 0 && (stored == nil || *stored != releaseID):
+		case releaseID.Valid() && (stored == nil || *stored != releaseID):
 			t.Fatalf("release run recorded %v, want %d", stored, releaseID)
 		}
 	}

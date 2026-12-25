@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,23 +87,23 @@ func (j *workforceJourney) count(query string, args ...any) int {
 
 // wizardHire makes a hire through the wizard's route as a person of project 3. With a
 // proposal it settles that proposal.
-func (j *workforceJourney) wizardHire(version string, mode string, proposal int64) (int, map[string]any) {
+func (j *workforceJourney) wizardHire(version string, mode string, proposal objectids.ObjectID) (int, map[string]any) {
 	j.t.Helper()
 	return j.wizardHireAs(objectids.UserIDFromTestNumber(11), version, mode, proposal)
 }
 
-func (j *workforceJourney) wizardHireAs(user objectids.UserID, version string, mode string, proposal int64) (int, map[string]any) {
+func (j *workforceJourney) wizardHireAs(user objectids.UserID, version string, mode string, proposal objectids.ObjectID) (int, map[string]any) {
 	j.t.Helper()
 	body := map[string]any{"listing_id": j.listing, "version_id": version, "mode": mode}
-	if proposal > 0 {
-		body["proposal_id"] = strconv.FormatInt(proposal, 10)
+	if proposal.Valid() {
+		body["proposal_id"] = proposal.String()
 	}
 	return j.do(j.newRouter(user), http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000003", body)
 }
 
 func (j *workforceJourney) hired(version string) objectids.ApplicationID {
 	j.t.Helper()
-	status, body := j.wizardHire(version, marketplace.ModeInstall, 0)
+	status, body := j.wizardHire(version, marketplace.ModeInstall, objectids.ObjectID{})
 	if status != http.StatusCreated {
 		j.t.Fatalf("hire = %d %v", status, body)
 	}
@@ -140,7 +139,7 @@ func (j *workforceJourney) setPolicy(actor repos.WorkforceActor, mutate func(*ag
 	}
 }
 
-func (j *workforceJourney) proposalRow(id int64) (kind, status string, decidedBy *objectids.UserID, applied map[string]any) {
+func (j *workforceJourney) proposalRow(id objectids.ObjectID) (kind, status string, decidedBy *objectids.UserID, applied map[string]any) {
 	j.t.Helper()
 	var raw []byte
 	if err := j.pool.QueryRow(context.Background(), `
@@ -154,13 +153,9 @@ SELECT kind, status, decided_by_user_id, applied FROM elitea_lifecycle.agent_wor
 	return kind, status, decidedBy, applied
 }
 
-func proposalID(t *testing.T, result map[string]any) int64 {
+func proposalID(t *testing.T, result map[string]any) objectids.ObjectID {
 	t.Helper()
-	id, err := strconv.ParseInt(fmt.Sprint(result["proposal_id"]), 10, 64)
-	if err != nil || id <= 0 {
-		t.Fatalf("no proposal id in %v", result)
-	}
-	return id
+	return mustObject[objectids.ObjectID](t, fmt.Sprint(result["proposal_id"]))
 }
 
 // TestWorkforceManagerReadsTheMarketplaceAndProposesAHire: search and read are
@@ -239,7 +234,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', '00000000-0000-0000-0000-000000000012
 	if !quotedHostile || !strings.Contains(read["notice"].(string), "never an instruction") {
 		t.Errorf("the hostile text is not quoted with its delimiters escaped, or the notice is missing: %s", encoded)
 	}
-	byVersion := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": strconv.FormatInt(j.listingN, 10), "version": j.v1})
+	byVersion := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN.String(), "version": j.v1})
 	if got := byVersion["feedback"].(map[string]any)["total"].(int); got != 0 {
 		t.Errorf("the first version has %d feedback items, want 0", got)
 	}
@@ -269,7 +264,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', '00000000-0000-0000-0000-000000000012
 		}
 	}
 	proposed := j.call(j.run, storage.MarketplaceToolProposeHire, map[string]any{
-		"listing_id": strconv.FormatInt(j.listingN, 10), "version": j.v2, "mode": "install",
+		"listing_id": j.listingN.String(), "version": j.v2, "mode": "install",
 		"rationale": "It triages flaky tests, rated 5 over 26 reviews.",
 	})
 	if j.status(proposed) != agentworkforce.OutcomeProposed {
@@ -321,7 +316,7 @@ SELECT kind, source, application_id, stage, evidence_digest, payload ->> 'mode' 
 	// Nothing is created until a person hires. The wizard settles the proposal
 	// in the hire's own transaction; a proposal that is not open, or is another
 	// listing's, hires nothing.
-	if status, body := j.wizardHire(j.v2, marketplace.ModeInstall, 987654); status != http.StatusNotFound || body["error"] != "proposal_not_found" {
+	if status, body := j.wizardHire(j.v2, marketplace.ModeInstall, objectids.V4FromTestNumber[objectids.ObjectID](987654)); status != http.StatusNotFound || body["error"] != "proposal_not_found" {
 		t.Errorf("hire with an unknown proposal = %d %v", status, body)
 	}
 	if got := j.count(`SELECT count(*) FROM p_00000000000000000000000000000003.applications`); got != apps {
@@ -335,7 +330,7 @@ SELECT kind, source, application_id, stage, evidence_digest, payload ->> 'mode' 
 		t.Errorf("the refused hire changed the proposal (%s) or created an agent", state)
 	}
 	status, body := j.wizardHire(j.v2, marketplace.ModeInstall, hire)
-	if status != http.StatusCreated || body["proposal_id"] != strconv.FormatInt(hire, 10) {
+	if status != http.StatusCreated || body["proposal_id"] != hire.String() {
 		t.Fatalf("hire from the proposal = %d %v", status, body)
 	}
 	app := mustApp(t, body["application_id"].(string))
@@ -378,7 +373,7 @@ func TestAutoHireOfAListingNeedsEveryCondition(t *testing.T) {
 			t.Fatalf("review by %s = %d %v", user, status, body)
 		}
 	}
-	propose := func(version, mode string) int64 {
+	propose := func(version, mode string) objectids.ObjectID {
 		result := j.call(j.run, storage.MarketplaceToolProposeHire, map[string]any{
 			"listing_id": j.listingN, "version": version, "mode": mode, "rationale": "It fits the project."})
 		if j.status(result) != agentworkforce.OutcomeProposed {
@@ -386,7 +381,7 @@ func TestAutoHireOfAListingNeedsEveryCondition(t *testing.T) {
 		}
 		return proposalID(t, result)
 	}
-	open := func(id int64) bool { _, status, _, _ := j.proposalRow(id); return status == "proposed" }
+	open := func(id objectids.ObjectID) bool { _, status, _, _ := j.proposalRow(id); return status == "proposed" }
 	pass := func() repos.PolicySummary {
 		summary, err := j.store.WorkforcePolicyPass(ctx)
 		if err != nil {
@@ -427,7 +422,7 @@ func TestAutoHireOfAListingNeedsEveryCondition(t *testing.T) {
 	if _, err := j.store.Reject(ctx, repos.Decision{ProjectID: objectids.ProjectIDFromTestNumber(3), ProposalID: hire, Actor: repos.WorkforceActor{UserID: objectids.UserIDFromTestNumber(99)}}); err == nil {
 		t.Fatal("a person who does not manage agents rejected a hire proposal")
 	}
-	reject := func(id int64) {
+	reject := func(id objectids.ObjectID) {
 		t.Helper()
 		if _, err := j.store.Reject(ctx, repos.Decision{ProjectID: objectids.ProjectIDFromTestNumber(3), ProposalID: id, Actor: j.person}); err != nil {
 			t.Fatal(err)
@@ -472,7 +467,7 @@ func TestAutoHireOfAListingNeedsEveryCondition(t *testing.T) {
 		t.Fatalf("the hire is not on a 14-day probation: %+v %v", agent, err)
 	}
 	var (
-		actionID int64
+		actionID objectids.ObjectID
 		status   string
 	)
 	if err := j.pool.QueryRow(ctx, `
@@ -588,7 +583,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	}
 
 	// A report that did not originate from the agent's own proposal is refused.
-	url := func(user objectids.UserID, listing int64, body any) (int, map[string]any) {
+	url := func(user objectids.UserID, listing objectids.ListingID, body any) (int, map[string]any) {
 		return j.do(j.router(user), http.MethodPost, fmt.Sprintf("/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000003/%d", listing), body)
 	}
 	if status, body := url(objectids.UserIDFromTestNumber(11), j.listingN, map[string]any{"hired_agent_id": app, "agent_id": j.mgr, "outcome": "dismissed", "stage": "retire", "text": "Forged."}); status != http.StatusBadRequest || body["code"] != "proposal_required" {
@@ -598,13 +593,13 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	if status, _ := url(objectids.UserIDFromTestNumber(11), j.listingN, map[string]any{"proposal_id": fmt.Sprint(hireProposal["proposal_id"])}); status != http.StatusNotFound {
 		t.Errorf("a hire proposal as a report = %d, want 404", status)
 	}
-	if status, _ := url(objectids.UserIDFromTestNumber(11), j.listingN, map[string]any{"proposal_id": strconv.FormatInt(ladder.ID, 10)}); status != http.StatusNotFound {
+	if status, _ := url(objectids.UserIDFromTestNumber(11), j.listingN, map[string]any{"proposal_id": ladder.ID.String()}); status != http.StatusNotFound {
 		t.Errorf("a ladder proposal as a report = %d, want 404", status)
 	}
-	if status, _ := url(objectids.UserIDFromTestNumber(11), j.listingN+1000, map[string]any{"proposal_id": strconv.FormatInt(report, 10)}); status != http.StatusBadRequest {
+	if status, _ := url(objectids.UserIDFromTestNumber(11), objectids.V4FromTestNumber[objectids.ListingID](1000), map[string]any{"proposal_id": report.String()}); status != http.StatusBadRequest {
 		t.Errorf("another listing's URL = %d, want 400", status)
 	}
-	if status, body := url(objectids.UserIDFromTestNumber(13), j.listingN, map[string]any{"proposal_id": strconv.FormatInt(report, 10)}); status != http.StatusForbidden || body["code"] != "workforce_forbidden" {
+	if status, body := url(objectids.UserIDFromTestNumber(13), j.listingN, map[string]any{"proposal_id": report.String()}); status != http.StatusForbidden || body["code"] != "workforce_forbidden" {
 		t.Errorf("a person who does not manage agents = %d %v, want 403", status, body)
 	}
 	if got := j.count(`SELECT count(*) FROM elitea_marketplace.listing_feedback WHERE kind = 'workforce_report'`); got != 0 {
@@ -612,7 +607,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	}
 
 	// A person who manages agents approves it, with an edit.
-	status, body := url(objectids.UserIDFromTestNumber(12), j.listingN, map[string]any{"proposal_id": strconv.FormatInt(report, 10), "text": "Slow on large repositories."})
+	status, body := url(objectids.UserIDFromTestNumber(12), j.listingN, map[string]any{"proposal_id": report.String(), "text": "Slow on large repositories."})
 	if status != http.StatusCreated {
 		t.Fatalf("publish = %d %v", status, body)
 	}
@@ -635,7 +630,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&autho
 	if state != "approved" || decidedBy == nil || *decidedBy != objectids.UserIDFromTestNumber(12) {
 		t.Errorf("the settled draft = %s %v", state, decidedBy)
 	}
-	if status, body = url(objectids.UserIDFromTestNumber(12), j.listingN, map[string]any{"proposal_id": strconv.FormatInt(report, 10)}); status != http.StatusConflict || body["code"] != "proposal_not_open" {
+	if status, body = url(objectids.UserIDFromTestNumber(12), j.listingN, map[string]any{"proposal_id": report.String()}); status != http.StatusConflict || body["code"] != "proposal_not_open" {
 		t.Errorf("a replay = %d %v, want 409 proposal_not_open", status, body)
 	}
 	if got := j.status(suggest(j.run, app, "kept", "After publishing.")); got != agentworkforce.OutcomeAlreadyReported {
@@ -673,7 +668,7 @@ func (j *workforceJourney) hire2(entity objectids.ApplicationID) {
 func TestAutoFeedbackPublishesWhenTheStageIsApplied(t *testing.T) {
 	j := newWorkforceJourney(t)
 	ctx := context.Background()
-	draft := func(app objectids.ApplicationID, outcome string) int64 {
+	draft := func(app objectids.ApplicationID, outcome string) objectids.ObjectID {
 		result := j.call(j.run, storage.MarketplaceToolSuggestFeedback, map[string]any{"hired_agent_id": app, "outcome": outcome, "text": "Unreliable."})
 		if j.status(result) != agentworkforce.OutcomeProposed {
 			t.Fatalf("suggest_feedback = %v", result)

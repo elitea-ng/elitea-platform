@@ -28,7 +28,7 @@ type fakeStore struct {
 
 func (f *fakeStore) ProposeByPerson(_ context.Context, request repos.NewWorkforceProposal) (repos.WorkforceProposal, error) {
 	f.proposed = request
-	return repos.WorkforceProposal{ID: 1, Stage: string(request.Input.Stage)}, f.refuse
+	return repos.WorkforceProposal{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Stage: string(request.Input.Stage)}, f.refuse
 }
 
 func (f *fakeStore) Approve(_ context.Context, decision repos.Decision) (repos.WorkforceProposal, error) {
@@ -92,7 +92,7 @@ func TestDecisionsMapRefusalsAndAcceptAnEmptyBody(t *testing.T) {
 	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", ""); got.Code != http.StatusOK {
 		t.Fatalf("empty body: %d %s", got.Code, got.Body)
 	}
-	if store.decided.ProposalID != 3 || store.decided.Actor.Manager {
+	if store.decided.ProposalID != objectids.V4FromTestNumber[objectids.ObjectID](3) || store.decided.Actor.Manager {
 		t.Fatalf("decided %+v", store.decided)
 	}
 	serve(t, store, true, http.MethodPost, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3/approve", `{"confirm_nested":true,"note":"ok"}`)
@@ -182,7 +182,7 @@ func (f *readStore) Impact(context.Context, objectids.ProjectID, objectids.Appli
 	return repos.WorkforceImpact{}, nil
 }
 
-func (f *readStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error) {
+func (f *readStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID objectids.ObjectID) (repos.WorkforceProposal, error) {
 	return repos.WorkforceProposal{ID: proposalID, ApplicationID: objectids.ApplicationIDFromTestNumber(9), Rationale: "secret"}, nil
 }
 

@@ -170,7 +170,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil || decoder.More() || !body.valid() {
-		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": GUID} or {\"listing_id\": n, \"listing_version_id\": GUID}"))
+		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": GUID} or {\"listing_id\": GUID, \"listing_version_id\": GUID}"))
 		return
 	}
 	var (

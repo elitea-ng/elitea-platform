@@ -13,14 +13,14 @@ import (
 type fakeEvidence struct {
 	projects []objectids.ProjectID
 	erased   []objectids.ProjectID
-	kept     []int64
+	kept     []objectids.ObjectID
 	deleted  map[objectids.ProjectID]time.Time
 }
 
 func (e *fakeEvidence) Projects(context.Context) ([]objectids.ProjectID, error) {
 	return e.projects, nil
 }
-func (e *fakeEvidence) EraseText(_ context.Context, p objectids.ProjectID, keep int64) (int, error) {
+func (e *fakeEvidence) EraseText(_ context.Context, p objectids.ProjectID, keep objectids.ObjectID) (int, error) {
 	e.erased = append(e.erased, p)
 	e.kept = append(e.kept, keep)
 	return 2, nil
@@ -62,7 +62,7 @@ func sweeperOver(t *testing.T, settings *stubSettings, consents *stubConsents, s
 }
 
 func granted() *stubConsents {
-	return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
+	return &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
 }
 
 // A withdrawn consent, and a platform switch that went off, erase the text of
@@ -76,10 +76,10 @@ func TestTheSweeperErasesTheTextOfAProjectThatIsNoLongerAllowed(t *testing.T) {
 		erased   bool
 	}{
 		{"consent active", onSettings(), granted(), false},
-		{"consent revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: 4, State: "revoked", DecidedAt: testNow}}, true},
+		{"consent revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "revoked", DecidedAt: testNow}}, true},
 		{"never granted", onSettings(), &stubConsents{}, true},
 		{"switch off", &stubSettings{settings: PlatformSettings{EnabledSince: testNow.Add(-48 * time.Hour), Caps: DefaultCaps()}}, granted(), true},
-		{"granted before the switch was last turned on", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: 4, State: "granted", DecidedAt: testNow.Add(-72 * time.Hour)}}, true},
+		{"granted before the switch was last turned on", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "granted", DecidedAt: testNow.Add(-72 * time.Hour)}}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -88,9 +88,9 @@ func TestTheSweeperErasesTheTextOfAProjectThatIsNoLongerAllowed(t *testing.T) {
 			// A pass always asks: with a consent that allows reading it keeps the
 			// results of runs under that consent and erases the rest; without
 			// one it keeps none.
-			wantKeep := int64(0)
+			wantKeep := objectids.ObjectID{}
 			if !c.erased {
-				wantKeep = 3
+				wantKeep = objectids.V4FromTestNumber[objectids.ObjectID](3)
 			}
 			if err != nil || len(store.erased) != 1 || store.kept[0] != wantKeep {
 				t.Fatalf("result = %+v err = %v erased = %v kept = %v, want keep %d", result, err, store.erased, store.kept, wantKeep)

@@ -212,7 +212,7 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 // that names ids and codes and no content.
 func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
-	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: "history"}); err != nil {
+	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: objectids.UserIDFromTestNumber(7), ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](3), Mode: "history"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: objectids.UserIDFromTestNumber(9), ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {

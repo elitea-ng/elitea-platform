@@ -27,22 +27,22 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) ListReleases(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]agentrelease.Release, error) {
-	return []agentrelease.Release{{ID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(31), State: agentrelease.StatePublished, IsHead: true}}, nil
+	return []agentrelease.Release{{ID: objectids.V4FromTestNumber[objectids.ReleaseID](2), ApplicationID: objectids.ApplicationIDFromTestNumber(31), State: agentrelease.StatePublished, IsHead: true}}, nil
 }
 
-func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error) {
+func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID objectids.ReleaseID) (repos.ReleaseDetail, error) {
 	if f.getErr != nil {
 		return repos.ReleaseDetail{}, f.getErr
 	}
 	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
 }
 
-func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error) {
+func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID objectids.ReleaseID, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error) {
 	f.rollbackReason, f.rollbackActor = reason, actorID
 	if f.rollbackErr != nil {
 		return repos.RollbackOutcome{}, f.rollbackErr
 	}
-	return repos.RollbackOutcome{From: agentrelease.Release{ID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)}, To: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), IsHead: true}}, nil
+	return repos.RollbackOutcome{From: agentrelease.Release{ID: objectids.V4FromTestNumber[objectids.ReleaseID](9), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)}, To: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), IsHead: true}}, nil
 }
 
 func (f *fakeStore) ListRevisions(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) ([]agentrelease.Revision, error) {
@@ -84,7 +84,7 @@ func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	var body struct {
 		From, To ReleaseSummary
 	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || body.From.ID != 9 || body.To.ID != 5 || !body.To.IsPublishedRelease {
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || body.From.ID != objectids.V4FromTestNumber[objectids.ReleaseID](9) || body.To.ID != objectids.V4FromTestNumber[objectids.ReleaseID](5) || !body.To.IsPublishedRelease {
 		t.Fatalf("body %s (%v)", recorder.Body, err)
 	}
 }
@@ -173,10 +173,10 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 }
 
 func TestRollbackEntityNameCarriesTheReason(t *testing.T) {
-	if got := rollbackEntityName(5, 3, ""); got != "from release:5 to release:3" {
+	if got := rollbackEntityName(objectids.V4FromTestNumber[objectids.ReleaseID](5), objectids.V4FromTestNumber[objectids.ReleaseID](3), ""); got != "from release:5 to release:3" {
 		t.Fatalf("no reason: %q", got)
 	}
-	if got := rollbackEntityName(5, 3, "regression in v6"); got != "from release:5 to release:3 reason: regression in v6" {
+	if got := rollbackEntityName(objectids.V4FromTestNumber[objectids.ReleaseID](5), objectids.V4FromTestNumber[objectids.ReleaseID](3), "regression in v6"); got != "from release:5 to release:3 reason: regression in v6" {
 		t.Fatalf("with reason: %q", got)
 	}
 }

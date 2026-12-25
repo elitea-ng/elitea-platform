@@ -35,7 +35,7 @@ func onSettings() *stubSettings {
 
 func TestGateConsentMatrix(t *testing.T) {
 	grantAt := func(d time.Duration) *stubConsents {
-		return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(d)}}
+		return &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(d)}}
 	}
 	cases := []struct {
 		name     string
@@ -46,7 +46,7 @@ func TestGateConsentMatrix(t *testing.T) {
 		{"never decided", onSettings(), &stubConsents{}, faults.MonitoringConsentMissing},
 		{"granted after the switch was turned on", onSettings(), grantAt(-time.Hour), ""},
 		{"granted before the switch was last turned on", onSettings(), grantAt(-72 * time.Hour), faults.MonitoringConsentMissing},
-		{"revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: 4, State: "revoked", DecidedAt: testNow.Add(-time.Hour)}}, faults.MonitoringConsentMissing},
+		{"revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "revoked", DecidedAt: testNow.Add(-time.Hour)}}, faults.MonitoringConsentMissing},
 		{"switch off", &stubSettings{settings: PlatformSettings{EnabledSince: testNow.Add(-48 * time.Hour), Caps: DefaultCaps()}}, grantAt(-time.Hour), faults.MonitoringPlatformDisabled},
 		{"switch never saved", &stubSettings{}, grantAt(-time.Hour), faults.MonitoringPlatformDisabled},
 		{"no time for the switch", &stubSettings{settings: PlatformSettings{Enabled: true, Caps: DefaultCaps()}}, grantAt(-time.Hour), faults.MonitoringConsentMissing},
@@ -104,7 +104,7 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 // Every read asks the gate again, so withdrawing stops the next read: the one
 // after the withdrawal reaches no source at all.
 func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
-	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedAt: testNow.Add(-time.Hour)}}
+	consents := &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedAt: testNow.Add(-time.Hour)}}
 	gate, _ := NewGate(onSettings(), consents)
 	src := turnsFixture(5, func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	reader := newTestReader(src, nil)
@@ -120,7 +120,7 @@ func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
 		t.Fatalf("with the consent: %v", err)
 	}
 	callsBefore, rowsBefore := src.calls, reader.TextRows()
-	consents.record = ConsentRecord{ID: 4, State: "revoked", DecidedAt: testNow}
+	consents.record = ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "revoked", DecidedAt: testNow}
 	if code, ok := refusalOf(read()); !ok || code != faults.MonitoringConsentMissing {
 		t.Fatalf("after withdrawing: %v", code)
 	}

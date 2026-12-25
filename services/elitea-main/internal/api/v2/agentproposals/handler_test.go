@@ -29,24 +29,24 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) ListProposals(context.Context, objectids.ProjectID, repos.AgentProposalFilter) ([]repos.AgentProposal, int, error) {
-	return []repos.AgentProposal{{ID: 5}}, 1, nil
+	return []repos.AgentProposal{{ID: objectids.V4FromTestNumber[objectids.ObjectID](5)}}, 1, nil
 }
 
-func (f *fakeStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.AgentProposal, error) {
-	if proposalID != 5 {
+func (f *fakeStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID objectids.ObjectID) (repos.AgentProposal, error) {
+	if proposalID != objectids.V4FromTestNumber[objectids.ObjectID](5) {
 		return repos.AgentProposal{}, repos.ErrProposalNotFound
 	}
-	return repos.AgentProposal{ID: 5, ProposerApplicationID: objectids.ApplicationIDFromTestNumber(11), MemorySeeds: []agentproposal.Seed{
+	return repos.AgentProposal{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), ProposerApplicationID: objectids.ApplicationIDFromTestNumber(11), MemorySeeds: []agentproposal.Seed{
 		{Kind: "fact", Content: "uses Go"}, {Kind: "preference", Content: "short answers"},
 	}}, nil
 }
 
-func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, int64, objectids.UserID) error {
+func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, objectids.ObjectID, objectids.UserID) error {
 	f.dismissed = true
 	return f.decideErr
 }
 
-func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _ int64, _ objectids.UserID, applicationID objectids.ApplicationID) error {
+func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _ objectids.ObjectID, _ objectids.UserID, applicationID objectids.ApplicationID) error {
 	f.created = applicationID
 	return f.decideErr
 }

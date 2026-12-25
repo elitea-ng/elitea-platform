@@ -11,7 +11,7 @@ import (
 )
 
 type fakeStore struct {
-	grants   map[int64]dg.Grant
+	grants   map[objectids.ObjectID]dg.Grant
 	approved int
 	governed bool
 	// reapproved and requested count the re-approvals of stale grants, direct
@@ -20,13 +20,13 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) ProposeGrant(_ context.Context, projectID objectids.ProjectID, edge dg.Edge, version objectids.ApplicationVersionID, set dg.GrantSet, origin dg.Origin, governed bool, by objectids.UserID) (dg.Grant, error) {
-	g := dg.Grant{ID: int64(len(f.grants) + 1), ProjectID: projectID, Edge: edge, CalleeVersionID: version, RequestedSet: set, GrantSet: set,
+	g := dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(len(f.grants) + 1)), ProjectID: projectID, Edge: edge, CalleeVersionID: version, RequestedSet: set, GrantSet: set,
 		State: dg.StatePending, Governed: governed, Origin: origin, ProposedBy: &by}
 	f.grants[g.ID] = g
 	f.governed = governed
 	return g, nil
 }
-func (f *fakeStore) Approve(_ context.Context, _ objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (f *fakeStore) Approve(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	g := f.grants[id]
 	approved, omitted, err := dg.Approvable(g.RequestedSet, choose, access)
 	if err != nil {
@@ -37,7 +37,7 @@ func (f *fakeStore) Approve(_ context.Context, _ objectids.ProjectID, id int64, 
 	f.approved++
 	return g, nil
 }
-func (f *fakeStore) Revoke(_ context.Context, _ objectids.ProjectID, id int64, _ objectids.UserID) (dg.Grant, error) {
+func (f *fakeStore) Revoke(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID, _ objectids.UserID) (dg.Grant, error) {
 	g, ok := f.grants[id]
 	if !ok {
 		return dg.Grant{}, dg.ErrNotFound
@@ -46,7 +46,7 @@ func (f *fakeStore) Revoke(_ context.Context, _ objectids.ProjectID, id int64, _
 	f.grants[id] = g
 	return g, nil
 }
-func (f *fakeStore) Get(_ context.Context, _ objectids.ProjectID, id int64) (dg.Grant, error) {
+func (f *fakeStore) Get(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID) (dg.Grant, error) {
 	g, ok := f.grants[id]
 	if !ok {
 		return dg.Grant{}, dg.ErrNotFound
@@ -65,14 +65,14 @@ func (f *fakeStore) ListForCaller(_ context.Context, _ objectids.ProjectID, call
 func (f *fakeStore) ActiveForEdge(context.Context, objectids.ProjectID, dg.Edge) (dg.Grant, bool, error) {
 	return dg.Grant{}, false, nil
 }
-func (f *fakeStore) ReapproveStale(_ context.Context, _ objectids.ProjectID, id int64, approver objectids.UserID, _ []dg.Item, _ dg.Access) (dg.Grant, error) {
+func (f *fakeStore) ReapproveStale(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, _ []dg.Item, _ dg.Access) (dg.Grant, error) {
 	g := f.grants[id]
 	g.State, g.ApprovedBy, g.Drift = dg.StateApproved, &approver, nil
 	f.grants[id] = g
 	f.reapproved++
 	return g, nil
 }
-func (f *fakeStore) RequestReapproval(context.Context, objectids.ProjectID, int64, objectids.UserID) (bool, error) {
+func (f *fakeStore) RequestReapproval(context.Context, objectids.ProjectID, objectids.ObjectID, objectids.UserID) (bool, error) {
 	f.requested++
 	return true, nil
 }
@@ -96,8 +96,8 @@ func (f fakeCallees) ApplicationName(_ context.Context, _ objectids.ProjectID, a
 
 type fakeChanges struct{}
 
-func (fakeChanges) DelegationChangeForGrant(context.Context, objectids.ProjectID, int64) (agentlifecycle.ChangeRequest, bool, error) {
-	return agentlifecycle.ChangeRequest{ID: 77, State: agentlifecycle.ChangeSubmitted}, true, nil
+func (fakeChanges) DelegationChangeForGrant(context.Context, objectids.ProjectID, objectids.ObjectID) (agentlifecycle.ChangeRequest, bool, error) {
+	return agentlifecycle.ChangeRequest{ID: objectids.V4FromTestNumber[objectids.ObjectID](77), State: agentlifecycle.ChangeSubmitted}, true, nil
 }
 
 type fakeAccess struct{ toolkits, credentials bool }
@@ -126,7 +126,7 @@ func app(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromT
 
 func newService(t *testing.T, governed bool, access dg.Access) (*Service, *fakeStore) {
 	t.Helper()
-	store := &fakeStore{grants: map[int64]dg.Grant{}}
+	store := &fakeStore{grants: map[objectids.ObjectID]dg.Grant{}}
 	service, err := New(store, fakeCallees{app(1): gitCallee(), app(2): {ApplicationID: app(2), Name: "Agent2"}}, fakeChanges{},
 		fakeResolver{access}, func(context.Context) bool { return governed })
 	if err != nil {
@@ -139,7 +139,7 @@ func TestProposeApproveAndRevoke(t *testing.T) {
 	service, store := newService(t, false, fakeAccess{toolkits: true, credentials: true})
 	ctx := context.Background()
 	v, err := service.Propose(ctx, ProposeRequest{ProjectID: proj, CallerID: app(2), CalleeID: app(1), CalleeVersionID: ver5, EdgeKind: dg.EdgeSubAgent, Actor: objectids.UserIDFromTestNumber(7)})
-	if err != nil || v.Grant.State != dg.StatePending || v.Grant.Governed || v.ChangeRequestID != 0 || len(v.RequestedItems) != 3 {
+	if err != nil || v.Grant.State != dg.StatePending || v.Grant.Governed || v.ChangeRequestID.Valid() || len(v.RequestedItems) != 3 {
 		t.Fatalf("propose: %+v %v", v, err)
 	}
 	// Another agent's grant is not found.
@@ -190,7 +190,7 @@ func TestGovernedGrantIsApprovedThroughItsChangeRequest(t *testing.T) {
 	service, store := newService(t, true, fakeAccess{toolkits: true, credentials: true})
 	ctx := context.Background()
 	v, err := service.Propose(ctx, ProposeRequest{ProjectID: proj, CallerID: app(2), CalleeID: app(1), CalleeVersionID: ver5, EdgeKind: dg.EdgeAgentTool, Actor: objectids.UserIDFromTestNumber(7)})
-	if err != nil || !v.Grant.Governed || v.ChangeRequestID != 77 {
+	if err != nil || !v.Grant.Governed || v.ChangeRequestID != objectids.V4FromTestNumber[objectids.ObjectID](77) {
 		t.Fatalf("governed propose: %+v %v", v, err)
 	}
 	if _, err := service.Approve(ctx, proj, app(2), v.Grant.ID, objectids.UserIDFromTestNumber(8), nil); !errors.Is(err, dg.ErrGoverned) || store.approved != 0 {
@@ -198,7 +198,7 @@ func TestGovernedGrantIsApprovedThroughItsChangeRequest(t *testing.T) {
 	}
 }
 
-func staleGrant(store *fakeStore, id int64) {
+func staleGrant(store *fakeStore, id objectids.ObjectID) {
 	g := store.grants[id]
 	g.State = dg.StateStale
 	g.Drift = &dg.Drift{CalleeVersionID: ver5, Digest: "d"}
@@ -250,7 +250,7 @@ func TestApprovalLeavesOutWhatTheApproverDoesNotHold(t *testing.T) {
 func TestPreviewSplitsByAccessAndWalksTheClosure(t *testing.T) {
 	service, store := newService(t, false, fakeAccess{toolkits: true})
 	// Agent1 already has an approved grant to Agent2: the closure of Agent1 reaches it.
-	store.grants[5] = dg.Grant{ID: 5, ProjectID: proj, Edge: dg.Edge{CallerEntityID: app(1), CalleeEntityID: app(2), Kind: dg.EdgeAgentTool},
+	store.grants[objectids.V4FromTestNumber[objectids.ObjectID](5)] = dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), ProjectID: proj, Edge: dg.Edge{CallerEntityID: app(1), CalleeEntityID: app(2), Kind: dg.EdgeAgentTool},
 		State: dg.StateApproved, GrantSet: dg.GrantSet{EgressHosts: []string{"x.test"}}}
 	p, err := service.Preview(context.Background(), PreviewRequest{ProjectID: proj, CallerID: app(2), CalleeID: app(1), CalleeVersionID: ver5, EdgeKind: dg.EdgeSubAgent, Actor: objectids.UserIDFromTestNumber(8)})
 	if err != nil {

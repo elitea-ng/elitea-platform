@@ -179,7 +179,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_int
 func (f *monitoringFixture) consent() agentmonitoring.Consent {
 	return agentmonitoring.Consent{
 		PlatformEnabled: true, PlatformEnabledSince: f.granted.Add(-24 * time.Hour),
-		ID: 4, Granted: true, GrantedAt: f.granted,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](4), Granted: true, GrantedAt: f.granted,
 	}
 }
 
@@ -297,7 +297,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: objectids.UserIDFromTestNumber(7)})
+	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](4), CreatedBy: objectids.UserIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 	ids := f.newTurnIDs()
 	// The turn names the draft version 41; the release runs the version row 40.
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
-		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](501), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -452,7 +452,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
-		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](502), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
 		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,

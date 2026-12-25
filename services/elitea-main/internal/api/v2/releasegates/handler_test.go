@@ -43,7 +43,7 @@ func (f *fakeGates) DeleteSuite(context.Context, objectids.ProjectID, objectids.
 func (f *fakeGates) ListGates(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]releasegate.GateResult, error) {
 	return []releasegate.GateResult{f.gate}, nil
 }
-func (f *fakeGates) Result(_ context.Context, _ objectids.ProjectID, gateID int64) (releasegate.GateResult, error) {
+func (f *fakeGates) Result(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID) (releasegate.GateResult, error) {
 	if gateID != f.gate.ID {
 		return releasegate.GateResult{}, releasegate.ErrGateNotFound
 	}
@@ -109,7 +109,7 @@ func TestPutSuite(t *testing.T) {
 
 func TestGetGate(t *testing.T) {
 	gates := &fakeGates{gate: releasegate.GateResult{
-		ID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(3), State: releasegate.StateFailed,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](9), ApplicationID: objectids.ApplicationIDFromTestNumber(3), State: releasegate.StateFailed,
 		Failures: []releasegate.GateFailure{{Code: releasegate.FailureRegression, Cases: []releasegate.RegressedCase{{CaseID: "8"}}}},
 	}}
 	handler := router(gates)

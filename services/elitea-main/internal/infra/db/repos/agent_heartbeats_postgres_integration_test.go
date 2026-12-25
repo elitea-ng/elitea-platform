@@ -319,7 +319,7 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 		t.Fatalf("starts = %d", len(h.starter.requests))
 	}
 	request := h.starter.requests[0]
-	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
+	if !request.Heartbeat || !request.ReleaseID.Valid() || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		request.ConversationUUID != *row.conversation || !strings.Contains(request.UserInput, "Read the build log") {
 		t.Fatalf("start request = %+v", request)
 	}

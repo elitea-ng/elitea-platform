@@ -93,7 +93,7 @@ func (h *Handler) announceYank(ctx context.Context, listingID objectids.ListingI
 			"listing_id": listingID, "version_id": versionID, "mode": holder.Mode,
 		}
 		for _, person := range marketplace.OwnersOf(ctx, h.pool, holder.ProjectID, holder.EntityID, holder.InstalledBy) {
-			key := fmt.Sprintf("yank-%d-%s-%s-%s-%s", listingID, versionID, holder.ProjectID, holder.EntityID, person)
+			key := fmt.Sprintf("yank-%s-%s-%s-%s-%s", listingID, versionID, holder.ProjectID, holder.EntityID, person)
 			if err := marketplace.Notify(ctx, h.pool, key, holder.ProjectID, person, marketplace.NotifyVersionYanked, meta); err != nil {
 				slog.WarnContext(ctx, "marketplace yank: notify failed", "project_id", holder.ProjectID, "error", err)
 			}

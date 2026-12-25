@@ -21,16 +21,16 @@ import (
 type fakeStore struct {
 	suites   []SuiteConfig
 	versions map[objectids.ApplicationVersionID]objectids.ApplicationID
-	releases map[int64]Release
+	releases map[objectids.ReleaseID]Release
 	head     *Release
-	gates    map[int64]*GateResult
+	gates    map[objectids.ObjectID]*GateResult
 	nextID   int64
 	addErr   error
 	due      []ScheduledDue
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{versions: map[objectids.ApplicationVersionID]objectids.ApplicationID{}, releases: map[int64]Release{}, gates: map[int64]*GateResult{}}
+	return &fakeStore{versions: map[objectids.ApplicationVersionID]objectids.ApplicationID{}, releases: map[objectids.ReleaseID]Release{}, gates: map[objectids.ObjectID]*GateResult{}}
 }
 
 func (s *fakeStore) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]SuiteConfig, error) {
@@ -53,7 +53,7 @@ func (s *fakeStore) VersionApplication(_ context.Context, _ objectids.ProjectID,
 	}
 	return application, nil
 }
-func (s *fakeStore) Release(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64) (Release, error) {
+func (s *fakeStore) Release(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID objectids.ReleaseID) (Release, error) {
 	release, found := s.releases[releaseID]
 	if !found {
 		return Release{}, ErrReleaseNotFound
@@ -63,9 +63,9 @@ func (s *fakeStore) Release(_ context.Context, _ objectids.ProjectID, _ objectid
 func (s *fakeStore) CurrentRelease(context.Context, objectids.ProjectID, objectids.ApplicationID) (*Release, error) {
 	return s.head, nil
 }
-func (s *fakeStore) CreateGate(_ context.Context, gate GateResult) (int64, error) {
+func (s *fakeStore) CreateGate(_ context.Context, gate GateResult) (objectids.ObjectID, error) {
 	s.nextID++
-	gate.ID = s.nextID
+	gate.ID = objectids.V4FromTestNumber[objectids.ObjectID](uint64(s.nextID))
 	gate.CreatedAt = time.Now()
 	if gate.State != StatePending {
 		now := time.Now()
@@ -74,7 +74,7 @@ func (s *fakeStore) CreateGate(_ context.Context, gate GateResult) (int64, error
 	s.gates[gate.ID] = &gate
 	return gate.ID, nil
 }
-func (s *fakeStore) AddGateRuns(_ context.Context, _ objectids.ProjectID, gateID int64, runs []GateRun) error {
+func (s *fakeStore) AddGateRuns(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID, runs []GateRun) error {
 	if s.addErr != nil {
 		return s.addErr
 	}
@@ -82,11 +82,11 @@ func (s *fakeStore) AddGateRuns(_ context.Context, _ objectids.ProjectID, gateID
 	gate.Runs = append(gate.Runs, runs...)
 	return nil
 }
-func (s *fakeStore) FinishStart(_ context.Context, _ objectids.ProjectID, gateID int64) error {
+func (s *fakeStore) FinishStart(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID) error {
 	s.gates[gateID].Starting = false
 	return nil
 }
-func (s *fakeStore) GetGate(_ context.Context, _ objectids.ProjectID, gateID int64) (GateResult, error) {
+func (s *fakeStore) GetGate(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID) (GateResult, error) {
 	gate, found := s.gates[gateID]
 	if !found {
 		return GateResult{}, ErrGateNotFound
@@ -96,7 +96,7 @@ func (s *fakeStore) GetGate(_ context.Context, _ objectids.ProjectID, gateID int
 func (s *fakeStore) ListGates(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]GateResult, error) {
 	return nil, nil
 }
-func (s *fakeStore) SettleGate(_ context.Context, _ objectids.ProjectID, gateID int64, state string, outcome []SuiteOutcome, failures []GateFailure) error {
+func (s *fakeStore) SettleGate(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID, state string, outcome []SuiteOutcome, failures []GateFailure) error {
 	gate := s.gates[gateID]
 	if gate.State != StatePending {
 		return nil
@@ -105,7 +105,7 @@ func (s *fakeStore) SettleGate(_ context.Context, _ objectids.ProjectID, gateID 
 	gate.State, gate.Outcome, gate.Failures, gate.EvaluatedAt, gate.Starting = state, outcome, failures, &now, false
 	return nil
 }
-func (s *fakeStore) OverrideGate(_ context.Context, _ objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
+func (s *fakeStore) OverrideGate(_ context.Context, _ objectids.ProjectID, gateID objectids.ObjectID, actorID objectids.UserID, reason string) error {
 	gate := s.gates[gateID]
 	if gate.State != StateFailed {
 		return ErrGateNotFailed
@@ -128,12 +128,13 @@ func (s *fakeStore) PendingGates(context.Context, int) ([]GateKey, error) {
 func (s *fakeStore) DueScheduled(context.Context, time.Time, int) ([]ScheduledDue, error) {
 	return s.due, nil
 }
-func (s *fakeStore) ReferenceRuns(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) ([]GateRun, error) {
+func (s *fakeStore) ReferenceRuns(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ReleaseID) ([]GateRun, error) {
 	return nil, nil
 }
-func (s *fakeStore) ScheduledGatesSince(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, time.Time, int) ([]int64, error) {
-	var ids []int64
-	for id := s.nextID; id > 0; id-- {
+func (s *fakeStore) ScheduledGatesSince(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, time.Time, int) ([]objectids.ObjectID, error) {
+	var ids []objectids.ObjectID
+	for n := s.nextID; n > 0; n-- {
+		id := objectids.V4FromTestNumber[objectids.ObjectID](uint64(n))
 		if gate, found := s.gates[id]; found && gate.Kind == KindScheduled {
 			ids = append(ids, id)
 		}
@@ -217,14 +218,14 @@ func newTestGate(t *testing.T) (*Gate, *fakeStore, *fakeRuns, *fakeStarter) {
 		t.Fatal(err)
 	}
 	store.versions[objectids.ApplicationVersionIDFromTestNumber(30)] = objectids.ApplicationIDFromTestNumber(3)
-	store.releases[5] = Release{ID: 5, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "released instructions", ModelName: "m"}
+	store.releases[objectids.V4FromTestNumber[objectids.ReleaseID](5)] = Release{ID: objectids.V4FromTestNumber[objectids.ReleaseID](5), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "released instructions", ModelName: "m"}
 	runs.cases["4"] = []evaluation.DatasetCase{{ID: "7", Input: "What is Go?"}, {ID: "8", Input: "And Rust?"}}
 	return gate, store, runs, starter
 }
 
 func TestStartGateWithNoSuitePasses(t *testing.T) {
 	gate, store, _, starter := newTestGate(t)
-	release := int64(5)
+	release := objectids.V4FromTestNumber[objectids.ReleaseID](5)
 
 	id, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), &release)
 	if err != nil {
@@ -245,7 +246,7 @@ func TestStartGateWithNoSuitePasses(t *testing.T) {
 func TestStartGateRunsRegressionAgainstBothAndSettlesOnRead(t *testing.T) {
 	gate, store, runs, starter := newTestGate(t)
 	store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Regression: true, Criteria: []Criterion{threshold("1", 50)}}}
-	release := int64(5)
+	release := objectids.V4FromTestNumber[objectids.ReleaseID](5)
 
 	id, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), &release)
 	if err != nil {
@@ -393,7 +394,7 @@ func TestStartGateRefusesAVersionOfAnotherAgent(t *testing.T) {
 	if _, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(31), nil); !errors.Is(err, ErrVersionNotFound) {
 		t.Fatalf("err = %v", err)
 	}
-	release := int64(77)
+	release := objectids.V4FromTestNumber[objectids.ReleaseID](77)
 	if _, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), &release); !errors.Is(err, ErrReleaseNotFound) {
 		t.Fatalf("err = %v", err)
 	}
@@ -402,7 +403,7 @@ func TestStartGateRefusesAVersionOfAnotherAgent(t *testing.T) {
 func TestRegressedSinceAnswersAFailedScheduledGate(t *testing.T) {
 	gate, store, runs, _ := newTestGate(t)
 	store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
-	head := store.releases[5]
+	head := store.releases[objectids.V4FromTestNumber[objectids.ReleaseID](5)]
 	store.head = &head
 
 	none, err := gate.RegressedSince(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), time.Time{})
@@ -411,7 +412,7 @@ func TestRegressedSinceAnswersAFailedScheduledGate(t *testing.T) {
 	}
 
 	id, err := gate.StartScheduled(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), nil)
-	if err != nil || id == 0 {
+	if err != nil || !id.Valid() {
 		t.Fatalf("StartScheduled = %d, %v", id, err)
 	}
 	stored := store.gates[id]
@@ -434,7 +435,7 @@ func TestRegressedSinceAnswersAFailedScheduledGate(t *testing.T) {
 func TestScheduledGateWithARefusedUserRunsNothing(t *testing.T) {
 	gate, store, _, starter := newTestGate(t)
 	store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
-	head := store.releases[5]
+	head := store.releases[objectids.V4FromTestNumber[objectids.ReleaseID](5)]
 	store.head = &head
 	gate.WithActorCheck(func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return false, nil })
 	actor := objectids.UserIDFromTestNumber(11)
@@ -469,7 +470,7 @@ func TestStartGateFailedStartRecordsAFailedGate(t *testing.T) {
 	starter.failAfter = 1
 
 	id, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), nil)
-	if err != nil || id == 0 {
+	if err != nil || !id.Valid() {
 		t.Fatalf("StartGate = %d, %v; want a gate and no error", id, err)
 	}
 	result, err := gate.Result(context.Background(), objectids.ProjectIDFromTestNumber(1), id)
@@ -583,7 +584,7 @@ func TestPendingGateSaysItWaitsForHumanScores(t *testing.T) {
 func TestFailedRunDoesNotWaitForHumanScoresOfAnotherRun(t *testing.T) {
 	gate, store, runs, _ := newTestGate(t)
 	store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Regression: true, Criteria: []Criterion{threshold("1", 50)}}}
-	release := int64(5)
+	release := objectids.V4FromTestNumber[objectids.ReleaseID](5)
 	id, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), &release)
 	if err != nil {
 		t.Fatal(err)
@@ -613,14 +614,14 @@ func TestPassStartsNoScheduledGateWhilePaused(t *testing.T) {
 	} {
 		gate, store, runs, starter := newTestGate(t)
 		store.suites = []SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
-		head := store.releases[5]
+		head := store.releases[objectids.V4FromTestNumber[objectids.ReleaseID](5)]
 		store.head = &head
 		pending, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(30), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		runs.finish("100", evaluation.RunStatusErrored)
-		store.due = []ScheduledDue{{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ReleaseID: 5}}
+		store.due = []ScheduledDue{{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5)}}
 		gate.WithPause(func(context.Context) (bool, error) { return test.paused, test.err })
 
 		result, err := gate.Pass(context.Background())

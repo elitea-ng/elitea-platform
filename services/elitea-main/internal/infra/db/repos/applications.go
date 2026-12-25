@@ -387,11 +387,11 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	installedSQL := "(COALESCE(av.meta->>'origin_kind', '') = 'installed')"
 	originExpr := "CASE WHEN " + installedSQL + " THEN 'installed' WHEN " + forkedSQL + " THEN 'forked' ELSE 'own' END"
 	// A newer hireable version of the listing the agent came from. The CASE
-	// keeps the casts away from rows whose origin ids are not numbers.
-	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9]{1,18}$'
+	// keeps the casts away from rows whose origin ids are not GUIDs.
+	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
 			SELECT 1 FROM elitea_marketplace.listing_versions cv
-			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::bigint
+			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::uuid
 			  AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
 			  AND (cv.published_at, cv.version_id) > (
 				SELECT pv.published_at, pv.version_id FROM elitea_marketplace.listing_versions pv
