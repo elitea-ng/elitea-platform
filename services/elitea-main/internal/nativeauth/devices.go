@@ -129,7 +129,7 @@ func (s *Store) AdminDevices(ctx context.Context, filter AdminDeviceFilter) ([]D
 		clauses = append(clauses, fmt.Sprintf(clause, len(args)))
 	}
 	if filter.UserID.Valid() {
-		add("s.user_id = $%s", filter.UserID)
+		add("s.user_id = $%d", filter.UserID)
 	}
 	if filter.ClientID != "" {
 		add("s.client_id = $%d", filter.ClientID)
