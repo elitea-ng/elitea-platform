@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -914,7 +913,8 @@ type ReferenceRead struct {
 	RunID, StepID string
 	Side          runevidence.Side
 	Route         string
-	SignalID      int64
+	// SignalEventID is the event_id of the signal, its id outside the database.
+	SignalEventID string
 	// ReasonCode is required on the central route; there the read also
 	// appends one ai.elitea.security.v1.evidence.read event.
 	ReasonCode string
@@ -955,7 +955,7 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'PO
 			Reasons:      []string{"reason:" + read.ReasonCode, "side:" + string(read.Side), "step:" + read.StepID},
 			PrincipalRef: userref.Ref(read.UserID),
 			ResourceType: "security_signal",
-			ResourceID:   strconv.FormatInt(read.SignalID, 10),
+			ResourceID:   read.SignalEventID,
 			ExecutionID:  truncateEvidence(read.RunID, 256),
 		}.InProject(uuid.UUID(read.ProjectID))); err != nil {
 			return fmt.Errorf("run steps: append the evidence read event: %w", err)

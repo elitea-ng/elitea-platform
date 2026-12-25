@@ -33,7 +33,7 @@ When a suspension is created, the platform does these steps:
      "message": "An administrator stopped this agent.",
      "scope": "agent",
      "scope_key": "3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f",
-     "suspension_id": 12,
+     "suspension_id": "7e2a1c94-3b5d-4e6f-9a08-5c4d3b2e1f07",
      "blocked_notice": { "kind": "suspended", "reported": true }
    }
    ```
@@ -132,7 +132,7 @@ Every create and resume is written to the audit trail (`centry.audit_events`) as
 ```json
 {
   "timestamp": "2026-10-28T09:15:02.418Z",
-  "user_id": 4,
+  "user_id": "2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
   "user_email": "ops@example.com",
   "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
   "event_type": "api",
@@ -142,7 +142,7 @@ Every create and resume is written to the audit trail (`centry.audit_events`) as
   "status_code": 201,
   "is_error": false,
   "entity_type": "execution_suspension",
-  "entity_id": 12,
+  "entity_id": "7e2a1c94-3b5d-4e6f-9a08-5c4d3b2e1f07",
   "entity_name": "agent:3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f"
 }
 ```
@@ -391,7 +391,7 @@ Until an administrator saves a per-tier value, the worker applies its defaults (
     "action": "agent.cap.override.granted",
     "effect": "allow",
     "project_guid": "0f8e7d6c-5b4a-4392-8170-6e5d4c3b2a19",
-    "principal_ref": "user:7",
+    "principal_ref": "user:2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
     "execution_id": "0f6c…",
     "resource_type": "chat_message",
     "resource_id": "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11",
@@ -555,7 +555,7 @@ ORDER BY id;
     "action": "agent.approval.approved",
     "effect": "allow",
     "reasons": ["path:root", "origin:manual", "guardrail:sensitive_tool", "action:approve"],
-    "principal_ref": "user:4",
+    "principal_ref": "user:2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
     "actor_chain": [],
     "actor_fidelity": "attributed",
     "execution_id": "4b7c2d1e9f0a4b3c8d7e6f5a4b3c2d1e",

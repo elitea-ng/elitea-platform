@@ -247,7 +247,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 	}
 	want := []string{"reason:legal_hold", "hold:00000000-0000-0000-0000-000000000011", "role:actor", "outcome:resolved"}
 	if strings.Join(event.Reasons, " ") != strings.Join(want, " ") || event.Type != securityaudit.TypeSubjectReidentified ||
-		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:00000000-0000-0000-0000-000000000005" || event.ResourceID != "9" || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
+		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:00000000-0000-0000-0000-000000000005" || event.ResourceID != reidentifySignal || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
 		t.Fatalf("event %+v", event)
 	}
 	event.ID, event.Source, event.Time = "0190b1a2-0000-7000-8000-000000000001", "elitea-main", time.Now()

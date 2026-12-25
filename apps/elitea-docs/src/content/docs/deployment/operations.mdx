@@ -546,7 +546,7 @@ The output is one line per change, with the history record id and the id of the 
 |---|---|
 | `0` | Done, or nothing to change. |
 | `1` | Failed: the database could not be reached or a write failed. Nothing was changed. |
-| `2` | Invalid invocation: wrong arguments, an unknown user, a user address that matches two accounts (give the numeric id), or an unknown role. Nothing was changed. |
+| `2` | Invalid invocation: wrong arguments, an unknown user, a user address that matches two accounts (give the user id, a GUID), or an unknown role. Nothing was changed. |
 | `3` | Refused by a rule: the last administrator without the override, a role that is never assigned, a role `reset` does not apply to, or an image older than the database. Nothing was changed. |
 
 ## Ending a break-glass elevation from the command line
