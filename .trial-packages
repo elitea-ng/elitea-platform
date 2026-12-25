@@ -1,0 +1,12 @@
+./internal/api/v2/configurations
+./internal/application/configurations
+./internal/api/v2/deepwiki
+./internal/providerhost/...
+./internal/transport/credentialgrpc
+./internal/api/v2/projectinfo
+./internal/api/v2/promptcontextreads
+./internal/api/v2/eliteacore
+./internal/api/v2/mcp
+./internal/application/agentexecution
+./cmd/elitea-main
+./internal/infra/db/dbtest
