@@ -161,7 +161,7 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != objectids.V4FromTestNumber[objectids.RoleID](301) {
+	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != objectids.RoleIDFromTestNumber(301) {
 		t.Fatalf("page: total=%d rows=%+v", total, page)
 	}
 }
@@ -318,7 +318,7 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		auditor.ScopeActive || len(auditor.Members) != 2 {
 		t.Fatalf("auditor group: %+v", auditor)
 	}
-	governor, err := store.GetGroup(ctx, "platform-role-901")
+	governor, err := store.GetGroup(ctx, "platform-role-00000000-0000-0000-0000-000000000901")
 	if err != nil || governor.ScopeID != "administration" || !slices.Equal(governor.Capabilities, []string{"export_entitlements", "suspend"}) {
 		t.Fatalf("governor group: %+v %v", governor, err)
 	}

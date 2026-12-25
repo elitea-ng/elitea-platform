@@ -29,7 +29,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	}
 	participants := map[string]int64{}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + user.String() + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`},
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `

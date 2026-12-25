@@ -315,7 +315,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 		Scan(&users); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(users, ",") != "7" {
+	if strings.Join(users, ",") != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("user participants of the fork = %v, want only the caller", users)
 	}
 

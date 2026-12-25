@@ -78,7 +78,9 @@ func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, erro
 		case k.ProjectColumn != "":
 			projectExpr = pgx.Identifier{k.ProjectColumn}.Sanitize()
 		}
-		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, %s FROM %s ON CONFLICT DO NOTHING`, projectExpr, pgx.Identifier{guidColumnOf(k.Name)}.Sanitize(), k.Table), k.Name)
+		// A GUID that another object has already is an error, not a row to leave out:
+		// every column that names this row would lose it without a word.
+		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, %s FROM %s ON CONFLICT (kind, project_id, old_id) DO NOTHING`, projectExpr, pgx.Identifier{guidColumnOf(k.Name)}.Sanitize(), k.Table), k.Name)
 		if err != nil {
 			return nil, fmt.Errorf("map the kind %s: %w", k.Name, err)
 		}

@@ -57,8 +57,8 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 	for _, user := range users {
 		byUser[user.UserID] = user
 	}
-	require.Contains(t, byUser, "7", "the forger stays on the Users tab")
-	require.Contains(t, byUser, "8")
+	require.Contains(t, byUser, "00000000-0000-0000-0000-000000000007", "the forger stays on the Users tab")
+	require.Contains(t, byUser, "00000000-0000-0000-0000-000000000008")
 	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000007"].RunCount)
 	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000008"].RunCount, "user 8's call outside the run's lifetime is theirs")
 }
@@ -245,13 +245,13 @@ func TestExecutionAttributionVerifierAcceptsOnlyTheCallersLiveRun(t *testing.T) 
 		name, project, user, execution string
 		want                           bool
 	}{
-		{"the actor's live run", pn(1).String(), "8", "exec-live", true},
-		{"the actor's run that settled moments ago", pn(1).String(), "8", "exec-just-settled", true},
-		{"another person names the run", pn(1).String(), "7", "exec-live", false},
-		{"the run from another project", pn(2).String(), "8", "exec-live", false},
-		{"a run that settled long ago", pn(1).String(), "8", "exec-settled", false},
-		{"an id nobody minted", pn(1).String(), "8", "exec-missing", false},
-		{"an unparseable project", "x", "8", "exec-live", false},
+		{"the actor's live run", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-live", true},
+		{"the actor's run that settled moments ago", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-just-settled", true},
+		{"another person names the run", pn(1).String(), "00000000-0000-0000-0000-000000000007", "exec-live", false},
+		{"the run from another project", pn(2).String(), "00000000-0000-0000-0000-000000000008", "exec-live", false},
+		{"a run that settled long ago", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-settled", false},
+		{"an id nobody minted", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-missing", false},
+		{"an unparseable project", "x", "00000000-0000-0000-0000-000000000008", "exec-live", false},
 	}
 	for _, tc := range cases {
 		got, err := verifier.VerifyExecution(ctx, tc.project, tc.user, "", "", tc.execution)
@@ -283,12 +283,12 @@ UPDATE elitea_runtime.execution_jobs
 		verifier                *ExecutionAttributionVerifier
 		want                    bool
 	}{
-		{"recorded on a live call", pn(1).String(), "8", "turn-live", allowed, true},
-		{"another actor", pn(1).String(), "9", "turn-live", allowed, false},
-		{"another project", pn(2).String(), "8", "turn-live", allowed, false},
-		{"recorded on a settled call", pn(1).String(), "8", "turn-old", allowed, false},
-		{"never recorded", pn(1).String(), "8", "turn-other", allowed, false},
-		{"local work off", pn(1).String(), "8", "turn-live", NewExecutionAttributionVerifier(pool), false},
+		{"recorded on a live call", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-live", allowed, true},
+		{"another actor", pn(1).String(), "00000000-0000-0000-0000-000000000009", "turn-live", allowed, false},
+		{"another project", pn(2).String(), "00000000-0000-0000-0000-000000000008", "turn-live", allowed, false},
+		{"recorded on a settled call", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-old", allowed, false},
+		{"never recorded", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-other", allowed, false},
+		{"local work off", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-live", NewExecutionAttributionVerifier(pool), false},
 	} {
 		got, err := tc.verifier.VerifyExecution(ctx, tc.project, tc.user, "", "", tc.id)
 		require.NoError(t, err, tc.name)

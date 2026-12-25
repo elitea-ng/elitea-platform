@@ -41,7 +41,7 @@ INSERT INTO %[2]s.application_versions (id, application_id, name, status, author
   (%[13]s, %[11]s, 'other', 'published', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
   -- A second published version of the same agent, with the same frozen skill: one origin names one twin, so the
   -- twin whose meta lies needs an origin of its own.
-  (%[31]s, %[4]s, 'published-again', 'published', 11, '{}'::jsonb, 'again', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+  (%[31]s, %[4]s, 'published-again', 'published', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, 'again', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO %[2]s.skills (id, name, description, owner_id, author_id, created_at) VALUES
   (%[14]s, 'house-rule', 'the frozen one', %[3]s, '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC'), (%[15]s, 'draft-only', 'only on the draft', %[3]s, '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC'),
   (%[16]s, 'other-agent', 'of another agent', %[3]s, '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC'), (%[17]s, 'a-pipeline-skill', 'not an agent attachment', %[3]s, '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');

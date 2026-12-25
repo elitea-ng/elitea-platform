@@ -69,7 +69,7 @@ RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != 
 			h.next++
 			// The execution id carries the low half of the conversation GUID, so two
 			// threads on one pool never mint the same id.
-			return fmt.Sprintf("%s%016x", localHandsUser, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
+			return fmt.Sprintf("%016x%016x", 4532, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
 		}, nil)
 	if err != nil {
 		t.Fatal(err)

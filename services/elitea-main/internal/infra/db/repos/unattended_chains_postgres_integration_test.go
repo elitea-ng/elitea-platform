@@ -53,7 +53,7 @@ VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC')
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	userMeta := `{"id": ` + user.String() + `}`
+	userMeta := `{"id": "` + user.String() + `"}`
 	for _, seed := range [][2]string{{"user", userMeta}, {"dummy", `{}`}} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 WITH p AS (

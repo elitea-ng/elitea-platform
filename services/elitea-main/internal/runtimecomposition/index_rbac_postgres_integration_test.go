@@ -189,7 +189,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 		// SSE; Main receives the gateway's trusted forwarded user identity.
 		{name: "project admin session", authType: "session", userID: "00000000-0000-0000-0000-000000000003", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 401},
 		{name: "project editor forwarded user", userID: "00000000-0000-0000-0000-000000000004", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
-		{name: "project editor PAT", authType: "token", userID: "00000000-0000-0000-0000-000000000004", tokenID: "104", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
+		{name: "project editor PAT", authType: "token", userID: "00000000-0000-0000-0000-000000000004", tokenID: "00000000-0000-0000-0000-000000000104", projectID: "1", start: 200, cancel: 204, meta: 200, metaDelete: 200, events: 200},
 		// The current permission-consolidation migration grants task.delete to
 		// the default viewer role. Preserve that effective baseline even though
 		// the older route decorator recommends viewer=false.
@@ -361,7 +361,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
 			"/api/v2/executions/"+indexRBACProject("1")+"/execution-project-1/events?cursor=not-a-number",
-			"5",
+			"00000000-0000-0000-0000-000000000005",
 			nil,
 		))
 		if response.Code != http.StatusForbidden || spies.replay.calls != 0 {
@@ -375,7 +375,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
 			"/api/v2/executions/"+indexRBACProject("1")+"/execution-project-1/events?cursor=not-a-number",
-			"3",
+			"00000000-0000-0000-0000-000000000003",
 			nil,
 		))
 		if response.Code != http.StatusBadRequest || spies.replay.calls != 0 {
@@ -389,7 +389,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
 			"/api/v2/executions/"+indexRBACProject("2")+"/execution-project-1/events",
-			"14",
+			"00000000-0000-0000-0000-000000000014",
 			nil,
 		))
 		if response.Code != http.StatusForbidden || spies.replay.calls != 0 {
@@ -582,11 +582,11 @@ func TestIndexAdditionalContractsResolveLegacyRolesAndRejectUnauthenticatedSched
 		want    int
 	}{
 		{
-			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1", "3", nil),
+			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1", "00000000-0000-0000-0000-000000000003", nil),
 			want:    http.StatusUnauthorized,
 		},
 		{
-			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexSearchMethod, "/api/v2/elitea_core/search_options/prompt_lib/"+indexRBACProject("1"), "5", nil),
+			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexSearchMethod, "/api/v2/elitea_core/search_options/prompt_lib/"+indexRBACProject("1"), "00000000-0000-0000-0000-000000000005", nil),
 			want:    http.StatusUnauthorized,
 		},
 	} {
