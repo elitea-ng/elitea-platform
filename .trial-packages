@@ -1,0 +1,8 @@
+./internal/credentialuse
+./internal/infra/authsession
+./internal/infra/authflow
+./internal/infra/authattempt
+./internal/application/agentexecution
+./internal/infra/storage
+./internal/infra/legacyrbac
+./internal/marketplace
