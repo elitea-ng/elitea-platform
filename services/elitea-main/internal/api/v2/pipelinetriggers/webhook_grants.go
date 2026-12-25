@@ -165,6 +165,91 @@ VALUES (gen_random_uuid(), FALSE, $1::uuid, $2, $3::jsonb, $4, now(), now())`,
 	}
 }
 
+// notifyOwner writes one notification of a grant to its owner. It never fails
+// the caller.
+func (h *Handler) notifyOwner(
+	ctx context.Context, projectID objectids.ProjectID, owner objectids.UserID, eventType notifications.EventType,
+	meta map[string]any,
+) {
+	raw, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	if _, err := h.pool.Exec(ctx, `
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+VALUES (gen_random_uuid(), FALSE, $1::uuid, $2, $3::jsonb, $4, now(), now())`,
+		projectID, owner, string(raw), string(eventType)); err != nil {
+		h.log().Warn("pipelinetriggers: could not write a grant notice", "event", string(eventType), "err", err)
+	}
+}
+
+// webhookName reads the name of a webhook for a notice; empty when it cannot.
+func (h *Handler) webhookName(ctx context.Context, schema string, id uuid.UUID) string {
+	var name string
+	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT name FROM %s.inbound_webhooks WHERE id = $1::uuid`, schema), id.String()).Scan(&name); err != nil {
+		return ""
+	}
+	return name
+}
+
+var grantLimitText = map[string]string{
+	repos.GrantLimitRunsPerHour: "the number of runs it may start in one hour",
+	repos.GrantLimitUsesPerDay:  "the number of tool uses it allows in one day",
+	repos.GrantLimitSpendPerDay: "the spend it allows in one day",
+}
+
+// notifyGrantLimit tells the owner that a limit stopped the grant. Once per
+// period: the store says which delivery is the first to find the limit.
+func (h *Handler) notifyGrantLimit(
+	ctx context.Context, schema string, projectID objectids.ProjectID, grant repos.WebhookGrant, limit string,
+) {
+	name := h.webhookName(ctx, schema, grant.WebhookID)
+	h.notifyOwner(ctx, projectID, grant.OwnerID, notifications.EventTypeInboundWebhookGrantLimit, map[string]any{
+		"message": "The webhook " + name + " reached " + grantLimitText[limit] +
+			". Its runs ask for approval until the period ends.",
+		"webhook_id": grant.WebhookID.String(), "webhook_name": name, "limit": limit,
+	})
+}
+
+// SendWebhookGrantUseCounts tells each owner how many times a grant let a tool
+// run without asking on each finished day, once for each day. It returns how
+// many notices it wrote.
+func (h *Handler) SendWebhookGrantUseCounts(ctx context.Context) (int, error) {
+	if h == nil || h.grantStore == nil {
+		return 0, nil
+	}
+	projects, err := h.grantStore.ProjectsWithWebhooks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pipelinetriggers: list the projects with webhooks: %w", err)
+	}
+	sent := 0
+	for _, project := range projects {
+		if ctx.Err() != nil {
+			return sent, ctx.Err()
+		}
+		schema, err := tenantschema.Quote(project.String())
+		if err != nil {
+			continue
+		}
+		counts, err := h.grantStore.TakeDailyUses(ctx, project)
+		if err != nil {
+			h.log().Error("pipelinetriggers: could not read the use counts of a project", "err", err)
+			continue
+		}
+		for _, count := range counts {
+			name := h.webhookName(ctx, schema, count.WebhookID)
+			day := count.Day.UTC().Format("2006-01-02")
+			h.notifyOwner(ctx, project, count.OwnerID, notifications.EventTypeInboundWebhookGrantUses, map[string]any{
+				"message":    fmt.Sprintf("On %s the webhook %s ran tools without asking %d times.", day, name, count.Uses),
+				"webhook_id": count.WebhookID.String(), "webhook_name": name, "day": day, "uses": count.Uses,
+			})
+			sent++
+		}
+	}
+	return sent, nil
+}
+
 // grantEndReason is the reason a grant shows: its lapse reason, or withdrawn.
 func grantEndReason(grant repos.WebhookGrant) string {
 	if grant.State == repos.WebhookGrantWithdrawn {

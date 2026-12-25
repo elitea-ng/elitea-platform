@@ -598,6 +598,10 @@ func (job *WebhookSecretSweepJob) Execute(
 	if _, err := job.handler.SweepWebhookGrants(ctx); err != nil {
 		return "", err
 	}
+	// The count of uses of each finished day, once for each day.
+	if _, err := job.handler.SendWebhookGrantUseCounts(ctx); err != nil {
+		return "", err
+	}
 	return schedulingapp.OutcomeLocalCompleted, nil
 }
 
