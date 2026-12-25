@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 )
 
@@ -18,7 +19,7 @@ func TestFormPlaneFirstLoginAppliesTheSharedAdoptionRule(t *testing.T) {
 	defer cancel()
 	pool := newIdentityTestDatabase(t, ctx)
 
-	var scimRow, federatedRow, bareRow int64
+	var scimRow, federatedRow, bareRow objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('scim@corp.com', 'Provisioned') RETURNING id`).Scan(&scimRow); err != nil {
 		t.Fatal(err)

@@ -21,12 +21,14 @@ package legacyrbac_test
 
 import (
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -54,8 +56,8 @@ type elevationFixture struct {
 	pool     *pgxpool.Pool
 	resolver *legacyrbac.PostgresResolver
 	// holder holds the standing role admin and a developer role.
-	holder   int64
-	approver int64
+	holder   objectids.UserID
+	approver objectids.UserID
 	// session is the holder's browser session the elevation is bound to,
 	// other a second browser session of the holder.
 	session, other int64
@@ -124,7 +126,7 @@ func (f elevationFixture) elevate(t *testing.T) adminaccess.ElevationRecord {
 }
 
 func (f elevationFixture) browser(ref int64) auth.User {
-	id := strconv.FormatInt(f.holder, 10)
+	id := f.holder.String()
 	return auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: ref}
 }
@@ -278,7 +280,7 @@ func TestASecondBrowserSessionOfTheSamePersonResolvesNothingFromTheElevation(t *
 func TestAnotherPersonClaimingTheBoundReferenceResolvesNothing(t *testing.T) {
 	f := newElevationFixture(t)
 	f.elevate(t)
-	id := strconv.FormatInt(f.approver, 10)
+	id := f.approver.String()
 	impostor := auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: f.session}
 	noElevation(t, "another person on the bound reference", f.administration(t, impostor), f.superAdminSet)
@@ -287,7 +289,7 @@ func TestAnotherPersonClaimingTheBoundReferenceResolvesNothing(t *testing.T) {
 func TestATokenOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 	f := newElevationFixture(t)
 	f.elevate(t)
-	id := strconv.FormatInt(f.holder, 10)
+	id := f.holder.String()
 	token := auth.User{ID: id, UserID: id, AuthType: "token", CredentialKind: auth.CredentialKindToken,
 		TokenID: f.token(t, "inherit", true), BrowserSessionRef: f.session}
 	noElevation(t, "a row that still says inherit, claiming the bound reference", f.administration(t, token), []string{})
@@ -296,7 +298,7 @@ func TestATokenOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 func TestANativeSessionOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 	f := newElevationFixture(t)
 	f.elevate(t)
-	id := strconv.FormatInt(f.holder, 10)
+	id := f.holder.String()
 	native := auth.User{ID: id, UserID: id, AuthType: "token", CredentialKind: auth.CredentialKindNative,
 		TokenID: f.token(t, legacyrbac.TokenAdminAccessNone, false), BrowserSessionRef: f.session,
 		NativeClientID: "desktop"}
@@ -308,7 +310,7 @@ func TestANativeSessionOfThePersonResolvesNothingFromTheElevation(t *testing.T) 
 func TestARunTokenOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 	f := newElevationFixture(t)
 	f.elevate(t)
-	id := strconv.FormatInt(f.holder, 10)
+	id := f.holder.String()
 	run := auth.User{ID: id, UserID: id, AuthType: "token", CredentialKind: auth.CredentialKindRun,
 		TokenID: f.token(t, "inherit", true), BrowserSessionRef: f.session}
 	noElevation(t, "a run token claiming the bound reference", f.administration(t, run), []string{})
@@ -385,7 +387,7 @@ RETURNING id::text`, plain, session, level, f.approver, elevationTestStart,
 		t.Fatalf("enable the trigger again: %v", err)
 	}
 	slices.Sort(ids)
-	id := strconv.FormatInt(plain, 10)
+	id := plain.String()
 	got := f.administration(t, auth.User{ID: id, UserID: id, AuthType: "session",
 		CredentialKind: auth.CredentialKindSession, BrowserSessionRef: session})
 	want, _ := legacyrbac.UnionElevation(f.adminSet, f.superAdminSet)
@@ -410,9 +412,9 @@ func elevationRoleSet(t *testing.T, pool *pgxpool.Pool, role string) []string {
 	return set
 }
 
-func seedElevationPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedElevationPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'R2.1b') RETURNING id`,
 		elevationTestFixtureTag+"-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -429,7 +431,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 	return id
 }
 
-func seedElevationSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedElevationSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `
@@ -441,7 +443,7 @@ RETURNING ref`, elevationSessionID(), userID, elevationTestStart.Add(-time.Hour)
 	return ref
 }
 
-func seedElevationFormSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedElevationFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `

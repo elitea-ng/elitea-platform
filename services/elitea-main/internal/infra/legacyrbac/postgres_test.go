@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -206,7 +207,7 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	}
 
 	resolver := &PostgresResolver{store: tx}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"project.override"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"project.override"})
 
 	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
@@ -214,8 +215,8 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	if _, err := tx.Exec(ctx, `SET LOCAL TIME ZONE 'Pacific/Honolulu'`); err != nil {
 		t.Fatal(err)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
-	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
 	var lastLogin *time.Time
 	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = 1`).Scan(&lastLogin); err != nil {
 		t.Fatal(err)
@@ -223,8 +224,8 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	if lastLogin == nil || lastLogin.UTC().Format("2006-01-02") != time.Now().UTC().Format("2006-01-02") {
 		t.Fatalf("token permission lookup last_login = %v, want current UTC day", lastLogin)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", 1, []string{"central.administration"})
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDeveloper, "", 1, []string{"central.developer"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", objectids.UserIDFromTestNumber(1), []string{"central.administration"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDeveloper, "", objectids.UserIDFromTestNumber(1), []string{"central.developer"})
 
 	for _, test := range []struct {
 		principal auth.User
@@ -252,7 +253,7 @@ func assertResolution(
 	principal auth.User,
 	mode string,
 	projectID string,
-	wantUserID int64,
+	wantUserID objectids.UserID,
 	wantPermissions []string,
 ) {
 	t.Helper()
@@ -261,6 +262,6 @@ func assertResolution(
 		t.Fatal(err)
 	}
 	if resolution.UserID != wantUserID || !reflect.DeepEqual(resolution.Permissions, wantPermissions) {
-		t.Fatalf("resolution = %+v, want user=%d permissions=%v", resolution, wantUserID, wantPermissions)
+		t.Fatalf("resolution = %+v, want user=%s permissions=%v", resolution, wantUserID, wantPermissions)
 	}
 }

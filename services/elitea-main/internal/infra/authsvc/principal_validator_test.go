@@ -21,13 +21,13 @@ func TestInactiveErrorUsesStorageNeutralAuthContract(t *testing.T) {
 }
 
 type principalQueriesStub struct {
-	activePAT  func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error)
-	activeUser func(context.Context, int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error)
+	activePAT  func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error)
+	activeUser func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error)
 }
 
 func (s principalQueriesStub) GetActivePATPrincipalByID(
 	ctx context.Context,
-	tokenID int32,
+	tokenID objectids.TokenID,
 ) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 	if s.activePAT == nil {
 		return sqlcgen.GetActivePATPrincipalByIDRow{}, pgx.ErrNoRows
@@ -37,7 +37,7 @@ func (s principalQueriesStub) GetActivePATPrincipalByID(
 
 func (s principalQueriesStub) GetActiveUserPrincipalByID(
 	ctx context.Context,
-	userID int32,
+	userID objectids.UserID,
 ) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 	if s.activeUser == nil {
 		return sqlcgen.GetActiveUserPrincipalByIDRow{}, pgx.ErrNoRows
@@ -47,8 +47,8 @@ func (s principalQueriesStub) GetActiveUserPrincipalByID(
 
 func TestPrincipalValidatorTokenCrossChecksOwnerDespiteNumericIDCollision(t *testing.T) {
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activePAT: func(_ context.Context, tokenID int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
-			if tokenID != 42 {
+		activePAT: func(_ context.Context, tokenID objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+			if tokenID != objectids.TokenIDFromTestNumber(42) {
 				t.Fatalf("token row ID = %d, want 42", tokenID)
 			}
 			// Token row 42 deliberately belongs to user 7. The user table may
@@ -81,7 +81,7 @@ func TestPrincipalValidatorTokenCrossChecksOwnerDespiteNumericIDCollision(t *tes
 
 func TestPrincipalValidatorRejectsMismatchedClaimedTokenOwner(t *testing.T) {
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+		activePAT: func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 			return sqlcgen.GetActivePATPrincipalByIDRow{
 				TokenID: objectids.TokenIDFromTestNumber(42),
 				UserID:  objectids.UserIDFromTestNumber(7),
@@ -129,11 +129,11 @@ func TestPrincipalValidatorRejectsIncompleteCachedTokenBeforeLookup(t *testing.T
 		t.Run(test.name, func(t *testing.T) {
 			calls := 0
 			validator := &PrincipalValidator{queries: principalQueriesStub{
-				activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+				activePAT: func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 					calls++
 					return sqlcgen.GetActivePATPrincipalByIDRow{}, pgx.ErrNoRows
 				},
-				activeUser: func(context.Context, int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+				activeUser: func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 					calls++
 					return sqlcgen.GetActiveUserPrincipalByIDRow{}, pgx.ErrNoRows
 				},
@@ -152,8 +152,8 @@ func TestPrincipalValidatorRejectsIncompleteCachedTokenBeforeLookup(t *testing.T
 
 func TestPrincipalValidatorUsesAuthoritativeActiveUserAttributes(t *testing.T) {
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activeUser: func(_ context.Context, userID int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
-			if userID != 7 {
+		activeUser: func(_ context.Context, userID objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+			if userID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("user ID = %d, want 7", userID)
 			}
 			return sqlcgen.GetActiveUserPrincipalByIDRow{
@@ -192,7 +192,7 @@ func TestPrincipalValidatorRejectsSuspendedOrMissingUser(t *testing.T) {
 func TestPrincipalValidatorRejectsIDsOutsideBaselineDatabaseRangeBeforeLookup(t *testing.T) {
 	calls := 0
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activeUser: func(context.Context, int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+		activeUser: func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 			calls++
 			return sqlcgen.GetActiveUserPrincipalByIDRow{}, nil
 		},
@@ -207,28 +207,6 @@ func TestPrincipalValidatorRejectsIDsOutsideBaselineDatabaseRangeBeforeLookup(t 
 	}
 	if calls != 0 {
 		t.Fatalf("database lookups = %d, want 0", calls)
-	}
-}
-
-func TestPrincipalDatabaseIDRejectsBeforeNarrowing(t *testing.T) {
-	for value, wantOK := range map[string]bool{
-		"1":                   true,
-		"2147483647":          true,
-		"0":                   false,
-		"-1":                  false,
-		"2147483648":          false,
-		"9223372036854775807": false,
-		"not-an-integer":      false,
-	} {
-		t.Run(value, func(t *testing.T) {
-			id, ok := principalDatabaseID(value)
-			if ok != wantOK {
-				t.Fatalf("principalDatabaseID(%q) = %d, %v", value, id, ok)
-			}
-			if !ok && id != 0 {
-				t.Fatalf("rejected principalDatabaseID(%q) narrowed to %d", value, id)
-			}
-		})
 	}
 }
 
@@ -266,7 +244,7 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			validator := &PrincipalValidator{queries: principalQueriesStub{
-				activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+				activePAT: func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 					return testCase.row, nil
 				},
 			}}

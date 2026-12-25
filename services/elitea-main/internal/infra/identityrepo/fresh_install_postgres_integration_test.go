@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -46,7 +45,7 @@ func TestPostgresIdentityProvisioningFreshInstallNewUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first login on a fresh-install database: %v", err)
 	}
-	if result.UserID <= objectids.UserIDFromTestNumber(0) {
+	if !result.UserID.Valid() {
 		t.Fatalf("result = %+v, want a newly created user", result)
 	}
 	assertCount(t, ctx, pool, 1,

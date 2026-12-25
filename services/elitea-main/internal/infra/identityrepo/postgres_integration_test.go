@@ -65,7 +65,7 @@ ON CONFLICT DO NOTHING;`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.UserID <= objectids.UserIDFromTestNumber(0) {
+		if !result.UserID.Valid() {
 			t.Fatalf("result = %+v", result)
 		}
 		assertUser(t, ctx, pool, result.UserID, "initial-admin@example.test", "Initial Admin", true, false)
@@ -99,7 +99,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 
 	t.Run("existing exact email is linked", func(t *testing.T) {
 		noGlobalAdministrator(t, ctx, pool)
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('existing@example.com', NULL) RETURNING id`).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +133,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("raw provider mapping wins over asserted email", func(t *testing.T) {
-		var mappedID, emailCollisionID int64
+		var mappedID, emailCollisionID objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('mapped@example.com', 'Keep Me') RETURNING id`).Scan(&mappedID); err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +162,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("existing administration role suppresses initial super admin", func(t *testing.T) {
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name)
 VALUES ('existing-role@example.com', 'Existing Role')
@@ -205,7 +205,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("suspended identity rolls back all login effects", func(t *testing.T) {
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name, suspended) VALUES ('suspended@example.com', '', true) RETURNING id`).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
@@ -233,7 +233,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("suspended exact email is not linked to a new provider", func(t *testing.T) {
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name, suspended) VALUES ('suspended-email@example.com', '', true) RETURNING id`).Scan(&userID); err != nil {
 			t.Fatal(err)
 		}
@@ -307,11 +307,11 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Errorf("concurrent provision: %v", err)
 		}
 
-		var userID int64
+		var userID objectids.UserID
 		resultCount := 0
 		for result := range results {
 			resultCount++
-			if userID == 0 {
+			if userID.IsZero() {
 				userID = result.UserID
 			}
 			if result.UserID != userID {
@@ -367,11 +367,11 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Errorf("concurrent provision: %v", err)
 		}
 
-		var userID int64
+		var userID objectids.UserID
 		resultCount := 0
 		for result := range results {
 			resultCount++
-			if userID == 0 {
+			if userID.IsZero() {
 				userID = result.UserID
 			}
 			if result.UserID != userID {
@@ -498,7 +498,7 @@ func assertUser(
 	t *testing.T,
 	ctx context.Context,
 	pool *pgxpool.Pool,
-	userID int64,
+	userID objectids.UserID,
 	wantEmail string,
 	wantName string,
 	wantLastLogin bool,
@@ -523,7 +523,7 @@ WHERE id = $1`, userID).Scan(&email, &name, &lastLogin, &suspended); err != nil 
 	}
 }
 
-func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, projectID objectids.ProjectID, want []string) {
+func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID, projectID objectids.ProjectID, want []string) {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT role.name

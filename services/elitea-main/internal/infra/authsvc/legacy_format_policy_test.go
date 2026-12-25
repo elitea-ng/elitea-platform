@@ -170,7 +170,7 @@ func TestLegacyFormatRejectRefusesWithItsReason(t *testing.T) {
 // The switch applies only to legacy tokens: a v2 token is accepted under
 // reject, and a bad legacy token keeps its ordinary answer.
 func TestLegacyFormatRejectLeavesV2AndBadTokensAlone(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	validator := (&LocalValidator{secretKey: []byte(legacyPolicyTestKey), v2queries: store}).
 		WithLegacyFormatPolicy(LegacyFormatReject)

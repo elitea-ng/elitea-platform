@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -15,12 +16,12 @@ func TestPrincipalValidatorInternalOBOUsesActiveUserLookupAndPreservesCredential
 	t.Parallel()
 
 	validator := &PrincipalValidator{queries: principalQueriesStub{
-		activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
+		activePAT: func(context.Context, objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 			t.Fatal("internal_obo principal with empty TokenID must not query active PAT rows")
 			return sqlcgen.GetActivePATPrincipalByIDRow{}, pgx.ErrNoRows
 		},
-		activeUser: func(_ context.Context, userID int32) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
-			if userID == 99 {
+		activeUser: func(_ context.Context, userID objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
+			if userID == objectids.UserIDFromTestNumber(99) {
 				return sqlcgen.GetActiveUserPrincipalByIDRow{}, pgx.ErrNoRows
 			}
 			return sqlcgen.GetActiveUserPrincipalByIDRow{

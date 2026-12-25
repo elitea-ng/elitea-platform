@@ -33,9 +33,9 @@ import (
 // plane is gone (#1359): the handler now reads the Form session itself, through
 // the same reader apimw.Auth uses.
 
-type emailFunc func(context.Context, int64) (string, error)
+type emailFunc func(context.Context, objectids.UserID) (string, error)
 
-func (f emailFunc) UserEmail(ctx context.Context, userID int64) (string, error) {
+func (f emailFunc) UserEmail(ctx context.Context, userID objectids.UserID) (string, error) {
 	return f(ctx, userID)
 }
 
@@ -91,9 +91,9 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 			seenPrincipal, seenMode = principal, mode
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: granted}, nil
 		}),
-		Emails: emailFunc(func(_ context.Context, userID int64) (string, error) {
-			if userID != 42 {
-				t.Errorf("email lookup user = %d, want 42", userID)
+		Emails: emailFunc(func(_ context.Context, userID objectids.UserID) (string, error) {
+			if userID != objectids.UserIDFromTestNumber(42) {
+				t.Errorf("email lookup user = %s, want 42", userID)
 			}
 			return "operator@example.com", nil
 		}),
@@ -196,7 +196,7 @@ func TestServeSPA_FormSessionRefusedByResolverInjectsNoIdentity(t *testing.T) {
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{}, errors.New("permission denied")
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Error("no address may be read for a refused principal")
 			return "leaked@example.com", nil
 		}),
@@ -224,7 +224,7 @@ func TestServeSPA_FormSessionSurvivesAnEmailLookupFailure(t *testing.T) {
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "", errors.New("database unavailable")
 		}),
 	}
@@ -288,7 +288,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "operator@example.com", nil
 		}),
 	}

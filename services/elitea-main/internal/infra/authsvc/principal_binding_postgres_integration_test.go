@@ -2,7 +2,6 @@ package authsvc
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -64,8 +63,8 @@ SELECT id, '00000000-0000-0000-0000-000000000051'::uuid FROM public.auth_core__t
 			bearerActive := tokenProjectActive(bearer.ProjectID, bearer.BoundProjectActive)
 
 			reloaded, err := validator.ValidatePrincipal(ctx, auth.User{
-				ID:       strconv.Itoa(int(bearer.TokenID)),
-				TokenID:  strconv.Itoa(int(bearer.TokenID)),
+				ID:       bearer.TokenID.String(),
+				TokenID:  bearer.TokenID.String(),
 				UserID:   "7",
 				AuthType: "token",
 			})

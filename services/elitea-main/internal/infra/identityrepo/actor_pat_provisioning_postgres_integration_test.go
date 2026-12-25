@@ -49,7 +49,7 @@ func TestFormProvisioningIssuesNoToken(t *testing.T) {
 	// A token an earlier release wrote, and a person's own key, are left
 	// exactly as they are: a sign-in neither deletes nor changes them.
 	t.Run("existing keys are left alone", func(t *testing.T) {
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('own-key@example.test', 'Own Key')
 RETURNING id`).Scan(&userID); err != nil {
@@ -105,7 +105,7 @@ func provisionForm(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.UserID <= objectids.UserIDFromTestNumber(0) {
+	if !result.UserID.Valid() {
 		t.Fatalf("result = %+v", result)
 	}
 	return result
@@ -117,7 +117,7 @@ type actorPATRow struct {
 	expires bool
 }
 
-func actorPATRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64) []actorPATRow {
+func actorPATRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID) []actorPATRow {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL

@@ -19,12 +19,12 @@ import (
 // suspension are SQL predicates of the real query, so an expired row is
 // simply not answered here, as PostgreSQL does not answer it.
 type patV2Store struct {
-	rows    map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow
+	rows    map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow
 	lookups int
 }
 
 func (s *patV2Store) GetActivePATPrincipalByIDForSecret(
-	_ context.Context, id int32,
+	_ context.Context, id int64,
 ) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error) {
 	s.lookups++
 	row, ok := s.rows[id]
@@ -34,16 +34,16 @@ func (s *patV2Store) GetActivePATPrincipalByIDForSecret(
 	return row, nil
 }
 
-func issueV2(t *testing.T, store *patV2Store, tokenID int32) string {
+func issueV2(t *testing.T, store *patV2Store, lookupNo int64) string {
 	t.Helper()
 	secret, err := NewPATv2Secret()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.rows[tokenID] = sqlcgen.GetActivePATPrincipalByIDForSecretRow{
-		TokenID: tokenID, UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", SecretHash: secret.Hash(),
+	store.rows[lookupNo] = sqlcgen.GetActivePATPrincipalByIDForSecretRow{
+		TokenID: objectids.TokenIDFromTestNumber(uint64(lookupNo)), UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", SecretHash: secret.Hash(),
 	}
-	return secret.Bearer(int64(tokenID))
+	return secret.Bearer(lookupNo)
 }
 
 func v2Validator(store *patV2Store) *LocalValidator {
@@ -51,7 +51,7 @@ func v2Validator(store *patV2Store) *LocalValidator {
 }
 
 func TestPATv2IssueValidateRoundTrip(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	if !strings.HasPrefix(bearer, "elitea_pat_42_") || len(bearer) != len("elitea_pat_42_")+43 {
 		t.Fatalf("bearer shape = %q", bearer)
@@ -67,7 +67,7 @@ func TestPATv2IssueValidateRoundTrip(t *testing.T) {
 }
 
 func TestPATv2WrongSecretIsRefusedThroughTheConstantTimePath(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	// Same id, same length, one different secret byte: the row is read and
 	// the comparison refuses it.
@@ -89,7 +89,7 @@ func TestPATv2WrongSecretIsRefusedThroughTheConstantTimePath(t *testing.T) {
 }
 
 func TestPATv2UnknownIDIsRefused(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	other := strings.Replace(bearer, "elitea_pat_42_", "elitea_pat_43_", 1)
 	if _, err := v2Validator(store).ValidateToken(context.Background(), other); !errors.Is(err, ErrTokenRejected) {
@@ -98,7 +98,7 @@ func TestPATv2UnknownIDIsRefused(t *testing.T) {
 }
 
 func TestPATv2ExpiredIsRefused(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	// The query's expiry predicate drops the row; the validator then answers
 	// exactly as for an unknown token. The Postgres test proves the predicate.
@@ -109,7 +109,7 @@ func TestPATv2ExpiredIsRefused(t *testing.T) {
 }
 
 func TestPATv2LegacyRowWithoutHashIsRefused(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	row := store.rows[42]
 	row.SecretHash = nil
@@ -120,7 +120,7 @@ func TestPATv2LegacyRowWithoutHashIsRefused(t *testing.T) {
 }
 
 func TestPATv2MalformedValuesAreRefusedWithoutAStoreRead(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	secret := strings.Repeat("A", 43)
 	for _, value := range []string{
 		"elitea_pat_",
@@ -148,7 +148,7 @@ func TestPATv2MalformedValuesAreRefusedWithoutAStoreRead(t *testing.T) {
 }
 
 func TestPATv2StoreFaultIsUnavailableNotRejected(t *testing.T) {
-	failing := patV2Func(func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error) {
+	failing := patV2Func(func(context.Context, int64) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error) {
 		return sqlcgen.GetActivePATPrincipalByIDForSecretRow{}, errors.New("connection refused")
 	})
 	secret, err := NewPATv2Secret()
@@ -187,7 +187,7 @@ func TestPATv2SecretIsRedactedAndUnique(t *testing.T) {
 }
 
 func TestALegacyJWTNeverReachesTheV2ReaderAndTheReverse(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	legacyCalls := 0
 	validator := &LocalValidator{
 		secretKey: []byte("legacy-key"),
@@ -214,10 +214,10 @@ func TestALegacyJWTNeverReachesTheV2ReaderAndTheReverse(t *testing.T) {
 	}
 }
 
-type patV2Func func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
+type patV2Func func(context.Context, int64) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
 
 func (f patV2Func) GetActivePATPrincipalByIDForSecret(
-	ctx context.Context, id int32,
+	ctx context.Context, id int64,
 ) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error) {
 	return f(ctx, id)
 }
@@ -226,7 +226,7 @@ func (f patV2Func) GetActivePATPrincipalByIDForSecret(
 // pat key (cmd/elitea-main): a v2 token still validates, because it needs no
 // key, and a legacy-format token is refused as a bad credential.
 func TestPATv2ValidatesWithoutTheLegacyKey(t *testing.T) {
-	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	keyless := &LocalValidator{v2queries: store}
 	if user, err := keyless.ValidateToken(context.Background(), bearer); err != nil || user.TokenID != "42" {

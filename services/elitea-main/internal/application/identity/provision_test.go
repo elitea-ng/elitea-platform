@@ -107,7 +107,7 @@ func TestProvisionDerivesCurrentBaselineCommand(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(42)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(42))}
 			service := mustProvisionService(t, repository, ProvisioningPolicy{
 				InitialGlobalAdmins: test.initialGlobalAdmins,
 			})
@@ -205,7 +205,7 @@ func TestProvisionInitialGlobalAdminMatchIsExactAndCaseSensitive(t *testing.T) {
 		{" ADMIN "},
 		{"other", "Admin"},
 	} {
-		repository := &repositoryStub{result: successfulResult(7)}
+		repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(7))}
 		service := mustProvisionService(t, repository, ProvisioningPolicy{
 			InitialGlobalAdmins: admins,
 		})
@@ -228,7 +228,7 @@ func TestProvisionInitialGlobalAdminMatchIsExactAndCaseSensitive(t *testing.T) {
 func TestProvisioningPolicyIsCopiedAtServiceConstruction(t *testing.T) {
 	initialAdmins := []string{"ADMIN"}
 	additionalRoles := []string{"public_admin"}
-	repository := &repositoryStub{result: successfulResult(7)}
+	repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(7))}
 	service := mustProvisionService(t, repository, ProvisioningPolicy{
 		InitialGlobalAdmins: initialAdmins,
 		ProjectEnrollment: ProjectEnrollmentPolicy{
@@ -285,7 +285,7 @@ func TestProvisionRejectsInvalidAssertionWithoutRepositoryCall(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(1)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(1))}
 			service := mustProvisionService(t, repository)
 			_, err := service.Provision(context.Background(), ProvisionRequest{Assertion: test.assertion})
 			if !errors.Is(err, ErrInvalidAssertion) {
@@ -324,7 +324,7 @@ func TestProvisionDoesNotCallRepositoryForCanceledContext(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(1)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(1))}
 			service := mustProvisionService(t, repository)
 			_, err := service.Provision(test.context(), ProvisionRequest{Assertion: validAssertion(nil)})
 			if !errors.Is(err, test.want) {
@@ -403,7 +403,7 @@ func TestNewProvisionServiceRequiresRepository(t *testing.T) {
 	}
 }
 
-func successfulResult(userID int64) ProvisionResult {
+func successfulResult(userID objectids.UserID) ProvisionResult {
 	return ProvisionResult{UserID: userID}
 }
 
@@ -441,7 +441,7 @@ func validAssertion(mutate func(*VerifiedAssertion)) VerifiedAssertion {
 // that domain — is refused before the repository is called.
 func TestProvisionRefusesAnAssertionWithoutAUsableEmail(t *testing.T) {
 	for _, email := range []string{"", "localuser@centry.user", "LocalUser@CENTRY.USER"} {
-		repository := &repositoryStub{result: successfulResult(42)}
+		repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(42))}
 		service := mustProvisionService(t, repository, ProvisioningPolicy{})
 		_, err := service.Provision(context.Background(), ProvisionRequest{
 			Assertion: VerifiedAssertion{Provider: "form", ProviderReference: "LocalUser", Email: email},
