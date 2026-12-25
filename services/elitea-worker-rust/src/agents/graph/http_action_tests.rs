@@ -2167,7 +2167,27 @@ nodes:
     let code_def = PipelineDefinition::from_yaml(CODE_PIPELINE).expect("parse code pipeline");
     assert_eq!(
         code_def.durable_tool_refusal(),
-        Some(ToolPipelineCause::Code)
+        None,
+        "W7: durable Agent tool pipeline with Code nodes must be admitted"
+    );
+
+    const AGENT_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: a
+nodes:
+  - id: a
+    type: agent
+    tool: helper
+    input_mapping:
+      task: {type: variable, value: input}
+    output: [out]
+    transition: END
+";
+    let agent_def = PipelineDefinition::from_yaml(AGENT_PIPELINE).expect("parse agent pipeline");
+    assert_eq!(
+        agent_def.durable_tool_refusal(),
+        Some(ToolPipelineCause::Agent)
     );
 }
 

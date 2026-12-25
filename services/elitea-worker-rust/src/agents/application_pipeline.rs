@@ -1547,13 +1547,18 @@ impl ApplicationPipelineTool {
         printer_pause_unsupported_result(&self.name, node, refusal)
     }
 
-    fn has_http_nodes_in_scope(&self) -> bool {
+    fn has_scoped_action_nodes_in_scope(&self) -> bool {
         self.definition.has_http_nodes()
             || self.definition.has_db_nodes()
-            || self
-                .runtimes
-                .saved_http_owner()
-                .is_some_and(|owner| owner.has_http_nodes || owner.has_db_nodes)
+            || self.definition.has_unowned_code_nodes()
+            || self.runtimes.saved_http_owner().is_some_and(|owner| {
+                owner.has_http_nodes
+                    || owner.has_db_nodes
+                    || owner.has_code_nodes
+                    || owner.has_code_debug
+                    || owner.has_code_workspace
+                    || owner.has_platform_broker
+            })
     }
 
     async fn checkpoint_thread_for_call(
@@ -1562,7 +1567,7 @@ impl ApplicationPipelineTool {
         arguments: &Value,
     ) -> adk_rust::Result<String> {
         let static_tool = self.definition.has_static_interrupts()
-            || self.has_http_nodes_in_scope()
+            || self.has_scoped_action_nodes_in_scope()
             || self
                 .runtimes
                 .composition_definitions()
@@ -1701,10 +1706,11 @@ impl ApplicationPipelineTool {
         }
     }
 
-    /// 5d-3: if the durable pipeline tool contains HTTP Request nodes, bind a
-    /// Main-registered `agent_native` saved-child scope chained to the member's
-    /// parent scope. Missing registrar/owner/parent leaves `saved_child_scope_provider`
-    /// as `None` and `HttpActionAttempt` fails closed because `tool_visit.is_some()`.
+    /// 5d-3 / 5e-4 / W7: if the saved pipeline tool contains HTTP Request, DB,
+    /// or Code nodes, bind a Main-registered `agent_native` saved-child scope
+    /// chained to the member's parent scope (when present). Missing registrar or
+    /// owner leaves `saved_child_scope_provider` as `None` so HTTP/DB/Code fail
+    /// closed at compile/attempt time.
     fn bind_durable_http_scope(
         &self,
         runtimes: PipelineNodeRuntimes,
@@ -1716,7 +1722,7 @@ impl ApplicationPipelineTool {
             Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
         >,
     ) -> PipelineNodeRuntimes {
-        if !self.has_http_nodes_in_scope() {
+        if !self.has_scoped_action_nodes_in_scope() {
             return runtimes;
         }
         let (Some(registrar), Some(child_owner)) = (
@@ -2086,10 +2092,10 @@ impl ApplicationPipelineTool {
             }
             None => self.runtimes.clone(),
         };
-        // SEC-5D3-05d: bind Main's `agent_native` scope provider on `/static-v1:`
-        // for root Ordinary Agent pipeline tools with HTTP nodes; if lineage or
-        // registrar is absent, `require_scope_ref` in compiler.rs fails closed.
-        if self.has_http_nodes_in_scope()
+        // SEC-5D3-05d / W7: bind Main's `agent_native` scope provider on `/static-v1:`
+        // for root Ordinary Agent pipeline tools with HTTP/DB/Code nodes; if lineage
+        // or registrar is absent, `compiler.rs` fails closed.
+        if self.has_scoped_action_nodes_in_scope()
             && let Some(coordinator) = &self.resume
             && let Ok(lineage) = coordinator
                 .pipeline_call_lineage(
@@ -3100,5 +3106,447 @@ mod family_tests {
                 .validate()
                 .is_err()
         );
+    }
+
+    struct TestToolContext {
+        invocation_id: String,
+        call_id: String,
+        agent_name: String,
+        user_content: Content,
+        actions: std::sync::Mutex<adk_rust::EventActions>,
+    }
+
+    impl TestToolContext {
+        fn new(invocation_id: &str, call_id: &str) -> Self {
+            Self {
+                invocation_id: invocation_id.to_owned(),
+                call_id: call_id.to_owned(),
+                agent_name: "parent".to_owned(),
+                user_content: Content::new("user").with_text("run"),
+                actions: std::sync::Mutex::new(adk_rust::EventActions::default()),
+            }
+        }
+    }
+
+    #[async_trait]
+    #[allow(clippy::unnecessary_literal_bound)]
+    impl adk_rust::ReadonlyContext for TestToolContext {
+        fn invocation_id(&self) -> &str {
+            &self.invocation_id
+        }
+        fn agent_name(&self) -> &str {
+            &self.agent_name
+        }
+        fn user_id(&self) -> &str {
+            "user-1"
+        }
+        fn app_name(&self) -> &str {
+            "app"
+        }
+        fn session_id(&self) -> &str {
+            "session-1"
+        }
+        fn branch(&self) -> &str {
+            ""
+        }
+        fn user_content(&self) -> &Content {
+            &self.user_content
+        }
+    }
+
+    #[async_trait]
+    impl adk_rust::CallbackContext for TestToolContext {
+        fn artifacts(&self) -> Option<Arc<dyn adk_rust::Artifacts>> {
+            None
+        }
+    }
+
+    #[async_trait]
+    impl adk_rust::ToolContext for TestToolContext {
+        fn function_call_id(&self) -> &str {
+            &self.call_id
+        }
+        fn actions(&self) -> adk_rust::EventActions {
+            self.actions.lock().unwrap().clone()
+        }
+        fn set_actions(&self, actions: adk_rust::EventActions) {
+            *self.actions.lock().unwrap() = actions;
+        }
+        async fn search_memory(
+            &self,
+            _query: &str,
+        ) -> adk_rust::Result<Vec<adk_rust::MemoryEntry>> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct RecordingRegistrar {
+        scope_byte: u8,
+        wires: tokio::sync::Mutex<Vec<Value>>,
+    }
+
+    impl RecordingRegistrar {
+        fn new(scope_byte: u8) -> Self {
+            Self {
+                scope_byte,
+                wires: tokio::sync::Mutex::new(Vec::new()),
+            }
+        }
+
+        fn scope_ref(&self) -> super::super::pipeline::saved_child_http::SavedChildScopeRef {
+            super::super::pipeline::saved_child_http::SavedChildScopeRef {
+                scope_id: format!("{:02x}", self.scope_byte).repeat(32),
+                revision: 1,
+                digest_sha256: format!("{:02x}", self.scope_byte.wrapping_add(1)).repeat(32),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl super::super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar
+        for RecordingRegistrar
+    {
+        async fn register_scope(
+            &self,
+            registration_json: Vec<u8>,
+        ) -> Result<
+            super::super::pipeline::saved_child_http::SavedChildScopeRef,
+            super::super::graph::http_action::HttpActionError,
+        > {
+            let wire: Value = serde_json::from_slice(&registration_json).unwrap();
+            self.wires.lock().await.push(wire);
+            Ok(self.scope_ref())
+        }
+    }
+
+    const CODE_ONLY_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: tidy
+nodes:
+  - id: tidy
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+
+    fn code_only_owner(
+        debug: bool,
+        workspace: bool,
+        broker: bool,
+    ) -> super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner {
+        super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(50),
+            ApplicationVersionId::from_test_number(60),
+            &[0x44; 32],
+            BTreeSet::from(["tidy".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, debug, workspace, broker)
+    }
+
+    fn code_only_tool(runtimes: PipelineNodeRuntimes) -> ApplicationPipelineTool {
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        let definition = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).expect("parse code");
+        let resume = ApplicationResumeCoordinator::default();
+        ApplicationPipelineTool::new(
+            "elitea_agent_cd32b1eeb3b4f994b98885d4".to_owned(),
+            "code pipeline".to_owned(),
+            definition,
+            runtimes,
+            rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(resume),
+                tool_journals: None,
+                under_graph_root: false,
+            },
+            Some([0x55; 32]),
+        )
+    }
+
+    #[allow(clippy::too_many_lines)]
+    #[tokio::test]
+    async fn code_only_pipeline_tool_derives_static_thread_and_binds_minimal_scope_provider() {
+        use super::super::pipeline::saved_child_scope_provider::{
+            RegisteredSavedChildScopeProvider, SavedChildPurpose, SavedChildRootIdentity,
+            SavedChildScopeProvider,
+        };
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x31));
+        let owner = code_only_owner(false, false, false);
+        let runtimes = PipelineNodeRuntimes::default()
+            .with_saved_child_registrar(registrar.clone())
+            .with_saved_http_owner(owner.clone());
+        let tool = code_only_tool(runtimes);
+        assert!(tool.has_scoped_action_nodes_in_scope());
+        assert!(!tool.durable_unsupported());
+
+        let args = json!({"task": "run code"});
+        let mut call_event = Event::with_id("batch-1", "inv-1");
+        call_event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: tool.name.clone(),
+                args: args.clone(),
+                id: Some("call-1".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        tool.resume
+            .as_ref()
+            .unwrap()
+            .observe_call_lineage(&call_event)
+            .await
+            .unwrap();
+        let ctx = TestToolContext::new("inv-1", "call-1");
+        let static_thread = tool
+            .checkpoint_thread_for_call(&ctx, &args)
+            .await
+            .expect("static thread for Code-only pipeline tool");
+        assert!(
+            static_thread.starts_with("e1:root/static-v1:"),
+            "unexpected thread: {static_thread}"
+        );
+
+        let lineage = PipelineToolCallLineage::from_call(&call_event, 0).unwrap();
+
+        // invoke_child shape: parent_scope = None, /static-v1: thread, CodeRecovery only.
+        let child_runtimes = tool.bind_durable_http_scope(
+            tool.runtimes.clone(),
+            "inv-1",
+            "e1:root",
+            &static_thread,
+            &lineage,
+            None,
+        );
+        let provider = child_runtimes
+            .saved_child_scope_provider()
+            .expect("provider bound for Code-only invoke_child");
+        let scope = provider
+            .for_visit(&static_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("CodeRecovery admitted");
+        assert_eq!(scope.registered_scope_ref(), Some(&registrar.scope_ref()));
+        for denied in [
+            SavedChildPurpose::NestedHttp,
+            SavedChildPurpose::NestedDb,
+            SavedChildPurpose::CodeDebug,
+            SavedChildPurpose::CodeWorkspace,
+            SavedChildPurpose::PlatformBroker,
+        ] {
+            assert!(
+                provider
+                    .for_visit(&static_thread, "tidy", denied)
+                    .await
+                    .is_err(),
+                "plain Code provider must deny {denied:?}"
+            );
+        }
+        let wire = registrar.wires.lock().await[0].clone();
+        assert_eq!(wire["purposes"], json!(["code_recovery"]));
+        assert!(wire.get("parent").is_none());
+
+        // invoke_durable shape: chained parent_scope, /pt1: thread, CodeRecovery only.
+        let parent_reg = Arc::new(RecordingRegistrar::new(0x21));
+        let root_id = SavedChildRootIdentity {
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
+            frozen_definition_sha256: "11".repeat(32),
+        };
+        let parent_owner =
+            super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
+                ApplicationId::from_test_number(30),
+                ApplicationVersionId::from_test_number(40),
+                &[0x33; 32],
+                BTreeSet::new(),
+            )
+            .with_action_kinds(false, false)
+            .with_code_capabilities(true, false, false, false);
+        let parent_provider: Arc<dyn SavedChildScopeProvider> = Arc::new(
+            RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
+                parent_reg.clone(),
+                None,
+                &root_id,
+                true,
+                "map_node",
+                "member_agent",
+                2,
+                0,
+                "e1:root",
+                "m1:item0",
+                &parent_owner,
+                parent_owner.requested_purposes(),
+            ),
+        );
+        let durable_thread = "m1:item0/member_agent/pt1:abc";
+        let durable_runtimes = tool.bind_durable_http_scope(
+            tool.runtimes.clone(),
+            "inv-1",
+            "m1:item0/member_agent",
+            durable_thread,
+            &lineage,
+            Some(parent_provider),
+        );
+        let durable_provider = durable_runtimes
+            .saved_child_scope_provider()
+            .expect("provider bound for Code-only invoke_durable");
+        durable_provider
+            .for_visit(durable_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("chained durable CodeRecovery admitted");
+        let durable_wire = registrar.wires.lock().await[1].clone();
+        assert_eq!(durable_wire["purposes"], json!(["code_recovery"]));
+        assert_eq!(durable_wire["family"]["kind"], "agent_native");
+        assert_eq!(
+            durable_wire["parent"]["scope_id"],
+            parent_reg.scope_ref().scope_id
+        );
+
+        // Fail-closed: missing registrar OR missing saved_http_owner leaves provider as None.
+        let no_registrar =
+            code_only_tool(PipelineNodeRuntimes::default().with_saved_http_owner(owner));
+        let unbound_1 = no_registrar.bind_durable_http_scope(
+            no_registrar.runtimes.clone(),
+            "inv-1",
+            "e1:root",
+            &static_thread,
+            &lineage,
+            None,
+        );
+        assert!(unbound_1.saved_child_scope_provider().is_none());
+
+        let no_owner = code_only_tool(
+            PipelineNodeRuntimes::default().with_saved_child_registrar(registrar.clone()),
+        );
+        let unbound_2 = no_owner.bind_durable_http_scope(
+            no_owner.runtimes.clone(),
+            "inv-1",
+            "e1:root",
+            &static_thread,
+            &lineage,
+            None,
+        );
+        assert!(unbound_2.saved_child_scope_provider().is_none());
+
+        // Declared optional Code capabilities admit only those exact purposes.
+        let full_code_reg = Arc::new(RecordingRegistrar::new(0x41));
+        let full_code = code_only_tool(
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(full_code_reg.clone())
+                .with_saved_http_owner(code_only_owner(true, true, true)),
+        );
+        let full_runtimes = full_code.bind_durable_http_scope(
+            full_code.runtimes.clone(),
+            "inv-1",
+            "e1:root",
+            &static_thread,
+            &lineage,
+            None,
+        );
+        let full_provider = full_runtimes.saved_child_scope_provider().unwrap();
+        for allowed in [
+            SavedChildPurpose::CodeRecovery,
+            SavedChildPurpose::CodeDebug,
+            SavedChildPurpose::CodeWorkspace,
+            SavedChildPurpose::PlatformBroker,
+        ] {
+            full_provider
+                .for_visit(&static_thread, "tidy", allowed)
+                .await
+                .expect("declared code purpose admitted");
+        }
+        for denied in [SavedChildPurpose::NestedHttp, SavedChildPurpose::NestedDb] {
+            assert!(
+                full_provider
+                    .for_visit(&static_thread, "tidy", denied)
+                    .await
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn durable_unsupported_still_refuses_agent_static_composition_and_ordinary() {
+        const AGENT_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: a
+nodes:
+  - id: a
+    type: agent
+    tool: helper
+    input_mapping:
+      task: {type: variable, value: input}
+    output: [out]
+    transition: END
+";
+        const STATIC_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: tidy
+interrupt_before: [tidy]
+nodes:
+  - id: tidy
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        let make = |yaml: &str, runtimes: PipelineNodeRuntimes| {
+            let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+            ApplicationPipelineTool::new(
+                "elitea_agent_cd32b1eeb3b4f994b98885d4".to_owned(),
+                "test".to_owned(),
+                PipelineDefinition::from_yaml(yaml).unwrap(),
+                runtimes,
+                rx,
+                PipelineToolParentBinding {
+                    conversation_thread_id: "e1:root".to_owned(),
+                    event_sender: None,
+                    resume: None,
+                    tool_journals: None,
+                    under_graph_root: false,
+                },
+                Some([0x55; 32]),
+            )
+        };
+        drop(rx);
+
+        assert!(!make(CODE_ONLY_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
+        assert!(make(AGENT_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
+        assert!(make(STATIC_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
+
+        let child_def = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
+        let composed_runtimes = PipelineNodeRuntimes::default()
+            .with_composition_definitions(BTreeMap::from([("child".to_owned(), child_def)]));
+        assert!(make(CODE_ONLY_PIPELINE, composed_runtimes).durable_unsupported());
+
+        let mut registry =
+            super::super::pipeline::scoped_applications::PipelineApplicationScopeRegistry::default(
+            );
+        let agent_def = PipelineDefinition::from_yaml(AGENT_PIPELINE).unwrap();
+        registry
+            .register_scope(String::new(), &agent_def, None)
+            .unwrap();
+        let projection = Arc::new(super::super::session::ApplicationRuntimeProjection::default());
+        let _ = registry
+            .bind_application(
+                "",
+                "a",
+                projection,
+                super::super::graph::pipeline_node_event_channel().0,
+                None,
+                None,
+            )
+            .unwrap();
+        let ordinary_runtimes =
+            PipelineNodeRuntimes::default().with_application_scopes(Arc::new(registry));
+        assert!(make(CODE_ONLY_PIPELINE, ordinary_runtimes).durable_unsupported());
     }
 }

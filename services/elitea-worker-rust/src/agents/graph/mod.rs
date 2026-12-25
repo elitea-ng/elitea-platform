@@ -223,4 +223,6 @@ pub(crate) use parallel::{
 pub(crate) use printer::{PRINTER_PAUSE_METADATA_KEY, PrinterPauseMetadata};
 
 pub(super) use code_runtime::CodeSandboxRuntime;
+#[cfg(test)]
+pub(super) use code_runtime::scope_capturing_code_runtime;
 pub(super) use code_tool::SandboxAnalysisRunner;

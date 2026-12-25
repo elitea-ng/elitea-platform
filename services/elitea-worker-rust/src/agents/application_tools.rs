@@ -3691,9 +3691,56 @@ pub(crate) struct MaterializedApplicationTool {
     pub(crate) member: Option<ScopedAgentMember>,
     /// FU-291: why a fan-out member cannot run this pipeline child durably.
     tool_pipeline_refusal: Option<crate::agents::graph::compiler::ToolPipelineCause>,
-    /// SEC-5E4-01: whether this child (or its descendants) actually uses HTTP/DB nodes.
+    /// SEC-5E4-01 + W7: action/Code capabilities across this child and its descendants.
+    action_caps: ChildActionCapabilities,
+}
+
+/// Action and Code capabilities across a saved child and its descendants,
+/// propagated into `SavedChildHttpOwner` for minimal-privilege scope requests.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+struct ChildActionCapabilities {
     has_http_nodes: bool,
     has_db_nodes: bool,
+    has_code_nodes: bool,
+    has_code_debug: bool,
+    has_code_workspace: bool,
+    has_platform_broker: bool,
+}
+
+impl ChildActionCapabilities {
+    fn from_pipeline(
+        definition: &crate::agents::graph::compiler::PipelineDefinition,
+        runtimes: &crate::agents::graph::compiler::PipelineNodeRuntimes,
+    ) -> Self {
+        runtimes.saved_http_owner().map_or_else(
+            || Self {
+                has_http_nodes: definition.has_http_nodes(),
+                has_db_nodes: definition.has_db_nodes(),
+                has_code_nodes: definition.has_unowned_code_nodes(),
+                has_code_debug: definition.has_unowned_code_debug(),
+                has_code_workspace: definition.has_unowned_code_workspace(),
+                has_platform_broker: definition.has_unowned_platform_broker(),
+            },
+            |owner| Self {
+                has_http_nodes: owner.has_http_nodes,
+                has_db_nodes: owner.has_db_nodes,
+                has_code_nodes: owner.has_code_nodes,
+                has_code_debug: owner.has_code_debug,
+                has_code_workspace: owner.has_code_workspace,
+                has_platform_broker: owner.has_platform_broker,
+            },
+        )
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.has_http_nodes |= other.has_http_nodes;
+        self.has_db_nodes |= other.has_db_nodes;
+        self.has_code_nodes |= other.has_code_nodes;
+        self.has_code_debug |= other.has_code_debug;
+        self.has_code_workspace |= other.has_code_workspace;
+        self.has_platform_broker |= other.has_platform_broker;
+    }
 }
 
 impl MaterializedApplicationTool {
@@ -3759,9 +3806,8 @@ struct BuiltApplication {
     waits_for_ci: bool,
     /// The delegation's evidence (ADR-0044 decision 3).
     delegation: DelegationEvidence,
-    /// SEC-5E4-01: whether any nested pipeline tool of this agent uses HTTP/DB nodes.
-    has_http_nodes: bool,
-    has_db_nodes: bool,
+    /// SEC-5E4-01 + W7: action/Code capabilities of this agent's nested pipeline tools.
+    action_caps: ChildActionCapabilities,
 }
 
 /// One root toolset plus its frozen browser-presentation join.
@@ -4055,12 +4101,7 @@ async fn materialize_pipeline_children(
         };
         // FU-291 D-7: what a fan-out member's durable nested thread cannot carry.
         let tool_pipeline_refusal = definition.durable_tool_refusal();
-        let has_http_nodes = runtimes
-            .saved_http_owner()
-            .map_or_else(|| definition.has_http_nodes(), |o| o.has_http_nodes);
-        let has_db_nodes = runtimes
-            .saved_http_owner()
-            .map_or_else(|| definition.has_db_nodes(), |o| o.has_db_nodes);
+        let action_caps = ChildActionCapabilities::from_pipeline(&definition, &runtimes);
         let name = application_tool_name(reference.identity);
         let tool = Arc::new(ApplicationPipelineTool::new(
             name,
@@ -4093,8 +4134,7 @@ async fn materialize_pipeline_children(
             tool,
             member: None,
             tool_pipeline_refusal,
-            has_http_nodes,
-            has_db_nodes,
+            action_caps,
         });
     }
     Ok(MaterializedPipelineChildren { tools, skipped })
@@ -4202,8 +4242,7 @@ pub(crate) async fn materialize_application_tools(
             delegation: Some(application.delegation.clone()),
             member: Some(ScopedAgentMember(Arc::clone(&application), identity)),
             tool_pipeline_refusal: None,
-            has_http_nodes: application.has_http_nodes,
-            has_db_nodes: application.has_db_nodes,
+            action_caps: application.action_caps,
             tool: Arc::new(ApplicationAgentTool::new(
                 application,
                 identity,
@@ -4470,7 +4509,7 @@ impl ApplicationAssemblyState<'_> {
         .await;
         self.materialization = parent_materialization;
         self.caller_attachments_enabled = parent_attachments_enabled;
-        let (nested_toolset, child_tools, has_http_nodes, has_db_nodes) = children_result?;
+        let (nested_toolset, child_tools, action_caps) = children_result?;
         self.materialization.mark_agent_subgraph_bound(subgraph_key);
         let mut reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
@@ -4587,8 +4626,7 @@ impl ApplicationAssemblyState<'_> {
             internal_tools,
             waits_for_ci,
             delegation,
-            has_http_nodes,
-            has_db_nodes,
+            action_caps,
         })))
     }
 
@@ -4699,8 +4737,7 @@ impl ApplicationAssemblyState<'_> {
         (
             Option<Arc<dyn Toolset>>,
             ApplicationToolPresentationCatalog,
-            bool,
-            bool,
+            ChildActionCapabilities,
         ),
         NativeAgentAssemblyError,
     > {
@@ -4708,15 +4745,13 @@ impl ApplicationAssemblyState<'_> {
             return Ok((
                 None,
                 ApplicationToolPresentationCatalog::default(),
-                false,
-                false,
+                ChildActionCapabilities::default(),
             ));
         }
         let mut tools: Vec<Arc<dyn Tool>> =
             Vec::with_capacity(references.len() + pipeline_children.len());
         let mut presentations = ApplicationToolPresentationCatalog::default();
-        let mut has_http_nodes = false;
-        let mut has_db_nodes = false;
+        let mut action_caps = ChildActionCapabilities::default();
         for reference in references {
             let identity = reference.identity;
             let alias = reference.name.clone();
@@ -4739,8 +4774,7 @@ impl ApplicationAssemblyState<'_> {
                     continue;
                 }
             };
-            has_http_nodes |= application.has_http_nodes;
-            has_db_nodes |= application.has_db_nodes;
+            action_caps.merge(application.action_caps);
             let tool = Arc::new(ApplicationAgentTool::new(
                 application.clone(),
                 identity,
@@ -4766,8 +4800,7 @@ impl ApplicationAssemblyState<'_> {
             tools.push(tool);
         }
         for entry in pipeline_children {
-            has_http_nodes |= entry.has_http_nodes;
-            has_db_nodes |= entry.has_db_nodes;
+            action_caps.merge(entry.action_caps);
             let guards = entry.guards();
             presentations
                 .insert_runtime(
@@ -4785,8 +4818,7 @@ impl ApplicationAssemblyState<'_> {
         Ok((
             Some(Arc::new(BasicToolset::new(name, tools))),
             presentations,
-            has_http_nodes,
-            has_db_nodes,
+            action_caps,
         ))
     }
 
@@ -5038,8 +5070,7 @@ fn refused_application_tool(
         delegation: Some(refused.evidence.clone()),
         member: None,
         tool_pipeline_refusal: None,
-        has_http_nodes: false,
-        has_db_nodes: false,
+        action_caps: ChildActionCapabilities::default(),
         tool: Arc::new(
             DelegationRefusedTool::new(
                 refused.name.clone(),
@@ -5078,8 +5109,7 @@ fn refused_pipeline_tool(
         delegation: Some(refused.evidence),
         member: None,
         tool_pipeline_refusal: None,
-        has_http_nodes: false,
-        has_db_nodes: false,
+        action_caps: ChildActionCapabilities::default(),
         tool: Arc::new(
             DelegationRefusedTool::new(
                 application_tool_name(reference.identity),
@@ -5814,11 +5844,27 @@ pub(crate) struct ScopedAgentMember(Arc<BuiltApplication>, ApplicationIdentity);
 
 impl ScopedAgentMember {
     pub(crate) fn has_http_nodes(&self) -> bool {
-        self.0.has_http_nodes
+        self.0.action_caps.has_http_nodes
     }
 
     pub(crate) fn has_db_nodes(&self) -> bool {
-        self.0.has_db_nodes
+        self.0.action_caps.has_db_nodes
+    }
+
+    pub(crate) fn has_code_nodes(&self) -> bool {
+        self.0.action_caps.has_code_nodes
+    }
+
+    pub(crate) fn has_code_debug(&self) -> bool {
+        self.0.action_caps.has_code_debug
+    }
+
+    pub(crate) fn has_code_workspace(&self) -> bool {
+        self.0.action_caps.has_code_workspace
+    }
+
+    pub(crate) fn has_platform_broker(&self) -> bool {
+        self.0.action_caps.has_platform_broker
     }
 
     /// A fresh tool and runtime projection for one member's invocation. The
@@ -8824,5 +8870,93 @@ mod pipeline_call_lineage_transport_tests {
                 .await;
             })
             .await;
+    }
+
+    #[test]
+    fn child_action_capabilities_propagates_minimal_code_flags_from_owner_and_definition() {
+        use crate::agents::pipeline::saved_child_scope_provider::{
+            SavedChildHttpOwner, SavedChildPurpose,
+        };
+
+        const PLAIN_CODE_YAML: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: tidy
+nodes:
+  - id: tidy
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+        let def = crate::agents::graph::compiler::PipelineDefinition::from_yaml(PLAIN_CODE_YAML)
+            .expect("parse plain code");
+
+        // Fallback to definition when no saved_http_owner is present.
+        let fallback = ChildActionCapabilities::from_pipeline(
+            &def,
+            &crate::agents::graph::compiler::PipelineNodeRuntimes::default(),
+        );
+        assert_eq!(
+            fallback,
+            ChildActionCapabilities {
+                has_http_nodes: false,
+                has_db_nodes: false,
+                has_code_nodes: true,
+                has_code_debug: false,
+                has_code_workspace: false,
+                has_platform_broker: false,
+            }
+        );
+
+        // SavedChildHttpOwner takes precedence and preserves exact declared Code flags.
+        let owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["tidy".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, true);
+        let from_owner = ChildActionCapabilities::from_pipeline(
+            &def,
+            &crate::agents::graph::compiler::PipelineNodeRuntimes::default()
+                .with_saved_http_owner(owner),
+        );
+        assert_eq!(
+            from_owner,
+            ChildActionCapabilities {
+                has_http_nodes: false,
+                has_db_nodes: false,
+                has_code_nodes: true,
+                has_code_debug: false,
+                has_code_workspace: false,
+                has_platform_broker: true,
+            }
+        );
+
+        let mut merged = fallback;
+        merged.merge(from_owner);
+        let rebuilt = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::new(),
+        )
+        .with_action_kinds(merged.has_http_nodes, merged.has_db_nodes)
+        .with_code_capabilities(
+            merged.has_code_nodes,
+            merged.has_code_debug,
+            merged.has_code_workspace,
+            merged.has_platform_broker,
+        );
+        assert_eq!(
+            rebuilt.requested_purposes(),
+            vec![
+                SavedChildPurpose::CodeRecovery,
+                SavedChildPurpose::PlatformBroker,
+            ]
+        );
     }
 }

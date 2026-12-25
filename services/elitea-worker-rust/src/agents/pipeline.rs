@@ -3530,6 +3530,10 @@ fn bind_admitted_saved_pipeline<'a>(
                     if let Some(m) = member.as_ref() {
                         owner.has_http_nodes |= m.has_http_nodes();
                         owner.has_db_nodes |= m.has_db_nodes();
+                        owner.has_code_nodes |= m.has_code_nodes();
+                        owner.has_code_debug |= m.has_code_debug();
+                        owner.has_code_workspace |= m.has_code_workspace();
+                        owner.has_platform_broker |= m.has_platform_broker();
                     }
                 } else {
                     complete_http_closure = false;

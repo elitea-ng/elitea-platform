@@ -3520,9 +3520,7 @@ impl PipelineDefinition {
     /// FU-291 D-7: why a fan-out member cannot run this pipeline as its
     /// Agent's tool on a durable nested thread yet.
     pub(crate) fn durable_tool_refusal(&self) -> Option<ToolPipelineCause> {
-        if self.has_code_nodes() {
-            Some(ToolPipelineCause::Code)
-        } else if self.has_application_nodes() {
+        if self.has_application_nodes() {
             Some(ToolPipelineCause::Agent)
         } else {
             None
