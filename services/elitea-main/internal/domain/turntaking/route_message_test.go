@@ -16,13 +16,13 @@ func TestRouteMessage(t *testing.T) {
 		settings    Settings
 		participant objectids.ParticipantID
 		addressed   []objectids.ParticipantID
-		want        []int64
+		want        []objectids.ParticipantID
 		err         error
 	}{
-		{"no target under a lead goes to the lead", lead, objectids.ParticipantID{}, nil, []int64{12}, nil},
-		{"a sticky target under a lead yields to the lead", lead, objectids.ParticipantIDFromTestNumber(11), nil, []int64{12}, nil},
-		{"a target outside the address yields to it", lead, objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, []int64{13}, nil},
-		{"a target inside the address answers first", Default, objectids.ParticipantIDFromTestNumber(13), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}, []int64{13, 12}, nil},
+		{"no target under a lead goes to the lead", lead, objectids.ParticipantID{}, nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, nil},
+		{"a sticky target under a lead yields to the lead", lead, objectids.ParticipantIDFromTestNumber(11), nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, nil},
+		{"a target outside the address yields to it", lead, objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, nil},
+		{"a target inside the address answers first", Default, objectids.ParticipantIDFromTestNumber(13), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)}, nil},
 		{"a target that is no agent is ignored", Default, objectids.ParticipantIDFromTestNumber(99), nil, nil, ErrAgentTargetRequired},
 		{"no target and no lead is refused", Default, objectids.ParticipantID{}, nil, nil, ErrAgentTargetRequired},
 		{"an addressee outside the conversation is refused", Default, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(99)}, nil, ErrNotInConversation},

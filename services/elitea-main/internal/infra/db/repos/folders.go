@@ -28,7 +28,7 @@ func NewFoldersRepo(pool *pgxpool.Pool) *FoldersRepo {
 // `order_by(desc(position), created_at)` (elitea_core/api/v2/folder.py:325-328),
 // and the `created_at` tiebreaker is what keeps the order stable across the
 // rebalance in Rebalance below.
-const listOrder = `ORDER BY position DESC, created_at ASC, seq ASC`
+const listOrder = `ORDER BY position DESC, created_at ASC, name ASC`
 
 // folderMeta reads the folder's `meta` as a JSON object. The column is jsonb
 // with no shape check, and a row written elsewhere may hold an array, a

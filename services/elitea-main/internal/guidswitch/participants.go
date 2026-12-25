@@ -79,15 +79,20 @@ func rewriteSessionThreads(ctx context.Context, tx pgx.Tx, schema string, projec
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass($1) AND attname = 'meta' AND NOT attisdropped)`, groups).Scan(&ready); err != nil || !ready {
 		return 0, err
 	}
-	tag, err := tx.Exec(ctx, fmt.Sprintf(`
+	var changed int64
+	err := withoutSyncTriggers(ctx, tx, groups, func() error {
+		tag, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s AS message
    SET meta = jsonb_set(message.meta, '{thread_id}', to_jsonb(split_part(message.meta ->> 'thread_id', ':', 1) || ':' || known.guid::text))
   FROM elitea_switch.guid_map AS known
  WHERE message.meta ->> 'thread_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9]{1,18}$'
    AND known.kind = $1 AND known.project_id = $2
    AND known.old_id = CASE WHEN message.meta ->> 'thread_id' ~ ':[0-9]{1,18}$' THEN split_part(message.meta ->> 'thread_id', ':', 2)::bigint END`, groups), KindParticipant, project)
+		changed = tag.RowsAffected()
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("rewrite the session threads of %s: %w", groups, err)
 	}
-	return tag.RowsAffected(), nil
+	return changed, nil
 }

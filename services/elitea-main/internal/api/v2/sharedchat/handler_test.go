@@ -195,7 +195,7 @@ func TestCreateThenViewReturnsTheTranscript(t *testing.T) {
 	var out struct {
 		ConversationName string `json:"conversation_name"`
 		Messages         []struct {
-			ID    objectids.ObjectID `json:"id"`
+			ID    int `json:"id"`
 			Items []struct {
 				Content string `json:"content"`
 			} `json:"items"`
@@ -211,7 +211,7 @@ func TestCreateThenViewReturnsTheTranscript(t *testing.T) {
 		t.Fatalf("messages = %d", len(out.Messages))
 	}
 	// Ordinals, not database ids.
-	if out.Messages[0].ID.Valid() || out.Messages[1].ID != objectids.ObjectIDFromTestNumber(1) {
+	if out.Messages[0].ID != 0 || out.Messages[1].ID != 1 {
 		t.Fatalf("ids = %d,%d — expected response ordinals", out.Messages[0].ID, out.Messages[1].ID)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {
@@ -575,7 +575,7 @@ func TestCreatePartialShareRequiresGroupsAndKeepsThem(t *testing.T) {
 		t.Fatalf("empty partial share: status = %d, want 400", rec.Code)
 	}
 
-	token, _ := createLink(t, router, `{"scope":"partial","message_group_ids":[11,12]}`)
+	token, _ := createLink(t, router, `{"scope":"partial","message_group_ids":["00000000-0000-0000-0000-000000000011","00000000-0000-0000-0000-000000000012"]}`)
 	if got := view(router, token, nil).Code; got != http.StatusOK {
 		t.Fatalf("partial view: status = %d", got)
 	}
@@ -589,7 +589,7 @@ func TestCreatePartialShareRequiresGroupsAndKeepsThem(t *testing.T) {
 func TestCreateDropsGroupIDsOnAFullShare(t *testing.T) {
 	store := newFakeStore()
 	router := newRouter(sharedchat.NewHandler(store, &fakeTranscript{}, []byte("secret")))
-	createLink(t, router, `{"scope":"all","message_group_ids":[11]}`)
+	createLink(t, router, `{"scope":"all","message_group_ids":["00000000-0000-0000-0000-000000000011"]}`)
 	if len(store.created[0].MessageGroupIDs) != 0 {
 		t.Fatalf("full share stored group ids %v", store.created[0].MessageGroupIDs)
 	}

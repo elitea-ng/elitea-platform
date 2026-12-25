@@ -500,7 +500,7 @@ func TestPersistCurrentAgentTerminalWritesBackAttachmentContentOnEveryTerminalSt
 			// The response group id the lock returned, so the SQL scope has
 			// the turn to check the item against.
 			if written.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(17)) {
-				t.Fatalf("response message group = %d", written.ResponseMessageGroupID)
+				t.Fatalf("response message group = %v", written.ResponseMessageGroupID)
 			}
 			if written.ItemID != mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000001") {
 				t.Fatalf("item id = %+v", written.ItemID)

@@ -65,7 +65,7 @@ func TestStartPassesTheTokenPrincipalAndAnswersTheRecall(t *testing.T) {
 	useCase := &fakeUseCase{}
 	h := &handler{useCase: useCase}
 	response := serve(t, h.start, tokenUser(), startURL, StartPath,
-		`{"question_id":"11111111-2222-4333-8444-555555555555","user_input":"hi","participant_id":3}`)
+		`{"question_id":"11111111-2222-4333-8444-555555555555","user_input":"hi","participant_id":"00000000-0000-0000-0000-000000000003"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
@@ -89,8 +89,8 @@ func TestStartPassesTheFloorAndAnswersTheRoutedOrder(t *testing.T) {
 	useCase := &floorUseCase{}
 	h := &handler{useCase: useCase}
 	response := serve(t, h.start, tokenUser(), startURL, StartPath,
-		`{"question_id":"11111111-2222-4333-8444-555555555555","user_input":"hi","participant_id":3,`+
-			`"addressed_to":[3,4],"floor_turn":{"question_id":"11111111-2222-4333-8444-666666666666","position":1}}`)
+		`{"question_id":"11111111-2222-4333-8444-555555555555","user_input":"hi","participant_id":"00000000-0000-0000-0000-000000000003",`+
+			`"addressed_to":["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"],"floor_turn":{"question_id":"11111111-2222-4333-8444-666666666666","position":1}}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}

@@ -154,7 +154,7 @@ func TestStartRoutesByTheFloor(t *testing.T) {
 		participant objectids.ParticipantID
 		addressed   []objectids.ParticipantID
 		wantFirst   objectids.ParticipantID
-		wantTargets []int64
+		wantTargets []objectids.ParticipantID
 		wantErr     error
 	}{
 		"one agent is not routed": {
@@ -165,20 +165,20 @@ func TestStartRoutesByTheFloor(t *testing.T) {
 		},
 		"addressed agents answer in order, the composer's target first": {
 			settings: turntaking.Default, agents: agents(11, 12, 13), participant: objectids.ParticipantIDFromTestNumber(13),
-			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []int64{13, 12},
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)},
 		},
 		"an address without the composer's target wins over it": {
 			settings: turntaking.Default, agents: agents(11, 12, 13), participant: objectids.ParticipantIDFromTestNumber(11),
-			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []int64{13, 12},
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)},
 		},
 		"no address goes to the lead": {
-			settings: lead, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []int64{12},
+			settings: lead, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)},
 		},
 		"no address and no target goes to the lead": {
-			settings: lead, agents: agents(11, 12), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []int64{12},
+			settings: lead, agents: agents(11, 12), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)},
 		},
 		"no address and no lead goes to the composer's target": {
-			settings: turntaking.Default, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(11), wantTargets: []int64{11},
+			settings: turntaking.Default, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(11), wantTargets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)},
 		},
 		"no address, no lead and no target is refused": {
 			settings: turntaking.Default, agents: agents(11, 12), wantErr: ErrAgentTargetRequired,

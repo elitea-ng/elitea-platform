@@ -51,7 +51,7 @@ func TestParticipantStampAddsKeysAndDerivesStates(t *testing.T) {
 	for index, frame := range frames {
 		served, state := states.stamp(agentEvent(uint64(index+1), frame.data))
 		body := decode(t, served.Data)
-		if body["participant_id"] != float64(7) {
+		if body["participant_id"] != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("frame %d: participant_id = %v", index, body["participant_id"])
 		}
 		if addressed, ok := body["addressed_to"].([]any); !ok || len(addressed) != 0 {
@@ -68,7 +68,7 @@ func TestParticipantStampAddsKeysAndDerivesStates(t *testing.T) {
 		}
 		stateBody := decode(t, state.Data)
 		if stateBody["type"] != agentStateFrameType || stateBody["state"] != frame.state ||
-			stateBody["participant_id"] != float64(7) || state.Cursor != 0 || state.Type != nodeEventType {
+			stateBody["participant_id"] != "00000000-0000-0000-0000-000000000007" || state.Cursor != 0 || state.Type != nodeEventType {
 			t.Fatalf("frame %d: state frame %s at %d, want %s", index, state.Data, state.Cursor, frame.state)
 		}
 	}
@@ -120,7 +120,7 @@ func TestParticipantStampLeavesOtherEventsAlone(t *testing.T) {
 
 func TestAppendParticipantKeysEmptyObject(t *testing.T) {
 	out, ok := appendParticipantKeys(json.RawMessage(`{ }`), objectids.ParticipantIDFromTestNumber(4), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(2), objectids.ParticipantIDFromTestNumber(3)})
-	if !ok || string(out) != `{"participant_id":4,"addressed_to":[2,3]}` {
+	if !ok || string(out) != `{"participant_id":"00000000-0000-0000-0000-000000000004","addressed_to":["00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-000000000003"]}` {
 		t.Fatalf("got %s %v", out, ok)
 	}
 }
@@ -174,7 +174,7 @@ func TestEventHandlerRestatesTheStateOfAResumedStream(t *testing.T) {
 	handler.Stream(response, request)
 
 	body := response.Body.String()
-	seed := "event: execution.node_event\ndata: {\"addressed_to\":[],\"participant_id\":7,\"response_metadata\":{},\"state\":\"working\",\"type\":\"agent_state\"}\n\n"
+	seed := "event: execution.node_event\ndata: {\"addressed_to\":[],\"participant_id\":\"00000000-0000-0000-0000-000000000007\",\"response_metadata\":{},\"state\":\"working\",\"type\":\"agent_state\"}\n\n"
 	if !strings.HasPrefix(body, seed) {
 		t.Fatalf("the resumed stream does not start with the seeded state:\n%s", body)
 	}

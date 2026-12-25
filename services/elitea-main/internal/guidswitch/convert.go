@@ -105,41 +105,50 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }
 
-// convertTable converts the columns of one table. The sync triggers of a chat
-// table (chat_sync_*) are off while it runs: they call functions that still
-// expect the number types of the old schema, and a rewrite of a JSON key in a
-// message group would fire them against a chat table that is a uuid by then. The
-// clients read all chats again after the switch, so nothing is lost by it.
+// convertTable converts the columns of one table.
 func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
 	qualified := t.Qualified(schema)
 	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
 		return nil, err
 	}
+	var detail map[string]any
+	err := withoutSyncTriggers(ctx, tx, qualified, func() (err error) {
+		detail, err = convertTableColumns(ctx, tx, env, t, schema, project)
+		return err
+	})
+	return detail, err
+}
+
+// withoutSyncTriggers runs change while the sync triggers of a chat table
+// (chat_sync_*) are off: they call functions that still expect the number types
+// of the old schema, and a rewrite of a JSON key in a message group would fire
+// them against a chat table that is a uuid by then. The clients read all chats
+// again after the switch, so nothing is lost by it.
+func withoutSyncTriggers(ctx context.Context, tx pgx.Tx, qualified string, change func() error) error {
 	rows, err := tx.Query(ctx, `
 SELECT tgname FROM pg_trigger
  WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname LIKE 'chat\_sync\_%'`, qualified)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, name := range names {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DISABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	detail, err := convertTableColumns(ctx, tx, env, t, schema, project)
-	if err != nil {
-		return nil, err
+	if err := change(); err != nil {
+		return err
 	}
 	for _, name := range names {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ENABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return detail, nil
+	return nil
 }
 
 func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {

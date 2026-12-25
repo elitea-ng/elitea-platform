@@ -17,7 +17,7 @@ func TestInternalChatSendTargetPreservesApplicationModelAndIdentity(t *testing.T
 		if user.ID != "token-identity" || user.UserID != "00000000-0000-0000-0000-000000000003" {
 			t.Fatal("principal changed")
 		}
-		_, _ = w.Write([]byte(`{"id":"9","uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))
+		_, _ = w.Write([]byte(`{"id":"9","uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000007","entity_name":"application"},{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`))
 	}
 	models := func(http.ResponseWriter, *http.Request) { t.Fatal("application must not resolve ordinary model") }
 	target, err := resolveInternalChatSendTarget(ctx, objectids.ProjectIDFromTestNumber(2), "chat-uuid", objectids.ParticipantIDFromTestNumber(7), nil, conversation, models)
@@ -31,7 +31,7 @@ func TestInternalChatSendTargetPreservesApplicationModelAndIdentity(t *testing.T
 
 func TestInternalChatSendTargetDefaultRequiresAuthorizedCatalogEntry(t *testing.T) {
 	conversation := func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":8,"entity_name":"dummy"}]}`))
+		_, _ = w.Write([]byte(`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`))
 	}
 	for _, listed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "missing", true: "listed"}[listed], func(t *testing.T) {
@@ -66,10 +66,10 @@ func TestInternalChatSendTargetDefaultRequiresAuthorizedCatalogEntry(t *testing.
 
 func TestInternalChatSendTargetRefusesForeignAndAmbiguousTargets(t *testing.T) {
 	for _, body := range []string{
-		`{"uuid":"other","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":8,"entity_name":"dummy"}]}`,
-		`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000003","participants":[{"id":8,"entity_name":"dummy"}]}`,
+		`{"uuid":"other","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`,
+		`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000003","participants":[{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`,
 		`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[]}`,
-		`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":8,"entity_name":"dummy"},{"id":9,"entity_name":"dummy"}]}`,
+		`{"uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"},{"id":"00000000-0000-0000-0000-000000000009","entity_name":"dummy"}]}`,
 	} {
 		handler := func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }
 		if _, err := resolveInternalChatSendTarget(context.Background(), objectids.ProjectIDFromTestNumber(2), "chat-uuid", objectids.ParticipantID{}, nil, handler, nil); err == nil {

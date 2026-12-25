@@ -57,13 +57,13 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 		internalChatCreate:               {"POST", map[string]any{"name": "New chat", "participants": []any{}}},
 		internalChatGet:                  {"GET", map[string]any{"conversation_id": guidText(12)}},
 		internalChatUpdate:               {"PUT", map[string]any{"conversation_id": guidText(12), "instructions": "New instructions", "folder_id": nil}},
-		internalChatParticipantGet:       {"GET", map[string]any{"conversation_id": guidText(12), "participant_id": 13}},
-		internalChatParticipantDelete:    {"DELETE", map[string]any{"conversation_id": guidText(12), "participant_id": 13}},
+		internalChatParticipantGet:       {"GET", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13)}},
+		internalChatParticipantDelete:    {"DELETE", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13)}},
 		internalChatParticipantsAdd:      {"POST", map[string]any{"conversation_id": guidText(12), "participants": []any{map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": 41}}}}},
-		internalChatParticipantConfigure: {"PUT", map[string]any{"conversation_id": guidText(12), "participant_id": 13, "version_id": guidText(51)}},
+		internalChatParticipantConfigure: {"PUT", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13), "version_id": guidText(51)}},
 		internalChatFoldersList:          {"GET", map[string]any{"grouped": true}},
 		internalChatFolderCreate:         {"POST", map[string]any{"name": "Folder"}},
-		internalChatFolderUpdate:         {"PUT", map[string]any{"folder_id": 15, "name": "Rename", "position": 10}},
+		internalChatFolderUpdate:         {"PUT", map[string]any{"folder_id": guidText(15), "name": "Rename", "position": 10}},
 		internalChatTraceSteps:           {"GET", map[string]any{"conversation_id": guidText(12), "limit": 5}},
 	}
 	for _, tool := range tools {

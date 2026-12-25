@@ -287,7 +287,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
     "name":"release-notes",
     "description":"Read-only child agent",
     "author_id":"00000000-0000-0000-0000-000000000011",
-    "participant_id":29,
+    "participant_id":"00000000-0000-0000-0000-000000000029",
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],
@@ -352,7 +352,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
     "name":"release-pipeline",
     "description":"Current pipeline nesting primitive",
     "author_id":"00000000-0000-0000-0000-000000000011",
-    "participant_id":29,
+    "participant_id":"00000000-0000-0000-0000-000000000029",
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],

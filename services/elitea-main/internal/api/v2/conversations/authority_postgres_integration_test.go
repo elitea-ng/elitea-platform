@@ -166,8 +166,8 @@ func TestChatAuthorityPrivateReadsMutationsAndFolders(t *testing.T) {
 		{"DELETE", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID, ""},
 		{"GET", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/messages", ""},
 		{"POST", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants", `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`},
-		{"DELETE", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/1", ""},
-		{"PUT", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/1", `{"settings":{}}`},
+		{"DELETE", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/00000000-0000-0000-0000-000000000001", ""},
+		{"PUT", "/00000000-0000-0000-0000-000000000001/conversations/" + private.ID + "/participants/00000000-0000-0000-0000-000000000001", `{"settings":{}}`},
 		{"PUT", "/00000000-0000-0000-0000-000000000001/folders/" + foreign.ID, `{"name":"Stolen folder"}`},
 		{"DELETE", "/00000000-0000-0000-0000-000000000001/folders/" + foreign.ID, ""},
 	} {
@@ -407,7 +407,7 @@ func TestChatAuthorityCanvasWritesRequireParticipant(t *testing.T) {
 			t.Fatalf("the author cannot write their own canvas: %v", err)
 		}
 	}
-	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "POST", "/00000000-0000-0000-0000-000000000001/canvases", fmt.Sprintf(`{"message_group_id":%s,"message_item_id":1}`, messageID), 404)
+	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "POST", "/00000000-0000-0000-0000-000000000001/canvases", fmt.Sprintf(`{"message_group_id":%q,"message_item_id":%q}`, messageID, canvasID), 404)
 	if err := repo.AuthorizeChatWrite(chatActor("00000000-0000-0000-0000-000000000008"), testProject, "message", messageID); err == nil {
 		t.Fatal("a non-participant may carve a canvas in a public conversation")
 	}
@@ -514,7 +514,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 			appID = p.ID
 		}
 	}
-	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%d", created.ID, userID)
+	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%s", created.ID, userID)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000008", "GET", path, "", 404)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "GET", path, "", 200)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", path, "", 400)
@@ -525,7 +525,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 	}
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":false}`, 200)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":true}`, 200)
-	appPath := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%d", created.ID, appID)
+	appPath := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%s", created.ID, appID)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"llm_settings":{}}`, 200)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"version_id":"00000000-0000-0000-0000-000000000003","llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
@@ -539,7 +539,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", appPath, "", 204)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "GET", appPath, "", 404)
 	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", appPath, "", 404)
-	var attachment *int
+	var attachment *objectids.ParticipantID
 	if err := pool.QueryRow(context.Background(), `SELECT attachment_participant_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id=$1`, created.ID).Scan(&attachment); err != nil || attachment != nil {
 		t.Fatalf("attachment participant not cleared: %v %v", attachment, err)
 	}

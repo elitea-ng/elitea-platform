@@ -19,12 +19,12 @@ func TestParse(t *testing.T) {
 		{"absent", nil, Default, true},
 		{"addressed", map[string]any{"policy": "addressed"}, Default, true},
 		{"orchestrator", map[string]any{"policy": "orchestrator"}, Settings{Policy: PolicyOrchestrator}, true},
-		{"orchestrator drops the lead", map[string]any{"policy": "orchestrator", "lead_participant_id": float64(12)}, Settings{Policy: PolicyOrchestrator}, true},
-		{"lead", map[string]any{"policy": "lead", "lead_participant_id": float64(12)}, Settings{PolicyLead, objectids.ParticipantIDFromTestNumber(12)}, true},
-		{"addressed drops the lead", map[string]any{"policy": "addressed", "lead_participant_id": float64(12)}, Default, true},
+		{"orchestrator drops the lead", map[string]any{"policy": "orchestrator", "lead_participant_id": "00000000-0000-0000-0000-000000000012"}, Settings{Policy: PolicyOrchestrator}, true},
+		{"lead", map[string]any{"policy": "lead", "lead_participant_id": "00000000-0000-0000-0000-000000000012"}, Settings{PolicyLead, objectids.ParticipantIDFromTestNumber(12)}, true},
+		{"addressed drops the lead", map[string]any{"policy": "addressed", "lead_participant_id": "00000000-0000-0000-0000-000000000012"}, Default, true},
 		{"lead needs an id", map[string]any{"policy": "lead"}, Settings{}, false},
 		{"bad policy", map[string]any{"policy": "free_for_all"}, Settings{}, false},
-		{"bad id", map[string]any{"policy": "lead", "lead_participant_id": 1.5}, Settings{}, false},
+		{"bad id", map[string]any{"policy": "lead", "lead_participant_id": 12}, Settings{}, false},
 		{"unknown key", map[string]any{"router": true}, Settings{}, false},
 		{"not an object", "lead", Settings{}, false},
 	}
@@ -48,25 +48,25 @@ func TestRoute(t *testing.T) {
 		participant objectids.ParticipantID
 		addressed   []objectids.ParticipantID
 		agents      []objectids.ParticipantID
-		want        []int64
+		want        []objectids.ParticipantID
 		err         error
 	}{
-		{"addressed: one agent addressed", Default, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, roster, []int64{12}, nil},
-		{"addressed: several, the participant first", Default, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, roster, []int64{12, 11}, nil},
-		{"addressed: several, no participant", Default, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(13)}, roster, []int64{13, 11}, nil},
-		{"no address, one agent", Default, objectids.ParticipantID{}, nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, []int64{11}, nil},
-		{"no address, the sticky target", Default, objectids.ParticipantIDFromTestNumber(12), nil, roster, []int64{12}, nil},
+		{"addressed: one agent addressed", Default, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, nil},
+		{"addressed: several, the participant first", Default, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"addressed: several, no participant", Default, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(13)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"no address, one agent", Default, objectids.ParticipantID{}, nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"no address, the sticky target", Default, objectids.ParticipantIDFromTestNumber(12), nil, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, nil},
 		{"no address, several agents, first message", Default, objectids.ParticipantID{}, nil, roster, nil, ErrNoTarget},
-		{"lead: no address goes to the lead", lead, objectids.ParticipantIDFromTestNumber(12), nil, roster, []int64{13}, nil},
-		{"lead: an address beats the lead", lead, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, roster, []int64{11}, nil},
-		{"lead: a removed lead falls back to the sticky target", lead, objectids.ParticipantIDFromTestNumber(12), nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, []int64{12}, nil},
+		{"lead: no address goes to the lead", lead, objectids.ParticipantIDFromTestNumber(12), nil, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, nil},
+		{"lead: an address beats the lead", lead, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"lead: a removed lead falls back to the sticky target", lead, objectids.ParticipantIDFromTestNumber(12), nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, nil},
 		// Issue 1804: participant_id alone is the composer's target, never an
 		// address, so it does not override the lead; an address does.
-		{"lead: a composer pick without an address goes to the lead", lead, objectids.ParticipantIDFromTestNumber(11), nil, roster, []int64{13}, nil},
-		{"lead: a composer pick that is addressed answers", lead, objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, roster, []int64{11}, nil},
-		{"lead: the lead's own pick goes to the lead", lead, objectids.ParticipantIDFromTestNumber(13), nil, roster, []int64{13}, nil},
-		{"lead: several addressed, the picked one first, no lead", lead, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, roster, []int64{12, 11}, nil},
-		{"lead: no pick and no address goes to the lead", lead, objectids.ParticipantID{}, nil, roster, []int64{13}, nil},
+		{"lead: a composer pick without an address goes to the lead", lead, objectids.ParticipantIDFromTestNumber(11), nil, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, nil},
+		{"lead: a composer pick that is addressed answers", lead, objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"lead: the lead's own pick goes to the lead", lead, objectids.ParticipantIDFromTestNumber(13), nil, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, nil},
+		{"lead: several addressed, the picked one first, no lead", lead, objectids.ParticipantIDFromTestNumber(12), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(11)}, nil},
+		{"lead: no pick and no address goes to the lead", lead, objectids.ParticipantID{}, nil, roster, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13)}, nil},
 		{"lead: a removed lead with no pick asks for one", lead, objectids.ParticipantID{}, nil, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}, nil, ErrNoTarget},
 		{"an addressee that is not an agent", Default, objectids.ParticipantID{}, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(99)}, roster, nil, ErrNotInConversation},
 		{"a participant outside the address", Default, objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}, roster, nil, ErrNotInConversation},
@@ -176,7 +176,7 @@ func TestAddressedTurnsAreNotHops(t *testing.T) {
 	agents := []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(1), objectids.ParticipantIDFromTestNumber(2), objectids.ParticipantIDFromTestNumber(3)}
 	exchange := Exchange{First: objectids.ParticipantIDFromTestNumber(1), Turns: []Turn{{To: objectids.ParticipantIDFromTestNumber(2)}, {To: objectids.ParticipantIDFromTestNumber(3)}}}
 	decision, err := Hand(exchange, objectids.ParticipantIDFromTestNumber(3), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(1)}, agents)
-	if err != nil || decision.Stopped != "" || !reflect.DeepEqual(decision.Handed, []int64{1}) {
+	if err != nil || decision.Stopped != "" || !reflect.DeepEqual(decision.Handed, []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(1)}) {
 		t.Fatalf("%+v, %v", decision, err)
 	}
 }

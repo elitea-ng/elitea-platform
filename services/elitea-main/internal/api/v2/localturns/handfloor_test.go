@@ -44,7 +44,7 @@ func TestHandFloorPassesTheTurnAndAnswersTheWorkersShape(t *testing.T) {
 	}}
 	h := &handler{hands: hands}
 	response := serve(t, h.handFloor, tokenUser(), handURL, HandFloorPath,
-		`{"participant_ids":[88],"message":"take lint","consults":[{"from":77,"to":99}]}`)
+		`{"participant_ids":["00000000-0000-0000-0000-000000000088"],"message":"take lint","consults":[{"from":"00000000-0000-0000-0000-000000000077","to":"00000000-0000-0000-0000-000000000099"}]}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d %s", response.Code, response.Body)
 	}

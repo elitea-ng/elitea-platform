@@ -180,7 +180,7 @@ func TestCurrentApplicationStartRouteTreatsAMessageToNoRealPeopleAsOrdinary(t *t
 	// A client that named no participant and no model has nobody to run it: stored, not refused.
 	useCase = &currentStartUseCaseStub{noRealAudience: true}
 	route = newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	bare := strings.Replace(body, `"participant_id":21,`, ``, 1)
+	bare := strings.Replace(body, `"participant_id":"00000000-0000-0000-0000-000000000021",`, ``, 1)
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(bare))
 	if response.Code != http.StatusCreated || useCase.postedCalls != 1 || useCase.calls != 0 {

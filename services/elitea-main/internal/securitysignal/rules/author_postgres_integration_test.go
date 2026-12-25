@@ -40,9 +40,9 @@ func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) 
 	db := dbtest.On(pool)
 	db.CreateProject(t, authorProject, "Author")
 	schema := db.Schema(authorProject)
-	participants := map[objectids.UserID]int64{}
+	participants := map[objectids.UserID]objectids.ParticipantID{}
 	for _, p := range people {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
 			fmt.Sprintf(`{"id": %q}`, p)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)

@@ -207,9 +207,9 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 	}
 	dbtest.On(pool).CreateProject(t, testProjectOf(journeyProjectID), fmt.Sprintf("journey-%d", journeyProjectID))
 	schema := dbtest.On(pool).Schema(testProjectOf(journeyProjectID))
-	participant := map[objectids.UserID]int64{}
+	participant := map[objectids.UserID]objectids.ParticipantID{}
 	for _, user := range []objectids.UserID{journeyUploader, journeyReader} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
 			fmt.Sprintf(`{"id": %q}`, user)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)

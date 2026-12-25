@@ -152,7 +152,7 @@ func assertNewProjectIsConverted(t *testing.T, pool *pgxpool.Pool) {
 	// A real insert and a trigger of the schema work: the sequences of the ids that
 	// stay numbers are the new schema's own.
 	exec(t, pool, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name) VALUES ('x'), ('y')`, pgx.Identifier{schema}.Sanitize()))
-	require.Equal(t, 1, scalar[int](t, pool, fmt.Sprintf(`SELECT min(id) FROM %s.chat_participants`, pgx.Identifier{schema}.Sanitize())), "a sequence of its own starts at 1")
+	require.Equal(t, 1, scalar[int](t, pool, fmt.Sprintf(`SELECT min(seq) FROM %s.chat_participants`, pgx.Identifier{schema}.Sanitize())), "a sequence of its own starts at 1")
 	exec(t, pool, fmt.Sprintf(`INSERT INTO %s.applications (name, owner_id) VALUES ('a', $1::uuid)`, pgx.Identifier{schema}.Sanitize()), guid)
 
 	// The only row that a new project starts with.

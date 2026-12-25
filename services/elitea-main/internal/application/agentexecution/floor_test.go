@@ -294,10 +294,10 @@ func TestAgentSessionThreadIsPerParticipantOnlyInAMultiAgentConversation(t *test
 		store FloorStore
 		want  string
 	}{
-		"several agents": {twoAgentFloor(), request.ConversationUUID + ":21"},
+		"several agents": {twoAgentFloor(), request.ConversationUUID + ":00000000-0000-0000-0000-000000000021"},
 		"a single agent": {&floorStoreStub{floor: ConversationFloor{Agents: []FloorAgent{{ParticipantID: objectids.ParticipantIDFromTestNumber(21)}}}}, request.ConversationUUID},
 		"no floor":       {nil, request.ConversationUUID},
-		"another agent":  {twoAgentFloor(), request.ConversationUUID + ":22"},
+		"another agent":  {twoAgentFloor(), request.ConversationUUID + ":00000000-0000-0000-0000-000000000022"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			service, admissions := floorStartService(t, c.store)
@@ -321,7 +321,7 @@ func TestSessionThreadHelpers(t *testing.T) {
 		t.Fatalf("single agent thread = %q", got)
 	}
 	thread := SessionThreadID(conversation, objectids.ParticipantIDFromTestNumber(5), true)
-	if thread != conversation+":5" || !IsParticipantSessionThread(thread, conversation) {
+	if thread != conversation+":00000000-0000-0000-0000-000000000005" || !IsParticipantSessionThread(thread, conversation) {
 		t.Fatalf("participant thread = %q", thread)
 	}
 	for _, shared := range []string{conversation, "thread-1", conversation + ":", ""} {

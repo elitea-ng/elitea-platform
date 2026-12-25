@@ -916,7 +916,7 @@ func validCurrentRegenerationBody() string {
     "mcp_tokens":{}
   },
   "project_id":"00000000-0000-0000-0000-000000000007",
-  "participant_id":21,
+  "participant_id":"00000000-0000-0000-0000-000000000021",
   "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
@@ -927,7 +927,7 @@ func validCurrentRegenerationBody() string {
 }
 
 func validCurrentStartBody() string {
-	return `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
+	return `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":"00000000-0000-0000-0000-000000000021","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
 }
 
 func validCurrentAdhocStartBody() string {

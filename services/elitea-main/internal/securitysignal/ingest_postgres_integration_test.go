@@ -588,7 +588,8 @@ func TestIngestBatchOfRedeliveriesOnly(t *testing.T) {
 // authorRecords are the tenant rows of one project that the author tests
 // name: attachments of two users, a skill version, a message of an agent.
 type authorRecords struct {
-	otherAttachment, ownAttachment, agentMessage int64
+	// An attachment is named by the message group it hangs on.
+	otherAttachment, ownAttachment, agentMessage objectids.MessageID
 	skillVersion                                 string
 }
 
@@ -603,24 +604,24 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 	ctx := context.Background()
 	dbtest.On(pool).CreateProject(t, testProjectOf(projectID), "authors-"+strconv.FormatInt(projectID, 10))
 	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
-	participant := func(entity string, meta string) int64 {
-		var id int64
+	participant := func(entity string, meta string) objectids.ParticipantID {
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ($1, $2::jsonb) RETURNING id`, schema),
 			entity, meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		return id
 	}
-	group := func(author int64) int64 {
-		var id int64
+	group := func(author objectids.ParticipantID) objectids.MessageID {
+		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
 			author).Scan(&id); err != nil {
 			t.Fatalf("seed message group: %v", err)
 		}
 		return id
 	}
-	attachment := func(groupID int64) int64 {
-		var id int64
+	attachment := func(groupID objectids.MessageID) objectids.MessageID {
+		var id objectids.ObjectID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_items (item_type, order_index, message_group_id, created_at) VALUES ('attachment_message', 1, $1, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
 			groupID).Scan(&id); err != nil {
 			t.Fatalf("seed item: %v", err)
@@ -628,7 +629,7 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_messages_attachment (id, name, bucket, attachment_type) VALUES ($1, 'notes.txt', 'b', 'file')`, schema), id); err != nil {
 			t.Fatalf("seed attachment: %v", err)
 		}
-		return id
+		return groupID
 	}
 	uploader := participant("user", fmt.Sprintf(`{"id": %q}`, authorUploaderUserID))
 	actor := participant("user", fmt.Sprintf(`{"id": %q}`, authorActorUserID))
@@ -658,11 +659,11 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) stri
 	return s
 }
 
-func authorInput(kind string, recordID int64) Input {
-	return authorInputOf(kind, strconv.FormatInt(recordID, 10))
+func authorInput(kind string, record objectids.MessageID) Input {
+	return authorInputOf(kind, record.String())
 }
 
-// authorInputOf names the source record by its text: a number or a GUID.
+// authorInputOf names the source record by its text.
 func authorInputOf(kind, record string) Input {
 	in := validInput()
 	in.Actor = InputActor{Type: "user", UserID: authorActorUserID, Role: "affected"}
@@ -702,7 +703,7 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	// An in-process producer that read the record itself names the author;
 	// the author, not the producer's flag, decides self_supplied.
 	notSelf := false
-	producer := authorInput("attachment", 0)
+	producer := authorInput("attachment", objectids.MessageID{})
 	producer.Provenance = &InputProvenance{Kind: "attachment", AuthorUserID: authorActorUserID, SelfSupplied: &notSelf}
 	row, _ = ingestOne(t, pool, ing, producer)
 	if c := canonicalOf(t, row); c.Signal.Provenance.Author != c.Actor.ID || c.Signal.Provenance.SelfSupplied == nil || !*c.Signal.Provenance.SelfSupplied {
@@ -714,7 +715,8 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	// author and self_supplied do not survive a named record.
 	self := true
 	for name, in := range map[string]Input{
-		"unknown attachment": authorInput("attachment", 999999),
+		"unknown attachment": authorInput("attachment", objectids.MessageIDFromTestNumber(999999)),
+		"an old number":      authorInputOf("attachment", "1"),
 		"agent message":      authorInput("participant_message", records.agentMessage),
 		"sub-agent brief":    authorInput("subagent_brief", records.otherAttachment),
 		"project without a schema": func() Input {
@@ -723,7 +725,7 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 			return in
 		}(),
 		"producer's author overruled": func() Input {
-			in := authorInput("attachment", 999998)
+			in := authorInput("attachment", objectids.MessageIDFromTestNumber(999998))
 			in.Provenance.AuthorUserID, in.Provenance.SelfSupplied = authorUploaderUserID, &self
 			return in
 		}(),

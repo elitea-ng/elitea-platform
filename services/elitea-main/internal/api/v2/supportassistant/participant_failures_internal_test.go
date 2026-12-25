@@ -89,7 +89,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	if len(store.added) != 0 {
 		t.Fatal("an existing participant was attached a second time")
 	}
-	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "4" {
+	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "00000000-0000-0000-0000-000000000004" {
 		t.Fatalf("the repair updated %v, want participant 4", store.updatedIDs)
 	}
 	if store.updated[0]["version_id"] != versionText(41) {
