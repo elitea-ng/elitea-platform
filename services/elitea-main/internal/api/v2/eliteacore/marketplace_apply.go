@@ -292,7 +292,7 @@ func writeTags(ctx context.Context, q relationQuerier, schema string, versionID 
 		return fmt.Errorf("marketplace apply: clear the tags: %w", err)
 	}
 	for _, tag := range tags {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name, data) VALUES ($1, '{}'::jsonb)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {

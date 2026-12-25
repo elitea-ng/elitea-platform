@@ -1,7 +1,6 @@
 package repos
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -43,14 +42,4 @@ func isNumericRowID(id string) bool { return tenantschema.Valid(id) }
 // since the switch asks for a GUID.
 func isDecimalRowID(id string) bool {
 	return id != "" && strings.Trim(id, "0123456789") == ""
-}
-
-// isTagRowID reports whether a tag id path parameter is a plain positive
-// number. Tags are the one row kind of this package that keeps number ids
-// (project.tags). Row ids reach SQL as bind parameters, so another text is no
-// injection risk: it is an id that cannot exist, and PostgreSQL would answer
-// it with "invalid input syntax for type integer" (a 500) instead of a 404.
-func isTagRowID(id string) bool {
-	n, err := strconv.ParseInt(id, 10, 32)
-	return err == nil && n > 0 && strconv.FormatInt(n, 10) == id
 }

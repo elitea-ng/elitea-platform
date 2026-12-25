@@ -68,7 +68,7 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 			JOIN %[1]s.tags t ON t.id = a.tag_id
 			WHERE v.skill_id = sk.id AND v.status = 'published' AND t.name = $%[2]d)`, schema, len(args)))
 	}
-	if tagIDs := parseIDList(query.Get("tags")); len(tagIDs) > 0 {
+	if tagIDs := parseTagIDs(query.Get("tags")); len(tagIDs) > 0 {
 		// Each tag id is its own EXISTS, so `tags=1,2` means "carries BOTH",
 		// which is what the reference's per-tag filter loop does.
 		for _, tagID := range tagIDs {
@@ -188,16 +188,18 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "rows": items})
 }
 
-func parseIDList(raw string) []int {
-	var ids []int
+// parseTagIDs reads a comma separated list of tag ids. A part that is no id
+// stays in the list as "no tag", which no skill carries, so it can only narrow
+// the answer and never widen it.
+func parseTagIDs(raw string) []objectids.ObjectID {
+	var ids []objectids.ObjectID
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
 		}
-		if parsed, err := strconv.Atoi(part); err == nil {
-			ids = append(ids, parsed)
-		}
+		id, _ := objectids.Param[objectids.ObjectID](part)
+		ids = append(ids, id)
 	}
 	return ids
 }

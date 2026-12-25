@@ -4856,7 +4856,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						})
 						continue
 					}
-					var tagID int
+					var tagID objectids.ObjectID
 					// Upsert tag
 					if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 						INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)

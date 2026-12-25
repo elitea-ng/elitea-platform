@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -88,7 +89,8 @@ func (r *TagsRepo) Delete(ctx context.Context, projectID, tagID string) error {
 	if err != nil {
 		return err
 	}
-	if !isTagRowID(tagID) {
+	tag, ok := objectids.Param[objectids.ObjectID](tagID)
+	if !ok {
 		return apierr.NotFound("tag not found")
 	}
 
@@ -103,14 +105,14 @@ func (r *TagsRepo) Delete(ctx context.Context, projectID, tagID string) error {
 		"skill_version_tag_association",
 	} {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
-			`DELETE FROM %s.%s WHERE tag_id = $1`, s, table), tagID); err != nil {
+			`DELETE FROM %s.%s WHERE tag_id = $1`, s, table), tag); err != nil {
 			return fmt.Errorf("tags: delete associations: %w", err)
 		}
 	}
 
-	var deleted int
+	var deleted objectids.ObjectID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`DELETE FROM %s.tags WHERE id = $1 RETURNING id`, s), tagID).Scan(&deleted); err != nil {
+		`DELETE FROM %s.tags WHERE id = $1 RETURNING id`, s), tag).Scan(&deleted); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apierr.NotFound("tag not found")
 		}

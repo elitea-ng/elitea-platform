@@ -818,7 +818,7 @@ func replaceInternalTags(
 		if err != nil {
 			return err
 		}
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -872,7 +872,7 @@ func internalVersionResponse(
 		return nil, err
 	}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var name, dataText string
 		if err := rows.Scan(&id, &name, &dataText); err != nil {
 			rows.Close()

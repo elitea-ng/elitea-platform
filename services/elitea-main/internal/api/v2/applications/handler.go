@@ -1776,7 +1776,7 @@ func (h *Handler) versionTagsOrEmpty(ctx context.Context, schema, versionID stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int
+		var id objectids.ObjectID
 		var name, dataText string
 		if err := rows.Scan(&id, &name, &dataText); err != nil {
 			slog.ErrorContext(ctx, "could not scan a tag of a version",
@@ -1868,7 +1868,7 @@ func (h *Handler) replaceVersionTags(ctx context.Context, projectID, versionID s
 			}
 			dataJSON = encoded
 		}
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
