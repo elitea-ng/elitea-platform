@@ -3275,6 +3275,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				adminOptions = append(adminOptions,
 					admin.WithPlatformRoutines(routines.NewStore(cfg.Pool)))
 			}
+			// A save that leaves approvals.webhook_grants off ends every webhook
+			// grant (ADR-0069 decision 14). The handler is the one that does it.
+			if cfg.PipelineTriggers != nil {
+				adminOptions = append(adminOptions, admin.WithWebhookGrantLapser(cfg.PipelineTriggers))
+			}
 			// The Microsoft Default app registry, composed with the credential
 			// handler above: the admin routes below and the project-facing
 			// offers route read the same store and resolver.
