@@ -148,6 +148,8 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 	rules := Rules{
 		Via: map[string]ScopeVia{
 			"shared elitea_lifecycle.release_gate_runs.application_version_id": gate,
+			"shared elitea_lifecycle.release_gate_runs.dataset_id":             gate,
+			"shared elitea_lifecycle.release_gate_runs.eval_run_id":            gate,
 			"shared elitea_runtime.agent_execution_jobs.application_id":        execution(executionKey),
 			"shared elitea_runtime.index_ingest_jobs.toolkit_id":               execution(executionKey),
 			"shared elitea_runtime.code_platform_toolkit_children.toolkit_id":  execution(`child_execution_id || '/' || child_generation::text`),
