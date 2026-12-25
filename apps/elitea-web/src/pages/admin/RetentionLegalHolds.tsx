@@ -29,7 +29,7 @@ import Typography from '@mui/material/Typography';
 
 import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { ShortIds } from '@/shared/ui/IdText';
+import { SHORT_ID_LENGTH, ShortIds } from '@/shared/ui/IdText';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -189,6 +189,15 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
   );
 }
 
+/**
+ * What the operator types to release a hold: the first 8 characters of the id that the hold is on,
+ * as the row shows them. The whole id is 36 characters, which nobody types.
+ */
+function typedTarget(hold: LegalHold): string {
+  const held = { project: hold.project_id, agent: hold.agent_id, user: hold.user_id }[hold.scope];
+  return (held ?? '').slice(0, SHORT_ID_LENGTH);
+}
+
 function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
   const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
@@ -213,7 +222,7 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
         'Deletion of what this hold covers resumes on the next retention sweep. A released hold cannot be placed again; place a new one if you need it.',
       )}
       reach={hold.scope === 'user' ? { count: 1, unit: 'people' } : { count: 1, unit: 'projects' }}
-      target={subject(hold)}
+      target={typedTarget(hold)}
       confirmLabel={t('pages.admin.retention.holds.release', 'Release')}
       pending={release.isPending}
       locked={locked}
@@ -232,7 +241,9 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
           },
         )
       }
-    />
+    >
+      <Typography variant="bodyMedium"><ShortIds text={subject(hold)} /></Typography>
+    </AdminDangerousActionDialog>
   );
 }
 
