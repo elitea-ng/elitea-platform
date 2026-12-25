@@ -196,11 +196,11 @@ func TestPostgresWorkspaceStorePushChainCapAndQuota(t *testing.T) {
 	})
 	t.Run("a push counts the thread's own live bytes against the ceiling", func(t *testing.T) {
 		limits := defaultWorkspaceLimits()
-		// The desktop compact of newPushFixture is 21 bytes ("desktop compact 5321").
-		limits.MaxProjectWorkspaceBytes = 30
+		// The desktop compact of newPushFixture is 52 bytes ("desktop compact " and the GUID of the owner).
+		limits.MaxProjectWorkspaceBytes = 60
 		f := newPushFixture(t, objectids.UserIDFromTestNumber(5321), limits)
 		if _, err := f.push(t, "a twelve-byte", f.handoff, nil, sha1Of("q-1")); !errors.Is(err, workspacestore.ErrQuotaExceeded) {
-			t.Fatalf("push = %v, want ErrQuotaExceeded (21 live + 13 > 30)", err)
+			t.Fatalf("push = %v, want ErrQuotaExceeded (52 live + 13 > 60)", err)
 		}
 	})
 }
@@ -240,7 +240,7 @@ func TestPostgresWorkspaceStoreSweeperKeepsAnObjectAGrantTargets(t *testing.T) {
 		}
 		return f.store.Has(ref)
 	}
-	desktop := digestOf([]byte("desktop compact 5331"))
+	desktop := digestOf([]byte("desktop compact " + objectids.UserIDFromTestNumber(5331).String()))
 	if result.SupersededDeleted != 1 || object(desktop) || !object(pushed) || !object(sha) {
 		t.Fatalf("sweep = %+v; desktop compact kept %t, granted push kept %t, live compact kept %t; want only the desktop compact deleted",
 			result, object(desktop), object(pushed), object(sha))

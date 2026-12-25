@@ -44,7 +44,7 @@ WHERE target_kind = 'shared' AND name IN ($1, $2)`,
 // an admission time. The actor is user 8, and the run has not settled.
 func seedOriginExecution(t *testing.T, pool *pgxpool.Pool, projectID int64, executionID, origin string, admittedAt time.Time) {
 	t.Helper()
-	seedOriginExecutionAs(t, pool, projectID, executionID, origin, "8", admittedAt, nil)
+	seedOriginExecutionAs(t, pool, projectID, executionID, origin, "00000000-0000-0000-0000-000000000008", admittedAt, nil)
 }
 
 // seedOriginExecutionAs is seedOriginExecution with an explicit actor and

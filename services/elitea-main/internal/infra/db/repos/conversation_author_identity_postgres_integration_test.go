@@ -115,9 +115,9 @@ SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err !=
 	// lookup), a socket-era row that already carries its name (must be kept),
 	// and an id the auth table no longer holds (must stay bare — the reader
 	// renders its own "no longer available" state for it).
-	resolved := seedParticipant(`{"id": 4207}`, `{}`)
-	kept := seedParticipant(`{"id": 4207}`, `{"user_name": "Stored Name"}`)
-	departed := seedParticipant(`{"id": 999999999}`, `{}`)
+	resolved := seedParticipant(`{"id": "00000000-0000-0000-0000-000000004207"}`, `{}`)
+	kept := seedParticipant(`{"id": "00000000-0000-0000-0000-000000004207"}`, `{"user_name": "Stored Name"}`)
+	departed := seedParticipant(`{"id": "00000000-0000-0000-0000-000999999999"}`, `{}`)
 
 	items, err := repo.ListParticipants(ctx, "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {

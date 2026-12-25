@@ -29,8 +29,8 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 
 	// User 8 owns a live schedule run and a schedule run that settled two
 	// hours ago.
-	seedOriginExecutionAs(t, pool, 1, "exec-cron-live", "schedule", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-cron-old", "schedule", "8", now.Add(-3*time.Hour), &settledLongAgo)
+	seedOriginExecutionAs(t, pool, 1, "exec-cron-live", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-cron-old", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-3*time.Hour), &settledLongAgo)
 
 	// The run's own call.
 	plantRunCall(t, pool, 1, 8, "exec-cron-live", now, "gpt-4o", 200, 10, 10)
@@ -237,9 +237,9 @@ func TestExecutionAttributionVerifierAcceptsOnlyTheCallersLiveRun(t *testing.T) 
 	settledRecently := now.Add(-time.Minute)
 	settledLongAgo := now.Add(-time.Hour)
 
-	seedOriginExecutionAs(t, pool, 1, "exec-live", "schedule", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-just-settled", "schedule", "8", now.Add(-10*time.Minute), &settledRecently)
-	seedOriginExecutionAs(t, pool, 1, "exec-settled", "schedule", "8", now.Add(-2*time.Hour), &settledLongAgo)
+	seedOriginExecutionAs(t, pool, 1, "exec-live", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-just-settled", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-10*time.Minute), &settledRecently)
+	seedOriginExecutionAs(t, pool, 1, "exec-settled", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-2*time.Hour), &settledLongAgo)
 
 	cases := []struct {
 		name, project, user, execution string
@@ -269,8 +269,8 @@ func TestExecutionVerifierAcceptsRecordedAttributionOnly(t *testing.T) {
 	now := time.Now().UTC()
 	allowed := NewExecutionAttributionVerifier(pool).WithLocalWorkPolicy(&localTurnPolicy{allowed: true})
 
-	seedOriginExecutionAs(t, pool, 1, "exec-call", "manual", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-call-done", "manual", "8", now.Add(-2*time.Hour), ptrTime(now.Add(-time.Hour)))
+	seedOriginExecutionAs(t, pool, 1, "exec-call", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-call-done", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-2*time.Hour), ptrTime(now.Add(-time.Hour)))
 	_, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
    SET capability_id = 'toolkit.call_tool.v1',

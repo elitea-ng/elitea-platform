@@ -131,7 +131,7 @@ func (h *actionHarness) parked() (response, waitID string) {
 	return response, waitID
 }
 
-func (h *actionHarness) addParticipant(user int64) {
+func (h *actionHarness) addParticipant(user objectids.UserID) {
 	h.exec(h.sql(`
 WITH participant AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
@@ -160,7 +160,7 @@ func TestPostgresWaitActionsAuthorizeLikeTheLedger(t *testing.T) {
 	}
 	// A participant who is neither the conversation's nor the question's
 	// author may look and check, and may not continue.
-	h.addParticipant(9)
+	h.addParticipant(objectids.UserIDFromTestNumber(9))
 	waits, err := h.service.Waits(ctx, h.selector(objectids.UserIDFromTestNumber(9), response))
 	if err != nil || len(waits) != 1 || waits[0].CanContinue || waits[0].WaitID != waitID {
 		t.Fatalf("participant list = %+v %v", waits, err)
@@ -215,7 +215,7 @@ func TestPostgresCheckNowPollsOncePerMinuteAndIsAudited(t *testing.T) {
 		t.Fatalf("second check now = %v (polls %d)", err, h.github.opens)
 	}
 	if n := h.count(`SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event::text LIKE '%run.external_wait.check_requested%'
-AND event::text LIKE '%person:7%'`); n != 1 {
+AND event::text LIKE '%person:00000000-0000-0000-0000-000000000007%'`); n != 1 {
 		t.Fatalf("%d check_requested audit events", n)
 	}
 	// Done CI: the next minute's Check now resumes the run, exactly once.
@@ -270,11 +270,11 @@ func TestPostgresContinueNowDecidesOnceAsThePerson(t *testing.T) {
 	if state != "DECIDED" || system {
 		t.Fatalf("card %s system %v", state, system)
 	}
-	if audit := h.audit(response, key); len(audit) != 2 || audit[1] != "DECIDED:2:8" {
+	if audit := h.audit(response, key); len(audit) != 2 || audit[1] != "DECIDED:2:00000000-0000-0000-0000-000000000008" {
 		t.Fatalf("ledger audit = %v", audit)
 	}
 	if n := h.count(`SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event::text LIKE '%run.external_wait.resumed%'
-AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); n != 1 {
+AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:00000000-0000-0000-0000-000000000008%'`); n != 1 {
 		t.Fatalf("%d resumed audit events with the person", n)
 	}
 	// The wake the admitter claims: a person's resume, uncounted, with the
@@ -386,7 +386,7 @@ func TestPostgresAPollWritesOneLiveEventPerWait(t *testing.T) {
 	}
 	event := live.events[0]
 	checks, _ := event["checks"].(map[string]any)
-	audience, _ := event["audience"].([]int64)
+	audience, _ := event["audience"].([]objectids.UserID)
 	if event["wait_id"] != waitID || event["root_response_id"] != response || event["conversation_id"] != h.conversation ||
 		checks["total"] != 3 || checks["running"] != 2 || checks["passed"] != 1 || checks["failed"] != 0 ||
 		event["last_checked_at"] == nil || len(audience) < 2 {

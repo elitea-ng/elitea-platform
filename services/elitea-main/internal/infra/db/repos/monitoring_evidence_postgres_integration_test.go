@@ -76,7 +76,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	c1, _, r1, res1 := mk(7)
 	_, _, _, other := mk(8)
 	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
-	if _, err := conversations.DeleteMessage(t.Context(), projectOneV4Text, responseUUID, "7"); err != nil {
+	if _, err := conversations.DeleteMessage(t.Context(), projectOneV4Text, responseUUID, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	if text, erased, score := f.rationaleOf(res1); text != nil || erased == nil || score != 80 {

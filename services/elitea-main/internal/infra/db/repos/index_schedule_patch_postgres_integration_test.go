@@ -115,7 +115,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 
 	projectOneAfter := readCurrentScheduleMeta(t, pool, "p_00000000000000000000000000000001")
 	projectOneDocs := projectOneAfter["indexes_meta"].(map[string]any)["docs"].(map[string]any)
-	if _, leaked := projectOneDocs["schedules"].(map[string]any)["12"]; leaked {
+	if _, leaked := projectOneDocs["schedules"].(map[string]any)["00000000-0000-0000-0000-000000000012"]; leaked {
 		t.Fatalf("project-two schedule leaked into project one: %#v", projectOneDocs)
 	}
 }

@@ -144,7 +144,7 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 			authtest.SignIn(req, actor.String())
 		case "token":
 			// A personal access token: the token id differs from its owner.
-			authtest.BearerToken(req, "900"+actor.String(), actor.String()) // the seeded token ids
+			authtest.BearerToken(req, strings.Replace(actor.String(), "-000000000", "-000000009", 1), actor.String()) // the seeded token ids
 		case "forged":
 			// The retired forward-auth identity headers, no credential.
 			authtest.ForgeXAuth(req, actor.String())

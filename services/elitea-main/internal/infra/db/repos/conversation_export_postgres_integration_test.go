@@ -108,7 +108,7 @@ SELECT item.id, $3 FROM item`, numericID, i, content, participantID); err != nil
 
 func callExport(t *testing.T, router http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	return callExportAs(t, router, path, "42")
+	return callExportAs(t, router, path, "00000000-0000-0000-0000-000000000042")
 }
 func callExportAs(t *testing.T, router http.Handler, path, actorID string) *httptest.ResponseRecorder {
 	t.Helper()

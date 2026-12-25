@@ -472,7 +472,7 @@ func TestApplicationsRepoPostgres_ListFiltersPaginatesAndAttributes(t *testing.T
 	if len(classic.Rows) == 0 || len(classic.Rows[0].Authors) != 1 {
 		t.Fatalf("rows[0] = %+v, want exactly one author", classic.Rows)
 	}
-	if classic.Rows[0].Authors[0].Email != "five@elitea.ai" || classic.Rows[0].Authors[0].ID != "5" {
+	if classic.Rows[0].Authors[0].Email != "five@elitea.ai" || classic.Rows[0].Authors[0].ID != objectids.UserIDFromTestNumber(5).String() {
 		t.Errorf("author = %+v, want id 5 five@elitea.ai", classic.Rows[0].Authors[0])
 	}
 	if classic.Rows[0].OwnerID != testProjectID {

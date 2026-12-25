@@ -76,7 +76,7 @@ func TestClientTelemetryRecentNeverExceedsFiveThousandRows(t *testing.T) {
 	if got := clientTelemetryCount(t, pool, "id = $1", oldestBefore); got != 0 {
 		t.Fatal("the oldest row survived: the trim must delete the oldest first")
 	}
-	if got := clientTelemetryCount(t, pool, "user_id = 8"); got != 1 {
+	if got := clientTelemetryCount(t, pool, "user_id = '00000000-0000-0000-0000-000000000008'"); got != 1 {
 		t.Fatalf("the new row is not in the window (%d)", got)
 	}
 	var route, reference string
@@ -170,7 +170,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 	if got := clientTelemetryCount(t, pool, "user_id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003')"); got != 0 {
 		t.Fatalf("%d entries of the cleared users remain", got)
 	}
-	if got := clientTelemetryCount(t, pool, "user_id = 2"); got != 2 {
+	if got := clientTelemetryCount(t, pool, "user_id = '00000000-0000-0000-0000-000000000002'"); got != 2 {
 		t.Fatalf("the other user's entries = %d, want 2", got)
 	}
 

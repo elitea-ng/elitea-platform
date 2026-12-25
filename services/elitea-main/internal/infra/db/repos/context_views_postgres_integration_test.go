@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -38,11 +37,7 @@ RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) int {
 	t.Helper()
 	var participantID int
-	// A user is named by its number, every other participant by its GUID.
-	want := strconv.Itoa(id)
-	if entityName != "user" {
-		want = objectids.ObjectIDFromTestNumber(uint64(id)).String()
-	}
+	want := objectids.ObjectIDFromTestNumber(uint64(id)).String()
 	if err := repo.pool.QueryRow(context.Background(), tq(`
 SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2`),
 		entityName, want).Scan(&participantID); err != nil {

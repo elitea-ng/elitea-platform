@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,7 +31,7 @@ func insertProposal(pool *pgxpool.Pool, kind string, application, stage any, sou
 	if source == "workforce_manager" {
 		proposer, execution = "00000000-0000-0000-0000-000000009001", "exec-1"
 	} else {
-		person = int64(7)
+		person = objectids.UserIDFromTestNumber(7)
 	}
 	_, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_workforce_proposals

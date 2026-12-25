@@ -235,7 +235,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 		return h.conversations.DeleteMessages(h.t.Context(), projectOneText, h.conversation)
 	},
 	"one message": func(h *terminalHarness) error {
-		_, err := h.conversations.DeleteMessage(h.t.Context(), projectOneText, h.response, "7")
+		_, err := h.conversations.DeleteMessage(h.t.Context(), projectOneText, h.response, "00000000-0000-0000-0000-000000000007")
 		return err
 	},
 	"retention sweep": func(h *terminalHarness) error {
@@ -296,7 +296,7 @@ WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_000000000000000000
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group AS answer SET task_id = binding.execution_id,
 meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
 FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
-	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "7"); err != nil {
+	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	if got := desired(h.execution); got != "CANCELLED" {

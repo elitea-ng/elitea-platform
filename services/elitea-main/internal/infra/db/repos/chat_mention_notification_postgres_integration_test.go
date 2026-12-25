@@ -106,7 +106,7 @@ ORDER BY user_id`, projectID)
 		}
 		// No auth_core__user here (the migrated template has none): the
 		// sender is still typed, with its id and an empty name.
-		if sender, _ := meta["sender"].(map[string]any); sender == nil || sender["id"] != float64(9_770) || sender["name"] != "" {
+		if sender, _ := meta["sender"].(map[string]any); sender == nil || sender["id"] != "00000000-0000-0000-0000-000000009770" || sender["name"] != "" {
 			t.Fatalf("meta.sender missing or wrong without a user table: %s", metaText)
 		}
 	}

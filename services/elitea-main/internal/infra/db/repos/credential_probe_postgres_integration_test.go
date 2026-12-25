@@ -24,7 +24,7 @@ func TestCredentialProbeGrantsAndAudit(t *testing.T) {
 	// A use-only grant, approved: not a probe grant.
 	created, err := store.CreateGrant(ctx, proposedTestGrant(t, "0192f5e2-7c3a-7b1e-8a9d-000000001201", grantTestTargetA))
 	require.NoError(t, err)
-	_, err = store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	_, err = store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "00000000-0000-0000-0000-000000000200"))
 	require.NoError(t, err)
 	rows, err := store.ActiveGrantsWithCapability(ctx, identityTenant(7), grantTestCredential, credentialgrant.CapProbe)
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func TestCredentialProbeGrantsAndAudit(t *testing.T) {
 	require.Len(t, rows, 1)
 
 	// Revoke it and propose a probe grant: proposed is not active.
-	_, err = store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
+	_, err = store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "00000000-0000-0000-0000-000000000100"))
 	require.NoError(t, err)
 	probeGrant := proposedTestGrant(t, "0192f5e2-7c3a-7b1e-8a9d-000000001202", grantTestTargetA)
 	probeGrant.Capabilities = []credentialgrant.Capability{credentialgrant.CapProbe}
@@ -43,7 +43,7 @@ func TestCredentialProbeGrantsAndAudit(t *testing.T) {
 	rows, err = store.ActiveGrantsWithCapability(ctx, identityTenant(7), grantTestCredential, credentialgrant.CapProbe)
 	require.NoError(t, err)
 	require.Empty(t, rows)
-	_, err = store.TransitionGrant(ctx, identityTenant(7), probeGrant.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	_, err = store.TransitionGrant(ctx, identityTenant(7), probeGrant.ID, grantTransitionBy(credentialgrant.ActionApprove, "00000000-0000-0000-0000-000000000200"))
 	require.NoError(t, err)
 	rows, err = store.ActiveGrantsWithCapability(ctx, identityTenant(7), grantTestCredential, credentialgrant.CapProbe)
 	require.NoError(t, err)
