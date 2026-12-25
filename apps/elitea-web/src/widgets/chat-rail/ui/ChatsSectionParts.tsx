@@ -265,7 +265,7 @@ export function RecentArea({ drag, children }: { readonly drag: Drag; readonly c
         data-testid="shell-chats-recent"
         sx={(theme: Theme) => ({
           borderRadius: theme.vars.shape.radiusSm,
-          outline: isOver && valid ? `1px solid ${theme.vars.palette.primary.main}` : undefined,
+          outline: isOver && valid ? `1px solid ${theme.vars.palette.role.primary}` : undefined,
           outlineOffset: -1,
         })}
       >
@@ -314,8 +314,8 @@ export function FolderNameField({ onDone, initial = '', label = t('desktop.chats
           flex: 1,
           paddingX: 0.5,
           borderRadius: theme.vars.shape.radiusSm,
-          border: `1px solid ${theme.vars.palette.primary.main}`,
-          background: theme.vars.palette.background.default,
+          border: `1px solid ${theme.vars.palette.role.primary}`,
+          background: theme.vars.palette.role.bg,
           typography: 'labelSmall',
         })}
       />
@@ -349,7 +349,7 @@ export function DragPreview({ drag }: { readonly drag: Drag }): React.JSX.Elemen
             background: theme.vars.palette.background.secondary,
             boxShadow: theme.vars.shadows[4],
             typography: 'labelSmall',
-            color: theme.vars.palette.text.secondary,
+            color: theme.vars.palette.role.text,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',

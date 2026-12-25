@@ -85,9 +85,9 @@ export interface ShellRowProps {
 
 const ONE_LINE = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 
-/** `text.secondary` is this palette's strong label colour; `text.metrics` the quiet one. */
+/** `role.text` is the strong label colour; `text.metrics` the quiet one. */
 function labelColor(theme: Theme, selected: boolean, muted: boolean): string {
-  return muted && !selected ? theme.vars.palette.text.metrics : theme.vars.palette.text.secondary;
+  return muted && !selected ? theme.vars.palette.text.metrics : theme.vars.palette.role.text;
 }
 
 interface RowLook {
@@ -106,7 +106,7 @@ function rowSx(theme: Theme, { selected, dropActive, swaps, trailingRoom, hasAct
     alignItems: 'center',
     borderRadius: theme.vars.shape.radiusSm,
     background: selected ? theme.vars.palette.background.button.drawerMenu.selected : undefined,
-    outline: dropActive ? `1px solid ${theme.vars.palette.primary.main}` : undefined,
+    outline: dropActive ? `1px solid ${theme.vars.palette.role.primary}` : undefined,
     outlineOffset: -1,
     '&:hover': { background: selected ? undefined : theme.vars.palette.background.button.drawerMenu.hover },
     // The actions overlay the row's right edge on hover, where the meta text was.
@@ -343,7 +343,7 @@ export function SectionCaption({
           <ButtonBase
             onClick={onOpen}
             data-testid={testId}
-            sx={(theme: Theme) => ({ borderRadius: theme.vars.shape.radiusSm, '&:hover span': { color: theme.vars.palette.text.secondary } })}
+            sx={(theme: Theme) => ({ borderRadius: theme.vars.shape.radiusSm, '&:hover span': { color: theme.vars.palette.role.text } })}
           >
             {name}
           </ButtonBase>
