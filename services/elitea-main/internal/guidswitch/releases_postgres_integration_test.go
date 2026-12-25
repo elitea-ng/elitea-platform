@@ -34,7 +34,7 @@ ALTER TABLE elitea_lifecycle.monitoring_consents ENABLE TRIGGER USER;
 INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, release_id, version_id, owner_user_id, outcome)
   VALUES (gen_random_uuid(), 1, 1, 12, 1, 1, 'no_op');
 INSERT INTO p_1.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id, requested_set, requested_digest, grant_set, digest, state) VALUES
-  (1, 1, 2, 'sub_agent', 2, '[]', repeat('a', 64), '[]', repeat('a', 64), 'pending'),
+  (1, 1, 2, 'sub_agent', 1, '[]', repeat('a', 64), '[]', repeat('a', 64), 'pending'),
   (1, 1, 2, 'sub_agent', 2, '[]', repeat('b', 64), '[]', repeat('b', 64), 'pending');
 UPDATE p_1.delegation_grants SET state = 'superseded', superseded_by = 2 WHERE id = 1;
 INSERT INTO elitea_lifecycle.agent_proposals (project_id, proposer_application_id, proposed_for_user_id, execution_id, ephemeral_agent_id, spec_digest, rationale, draft)

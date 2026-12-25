@@ -27,8 +27,8 @@ INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, wi
 INSERT INTO elitea_runtime.security_signal_references (reference, window_id, created_at) VALUES (gen_random_uuid(), 2, now());
 INSERT INTO centry.connector_requests (project_id, target_kind, target, toolkit_type, requested_by, platform_wide) VALUES
   (1, 'custom_mcp', 'https://one.example/mcp', 'mcp', 1, true), (1, 'custom_mcp', 'https://two.example/mcp', 'mcp', 2, true);
-INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester)
-  VALUES (1, 'architecture', 'connector', '2', 'someone'), (1, 'architecture', 'release', '999', 'someone');
+INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester, recorded_by)
+  VALUES (1, 'architecture', 'connector', '2', 'someone', 1), (1, 'architecture', 'release', '999', 'someone', 1);
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
   (gen_random_uuid(), false, 1, 1, '{"bucket_id": 2}', 'bucket_test', now() - interval '3 minutes', now()),
   (gen_random_uuid(), false, 1, 1, '{"suspension_id": 3}', 'suspension_test', now() - interval '2 minutes', now()),
