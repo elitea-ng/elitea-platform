@@ -1612,7 +1612,7 @@ CROSS JOIN (VALUES
 ) AS p(permission)
 WHERE u.email = current_setting('native.user')
 ON CONFLICT DO NOTHING;
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type)
 SELECT gen_random_uuid(), false, pp.id, u.id,
        jsonb_build_object('source', 'native-conformance', 'seeded_at', now()),
        'native_conformance'

@@ -3050,7 +3050,7 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 -- (internal/api/v2/inventory/sources.go). An id naming no row is refused with
 -- 403 "not one of this Inventory toolkit's configured sources", and an id that
 -- is not a GUID with 400 "cannot expand". The configuration row below is the
--- one the toolkit row references by title; its id stays a number.
+-- one the toolkit row references by title.
 --
 -- `github`, because SourceKinds wires exactly two types and its DefaultHost
 -- (https://api.github.com) is what the stack's ELITEA_INVENTORY_GIT_ALLOWLIST
@@ -3063,7 +3063,7 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 INSERT INTO :"schema_90300".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9110, pg_temp.e2e_guid(90300), 'e2e-inventory-source', 'github', 'toolkits',
+    (pg_temp.e2e_guid(9110), pg_temp.e2e_guid(90300), 'e2e-inventory-source', 'github', 'toolkits',
      '{"base_url":"https://api.github.com","access_token":"e2e-not-a-real-token"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -3146,9 +3146,9 @@ BEGIN
     SELECT count(*) INTO buckets
       FROM elitea_storage.buckets
      WHERE project_id = pg_temp.e2e_guid(90300) AND name IN ('inventory-graph', 'inventory-graph-mutable');
-    EXECUTE format('SELECT count(*) FROM %I.configuration WHERE id = 9110 AND type = ''github''',
+    EXECUTE format('SELECT count(*) FROM %I.configuration WHERE id = $1 AND type = ''github''',
                    pg_temp.e2e_schema(90300))
-      INTO sources;
+      INTO sources USING pg_temp.e2e_guid(9110);
     EXECUTE format('SELECT count(*) FROM %I.elitea_tools WHERE id = $1 AND type = ''github''',
                    pg_temp.e2e_schema(90300))
       INTO source_toolkits USING pg_temp.e2e_guid(9110);
@@ -3164,7 +3164,7 @@ END
 $inventory$;
 INVENTORY_SQL
 
-    echo "  ✓ Inventory project $(test_guid 90300), toolkits $(test_guid 9101) and $(test_guid 9102) and source 9110 seeded"
+    echo "  ✓ Inventory project $(test_guid 90300), toolkits $(test_guid 9101) and $(test_guid 9102) and source $(test_guid 9110) seeded"
     echo "    (no graph objects: the fixture runner answers every read from its canned graph)"
 
     # ── the publish journeys' project-private model (project 90500) ─────────
