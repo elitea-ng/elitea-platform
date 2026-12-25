@@ -284,7 +284,7 @@ func maskText(text string) (string, bool) {
 // PostgreSQL one below; the tests use a fake.
 type source interface {
 	candidates(ctx context.Context, q candidateQuery) ([]candidate, bool, error)
-	texts(ctx context.Context, picked []candidate) (map[int64]rawTurn, int, error)
+	texts(ctx context.Context, picked []candidate) (map[objectids.MessageID]rawTurn, int, error)
 }
 
 type candidateQuery struct {
@@ -304,7 +304,7 @@ type pgSource struct{ q Querier }
 // no recorded version never matches. The text is not read here, only that a
 // text item exists.
 const candidatesSQL = `
-SELECT conv.id, conv.id::text, q.id, q.id::text, r.id, r.id::text, r.created_at,
+SELECT conv.id, conv.id::text, q.id, q.id::text, r.id, r.id::text, r.seq, r.created_at,
        CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (asker.entity_meta ->> 'id')::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
@@ -330,7 +330,7 @@ WHERE r.answering_version_id = $2::uuid
   AND (COALESCE(r.meta ->> 'is_error', 'false') = 'true'
        OR EXISTS (SELECT 1 FROM chat_message_items AS ri JOIN chat_messages_text AS rt ON rt.id = ri.id
                   WHERE ri.message_group_id = r.id AND ri.item_type = 'text_message'))
-ORDER BY r.created_at DESC, r.id DESC
+ORDER BY r.created_at DESC, r.seq DESC
 LIMIT 5001`
 
 func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]candidate, bool, error) {
@@ -345,7 +345,7 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 		var release *int64
 		var version *objectids.ApplicationVersionID
 		if err := rows.Scan(&c.conversationID, &c.conversationUUID, &c.questionGroupID, &c.questionUUID,
-			&c.responseGroupID, &c.responseUUID, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {
+			&c.responseGroupID, &c.responseUUID, &c.responseSeq, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {
 			return nil, false, err
 		}
 		if version == nil || !version.Valid() {
@@ -377,15 +377,15 @@ SELECT g.id, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), $2
 FROM chat_message_group AS g
 JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 JOIN chat_messages_text AS t ON t.id = i.id
-WHERE g.id = ANY($1::bigint[])
+WHERE g.id = ANY($1::uuid[])
 GROUP BY g.id`
 
-func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[int64]rawTurn, int, error) {
-	out := make(map[int64]rawTurn, len(picked))
+func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[objectids.MessageID]rawTurn, int, error) {
+	out := make(map[objectids.MessageID]rawTurn, len(picked))
 	if len(picked) == 0 {
 		return out, 0, nil
 	}
-	ids := make([]int64, 0, 2*len(picked))
+	ids := make([]objectids.MessageID, 0, 2*len(picked))
 	for _, c := range picked {
 		ids = append(ids, c.questionGroupID)
 		if !c.isError {
@@ -397,9 +397,9 @@ func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[int64]raw
 		return nil, 0, err
 	}
 	defer rows.Close()
-	byGroup := map[int64]string{}
+	byGroup := map[objectids.MessageID]string{}
 	for rows.Next() {
-		var id int64
+		var id objectids.MessageID
 		var text string
 		if err := rows.Scan(&id, &text); err != nil {
 			return nil, len(byGroup), err

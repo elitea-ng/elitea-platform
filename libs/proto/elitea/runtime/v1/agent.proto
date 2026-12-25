@@ -390,12 +390,16 @@ message AgentFloorV1 {
 
 // One agent the reader may hand the floor to.
 message AgentFloorPeerV1 {
-  // The chat_participants row id in the conversation's project.
-  int64 participant_id = 1;
+  // The GUID of the participant (a chat_participants row of the conversation's
+  // project). The model never sees it: it names a peer by a short label that is
+  // good for one turn.
+  string participant_id = 16;
   // The agent's display name and role in this conversation, from its
   // persona snapshot; role may be empty.
   string name = 2;
   string role = 3;
+  // 1 held the number of the participant.
+  reserved 1;
   reserved 4 to 15;
 }
 

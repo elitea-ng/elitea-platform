@@ -195,7 +195,7 @@ fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
         "name": "release-notes",
         "description": "Read-only child agent",
         "author_id": "00000000-0000-0000-0000-000000000011",
-        "participant_id": 29,
+        "participant_id": "00000000-0000-0000-0000-000000000029",
         "project_id": ProjectId::from_test_number(7).to_string(),
         "settings": {
             "variables": [],
@@ -248,7 +248,7 @@ fn an_application_reference_needs_the_guid_of_its_author() {
         "name": "release-notes",
         "description": "Read-only child agent",
         "author_id": "00000000-0000-0000-0000-000000000011",
-        "participant_id": 29,
+        "participant_id": "00000000-0000-0000-0000-000000000029",
         "project_id": "00000000-0000-0000-0000-000000000007",
         "settings": {
             "variables": [],

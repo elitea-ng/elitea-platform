@@ -210,7 +210,7 @@ func (a Admission) ApplicationID() objectids.ApplicationID {
 // compaction, which inherit the participant of the run they continue in the
 // admission transaction. A turn with a participant here is that agent's new
 // turn: it cancels the agent's armed idle check.
-func (a Admission) ParticipantID() int64 {
+func (a Admission) ParticipantID() objectids.ParticipantID {
 	switch {
 	case a.CurrentTurn != nil:
 		return a.CurrentTurn.TargetParticipantID
@@ -221,7 +221,7 @@ func (a Admission) ParticipantID() int64 {
 	case a.CurrentContinueTurn != nil:
 		return a.CurrentContinueTurn.TargetParticipantID
 	}
-	return 0
+	return objectids.ParticipantID{}
 }
 
 type AtomicAdmissionStore interface {

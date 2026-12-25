@@ -455,6 +455,11 @@
       "path": "elitea/vector/v1/vector.proto",
       "type": "FIELD_NO_DELETE",
       "message": "Previously present field \"2\" with name \"user_id\" on message \"DeleteMemoryUserRequest\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"participant_id\" on message \"AgentFloorPeerV1\" was deleted."
     }
   ]
 }

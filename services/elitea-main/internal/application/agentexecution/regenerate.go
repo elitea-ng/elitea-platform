@@ -234,8 +234,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err := target.Validate(); err != nil ||
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
-		(request.RequestedParticipantID.Valid() && target.TargetParticipantID != request.RequestedParticipantID) ||
-		target.TargetParticipantID > math.MaxInt32 {
+		(request.RequestedParticipantID.Valid() && target.TargetParticipantID != request.RequestedParticipantID) {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
 

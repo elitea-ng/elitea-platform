@@ -90,7 +90,7 @@ type HandScope struct {
 // HandView is the locked exchange of the calling turn.
 type HandView struct {
 	// From is the calling turn's agent.
-	From     int64
+	From     objectids.ParticipantID
 	Exchange turntaking.Exchange
 	Agents   []turntaking.Agent
 	// Stopped is the guard that already stopped the message.
@@ -99,7 +99,7 @@ type HandView struct {
 
 // HandWrite is what the store writes for one decision.
 type HandWrite struct {
-	Queue    []int64
+	Queue    []objectids.ParticipantID
 	Message  string
 	Stop     string
 	StopText string
@@ -147,7 +147,7 @@ func (h *Hands) Hand(ctx context.Context, request HandRequest) (HandResult, erro
 	message := strings.TrimSpace(request.Message)
 	var (
 		outcome turntaking.HandOutcome
-		names   = map[int64]string{}
+		names   = map[objectids.ParticipantID]string{}
 	)
 	ids, err := h.store.HandLocalFloor(ctx, HandScope{
 		ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,

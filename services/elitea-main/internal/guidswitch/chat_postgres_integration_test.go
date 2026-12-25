@@ -49,7 +49,9 @@ func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	pool := realDatabase(t)
 	exec(t, pool, chatRows)
 	guid := func(sql string) string { return scalar[string](t, pool, sql) }
-	uuidOf := func(table, id string) string { return guid(`SELECT uuid::text FROM p_1.` + table + ` WHERE id = ` + id) }
+	uuidOf := func(table, id string) string {
+		return guid(`SELECT uuid::text FROM p_1.` + table + ` WHERE id = ` + id)
+	}
 	project := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`)
 	chat, folder := uuidOf("chat_conversations", "21"), uuidOf("chat_conversation_folders", "3")
 	user, one, two := uuidOf("chat_participants", "11"), uuidOf("chat_participants", "12"), uuidOf("chat_participants", "13")

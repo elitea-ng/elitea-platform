@@ -37,7 +37,7 @@ var ErrPeopleMessagesUnavailable = errors.New("people-only messages are not avai
 
 // PeopleOnly reports whether a message is for people alone: it mentions at
 // least one person (named, or `@everyone`) and addresses no agent.
-func PeopleOnly(mentionedUserIDs []objectids.UserID, mentionsEveryone bool, addressedTo []int64) bool {
+func PeopleOnly(mentionedUserIDs []objectids.UserID, mentionsEveryone bool, addressedTo []objectids.ParticipantID) bool {
 	return (len(mentionedUserIDs) > 0 || mentionsEveryone) && len(addressedTo) == 0
 }
 

@@ -298,10 +298,10 @@ class AgentFloorPeerV1(_message.Message):
     PARTICIPANT_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     ROLE_FIELD_NUMBER: _ClassVar[int]
-    participant_id: int
+    participant_id: str
     name: str
     role: str
-    def __init__(self, participant_id: _Optional[int] = ..., name: _Optional[str] = ..., role: _Optional[str] = ...) -> None: ...
+    def __init__(self, participant_id: _Optional[str] = ..., name: _Optional[str] = ..., role: _Optional[str] = ...) -> None: ...
 
 class ContextViewV1(_message.Message):
     __slots__ = ("history", "window_tokens", "digest", "binding")

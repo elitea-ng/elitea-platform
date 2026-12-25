@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use elitea_object_ids::ApplicationId;
+use elitea_object_ids::{ApplicationId, ParticipantId};
 use prost::Message;
 use serde_json::{Map, Value};
 
@@ -425,10 +425,11 @@ mod agent_floor_tests {
     use super::agent_floor;
     use crate::agents::request::{AgentFloorPeer, FloorCause};
     use crate::protocol::elitea::runtime::v1::{AgentFloorPeerV1, AgentFloorV1};
+    use elitea_object_ids::ParticipantId;
 
-    fn peer(id: i64) -> AgentFloorPeerV1 {
+    fn peer(id: u128) -> AgentFloorPeerV1 {
         AgentFloorPeerV1 {
-            participant_id: id,
+            participant_id: ParticipantId::from_test_number(id).to_string(),
             name: format!("agent-{id}"),
             role: "reviewer".to_owned(),
         }
@@ -450,7 +451,7 @@ mod agent_floor_tests {
         assert_eq!(
             decoded.peers[0],
             AgentFloorPeer {
-                participant_id: 7,
+                participant_id: ParticipantId::from_test_number(7),
                 name: "agent-7".to_owned(),
                 role: "reviewer".to_owned(),
             }
@@ -486,7 +487,9 @@ mod agent_floor_tests {
         assert!(agent_floor(&floor("human_message", (1..=17).map(peer).collect())).is_err());
         assert!(agent_floor(&floor("human_message", (1..=16).map(peer).collect())).is_ok());
         assert!(agent_floor(&floor("human_message", vec![peer(0)])).is_err());
-        assert!(agent_floor(&floor("human_message", vec![peer(-3)])).is_err());
+        let mut number = peer(3);
+        number.participant_id = "3".to_owned();
+        assert!(agent_floor(&floor("human_message", vec![number])).is_err());
         assert!(agent_floor(&floor("human_message", vec![peer(4), peer(4)])).is_err());
         let mut long_name = peer(2);
         long_name.name = "n".repeat(257);
@@ -841,8 +844,8 @@ const MAX_FLOOR_PEERS: usize = 16;
 const MAX_FLOOR_PEER_TEXT: usize = 256;
 
 /// ADR-0050 decision 11 (#1611): the floor Main hands this invocation. A
-/// cause this worker does not know, too many peers, a non-positive or
-/// repeated participant, or an oversized name or role is refused.
+/// cause this worker does not know, too many peers, a participant id that
+/// is not a GUID, a repeated participant, or an oversized name or role is refused.
 fn agent_floor(
     floor: &crate::protocol::elitea::runtime::v1::AgentFloorV1,
 ) -> Result<super::request::AgentFloor, AgentProtocolError> {
@@ -865,18 +868,24 @@ fn agent_floor(
     let mut seen = HashSet::with_capacity(floor.peers.len());
     let mut peers = Vec::with_capacity(floor.peers.len());
     for peer in &floor.peers {
-        if peer.participant_id <= 0 || !seen.insert(peer.participant_id) {
+        let participant_id = peer
+            .participant_id
+            .parse::<ParticipantId>()
+            .ok()
+            .filter(|id| id.is_valid())
+            .filter(|id| seen.insert(*id));
+        let Some(participant_id) = participant_id else {
             return Err(AgentProtocolError::InvalidInput(
-                "the agent floor peers must be distinct positive participants",
+                "the agent floor peers must be distinct participants",
             ));
-        }
+        };
         if peer.name.len() > MAX_FLOOR_PEER_TEXT || peer.role.len() > MAX_FLOOR_PEER_TEXT {
             return Err(AgentProtocolError::InvalidInput(
                 "the agent floor peer name or role is too long",
             ));
         }
         peers.push(AgentFloorPeer {
-            participant_id: peer.participant_id,
+            participant_id,
             name: peer.name.clone(),
             role: peer.role.clone(),
         });

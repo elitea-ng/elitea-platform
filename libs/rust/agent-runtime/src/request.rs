@@ -10,6 +10,7 @@ pub const MAX_OUTPUT_CONTINUATION_CALLS: u32 = 4;
 // Match completed-answer capacity; the full encoded request has its own bound.
 pub const MAX_OUTPUT_CONTINUATION_BYTES: usize = 4 * 1_024 * 1_024;
 
+use elitea_object_ids::ParticipantId;
 use serde_json::{Map, Value};
 
 /// Selects one of the two current agent assembly semantics.
@@ -224,7 +225,7 @@ pub enum FloorCause {
 /// One agent the floor can be handed to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentFloorPeer {
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     pub name: String,
     pub role: String,
 }

@@ -92,7 +92,7 @@ type FloorSettleStore interface {
 	SkipFloorTurns(ctx context.Context, exchange FloorExchangeKey, code string) error
 	// PauseFloorTurns skips them (FloorSkipPaused) except the returns to
 	// the agents that wait for participantID, the paused agent.
-	PauseFloorTurns(ctx context.Context, exchange FloorExchangeKey, participantID int64) error
+	PauseFloorTurns(ctx context.Context, exchange FloorExchangeKey, participantID objectids.ParticipantID) error
 }
 
 // FloorStarter starts a floor turn (CurrentApplicationStartService).

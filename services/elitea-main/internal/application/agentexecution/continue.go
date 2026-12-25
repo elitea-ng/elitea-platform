@@ -680,8 +680,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 		targetKind = CurrentContinuationHITL
 	}
 	if err := target.Validate(); err != nil || targetKind != request.normalizedKind() ||
-		(request.ThreadID != "" && request.ThreadID != target.ThreadID) ||
-		target.TargetParticipantID > math.MaxInt32 {
+		(request.ThreadID != "" && request.ThreadID != target.ThreadID) {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
 	var decisions []CurrentHITLDecision

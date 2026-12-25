@@ -133,7 +133,7 @@ type FloorExchange struct {
 	TriggerOrigin      string
 	FirstParticipantID objectids.ParticipantID
 	// Queued are the agents that answer after the first, in order.
-	Queued []int64
+	Queued []objectids.ParticipantID
 }
 
 // Clone copies the admission.
@@ -144,7 +144,7 @@ func (a *FloorAdmission) Clone() *FloorAdmission {
 	clone := *a
 	if a.Exchange != nil {
 		exchange := *a.Exchange
-		exchange.Queued = append([]int64(nil), a.Exchange.Queued...)
+		exchange.Queued = append([]objectids.ParticipantID(nil), a.Exchange.Queued...)
 		clone.Exchange = &exchange
 	}
 	return &clone
@@ -222,7 +222,7 @@ func (service *CurrentApplicationStartService) planFloor(
 		// An automated start addresses its own participant.
 		return plan, nil
 	}
-	ids := make([]int64, 0, len(conversation.Agents))
+	ids := make([]objectids.ParticipantID, 0, len(conversation.Agents))
 	for _, agent := range conversation.Agents {
 		ids = append(ids, agent.ParticipantID)
 	}
@@ -274,19 +274,19 @@ func soleAgentAddressee(agents []FloorAgent, request *CurrentApplicationStartReq
 // sends no participant (the web composer before issue 3049, and any client
 // that cannot read the floor) is answered by the lead, as the chip says,
 // instead of "Pick the agent this message is for".
-func (service *CurrentApplicationStartService) adhocLead(ctx context.Context, request CurrentAdhocStartRequest) (int64, error) {
+func (service *CurrentApplicationStartService) adhocLead(ctx context.Context, request CurrentAdhocStartRequest) (objectids.ParticipantID, error) {
 	if service.floor == nil || request.TargetParticipantID.Valid() || !HumanOrigin(request.TriggerOrigin) ||
 		request.UnattendedContinuation != nil || request.HandoffCompletion != nil || request.ThreadRun != nil {
-		return 0, nil
+		return objectids.ParticipantID{}, nil
 	}
 	conversation, err := service.floor.ConversationFloor(ctx, request.ProjectID, request.ConversationUUID)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
 	if len(conversation.Agents) < 2 {
-		return 0, nil
+		return objectids.ParticipantID{}, nil
 	}
-	ids := make([]int64, 0, len(conversation.Agents))
+	ids := make([]objectids.ParticipantID, 0, len(conversation.Agents))
 	for _, agent := range conversation.Agents {
 		ids = append(ids, agent.ParticipantID)
 	}
@@ -311,7 +311,7 @@ func (service *CurrentApplicationStartService) isOrchestratorFloor(ctx context.C
 // message does not reach. The lead answers with its own agent version, as it
 // does for any message the floor routes to it (an agent start never takes
 // llm_settings: the route refuses them on agent.execute.application.v1).
-func (request CurrentAdhocStartRequest) leadStart(lead int64) CurrentApplicationStartRequest {
+func (request CurrentAdhocStartRequest) leadStart(lead objectids.ParticipantID) CurrentApplicationStartRequest {
 	return CurrentApplicationStartRequest{
 		ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 		ConversationUUID: request.ConversationUUID, TargetParticipantID: lead,
@@ -327,7 +327,7 @@ func (request CurrentAdhocStartRequest) leadStart(lead int64) CurrentApplication
 }
 
 // input is the turn's AgentFloorV1 for the agent that answers.
-func (plan *floorPlan) input(self int64) *runtimev1.AgentFloorV1 {
+func (plan *floorPlan) input(self objectids.ParticipantID) *runtimev1.AgentFloorV1 {
 	if plan == nil {
 		return nil
 	}
@@ -343,7 +343,7 @@ func (plan *floorPlan) input(self int64) *runtimev1.AgentFloorV1 {
 			break
 		}
 		floor.Peers = append(floor.Peers, &runtimev1.AgentFloorPeerV1{
-			ParticipantId: agent.ParticipantID, Name: agent.Name, Role: agent.Role,
+			ParticipantId: agent.ParticipantID.String(), Name: agent.Name, Role: agent.Role,
 		})
 	}
 	return floor
@@ -377,7 +377,7 @@ func (plan *floorPlan) admission(request CurrentApplicationStartRequest) *FloorA
 	return &FloorAdmission{Exchange: &FloorExchange{
 		QuestionID: request.QuestionID, OwnerUserID: request.ActorUserID,
 		TriggerOrigin: request.TriggerOrigin.Stored(), FirstParticipantID: plan.targets[0],
-		Queued: append([]int64(nil), plan.targets[1:]...),
+		Queued: append([]objectids.ParticipantID(nil), plan.targets[1:]...),
 	}}
 }
 
@@ -388,13 +388,13 @@ func applyFloorTurn(turn *CurrentApplicationTurn, plan *floorPlan, request Curre
 	switch {
 	case floor != nil && floor.Cause == turntaking.CauseAgentMention:
 		turn.QuestionAuthorParticipantID = floor.FromParticipantID
-		turn.QuestionAddressedTo = []int64{request.TargetParticipantID}
+		turn.QuestionAddressedTo = []objectids.ParticipantID{request.TargetParticipantID}
 		turn.QuestionVisibility = "side"
 		turn.QuestionCause = turntaking.CauseAgentMention
 	case floor != nil:
 		turn.ReplyToQuestionID = floor.ReplyToQuestionID
 	case plan != nil && len(plan.targets) > 0:
-		turn.QuestionAddressedTo = append([]int64(nil), plan.targets...)
+		turn.QuestionAddressedTo = append([]objectids.ParticipantID(nil), plan.targets...)
 	}
 }
 
@@ -426,13 +426,13 @@ func floorModelInput(request CurrentApplicationStartRequest) string {
 	return request.UserInput
 }
 
-func validAddressedTo(ids []int64) bool {
+func validAddressedTo(ids []objectids.ParticipantID) bool {
 	if len(ids) > turntaking.MaxAddressed {
 		return false
 	}
-	seen := make(map[int64]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || seen[id] {
+		if id.IsZero() || seen[id] {
 			return false
 		}
 		seen[id] = true

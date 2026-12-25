@@ -107,7 +107,7 @@ type CurrentApplicationTurn struct {
 	ReplyToQuestionID string
 	// QuestionAddressedTo are the question's addressees; empty derives them
 	// from the target.
-	QuestionAddressedTo []int64
+	QuestionAddressedTo []objectids.ParticipantID
 	// QuestionVisibility is all (empty) or side.
 	QuestionVisibility string
 	// QuestionCause is empty (derived from the author) or a turntaking cause.
@@ -141,7 +141,7 @@ func (turn *CurrentApplicationTurn) Clone() *CurrentApplicationTurn {
 	clone := *turn
 	clone.QuestionMeta = bytes.Clone(turn.QuestionMeta)
 	clone.Attachments = cloneCurrentTurnAttachments(turn.Attachments)
-	clone.QuestionAddressedTo = append([]int64(nil), turn.QuestionAddressedTo...)
+	clone.QuestionAddressedTo = append([]objectids.ParticipantID(nil), turn.QuestionAddressedTo...)
 	clone.ContextView = turn.ContextView.Clone()
 	return &clone
 }
@@ -439,7 +439,7 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 			slog.String("operation", "Admitting application agent execution turn"),
 			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
-			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("target_participant_id", request.TargetParticipantID.String()),
 			slog.String("question_id", request.QuestionID),
 		)
 	}

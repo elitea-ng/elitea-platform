@@ -79,7 +79,7 @@ type FloorExchangeView struct {
 // FloorHandWrite is what the sink writes for one decision.
 type FloorHandWrite struct {
 	// Queue are the agents handed the floor, in order.
-	Queue   []int64
+	Queue   []objectids.ParticipantID
 	Message string
 	// Return queues the floor's return to the calling agent behind Queue
 	// (turntaking.FloorReturns).
@@ -160,10 +160,10 @@ func (service *RuntimeHandFloorService) Hand(ctx context.Context, claim ContentC
 // the desktop's handLocalFloor answers too (ADR-0061 decision 3c); the floor's
 // return, and the refusal of a hand-off that has none, are the cloud's own.
 func DecideHandFloor(
-	view FloorExchangeView, from int64, targets []objectids.ParticipantID, message string,
+	view FloorExchangeView, from objectids.ParticipantID, targets []objectids.ParticipantID, message string,
 ) (RuntimeHandFloorResult, FloorHandWrite) {
 	agents := make([]turntaking.Agent, 0, len(view.Agents))
-	names := make(map[int64]string, len(view.Agents))
+	names := make(map[objectids.ParticipantID]string, len(view.Agents))
 	for _, agent := range view.Agents {
 		agents = append(agents, turntaking.Agent{ParticipantID: agent.ParticipantID, Name: agent.Name})
 		names[agent.ParticipantID] = agent.Name
@@ -185,7 +185,7 @@ func DecideHandFloor(
 		switch {
 		case write.Return:
 			result.Message = turntaking.ReturnsMessage
-		case slices.ContainsFunc(outcome.Handed, func(to int64) bool { return !slices.Contains(view.Exchange.Owed, to) }):
+		case slices.ContainsFunc(outcome.Handed, func(to objectids.ParticipantID) bool { return !slices.Contains(view.Exchange.Owed, to) }):
 			// It asks an agent and has no turn left to get the answer:
 			// refused, so the caller finishes the request itself.
 			result.HandedTo, result.Message = []RuntimeHandFloorTarget{}, turntaking.NoReturnMessage

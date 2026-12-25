@@ -2,7 +2,9 @@ use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId, UserId};
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, ParticipantId, ProjectId, ToolkitId, UserId,
+};
 use serde_json::{Map, Value};
 
 use crate::request::{AgentExecutionKind, AgentExecutionRequest};
@@ -602,7 +604,7 @@ fn parse_adhoc_application_reference(
         return Err(invalid_input());
     }
     // Required and validated, but not carried: nothing reads it.
-    positive_integer(tool.get("participant_id")).ok_or_else(invalid_input)?;
+    guid(tool.get("participant_id"), ParticipantId::is_valid).ok_or_else(invalid_input)?;
     let project_id = guid(tool.get("project_id"), ProjectId::is_valid).ok_or_else(invalid_input)?;
     let application_id =
         guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
@@ -678,12 +680,6 @@ fn guid<T: FromStr + Copy>(value: Option<&Value>, is_valid: fn(T) -> bool) -> Op
         .parse::<T>()
         .ok()
         .filter(|id| is_valid(*id))
-}
-
-fn positive_integer(value: Option<&Value>) -> Option<u64> {
-    value
-        .and_then(Value::as_u64)
-        .filter(|value| (1..=i64::MAX.cast_unsigned()).contains(value))
 }
 
 fn empty_array(value: Option<&Value>) -> bool {

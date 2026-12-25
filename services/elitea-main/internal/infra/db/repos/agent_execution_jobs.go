@@ -156,7 +156,6 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 			admission.CurrentContinueTurn != nil ||
 			admission.Record.Job.CapabilityID != executiondomain.AgentApplicationCapability ||
 			turn.Validate() != nil ||
-			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID {
@@ -168,7 +167,6 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		if admission.CurrentRegenerateTurn != nil || admission.CurrentContinueTurn != nil ||
 			admission.Record.Job.CapabilityID != executiondomain.AgentAdhocCapability ||
 			turn.Validate() != nil ||
-			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID {
@@ -178,7 +176,6 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 	if admission.CurrentRegenerateTurn != nil {
 		turn := admission.CurrentRegenerateTurn
 		if admission.CurrentContinueTurn != nil || turn.Validate() != nil ||
-			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
@@ -191,7 +188,6 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 	if admission.CurrentContinueTurn != nil {
 		turn := admission.CurrentContinueTurn
 		if turn.Validate() != nil ||
-			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
 			turn.ProjectionResponseID() != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
@@ -705,7 +701,7 @@ WHERE execution_id = $1 AND generation = $2`,
 	// (shared 0227, ADR-0050 decision 7b): the execution event stream stamps
 	// them on each agent frame it serves. An answer is for everyone until
 	// turn-taking addresses one (#1606), so the addressees start empty.
-	if participantID := admission.ParticipantID(); participantID > 0 {
+	if participantID := admission.ParticipantID(); participantID.Valid() {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.agent_execution_jobs SET participant_id = $3, addressed_to = '{}'
 WHERE execution_id = $1 AND generation = $2`,
@@ -933,7 +929,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// never reaches here with this participant. Every agent turn names its
 	// participant (each Validate requires TargetParticipantID; issue 1776
 	// item 2), so no turn of an agent admits without one.
-	if participantID := admission.ParticipantID(); participantID > 0 && currentProjectID.Valid() {
+	if participantID := admission.ParticipantID(); participantID.Valid() && currentProjectID.Valid() {
 		if err := cancelParticipantIdleCompactions(ctx, pgxExecutor{queryer: tx}, currentProjectID,
 			admission.Binding.ClientStreamID, participantID); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err

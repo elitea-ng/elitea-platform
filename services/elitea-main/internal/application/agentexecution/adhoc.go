@@ -175,7 +175,7 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 			slog.String("operation", "Admitting adhoc model execution turn"),
 			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
-			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("target_participant_id", request.TargetParticipantID.String()),
 			slog.String("question_id", request.QuestionID),
 		)
 	}
@@ -197,7 +197,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
-		if lead > 0 {
+		if lead.Valid() {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
 		}
 	}
@@ -211,7 +211,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
-		if lead > 0 {
+		if lead.Valid() {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
 		}
 		if !request.OrchestratorExplicitlyDisabled {

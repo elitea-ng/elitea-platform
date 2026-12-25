@@ -37,8 +37,8 @@ type ThreadCandidate struct {
 // address). A floor that cannot route (`addressed` with no sticky agent)
 // keeps the order a thread of one agent uses: the sticky participant, else
 // the first agent, else the model.
-func RouteThread(settings turntaking.Settings, sticky int64, candidates []ThreadCandidate) (ThreadCandidate, bool) {
-	agents := make([]int64, 0, len(candidates))
+func RouteThread(settings turntaking.Settings, sticky objectids.ParticipantID, candidates []ThreadCandidate) (ThreadCandidate, bool) {
+	agents := make([]objectids.ParticipantID, 0, len(candidates))
 	for _, candidate := range candidates {
 		if candidate.Agent {
 			agents = append(agents, candidate.ParticipantID)
@@ -51,7 +51,7 @@ func RouteThread(settings turntaking.Settings, sticky int64, candidates []Thread
 			}
 		}
 	}
-	if sticky > 0 {
+	if sticky.Valid() {
 		if found, ok := findCandidate(candidates, sticky); ok {
 			return found, true
 		}
@@ -67,7 +67,7 @@ func RouteThread(settings turntaking.Settings, sticky int64, candidates []Thread
 	return ThreadCandidate{}, false
 }
 
-func findCandidate(candidates []ThreadCandidate, id int64) (ThreadCandidate, bool) {
+func findCandidate(candidates []ThreadCandidate, id objectids.ParticipantID) (ThreadCandidate, bool) {
 	for _, candidate := range candidates {
 		if candidate.ParticipantID == id {
 			return candidate, true

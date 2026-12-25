@@ -1,6 +1,7 @@
 package agentmonitoring
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -39,11 +40,13 @@ type candidate struct {
 	questionUUID     string
 	responseGroupID  objectids.MessageID
 	responseUUID     string
-	createdAt        time.Time
-	userKey          objectids.UserID
-	versionID        objectids.ApplicationVersionID
-	releaseID        int64
-	isError          bool
+	// responseSeq orders the answers of the same time: the larger one is the newer.
+	responseSeq int64
+	createdAt   time.Time
+	userKey     objectids.UserID
+	versionID   objectids.ApplicationVersionID
+	releaseID   int64
+	isError     bool
 }
 
 // sample cuts the candidates to the caps. It is deterministic for a run: the
@@ -62,7 +65,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 		if c := b.createdAt.Compare(a.createdAt); c != 0 {
 			return c
 		}
-		return int(b.responseGroupID - a.responseGroupID)
+		return cmp.Compare(b.responseSeq, a.responseSeq)
 	})
 
 	perConversation := map[objectids.ConversationID]int{}

@@ -1628,8 +1628,10 @@ func (x *AgentFloorV1) GetUnattendedToolsOnly() bool {
 // One agent the reader may hand the floor to.
 type AgentFloorPeerV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat_participants row id in the conversation's project.
-	ParticipantId int64 `protobuf:"varint,1,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	// The GUID of the participant (a chat_participants row of the conversation's
+	// project). The model never sees it: it names a peer by a short label that is
+	// good for one turn.
+	ParticipantId string `protobuf:"bytes,16,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
 	// The agent's display name and role in this conversation, from its
 	// persona snapshot; role may be empty.
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
@@ -1668,11 +1670,11 @@ func (*AgentFloorPeerV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *AgentFloorPeerV1) GetParticipantId() int64 {
+func (x *AgentFloorPeerV1) GetParticipantId() string {
 	if x != nil {
 		return x.ParticipantId
 	}
-	return 0
+	return ""
 }
 
 func (x *AgentFloorPeerV1) GetName() string {
@@ -3154,11 +3156,11 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\fAgentFloorV1\x12\x14\n" +
 	"\x05cause\x18\x01 \x01(\tR\x05cause\x129\n" +
 	"\x05peers\x18\x02 \x03(\v2#.elitea.runtime.v1.AgentFloorPeerV1R\x05peers\x122\n" +
-	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"g\n" +
+	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"m\n" +
 	"\x10AgentFloorPeerV1\x12%\n" +
-	"\x0eparticipant_id\x18\x01 \x01(\x03R\rparticipantId\x12\x12\n" +
+	"\x0eparticipant_id\x18\x10 \x01(\tR\rparticipantId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x04\x10\x10\"\x86\x01\n" +
+	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x01\x10\x02J\x04\b\x04\x10\x10\"\x86\x01\n" +
 	"\rContextViewV1\x12\x18\n" +
 	"\ahistory\x18\x01 \x01(\tR\ahistory\x12#\n" +
 	"\rwindow_tokens\x18\x02 \x01(\rR\fwindowTokens\x12\x16\n" +
