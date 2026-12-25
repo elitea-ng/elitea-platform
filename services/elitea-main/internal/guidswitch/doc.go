@@ -284,10 +284,10 @@
 // number without an object returns ErrNoObject and on_deleted decides.
 //
 // The parts of a chat that have very many rows (messages, items, canvas
-// versions, trace steps, context frames, feedback) are not in the map of old
-// numbers and not in the CSV (KindSpec.InMap is false). A column that refers to
-// them reads the GUID from their own table. Participants, chat folders and chat
-// templates are in the map. The old number of a row stays in seq, so the order
+// versions, trace steps, context frames) are not in the map of old numbers and
+// not in the CSV (KindSpec.InMap is false). A column that refers to them reads
+// the GUID from their own table. Participants, chat folders, chat templates,
+// shared links and feedback are in the map. The old number of a row stays in seq, so the order
 // of the messages is the same before and after, also for the same time.
 //
 // The number 0 is "no object" (the platform, all versions). It is not counted
