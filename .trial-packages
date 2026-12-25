@@ -1,0 +1,12 @@
+./internal/accesssignal
+./internal/agenticadmin/reads
+./internal/agenticadmin/steprunner
+./internal/agentidentity
+./internal/agentidentity/eliteanative
+./internal/agentidentity/reconcile
+./internal/agentmonitoring
+./internal/application/agentexecution
+./internal/application/cleanupjournal
+./internal/application/clienttelemetry
+./internal/application/codeplatform
+./internal/application/conditionwait
