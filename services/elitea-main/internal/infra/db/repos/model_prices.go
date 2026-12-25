@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // ErrAmountVisibilityUnavailable reports an AmountVisibility built without a
@@ -78,13 +79,10 @@ func (v *AmountVisibility) IsPersonalProject(ctx context.Context, projectID obje
 	if v == nil || v.pool == nil {
 		return false, ErrAmountVisibilityUnavailable
 	}
-	// The name is composed here rather than in SQL: `'project_user_' || $2` puts
-	// the parameter in a text context, and pgx then refuses to encode an int64
-	// as text at all ("cannot find encode plan").
 	var personal bool
 	err := v.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = $2)`,
-		projectID, "project_user_"+userID.String()).Scan(&personal)
+		projectID, userref.PersonalProjectName(userID)).Scan(&personal)
 	if err != nil {
 		return false, fmt.Errorf("resolve personal project: %w", err)
 	}

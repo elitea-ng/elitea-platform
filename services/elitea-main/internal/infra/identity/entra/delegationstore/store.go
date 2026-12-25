@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -461,8 +460,8 @@ func (d Delegation) event(now time.Time, action, state, principal string, extra 
 func userRef(userID objectids.UserID) string { return userref.Ref(userID) }
 
 func actorRef(actor string) string {
-	if _, err := strconv.ParseInt(actor, 10, 64); err == nil {
-		return "user:" + actor
+	if id, ok := objectids.Param[objectids.UserID](actor); ok {
+		return userref.Ref(id)
 	}
 	return actor
 }

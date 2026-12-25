@@ -1149,14 +1149,14 @@ func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, s
 	return true, nil
 }
 
-// lastAuthorOf is the person who last wrote a version of the calling agent: 0
+// lastAuthorOf is the person who last wrote a version of the calling agent: the zero id
 // when nobody is on record (no version, or none with an author), an error when
 // the read itself fails. The two are different answers: "nobody on record" lets
 // an approval go on, a failed read must not.
 func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID objectids.ApplicationID) (objectids.UserID, error) {
 	var author *objectids.UserID
 	err := q.QueryRow(ctx, fmt.Sprintf(`
-SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
+SELECT author_id FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 		callerID).Scan(&author)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

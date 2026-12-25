@@ -238,19 +238,19 @@ func conversationReadersSQL(streamExpression string) string {
   SELECT array_agg(readers.user_id ORDER BY readers.user_id) FROM (
     SELECT DISTINCT reader.user_id FROM chat_conversations conversation
     CROSS JOIN LATERAL (
-      SELECT conversation.author_id::bigint AS user_id
+      SELECT conversation.author_id AS user_id
       UNION
-      SELECT (participant.entity_meta ->> 'id')::bigint
+      SELECT (participant.entity_meta ->> 'id')::uuid
       FROM chat_participant_mapping mapping
       JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
-      WHERE mapping.conversation_id = conversation.id AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
+      WHERE mapping.conversation_id = conversation.id AND participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ) reader
     WHERE conversation.id = CASE WHEN ` + streamExpression + ` ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                     THEN (` + streamExpression + `)::uuid END
-      AND reader.user_id > 0
+      AND reader.user_id <> '00000000-0000-0000-0000-000000000000'::uuid
     ORDER BY reader.user_id
     LIMIT ` + strconv.Itoa(maxLiveAudience+1) + `
-  ) readers), '{}'::bigint[])`
+  ) readers), '{}'::uuid[])`
 }
 
 // liveEventData is the project-plane payload of agent_hitl_resolved: the
@@ -281,7 +281,7 @@ type resolvedNotice struct {
 	executionID    string
 	cursor         int64
 	conversationID string
-	audience       []int64
+	audience       []objectids.UserID
 	live           []liveEvent
 }
 

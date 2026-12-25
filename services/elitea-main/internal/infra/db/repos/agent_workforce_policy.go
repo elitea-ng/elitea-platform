@@ -885,7 +885,7 @@ func alreadyAt(agent WorkforceAgent, stage agentworkforce.Stage) bool {
 func (s *AgentWorkforce) policyAgents(ctx context.Context, projectID objectids.ProjectID, now time.Time) ([]policyAgent, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT registry.tenant_project_id, registry.application_id, registry.risk_tier,
-       COALESCE(registry.business_owner_id, 0), COALESCE(registry.technical_owner_id, 0),
+       COALESCE(registry.business_owner_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(registry.technical_owner_id, '00000000-0000-0000-0000-000000000000'::uuid),
        registry.under_review, registry.under_review_since, registry.lifecycle_state, registry.retired_at,
        registry.retired_by, registry.reinstate_until, registry.purge_after, registry.auto_hired_at,
        registry.probation_until, registry.probation_reviewed_at, registry.orphaned_since, registry.created_at,

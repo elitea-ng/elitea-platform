@@ -874,7 +874,7 @@ func (s *AgentReleases) ListRevisions(ctx context.Context, projectID objectids.P
 	err := s.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		rows, err := tx.Query(ctx, `
 SELECT id, tenant_project_id, application_id, application_version_id, revision, kind,
-       COALESCE(actor_id, 0), created_at, snapshot::text, diff::text
+       COALESCE(actor_id, '00000000-0000-0000-0000-000000000000'::uuid), created_at, snapshot::text, diff::text
 FROM elitea_lifecycle.version_revisions
 WHERE tenant_project_id = $1 AND application_id = $2 AND application_version_id = $3
 ORDER BY revision DESC

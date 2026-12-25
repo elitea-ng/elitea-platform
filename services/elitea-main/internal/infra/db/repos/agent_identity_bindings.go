@@ -32,6 +32,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 const (
@@ -469,7 +470,7 @@ func bindingVerb(state agentidentity.BindingState) string {
 	return "change"
 }
 
-func auditUserRef(userID string) string { return "user:" + userID }
+func auditUserRef(userID string) string { return userref.RefPrefix + userID }
 
 // agentIdentityIsUUID keeps a malformed path id from reaching the uuid cast, which
 // would be a 22P02 error rather than "not found".

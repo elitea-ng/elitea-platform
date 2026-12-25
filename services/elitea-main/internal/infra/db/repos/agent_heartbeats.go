@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // HeartbeatConversationSource is chat_conversations.source of an agent's
@@ -217,7 +218,7 @@ LEFT JOIN %[1]s.applications AS a ON a.id = r.application_id
 LEFT JOIN elitea_lifecycle.agent_registry AS g
   ON g.tenant_project_id = h.tenant_project_id AND g.application_id = h.application_id
 WHERE h.tenant_project_id = $1 AND h.application_id = $2`, schema),
-		agent.ProjectID, agent.ApplicationID, "project_user_"+agent.OwnerUserID.String(),
+		agent.ProjectID, agent.ApplicationID, userref.PersonalProjectName(agent.OwnerUserID),
 	).Scan(&release.ReleaseID, &release.VersionID, &release.AgentName, &meta, &goals, &tier,
 		&release.Reviewed, &release.Personal)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -935,7 +936,7 @@ SELECT (SELECT risk_tier FROM elitea_lifecycle.agent_registry
        EXISTS (SELECT 1 FROM elitea_lifecycle.agent_registry
                WHERE tenant_project_id = $1 AND application_id = $2
                  AND $3 IN (business_owner_id, technical_owner_id))`,
-		projectID, applicationID, userID, "project_user_"+userID.String(),
+		projectID, applicationID, userID, userref.PersonalProjectName(userID),
 	).Scan(&tier, &governance.Personal, &governance.Owner)
 	if err != nil {
 		return HeartbeatGovernance{}, fmt.Errorf("agent heartbeat: read the governance: %w", err)

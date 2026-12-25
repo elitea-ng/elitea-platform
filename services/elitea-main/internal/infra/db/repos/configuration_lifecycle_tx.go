@@ -39,7 +39,7 @@ func readConfigurationLifecycleSnapshot(
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id::integer, uuid::text, project_id, COALESCE(elitea_title, ''), COALESCE(type, ''),
        COALESCE(section, ''), label,
-       COALESCE(shared, false), COALESCE(status_ok, false), COALESCE(source, ''), author_id::integer, data
+       COALESCE(shared, false), COALESCE(status_ok, false), COALESCE(source, ''), author_id, data
 FROM %s.configuration WHERE id = $1`, schema), id).Scan(
 		&snapshot.ID, &snapshot.UUID, &snapshot.ProjectID, &snapshot.EliteaTitle, &snapshot.Type,
 		&snapshot.Section, &snapshot.Label, &snapshot.Shared, &snapshot.StatusOK, &snapshot.Source,

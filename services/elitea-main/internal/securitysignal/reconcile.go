@@ -134,7 +134,7 @@ const (
 // ($3), with occurred_at in [$1, $2], with how many users and projects they
 // name and their time range.
 const reconcileRefusalGroupsSQL = `
-SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
+SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint,
        count(DISTINCT COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint, min(r.occurred_at), max(r.occurred_at)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400

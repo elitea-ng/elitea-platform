@@ -384,7 +384,7 @@ func readWorkforceAgent(ctx context.Context, q lifecycleQuerier, projectID objec
 		return WorkforceAgent{}, workforceRefusal(err)
 	}
 	statement := `
-SELECT tenant_project_id, application_id, risk_tier, COALESCE(business_owner_id, 0), COALESCE(technical_owner_id, 0),
+SELECT tenant_project_id, application_id, risk_tier, COALESCE(business_owner_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(technical_owner_id, '00000000-0000-0000-0000-000000000000'::uuid),
        under_review, under_review_since, lifecycle_state, retired_at, retired_by, reinstate_until, purge_after,
        auto_hired_at, probation_until, probation_reviewed_at, orphaned_since
 FROM elitea_lifecycle.agent_registry

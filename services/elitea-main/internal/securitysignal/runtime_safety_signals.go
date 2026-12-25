@@ -134,7 +134,7 @@ func reasonCode(reasons []string, prefix string) string {
 	return ""
 }
 
-// auditUser answers the user id of a "user:<id>" principal, or 0.
+// auditUser answers the user id of a "user:<id>" principal, or the zero id.
 func auditUser(principal string) objectids.UserID {
 	raw, ok := strings.CutPrefix(principal, auditUserPrefix)
 	if !ok {

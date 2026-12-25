@@ -876,7 +876,7 @@ func (s *AgentMemory) ActiveAgentMemory(ctx context.Context, projectID objectids
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT id, kind, content, COALESCE(subject_user_id, 0), pinned, updated_at
+SELECT id, kind, content, COALESCE(subject_user_id, '00000000-0000-0000-0000-000000000000'::uuid), pinned, updated_at
 FROM %s.agent_memory_entries
 WHERE application_id = $1 AND status = 'active'
 ORDER BY pinned DESC, updated_at DESC, id DESC
@@ -1146,16 +1146,16 @@ func optionalTime(value time.Time) *time.Time {
 
 // AgentMemoryPerson names a person an entry is about or was written by.
 type AgentMemoryPerson struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.UserID `json:"id"`
+	Name string           `json:"name"`
 }
 
-// PeopleNames answers the display names of the given users, in id order. A
+// PeopleNames answers the display names of the given users, oldest account first. A
 // user with no row or no name is left out (the email is never a fallback:
 // the list is read by every project member, and an address is not theirs to
 // see), and so is every user where the user table is absent (it is another
 // corpus's).
-func (s *AgentMemory) PeopleNames(ctx context.Context, ids []int64) ([]AgentMemoryPerson, error) {
+func (s *AgentMemory) PeopleNames(ctx context.Context, ids []objectids.UserID) ([]AgentMemoryPerson, error) {
 	people := []AgentMemoryPerson{}
 	if len(ids) == 0 {
 		return people, nil
@@ -1163,8 +1163,8 @@ func (s *AgentMemory) PeopleNames(ctx context.Context, ids []int64) ([]AgentMemo
 	rows, err := s.pool.Query(ctx, `
 SELECT u.id, btrim(u.name)
 FROM public.auth_core__user AS u
-WHERE u.id = ANY($1) AND btrim(COALESCE(u.name, '')) <> ''
-ORDER BY u.id`, ids)
+WHERE u.id = ANY($1::uuid[]) AND btrim(COALESCE(u.name, '')) <> ''
+ORDER BY u.seq`, ids)
 	if err != nil {
 		if missingRelation(err) {
 			return people, nil

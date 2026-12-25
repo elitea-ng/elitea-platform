@@ -170,8 +170,8 @@ type lifecycleQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-const registryColumns = `tenant_project_id, application_id, COALESCE(business_owner_id, 0),
-       COALESCE(technical_owner_id, 0), risk_tier, intended_use, out_of_scope_use, data_classes,
+const registryColumns = `tenant_project_id, application_id, COALESCE(business_owner_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       COALESCE(technical_owner_id, '00000000-0000-0000-0000-000000000000'::uuid), risk_tier, intended_use, out_of_scope_use, data_classes,
        certification_state, COALESCE(certified_release_id, 0), certified_at, recertify_by,
        state_reason, state_changed_at, created_at, updated_at, circuit_breaker`
 
@@ -206,7 +206,7 @@ func ensureRegistry(ctx context.Context, q lifecycleQuerier, projectID objectids
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, technical_owner_id)
 SELECT $1, application.id,
        (SELECT version.author_id FROM %[1]s.application_versions AS version
-        WHERE version.application_id = application.id AND version.author_id > 0
+        WHERE version.application_id = application.id AND version.author_id <> '00000000-0000-0000-0000-000000000000'::uuid
         ORDER BY version.created_at, version.id LIMIT 1)
 FROM %[1]s.applications AS application
 WHERE application.id = $2
@@ -1674,8 +1674,8 @@ func (s *AgentLifecycle) GateResult(ctx context.Context, projectID objectids.Pro
 // Attestations (decision 6)
 
 const attestationColumns = `id, tenant_project_id, kind, custom_kind, subject_type, subject_id, attester,
-       COALESCE(attester_user_id, 0), valid_until, evidence_url, note, recorded_by, created_at, revoked_at,
-       COALESCE(revoked_by, 0), COALESCE(revoke_reason, '')`
+       COALESCE(attester_user_id, '00000000-0000-0000-0000-000000000000'::uuid), valid_until, evidence_url, note, recorded_by, created_at, revoked_at,
+       COALESCE(revoked_by, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(revoke_reason, '')`
 
 func scanAttestation(row pgx.Row) (agentlifecycle.Attestation, error) {
 	var (

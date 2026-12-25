@@ -48,7 +48,7 @@ func NewExecutionChildScopesRepository(pool *pgxpool.Pool, catalog storage.Saved
 	return &ExecutionChildScopesRepository{store, catalog, purposes}, nil
 }
 
-const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor_id::bigint,j.tenant_id,j.projection_project_id,c.claim_id,c.lease_epoch,o.deadline
+const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor_id::uuid,j.tenant_id,j.projection_project_id,c.claim_id,c.lease_epoch,o.deadline
  FROM elitea_runtime.execution_jobs j
  JOIN elitea_runtime.execution_claims c USING(execution_id,generation)
  JOIN elitea_runtime.agent_execution_jobs a USING(execution_id,generation)

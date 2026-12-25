@@ -75,7 +75,7 @@ WITH run AS (
     LEFT JOIN elitea_runtime.agent_execution_jobs AS agent
       ON agent.execution_id = job.execution_id AND agent.generation = job.generation
     WHERE job.execution_id = $2::text AND job.generation = $3::bigint
-      AND job.actor_id ~ '^[1-9][0-9]{0,18}$'
+      AND job.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 )
 INSERT INTO elitea_runtime.browser_sessions AS s (
     session_id, execution_id, generation, tenant_id, project_id, owner_actor_id, conversation_uuid,

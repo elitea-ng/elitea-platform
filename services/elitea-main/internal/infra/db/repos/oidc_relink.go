@@ -53,6 +53,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // Audit actions of RelinkOIDCIdentityTx.
@@ -264,7 +265,6 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.scim_users WHERE user_id = $1)`, plan.U
 	if !parsedOperator {
 		return plan, errors.New("oidc relink: the operator must be an auth_core user id (a GUID)")
 	}
-	operator := operatorID.String()
 
 	if plan.Add != "" {
 		if _, err := tx.Exec(ctx, `
@@ -323,7 +323,7 @@ DELETE FROM public.auth_core__user_provider WHERE user_id = $1 AND provider_ref 
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      reasons,
-		PrincipalRef: "user:" + operator,
+		PrincipalRef: userref.Ref(operatorID),
 		ResourceType: "user",
 		ResourceID:   plan.UserID.String(),
 	})

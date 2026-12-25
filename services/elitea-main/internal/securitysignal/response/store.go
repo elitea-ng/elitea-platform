@@ -66,7 +66,7 @@ const setGovernanceSQL = `
 UPDATE elitea_runtime.security_signal_responses SET governance_id = $2::uuid WHERE id = $1`
 
 const responseColumns = `
-r.id, r.kind, coalesce(r.target_user_id, 0), r.cause, coalesce(r.rule_id, ''), r.cause_event_id::text,
+r.id, r.kind, coalesce(r.target_user_id, '00000000-0000-0000-0000-000000000000'::uuid), r.cause, coalesce(r.rule_id, ''), r.cause_event_id::text,
 r.cause_project_id, coalesce(r.requests_per_min, 0), r.started_at, r.expires_at, r.ended_at,
 coalesce(r.ended_by, ''), coalesce(r.governance_id::text, ''), r.end_failures`
 
@@ -115,7 +115,7 @@ type start struct {
 	causeEventID   string
 	causeProjectID objectids.ProjectID
 	binding        rules.ResponseBinding
-	operatorID     int64
+	operatorID     objectids.UserID
 	at             time.Time
 }
 
@@ -146,8 +146,8 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 	}
 	started := s.at.UTC()
 	expires := started.Add(s.binding.Duration())
-	var operator *int64
-	if s.operatorID > 0 {
+	var operator *objectids.UserID
+	if s.operatorID.Valid() {
 		operator = &s.operatorID
 	}
 	// The platform is the nil GUID: the column cannot be NULL.
@@ -187,7 +187,7 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 
 // end ends one locked active response: deletes its governance entry and
 // stamps the end. at is the end's time (the expires_at of an expiry).
-func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID int64, at time.Time) error {
+func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID objectids.UserID, at time.Time) error {
 	if r.GovernanceID != "" {
 		// Probed, not tolerated: a failed statement would abort the
 		// transaction the end is stamped in.
@@ -201,8 +201,8 @@ func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID
 			}
 		}
 	}
-	var operator *int64
-	if operatorID > 0 {
+	var operator *objectids.UserID
+	if operatorID.Valid() {
 		operator = &operatorID
 	}
 	at = at.UTC()

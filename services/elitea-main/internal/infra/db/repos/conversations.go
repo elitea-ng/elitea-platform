@@ -212,7 +212,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		authorIdentityJoin = `
 		LEFT JOIN auth_core__user au
 			ON p.entity_name = 'user'
-			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9]+$' THEN (p.entity_meta->>'id')::integer END`
+			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (p.entity_meta->>'id')::uuid END`
 	}
 	q := fmt.Sprintf(`
 		SELECT p.id, p.entity_name, p.entity_meta, p.meta, pm.entity_settings,

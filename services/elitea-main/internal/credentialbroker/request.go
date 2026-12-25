@@ -227,7 +227,8 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 	return facts, nil
 }
 
-// parseUserID reads a positive user id, "7" or "user:7"; anything else is 0.
+// parseUserID reads the GUID of a user, alone or as "user:<GUID>"; anything else
+// is the zero id.
 func parseUserID(ref string) objectids.UserID {
 	if len(ref) > 5 && ref[:5] == "user:" {
 		ref = ref[5:]

@@ -53,7 +53,7 @@ func (r *WebPushRepository) SaveSubscription(ctx context.Context, subscription P
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// One writer per user at a time, so two opt-ins cannot both pass
 		// the cap.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('web_push_user:' || $1::uuid, 0))`,
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('web_push_user:' || $1::uuid::text, 0))`,
 			subscription.UserID); err != nil {
 			return err
 		}
@@ -134,7 +134,7 @@ WITH taken AS (
         LIMIT $1
         FOR UPDATE SKIP LOCKED)
     RETURNING notification_id)
-SELECT taken.notification_id, n.id IS NOT NULL, COALESCE(n.user_id, 0)::bigint,
+SELECT taken.notification_id, n.id IS NOT NULL, COALESCE(n.user_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(n.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(n.event_type, ''), COALESCE(n.meta::text, '{}')
 FROM taken
 LEFT JOIN centry.notifications AS n ON n.id = taken.notification_id

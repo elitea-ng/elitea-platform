@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // Engine defaults.
@@ -469,7 +470,7 @@ func (e *Engine) startIn(ctx context.Context, tx pgx.Tx, s start) (Response, boo
 // record writes the change's audit event (in tx: an audit that cannot be
 // written fails the change) and its signal (under a savepoint: a signal
 // never fails the change).
-func (e *Engine) record(ctx context.Context, tx pgx.Tx, r Response, phase string, operatorID int64, at time.Time) error {
+func (e *Engine) record(ctx context.Context, tx pgx.Tx, r Response, phase string, operatorID objectids.UserID, at time.Time) error {
 	if e.audit != nil {
 		if err := e.audit.Append(ctx, tx, auditEvent(r, phase, operatorID, at)); err != nil {
 			return fmt.Errorf("append the audit event: %w", err)
@@ -503,7 +504,7 @@ const (
 
 // auditEvent is the ai.elitea.security.v1.user.restriction event of one
 // change: reason codes only, never the operator's note.
-func auditEvent(r Response, phase string, operatorID int64, at time.Time) securityaudit.SecurityEvent {
+func auditEvent(r Response, phase string, operatorID objectids.UserID, at time.Time) securityaudit.SecurityEvent {
 	action := AuditActionStarted
 	if phase == securitysignal.RestrictionEnded {
 		action = AuditActionEnded
@@ -521,8 +522,8 @@ func auditEvent(r Response, phase string, operatorID int64, at time.Time) securi
 		reasons = append(reasons, "expires_at:"+strconv.FormatInt(r.ExpiresAt.Unix(), 10))
 	}
 	principal := "system:security_signal_responses"
-	if operatorID > 0 {
-		principal = "user:" + strconv.FormatInt(operatorID, 10)
+	if operatorID.Valid() {
+		principal = userref.Ref(operatorID)
 	}
 	e := securityaudit.SecurityEvent{
 		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
@@ -640,10 +641,10 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 			// An expiry ends at the expires_at, whenever the sweep ran.
 			d.endedBy, at = EndedByExpiry, r.ExpiresAt
 		}
-		if err := end(ctx, tx, &r, d.endedBy, 0, at); err != nil {
+		if err := end(ctx, tx, &r, d.endedBy, objectids.UserID{}, at); err != nil {
 			return err
 		}
-		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, 0, at); err != nil {
+		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, objectids.UserID{}, at); err != nil {
 			return err
 		}
 		kind, ended = r.Kind, true
@@ -688,7 +689,7 @@ SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `, s.canonical 
 // affected, and resolves), the same bounds and expiry. The threshold guard
 // is the rule engine's; an operator's decision is the evidence here.
 func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, error) {
-	if !slices.Contains(rules.ResponseKinds, m.Kind) || m.OperatorID <= 0 {
+	if !slices.Contains(rules.ResponseKinds, m.Kind) || !m.OperatorID.Valid() {
 		return Response{}, ErrInvalid
 	}
 	if err := rules.CheckResponses(rules.Rule{ID: "derived.manual"}, rules.Responses{m.Kind: m.Binding}); err != nil {
@@ -768,7 +769,7 @@ func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (obje
 // End ends an active response early (POST
 // /api/v2/admin/security_signal_responses/{id}:end). An early end happens
 // once: a second is ErrEnded.
-func (e *Engine) End(ctx context.Context, id, operatorID int64) (Response, error) {
+func (e *Engine) End(ctx context.Context, id int64, operatorID objectids.UserID) (Response, error) {
 	var r Response
 	err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var err error

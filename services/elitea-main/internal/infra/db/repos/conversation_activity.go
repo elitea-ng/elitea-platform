@@ -97,11 +97,11 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, COALESCE(c.source, ''), c.is_private,
 		COALESCE(c.meta->>'is_hidden', '') = 'true',
-		ARRAY(SELECT DISTINCT (p.entity_meta->>'id')::bigint
+		ARRAY(SELECT DISTINCT (p.entity_meta->>'id')::uuid
 		        FROM %[1]s.chat_participant_mapping m
 		        JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		       WHERE m.conversation_id = c.id AND p.entity_name = 'user'
-		         AND p.entity_meta->>'id' ~ '^[0-9]{1,18}$'),
+		         AND p.entity_meta->>'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
 		EXISTS (SELECT 1 FROM %[1]s.chat_participant_mapping m
 		        JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		       WHERE m.conversation_id = c.id AND p.entity_name = 'user')

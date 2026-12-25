@@ -526,7 +526,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
 			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, '00000000-0000-0000-0000-000000000000'::uuid),
-			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
+			COALESCE(av.author_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
 			`+probationOnSQL+`, `+probationUntilSQL+`

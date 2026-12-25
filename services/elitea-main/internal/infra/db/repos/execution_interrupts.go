@@ -128,12 +128,12 @@ JOIN chat_participants question_author ON question_author.id = question.author_p
  AND question_author.entity_name = 'user'
 WHERE response.uuid = $1::uuid
  AND (conversation.author_id = $2
-      OR (question_author.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND question_author.entity_meta->>'id' = $2::bigint::text))
+      OR question_author.entity_meta->>'id' = $2::uuid::text)
  AND EXISTS (
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
    WHERE mapping.conversation_id = conversation.id
-    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND participant.entity_meta->>'id' = $2::bigint::text)`
+    AND participant.entity_meta->>'id' = $2::uuid::text)`
 
 // Raise records one card idempotently (contract §5). A byte-identical replay
 // of the card and frontier is a no-op; different bytes under the same key, a

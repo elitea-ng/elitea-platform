@@ -58,7 +58,7 @@ func EraseUserNotifications(ctx context.Context, tx NotificationEraseExecer, use
 	var present, holds bool
 	if err := tx.QueryRow(ctx, `
 SELECT to_regclass('centry.notifications') IS NOT NULL,
-       to_regprocedure('centry.notification_held(uuid,bigint)') IS NOT NULL`).Scan(&present, &holds); err != nil {
+       to_regclass('elitea_runtime.legal_holds') IS NOT NULL`).Scan(&present, &holds); err != nil {
 		return out, fmt.Errorf("erase user notifications: table lookup: %w", err)
 	}
 	if !present {
@@ -66,9 +66,10 @@ SELECT to_regclass('centry.notifications') IS NOT NULL,
 	}
 	held, senderHeld := "false", "false"
 	if holds {
-		held = "centry.notification_held(project_id, user_id)"
-		senderHeld = `centry.notification_user_held(
-       CASE WHEN meta->>'sender_user_id' ~ '^[0-9]{1,18}$' THEN (meta->>'sender_user_id')::bigint END)`
+		held = `(centry.notification_held(project_id, NULL::bigint)
+        OR elitea_runtime.approval_ledger_user_held(user_id))`
+		senderHeld = `elitea_runtime.approval_ledger_user_held(
+       CASE WHEN meta->>'sender_user_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (meta->>'sender_user_id')::uuid END)`
 	}
 	tag, err := tx.Exec(ctx, `
 DELETE FROM centry.notifications
