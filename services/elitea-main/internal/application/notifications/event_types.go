@@ -39,7 +39,12 @@ const (
 	// that an inbound webhook stopped because its owner has no access any
 	// more (ADR-0069 decision 7, issue 4553). Meta: webhook_id, webhook_name,
 	// application_id, version_id, reason.
-	EventTypeInboundWebhookSuspended      EventType = "inbound_webhook_suspended"
+	EventTypeInboundWebhookSuspended EventType = "inbound_webhook_suspended"
+	// EventTypeInboundWebhookGrantEnded tells the owner of an inbound webhook
+	// that the grant that let its runs use named tools without asking has
+	// ended (ADR-0069 decision 14, issue 4560). The webhook goes on; its runs
+	// ask again. Meta: message, webhook_id, webhook_name, reason, ended_by.
+	EventTypeInboundWebhookGrantEnded     EventType = "inbound_webhook_grant_ended"
 	EventTypeMarketplaceUpdateAvailable   EventType = "marketplace_update_available"
 	EventTypeMarketplaceUpgradeApplied    EventType = "marketplace_upgrade_applied"
 	EventTypeMarketplaceUpgradeNeedsHuman EventType = "marketplace_upgrade_needs_approval"
@@ -90,7 +95,7 @@ var writtenTypes = []EventType{
 	EventTypeChatUserMentioned,
 	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
 	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
-	EventTypeInboundWebhookSuspended,
+	EventTypeInboundWebhookSuspended, EventTypeInboundWebhookGrantEnded,
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,
