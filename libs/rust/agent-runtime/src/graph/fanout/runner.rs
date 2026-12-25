@@ -45,9 +45,13 @@ use futures::stream::{FuturesUnordered, StreamExt};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use super::admission::ChildPermits;
+use super::admission::{
+    ActivePermitSlot, ChildPermit, ChildPermits, run_with_child_permit, with_released_child_permit,
+};
 use super::apply::{ApplyOutcome, CardIdentity, ChildCheckpointView, classify};
+use super::decision_hub::{DecisionHub, RunnerDecisionHandle};
 use super::plan::{ChildTerminal, OnError, SettledChild};
+use super::run_budget::{OpenInterruptGuard, RunFanoutBudget};
 use crate::graph::fanout_budget::{
     CANCEL_CLEANUP, DECISION_TICK_INITIAL, DECISION_TICK_MAX, MAX_FANOUT_CHILDREN,
     MAX_FANOUT_CONCURRENCY, MAX_FETCH_DECISIONS, MAX_OPEN_INTERRUPTS,
@@ -139,6 +143,9 @@ pub enum DecisionError {
     /// Main refused the claim or fence: this execution lost its lease.
     #[error("graph.fanout.decisions_lease_lost")]
     LeaseLost,
+    /// Upstream ledger returned a malformed/oversized batch (contract breach).
+    #[error("graph.fanout.decisions_fault")]
+    Fault,
 }
 
 /// Main's decision ledger as the Worker sees it (claim-fenced fetch/ACK).
@@ -309,6 +316,8 @@ const PARK_FETCH_RETRY_CAP: Duration = Duration::from_secs(5);
 
 enum Slot {
     Queued(Vec<FetchedDecision>),
+    /// Waiting for a worker-wide [`ChildPermit`]; no `Start` frame emitted yet.
+    AwaitingPermit(Vec<FetchedDecision>),
     Running,
     Paused {
         cards: Vec<CardIdentity>,
@@ -346,13 +355,16 @@ impl Tick {
 pub struct FanoutRunner {
     children: Arc<dyn FanoutChildren>,
     decisions: Arc<dyn DecisionSource>,
+    decision_handle: Option<RunnerDecisionHandle>,
     events: Arc<dyn FanoutEvents>,
     permits: ChildPermits,
+    run_budget: Arc<RunFanoutBudget>,
     stop: Arc<FanoutStop>,
     config: FanoutRunnerConfig,
 }
 
 type Running = FuturesUnordered<BoxFuture<'static, (usize, Vec<FetchedDecision>, ChildRun)>>;
+type WaitingPermits = FuturesUnordered<BoxFuture<'static, (usize, ChildPermit)>>;
 
 struct Loop {
     slots: Vec<Slot>,
@@ -366,6 +378,7 @@ struct Loop {
     fetched: bool,
     admission_open: bool,
     tick: Option<Tick>,
+    open_guard: Option<OpenInterruptGuard>,
 }
 
 impl FanoutRunner {
@@ -387,15 +400,51 @@ impl FanoutRunner {
         Ok(Self {
             children,
             decisions,
+            decision_handle: None,
             events,
             permits,
+            run_budget: Arc::new(RunFanoutBudget::new()),
             stop,
             config,
         })
     }
 
-    /// Run the activation to a join or a park.
+    /// Share a run-wide [`RunFanoutBudget`] across concurrent/nested runners.
+    #[must_use]
+    pub fn with_run_budget(mut self, budget: Arc<RunFanoutBudget>) -> Self {
+        self.run_budget = budget;
+        self
+    }
+
+    /// Route all fetches and ACKs through the run's central [`DecisionHub`].
+    ///
+    /// Registers immediately in `initializing = true` so sibling runners
+    /// cannot falsely acknowledge this runner's keys as `Stale` between
+    /// construction and the start of [`Self::run`].
+    ///
+    /// # Errors
+    ///
+    /// [`FanoutRunError::InvalidConfiguration`] when the hub already holds
+    /// [`super::decision_hub::MAX_REGISTERED_RUNNERS`] active runners.
+    pub fn with_decision_hub(mut self, hub: &Arc<DecisionHub>) -> Result<Self, FanoutRunError> {
+        let handle = hub
+            .register_runner()
+            .map_err(|_| FanoutRunError::InvalidConfiguration)?;
+        self.decision_handle = Some(handle);
+        Ok(self)
+    }
+
+    /// Run the activation to a join or a park. If called inside an outer
+    /// runner's child future on the same task, yields the outer permit while
+    /// this runner executes and re-acquires it on return.
     pub async fn run(self) -> Result<RunnerOutcome, FanoutRunError> {
+        with_released_child_permit(self.run_inner()).await
+    }
+
+    async fn restore_loop(
+        &self,
+        decision_handle: Option<&RunnerDecisionHandle>,
+    ) -> Result<Loop, FanoutRunError> {
         let restored = self.children.restore().await?;
         if restored.len() != self.children.members().len() {
             return Err(FanoutRunError::CorruptChild);
@@ -414,6 +463,7 @@ impl FanoutRunner {
             fetched: false,
             admission_open: true,
             tick: None,
+            open_guard: None,
         };
         let mut restored_cards = Vec::new();
         for (child, restored) in restored.into_iter().enumerate() {
@@ -429,13 +479,17 @@ impl FanoutRunner {
                 RestoredChild::Settled(terminal) => Slot::Done(terminal),
             });
         }
-        Self::check_open_cards(&state)?;
-        let mut running: Running = FuturesUnordered::new();
+        self.check_open_cards(&mut state)?;
+        sync_live_keys(&state, decision_handle);
+        if let Some(handle) = decision_handle {
+            handle.mark_ready();
+        }
         // A restore fetches once, immediately: it applies decisions for open
         // cards (park-boundary auth included) and acknowledges ones applied
         // before a crash.
         if reentered {
-            self.fetch_and_apply(&mut state, true).await?;
+            self.fetch_and_apply(&mut state, decision_handle, true)
+                .await?;
         }
         // Re-raise the restored cards (ingestion is idempotent on the key),
         // except one this fetch already holds a decision for: it was raised
@@ -449,25 +503,51 @@ impl FanoutRunner {
         if open_cards(&state) > 0 {
             state.tick = Some(Tick::reset(Instant::now()));
         }
+        Ok(state)
+    }
+
+    async fn run_inner(mut self) -> Result<RunnerOutcome, FanoutRunError> {
+        let decision_handle = self.decision_handle.take();
+        let mut state = self.restore_loop(decision_handle.as_ref()).await?;
+        let mut running: Running = FuturesUnordered::new();
+        let mut waiting_permits: WaitingPermits = FuturesUnordered::new();
         loop {
-            if let Err(error) = self.admit(&mut state, &mut running).await {
-                return Err(self.drain_after_stop(running, error).await);
+            if let Err(error) = self
+                .admit(
+                    &mut state,
+                    &mut running,
+                    &mut waiting_permits,
+                    decision_handle.as_ref(),
+                )
+                .await
+            {
+                return Err(self.drain_after_stop(running, waiting_permits, error).await);
             }
-            if running.is_empty() && !has_queued(&state) {
+            if running.is_empty() && waiting_permits.is_empty() && !has_queued(&state) {
                 if open_cards(&state) == 0 || !state.admission_open {
                     return Ok(RunnerOutcome::Settled(self.settled(state)));
                 }
                 // Final fetch before parking; continue only if it made a
                 // child runnable (an ACK alone never spins this loop).
-                self.fetch_and_apply(&mut state, false).await?;
+                self.fetch_and_apply(&mut state, decision_handle.as_ref(), false)
+                    .await?;
                 if !state.fetched {
-                    self.fetch_until_read(&mut state).await?;
+                    self.fetch_until_read(&mut state, decision_handle.as_ref())
+                        .await?;
                 }
                 if has_queued(&state) {
                     continue;
                 }
+                let open = open_card_list(&state);
+                if let Some(handle) = &decision_handle {
+                    let owner = parent_hub_runner_id(handle.hub());
+                    handle.mark_parked_handoff(
+                        open.iter().map(|card| card.interrupt_key.clone()),
+                        owner,
+                    );
+                }
                 return Ok(RunnerOutcome::Parked {
-                    open: open_card_list(&state),
+                    open,
                     decision_revision_seen: state.revision_seen,
                 });
             }
@@ -477,22 +557,33 @@ impl FanoutRunner {
             tokio::select! {
                 biased;
                 () = self.stop.fired() => {
-                    return Err(self.drain_after_stop(running, FanoutRunError::Cancelled).await);
+                    return Err(self.drain_after_stop(running, waiting_permits, FanoutRunError::Cancelled).await);
                 }
                 () = sleep_until_opt(deadline), if deadline.is_some() => {
-                    if running.is_empty() && !has_queued(&state) {
+                    if running.is_empty() && waiting_permits.is_empty() && !has_queued(&state) {
                         continue;
                     }
                     self.stop.fire();
-                    return Err(self.drain_after_stop(running, FanoutRunError::DeadlineExceeded).await);
+                    return Err(self.drain_after_stop(running, waiting_permits, FanoutRunError::DeadlineExceeded).await);
+                }
+                Some((child, permit)) = waiting_permits.next() => {
+                    if let Err(error) = self
+                        .start_with_permit(&mut state, &mut running, decision_handle.as_ref(), child, permit)
+                        .await
+                    {
+                        return Err(self.drain_after_stop(running, waiting_permits, error).await);
+                    }
                 }
                 Some((child, delivered, run)) = running.next() => {
-                    if let Some(error) = self.settle(&mut state, child, delivered, run).await? {
-                        return Err(self.drain_after_stop(running, error).await);
+                    if let Some(error) = self
+                        .settle(&mut state, decision_handle.as_ref(), child, delivered, run)
+                        .await?
+                    {
+                        return Err(self.drain_after_stop(running, waiting_permits, error).await);
                     }
                 }
                 () = sleep_until_opt(tick_at), if armed => {
-                    let news = self.fetch_and_apply(&mut state, false).await?;
+                    let news = self.fetch_and_apply(&mut state, decision_handle.as_ref(), false).await?;
                     if let Some(tick) = state.tick.as_mut() {
                         tick.after_fetch(Instant::now(), news);
                     }
@@ -501,42 +592,109 @@ impl FanoutRunner {
         }
     }
 
-    fn check_open_cards(state: &Loop) -> Result<(), FanoutRunError> {
-        if open_cards(state) > MAX_OPEN_INTERRUPTS {
+    fn check_open_cards(&self, state: &mut Loop) -> Result<(), FanoutRunError> {
+        let count = open_cards(state);
+        if count > MAX_OPEN_INTERRUPTS {
             return Err(FanoutRunError::TooManyOpenInterrupts);
+        }
+        match &mut state.open_guard {
+            Some(guard) => guard
+                .update(count)
+                .map_err(|_| FanoutRunError::TooManyOpenInterrupts)?,
+            None if count > 0 => {
+                let guard = self
+                    .run_budget
+                    .reserve_open_interrupts(count)
+                    .map_err(|_| FanoutRunError::TooManyOpenInterrupts)?;
+                state.open_guard = Some(guard);
+            }
+            None => {}
         }
         Ok(())
     }
 
-    async fn admit(&self, state: &mut Loop, running: &mut Running) -> Result<(), FanoutRunError> {
+    fn decision_source<'a>(
+        &'a self,
+        decision_handle: Option<&'a RunnerDecisionHandle>,
+    ) -> &'a dyn DecisionSource {
+        match decision_handle {
+            Some(handle) => handle,
+            None => self.decisions.as_ref(),
+        }
+    }
+
+    async fn admit(
+        &self,
+        state: &mut Loop,
+        running: &mut Running,
+        waiting_permits: &mut WaitingPermits,
+        decision_handle: Option<&RunnerDecisionHandle>,
+    ) -> Result<(), FanoutRunError> {
         let mut in_flight = state
             .slots
             .iter()
-            .filter(|slot| matches!(slot, Slot::Running))
+            .filter(|slot| matches!(slot, Slot::Running | Slot::AwaitingPermit(_)))
             .count();
         for child in 0..state.slots.len() {
             if in_flight >= self.config.max_concurrency {
                 break;
             }
-            let Slot::Queued(decisions) = &state.slots[child] else {
+            if !matches!(&state.slots[child], Slot::Queued(_)) {
                 continue;
-            };
+            }
             // `on_error: stop` closes all admission, resumes included.
             if !state.admission_open {
                 break;
             }
-            let decisions = decisions.clone();
-            state.slots[child] = Slot::Running;
+            let Slot::Queued(decisions) = std::mem::replace(&mut state.slots[child], Slot::Running)
+            else {
+                continue;
+            };
             in_flight += 1;
-            self.events.member(child, MemberStatus::Start).await?;
-            let permits = self.permits.clone();
-            let run = self.children.run(child, decisions.clone());
-            running.push(Box::pin(async move {
-                // The permit covers only the run; a pause releases it.
-                let _permit = permits.acquire().await;
-                (child, decisions, run.await)
-            }));
+            if let Some(permit) = self.permits.try_acquire() {
+                state.slots[child] = Slot::AwaitingPermit(decisions);
+                self.start_with_permit(state, running, decision_handle, child, permit)
+                    .await?;
+            } else {
+                state.slots[child] = Slot::AwaitingPermit(decisions);
+                let permits = self.permits.clone();
+                waiting_permits.push(Box::pin(async move { (child, permits.acquire().await) }));
+            }
         }
+        Ok(())
+    }
+
+    async fn start_with_permit(
+        &self,
+        state: &mut Loop,
+        running: &mut Running,
+        decision_handle: Option<&RunnerDecisionHandle>,
+        child: usize,
+        permit: ChildPermit,
+    ) -> Result<(), FanoutRunError> {
+        let Slot::AwaitingPermit(decisions) =
+            std::mem::replace(&mut state.slots[child], Slot::Running)
+        else {
+            drop(permit);
+            return Ok(());
+        };
+        if !state.admission_open {
+            state.slots[child] = Slot::Queued(decisions);
+            drop(permit);
+            return Ok(());
+        }
+        self.events.member(child, MemberStatus::Start).await?;
+        let slot = ActivePermitSlot::new(self.permits.clone(), permit);
+        let run = self.children.run(child, decisions.clone());
+        let parent_hub =
+            decision_handle.map(|handle| (Arc::clone(handle.hub()), handle.runner_id()));
+        running.push(Box::pin(run_with_child_permit(slot, async move {
+            let outcome = match parent_hub {
+                Some(parent) => PARENT_HUB_RUNNER.scope(parent, run).await,
+                None => run.await,
+            };
+            (child, decisions, outcome)
+        })));
         Ok(())
     }
 
@@ -544,6 +702,7 @@ impl FanoutRunner {
     async fn settle(
         &self,
         state: &mut Loop,
+        decision_handle: Option<&RunnerDecisionHandle>,
         child: usize,
         delivered: Vec<FetchedDecision>,
         run: ChildRun,
@@ -559,6 +718,7 @@ impl FanoutRunner {
             for decision in &delivered {
                 state.delivered.remove(&decision.interrupt_key);
                 self.ack(
+                    decision_handle,
                     decision,
                     &AckResult::Applied {
                         child_checkpoint_id: checkpoint.clone(),
@@ -583,7 +743,7 @@ impl FanoutRunner {
                 }
                 state.slots[child] = Slot::Done(terminal);
                 let held = std::mem::take(&mut state.held);
-                self.apply_decisions(state, held.into_values().collect())
+                self.apply_decisions(state, decision_handle, held.into_values().collect())
                     .await?;
                 Ok(None)
             }
@@ -606,12 +766,13 @@ impl FanoutRunner {
                     cards,
                     ready: BTreeMap::new(),
                 };
-                Self::check_open_cards(state)?;
+                self.check_open_cards(state)?;
+                sync_live_keys(state, decision_handle);
                 // A new card resets the tick to 1 s.
                 state.tick = Some(Tick::reset(Instant::now()));
                 // Decisions held while it ran may answer the new pause.
                 let held = std::mem::take(&mut state.held);
-                self.apply_decisions(state, held.into_values().collect())
+                self.apply_decisions(state, decision_handle, held.into_values().collect())
                     .await?;
                 Ok(None)
             }
@@ -626,14 +787,20 @@ impl FanoutRunner {
 
     async fn ack(
         &self,
+        decision_handle: Option<&RunnerDecisionHandle>,
         decision: &FetchedDecision,
         result: &AckResult,
     ) -> Result<(), FanoutRunError> {
-        match self.decisions.ack(decision, result).await {
+        match self
+            .decision_source(decision_handle)
+            .ack(decision, result)
+            .await
+        {
             // A failed ACK is retried by the next fetch: the decision is still
             // DECIDED in Main and classifies as already applied or stale.
             Ok(()) | Err(DecisionError::Unavailable) => Ok(()),
             Err(DecisionError::LeaseLost) => Err(FanoutRunError::LeaseLost),
+            Err(DecisionError::Fault) => Err(FanoutRunError::LedgerFault),
         }
     }
 
@@ -641,7 +808,11 @@ impl FanoutRunner {
     /// activation deadline (at most `MAX_PARK_FETCH_WAIT`) passes, or the run
     /// is stopped. A run never parks on a ledger it has not read: its park
     /// reports the decision revision it saw, and Main settles the park on it.
-    async fn fetch_until_read(&self, state: &mut Loop) -> Result<(), FanoutRunError> {
+    async fn fetch_until_read(
+        &self,
+        state: &mut Loop,
+        decision_handle: Option<&RunnerDecisionHandle>,
+    ) -> Result<(), FanoutRunError> {
         let bound = Instant::now() + MAX_PARK_FETCH_WAIT;
         let until = self
             .config
@@ -658,7 +829,7 @@ impl FanoutRunner {
                 () = self.stop.fired() => return Err(FanoutRunError::Cancelled),
                 () = tokio::time::sleep_until((now + delay).min(until)) => {}
             }
-            self.fetch_and_apply(state, false).await?;
+            self.fetch_and_apply(state, decision_handle, false).await?;
             delay = (delay * 2).min(PARK_FETCH_RETRY_CAP);
         }
         Ok(())
@@ -670,12 +841,14 @@ impl FanoutRunner {
     async fn fetch_and_apply(
         &self,
         state: &mut Loop,
+        decision_handle: Option<&RunnerDecisionHandle>,
         restore: bool,
     ) -> Result<bool, FanoutRunError> {
-        let batch = match self.decisions.fetch().await {
+        let batch = match self.decision_source(decision_handle).fetch().await {
             Ok(batch) => batch,
             Err(DecisionError::Unavailable) => return Ok(false),
             Err(DecisionError::LeaseLost) => return Err(FanoutRunError::LeaseLost),
+            Err(DecisionError::Fault) => return Err(FanoutRunError::LedgerFault),
         };
         state.fetched = true;
         state.revision_seen = state.revision_seen.max(batch.decision_revision);
@@ -686,15 +859,18 @@ impl FanoutRunner {
         if !restore {
             decisions.retain(|decision| !is_park_boundary_action(&decision.action));
         }
-        self.apply_decisions(state, decisions).await
+        self.apply_decisions(state, decision_handle, decisions)
+            .await
     }
 
     async fn apply_decisions(
         &self,
         state: &mut Loop,
+        decision_handle: Option<&RunnerDecisionHandle>,
         decisions: Vec<FetchedDecision>,
     ) -> Result<bool, FanoutRunError> {
         let mut news = false;
+        let mut live_changed = false;
         for decision in decisions {
             let key = decision.interrupt_key.clone();
             if state.delivered.contains(&key) {
@@ -706,13 +882,22 @@ impl FanoutRunner {
                 // child (ACK lost in a crash), or a foreign key.
                 match self.children.answered_pause(&key).await? {
                     Some((_, ChildCheckpointView::Running { .. })) => {
+                        if let Some(handle) = decision_handle {
+                            handle.mark_answered_key(&key);
+                        }
                         news |= state.held.insert(key, decision).is_none();
                     }
                     Some((_, latest)) => {
-                        news |= self.ack_classified(&decision, None, &latest).await?;
+                        if let Some(handle) = decision_handle {
+                            handle.mark_answered_key(&key);
+                        }
+                        news |= self
+                            .ack_classified(decision_handle, &decision, None, &latest)
+                            .await?;
                     }
                     None => {
-                        self.ack(&decision, &AckResult::Stale).await?;
+                        self.ack(decision_handle, &decision, &AckResult::Stale)
+                            .await?;
                         news = true;
                     }
                 }
@@ -733,15 +918,20 @@ impl FanoutRunner {
                 ApplyOutcome::Stale => {
                     // The child's checkpoint contradicts its open card: it can
                     // never be answered. Fail typed instead of parking forever.
-                    self.ack(&decision, &AckResult::Stale).await?;
+                    self.ack(decision_handle, &decision, &AckResult::Stale)
+                        .await?;
                     return Err(FanoutRunError::CorruptChild);
                 }
                 outcome @ ApplyOutcome::AlreadyApplied { .. } => {
+                    if let Some(handle) = decision_handle {
+                        handle.mark_answered_key(&key);
+                    }
                     news |= self
-                        .ack_classified(&decision, Some(outcome), &latest)
+                        .ack_classified(decision_handle, &decision, Some(outcome), &latest)
                         .await?;
                     // Already past this pause: continue from its checkpoint.
                     state.slots[child] = Slot::Queued(Vec::new());
+                    live_changed = true;
                 }
             }
         }
@@ -763,13 +953,19 @@ impl FanoutRunner {
                 }
                 state.slots[child] = Slot::Queued(decisions);
                 news = true;
+                live_changed = true;
             }
+        }
+        if live_changed {
+            self.check_open_cards(state)?;
+            sync_live_keys(state, decision_handle);
         }
         Ok(news)
     }
 
     async fn ack_classified(
         &self,
+        decision_handle: Option<&RunnerDecisionHandle>,
         decision: &FetchedDecision,
         outcome: Option<ApplyOutcome>,
         latest: &ChildCheckpointView,
@@ -786,6 +982,7 @@ impl FanoutRunner {
                 child_checkpoint_id,
             } => {
                 self.ack(
+                    decision_handle,
                     decision,
                     &AckResult::Applied {
                         child_checkpoint_id,
@@ -795,7 +992,8 @@ impl FanoutRunner {
                 Ok(true)
             }
             ApplyOutcome::Stale => {
-                self.ack(decision, &AckResult::Stale).await?;
+                self.ack(decision_handle, decision, &AckResult::Stale)
+                    .await?;
                 Ok(true)
             }
             ApplyOutcome::Apply | ApplyOutcome::Held => Ok(false),
@@ -806,8 +1004,11 @@ impl FanoutRunner {
     async fn drain_after_stop(
         &self,
         mut running: Running,
+        waiting_permits: WaitingPermits,
         error: FanoutRunError,
     ) -> FanoutRunError {
+        // Cancel queued permit waiters immediately before waiting on live children.
+        drop(waiting_permits);
         self.stop.fire();
         let drained = tokio::time::timeout(CANCEL_CLEANUP, async {
             while running.next().await.is_some() {}
@@ -876,6 +1077,29 @@ fn decided(state: &Loop, key: &str) -> bool {
             .slots
             .iter()
             .any(|slot| matches!(slot, Slot::Paused { ready, .. } if ready.contains_key(key)))
+}
+
+tokio::task_local! {
+    /// Enclosing runner's `(hub, runner_id)` so a parking nested runner binds
+    /// its handoff keys to its outer runner on the same [`DecisionHub`].
+    static PARENT_HUB_RUNNER: (Arc<DecisionHub>, u64);
+}
+
+fn parent_hub_runner_id(hub: &Arc<DecisionHub>) -> Option<u64> {
+    PARENT_HUB_RUNNER
+        .try_with(|(parent_hub, runner_id)| Arc::ptr_eq(parent_hub, hub).then_some(*runner_id))
+        .ok()
+        .flatten()
+}
+
+fn sync_live_keys(state: &Loop, decision_handle: Option<&RunnerDecisionHandle>) {
+    if let Some(handle) = decision_handle {
+        handle.set_live_keys(
+            open_card_list(state)
+                .into_iter()
+                .map(|card| card.interrupt_key),
+        );
+    }
 }
 
 fn open_card_list(state: &Loop) -> Vec<CardIdentity> {

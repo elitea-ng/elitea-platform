@@ -264,6 +264,7 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
             node_settings: std::collections::BTreeMap::new(),
             execution_id: None,
             execution_deadline: None,
+            run_budget: Arc::default(),
             events: None,
             root_session: None,
         },
@@ -448,7 +449,7 @@ fn the_production_binding_carries_the_claims_decision_ledger() {
         tokio::time::Instant::now(),
         Arc::new(elitea_agent_runtime::graph::fanout::runner::NoDecisions),
     );
-    assert!(binding.decisions.is_some());
+    assert!(binding.decision_hub.is_some());
 }
 
 #[test]
@@ -658,4 +659,23 @@ fn w7_saved_code_languages_collects_descendant_composition_definitions() {
         Some(&vec![(CodeLanguage::Python, true)]),
         "descendant Code node languages must flow into Q2 timeout accounting: {collected:?}"
     );
+}
+
+#[test]
+fn parallel_compiler_binding_rebased_shares_decision_hub_and_run_budget() {
+    let authority: Arc<dyn ParallelCheckpointAuthority> = Arc::new(TestAuthority::default());
+    let other_authority: Arc<dyn ParallelCheckpointAuthority> = Arc::new(TestAuthority::default());
+    let binding = ParallelCompilerBinding::new(
+        authority,
+        tokio::time::Instant::now() + std::time::Duration::from_secs(60),
+        Arc::new(elitea_agent_runtime::graph::fanout::runner::NoDecisions),
+    );
+    let rebased = binding.rebased(other_authority);
+    assert!(Arc::ptr_eq(&binding.run_budget, &rebased.run_budget));
+    assert!(Arc::ptr_eq(
+        binding.decision_hub.as_ref().expect("hub"),
+        rebased.decision_hub.as_ref().expect("hub"),
+    ));
+    assert_eq!(binding.fanout_depth, rebased.fanout_depth);
+    assert_eq!(binding.composition_depth, rebased.composition_depth);
 }

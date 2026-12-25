@@ -20,8 +20,10 @@ use adk_rust::graph::{
 use async_trait::async_trait;
 use elitea_agent_runtime::graph::fanout::admission::ChildPermits;
 use elitea_agent_runtime::graph::fanout::apply::{CardIdentity, ChildCheckpointView};
+use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
 use elitea_agent_runtime::graph::fanout::identity::{InterruptKeyInput, interrupt_key};
 use elitea_agent_runtime::graph::fanout::plan::{self, ChildFailure, ChildTerminal, JoinOutcome};
+use elitea_agent_runtime::graph::fanout::run_budget::{CodeFanoutDemandGuard, RunFanoutBudget};
 use elitea_agent_runtime::graph::fanout::runner::{
     ChildRun, DecisionSource, FanoutChildren, FanoutEvents, FanoutRunError, FanoutRunner,
     FanoutRunnerConfig, FanoutStop, FetchedDecision, NoDecisions, NoEvents, RestoredChild,
@@ -382,6 +384,10 @@ pub(crate) trait ParallelCheckpointAppender: Checkpointer {
 pub(crate) trait ParallelCheckpointAuthority:
     ParallelCheckpointAppender + ParallelChildCheckpointerFactory
 {
+    /// Run-wide shared budget carried by the root checkpointer family, if any.
+    fn run_fanout_budget(&self) -> Option<Arc<RunFanoutBudget>> {
+        None
+    }
 }
 
 /// Compiler seam for one admitted, owned Agent definition.
@@ -406,8 +412,8 @@ pub(crate) trait ParallelBranchGraphFactory: Send + Sync {
         _branches: &[ParallelBranchDefinition],
         _concurrency: u32,
         _node_id: &str,
-    ) -> Result<(), GraphError> {
-        Ok(())
+    ) -> Result<Option<CodeFanoutDemandGuard>, GraphError> {
+        Ok(None)
     }
 
     fn owned_definition_digest(
@@ -585,11 +591,12 @@ pub(crate) trait ParallelBranchRuntime: Send + Sync {
         activation: &mut ParallelActivation,
         source: &FanoutSource,
         context: &NodeContext,
-    ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
+    ) -> Result<(Vec<PreparedParallelBranch>, Option<CodeFanoutDemandGuard>), GraphError> {
         match source {
-            FanoutSource::Parallel(definition) => {
-                self.prepare(activation, definition, context).await
-            }
+            FanoutSource::Parallel(definition) => self
+                .prepare(activation, definition, context)
+                .await
+                .map(|branches| (branches, None)),
             FanoutSource::Map(_) => Err(map_source_unsupported()),
         }
     }
@@ -704,6 +711,7 @@ impl ParallelBranchRuntime for AdkParallelBranchRuntime {
             context,
         )
         .await
+        .map(|(branches, _)| branches)
     }
 
     fn validate_source(&self, source: &FanoutSource) -> Result<(), GraphError> {
@@ -719,7 +727,7 @@ impl ParallelBranchRuntime for AdkParallelBranchRuntime {
         activation: &mut ParallelActivation,
         source: &FanoutSource,
         context: &NodeContext,
-    ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
+    ) -> Result<(Vec<PreparedParallelBranch>, Option<CodeFanoutDemandGuard>), GraphError> {
         self.validate_source(source)?;
         let branches = source.children(context)?;
         // Children that come from state are checked here, at activation.
@@ -739,21 +747,23 @@ impl ParallelBranchRuntime for AdkParallelBranchRuntime {
         // is frozen; a restored occurrence is never re-admitted.
         let node_id = activation.node_id.clone();
         let concurrency = source.max_concurrency();
-        let occurrence = self
+        let (occurrence, code_demand) = self
             .parent
             .freeze(activation, context, inputs, origin, threads, || {
                 self.graphs
                     .admit_activation(&branches, concurrency, &node_id)
             })
             .await?;
-        self.restore_branches(
-            activation,
-            &branches,
-            &occurrence.branches,
-            &occurrence.origin,
-            &occurrence.child_threads,
-        )
-        .await
+        let prepared = self
+            .restore_branches(
+                activation,
+                &branches,
+                &occurrence.branches,
+                &occurrence.origin,
+                &occurrence.child_threads,
+            )
+            .await?;
+        Ok((prepared, code_demand.flatten()))
     }
 
     async fn invoke(
@@ -1926,6 +1936,10 @@ pub(crate) struct DurableParallelNode {
     deadline: Option<tokio::time::Instant>,
     cancellation: Option<Arc<FanoutCancellation>>,
     decisions: Arc<dyn DecisionSource>,
+    decision_hub: Option<Arc<DecisionHub>>,
+    run_budget: Option<Arc<RunFanoutBudget>>,
+    fanout_depth: usize,
+    composition_depth: usize,
     events: Arc<dyn FanoutEvents>,
     /// The run's event stream: card and member frames go out on it, and an
     /// On Error `stop` caused by a child that may have started ends the run
@@ -1959,6 +1973,10 @@ impl DurableParallelNode {
             deadline: None,
             cancellation: None,
             decisions: Arc::new(NoDecisions),
+            decision_hub: None,
+            run_budget: None,
+            fanout_depth: 1,
+            composition_depth: 0,
             events: Arc::new(NoEvents),
             node_events: None,
             member_names: Vec::new(),
@@ -1986,8 +2004,28 @@ impl DurableParallelNode {
     }
 
     /// Main's claim-fenced decision ledger. Default: nothing is decided.
+    #[cfg(test)]
     pub(crate) fn with_decisions(mut self, decisions: Arc<dyn DecisionSource>) -> Self {
         self.decisions = decisions;
+        self
+    }
+
+    /// Central per-run decision router shared across concurrent/nested runners.
+    pub(crate) fn with_decision_hub(mut self, hub: Arc<DecisionHub>) -> Self {
+        self.decision_hub = Some(hub);
+        self
+    }
+
+    /// Shared run-wide fan-out budget and depth coordinates for this node.
+    pub(crate) fn with_run_budget(
+        mut self,
+        budget: Arc<RunFanoutBudget>,
+        fanout_depth: usize,
+        composition_depth: usize,
+    ) -> Self {
+        self.run_budget = Some(budget);
+        self.fanout_depth = fanout_depth;
+        self.composition_depth = composition_depth;
         self
     }
 
@@ -2071,57 +2109,26 @@ impl DurableParallelNode {
                 NodeOutput::new().with_update(self.source.output_key(), update),
             ));
         }
+        let _depth_guard = match &self.run_budget {
+            Some(budget) => Some(
+                budget
+                    .enter_fanout(self.fanout_depth, self.composition_depth)
+                    .map_err(|_| {
+                        parallel_error(
+                            "graph.fanout.depth_limit",
+                            "the fan-out exceeds the maximum nesting depth",
+                        )
+                    })?,
+            ),
+            None => None,
+        };
         let mut activation = ParallelActivation::from_context(&self.source, context)?;
-        let prepared = self.prepare_reporting(&mut activation, context).await?;
+        let (prepared, _code_demand) = self.prepare_reporting(&mut activation, context).await?;
         self.check_running(context)?;
         let stop = Arc::new(FanoutStop::default());
         let cancel_signal = Arc::new(AtomicBool::new(false));
-        let mut run_context =
-            NodeContext::new(context.state.clone(), context.config.clone(), context.step);
-        if let Some(parent) = &context.config.parent_context {
-            run_context.config.parent_context =
-                Some(Arc::new(control::ParallelInvocationContext::new(
-                    Arc::clone(parent),
-                    Arc::clone(&cancel_signal),
-                )));
-        }
-        // With the run's event stream, every activation raises its cards and
-        // member lifecycle as frames (contract §4, §9).
-        let (events, board) = match &self.node_events {
-            Some(sender) => {
-                let board = Arc::new(CardBoard::default());
-                let frames = self.frames(sender, &board, &activation, &prepared, context)?;
-                (Arc::new(frames) as Arc<dyn FanoutEvents>, Some(board))
-            }
-            None => (Arc::clone(&self.events), None),
-        };
-        let children = Arc::new(ParallelChildren::new(
-            Arc::clone(&self.runtime),
-            self.source.kind(),
-            activation,
-            Arc::new(run_context),
-            prepared,
-            board,
-        )?);
-        let max_concurrency = usize::try_from(self.source.max_concurrency()).map_err(|_| {
-            parallel_error(
-                "graph.parallel.invalid_configuration",
-                "the parallel concurrency does not fit this platform",
-            )
-        })?;
-        let runner = FanoutRunner::new(
-            children.clone(),
-            Arc::clone(&self.decisions),
-            events,
-            self.permits.clone(),
-            Arc::clone(&stop),
-            FanoutRunnerConfig {
-                max_concurrency,
-                on_error: self.source.on_error(),
-                deadline: self.deadline,
-            },
-        )
-        .map_err(|error| runner_error(error, None))?;
+        let (children, runner) =
+            self.build_runner(activation, prepared, context, &stop, &cancel_signal)?;
         let outcome = self.drive(runner, &stop, &cancel_signal).await;
         let outcome = outcome.map_err(|error| runner_error(error, children.take_fault()))?;
         // A stop that raced the last child still wins over its result.
@@ -2157,6 +2164,71 @@ impl DurableParallelNode {
         }
     }
 
+    fn build_runner(
+        &self,
+        activation: ParallelActivation,
+        prepared: Vec<PreparedParallelBranch>,
+        context: &NodeContext,
+        stop: &Arc<FanoutStop>,
+        cancel_signal: &Arc<AtomicBool>,
+    ) -> Result<(Arc<ParallelChildren>, FanoutRunner), GraphError> {
+        let mut run_context =
+            NodeContext::new(context.state.clone(), context.config.clone(), context.step);
+        if let Some(parent) = &context.config.parent_context {
+            run_context.config.parent_context =
+                Some(Arc::new(control::ParallelInvocationContext::new(
+                    Arc::clone(parent),
+                    Arc::clone(cancel_signal),
+                )));
+        }
+        // With the run's event stream, every activation raises its cards and
+        // member lifecycle as frames (contract §4, §9).
+        let (events, board) = match &self.node_events {
+            Some(sender) => {
+                let board = Arc::new(CardBoard::default());
+                let frames = self.frames(sender, &board, &activation, &prepared, context)?;
+                (Arc::new(frames) as Arc<dyn FanoutEvents>, Some(board))
+            }
+            None => (Arc::clone(&self.events), None),
+        };
+        let children = Arc::new(ParallelChildren::new(
+            Arc::clone(&self.runtime),
+            self.source.kind(),
+            activation,
+            Arc::new(run_context),
+            prepared,
+            board,
+        )?);
+        let max_concurrency = usize::try_from(self.source.max_concurrency()).map_err(|_| {
+            parallel_error(
+                "graph.parallel.invalid_configuration",
+                "the parallel concurrency does not fit this platform",
+            )
+        })?;
+        let mut runner = FanoutRunner::new(
+            children.clone(),
+            Arc::clone(&self.decisions),
+            events,
+            self.permits.clone(),
+            Arc::clone(stop),
+            FanoutRunnerConfig {
+                max_concurrency,
+                on_error: self.source.on_error(),
+                deadline: self.deadline,
+            },
+        )
+        .map_err(|error| runner_error(error, None))?;
+        if let Some(hub) = &self.decision_hub {
+            runner = runner
+                .with_decision_hub(hub)
+                .map_err(|error| runner_error(error, None))?;
+        }
+        if let Some(budget) = &self.run_budget {
+            runner = runner.with_run_budget(Arc::clone(budget));
+        }
+        Ok((children, runner))
+    }
+
     /// Prepare (and on a first activation freeze) the children. A refusal
     /// of W3-2 D3 ends the run with the registered fan-out deadline failure;
     /// its one WARN fault line is already written.
@@ -2164,7 +2236,7 @@ impl DurableParallelNode {
         &self,
         activation: &mut ParallelActivation,
         context: &NodeContext,
-    ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
+    ) -> Result<(Vec<PreparedParallelBranch>, Option<CodeFanoutDemandGuard>), GraphError> {
         let prepared = self
             .runtime
             .prepare_source(activation, &self.source, context)

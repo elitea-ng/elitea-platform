@@ -301,3 +301,54 @@ fn the_nested_thread_its_visit_and_the_ledger_name_are_pinned() {
     );
     assert_eq!(TOOL_LEDGER_KEY, "elitea.pipeline.tool-threads.v2");
 }
+
+#[test]
+fn attached_run_budget_shares_the_129_cap_across_families_and_keeps_per_member_code() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    // Reserve 125 static threads from other families in the same run.
+    let existing: Vec<String> = (0..125).map(|n| format!("fam-{n}")).collect();
+    budget
+        .reserve_threads(existing.iter().map(String::as_str))
+        .expect("125 static threads");
+    let threads = ToolPipelineThreads::with_run_budget(2, Arc::clone(&budget));
+    for call in 0..4 {
+        let entry = admitted("m1:member/agent", &lineage(&format!("call-{call}"), "t"));
+        threads.check_room_for(threads.len()).expect("within 8");
+        threads
+            .reserve_in_run_budget(&entry.thread_id)
+            .expect("within 129 run total");
+        // Idempotent on re-admission/replay.
+        threads
+            .reserve_in_run_budget(&entry.thread_id)
+            .expect("idempotent replay");
+        threads.register(entry);
+    }
+    assert_eq!(budget.thread_count(), 129);
+    let fifth = admitted("m1:member/agent", &lineage("call-4", "t"));
+    let GraphError::CheckpointError(message) =
+        threads.reserve_in_run_budget(&fifth.thread_id).unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert!(
+        message.starts_with(TOOL_PIPELINE_TOTAL_LIMIT_CODE),
+        "{message}"
+    );
+    assert_eq!(budget.thread_count(), 129);
+
+    // A separate member with room in its own budget still hits per-member limit 8 first.
+    let other_budget = Arc::new(RunFanoutBudget::new());
+    let per_member = ToolPipelineThreads::with_run_budget(2, other_budget);
+    for call in 0..MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
+        let entry = admitted("m2:member/agent", &lineage(&format!("c-{call}"), "t"));
+        per_member.check_room_for(per_member.len()).unwrap();
+        per_member.reserve_in_run_budget(&entry.thread_id).unwrap();
+        per_member.register(entry);
+    }
+    let GraphError::CheckpointError(message) =
+        per_member.check_room_for(per_member.len()).unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert!(message.starts_with(TOOL_PIPELINE_LIMIT_CODE), "{message}");
+}

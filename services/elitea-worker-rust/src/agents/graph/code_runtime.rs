@@ -192,6 +192,9 @@ pub(crate) struct FanoutCodeAdmission<'a> {
     /// flag of each of its Code nodes, each node once (Q2).
     pub(super) children: Vec<Vec<(CodeLanguage, bool)>>,
     pub(super) concurrency: u32,
+    /// Run-wide shared budget tracking sibling/outer active Code fan-outs.
+    pub(super) run_budget:
+        Option<&'a Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>>,
 }
 
 #[async_trait]
@@ -209,9 +212,11 @@ pub(in crate::agents) trait CodeSandboxRuntime: Send + Sync {
     fn admit_fanout(
         &self,
         _request: &FanoutCodeAdmission<'_>,
-    ) -> Result<(), elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient>
-    {
-        Ok(())
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient,
+    > {
+        Ok(None)
     }
 
     /// Remaining run-deadline budget and required attempt window (in ms) for

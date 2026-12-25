@@ -25,6 +25,22 @@ pub(crate) const MAX_BATCHED_WRITERS: usize = MAX_PARALLEL_BRANCHES * MAX_CHILD_
 pub(crate) const MAX_BATCHED_READS: usize = MAX_FANOUT_CHILDREN;
 
 impl PostgresCheckpointer {
+    #[cfg(test)]
+    pub(in crate::state) fn child_authority_for_test(
+        &self,
+        thread_id: String,
+    ) -> Result<CheckpointWriterAuthority, PostgresCheckpointError> {
+        self.scope.authority.for_thread(thread_id)
+    }
+
+    #[cfg(test)]
+    pub(in crate::state) async fn activate_children_for_test(
+        &self,
+        authorities: Vec<CheckpointWriterAuthority>,
+    ) -> Result<Vec<Self>, PostgresCheckpointError> {
+        self.activate_children(authorities).await
+    }
+
     /// Activate every child writer in one transaction, in request order.
     /// Every authority must be this writer's claim on a distinct child thread.
     pub(super) async fn activate_children(
@@ -67,6 +83,10 @@ impl PostgresCheckpointer {
             .ensure_current()
             .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
         let mut transaction = begin_transaction(&self.pool).await?;
+        // Lock order: `run_root_thread_id` (FOR UPDATE) -> sorted child rows.
+        // Exclusive locking on the root row serializes concurrent sibling
+        // activations so two callers at 128 threads cannot both pass the
+        // MAX_CHILD_THREADS check and insert a 130th thread.
         let root_writer = sqlx::query_scalar::<_, String>(
             r"
 SELECT writer_claim_id
@@ -78,7 +98,7 @@ WHERE tenant_id = $1
   AND checkpoint_family = $5
   AND definition_digest = $6
   AND thread_id = $7
-FOR SHARE
+FOR UPDATE
             ",
         )
         .bind(&parent.tenant_id)
@@ -95,32 +115,74 @@ FOR SHARE
         if root_writer.as_deref() != Some(parent.claim_id.as_str()) {
             return Err(PostgresCheckpointError::WriterNotCurrent);
         }
-        let activated = sqlx::query_scalar::<_, String>(
+        // Executed strictly after the root FOR UPDATE lock acquires, so under
+        // READ COMMITTED this statement observes a fresh snapshot including any
+        // prior sibling activation's committed rows while keeping the batch at
+        // 4 round trips. Scoped strictly to `run_root_thread_id` (indexed by
+        // `agent_graph_checkpoint_writers_run_root_idx`, migration 0021) so
+        // cross-execution continuations count accurately without scanning
+        // unrelated runs. Auxiliary writers (`n1:`, `d1:`, `/pt1=ledger`) are
+        // excluded 1:1 with `is_auxiliary_graph_thread` and `RunFanoutBudget`.
+        let max_threads = i64::try_from(MAX_CHILD_THREADS).unwrap_or(129);
+        let rows = sqlx::query_as::<_, (bool, Option<String>)>(
             r"
-INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
-    tenant_id, resource_project_id, projection_project_id, capability_id,
-    checkpoint_family, definition_digest, thread_id, writer_claim_id,
-    writer_execution_id, writer_generation, writer_claim_attempt,
-    writer_lease_epoch, writer_claimed_at
+WITH counts AS (
+    SELECT
+        count(*)::bigint AS total_count,
+        count(*) FILTER (WHERE thread_id = ANY($7::text[]))::bigint AS already_present
+    FROM elitea_runtime.agent_graph_checkpoint_writers
+    WHERE tenant_id = $1
+      AND resource_project_id = $2
+      AND projection_project_id = $3
+      AND capability_id = $4
+      AND checkpoint_family = $5
+      AND definition_digest = $6
+      AND run_root_thread_id = $14
+      AND NOT (starts_with(thread_id, 'n1:') OR starts_with(thread_id, 'd1:') OR right(thread_id, 11) = '/pt1=ledger')
+),
+requested AS (
+    SELECT count(*)::bigint AS req_count
+    FROM unnest($7::text[]) AS child(thread_id)
+    WHERE NOT (starts_with(child.thread_id, 'n1:') OR starts_with(child.thread_id, 'd1:') OR right(child.thread_id, 11) = '/pt1=ledger')
+),
+budget AS (
+    SELECT
+        GREATEST(requested.req_count - counts.already_present, 0) = 0
+        OR (counts.total_count + GREATEST(requested.req_count - counts.already_present, 0)) <= $15 AS allowed
+    FROM counts CROSS JOIN requested
+),
+inserted AS (
+    INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id, run_root_thread_id,
+        writer_claim_id, writer_execution_id, writer_generation,
+        writer_claim_attempt, writer_lease_epoch, writer_claimed_at
+    )
+    SELECT $1, $2, $3, $4, $5, $6, child.thread_id, $14, $8, $9, $10, $11, $12, $13
+    FROM unnest($7::text[]) WITH ORDINALITY AS child(thread_id, position)
+    CROSS JOIN budget
+    WHERE budget.allowed
+    ORDER BY child.position
+    ON CONFLICT (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id
+    )
+    DO UPDATE SET
+        run_root_thread_id = COALESCE(writer.run_root_thread_id, EXCLUDED.run_root_thread_id),
+        writer_claim_id = EXCLUDED.writer_claim_id,
+        writer_execution_id = EXCLUDED.writer_execution_id,
+        writer_generation = EXCLUDED.writer_generation,
+        writer_claim_attempt = EXCLUDED.writer_claim_attempt,
+        writer_lease_epoch = EXCLUDED.writer_lease_epoch,
+        writer_claimed_at = EXCLUDED.writer_claimed_at,
+        activated_at = clock_timestamp()
+    WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
+       OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
+    RETURNING thread_id
 )
-SELECT $1, $2, $3, $4, $5, $6, child.thread_id, $8, $9, $10, $11, $12, $13
-FROM unnest($7::text[]) WITH ORDINALITY AS child(thread_id, position)
-ORDER BY child.position
-ON CONFLICT (
-    tenant_id, resource_project_id, projection_project_id, capability_id,
-    checkpoint_family, definition_digest, thread_id
-)
-DO UPDATE SET
-    writer_claim_id = EXCLUDED.writer_claim_id,
-    writer_execution_id = EXCLUDED.writer_execution_id,
-    writer_generation = EXCLUDED.writer_generation,
-    writer_claim_attempt = EXCLUDED.writer_claim_attempt,
-    writer_lease_epoch = EXCLUDED.writer_lease_epoch,
-    writer_claimed_at = EXCLUDED.writer_claimed_at,
-    activated_at = clock_timestamp()
-WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
-   OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
-RETURNING thread_id
+SELECT budget.allowed, inserted.thread_id
+FROM budget
+LEFT JOIN inserted ON TRUE
             ",
         )
         .bind(&parent.tenant_id)
@@ -136,12 +198,23 @@ RETURNING thread_id
         .bind(parent.claim_attempt)
         .bind(parent.lease_epoch)
         .bind(parent.claim_started_at)
+        .bind(&self.run_root_thread_id)
+        .bind(max_threads)
         .fetch_all(&mut *transaction)
         .await
         .map_err(storage_error)?;
         note_round_trip();
+        if rows.iter().any(|(allowed, _)| !allowed) {
+            return Err(PostgresCheckpointError::ResourceExhausted(
+                "the run's child thread limit is exceeded",
+            ));
+        }
+        let activated = rows
+            .into_iter()
+            .filter_map(|(_, thread_id)| thread_id)
+            .collect::<BTreeSet<_>>();
         // A row a newer claim owns is not returned: this claim is superseded.
-        if activated.into_iter().collect::<BTreeSet<_>>() != threads.iter().cloned().collect() {
+        if activated != threads.iter().cloned().collect() {
             return Err(PostgresCheckpointError::WriterNotCurrent);
         }
         self.commit_current(transaction).await?;

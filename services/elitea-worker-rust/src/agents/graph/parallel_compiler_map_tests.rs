@@ -47,6 +47,7 @@ fn factory(items: usize) -> CompilerParallelBranches {
         node_settings: std::collections::BTreeMap::new(),
         execution_id: None,
         execution_deadline: None,
+        run_budget: Arc::default(),
         events: None,
         root_session: None,
         delegated_servers: Arc::default(),
