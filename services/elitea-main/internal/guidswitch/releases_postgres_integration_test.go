@@ -47,7 +47,7 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_
 INSERT INTO elitea_lifecycle.agent_automatic_actions (project_id, application_id, kind, rule, stage, proposal_id, status, evidence, evidence_digest) VALUES
   (1, 1, 'auto_hire', 'r_hire', NULL, 1, 'applied', '{"proposal_id": 1, "proposer_application_id": 2, "owner_id": 1}', repeat('c', 64)),
   (1, 2, 'auto_hire', 'r_hire', NULL, NULL, 'applied', '{"source": "marketplace_listing", "workforce_proposal_id": 1}', repeat('d', 64)),
-  (1, 1, 'auto_dismiss', 'r_demote', 'demote', 1, 'applied', '{}', repeat('e', 64));
+  (1, 1, 'auto_dismiss', 'r_demote', 'watch', 1, 'applied', '{}', repeat('e', 64));
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hire_proposal_id, certified_release_id, retire_snapshot) VALUES
   (1, 1, 1, 12, '{"published_versions": [{"id": 1, "status": "published"}], "withdrawn_releases": [11, 12, 77], "head_release_id": 12,
                   "rosters": [{"conversation_id": 1, "participant_id": 1}], "teams": [{"team_id": 2, "version_id": 1}],
