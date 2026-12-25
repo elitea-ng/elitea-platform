@@ -163,6 +163,7 @@
         "scripts/go/**",
         "scripts/ci/go-test-shards.mjs",
         "scripts/ci/go-test-shards.test.mjs",
+        "scripts/ci/env-drift-check.test.mjs",
         "scripts/contract/check_compiled_snapshots_postgres.sh",
         "scripts/contract/generate_proto.sh",
         "scripts/coverage/**",

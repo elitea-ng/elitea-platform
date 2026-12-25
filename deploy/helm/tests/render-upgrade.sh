@@ -337,7 +337,7 @@ check(penv["ELITEA_UPGRADE_WINDOW_MAX_SECONDS"]["value"] == "14400", "window def
 check(penv["ELITEA_UPGRADE_DRAIN_RUNS_SECONDS"]["value"] == "600", "drain default")
 check(penv["ELITEA_UPGRADE_KEEP_DAYS"]["value"] == "14", "keep days default")
 check(penv["ELITEA_UPGRADE_RELEASE"]["value"] == "elitea", "release name")
-check(penv["ELITEA_UPGRADE_NAMESPACE"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.namespace", "namespace is not the pod's")
+check(penv["ELITEA_UPGRADE_LAST_STOP"]["value"] == "elitea-main,elitea-scheduler,elitea-pgbouncer", f"the workloads that stop last: {penv['ELITEA_UPGRADE_LAST_STOP']}")
 
 # ── the size of the pod: not the DDL-only migrate Job's ──────────────────
 res = next(c for c in pod_spec(job)["containers"] if c["name"] == "elitea-upgrade")["resources"]
