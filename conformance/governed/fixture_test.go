@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,35 +90,14 @@ func (w *world) markSensitiveTools(ctx context.Context, t *testing.T) {
 
 func (w *world) p() string { return w.cfg.Project }
 
-// idOf reads an id the API returned as the string a path takes: a GUID
-// arrives as a string, a conversation or version row as a JSON number.
+// idOf reads an id the API returned: a GUID, which is a JSON string.
 func idOf(t *testing.T, object map[string]any, key string) string {
 	t.Helper()
-	switch value := object[key].(type) {
-	case float64:
-		return strconv.FormatInt(int64(value), 10)
-	case string:
-		if value != "" {
-			return value
-		}
+	id, _ := object[key].(string)
+	if id == "" {
+		t.Fatalf("no %q in %v", key, object)
 	}
-	t.Fatalf("no %q in %v", key, object)
-	return ""
-}
-
-// numOf reads a row number (a participant id), which stays an integer.
-func numOf(t *testing.T, object map[string]any, key string) int64 {
-	t.Helper()
-	switch value := object[key].(type) {
-	case float64:
-		return int64(value)
-	case string:
-		if id, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return id
-		}
-	}
-	t.Fatalf("no numeric %q in %v", key, object)
-	return 0
+	return id
 }
 
 func textOf(t *testing.T, object map[string]any, key string) string {
@@ -312,7 +290,7 @@ func (w *world) migrateReferences(ctx context.Context, t *testing.T, toolkitID s
 	// --operator names the stager, so the CLI takes it only with --apply.
 	args := []string{"credential-governance", "migrate-references", "--project", w.p(), "--json"}
 	if apply {
-		args = append(args, "--apply", "--operator", strconv.FormatInt(w.admin.UserID, 10))
+		args = append(args, "--apply", "--operator", w.admin.UserID)
 	}
 	args = append(args, extra...)
 	out, stderr, err := w.cfg.mainCLI(ctx, args...)
@@ -539,7 +517,7 @@ func (w *world) converse(ctx context.Context, t *testing.T, as *persona, fixture
 		participant, _ := raw.(map[string]any)
 		meta, _ := participant["entity_meta"].(map[string]any)
 		if participant["entity_name"] == "application" && meta != nil && idOf(t, meta, "id") == fixture.ApplicationID {
-			fixture.ParticipantID = numOf(t, participant, "id")
+			fixture.ParticipantID = idOf(t, participant, "id")
 			return fixture
 		}
 	}
