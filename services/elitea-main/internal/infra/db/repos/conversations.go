@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -2450,7 +2449,7 @@ func (r *ConversationsRepo) readMessageFeedbackSummary(ctx context.Context, s, m
 // never had" is not a meaningful zero.
 func (r *ConversationsRepo) GetMessageFeedback(ctx context.Context, projectID, messageUUID, userID string) (conversations.MessageFeedbackSummary, error) {
 	s := schema(projectID)
-	if _, err := uuid.Parse(messageUUID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return conversations.MessageFeedbackSummary{}, apierr.NotFound("message not found")
 	}
 	exists, err := r.messageGroupExists(ctx, s, messageUUID)
@@ -2471,7 +2470,7 @@ func (r *ConversationsRepo) GetMessageFeedback(ctx context.Context, projectID, m
 // request): both upserts land, in commit order, and neither can duplicate.
 func (r *ConversationsRepo) SetMessageFeedback(ctx context.Context, projectID, messageUUID, userID string, rating int, comment string) (conversations.MessageFeedbackSummary, error) {
 	s := schema(projectID)
-	if _, err := uuid.Parse(messageUUID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return conversations.MessageFeedbackSummary{}, apierr.NotFound("message not found")
 	}
 	exists, err := r.messageGroupExists(ctx, s, messageUUID)
@@ -2500,7 +2499,7 @@ func (r *ConversationsRepo) SetMessageFeedback(ctx context.Context, projectID, m
 // unchanged, matching DELETE's usual idempotent shape.
 func (r *ConversationsRepo) DeleteMessageFeedback(ctx context.Context, projectID, messageUUID, userID string) (conversations.MessageFeedbackSummary, error) {
 	s := schema(projectID)
-	if _, err := uuid.Parse(messageUUID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return conversations.MessageFeedbackSummary{}, apierr.NotFound("message not found")
 	}
 
@@ -2829,7 +2828,7 @@ func (r *ConversationsRepo) DeleteMessages(ctx context.Context, projectID, conve
 func (r *ConversationsRepo) DeleteMessage(ctx context.Context, projectID, groupUID, userID string) (conversations.DeleteMessageResult, error) {
 	s := schema(projectID)
 	var result conversations.DeleteMessageResult
-	if _, err := uuid.Parse(groupUID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](groupUID); !ok {
 		return result, apierr.NotFound("message not found")
 	}
 

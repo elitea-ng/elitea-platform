@@ -391,6 +391,16 @@ func TestMandatesRoundTripAndApproverCheck(t *testing.T) {
 		require.Len(t, byBinding, count, spelling)
 	}
 
+	// A mandate is read by its canonical GUID only: upper case and anything that is
+	// not a GUID is "not found", never a database error.
+	got, err := mandates.Get(ctx, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, created.ID, got.ID)
+	for _, spelling := range []string{strings.ToUpper(created.ID), "7", "not-a-guid"} {
+		_, err = mandates.Get(ctx, spelling)
+		require.ErrorIs(t, err, mandate.ErrMandateNotFound, spelling)
+	}
+
 	// An autonomous mandate naming a user is refused by the table as well.
 	_, err = pool.Exec(ctx, `UPDATE elitea_identity.mandates SET subject_user_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1::uuid`, created.ID)
 	require.Error(t, err)

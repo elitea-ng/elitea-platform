@@ -162,3 +162,16 @@ func TestForkedFromNamesTheModeAndTheCut(t *testing.T) {
 		t.Fatalf("a numbered fork marker is shown: %v", got)
 	}
 }
+
+// The cut of a stored marker is the GUID of a message. A stored value that is not
+// its canonical text (upper case, a number) is left out of the answer.
+func TestForkMarkerOptionsShowsACutThatIsACanonicalGUIDOnly(t *testing.T) {
+	cut := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
+	for spelling, shown := range map[string]bool{cut: true, strings.ToUpper(cut): false, "7": false, "not-a-guid": false} {
+		out := map[string]any{}
+		forkMarkerOptions(map[string]any{"mode": "rewind", "cut_message_uuid": spelling}, out)
+		if _, got := out["cut_message_uuid"]; got != shown {
+			t.Errorf("cut_message_uuid %q shown = %v, want %v", spelling, got, shown)
+		}
+	}
+}

@@ -836,19 +836,6 @@ func (expiration *tokenExpiration) resolve(now time.Time) (*time.Time, error) {
 }
 
 func validTokenUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index, char := range value {
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if char != '-' {
-				return false
-			}
-			continue
-		}
-		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
-			return false
-		}
-	}
-	return true
+	_, ok := objectids.Param[objectids.TokenID](value)
+	return ok
 }
