@@ -131,7 +131,10 @@ describe('useManualValidateApplicationVersion', () => {
         application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
-        tools: [{ id: '00000002-0000-4000-8001-000000000000', type: 'toolkit', settings: { available_tools: ['a', 'b'] } }],
+        tools: [
+          { id: '00000002-0000-4000-8001-000000000000', type: 'toolkit', settings: { available_tools: ['other'] } },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'toolkit', settings: { available_tools: ['a', 'b'] } },
+        ],
       }),
     );
     const { result } = renderHookWithProviders(() =>

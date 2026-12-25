@@ -124,7 +124,7 @@ function resolveManualValidateOutcome(
   toolId: string | undefined,
 ): ManualValidateOutcome {
   if (dirty && toolId !== undefined) {
-    const availableTools = detailTools.find((tool) => tool.id !== toolId)?.settings?.available_tools ?? [];
+    const availableTools = detailTools.find((tool) => tool.id === toolId)?.settings?.available_tools ?? [];
     return { kind: 'availableToolsPatch', toolId, availableTools };
   }
   return { kind: 'toolsReplacement', tools: detailTools };
