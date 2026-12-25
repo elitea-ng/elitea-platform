@@ -92,7 +92,9 @@ func TestSwitchOfTheIdsInsideDocuments(t *testing.T) {
 	listing, proposal := of("elitea_marketplace.listings")[0], of("elitea_lifecycle.agent_proposals")[0]
 	otherApp := of("p_2.applications")[0]
 
-	runTheSwitch(t, pool, guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{}), guidswitch.RuntimeAfterSteps())
+	// The digest steps lift the guard of the frozen releases, as in the upgrade.
+	digestsBefore, digestsAfter := guidswitch.DigestSteps(guidswitch.DigestReaders{Old: guidswitch.LegacyVersionReader(pool)})
+	runTheSwitch(t, pool, append(guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{}), digestsBefore), append(guidswitch.RuntimeAfterSteps(), digestsAfter))
 	p1 := schemaOf(t, projects[0])
 
 	// The grants. The agent 1 is the callee of the lower grant, 2 of the upper one.
