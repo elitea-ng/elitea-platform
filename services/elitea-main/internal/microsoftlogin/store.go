@@ -43,7 +43,7 @@ func (s *Service) insertState(ctx context.Context, digest [32]byte, b binding, s
 		return fmt.Errorf("microsoftlogin: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea/microsoft-login/user/' || ($1::bigint)::text, 0))`, b.userID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea/microsoft-login/user/' || ($1::uuid)::text, 0))`, b.userID); err != nil {
 		return fmt.Errorf("microsoftlogin: lock the person's sign-ins: %w", err)
 	}
 	var live int
@@ -116,7 +116,7 @@ RETURNING user_id, tenant_project_id, credential_id::text, credential_type, app_
 // handoffRow is a parked sign-in result.
 type handoffRow struct {
 	stateDigest     [32]byte
-	userID          int64
+	userID          objectids.UserID
 	projectID       objectids.ProjectID
 	credentialID    string
 	credType        string
@@ -169,7 +169,7 @@ VALUES ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 
 // the project with the state and the verifier's challenge, and the row has not
 // expired. The attempt that matches is the single use; one that does not match
 // leaves the row alone.
-func (s *Service) takeHandoff(ctx context.Context, digest, stateDigest [32]byte, userID int64, projectID objectids.ProjectID, challenge string, now time.Time) (handoffRow, error) {
+func (s *Service) takeHandoff(ctx context.Context, digest, stateDigest [32]byte, userID objectids.UserID, projectID objectids.ProjectID, challenge string, now time.Time) (handoffRow, error) {
 	row := handoffRow{}
 	var state []byte
 	var rowChallenge *string

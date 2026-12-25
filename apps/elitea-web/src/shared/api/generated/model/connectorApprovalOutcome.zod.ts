@@ -46,7 +46,7 @@ import { ConnectorRequest } from "./connectorRequest.zod";
 export const ConnectorApprovalOutcome = zod.object({
   request: ConnectorRequest,
   granted_projects: zod
-    .array(zod.int())
+    .array(zod.uuid())
     .describe(
       "The projects granted the toolkit type; empty for a platform-wide approval.",
     ),

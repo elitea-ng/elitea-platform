@@ -23,7 +23,7 @@ describe('useUpdateConversationTimestamp', () => {
     server.use(
       http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ id: 1 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000' });
       }),
     );
     const { result } = renderHook(() => useUpdateConversationTimestamp('00000007-0000-4000-8001-000000000000'));
@@ -32,7 +32,7 @@ describe('useUpdateConversationTimestamp', () => {
   });
 
   it('is a no-op when conversationId is missing', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1 })));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000' })));
     const { result } = renderHook(() => useUpdateConversationTimestamp('00000007-0000-4000-8001-000000000000'));
     await expect(act(async () => result.current.updateConversationTimestamp(undefined))).resolves.toBeUndefined();
   });

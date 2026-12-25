@@ -45,13 +45,13 @@ import { EvalRunSnapshot } from "./evalRunSnapshot.zod";
 import { EvalRunSummary } from "./evalRunSummary.zod";
 
 export const EvalRun = zod.object({
-  id: zod.string(),
+  id: zod.uuid(),
   uuid: zod.string().optional(),
-  dataset_id: zod.string(),
+  dataset_id: zod.uuid(),
   application_id: zod.uuid().nullish(),
   application_version_id: zod.uuid().nullish(),
   trigger_type: zod.enum(["on_demand", "offline_batch"]).optional(),
-  created_by: zod.int().nullish(),
+  created_by: zod.uuid().nullish(),
   status: zod.enum(["created", "running", "finished", "errored", "cancelled"]),
   execution_mode: zod
     .enum(["predict_blocking", "runtime_plane"])

@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -55,11 +54,11 @@ type TeamSource struct {
 
 // TeamMemberRef is one member as a team version stores it.
 type TeamMemberRef struct {
-	Position  int                `json:"position"`
-	ListingID int64              `json:"listing_id"`
-	VersionID objectids.ObjectID `json:"version_id,omitzero"`
-	Name      string             `json:"name"`
-	Digest    string             `json:"digest"`
+	Position  int                 `json:"position"`
+	ListingID objectids.ListingID `json:"listing_id"`
+	VersionID objectids.ObjectID  `json:"version_id,omitzero"`
+	Name      string              `json:"name"`
+	Digest    string              `json:"digest"`
 }
 
 // UnmarshalJSON reads a stored member. A team published before the switch to
@@ -68,11 +67,11 @@ type TeamMemberRef struct {
 // stored name, like a purged snapshot.
 func (r *TeamMemberRef) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Position  int             `json:"position"`
-		ListingID int64           `json:"listing_id"`
-		VersionID json.RawMessage `json:"version_id"`
-		Name      string          `json:"name"`
-		Digest    string          `json:"digest"`
+		Position  int                 `json:"position"`
+		ListingID objectids.ListingID `json:"listing_id"`
+		VersionID json.RawMessage     `json:"version_id"`
+		Name      string              `json:"name"`
+		Digest    string              `json:"digest"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -132,7 +131,7 @@ func ParseTeamDefinition(raw json.RawMessage) (TeamDefinition, error) {
 // memberListing finds the listed agent listing of a member and its current
 // version: the newest that is neither yanked nor withdrawn.
 func memberListing(ctx context.Context, db DB, member TeamMemberSource, publicProjectID objectids.ProjectID) (StoredVersion, bool, error) {
-	var listingID int64
+	var listingID objectids.ListingID
 	var versionID objectids.ObjectID
 	err := db.QueryRow(ctx, `
 SELECT l.id, cv.version_id
@@ -144,7 +143,7 @@ JOIN LATERAL (
 ) AS cv ON true
 WHERE l.kind = 'agent' AND l.state = 'listed'
   AND ((l.source_project_id = $1 AND l.source_entity_id = $2) OR ($1 = $3 AND l.entity_id = $2))
-ORDER BY (l.source_project_id = $1 AND l.source_entity_id = $2) DESC, l.id
+ORDER BY (l.source_project_id = $1 AND l.source_entity_id = $2) DESC, l.seq
 LIMIT 1`, member.ProjectID, member.ApplicationID, publicProjectID).Scan(&listingID, &versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StoredVersion{}, false, nil
@@ -272,7 +271,7 @@ type TeamDetailJSON struct {
 
 // ReusableInstall is the project's live installed agent of a listing version:
 // what a team install reuses. found is false when the project has none.
-func ReusableInstall(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64, versionID objectids.ObjectID) (objectids.ApplicationID, bool, error) {
+func ReusableInstall(ctx context.Context, db DB, projectID objectids.ProjectID, listingID objectids.ListingID, versionID objectids.ObjectID) (objectids.ApplicationID, bool, error) {
 	var entityID objectids.ApplicationID
 	err := db.QueryRow(ctx, `
 SELECT entity_id FROM elitea_marketplace.installs
@@ -288,7 +287,7 @@ ORDER BY created_at, entity_id LIMIT 1`, projectID, listingID, versionID).Scan(&
 	return entityID, true, nil
 }
 
-func fillTeamDetail(ctx context.Context, db DB, listingID int64, projectID objectids.ProjectID, detail *Detail) error {
+func fillTeamDetail(ctx context.Context, db DB, listingID objectids.ListingID, projectID objectids.ProjectID, detail *Detail) error {
 	var definition []byte
 	var versionID objectids.ObjectID
 	err := db.QueryRow(ctx, `
@@ -324,7 +323,7 @@ ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&versionID
 
 func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID objectids.ProjectID) (TeamMemberJSON, error) {
 	member := TeamMemberJSON{
-		Position: ref.Position, ListingID: strconv.FormatInt(ref.ListingID, 10),
+		Position: ref.Position, ListingID: ref.ListingID.String(),
 		VersionID: versionText(ref.VersionID), Name: ref.Name,
 		Requirements: Requirements{Items: []Requirement{}},
 	}

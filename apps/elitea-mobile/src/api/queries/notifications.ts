@@ -9,7 +9,7 @@ import { offlineStore } from '@/db/offlineStore';
 import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { offlineNotifications, offlineUnseenCount, readWithFallback } from '@/sync/offlineReads';
-import { type ObjectId, projectOrPlatformIdSchema, requireId } from '@/api/ids';
+import { isObjectId, objectIdSchema, type ObjectId, projectOrPlatformIdSchema, requireId } from '@/api/ids';
 
 export type Notification = components['schemas']['Notification'];
 
@@ -70,7 +70,7 @@ export async function markAllSeen(projectId: ObjectId, client: ApiClient = sessi
 }
 
 /** Marks one notification seen (`markNotificationSeen`); true when the server accepted it. */
-export async function markSeen(projectId: ObjectId, notificationId: number, client: ApiClient = sessionApiClient()): Promise<boolean> {
+export async function markSeen(projectId: ObjectId, notificationId: ObjectId, client: ApiClient = sessionApiClient()): Promise<boolean> {
   const { response } = await client.PUT('/notifications/notification/prompt_lib/{project_id}/{notification_id}', {
     params: { path: { project_id: projectId, notification_id: notificationId } },
   });
@@ -88,8 +88,8 @@ const NOT_FOUND_TEXT = /not found/i;
  * is not found", the answer for an id that is not, or no longer, the caller's).
  * Throws an ApiError otherwise (no answer, 403, 5xx): the row stays.
  */
-export async function deleteNotification(projectId: ObjectId, notificationId: number, client: ApiClient = sessionApiClient()): Promise<true> {
-  if (!Number.isSafeInteger(notificationId) || notificationId <= 0) throw new Error('invalid notification id');
+export async function deleteNotification(projectId: ObjectId, notificationId: ObjectId, client: ApiClient = sessionApiClient()): Promise<true> {
+  if (!isObjectId(notificationId)) throw new Error('invalid notification id');
   const { error, response } = await client.DELETE('/notifications/notification/prompt_lib/{project_id}/{notification_id}', {
     params: { path: { project_id: projectId, notification_id: notificationId } },
   });
@@ -101,7 +101,7 @@ export async function deleteNotification(projectId: ObjectId, notificationId: nu
 }
 
 /** Removes a dismissed row from the offline copy at once (its tombstone would do it on the next sync). */
-export async function forgetNotification(db: Db | null, projectId: ObjectId, notificationId: number): Promise<void> {
+export async function forgetNotification(db: Db | null, projectId: ObjectId, notificationId: ObjectId): Promise<void> {
   if (db === null) return;
   await db.run('DELETE FROM notifications WHERE project_id = ? AND id = ?', [projectId, notificationId]);
 }
@@ -112,7 +112,7 @@ export async function forgetNotification(db: Db | null, projectId: ObjectId, not
  * in flight is cancelled first: the server may have answered it before the
  * delete, and landing after this edit it would put the row back.
  */
-export async function dropFromCache(queryClient: QueryClient, projectId: ObjectId, notificationId: number): Promise<void> {
+export async function dropFromCache(queryClient: QueryClient, projectId: ObjectId, notificationId: ObjectId): Promise<void> {
   await queryClient.cancelQueries({ queryKey: [...queryKeys.notifications(projectId), 'list'] });
   queryClient.setQueriesData<Notification[]>({ queryKey: [...queryKeys.notifications(projectId), 'list'] }, (rows) =>
     Array.isArray(rows) ? rows.filter((row) => row.id !== notificationId) : rows,
@@ -126,7 +126,7 @@ export async function dropFromCache(queryClient: QueryClient, projectId: ObjectI
  */
 export function useDismissNotification(projectId: ObjectId | null) {
   const queryClient = useQueryClient();
-  return async (notificationId: number): Promise<boolean> => {
+  return async (notificationId: ObjectId): Promise<boolean> => {
     if (projectId === null) return false;
     try {
       await deleteNotification(projectId, notificationId);
@@ -168,7 +168,7 @@ export function useInvalidateNotifications(projectId: ObjectId | null) {
 
 /** A pushed notification frame (`notifications_notify`), validated at the boundary. */
 export const NotificationFrameSchema = z.looseObject({
-  id: z.number().int().positive(),
+  id: objectIdSchema,
   uuid: z.string().min(1).max(64),
   is_seen: z.boolean(),
   // null is a platform notification that names no project (client contract 2.0).

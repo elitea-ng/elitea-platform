@@ -104,9 +104,9 @@ var (
 
 // Response is one stored response.
 type Response struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Kind           string
-	TargetUserID   int64
+	TargetUserID   objectids.UserID
 	Cause          string
 	RuleID         string
 	CauseEventID   string
@@ -132,7 +132,7 @@ type ManualStart struct {
 	// SignalEventID is the signal the operator acted on.
 	SignalEventID string
 	Kind          string
-	OperatorID    int64
+	OperatorID    objectids.UserID
 	// Binding carries the optional bounds; out of bounds is ErrInvalid.
 	Binding rules.ResponseBinding
 }

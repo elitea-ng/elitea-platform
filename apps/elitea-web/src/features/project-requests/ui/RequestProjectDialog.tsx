@@ -52,6 +52,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { InputBase } from '@/shared/ui/InputBase';
+import { ShortIds } from '@/shared/ui/IdText';
 
 export interface RequestProjectDialogProps {
   readonly open: boolean;
@@ -186,7 +187,7 @@ function RequestProjectHistory({ rows }: { rows: readonly ModerationRequestRow[]
             )}
             {row.status === 'approved' && row.created_project_id !== undefined && (
               <Typography variant="bodySmall" color="success.main">
-                {t('features.projectRequests.history.projectId', 'Project #{{id}} is ready', { id: row.created_project_id })}
+                <ShortIds text={t('features.projectRequests.history.projectId', 'Project #{{id}} is ready', { id: row.created_project_id })} />
               </Typography>
             )}
           </Box>

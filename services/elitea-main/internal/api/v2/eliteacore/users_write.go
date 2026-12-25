@@ -48,17 +48,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"log/slog"
 	"net/http"
 	"net/mail"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -173,7 +173,7 @@ func (h *Handler) userWriteContext(w http.ResponseWriter, r *http.Request, mode 
 // did less than it said).
 func (h *Handler) resolveProjectRoleIDs(
 	r *http.Request, projectID objectids.ProjectID, names []string,
-) (ids []int, unknown []string, err error) {
+) (ids []objectids.RoleID, unknown []string, err error) {
 	rows, err := h.pool.Query(r.Context(),
 		`SELECT id, name FROM auth_core__project_role WHERE project_id = $1`, projectID)
 	if err != nil {
@@ -181,9 +181,9 @@ func (h *Handler) resolveProjectRoleIDs(
 	}
 	defer rows.Close()
 
-	byName := make(map[string]int)
+	byName := make(map[string]objectids.RoleID)
 	for rows.Next() {
-		var id int
+		var id objectids.RoleID
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, nil, err
@@ -194,7 +194,7 @@ func (h *Handler) resolveProjectRoleIDs(
 		return nil, nil, err
 	}
 
-	seen := make(map[int]struct{}, len(names))
+	seen := make(map[objectids.RoleID]struct{}, len(names))
 	for _, name := range names {
 		trimmed := strings.TrimSpace(name)
 		id, ok := byName[trimmed]
@@ -314,7 +314,7 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 	results := make([]inviteResult, 0, len(body.Emails))
 	hasErrors := false
 	// The people this request made members, told once the loop is done.
-	var added []int64
+	var added []objectids.UserID
 
 	for _, raw := range body.Emails {
 		email := normalizeEmail(raw)
@@ -349,14 +349,14 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 			})
 		default:
 			if provisional == nil {
-				added = append(added, int64(userID))
+				added = append(added, userID)
 			}
 			delivered := h.deliverProjectInvitation(r, projectID, email)
 			results = append(results, inviteResult{
 				Msg:                 fmt.Sprintf("user %s added to project %s", email, projectID),
 				Status:              "ok",
 				Email:               email,
-				ID:                  strconv.Itoa(userID),
+				ID:                  userID.String(),
 				InvitationDelivered: delivered,
 				Provisional:         provisional != nil,
 				Outcome:             inviteOutcomeInvited,
@@ -409,13 +409,13 @@ func (h *Handler) deliverProjectInvitation(r *http.Request, projectID objectids.
 // provisional grants of the caller's elevation, not rows of
 // auth_core__project_user_role.
 func (h *Handler) inviteOne(
-	r *http.Request, projectID objectids.ProjectID, email string, roleIDs []int, mode string, bulk bool,
+	r *http.Request, projectID objectids.ProjectID, email string, roleIDs []objectids.RoleID, mode string, bulk bool,
 	provisional *adminaccess.Caller,
-) (userID int, alreadyMember bool, err error) {
+) (userID objectids.UserID, alreadyMember bool, err error) {
 	ctx := r.Context()
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -427,30 +427,30 @@ func (h *Handler) inviteOne(
 		if err := tx.QueryRow(ctx,
 			`SELECT COUNT(*) FROM auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
 			projectID, userID).Scan(&existing); err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 		if existing > 0 {
 			return userID, true, nil
 		}
 	case errors.Is(err, pgx.ErrNoRows):
 		if err := tx.QueryRow(ctx,
-			`INSERT INTO auth_core__user (email, name) VALUES ($1, '') RETURNING id`,
-			email).Scan(&userID); err != nil {
-			return 0, false, err
+			`INSERT INTO auth_core__user (id, email, name) VALUES ($1, $2, '') RETURNING id`,
+			objectids.New[objectids.UserID](), email).Scan(&userID); err != nil {
+			return objectids.UserID{}, false, err
 		}
 	default:
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 
 	// Not a member until now: the person held no role in the project.
-	membership, err := beginCentralMembership(ctx, tx, mode, projectID, []int{userID}, bulk)
+	membership, err := beginCentralMembership(ctx, tx, mode, projectID, []objectids.UserID{userID}, bulk)
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	if provisional != nil {
-		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, int64(userID),
+		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, userID,
 			roleIDs, time.Now()); err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 		membership.gave(*provisional, userID, roleIDs)
 	} else {
@@ -459,16 +459,16 @@ func (h *Handler) inviteOne(
 				`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 				 VALUES ($1, $2, $3) ON CONFLICT (project_id, user_id, role_id) DO NOTHING`,
 				projectID, userID, roleID); err != nil {
-				return 0, false, err
+				return objectids.UserID{}, false, err
 			}
 		}
 	}
-	if err := h.appendChanges(ctx, tx, r, membership, []int{userID}); err != nil {
-		return 0, false, err
+	if err := h.appendChanges(ctx, tx, r, membership, []objectids.UserID{userID}); err != nil {
+		return objectids.UserID{}, false, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	return userID, false, nil
 }
@@ -482,17 +482,17 @@ type usersUpdateRequest struct {
 	UserID json.RawMessage `json:"userId"`
 	Legacy json.RawMessage `json:"user_id"`
 	ID     json.RawMessage `json:"id"`
-	IDs    []json.Number   `json:"ids"`
+	IDs    []string        `json:"ids"`
 	Roles  []string        `json:"roles"`
 }
 
-// userIDs flattens every accepted spelling into ints. A raw value may be a
-// number (3), a string ("3"), or the comma-joined string the batch edit sends
-// ("3,4").
-func (req usersUpdateRequest) userIDs() ([]int, error) {
-	ids := make([]int, 0, 2)
-	seen := make(map[int]struct{})
-	add := func(value int) {
+// userIDs flattens every accepted spelling into user GUIDs. A raw value may be
+// a GUID string or the comma-joined string the batch edit sends ("<id>,<id>").
+// A number is no id and is refused.
+func (req usersUpdateRequest) userIDs() ([]objectids.UserID, error) {
+	ids := make([]objectids.UserID, 0, 2)
+	seen := make(map[objectids.UserID]struct{})
+	add := func(value objectids.UserID) {
 		if _, dup := seen[value]; dup {
 			return
 		}
@@ -510,17 +510,17 @@ func (req usersUpdateRequest) userIDs() ([]int, error) {
 			if part == "" {
 				continue
 			}
-			value, err := strconv.Atoi(part)
-			if err != nil || value <= 0 {
-				return nil, fmt.Errorf("user id %q is not a positive integer", part)
+			value, parsed := objectids.Param[objectids.UserID](part)
+			if !parsed {
+				return nil, fmt.Errorf("user id %q is not a user GUID", part)
 			}
 			add(value)
 		}
 	}
-	for _, number := range req.IDs {
-		value, err := strconv.Atoi(number.String())
-		if err != nil || value <= 0 {
-			return nil, fmt.Errorf("user id %q is not a positive integer", number.String())
+	for _, text := range req.IDs {
+		value, parsed := objectids.Param[objectids.UserID](text)
+		if !parsed {
+			return nil, fmt.Errorf("user id %q is not a user GUID", text)
 		}
 		add(value)
 	}
@@ -615,7 +615,7 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
 	}
-	roleIDs = slices.DeleteFunc(roleIDs, func(id int) bool { return slices.Contains(reserved, id) })
+	roleIDs = slices.DeleteFunc(roleIDs, func(id objectids.RoleID) bool { return slices.Contains(reserved, id) })
 	// A request that names only unassignable roles changes nothing a client may
 	// change; like an empty list it is refused, never answered with a no-op.
 	if len(roleIDs) == 0 {
@@ -650,7 +650,7 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 	for _, userID := range userIDs {
 		var err error
 		if elevated {
-			var given []int
+			var given []objectids.RoleID
 			given, err = replaceMemberRolesProvisionally(ctx, tx, caller, projectID, userID, finals[userID])
 			membership.gave(caller, userID, given)
 			provisional = provisional || len(given) > 0
@@ -681,22 +681,22 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 // with the ids comma-joined (`?id[]=3,4`, shared/api/generated/admin/admin.ts's
 // getUserDeleteUrl stringifies the array), while the legacy runtime's own
 // `id[]` may repeat; both are accepted.
-func deleteUserIDs(r *http.Request) ([]int, error) {
+func deleteUserIDs(r *http.Request) ([]objectids.UserID, error) {
 	query := r.URL.Query()
 	raw := append([]string{}, query["id[]"]...)
 	raw = append(raw, query["id"]...)
 
-	ids := make([]int, 0, len(raw))
-	seen := make(map[int]struct{})
+	ids := make([]objectids.UserID, 0, len(raw))
+	seen := make(map[objectids.UserID]struct{})
 	for _, value := range raw {
 		for _, part := range strings.Split(value, ",") {
 			part = strings.TrimSpace(part)
 			if part == "" {
 				continue
 			}
-			parsed, err := strconv.Atoi(part)
-			if err != nil || parsed <= 0 {
-				return nil, fmt.Errorf("user id %q is not a positive integer", part)
+			parsed, ok := objectids.Param[objectids.UserID](part)
+			if !ok {
+				return nil, fmt.Errorf("user id %q is not a user GUID", part)
 			}
 			if _, dup := seen[parsed]; dup {
 				continue
@@ -815,8 +815,8 @@ func (h *Handler) usersDelete(w http.ResponseWriter, r *http.Request, mode strin
 		return
 	}
 	if _, err := tx.Exec(ctx,
-		`DELETE FROM auth_core__project_user_role WHERE project_id = $1 AND user_id = ANY($2)`,
-		projectID, userIDs); err != nil {
+		`DELETE FROM auth_core__project_user_role WHERE project_id = $1 AND user_id = ANY($2::uuid[])`,
+		projectID, objectids.PGs(userIDs)); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove users"})
 		return
 	}
@@ -826,11 +826,7 @@ func (h *Handler) usersDelete(w http.ResponseWriter, r *http.Request, mode strin
 	// transaction (committed or rolled back with the removal) and the
 	// reconciler retries it until the vector store has done it.
 	if h.memoryUsers != nil {
-		ids := make([]int64, len(userIDs))
-		for i, id := range userIDs {
-			ids[i] = int64(id)
-		}
-		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, projectID, ids...); err != nil {
+		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, projectID, userIDs...); err != nil {
 			slog.ErrorContext(ctx, "could not journal the removed users' personal-memory cleanup", "project_id", projectID, "err", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove users"})
 			return

@@ -28,6 +28,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -80,7 +81,7 @@ func archiveRoute(t *testing.T, pool *pgxpool.Pool, method, caller, conversation
 }
 
 type archiveRow struct {
-	by int64
+	by objectids.UserID
 	at time.Time
 }
 
@@ -107,27 +108,31 @@ func readArchive(t *testing.T, pool *pgxpool.Pool, id string) []archiveRow {
 }
 
 // archivedBy reads a list row's `archived_by` as (id, name).
-func archivedBy(t *testing.T, row map[string]any) (int64, string) {
+func archivedBy(t *testing.T, row map[string]any) (objectids.UserID, string) {
 	t.Helper()
 	by, ok := row["archived_by"].(map[string]any)
 	if !ok {
 		t.Fatalf("row %v has no archived_by object", row)
 	}
-	id, _ := by["id"].(float64)
+	text, _ := by["id"].(string)
+	id, err := objectids.ParseUserID(text)
+	if err != nil {
+		t.Fatalf("archived_by id %v: %v", by["id"], err)
+	}
 	name, _ := by["name"].(string)
-	return int64(id), name
+	return id, name
 }
 
 // seedArchiveChats makes user 7's private conversation and a public one
 // user 8 authored, both settled a minute ago. Users 7, 8 and 9 are members.
 func seedArchiveChats(t *testing.T, pool *pgxpool.Pool) (repo *ConversationsRepo, private, public string, privateUUID string) {
 	t.Helper()
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo = NewConversationsRepo(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "hello")
 	private = numericID
 	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&public); err != nil {
+		VALUES (gen_random_uuid(), 'team notes', '00000000-0000-0000-0000-000000000008', false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, time.Minute)
@@ -141,31 +146,31 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	pins := NewCurrentSocialPinsRepository(pool)
 	publicID := public
 
-	if err := pins.Pin(asUser("8"), "00000000-0000-0000-0000-000000000001", "conversation", publicID); err != nil {
+	if err := pins.Pin(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", "conversation", publicID); err != nil {
 		t.Fatalf("Pin: %v", err)
 	}
 	// User 7 archives user 8's public conversation.
-	if code, body := archiveRoute(t, pool, http.MethodPut, "7", publicID); code != http.StatusOK || body != "{\"ok\":true}\n" {
+	if code, body := archiveRoute(t, pool, http.MethodPut, "00000000-0000-0000-0000-000000000007", publicID); code != http.StatusOK || body != "{\"ok\":true}\n" {
 		t.Fatalf("archive answered %d %q, want 200 {\"ok\":true}", code, body)
 	}
 
 	// The membership fixture's users carry the name "Pin user": the row names
 	// the archiver with it.
-	only := mustArchiveList(t, pool, "8", url.Values{"archived": {"only"}})
+	only := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000008", url.Values{"archived": {"only"}})
 	if row := pinSyncRow(only, public); row == nil {
 		t.Fatalf("user 8's archived list = %+v, want the public row", only.Rows)
-	} else if id, name := archivedBy(t, row); id != 7 || name != "Pin user" {
-		t.Fatalf("archived_by = (%d, %q), want (7, \"Pin user\")", id, name)
+	} else if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Pin user" {
+		t.Fatalf("archived_by = (%s, %q), want (7, \"Pin user\")", id, name)
 	}
 	if _, err := pool.Exec(context.Background(), `ALTER TABLE public.auth_core__user ADD COLUMN IF NOT EXISTS name text;
-		INSERT INTO public.auth_core__user (id, name) VALUES (7, 'Alice'), (8, 'Bob'), (9, 'Carol')
+		INSERT INTO public.auth_core__user (id, name) VALUES ('00000000-0000-0000-0000-000000000007', 'Alice'), ('00000000-0000-0000-0000-000000000008', 'Bob'), ('00000000-0000-0000-0000-000000000009', 'Carol')
 		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`); err != nil {
 		t.Fatal(err)
 	}
 
 	// Every member sees the same archive: the default list leaves it out, the
 	// counts agree, and `only` lists it with who, when and its pin.
-	for _, member := range []string{"7", "8", "9"} {
+	for _, member := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000009"} {
 		page := mustArchiveList(t, pool, member, url.Values{})
 		if pinSyncRow(page, public) != nil {
 			t.Fatalf("user %s's default list still has the archived row: %+v", member, page.Rows)
@@ -175,21 +180,21 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 		if only.Total != 1 || len(only.Rows) != 1 || row == nil || row["is_archived"] != true || row["is_pinned"] != true {
 			t.Fatalf("user %s's archived=only = %+v, want the public row archived and still pinned", member, only)
 		}
-		if id, name := archivedBy(t, row); id != 7 || name != "Alice" {
-			t.Fatalf("user %s reads archived_by (%d, %q), want (7, Alice)", member, id, name)
+		if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Alice" {
+			t.Fatalf("user %s reads archived_by (%s, %q), want (7, Alice)", member, id, name)
 		}
 		if at, err := time.Parse(time.RFC3339Nano, row["archived_at"].(string)); err != nil || time.Since(at) > time.Minute {
 			t.Fatalf("archived_at = %v (%v), want a recent RFC 3339 time", row["archived_at"], err)
 		}
 	}
 	// A row that is not archived carries no archiver.
-	both := mustArchiveList(t, pool, "7", url.Values{"archived": {"include"}})
+	both := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"archived": {"include"}})
 	if r := pinSyncRow(both, private); both.Total != 2 || r == nil || r["is_archived"] != false || r["archived_by"] != nil || r["archived_at"] != nil {
 		t.Fatalf("archived=include = %+v, want both rows and no archiver on the private one", both)
 	}
 	// `exclude` is the default spelled out; an unknown value is the default.
 	for _, value := range []string{"exclude", "bogus"} {
-		if p := mustArchiveList(t, pool, "7", url.Values{"archived": {value}}); pinSyncRow(p, public) != nil || p.Total != 1 {
+		if p := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"archived": {value}}); pinSyncRow(p, public) != nil || p.Total != 1 {
 			t.Fatalf("archived=%s = %+v, want the default list", value, p)
 		}
 	}
@@ -205,10 +210,10 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	}
 
 	// Another member (user 9, not the archiver) unarchives it for everyone.
-	if code, body := archiveRoute(t, pool, http.MethodDelete, "9", publicID); code != http.StatusOK {
+	if code, body := archiveRoute(t, pool, http.MethodDelete, "00000000-0000-0000-0000-000000000009", publicID); code != http.StatusOK {
 		t.Fatalf("unarchive by user 9 answered %d: %s", code, body)
 	}
-	for _, member := range []string{"7", "8"} {
+	for _, member := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"} {
 		if r := pinSyncRow(mustArchiveList(t, pool, member, url.Values{}), public); r == nil || r["is_archived"] != false {
 			t.Fatalf("after user 9's unarchive user %s's row = %v", member, r)
 		}
@@ -221,12 +226,12 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	publicID := public
 	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
 
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 	first := readArchive(t, pool, public)
 	stamped := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
-	if len(first) != 1 || first[0].by != 7 || !stamped.After(before) {
+	if len(first) != 1 || first[0].by != objectids.UserIDFromTestNumber(7) || !stamped.After(before) {
 		t.Fatalf("archive rows %v, sync_at %v -> %v: want one row by 7 and a new stamp", first, before, stamped)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", public, 30*time.Second)
@@ -234,7 +239,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 
 	// A repeated archive, by the same member or another, keeps the first
 	// archive and stamps nothing.
-	for _, user := range []string{"7", "8"} {
+	for _, user := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"} {
 		if code, body := archiveRoute(t, pool, http.MethodPut, user, publicID); code != http.StatusOK {
 			t.Fatalf("repeated archive by %s answered %d: %s", user, code, body)
 		}
@@ -247,7 +252,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	}
 
 	// Unarchive removes and stamps; a repeated unarchive does neither.
-	if err := repo.UnarchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
 	if rows := readArchive(t, pool, public); len(rows) != 0 {
@@ -258,7 +263,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", public, 30*time.Second)
 	settled = syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
-	if code, body := archiveRoute(t, pool, http.MethodDelete, "7", publicID); code != http.StatusOK {
+	if code, body := archiveRoute(t, pool, http.MethodDelete, "00000000-0000-0000-0000-000000000007", publicID); code != http.StatusOK {
 		t.Fatalf("repeated unarchive answered %d: %s", code, body)
 	}
 	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public); !after.Equal(settled) {
@@ -272,7 +277,7 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	privateID := private
 
 	// The UUID form resolves for a caller who can see it.
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatalf("Archive by uuid: %v", err)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, 30*time.Second)
@@ -282,16 +287,16 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	// it can neither archive nor unarchive it.
 	for _, call := range []func() error{
 		func() error {
-			return repo.ArchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", privateID)
+			return repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", privateID)
 		},
 		func() error {
-			return repo.UnarchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", privateID)
+			return repo.UnarchiveConversation(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", privateID)
 		},
 		func() error {
-			return repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", "2147483647")
+			return repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "2147483647")
 		},
 		func() error {
-			return repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", "not-an-id")
+			return repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "not-an-id")
 		},
 	} {
 		err := call()
@@ -300,17 +305,17 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 			t.Fatalf("archive refusal = %v, want the 404 access refusal", err)
 		}
 	}
-	if code, _ := archiveRoute(t, pool, http.MethodDelete, "9", privateID); code != http.StatusNotFound {
+	if code, _ := archiveRoute(t, pool, http.MethodDelete, "00000000-0000-0000-0000-000000000009", privateID); code != http.StatusNotFound {
 		t.Fatalf("DELETE as user 9 answered %d, want 404", code)
 	}
-	if rows := readArchive(t, pool, private); len(rows) != 1 || rows[0].by != 7 {
+	if rows := readArchive(t, pool, private); len(rows) != 1 || rows[0].by != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("a refused unarchive changed the archive: %v", rows)
 	}
 	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private); !after.Equal(before) {
 		t.Fatalf("a refused call stamped the row: %v -> %v", before, after)
 	}
 	// User 9 is told nothing about the private archive either.
-	if p := mustArchiveList(t, pool, "9", url.Values{"archived": {"only"}}); len(p.Rows) != 0 {
+	if p := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"archived": {"only"}}); len(p.Rows) != 0 {
 		t.Fatalf("user 9's archived list = %+v, want empty", p.Rows)
 	}
 }
@@ -321,79 +326,79 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 	publicID := public
 
 	// User 7's device and user 9 each finish a full sync of the default list.
-	full := mustArchiveList(t, pool, "7", url.Values{"changes_since": {""}, "archived": {"exclude"}})
+	full := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {""}, "archived": {"exclude"}})
 	if pinSyncRow(full, public) == nil || pinSyncRow(full, private) == nil {
 		t.Fatalf("full sync = %+v, want both rows", full.Rows)
 	}
 	deviceB := full.NextCursor
-	other := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
-	private9 := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}, "archived": {"exclude"}})
+	other := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
+	private9 := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {""}, "archived": {"exclude"}})
 	if pinSyncRow(private9, private) != nil {
 		t.Fatalf("user 9 lists user 7's private conversation: %+v", private9.Rows)
 	}
 
 	// User 7 archives the public conversation and the private one.
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", private); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", private); err != nil {
 		t.Fatalf("Archive private: %v", err)
 	}
-	for caller, cursor := range map[string]string{"7": deviceB, "9": other} {
+	for caller, cursor := range map[string]string{"00000000-0000-0000-0000-000000000007": deviceB, "00000000-0000-0000-0000-000000000009": other} {
 		page := mustArchiveList(t, pool, caller, url.Values{"changes_since": {cursor}, "archived": {"exclude"}})
 		r := pinSyncRow(page, public)
 		if r == nil || r["is_archived"] != true {
 			t.Fatalf("user %s's delta = %+v, want the public row with is_archived true", caller, page.Rows)
 		}
-		if id, _ := archivedBy(t, r); id != 7 {
-			t.Fatalf("user %s's delta names archiver %d, want 7", caller, id)
+		if id, _ := archivedBy(t, r); id != objectids.UserIDFromTestNumber(7) {
+			t.Fatalf("user %s's delta names archiver %s, want 7", caller, id)
 		}
 		if len(page.Tombstones) != 0 {
 			t.Fatalf("an archive wrote tombstones for user %s: %+v", caller, page.Tombstones)
 		}
-		if caller == "9" && pinSyncRow(page, private) != nil {
+		if caller == "00000000-0000-0000-0000-000000000009" && pinSyncRow(page, private) != nil {
 			t.Fatalf("user 9's delta mentions the private conversation: %+v", page.Rows)
 		}
 	}
-	if total := mustArchiveList(t, pool, "7", url.Values{"changes_since": {deviceB}, "archived": {"exclude"}}).Total; total != 0 {
+	if total := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {deviceB}, "archived": {"exclude"}}).Total; total != 0 {
 		t.Fatalf("delta total = %d, want 0 (both rows are out of the default list)", total)
 	}
 	// `archived` absent and `exclude` are the same list: the cursor is valid.
-	if code, _, body := archiveList(t, pool, "7", url.Values{"changes_since": {deviceB}}); code != http.StatusOK {
+	if code, _, body := archiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {deviceB}}); code != http.StatusOK {
 		t.Fatalf("the default cursor without archived answered %d: %s", code, body)
 	}
 
 	// A new device's full sync leaves the archived rows out of the default
 	// list, and an `only` full sync has just them.
-	if fresh := mustArchiveList(t, pool, "7", url.Values{"changes_since": {"0"}}); len(fresh.Rows) != 0 {
+	if fresh := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {"0"}}); len(fresh.Rows) != 0 {
 		t.Fatalf("a new full sync = %+v, want no rows", fresh.Rows)
 	}
-	archivedSync := mustArchiveList(t, pool, "7", url.Values{"changes_since": {"0"}, "archived": {"only"}})
+	archivedSync := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {"0"}, "archived": {"only"}})
 	if pinSyncRow(archivedSync, public) == nil || pinSyncRow(archivedSync, private) == nil || archivedSync.Total != 2 {
 		t.Fatalf("the archived full sync = %+v, want both rows", archivedSync)
 	}
 
 	// A cursor of another `archived` list is a 400.
 	for _, value := range []string{"only", "include"} {
-		code, _, body := archiveList(t, pool, "7", url.Values{"changes_since": {deviceB}, "archived": {value}})
+		code, _, body := archiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {deviceB}, "archived": {value}})
 		if code != http.StatusBadRequest {
 			t.Fatalf("the default cursor with archived=%s answered %d: %s, want 400", value, code, body)
 		}
 	}
-	if code, _, _ := archiveList(t, pool, "7", url.Values{"changes_since": {archivedSync.NextCursor}, "archived": {"exclude"}}); code != http.StatusBadRequest {
+	if code, _, _ := archiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {archivedSync.NextCursor}, "archived": {"exclude"}}); code != http.StatusBadRequest {
 		t.Fatalf("the archived cursor on the default list answered %d, want 400", code)
 	}
 
 	// User 9 unarchives the public conversation: user 7's default list gets
 	// the row back, and its archived list sees the row leave as a row
 	// (is_archived false), not a tombstone.
-	if err := repo.UnarchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
-	if r := pinSyncRow(mustArchiveList(t, pool, "7", url.Values{"changes_since": {deviceB}, "archived": {"exclude"}}), public); r == nil || r["is_archived"] != false || r["archived_by"] != nil {
+	if r := pinSyncRow(mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {deviceB}, "archived": {"exclude"}}), public); r == nil || r["is_archived"] != false || r["archived_by"] != nil {
 		t.Fatalf("user 7's delta after the unarchive = %v", r)
 	}
-	gone := mustArchiveList(t, pool, "7", url.Values{"changes_since": {archivedSync.NextCursor}, "archived": {"only"}})
+	gone := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000007", url.Values{"changes_since": {archivedSync.NextCursor}, "archived": {"only"}})
 	if r := pinSyncRow(gone, public); r == nil || r["is_archived"] != false || len(gone.Tombstones) != 0 || gone.Total != 1 {
 		t.Fatalf("the archived list's delta after the unarchive = %+v", gone)
 	}
@@ -402,13 +407,13 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 func TestDeletingAnArchivedConversationRemovesItsArchiveRow(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, private, public, privateUUID := seedArchiveChats(t, pool)
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", public); err != nil {
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", public); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Delete(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
+	if _, err := repo.Delete(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if rows := readArchive(t, pool, private); len(rows) != 0 {
@@ -427,13 +432,13 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 	repo, private, public, _ := seedArchiveChats(t, pool)
 	publicID := public
 
-	legacy := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}}).NextCursor
-	stated := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	legacy := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {""}}).NextCursor
+	stated := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
+	if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 
-	page := mustArchiveList(t, pool, "9", url.Values{"changes_since": {legacy}})
+	page := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {legacy}})
 	if pinSyncRow(page, public) != nil {
 		t.Fatalf("the pre-1.10 delta re-delivered the archived row: %+v", page.Rows)
 	}
@@ -444,7 +449,7 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 		t.Fatalf("the pre-1.10 delta total = %d, want 0", page.Total)
 	}
 	// The 1.10 client of the same list gets the row, not a tombstone.
-	if got := mustArchiveList(t, pool, "9", url.Values{"changes_since": {stated}, "archived": {"exclude"}}); pinSyncRow(got, public) == nil ||
+	if got := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {stated}, "archived": {"exclude"}}); pinSyncRow(got, public) == nil ||
 		pinSyncRow(got, public)["is_archived"] != true || len(got.Tombstones) != 0 {
 		t.Fatalf("the 1.10 delta = %+v, want the archived row and no tombstone", got)
 	}
@@ -456,10 +461,10 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 	}
 
 	// An unarchive is the row again.
-	if err := repo.UnarchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
-	back := mustArchiveList(t, pool, "9", url.Values{"changes_since": {page.NextCursor}})
+	back := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", url.Values{"changes_since": {page.NextCursor}})
 	if r := pinSyncRow(back, public); r == nil || r["is_archived"] != false || len(back.Tombstones) != 0 {
 		t.Fatalf("the pre-1.10 delta after the unarchive = %+v, want the row", back)
 	}
@@ -470,13 +475,13 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 // the rows of its list.
 func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	var all []string
 	for i := 0; i < 7; i++ {
 		var id string
 		if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-			VALUES (gen_random_uuid(), $1, 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`, "c"+strconv.Itoa(i)).Scan(&id); err != nil {
+			VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000008', false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`, "c"+strconv.Itoa(i)).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		all = append(all, id)
@@ -486,7 +491,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 	archived := map[string]bool{}
 	for i, id := range all {
 		if i%2 == 0 {
-			if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", id); err != nil {
+			if err := repo.ArchiveConversation(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id); err != nil {
 				t.Fatal(err)
 			}
 			archived[id] = true
@@ -505,7 +510,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 			for key, values := range query {
 				q[key] = values
 			}
-			page := mustArchiveList(t, pool, "9", q)
+			page := mustArchiveList(t, pool, "00000000-0000-0000-0000-000000000009", q)
 			pages++
 			tombstones += len(page.Tombstones)
 			for _, row := range page.Rows {

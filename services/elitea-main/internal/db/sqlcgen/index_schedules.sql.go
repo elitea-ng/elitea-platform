@@ -13,7 +13,7 @@ import (
 
 const insertCurrentIndexScheduleNotification = `-- name: InsertCurrentIndexScheduleNotification :execrows
 INSERT INTO centry.notifications (
-    uuid,
+    id,
     is_seen,
     project_id,
     user_id,
@@ -22,28 +22,28 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 ) VALUES (
-    $1::text::uuid,
+    $1,
     FALSE,
     $2,
-    $3::integer,
+    $3,
     $4::jsonb,
     'index_data_changed',
     now(),
     now()
 )
-ON CONFLICT (uuid) DO NOTHING
+ON CONFLICT (id) DO NOTHING
 `
 
 type InsertCurrentIndexScheduleNotificationParams struct {
-	NotificationUuid string               `db:"notification_uuid" json:"notification_uuid"`
-	ProjectID        *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID           int32                `db:"user_id" json:"user_id"`
-	Meta             []byte               `db:"meta" json:"meta"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	ProjectID      *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID         objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta           []byte                   `db:"meta" json:"meta"`
 }
 
 func (q *Queries) InsertCurrentIndexScheduleNotification(ctx context.Context, arg InsertCurrentIndexScheduleNotificationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertCurrentIndexScheduleNotification,
-		arg.NotificationUuid,
+		arg.NotificationID,
 		arg.ProjectID,
 		arg.UserID,
 		arg.Meta,

@@ -104,7 +104,7 @@ interface Toolkit {
 }
 
 interface Grant {
-  readonly id: number;
+  readonly id: string;
   readonly callee_application_id: string;
   readonly state: string;
   readonly digest: string;
@@ -115,9 +115,9 @@ interface Notice {
   readonly kind: string;
   readonly reason: string;
   readonly code?: string;
-  readonly grant_id?: number;
+  readonly grant_id?: string;
   readonly can_review?: boolean;
-  readonly edge: { readonly caller_id?: number; readonly callee_id?: number; readonly kind: string };
+  readonly edge: { readonly caller_id?: string; readonly callee_id?: string; readonly kind: string };
   readonly missing: readonly { readonly kind: string; readonly name: string }[];
 }
 
@@ -279,7 +279,7 @@ async function createConversation(page: Page, projectId: string, caller: { reado
   const ids = { id: String(body.id ?? ''), uuid: String(body.uuid ?? '') };
   const added = await page.request.post(`${API}/elitea_core/participants/prompt_lib/${projectId}/${ids.id}`, {
     data: [
-      { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+      { entity_name: 'user', entity_meta: { id: caller.id } },
       {
         entity_name: 'application',
         entity_meta: { id: root.id, project_id: projectId, name: root.name },
@@ -321,7 +321,7 @@ async function runTurn(
       data: {
         project_id: projectId,
         conversation_uuid: conversation.uuid,
-        participant_id: Number(conversation.participantId),
+        participant_id: conversation.participantId,
         question_id: randomUUID(),
         interaction_uuid: randomUUID(),
         payload: { user_input: prompt },

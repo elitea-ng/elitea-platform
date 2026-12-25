@@ -45,7 +45,7 @@ type Provisioner interface {
 // `internal/api/composition` widens it to the provisioner's own Request.
 type ProvisionRequest struct {
 	Name       string
-	OwnerID    int64
+	OwnerID    objectids.UserID
 	AdminEmail string
 }
 

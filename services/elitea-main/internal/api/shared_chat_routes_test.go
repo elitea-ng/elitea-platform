@@ -43,7 +43,7 @@ func (refusingSharedChatStore) ListByConversation(context.Context, string, objec
 	return nil, nil
 }
 
-func (refusingSharedChatStore) Revoke(context.Context, string, objectids.ConversationID, int64) error {
+func (refusingSharedChatStore) Revoke(context.Context, string, objectids.ConversationID, objectids.ObjectID) error {
 	return sharedchat.ErrNoLink
 }
 
@@ -51,7 +51,7 @@ func (refusingSharedChatStore) ResolveByTokenHash(context.Context, []byte) (shar
 	return sharedchat.Resolved{}, sharedchat.ErrNoLink
 }
 
-func (refusingSharedChatStore) RecordAccess(context.Context, int64) error { return nil }
+func (refusingSharedChatStore) RecordAccess(context.Context, objectids.ObjectID) error { return nil }
 
 func sharedChatRouter() http.Handler {
 	return NewRouter(RouterConfig{

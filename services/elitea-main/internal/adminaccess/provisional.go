@@ -30,10 +30,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -66,18 +66,18 @@ type ProvisionalGrant struct {
 	ID          uuid.UUID
 	ElevationID uuid.UUID
 	Kind        string
-	UserID      int64
-	GrantedBy   int64
+	UserID      objectids.UserID
+	GrantedBy   objectids.UserID
 	// RoleName is the administration role of a role grant.
 	RoleName string
 	// ProjectID, ProjectRoleID and ProjectRoleName are the membership of a
 	// membership grant.
 	ProjectID       objectids.ProjectID
-	ProjectRoleID   int64
+	ProjectRoleID   objectids.RoleID
 	ProjectRoleName string
 	CreatedAt       time.Time
 	ConfirmedAt     time.Time
-	ConfirmedBy     int64
+	ConfirmedBy     objectids.UserID
 }
 
 // provisionalElevation is the elevation a caller's provisional write is
@@ -116,7 +116,7 @@ func ProvisionalElevationID(caller Caller) string {
 // The reserved break-glass account gets nothing (rolegrants.ErrReservedAccount)
 // and an undefined role refuses the write (rolegrants.ErrRoleNotFound), as a
 // standing grant would.
-func GiveProvisionalRoles(ctx context.Context, q ExecQuerier, caller Caller, userID int64, mode string, roles []string, at time.Time) ([]string, error) {
+func GiveProvisionalRoles(ctx context.Context, q ExecQuerier, caller Caller, userID objectids.UserID, mode string, roles []string, at time.Time) ([]string, error) {
 	elevation, err := provisionalElevation(caller)
 	if err != nil {
 		return nil, err
@@ -162,7 +162,7 @@ ON CONFLICT (elevation_id, user_id, role_mode, role_name) WHERE kind = '`+Provis
 // elevated caller gives to userID in projectID, on q (the write's
 // transaction). It writes no row of auth_core__project_user_role. A role id
 // the project does not define is refused.
-func GiveProvisionalMembership(ctx context.Context, q ExecQuerier, caller Caller, projectID objectids.ProjectID, userID int64, roleIDs []int, at time.Time) error {
+func GiveProvisionalMembership(ctx context.Context, q ExecQuerier, caller Caller, projectID objectids.ProjectID, userID objectids.UserID, roleIDs []objectids.RoleID, at time.Time) error {
 	elevation, err := provisionalElevation(caller)
 	if err != nil {
 		return err
@@ -180,17 +180,17 @@ WHERE project_role.project_id = $4 AND project_role.id = $5
 ON CONFLICT (elevation_id, user_id, project_id, project_role_id) WHERE kind = '`+ProvisionalKindMembership+`' DO NOTHING`,
 			elevation, userID, caller.UserID, projectID, roleID, at.UTC())
 		if err != nil {
-			return fmt.Errorf("provisional membership: record role %d of project %s: %w", roleID, projectID, err)
+			return fmt.Errorf("provisional membership: record role %s of project %s: %w", roleID, projectID, err)
 		}
 		if tag.RowsAffected() == 0 {
 			var known bool
 			if err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND id = $2)`,
 				projectID, roleID).Scan(&known); err != nil {
-				return fmt.Errorf("provisional membership: read role %d of project %s: %w", roleID, projectID, err)
+				return fmt.Errorf("provisional membership: read role %s of project %s: %w", roleID, projectID, err)
 			}
 			if !known {
-				return fmt.Errorf("provisional membership: project %s defines no role %d", projectID, roleID)
+				return fmt.Errorf("provisional membership: project %s defines no role %s", projectID, roleID)
 			}
 		}
 	}
@@ -198,9 +198,9 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $
 }
 
 const provisionalGrantColumns = `grant_row.id, grant_row.elevation_id, grant_row.kind, grant_row.user_id, grant_row.granted_by,
-       COALESCE(grant_row.role_name, ''), COALESCE(grant_row.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(grant_row.project_role_id, 0),
+       COALESCE(grant_row.role_name, ''), COALESCE(grant_row.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(grant_row.project_role_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(grant_row.project_role_name, ''), grant_row.created_at, grant_row.confirmed_at,
-       COALESCE(grant_row.confirmed_by, 0)`
+       COALESCE(grant_row.confirmed_by, '00000000-0000-0000-0000-000000000000'::uuid)`
 
 func scanProvisionalGrant(row pgx.CollectableRow) (ProvisionalGrant, error) {
 	var grant ProvisionalGrant
@@ -320,10 +320,10 @@ FOR UPDATE`, elevation, ids)
 		switch grant.Kind {
 		case ProvisionalKindRole:
 			if _, err := rolegrants.Grant(ctx, tx, grant.UserID, ModeAdministration, grant.RoleName, origin); err != nil {
-				return 0, fmt.Errorf("confirm the provisional role %s of user %d: %w", grant.RoleName, grant.UserID, err)
+				return 0, fmt.Errorf("confirm the provisional role %s of user %s: %w", grant.RoleName, grant.UserID, err)
 			}
 		case ProvisionalKindMembership:
-			var role int
+			var role objectids.RoleID
 			err := tx.QueryRow(ctx, `
 SELECT project_role.id FROM public.auth_core__project_role AS project_role
 WHERE project_role.project_id = $1 AND project_role.id = $2`, grant.ProjectID, grant.ProjectRoleID).Scan(&role)
@@ -338,7 +338,7 @@ WHERE project_role.project_id = $1 AND project_role.id = $2`, grant.ProjectID, g
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, grant.ProjectID, grant.UserID, role); err != nil {
-				return 0, fmt.Errorf("confirm the provisional membership of user %d in project %s: %w",
+				return 0, fmt.Errorf("confirm the provisional membership of user %s in project %s: %w",
 					grant.UserID, grant.ProjectID, err)
 			}
 		}
@@ -358,7 +358,7 @@ UPDATE `+provisionalgrants.Table+` SET confirmed_at = $2, confirmed_by = $3 WHER
 // administration roles of a role grant, the project roles of a membership.
 func grantSubjectSet(ctx context.Context, q Querier, grant ProvisionalGrant) ([]string, error) {
 	if grant.Kind == ProvisionalKindRole {
-		return UserCentralRoles(ctx, q, int(grant.UserID), ModeAdministration)
+		return UserCentralRoles(ctx, q, grant.UserID, ModeAdministration)
 	}
 	rows, err := q.Query(ctx, `
 SELECT DISTINCT role.name
@@ -395,7 +395,7 @@ func appendConfirmedGrant(
 	change := securityaudit.AdminAccessChanged{
 		ActorUserID:       review.ReviewerUserID,
 		SubjectType:       "user",
-		SubjectID:         strconv.FormatInt(grant.UserID, 10),
+		SubjectID:         grant.UserID.String(),
 		AuthenticationRef: review.AuthenticationRef,
 		CorrelationID:     review.CorrelationID,
 		Change: securityaudit.AccessChange{
@@ -411,7 +411,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role WHERE project_i
 			grant.ProjectID, review.ReviewerUserID).Scan(&member); err != nil {
 			return fmt.Errorf("confirm the provisional membership: read the reviewer's membership: %w", err)
 		}
-		held, err := UserCentralRoles(ctx, tx, int(grant.UserID), ModeAdministration)
+		held, err := UserCentralRoles(ctx, tx, grant.UserID, ModeAdministration)
 		if err != nil {
 			return err
 		}

@@ -37,7 +37,7 @@ import (
 // Target is the thread a send continues and the participant that answers.
 type Target struct {
 	ConversationUUID string
-	ParticipantID    int64
+	ParticipantID    objectids.ParticipantID
 	// Agent: the participant is an agent (application); else the model
 	// (dummy) participant.
 	Agent bool
@@ -46,7 +46,7 @@ type Target struct {
 // Targets resolves a send's target (repos.WorkspaceHandoffsRepository).
 // The caller must own the send.
 type Targets interface {
-	HandoffContinueTarget(ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID int64) (Target, error)
+	HandoffContinueTarget(ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID objectids.UserID) (Target, error)
 }
 
 // Chains reads a chain's latest link and ends a refused one

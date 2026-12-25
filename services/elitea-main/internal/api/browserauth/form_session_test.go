@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -55,11 +56,11 @@ func TestFormSessionsResolveALiveSession(t *testing.T) {
 		if got != sessionID {
 			t.Errorf("session id = %q, want %q", got, sessionID)
 		}
-		return sessionAuthorization("71"), nil
+		return sessionAuthorization("00000000-0000-0000-0000-000000000071"), nil
 	})
 
 	principal, err := sessions.AuthenticateFormSession(formSessionRequest(CookieValuePrefix + sessionID))
-	if err != nil || principal.UserID != "71" || principal.ID != "71" || principal.AuthType != "session" {
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(71).String() || principal.ID != objectids.UserIDFromTestNumber(71).String() || principal.AuthType != "session" {
 		t.Fatalf("principal = %+v, %v", principal, err)
 	}
 }
@@ -80,7 +81,7 @@ func TestFormSessionsCarryTheKindAndTheRowReference(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sessions := newTestFormSessions(t, func(context.Context, string) (browserapp.Authorization, error) {
-				authorization := sessionAuthorization("71")
+				authorization := sessionAuthorization("00000000-0000-0000-0000-000000000071")
 				authorization.Provider = tc.provider
 				authorization.SessionRef = tc.ref
 				return authorization, nil
@@ -127,12 +128,12 @@ func TestFormSessionsClassifyEveryRefusal(t *testing.T) {
 		{name: "token principal", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {
 				return browserapp.Authorization{Principal: auth.User{
-					ID: "900", TokenID: "900", UserID: "71", AuthType: "token",
+					ID: objectids.TokenIDFromTestNumber(900).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), UserID: objectids.UserIDFromTestNumber(71).String(), AuthType: "token",
 				}}, nil
 			}},
 		{name: "mismatched ids", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {
-				return browserapp.Authorization{Principal: auth.User{ID: "1", UserID: "71", AuthType: "session"}}, nil
+				return browserapp.Authorization{Principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(71).String(), AuthType: "session"}}, nil
 			}},
 		{name: "non-positive user", cookies: []string{valid}, want: apimw.ErrFormSessionRejected,
 			authorize: func(context.Context, string) (browserapp.Authorization, error) {
@@ -148,7 +149,7 @@ func TestFormSessionsClassifyEveryRefusal(t *testing.T) {
 			if authorize == nil {
 				authorize = func(context.Context, string) (browserapp.Authorization, error) {
 					t.Error("the session store must not be read for an unreadable cookie")
-					return sessionAuthorization("1"), nil
+					return sessionAuthorization("00000000-0000-0000-0000-000000000001"), nil
 				}
 			}
 			sessions := newTestFormSessions(t, authorize)

@@ -14,6 +14,9 @@ func pid(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumbe
 
 func aid(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
 
+// gid is the id of a delegation grant.
+func gid(n uint64) objectids.ObjectID { return objectids.V4FromTestNumber[objectids.ObjectID](n) }
+
 func vid(n uint64) objectids.ApplicationVersionID {
 	return objectids.ApplicationVersionIDFromTestNumber(n)
 }

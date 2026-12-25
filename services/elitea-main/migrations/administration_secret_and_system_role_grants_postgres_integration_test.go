@@ -103,7 +103,7 @@ func TestTheProjectSystemIdentityResolvesTheWorkerCallbackPermissions(t *testing
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (8880, 'system_user_1@centry.user', 'System')`); err != nil {
+VALUES ($1, 'system_user_1@centry.user', 'System')`, seededID(pool, 8880)); err != nil {
 		t.Fatalf("seed the system user: %v", err)
 	}
 	// createProjectPermissions' own statement, so this test measures what
@@ -121,9 +121,9 @@ ON CONFLICT (project_id, name) DO NOTHING`, projectOne, "system"); err != nil {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT project_id, 8880, id
+SELECT project_id, $1, id
 FROM public.auth_core__project_role
-WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'system'`); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'system'`, seededID(pool, 8880)); err != nil {
 		t.Fatalf("assign the system project role: %v", err)
 	}
 

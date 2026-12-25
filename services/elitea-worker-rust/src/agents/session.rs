@@ -1656,7 +1656,7 @@ impl AuthorizedNativeCommandBinding {
     pub(super) fn fixture() -> Self {
         Self {
             tenant_id: "tenant-1".to_owned(),
-            principal_ref: "user:42".to_owned(),
+            principal_ref: "user:00000000-0000-0000-0000-000000000042".to_owned(),
             resource_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
             projection_project_id: "00000000-0000-0000-0000-000000000009".to_owned(),
             execution_id: "execution-one".to_owned(),

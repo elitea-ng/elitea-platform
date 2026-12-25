@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View, type RefreshControlPro
 import { canApprove, canReapprove, canRevoke, stateLabel, type DelegationGrantView, type DelegationItem } from '@/api/queries/delegation';
 import { useDesign } from '@/design/DesignProvider';
 import { Button, EmptyState, ListSection, Text, useLayoutMargin } from '@/ui';
-import type { ObjectId } from '@/api/ids';
+import { type ObjectId, shortId } from '@/api/ids';
 
 export const DELEGATION_HINT = 'Attaching an agent to another one is done on the web or desktop app.';
 export const REAPPROVAL_GOVERNED_NOTE = 'Re-approval is decided in a change request on the web or desktop app. Until then the agent runs without the new items.';
@@ -21,7 +21,7 @@ export interface DelegationGrantsViewProps {
   /** Application id to name, for the callees the app knows. */
   names: Readonly<Record<ObjectId, string>>;
   /** The grant whose approve or revoke is running. */
-  busy: number | null;
+  busy: ObjectId | null;
   /** A failed refresh, approve or revoke, shown above the rows. */
   banner: string | null;
   selectable: boolean;
@@ -48,7 +48,7 @@ const KIND: Record<string, string> = {
 };
 
 export const calleeName = (grant: Pick<DelegationGrantView, 'calleeApplicationId'>, names: Readonly<Record<ObjectId, string>>): string =>
-  names[grant.calleeApplicationId] ?? `Agent ${grant.calleeApplicationId}`;
+  names[grant.calleeApplicationId] ?? `Agent ${shortId(grant.calleeApplicationId)}`;
 
 /** "Toolkit toolkit:7", "Tool git_push (toolkit:7)". Plain text: what the server listed, as listed. */
 export function itemLine(item: DelegationItem): string {

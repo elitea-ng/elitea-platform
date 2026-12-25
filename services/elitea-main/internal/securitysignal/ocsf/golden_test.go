@@ -459,13 +459,13 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 	}{
 		{"role", "administration:investigators", objectids.ProjectID{}, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}, ClassEntityManagement},
-		{"user", "9", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
+		{"user", "00000000-0000-0000-0000-000000000009", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}, ClassUserAccessManagement},
 	}
 	s := loadSchema(t)
 	for _, tc := range cases {
 		event := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: tc.project, Change: tc.change,
+			ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: tc.project, Change: tc.change,
 		})
 		event.ID, event.Time = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c", time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 		in, ok := securitysignal.DeriveAdminAccessSignal(event)
@@ -475,7 +475,7 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 		typ, _ := securitysignal.Builtin().Lookup(in.Type)
 		e := signalEnvelope(typ, securitysignal.SeverityRow{Disposition: in.Disposition, Value: in.AttributeValue}, 1)
 		e.Signal.Labels = in.Labels
-		if in.TargetUserID > 0 {
+		if in.TargetUserID.Valid() {
 			// Ingest replaces the user id by its surrogate.
 			e.Target = &auditexport.Target{Type: "user", ID: recipient}
 		}

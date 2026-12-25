@@ -51,7 +51,7 @@ func TestHarnessSmoke_StreamReturns200AndAtLeast2Frames(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hello"}],"stream":true}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	preflight.SignRequest(req, secret, projectIDStr, "user-1", "tenant-1")
+	preflight.SignRequest(req, secret, projectIDStr, "00000000-0000-0000-0000-000000000001", "tenant-1")
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -122,7 +122,7 @@ func TestHarnessSmoke_OverBudget_Returns402_RouterNotCalled(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hello"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	preflight.SignRequest(req, secret, projectIDStr, "user-2", "tenant-1")
+	preflight.SignRequest(req, secret, projectIDStr, "00000000-0000-0000-0000-000000000002", "tenant-1")
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

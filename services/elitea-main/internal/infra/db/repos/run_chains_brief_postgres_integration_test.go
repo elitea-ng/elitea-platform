@@ -25,11 +25,11 @@ const briefGrantID = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
 // startBriefChain starts a desktop chain whose grant asks for a goal check,
 // and answers its root.
 func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Service, conversation string,
-	user int64, question, root, kind string,
+	user objectids.UserID, question, root, kind string,
 ) localturn.StartOutcome {
 	t.Helper()
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 		QuestionID: question, UserInput: "Make the login test pass.",
 		Unattended: &unattended.Request{
 			GrantID: briefGrantID, ChainRootExecutionID: root, ContinueStepLimit: true, GoalCheck: true, Kind: kind,
@@ -45,7 +45,7 @@ func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Servic
 func TestPostgresRunBriefFrozenAndChecksOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4701
+	var user = objectids.UserIDFromTestNumber(4701)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b1")
 	repo := NewRunChainsRepository(pool)
@@ -120,7 +120,7 @@ func TestPostgresRunBriefFrozenAndChecksOnce(t *testing.T) {
 func TestPostgresRunBriefCallsCountAgainstTheChainSpend(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4702
+	var user = objectids.UserIDFromTestNumber(4702)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b2")
 	root := startBriefChain(t, pool, service, conversation, user, "41111111-2222-4333-8444-555555555551", "", "").
@@ -151,11 +151,11 @@ VALUES (now(), '00000000-0000-0000-0000-000000000001', $3, '/tools', 'POST', 200
 
 func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	const user int64 = 4703
+	var user = objectids.UserIDFromTestNumber(4703)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b3")
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 		QuestionID: "51111111-2222-4333-8444-555555555551", UserInput: "hi",
 		Unattended: &unattended.Request{GrantID: "5c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", ContinueStepLimit: true},
 	})
@@ -174,16 +174,16 @@ func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 func TestPostgresRunBriefReplayedAdmissionKeepsTheSettledMeta(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4704
+	var user = objectids.UserIDFromTestNumber(4704)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	var response string
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c
 JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.id = $1::uuid LIMIT 1
-RETURNING uuid::text`), conversation).Scan(&response); err != nil {
+RETURNING id::text`), conversation).Scan(&response); err != nil {
 		t.Fatal(err)
 	}
 	root := strings.Repeat("e", 32)
@@ -209,7 +209,7 @@ RETURNING uuid::text`), conversation).Scan(&response); err != nil {
 		t.Helper()
 		var value string
 		if err := pool.QueryRow(ctx, tq(`
-SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
+SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`),
 			response).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +236,7 @@ SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_000000000000000000000000
 func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4705
+	var user = objectids.UserIDFromTestNumber(4705)
 	const root = "cccccccccccccccccccccccccccccccc"
 	conversation := seedLocalTurnConversation(t, pool, user)
 	exec := func(query string, args ...any) {
@@ -245,23 +245,23 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
-	group := func(reply *int, text string) (int, string) {
+	group := func(reply *objectids.MessageID, text string) (objectids.MessageID, string) {
 		t.Helper()
 		var (
-			id   int
+			id   objectids.MessageID
 			uuid string
 		)
 		if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.id = $1::uuid LIMIT 1
-RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
+RETURNING id, id::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
-		var item int
+		var item objectids.ObjectID
 		if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`), id).
 			Scan(&item); err != nil {
 			t.Fatal(err)

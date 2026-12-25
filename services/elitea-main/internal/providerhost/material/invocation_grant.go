@@ -79,7 +79,7 @@ type grantingMinter struct {
 	provider string
 }
 
-func (m grantingMinter) Mint(ctx context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error) {
+func (m grantingMinter) Mint(ctx context.Context, ownerID objectids.UserID, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error) {
 	grant, err := m.minter.Mint(ctx, ownerID, projectID, name, lifetime)
 	if err != nil {
 		return Grant{}, err
@@ -99,6 +99,6 @@ func (m grantingMinter) Mint(ctx context.Context, ownerID int64, projectID objec
 	return grant, nil
 }
 
-func (m grantingMinter) Revoke(ctx context.Context, ownerID int64, tokenUUID string) error {
+func (m grantingMinter) Revoke(ctx context.Context, ownerID objectids.UserID, tokenUUID string) error {
 	return m.minter.Revoke(ctx, ownerID, tokenUUID)
 }

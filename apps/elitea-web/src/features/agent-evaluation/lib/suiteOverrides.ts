@@ -6,6 +6,7 @@
  * The fields are strings while they are typed, like the rest of the suite form,
  * and are converted once at save. An empty field inherits the library value.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { EvalSuite, EvalSuiteWriteRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
@@ -65,13 +66,14 @@ function dimensionError(override: DimensionOverrideForm): string | undefined {
   return undefined;
 }
 
-/** The case numbers typed, or `undefined` when one is not a positive whole number. */
+/** The case ids typed, or `undefined` when one is not a GUID. */
 export function parseExcluded(raw: string): readonly string[] | undefined {
   const parts = raw.split(/[\s,;]+/).filter((part) => part !== '');
   const ids = new Set<string>();
   for (const part of parts) {
-    if (!/^[1-9]\d{0,17}$/.test(part)) return undefined;
-    ids.add(part);
+    const id = parseObjectId(part);
+    if (id === null) return undefined;
+    ids.add(id);
   }
   return [...ids];
 }
@@ -84,7 +86,7 @@ export function overridesError(overrides: OverridesForm, excluded: string): stri
   }
   const ids = parseExcluded(excluded);
   if (ids === undefined) {
-    return t('features.agentEvaluation.suites.badCases', 'Cases left out are case numbers separated by commas, for example 12, 14.');
+    return t('features.agentEvaluation.suites.badCases', 'Cases left out are case ids (GUIDs) separated by commas.');
   }
   if (ids.length > MAX_EXCLUDED_CASES) {
     return t('features.agentEvaluation.suites.tooManyCases', 'A suite leaves out at most {{max}} cases.', { max: MAX_EXCLUDED_CASES });

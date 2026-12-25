@@ -41,14 +41,14 @@ import (
 // body's own toolkit-level configuration, which is where a client-chosen
 // repository and branch travel.
 type Expansion func(
-	ctx context.Context, project objectids.ProjectID, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference objectids.ConfigurationID,
 	owner map[string]any, parameters map[string]json.RawMessage,
 ) (any, error)
 
 // Owner describes a reference a toolkit ROW stores rather than one the body
 // names. It is what stops a query toolkit from being a way to expand any
-// configuration in the project: the only id reachable through toolkit 7 is
-// the one toolkit 7 itself saved.
+// configuration in the project: the only id reachable through a toolkit is
+// the one that toolkit itself saved.
 type Owner struct {
 	Toolkits ToolkitReader
 	// Types are the toolkit types that may own a reference.
@@ -103,7 +103,7 @@ type ReferenceRewriter struct {
 
 // Rewrite is the Rewriter this configuration describes.
 func (rw ReferenceRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
@@ -201,13 +201,13 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 		field, encoded = alias, parameters[alias]
 	}
 	var (
-		reference int32
+		reference objectids.ConfigurationID
 		owner     map[string]any
 		err       error
 	)
 	if rw.Owner != nil {
 		// The client names a toolkit row (a GUID); the reference to expand is
-		// the configuration number that row stores.
+		// the configuration that row stores.
 		toolkitID, idErr := RowID(encoded, "configuration.parameters."+field)
 		if idErr != nil {
 			return idErr
@@ -234,30 +234,30 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 // reference reads the owning toolkit row and the id it stores.
 func (o Owner) reference(
 	ctx context.Context, project objectids.ProjectID, toolkitID objectids.ToolkitID, refused, unavailable error,
-) (int32, map[string]any, error) {
+) (objectids.ConfigurationID, map[string]any, error) {
 	if o.Toolkits == nil {
-		return 0, nil, fmt.Errorf(
+		return objectids.ConfigurationID{}, nil, fmt.Errorf(
 			"%w: this deployment cannot expand a toolkit reference", unavailable)
 	}
 	row, err := o.Toolkits.Get(ctx, project, toolkitID)
 	if err != nil {
 		if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 			errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
-			return 0, nil, fmt.Errorf("%w: toolkit %s in project %s", refused, toolkitID, project)
+			return objectids.ConfigurationID{}, nil, fmt.Errorf("%w: toolkit %s in project %s", refused, toolkitID, project)
 		}
-		return 0, nil, fmt.Errorf("%w: %s", unavailable, err)
+		return objectids.ConfigurationID{}, nil, fmt.Errorf("%w: %s", unavailable, err)
 	}
 	if !allowed(o.Types, row.Type) {
-		return 0, nil, fmt.Errorf("%w: toolkit %s is a %q toolkit, which cannot own this reference",
+		return objectids.ConfigurationID{}, nil, fmt.Errorf("%w: toolkit %s is a %q toolkit, which cannot own this reference",
 			refused, toolkitID, row.Type)
 	}
 	settings := ObjectOf(row.Settings)
 	for _, key := range o.Keys {
-		if id, ok := ConfigurationIDOf(settings[key]); ok {
+		if id, ok := RowIDOf[objectids.ConfigurationID](settings[key]); ok {
 			return id, settings, nil
 		}
 	}
-	return 0, nil, fmt.Errorf("%w: toolkit %s stores no %s, so there is nothing to expand",
+	return objectids.ConfigurationID{}, nil, fmt.Errorf("%w: toolkit %s stores no %s, so there is nothing to expand",
 		refused, toolkitID, strings.Join(o.Keys, " or "))
 }
 
@@ -280,7 +280,7 @@ var ErrModelNotAvailable = fmt.Errorf("%w: model not available", ErrRejected)
 // so a refused model leaves no bearer behind.
 func Settle(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, Grant, error) {
 	model, err := SettleModel(ctx, envelope, availabilityFor(reasoning, minter), projectID)
 	if err != nil {
@@ -294,7 +294,7 @@ func Settle(
 // once.
 func settleAs(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64, model string,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID objectids.UserID, model string,
 ) ([]byte, Grant, error) {
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %s)", provider, projectID), lifetime)

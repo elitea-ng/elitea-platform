@@ -40,10 +40,10 @@ func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions
 	ctx := context.Background()
 	meta = trustMetaGUIDs(meta)
 	skill := objectids.SkillIDFromTestNumber(uint64(id))
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'))`,
 		skill, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
@@ -51,7 +51,7 @@ func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions
 
 func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[objectids.SkillID]bool {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 30*time.Second)
 	defer cancel()
 	skills, err := repo.ResolveCurrentProjectSkills(ctx, trustProject, skillIDs(ids))
 	if err != nil {
@@ -84,7 +84,7 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	}
 
 	// Trust this exact revision: the forked skill is trusted.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, '00000000-0000-0000-0000-000000000002', 7)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007')`,
 		skilltrust.Revision(text)); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	if got = resolveTrust(t, repo, 801); got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("restoring the trusted text restores the trust")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = '00000000-0000-0000-0000-000000000801'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_trust SET revoked_at = now(), revoked_by = '00000000-0000-0000-0000-000000000007' WHERE skill_id = '00000000-0000-0000-0000-000000000801'`); err != nil {
 		t.Fatal(err)
 	}
 	if got = resolveTrust(t, repo, 801); !got[objectids.SkillIDFromTestNumber(801)] {
@@ -119,10 +119,10 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	}
 
 	// At most one ACTIVE row per skill and revision; a revoked one does not count.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, 7)`, skilltrust.Revision(text)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, '00000000-0000-0000-0000-000000000007')`, skilltrust.Revision(text)); err != nil {
 		t.Fatalf("a new trust after a revoke: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, 7)`, skilltrust.Revision(text)); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000801', $1, '00000000-0000-0000-0000-000000000007')`, skilltrust.Revision(text)); err == nil {
 		t.Fatal("two active trust rows for one skill revision must be refused")
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision) VALUES ('00000000-0000-0000-0000-000000000802', 'not-a-digest')`); err == nil {
@@ -139,7 +139,7 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 	repo := NewProjectSkillsRepo(pool)
 	seedTrustSkill(t, pool, 821, "forked", "Original steps", `{"parent_project_id": 2}`)
 	seedTrustSkill(t, pool, 822, "own", "Own steps", `{}`)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 30*time.Second)
 	defer cancel()
 	schema, err := tenantSchema(projectOneText)
 	if err != nil {
@@ -170,10 +170,10 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 	if got := resolveTrust(t, repo, 821); got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("text a member of the project saved must be trusted")
 	}
-	var by int
+	var by objectids.UserID
 	var source string
-	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000000821' AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != 7 || source != "user" {
-		t.Fatalf("trust row: by=%d source=%q err=%v", by, source, err)
+	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000000821' AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != objectids.UserIDFromTestNumber(7) || source != "user" {
+		t.Fatalf("trust row: by=%s source=%q err=%v", by, source, err)
 	}
 	// The same text again adds no second active row.
 	edit("821", "Edited steps")

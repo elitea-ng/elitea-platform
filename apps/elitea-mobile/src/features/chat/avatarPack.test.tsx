@@ -105,17 +105,17 @@ describe('packMediaPlan', () => {
 describe('participantAvatarPack', () => {
   it('reads persona.avatar_pack_v1 (contract 1.49) first, then the object 1.46 to 1.48 sent as persona.avatar_pack', () => {
     const other = pack({ still: { url: THINKING } });
-    expect(participantAvatarPack({ id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } })?.slots.still?.url).toBe(STILL);
-    const legacy = { id: 3, entity_name: 'application', persona: { avatar_pack: FULL as unknown as string } };
+    expect(participantAvatarPack({ id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } })?.slots.still?.url).toBe(STILL);
+    const legacy = { id: gid(3), entity_name: 'application', persona: { avatar_pack: FULL as unknown as string } };
     expect(participantAvatarPack(legacy)?.slots.still?.url).toBe(STILL);
-    const both = { id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL), avatar_pack: other as unknown as string } };
+    const both = { id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL), avatar_pack: other as unknown as string } };
     expect(participantAvatarPack(both)?.slots.still?.url).toBe(STILL);
-    expect(participantAvatarPack({ id: 3, entity_name: 'application' })).toBeUndefined();
+    expect(participantAvatarPack({ id: gid(3), entity_name: 'application' })).toBeUndefined();
     expect(participantAvatarPack(undefined)).toBeUndefined();
   });
 
   it('rejects the string persona.avatar_pack a 1.38 to 1.45 server reserves, so such a server shows no pack', () => {
-    const reserved = { id: 3, entity_name: 'application', persona: { avatar_pack: JSON.stringify(FULL) } };
+    const reserved = { id: gid(3), entity_name: 'application', persona: { avatar_pack: JSON.stringify(FULL) } };
     expect(participantAvatarPack(reserved)).toBeUndefined();
     expect(avatarPackOf(JSON.stringify(FULL))).toBeUndefined();
   });
@@ -124,18 +124,18 @@ describe('participantAvatarPack', () => {
     const foreign = { schema: 'elitea.avatar_pack/v1', slots: { still: { url: 'https://evil.example/x.png' } } };
     const v2 = { schema: 'elitea.avatar_pack/v2', slots: { still: { url: STILL } } };
     for (const value of [foreign, v2, '{"schema":"elitea.avatar_pack/v1"}']) {
-      expect(participantAvatarPack({ id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(value) } })).toBeUndefined();
+      expect(participantAvatarPack({ id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(value) } })).toBeUndefined();
     }
   });
 
   it('validates each participant once into a map by id (issue 1883)', () => {
     const packs = avatarPacksById([
-      { id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } },
-      { id: 4, entity_name: 'application' },
-      { id: 5, entity_name: 'user' },
+      { id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } },
+      { id: gid(4), entity_name: 'application' },
+      { id: gid(5), entity_name: 'user' },
     ]);
-    expect([...packs.keys()]).toEqual([3]);
-    expect(packs.get(3)?.slots.thinking?.url).toBe(THINKING);
+    expect([...packs.keys()]).toEqual([gid(3)]);
+    expect(packs.get(gid(3))?.slots.thinking?.url).toBe(THINKING);
     expect(avatarPacksById(undefined).size).toBe(0);
   });
 });

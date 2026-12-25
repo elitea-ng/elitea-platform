@@ -15,7 +15,7 @@ const PROJECT = '00000007-0000-4000-8001-000000000000';
 const GUID = '3f2a0000-0000-4000-8000-000000000005';
 const OTHER = '3f2a0000-0000-4000-8000-000000000006';
 
-type Stored = Record<string, { cid: string | number; pid: string }[]>;
+type Stored = Record<string, { cid: string; pid: string }[]>;
 type Loaded = Parameters<typeof useParticipantMemory>[1];
 
 const keep = (stored: Stored): void => localStorage.setItem(KEY, JSON.stringify(stored));

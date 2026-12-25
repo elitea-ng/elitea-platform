@@ -14,9 +14,10 @@
 // credential", or the whole project, bound to the grant. The gateway forwards
 // it in the request's grant_scope field, and elitea-main verifies it.
 //
-// The project of a grant and of a scope token is the 16 bytes of its GUID,
-// so both are version 2 (ADR-0068). Version 1 held the project as a number
-// and is refused.
+// The project and the user of a grant are the 16 bytes of their GUIDs, and
+// the project of a scope token is too, so both are version 3 (ADR-0068). A
+// grant of version 1 or 2 held the user as a number and is refused, and so is
+// a scope token of version 1 or 2.
 //
 // The gateway reads two fields of the grant payload and the binding of the
 // scope token, without the MAC check, for one purpose only: to scope its
@@ -51,13 +52,17 @@ const MaxScopeEncodedBytes = 512
 // longer value too (gatewaygrant.MaxEncodedBytes).
 const MaxEncodedBytes = 256
 
-// The payload layout of version 2 (gatewaygrant): version (1), not_after
-// unix ms (8), project GUID bytes (16), user (8), call id (16), then the MAC
-// (32).
+// The payload layout of version 3 (gatewaygrant): version (1), not_after
+// unix ms (8), project GUID bytes (16), user GUID bytes (16, all zero for a
+// call with no user), call id (16), then the MAC (32).
 const (
-	version2   = 2
-	payloadLen = 1 + 8 + 16 + 8 + 16
-	grantLen   = payloadLen + 32
+	version3    = 3
+	payloadLen  = 1 + 8 + 16 + 16 + 16
+	grantLen    = payloadLen + 32
+	projectFrom = 9
+	projectTo   = projectFrom + 16
+	callIDFrom  = projectTo + 16
+	callIDTo    = callIDFrom + 16
 )
 
 type contextKey struct{}
@@ -111,11 +116,11 @@ const (
 	BindingModelPrefix = "model:"
 )
 
-// The scope token layout (gatewaygrant scope.go), version 2: version (1),
+// The scope token layout (gatewaygrant scope.go), version 3: version (1),
 // project GUID bytes (16), call id (16), scope (1), model length (1), model,
 // then the MAC (32).
 const (
-	scopeVersion  = 2
+	scopeVersion  = 3
 	scopeFixedLen = 1 + 16 + 16 + 1 + 1
 	scopeMACLen   = 32
 	scopeProject  = 1
@@ -125,7 +130,7 @@ const (
 
 // ParseBinding reads the binding of the scope token of the grant, for the
 // cache key. An empty token is BindingProject. ok is false for a token that
-// does not have the version 1 shape, or names another grant: the gateway
+// does not have the version 3 shape, or names another grant: the gateway
 // then refuses the call rather than cache under a binding it cannot read.
 func ParseBinding(grant, token string) (string, bool) {
 	if token == "" {
@@ -144,7 +149,7 @@ func ParseBinding(grant, token string) (string, bool) {
 	}
 	// The token must name the grant it travels with.
 	g, err := base64.RawURLEncoding.Strict().DecodeString(grant)
-	if err != nil || len(g) != grantLen || string(g[9:25]) != string(payload[1:17]) || string(g[33:49]) != string(payload[17:33]) {
+	if err != nil || len(g) != grantLen || string(g[projectFrom:projectTo]) != string(payload[1:17]) || string(g[callIDFrom:callIDTo]) != string(payload[17:33]) {
 		return "", false
 	}
 	model := string(payload[scopeFixedLen:])
@@ -170,7 +175,7 @@ type Scope struct {
 	Binding string
 }
 
-// ParseScope reads the project and the expiry of a version 2 grant. ok is
+// ParseScope reads the project and the expiry of a version 3 grant. ok is
 // false for any other shape, an old version 1 grant included, an expiry that
 // is not positive and the nil GUID.
 func ParseScope(grant string) (Scope, bool) {
@@ -178,12 +183,12 @@ func ParseScope(grant string) (Scope, bool) {
 		return Scope{}, false
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(grant)
-	if err != nil || len(raw) != grantLen || raw[0] != version2 {
+	if err != nil || len(raw) != grantLen || raw[0] != version3 {
 		return Scope{}, false
 	}
 	notAfter := bigEndian(raw[1:9])
 	var bytes [16]byte
-	copy(bytes[:], raw[9:25])
+	copy(bytes[:], raw[projectFrom:projectTo])
 	project := objectids.ProjectID(bytes)
 	if notAfter <= 0 || !project.Valid() {
 		return Scope{}, false

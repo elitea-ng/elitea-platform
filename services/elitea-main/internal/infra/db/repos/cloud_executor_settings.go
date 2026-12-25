@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/google/uuid"
@@ -67,7 +66,7 @@ func (r *CloudExecutorSettingsRepository) CloudExecutorSetting(ctx context.Conte
 	}
 	var raw []byte
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
+SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema),
 		configurationapp.CloudExecutorConfigurationType).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return workspacehandoff.ProjectSetting{}, false, nil
@@ -115,18 +114,18 @@ const cloudExecutorTitleAttempts = 3
 // row gets a generated title, `cloud_executor_<12 hex>`, because elitea_title
 // is UNIQUE across the table and any row of another type may already hold a
 // plain `cloud_executor`; a collision retries with a new title.
-func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) error {
+func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) error {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return workspacehandoff.ErrProjectNotFound
 	}
-	if actorID <= 0 || actorID > math.MaxInt32 {
+	if !actorID.Valid() {
 		return errors.New("cloud executor: the write needs the acting user")
 	}
 	for attempt := 1; ; attempt++ {
 		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, projectID,
 			func(store configurationapp.CurrentConfigurationMutationStore) error {
-				return writeCloudExecutorEnabled(ctx, store, schema, projectID, int32(actorID), enabled)
+				return writeCloudExecutorEnabled(ctx, store, schema, projectID, actorID, enabled)
 			})
 		switch {
 		case err == nil, errors.Is(err, errCloudExecutorSwitchUnchanged):
@@ -150,7 +149,7 @@ func writeCloudExecutorEnabled(
 	ctx context.Context,
 	store configurationapp.CurrentConfigurationMutationStore,
 	schema string,
-	projectID objectids.ProjectID, actorID int32,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	enabled *bool,
 ) error {
 	mutation, ok := store.(*currentConfigurationMutationStore)
@@ -161,8 +160,8 @@ func writeCloudExecutorEnabled(
 		return fmt.Errorf("cloud executor: lock project setting: %w", err)
 	}
 	// The tenant search_path is installed: `configuration` is the project's.
-	var id int32
-	err := mutation.tx.QueryRow(ctx, `SELECT id FROM configuration WHERE type = $1 ORDER BY id LIMIT 1`,
+	var id objectids.ConfigurationID
+	err := mutation.tx.QueryRow(ctx, `SELECT id FROM configuration WHERE type = $1 ORDER BY seq LIMIT 1`,
 		configurationapp.CloudExecutorConfigurationType).Scan(&id)
 	if undefinedTable(err) {
 		return workspacehandoff.ErrProjectNotFound
@@ -187,7 +186,7 @@ func writeCloudExecutorEnabled(
 		label := "Cloud executor"
 		author := actorID
 		created, err := store.InsertConfiguration(ctx, configurationapp.CurrentConfigurationCreate{
-			UUID: rowUUID.String(), ProjectID: projectID, Label: &label,
+			ID: objectids.ConfigurationID(rowUUID), ProjectID: projectID, Label: &label,
 			EliteaTitle: configurationapp.CloudExecutorConfigurationType + "_" +
 				strings.ReplaceAll(rowUUID.String(), "-", "")[:12],
 			Type: configurationapp.CloudExecutorConfigurationType, Section: configurationapp.CloudExecutorSection,
@@ -239,10 +238,10 @@ func cloudExecutorLifecycleSnapshot(configuration configurationapp.CurrentConfig
 		data = map[string]any{}
 	}
 	return &configurationapp.CurrentConfigurationLifecycleSnapshot{
-		ID: configuration.ID, UUID: configuration.UUID, ProjectID: configuration.ProjectID,
+		ID: configuration.ID, ProjectID: configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle, Type: configuration.Type, Section: configuration.Section,
 		Label: cloneCurrentStringForPersistence(configuration.Label), Shared: configuration.Shared,
 		StatusOK: configuration.StatusOK, Source: configuration.Source,
-		AuthorID: cloneCurrentInt32ForPersistence(configuration.AuthorID), Data: data,
+		AuthorID: cloneCurrentUserIDForPersistence(configuration.AuthorID), Data: data,
 	}
 }

@@ -49,7 +49,7 @@ func attachToolkits(t *testing.T, repo *ConversationsRepo, versionID string, too
 		var toolID string
 		if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
-VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id::text`, toolkitName, toolkitType).Scan(&toolID); err != nil {
+VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id::text`, toolkitName, toolkitType).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", toolkitName, err)
 		}
 		if _, err := repo.pool.Exec(ctx, `

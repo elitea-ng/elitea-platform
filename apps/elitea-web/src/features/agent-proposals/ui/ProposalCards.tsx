@@ -29,7 +29,7 @@ import { ProposalReviewDialog } from './ProposalReviewDialog';
 
 /** Loads a reloaded step's body (`useTraceStepDetail`), injected by the chat. */
 export type ProposalStepBodyHook = (
-  step: { readonly traceStepId?: number; readonly traceMessageGroupId?: number } | undefined,
+  step: { readonly traceStepId?: string; readonly traceMessageGroupId?: string } | undefined,
   active: boolean,
 ) => { readonly output?: unknown } | undefined;
 
@@ -86,7 +86,7 @@ function ProposalCallCard({ action, projectId, agentName, useStepBody }: Proposa
   return <ProposalCard proposalId={proposalId} projectId={projectId} agentName={agentName} />;
 }
 
-function ProposalCard({ proposalId, projectId, agentName }: { readonly proposalId: number; readonly projectId: string; readonly agentName: string | undefined }): ReactNode {
+function ProposalCard({ proposalId, projectId, agentName }: { readonly proposalId: string; readonly projectId: string; readonly agentName: string | undefined }): ReactNode {
   const proposal = useProposal(projectId, proposalId);
   const [reviewing, setReviewing] = useState(false);
   const testId = `agent-proposal-card-${proposalId}`;

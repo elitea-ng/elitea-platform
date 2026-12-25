@@ -24,7 +24,7 @@ import { isApplicationParticipant } from './useChatBoxSend.helpers';
 import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 interface ParticipantRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly project_id?: unknown } | null;
   readonly entity_settings?: Readonly<Record<string, unknown>> | null;
 }

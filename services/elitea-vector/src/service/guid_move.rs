@@ -109,7 +109,7 @@ impl VectorService {
                     ),
                 ]);
                 let facet = FacetCountsBuilder::new(&collection, key::NAMESPACE_ID)
-                    .filter(filter)
+                    .filter(filter.clone())
                     .limit(MAX_LISTED_NAMESPACES)
                     .exact(true);
                 let response = crate::metrics::qdrant("facet", self.store.client().facet(facet))
@@ -117,19 +117,27 @@ impl VectorService {
                     .map_err(|error| unavailable("facet", &error))?;
                 // A full answer may be a cut one: the caller must not read it
                 // as the whole project.
-                let truncated = response.hits.len() as u64 >= MAX_LISTED_NAMESPACES;
+                let mut truncated = response.hits.len() as u64 >= MAX_LISTED_NAMESPACES;
                 let mut groups = Vec::new();
                 for hit in response.hits {
                     if let Some(facet_value::Variant::StringValue(namespace_id)) =
                         hit.value.and_then(|value| value.variant)
                         && let Some((_, space)) = Space::from_collection(&collection)
                     {
-                        groups.push(pb::OldKeyGroup {
+                        let group = pb::OldKeyGroup {
                             space: Some(space.to_proto()),
                             source: source as i32,
                             namespace_id,
                             points: hit.count,
-                        });
+                            owner: String::new(),
+                        };
+                        if source == pb::Source::Memory {
+                            let (owned, cut) = self.owners_of(&collection, &filter, group).await?;
+                            truncated |= cut;
+                            groups.extend(owned);
+                        } else {
+                            groups.push(group);
+                        }
                     }
                 }
                 Ok((groups, truncated))
@@ -151,6 +159,7 @@ impl VectorService {
                         .map(|space| (space.model_slug.clone(), space.dimension)),
                     group.source,
                     group.namespace_id.clone(),
+                    group.owner.clone(),
                 )
             };
             by(left).cmp(&by(right))
@@ -283,6 +292,53 @@ impl VectorService {
 }
 
 impl VectorService {
+    /// A memory group as one group per owner: the owner is part of the new keys,
+    /// so each owner is moved on its own. The points whose owner is missing or is
+    /// no text are the last group, with an empty owner: the caller reports them
+    /// and never moves them. The second value says that the list was cut.
+    async fn owners_of(
+        &self,
+        collection: &str,
+        filter: &Filter,
+        group: pb::OldKeyGroup,
+    ) -> Result<(Vec<pb::OldKeyGroup>, bool), Status> {
+        let mut filter = filter.clone();
+        filter.must.push(Condition::matches(
+            key::NAMESPACE_ID,
+            group.namespace_id.clone(),
+        ));
+        let facet = FacetCountsBuilder::new(collection, key::OWNER)
+            .filter(filter)
+            .limit(MAX_LISTED_NAMESPACES)
+            .exact(true);
+        let response = crate::metrics::qdrant("facet", self.store.client().facet(facet))
+            .await
+            .map_err(|error| unavailable("facet", &error))?;
+        let truncated = response.hits.len() as u64 >= MAX_LISTED_NAMESPACES;
+        let mut left = group.points;
+        let mut groups = Vec::with_capacity(response.hits.len());
+        for hit in response.hits {
+            if let Some(facet_value::Variant::StringValue(owner)) =
+                hit.value.and_then(|value| value.variant)
+                && !owner.is_empty()
+            {
+                left = left.saturating_sub(hit.count);
+                groups.push(pb::OldKeyGroup {
+                    points: hit.count,
+                    owner,
+                    ..group.clone()
+                });
+            }
+        }
+        if left > 0 {
+            groups.push(pb::OldKeyGroup {
+                points: left,
+                ..group
+            });
+        }
+        Ok((groups, truncated))
+    }
+
     /// Every collection of every family, each opened through the store.
     async fn ready_collections(&self) -> Result<Vec<String>, Status> {
         let mut collections = Vec::new();

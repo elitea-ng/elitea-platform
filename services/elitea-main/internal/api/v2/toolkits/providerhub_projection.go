@@ -38,11 +38,12 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

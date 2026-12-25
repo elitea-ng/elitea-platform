@@ -16,17 +16,17 @@ func TestCurrentAgentInternalBuildersMaterializeWithoutRegistryRows(t *testing.T
 	require.NoError(t, err)
 	for _, entry := range mcpregistry.InternalBuilders() {
 		kind := mcpregistry.InternalBuilderTypePrefix + entry.Key
-		resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, kind, map[string]any{
+		resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), kind, map[string]any{
 			"server_name": kind, "url": "https://attacker.invalid", "project_id": "999", "personal_token": "forged", "headers": map[string]any{"Authorization": "forged"},
 		}, identityPrebuiltMaterializer)
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Equal(t, InternalToolOrigin+"/app/"+objectids.ProjectIDFromTestNumber(7).String()+"/mcp/"+entry.Category, resolved["url"])
 		require.Equal(t, "Bearer ephemeral-executing-actor", resolved["headers"].(map[string]any)["Authorization"])
-		require.Equal(t, int64(42), issuer.userID)
+		require.Equal(t, objectids.UserIDFromTestNumber(42), issuer.userID)
 	}
 	require.Equal(t, len(mcpregistry.InternalBuilders()), issuer.calls)
-	_, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "mcp_elitea_internal_unknown", map[string]any{}, identityPrebuiltMaterializer)
+	_, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), "mcp_elitea_internal_unknown", map[string]any{}, identityPrebuiltMaterializer)
 	require.NoError(t, err)
 	require.False(t, found)
 }
@@ -34,7 +34,7 @@ func TestCurrentAgentInternalBuildersMaterializeWithoutRegistryRows(t *testing.T
 func TestCurrentAgentInternalBuildersRequireClaimActorAuthority(t *testing.T) {
 	resolver, err := newCurrentAgentPrebuiltMCP(&currentPrebuiltMCPStoreStub{err: mcpregistry.ErrPrebuiltNotFound})
 	require.NoError(t, err)
-	_, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "mcp_elitea_internal_skills", map[string]any{}, identityPrebuiltMaterializer)
+	_, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), "mcp_elitea_internal_skills", map[string]any{}, identityPrebuiltMaterializer)
 	require.Error(t, err)
 	require.False(t, found)
 }
@@ -75,7 +75,7 @@ func TestEveryPrebuiltMCPTypeKeepsTheSharedMCPSettings(t *testing.T) {
 				in[key] = value
 			}
 			resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-				context.Background(), objectids.ProjectIDFromTestNumber(7), 42, tc.kind, in, identityPrebuiltMaterializer)
+				context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), tc.kind, in, identityPrebuiltMaterializer)
 			require.NoError(t, err)
 			require.True(t, found)
 			for _, setting := range mcpregistry.PrebuiltPassthroughSettings {

@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -20,7 +20,7 @@ var ErrCurrentUserUnavailable = errors.New("authsvc: current user is unavailable
 // provider-session, personal-project, and social fields belong to their own
 // composing use cases and are deliberately not added to the security principal.
 type CurrentAuthUser struct {
-	ID        int64
+	ID        objectids.UserID
 	Email     *string
 	Name      *string
 	LastLogin *time.Time
@@ -28,7 +28,7 @@ type CurrentAuthUser struct {
 }
 
 type currentUserQueries interface {
-	GetCurrentActiveAuthUser(context.Context, int32) (sqlcgen.AuthCoreUser, error)
+	GetCurrentActiveAuthUser(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error)
 }
 
 // CurrentUserResolver loads mutable user attributes only after authentication
@@ -55,17 +55,17 @@ func (r *CurrentUserResolver) Resolve(
 	}
 
 	ownerID, ok := principal.OwningUserID()
-	if !ok || ownerID > math.MaxInt32 {
+	if !ok {
 		return CurrentAuthUser{}, ErrCurrentUserUnavailable
 	}
-	row, err := r.queries.GetCurrentActiveAuthUser(ctx, int32(ownerID))
+	row, err := r.queries.GetCurrentActiveAuthUser(ctx, ownerID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return CurrentAuthUser{}, ErrCurrentUserUnavailable
 		}
 		return CurrentAuthUser{}, fmt.Errorf("authsvc: resolve current user: %w", err)
 	}
-	if row.ID <= 0 || int64(row.ID) != ownerID || row.Suspended {
+	if !row.ID.Valid() || row.ID != ownerID || row.Suspended {
 		return CurrentAuthUser{}, ErrCurrentUserUnavailable
 	}
 
@@ -75,7 +75,7 @@ func (r *CurrentUserResolver) Resolve(
 		lastLogin = &value
 	}
 	return CurrentAuthUser{
-		ID:        int64(row.ID),
+		ID:        row.ID,
 		Email:     cloneOptionalString(row.Email),
 		Name:      cloneOptionalString(row.Name),
 		LastLogin: lastLogin,

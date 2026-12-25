@@ -108,8 +108,9 @@ func globalModelTypes() []string {
 
 // GlobalModel is one platform model as the admin listing reports it.
 type GlobalModel struct {
-	ID   int    `json:"id"`
-	UUID string `json:"uuid"`
+	ID objectids.ConfigurationID `json:"id"`
+	// UUID is the same GUID as ID. The contract still names both.
+	UUID objectids.ConfigurationID `json:"uuid"`
 	// Name is `elitea_title` — the id a caller addresses the model by. The
 	// gateway exposes this when it is set and falls back to the wire name.
 	Name string `json:"elitea_title"`
@@ -181,13 +182,13 @@ type GlobalModel struct {
 // The section/type pairs are bound as parallel arrays rather than concatenated,
 // so nothing about which rows are read is built from a string.
 const listGlobalModelsSQL = `
-	SELECT c.id, COALESCE(c.uuid::text, ''), COALESCE(c.elitea_title, ''), c.type, c.section,
+	SELECT c.id, COALESCE(c.elitea_title, ''), c.type, c.section,
 	       c.data, c.status_ok, COALESCE(c.status_logs, ''), c.created_at, c.updated_at
 	  FROM %s.configuration AS c
 	  JOIN unnest($1::text[], $2::text[]) AS s(section, type)
 	    ON c.section = s.section AND c.type = s.type
 	 WHERE c.shared = true
-	 ORDER BY c.section, c.elitea_title, c.id`
+	 ORDER BY c.section, c.elitea_title, c.seq`
 
 // GlobalModelRoutes is the admin surface for platform-wide models, each route
 // behind its catalogue gate (ADR-0059 R0.3).
@@ -330,10 +331,11 @@ func scanGlobalModel(
 	// is nullable and a freshly created model leaves it NULL, so scanning it
 	// as a `time.Time` made one new model answer 500 for the whole listing.
 	var createdAt, updatedAt *time.Time
-	if err := scan(&item.ID, &item.UUID, &item.Name, &item.Type, &item.Section,
+	if err := scan(&item.ID, &item.Name, &item.Type, &item.Section,
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalModel{}, err
 	}
+	item.UUID = item.ID
 
 	var decoded map[string]any
 	// A row whose `data` will not decode is reported as a model with no wire

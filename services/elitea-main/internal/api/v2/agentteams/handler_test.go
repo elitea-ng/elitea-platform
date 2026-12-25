@@ -46,7 +46,7 @@ func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID obj
 	return team, nil
 }
 
-func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
+func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, team agentteams.Team) (agentteams.Stored, error) {
 	s.created = &team
 	return agentteams.Stored{Team: team, ID: objectids.AgentTeamIDFromTestNumber(9), ProjectID: projectID, CreatedBy: actorID}, nil
 }
@@ -108,7 +108,7 @@ func newRouter(store *fakeStore, chat *fakeChat) chi.Router {
 
 func serve(router chi.Router, method, path, body string) (int, map[string]any) {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	decoded := map[string]any{}

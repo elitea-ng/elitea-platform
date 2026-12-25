@@ -34,17 +34,17 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 	a := storage.CodeDebugAdmission{OriginalVisit: code.OriginalVisitRef{VisitID: strings.Repeat("1", 64), Revision: 1, DigestSHA256: strings.Repeat("2", 64)}, Attempt: 1, SchemaVersion: storage.CodeDebugAdmissionSchema, NodeID: "run", GraphThreadID: "thread", GraphStep: "2", ActivationID: strings.Repeat("a", 64), DefinitionSHA256: strings.Repeat("b", 64), YAMLSHA256: strings.Repeat("c", 64), ConfigurationJSON: `{"id":"run","type":"code","debug":true}`, RequestSHA256: strings.Repeat("d", 64), SourceSHA256: strings.Repeat("e", 64), InputSHA256: strings.Repeat("f", 64), SnapshotSHA256: strings.Repeat("3", 64), ByteLength: 10}
 	raw, _ := json.Marshal(a)
 	claim := storage.ContentClaim{ExecutionID: "execution-1", Generation: 7}
-	auth := storage.CodeDebugAuthorization{TenantID: "7", ProjectID: g7Project(7), ActorID: 11, Language: "python"}
+	auth := storage.CodeDebugAuthorization{TenantID: objectids.ProjectIDFromTestNumber(7).String(), ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11), Language: "python"}
 	repository := new(CodeDebugArtifactsRepository)
 	key := strings.Repeat("4", 64) + ".json"
 	for _, state := range []string{"staging", "committed"} {
-		tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, state, int64(11)}}}}
+		tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, state, objectids.UserIDFromTestNumber(11)}}}}
 		upload, err := repository.readCodeDebugReservation(context.Background(), codeDebugTransactionFixture{tx}, claim, auth, a)
 		if err != nil || upload.ObjectKey != key || upload.Admission.OriginalVisit != a.OriginalVisit {
 			t.Fatal("same original visit failed to reconcile", err)
 		}
 		args := tx.rowCalls[0].args
-		if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(g7Project(7)) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
+		if len(args) != 7 || args[0] != objectids.ProjectIDFromTestNumber(7).String() || args[1] != objectids.ProjectID(g7Project(7)) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
 			t.Fatal("reservation lookup did not bind complete immutable visit")
 		}
 	}
@@ -52,13 +52,13 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 	retry.Attempt = 2
 	retry.OriginalVisit.VisitID = strings.Repeat("5", 64)
 	retry.OriginalVisit.DigestSHA256 = strings.Repeat("6", 64)
-	tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, "committed", int64(11)}}}}
+	tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, "committed", objectids.UserIDFromTestNumber(11)}}}}
 	if _, err := repository.readCodeDebugReservation(context.Background(), codeDebugTransactionFixture{tx}, claim, auth, retry); !errors.Is(err, storage.ErrContentRejected) {
 		t.Fatal("retry inherited previous publication grant")
 	}
 	retryRaw, _ := json.Marshal(retry)
 	retryKey := strings.Repeat("7", 64) + ".json"
-	tx = &scriptedExecutor{rowResults: []scriptedRow{{values: []any{retryRaw, retryKey, "staging", int64(11)}}}}
+	tx = &scriptedExecutor{rowResults: []scriptedRow{{values: []any{retryRaw, retryKey, "staging", objectids.UserIDFromTestNumber(11)}}}}
 	upload, err := repository.readCodeDebugReservation(context.Background(), codeDebugTransactionFixture{tx}, claim, auth, retry)
 	if err != nil || upload.ObjectKey == key || upload.Admission.Attempt != 2 {
 		t.Fatal("separate retry publication collapsed into history", err)
@@ -71,7 +71,7 @@ func (w *debugWriterLockStub) LockCurrentCodeDebugWriter(context.Context, storag
 	}
 	w.held = true
 	w.locks++
-	return storage.CodeDebugAuthorization{ProjectID: g7Project(7), ActorID: 11}, func() { w.held = false; w.closes++ }, nil
+	return storage.CodeDebugAuthorization{ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11)}, func() { w.held = false; w.closes++ }, nil
 }
 
 type debugVisitTransactionStub struct {

@@ -320,7 +320,7 @@ func TestEvalDatasetCaseCapWaitsForAnUncommittedWriter(t *testing.T) {
 	defer func() { _ = other.Rollback(ctx) }()
 	if _, err := other.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_dataset_cases (dataset_id, input, variables, source_type, order_index)
-		VALUES ($1::int, 'held', '{}'::jsonb, 'manual', 100)`, schema), dataset.ID); err != nil {
+		VALUES ($1::uuid, 'held', '{}'::jsonb, 'manual', 100)`, schema), dataset.ID); err != nil {
 		t.Fatalf("held insert: %v", err)
 	}
 

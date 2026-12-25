@@ -504,9 +504,9 @@ func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID objectid
 	// dropped. The group is locked, so the check cannot race.
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s (message_group_id, agent_id, ordinal, lane, updated_at)
-SELECT $1::integer, $2::text, $3::integer, $4::jsonb, clock_timestamp()
+SELECT $1::uuid, $2::text, $3::integer, $4::jsonb, clock_timestamp()
 WHERE NOT EXISTS (
-	SELECT 1 FROM %[1]s WHERE message_group_id = $1::integer AND ordinal = $3::integer AND agent_id <> $2::text)
+	SELECT 1 FROM %[1]s WHERE message_group_id = $1::uuid AND ordinal = $3::integer AND agent_id <> $2::text)
 ON CONFLICT (message_group_id, agent_id)
 DO UPDATE SET lane = EXCLUDED.lane, updated_at = EXCLUDED.updated_at`,
 		laneTable), groupID, agentID, lanes[0].Ordinal, encoded); err != nil {
@@ -529,7 +529,7 @@ DO UPDATE SET lane = EXCLUDED.lane, updated_at = EXCLUDED.updated_at`,
 // 42P01 (undefined_table) and 3F000 (undefined_schema, a project whose
 // tenant schema does not exist yet) read as "no lanes", exactly as a
 // tenant that has the table but no rows for these groups.
-func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, groupIDs []int) (map[int][]subAgentLane, error) {
+func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, groupIDs []objectids.MessageID) (map[objectids.MessageID][]subAgentLane, error) {
 	if len(groupIDs) == 0 {
 		return nil, nil
 	}
@@ -546,9 +546,9 @@ func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, gro
 	}
 	defer rows.Close()
 
-	raw := map[int][][]byte{}
+	raw := map[objectids.MessageID][][]byte{}
 	for rows.Next() {
-		var groupID int
+		var groupID objectids.MessageID
 		var lane []byte
 		if err := rows.Scan(&groupID, &lane); err != nil {
 			return nil, fmt.Errorf("conversations: scan sub-agent lane: %w", err)
@@ -558,7 +558,7 @@ func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, gro
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("conversations: list sub-agent lanes: %w", err)
 	}
-	byGroup := make(map[int][]subAgentLane, len(raw))
+	byGroup := make(map[objectids.MessageID][]subAgentLane, len(raw))
 	for groupID, laneRows := range raw {
 		byGroup[groupID] = decodeAnswerSubAgentLanes(laneRows)
 	}

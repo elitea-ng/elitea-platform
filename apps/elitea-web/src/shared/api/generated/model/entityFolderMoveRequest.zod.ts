@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const EntityFolderMoveRequest = zod.object({
   folder_id: zod
-    .string()
+    .uuid()
     .nullish()
     .describe(
       "The target folder of the same list. Null puts the entity back at the root.",

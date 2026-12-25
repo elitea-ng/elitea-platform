@@ -211,13 +211,13 @@ func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
 	paid := func(model, user string, prompt, nano int64) EvaluationBill {
 		return EvaluationBill{ExecutionID: "eval:1:case:21", Provider: "p", Model: model, UserID: user, PromptTokens: prompt, NanoUSD: nano}
 	}
-	refused := EvaluationCall{ExecutionID: "eval:1:case:21", UserID: "7", Failed: true}
+	refused := EvaluationCall{ExecutionID: "eval:1:case:21", UserID: "00000000-0000-0000-0000-000000000007", Failed: true}
 	settle := func(calls []EvaluationCall, bills []EvaluationBill, steps ...EvaluationStep) EvaluationDetail {
 		return SettleEvaluation(EvaluationRows{Calls: calls, Bills: bills, Steps: steps, FinishedAt: endedAgo(time.Hour), Now: settleNow})
 	}
 
-	calls := []EvaluationCall{call("m", "7", 10), call("m", "", 20), call("n", "8", 30), refused}
-	bills := []EvaluationBill{paid("m", "7", 10, 100), paid("m", "", 20, 200), paid("n", "8", 30, 300), paid("lost", "9", 5, 50)}
+	calls := []EvaluationCall{call("m", "00000000-0000-0000-0000-000000000007", 10), call("m", "", 20), call("n", "00000000-0000-0000-0000-000000000008", 30), refused}
+	bills := []EvaluationBill{paid("m", "00000000-0000-0000-0000-000000000007", 10, 100), paid("m", "", 20, 200), paid("n", "00000000-0000-0000-0000-000000000008", 30, 300), paid("lost", "00000000-0000-0000-0000-000000000009", 5, 50)}
 	detail := settle(calls, bills)
 	var models, users int64
 	for ref, row := range detail.ByModel {
@@ -244,21 +244,21 @@ func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
 	detail = settle(calls, bills)
 	unknown := detail.ByModel[ModelRef{"p", "n"}]
 	if unknown.State != faults.EvaluationCostUnknown || unknown.BilledNanoUSD != nil ||
-		detail.ByModel[ModelRef{"p", "m"}].State != faults.EvaluationCostSettled || detail.ByUser["8"].BilledNanoUSD != nil {
+		detail.ByModel[ModelRef{"p", "m"}].State != faults.EvaluationCostSettled || detail.ByUser["00000000-0000-0000-0000-000000000008"].BilledNanoUSD != nil {
 		t.Errorf("unpriced: %+v, %+v", detail.ByModel, detail.ByUser)
 	}
 	calls[2].Unpriced = false
 
 	// The late row of a call the caller cut belongs to that call's model and
 	// user, and until it arrives only their rows wait for it.
-	cut := []EvaluationCall{call("m", "7", 10), call("n", "8", 0)}
-	late := []EvaluationBill{paid("m", "7", 10, 100), paid("n", "8", 40, 400)}
+	cut := []EvaluationCall{call("m", "00000000-0000-0000-0000-000000000007", 10), call("n", "00000000-0000-0000-0000-000000000008", 0)}
+	late := []EvaluationBill{paid("m", "00000000-0000-0000-0000-000000000007", 10, 100), paid("n", "00000000-0000-0000-0000-000000000008", 40, 400)}
 	detail = settle(cut, late)
-	if got := detail.ByUser["8"].BilledNanoUSD; got == nil || *got != 400 || len(detail.ByUser) != 2 || len(detail.ByModel) != 2 {
+	if got := detail.ByUser["00000000-0000-0000-0000-000000000008"].BilledNanoUSD; got == nil || *got != 400 || len(detail.ByUser) != 2 || len(detail.ByModel) != 2 {
 		t.Errorf("late row: %+v, %+v", detail.ByModel, detail.ByUser)
 	}
 	detail = SettleEvaluation(EvaluationRows{Calls: cut, Bills: late[:1], FinishedAt: endedAgo(time.Minute), Now: settleNow})
-	if detail.ByModel[ModelRef{"p", "n"}].State != faults.EvaluationCostSettling || detail.ByUser["7"].State != faults.EvaluationCostSettled {
+	if detail.ByModel[ModelRef{"p", "n"}].State != faults.EvaluationCostSettling || detail.ByUser["00000000-0000-0000-0000-000000000007"].State != faults.EvaluationCostSettled {
 		t.Errorf("waiting for the late row: %+v, %+v", detail.ByModel, detail.ByUser)
 	}
 

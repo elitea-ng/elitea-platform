@@ -80,7 +80,7 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
     steerUpdates: { turnId: string; steerId: string; text: string | null }[];
     /** `agent_exchange_stop` turn ids and `agent_exchange_skip` calls, in order (ADR-0061 decision 2c). */
     exchangeStops: string[];
-    exchangeSkips: { turnId: string; participantId: number; handId?: string }[];
+    exchangeSkips: { turnId: string; participantId: string; handId?: string }[];
   };
   /** What `turn_changes` answers; `latest` defaults to true, `undone` to false. */
   setChanges(turnId: string, changes: Pick<TurnChanges, 'files'> & Partial<TurnChanges>): void;

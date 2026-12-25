@@ -58,10 +58,10 @@ export const getListDbActionRulesResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     revision: faker.number.int(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    configuration_id: faker.number.int(),
+    configuration_id: faker.string.uuid(),
     dialect: faker.helpers.arrayElement(["postgres", "mysql"] as const),
     database_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     mode: faker.helpers.arrayElement(["read", "write"] as const),
@@ -79,10 +79,10 @@ export const getListDbActionRulesResponseMock = (
 export const getCreateDbActionRuleResponseMock = (
   overrideResponse: Partial<Extract<DbActionRule, object>> = {},
 ): DbActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   dialect: faker.helpers.arrayElement(["postgres", "mysql"] as const),
   database_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   mode: faker.helpers.arrayElement(["read", "write"] as const),
@@ -99,10 +99,10 @@ export const getCreateDbActionRuleResponseMock = (
 export const getGetDbActionRuleResponseMock = (
   overrideResponse: Partial<Extract<DbActionRule, object>> = {},
 ): DbActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   dialect: faker.helpers.arrayElement(["postgres", "mysql"] as const),
   database_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   mode: faker.helpers.arrayElement(["read", "write"] as const),
@@ -119,10 +119,10 @@ export const getGetDbActionRuleResponseMock = (
 export const getUpdateDbActionRuleResponseMock = (
   overrideResponse: Partial<Extract<DbActionRule, object>> = {},
 ): DbActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   dialect: faker.helpers.arrayElement(["postgres", "mysql"] as const),
   database_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   mode: faker.helpers.arrayElement(["read", "write"] as const),

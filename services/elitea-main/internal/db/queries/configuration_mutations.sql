@@ -4,7 +4,6 @@
 
 -- name: LockCurrentConfigurationForMutation :one
 SELECT id,
-       uuid::text AS configuration_uuid,
        project_id,
        label,
        elitea_title,
@@ -21,7 +20,7 @@ SELECT id,
        updated_at,
        false AS is_pinned
 FROM configuration
-WHERE id = sqlc.arg(configuration_id)::integer
+WHERE id = sqlc.arg(configuration_id)
   AND project_id = sqlc.arg(project_id)
 FOR UPDATE;
 
@@ -52,7 +51,7 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     sqlc.arg(configuration_uuid)::text::uuid,
     sqlc.arg(revision)::bigint,
     sqlc.arg(operation)::text,
-    sqlc.arg(actor_id)::integer,
+    sqlc.arg(actor_id),
     sqlc.arg(sanitized_snapshot)::json,
     sqlc.arg(snapshot_digest)::bytea
 );

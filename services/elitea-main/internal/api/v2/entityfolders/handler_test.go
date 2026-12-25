@@ -155,9 +155,9 @@ func TestReorderRebalancesWhenNeighboursAreAdjacent(t *testing.T) {
 
 func TestMovePutsIntoAndOutOfAFolder(t *testing.T) {
 	repo := &fakeRepo{}
-	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/skill/items/"+text(42), `{"folder_id":"3"}`).Code)
+	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/skill/items/"+text(42), `{"folder_id":"`+text(3)+`"}`).Code)
 	require.Equal(t, oid(42), repo.movedID)
-	require.Equal(t, "3", *repo.movedTo)
+	require.Equal(t, text(3), *repo.movedTo)
 
 	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/skill/items/"+text(42), `{"folder_id":null}`).Code)
 	require.Nil(t, repo.movedTo, "null takes the entity back to the root")
@@ -250,13 +250,13 @@ func TestCreateBodyIsCappedAtOneMebibyte(t *testing.T) {
 
 func TestMoveCarriesTheNeighboursAndRefusesBadOnes(t *testing.T) {
 	repo := &fakeRepo{}
-	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/agent/items/"+text(5), `{"folder_id":"3","neighbor_above_id":"`+text(8)+`","neighbor_below_id":"`+text(9)+`"}`).Code)
+	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/agent/items/"+text(5), `{"folder_id":"`+text(3)+`","neighbor_above_id":"`+text(8)+`","neighbor_below_id":"`+text(9)+`"}`).Code)
 	require.Equal(t, oid(5), repo.movedID)
 	require.Equal(t, oid(8), *repo.movedPlace.Above)
 	require.Equal(t, oid(9), *repo.movedPlace.Below)
 
 	repo = &fakeRepo{}
-	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/agent/items/"+text(5), `{"folder_id":"3"}`).Code)
+	require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/agent/items/"+text(5), `{"folder_id":"`+text(3)+`"}`).Code)
 	require.Nil(t, repo.movedPlace.Above)
 	require.Nil(t, repo.movedPlace.Below)
 

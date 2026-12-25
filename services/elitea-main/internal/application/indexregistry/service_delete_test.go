@@ -14,7 +14,7 @@ import (
 
 type deleteToolkits struct{}
 
-func (deleteToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, _ int32, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (deleteToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	return indexingapp.CurrentToolkitSnapshot{ID: toolkit, Type: "github"}, true, nil
 }
 
@@ -79,7 +79,7 @@ func TestDeleteBoundsTheVectorAttemptAndSucceedsWithoutTheStore(t *testing.T) {
 	}
 	started := time.Now()
 	err = service.Delete(context.Background(), indexmetaapp.DeleteRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 3, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: deleteIndexID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(3), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: deleteIndexID,
 	})
 	elapsed := time.Since(started)
 	if err != nil {

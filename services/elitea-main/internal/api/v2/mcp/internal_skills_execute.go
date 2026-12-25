@@ -25,7 +25,7 @@ type internalSkillExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalSkillOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -65,14 +65,14 @@ func newRepositoryInternalSkillExecutor(pool *pgxpool.Pool, repo skillsapi.Repos
 func (executor *repositoryInternalSkillExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSkillOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.repo == nil {
 		return internalApplicationExecution{}, errors.New("internal skill executor is unavailable")
 	}
-	if ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal skill request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
@@ -80,7 +80,7 @@ func (executor *repositoryInternalSkillExecutor) Execute(
 	}
 
 	if _, ok := auth.UserFromContext(ctx); !ok {
-		ctx = auth.ContextWithUser(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)})
+		ctx = auth.ContextWithUser(ctx, auth.User{UserID: actorID.String()})
 	}
 	project := projectID.String()
 	switch operation {
@@ -153,11 +153,12 @@ func (executor *repositoryInternalSkillExecutor) list(
 		return internalSkillBadRequest(err.Error())
 	}
 	if raw, present := arguments["author_id"]; present {
-		id, idErr := requiredNumberArgument(map[string]any{"author_id": raw}, "author_id")
-		if idErr != nil {
-			return internalSkillBadRequest(idErr.Error())
+		text, _ := raw.(string)
+		id, ok := objectids.Param[objectids.UserID](text)
+		if !ok {
+			return internalSkillBadRequest("author_id must be a user id (a GUID)")
 		}
-		params.AuthorID, _ = strconv.ParseInt(id, 10, 64)
+		params.AuthorID = id
 	}
 	if raw, present := arguments["statuses"]; present {
 		text, ok := raw.(string)
@@ -192,7 +193,7 @@ func (executor *repositoryInternalSkillExecutor) list(
 func (executor *repositoryInternalSkillExecutor) create(
 	ctx context.Context,
 	projectID string,
-	authorID int64,
+	authorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	name, err := requiredInternalSkillName(arguments["name"])
@@ -642,12 +643,10 @@ func internalSkillIDFilter(arguments map[string]any, key string) ([]objectids.Sk
 	})
 }
 
-// internalSkillTagFilter reads a comma-separated list of tag ids, which stay
-// numbers.
-func internalSkillTagFilter(arguments map[string]any, key string) ([]int64, error) {
-	return internalSkillListFilter(arguments, key, "positive integer IDs", func(part string) (int64, bool) {
-		id, err := strconv.ParseInt(part, 10, 32)
-		return id, err == nil && id > 0
+// internalSkillTagFilter reads a comma-separated list of tag ids.
+func internalSkillTagFilter(arguments map[string]any, key string) ([]objectids.ObjectID, error) {
+	return internalSkillListFilter(arguments, key, "GUIDs", func(part string) (objectids.ObjectID, bool) {
+		return objectids.Param[objectids.ObjectID](part)
 	})
 }
 

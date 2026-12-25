@@ -899,11 +899,11 @@ func (h *Handler) AvailableTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]any{"error": "authentication required"})
 		return
 	}
-	actorID, err := strconv.ParseInt(user.UserID, 10, 64)
+	actorID, err := objectids.ParseUserID(user.UserID)
 	if err != nil {
-		actorID, _ = strconv.ParseInt(user.ID, 10, 64)
+		actorID, _ = objectids.ParseUserID(user.ID)
 	}
-	if actorID <= 0 {
+	if !actorID.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
 		return
 	}
@@ -1121,7 +1121,7 @@ func (h *Handler) IndexMeta(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
-	q := fmt.Sprintf(`SELECT id, name, status, progress, created_at FROM %s.index_meta WHERE toolkit_id = $1 ORDER BY created_at DESC`, s)
+	q := fmt.Sprintf(`SELECT id, name, status, progress, created_at FROM %s.index_meta WHERE toolkit_id = $1 ORDER BY created_at DESC, id`, s)
 	rows, err := h.pool.Query(ctx, q, toolkitID)
 	if err != nil {
 		// Was: `writeJSON(w, http.StatusOK, map[string]any{"items": []any{},
@@ -1170,7 +1170,8 @@ func (h *Handler) IndexMeta(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) IndexMetaGet(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	indexMetaID := chi.URLParam(r, "indexMetaID")
+	// A text that is no GUID names no index: it stays the nil GUID.
+	indexMetaID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "indexMetaID"))
 	ctx := r.Context()
 
 	s, schemaOK := tenantSchema(w, projectID)
@@ -1236,7 +1237,7 @@ type InstanceListFilter struct {
 	// ActorID is the caller's user id: the toolkits and MCPs that caller
 	// pinned come first (#3957). Zero, for a caller with no owning user or an
 	// internal read, orders by age alone.
-	ActorID int64
+	ActorID objectids.UserID
 }
 
 // parseInstanceListFilter reads the optional `mcp` and `query` parameters. The
@@ -1352,9 +1353,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	user, _ := auth.UserFromContext(r.Context())
-	userID := user.ID
-	if userID == "" {
-		userID = "1"
+	// The new toolkit records its author, so a request that names no person is
+	// refused.
+	authorID, signedIn := user.OwningUserID()
+	if !signedIn {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
+		return
 	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -1420,7 +1424,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if _, ok := body["settings"].(map[string]any); ok {
 		body["settings"] = sealed
 	}
-	body["_author_id"] = userID
+	body["_author_id"] = authorID.String()
 	var item map[string]any
 	var err error
 	if len(secretMutations) > 0 {
@@ -1959,7 +1963,7 @@ func (r *pgRepo) ForkToolkit(ctx context.Context, projectID string, body map[str
 	sourceID := guidText(body["source_id"])
 	// author_id is copied from the source row, and it has to be.
 	//
-	// The column is INTEGER NOT NULL in the tenant table this stack creates
+	// The column is NOT NULL in the tenant table this stack creates
 	// (internal/infra/db/migrations/001_initial.sql), and this INSERT did not
 	// name it. Every fork therefore died with
 	//
@@ -2073,7 +2077,7 @@ func instanceWhere(filter InstanceListFilter) (string, []any) {
 // Toolkits and MCPs pages always send `mcp`) honours either.
 func instanceOrderBy(schema string, filter InstanceListFilter, args []any) (string, []any) {
 	const byAge = `created_at DESC NULLS LAST, id DESC`
-	if filter.ActorID <= 0 {
+	if !filter.ActorID.Valid() {
 		return byAge, args
 	}
 	kinds := []string{string(entityfolders.KindToolkit), string(entityfolders.KindMCP)}
@@ -2305,9 +2309,10 @@ func (r *pgRepo) createToolkit(
 	name, _ := body["name"].(string)
 	typ, _ := body["type"].(string)
 	desc, _ := body["description"].(string)
-	authorIDStr, _ := body["_author_id"].(string)
-	if authorIDStr == "" {
-		authorIDStr = "1"
+	authorText, _ := body["_author_id"].(string)
+	author, known := objectids.Param[objectids.UserID](authorText)
+	if !known {
+		return nil, errors.New("create toolkit: the author is not a user id")
 	}
 
 	settingsJSON, _ := json.Marshal(body["settings"])
@@ -2330,7 +2335,7 @@ func (r *pgRepo) createToolkit(
 	var id, retType, retName, retDesc string
 	var settingsRaw, metaRaw []byte
 	var createdAt, authorID any
-	row := queryer.QueryRow(ctx, q, name, typ, desc, string(settingsJSON), string(metaJSON), ownerID, authorIDStr)
+	row := queryer.QueryRow(ctx, q, name, typ, desc, string(settingsJSON), string(metaJSON), ownerID, author)
 	err = row.Scan(
 		&id, &retType, &retName, &retDesc, &settingsRaw, &metaRaw,
 		&createdAt, &authorID)
@@ -2362,14 +2367,14 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 		SELECT t.id, t.type, t.name, COALESCE(t.description,''),
 		       COALESCE(t.settings::text,'{}'), COALESCE(t.meta::text,'{}'),
 		       t.created_at, t.author_id,
-		       COALESCE(u.id, 0), COALESCE(u.email, ''), COALESCE(u.name, '')
+		       COALESCE(u.id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(u.email, ''), COALESCE(u.name, '')
 		FROM %s.elitea_tools t
 		LEFT JOIN public.auth_core__user u ON u.id = t.author_id
 		WHERE t.id = $1`, s)
 	var id, typ, name, desc string
 	var settingsRaw, metaRaw []byte
 	var createdAt, authorID any
-	var uID int
+	var uID objectids.UserID
 	var uEmail, uName string
 	if err := r.pool.QueryRow(ctx, q, toolkitID).Scan(
 		&id, &typ, &name, &desc, &settingsRaw, &metaRaw,
@@ -2382,7 +2387,7 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 
-	author := map[string]any{"id": strconv.Itoa(uID), "email": uEmail, "name": uName}
+	author := map[string]any{"id": uID.String(), "email": uEmail, "name": uName}
 
 	// toolkit_name is the identifier the RUNTIME addresses this toolkit's tools
 	// by, and the runtime is the only authority on it — so it comes from the

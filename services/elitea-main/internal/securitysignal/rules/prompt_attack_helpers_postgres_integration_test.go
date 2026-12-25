@@ -34,7 +34,7 @@ type gatewaySignal struct {
 	Detector    map[string]string   `json:"detector"`
 	Labels      []string            `json:"labels"`
 	ProjectID   objectids.ProjectID `json:"project_id"`
-	UserID      int64               `json:"user_id"`
+	UserID      objectids.UserID    `json:"user_id,omitzero"`
 	ExecutionID string              `json:"execution_id"`
 	// ApplicationID is the agent (E5.13b's secret rule groups by it).
 	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
@@ -60,7 +60,7 @@ func decodeGateway(t *testing.T, s gatewaySignal) securitysignal.Input {
 	return in
 }
 
-func gatewayBase(c *clock, run string, user int64, typ string) gatewaySignal {
+func gatewayBase(c *clock, run string, user objectids.UserID, typ string) gatewaySignal {
 	return gatewaySignal{
 		V: 1, EventID: uuid.NewString(), Type: typ, Disposition: guardrailoutcome.DispositionFlagged,
 		Confidence: guardrailoutcome.ConfidenceMedium,
@@ -71,7 +71,7 @@ func gatewayBase(c *clock, run string, user int64, typ string) gatewaySignal {
 
 // jailbreakOf is a content.jailbreak of user in run, as the gateway
 // publishes it (origin server: a worker request's own turn).
-func jailbreakOf(t *testing.T, c *clock, run string, user int64) securitysignal.Input {
+func jailbreakOf(t *testing.T, c *clock, run string, user objectids.UserID) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, user, guardrailoutcome.SignalJailbreak)
 	s.ActorRole = guardrailoutcome.ActorSubject
@@ -81,7 +81,7 @@ func jailbreakOf(t *testing.T, c *clock, run string, user int64) securitysignal.
 
 // injectionOf is a content.prompt_injection read by user in run, from the
 // attachment document with text, as the gateway publishes it.
-func injectionOf(t *testing.T, c *clock, run string, user int64, document, text string) securitysignal.Input {
+func injectionOf(t *testing.T, c *clock, run string, user objectids.UserID, document, text string) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, user, guardrailoutcome.SignalPromptInjection)
 	s.ActorRole = guardrailoutcome.ActorAffected

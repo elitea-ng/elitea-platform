@@ -120,7 +120,7 @@ func newMemStore() *memStore {
 		identities: map[string]identity.ExternalAgentIdentity{externalID: {
 			ID: externalID, TenantProjectID: tenantProject, ApplicationID: objectids.ApplicationIDFromTestNumber(11), Mode: identity.IdentityModeEliteaNative,
 			Ref:   identity.ExternalRef{Provider: eliteanative.ProviderName, ProviderTenant: "elitea", Kind: eliteanative.RefKind, ID: externalID, Generation: 1},
-			State: identity.ExternalIdentityActive, RevocationEpoch: 3, OwnerRef: "user:42",
+			State: identity.ExternalIdentityActive, RevocationEpoch: 3, OwnerRef: "user:00000000-0000-0000-0000-000000000042",
 		}},
 		sessions: map[[32]byte]agentidentity.AgentSession{},
 	}

@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -225,11 +224,11 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 	}, nil
 }
 
-func resolverDatabaseIDs(request RunRequest) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
-	if !request.ProjectID.Valid() || !request.ToolkitID.Valid() || request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 {
-		return objectids.ProjectID{}, 0, objectids.ToolkitID{}, false
+func resolverDatabaseIDs(request RunRequest) (projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID, ok bool) {
+	if !request.ProjectID.Valid() || !request.ToolkitID.Valid() || !request.ActorUserID.Valid() {
+		return objectids.ProjectID{}, objectids.UserID{}, objectids.ToolkitID{}, false
 	}
-	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
+	return request.ProjectID, request.ActorUserID, request.ToolkitID, true
 }
 
 // toolkitName is the shared runtime rule — see internal/toolkitnaming. The

@@ -8,7 +8,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 
 	indexregistryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -131,11 +130,11 @@ type permissionCheckerAdapter struct {
 
 func (a permissionCheckerAdapter) HasProjectPermission(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	projectID objectids.ProjectID,
 	permission string,
 ) (bool, error) {
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	resolution, err := a.resolver.ResolvePermissions(
 		ctx,
 		auth.User{ID: id, UserID: id},

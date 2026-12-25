@@ -16,7 +16,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"time"
 
@@ -58,11 +57,11 @@ type grantBody struct {
 }
 
 type grantResponse struct {
-	ID                int64     `json:"id"`
-	Cap               string    `json:"cap"`
-	SourceExecutionID string    `json:"source_execution_id,omitempty"`
-	GrantedAt         time.Time `json:"granted_at"`
-	ExpiresAt         time.Time `json:"expires_at"`
+	ID                objectids.ObjectID `json:"id"`
+	Cap               string             `json:"cap"`
+	SourceExecutionID string             `json:"source_execution_id,omitempty"`
+	GrantedAt         time.Time          `json:"granted_at"`
+	ExpiresAt         time.Time          `json:"expires_at"`
 }
 
 // Grant records an override.
@@ -78,7 +77,7 @@ func (h *Handler) Grant(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the override needs a signed-in user")
 		return
 	}
@@ -97,11 +96,10 @@ func (h *Handler) Grant(w http.ResponseWriter, r *http.Request) {
 		writeError(r, w, err)
 		return
 	}
-	id := grant.ID
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     AuditAction,
 		EntityType: "run_cap_override",
-		EntityID:   &id,
+		EntityGUID: audit.GUID(grant.ID),
 		EntityName: grant.Cap,
 		ProjectID:  &projectID,
 	})

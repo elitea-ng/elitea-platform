@@ -25,15 +25,15 @@ func TestWeightedHeadlineAppliesTheBindingsWeightsPerCase(t *testing.T) {
 	snapshot := RunSnapshot{
 		HeadlineRule: HeadlineRuleWeighted,
 		Bindings: []SnapshotBinding{
-			{DimensionID: "1", Weight: 4}, {DimensionID: "2", Weight: 1}, {DimensionID: "3", Weight: 2},
+			{DimensionID: oid(1), Weight: 4}, {DimensionID: oid(2), Weight: 1}, {DimensionID: oid(3), Weight: 2},
 		},
 	}
 	var cells []ScoredCell
-	for _, caseID := range []string{"10", "11", "12"} {
+	for _, caseID := range []string{oid(10), oid(11), oid(12)} {
 		cells = append(cells,
-			ScoredCell{CaseID: caseID, DimensionID: "1", Score: 100},
-			ScoredCell{CaseID: caseID, DimensionID: "2", Score: 100},
-			ScoredCell{CaseID: caseID, DimensionID: "3", Score: 0})
+			ScoredCell{CaseID: caseID, DimensionID: oid(1), Score: 100},
+			ScoredCell{CaseID: caseID, DimensionID: oid(2), Score: 100},
+			ScoredCell{CaseID: caseID, DimensionID: oid(3), Score: 0})
 	}
 	if got := ComputeHeadline(snapshot, cells); got == nil || *got != 71.43 {
 		t.Fatalf("weighted headline = %v, want 71.43", got)
@@ -49,11 +49,11 @@ func TestWeightedHeadlineAppliesTheBindingsWeightsPerCase(t *testing.T) {
 	// (55 + 100) / 2 = 77.5.
 	equal := RunSnapshot{
 		HeadlineRule: HeadlineRuleWeighted,
-		Bindings:     []SnapshotBinding{{DimensionID: "1", Weight: 1}, {DimensionID: "2", Weight: 1}},
+		Bindings:     []SnapshotBinding{{DimensionID: oid(1), Weight: 1}, {DimensionID: oid(2), Weight: 1}},
 	}
 	mixed := []ScoredCell{
-		{CaseID: "1", DimensionID: "1", Score: 100}, {CaseID: "1", DimensionID: "2", Score: 10},
-		{CaseID: "2", DimensionID: "1", Score: 100},
+		{CaseID: oid(1), DimensionID: oid(1), Score: 100}, {CaseID: oid(1), DimensionID: oid(2), Score: 10},
+		{CaseID: oid(2), DimensionID: oid(1), Score: 100},
 	}
 	if got := ComputeHeadline(equal, mixed); got == nil || *got != 77.5 {
 		t.Fatalf("per-case headline = %v, want 77.5", got)
@@ -71,7 +71,7 @@ func TestRunStartMarksTheWeightedHeadlineRule(t *testing.T) {
 	repo, _ := twoCaseRun()
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -89,17 +89,17 @@ func TestOrchestratorFinishesAWeightedRunWithTheWeightedHeadline(t *testing.T) {
 
 	repo, run := twoCaseRun()
 	run.Snapshot.HeadlineRule = HeadlineRuleWeighted
-	run.Snapshot.Dimensions["4"] = SnapshotDimension{Name: "Tone", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter}
+	run.Snapshot.Dimensions[oid(4)] = SnapshotDimension{Name: "Tone", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter}
 	run.Snapshot.Bindings = []SnapshotBinding{
-		{DimensionID: "3", Engine: EngineAI, Weight: 3}, {DimensionID: "4", Engine: EngineAI, Weight: 1},
+		{DimensionID: oid(3), Engine: EngineAI, Weight: 3}, {DimensionID: oid(4), Engine: EngineAI, Weight: 1},
 	}
 	repo.seedRun(run)
 	// Per case: dimension 3 scores 5 (100), dimension 4 scores 1 (0).
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 5}, {Score: 1}, {Score: 5}, {Score: 1}}}
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "an answer"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	got := repo.run("1")
+	got := repo.run(oid(1))
 	if got.HeadlineScore == nil || *got.HeadlineScore != 75 {
 		t.Fatalf("headline = %v, want the weighted 75 (flat mean would be 50)", got.HeadlineScore)
 	}
@@ -132,7 +132,7 @@ func TestUnpricedCostIsUncheckedNotZero(t *testing.T) {
 	usage := usageFunc(func(string) (Usage, error) { return Usage{Tokens: 90, CostUnknown: true}, nil })
 	execute(repo, usage, &scriptedJudge{})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s): a cost that is unknown must not stop the run", run.Status, run.Error)
 	}
@@ -173,9 +173,9 @@ func TestBudgetRefusalStopsTheRunWithTheBudgetAsTheReason(t *testing.T) {
 	repo, _ := twoCaseRun()
 	completer := &stubCompleter{err: &predict.GatewayStatusError{Status: http.StatusPaymentRequired}}
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusErrored {
 		t.Fatalf("status = %q, want errored: the run cannot go on", run.Status)
 	}
@@ -222,7 +222,7 @@ func TestRunStartIsRefusedWhenTheProjectBudgetIsUsedUp(t *testing.T) {
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`)
 	if response.Code != http.StatusPaymentRequired {
 		t.Fatalf("start: %d %s, want 402", response.Code, response.Body.String())
 	}
@@ -236,7 +236,7 @@ func TestRunStartIsRefusedWhenTheProjectBudgetIsUsedUp(t *testing.T) {
 	// With budget left, the same request starts.
 	repo.exhausted = false
 	if response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`); response.Code != http.StatusCreated {
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`); response.Code != http.StatusCreated {
 		t.Fatalf("start with budget left: %d %s", response.Code, response.Body.String())
 	}
 }
@@ -250,15 +250,15 @@ func TestCaseEndedAtItsLimitIsNotWordedAsAFailureOrACancellation(t *testing.T) {
 	steps := 2
 	repo, ref := runtimeRun(&RunLimits{OnRunLimit: RunLimitActionStop, ExecutionMode: ExecutionModeRuntimePlane, StepLimitPerCase: &steps})
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeTimedOut},
-		"12": {Outcome: AgentOutcomeStepLimit},
+		oid(11): {Outcome: AgentOutcomeTimedOut},
+		oid(12): {Outcome: AgentOutcomeStepLimit},
 	}}
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
-	if run := repo.run("1"); run.Status != RunStatusFinished {
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished", run.Status)
 	}
-	want := map[string]string{"11": CaseEndedAtTime, "12": CaseEndedAtSteps}
+	want := map[string]string{oid(11): CaseEndedAtTime, oid(12): CaseEndedAtSteps}
 	for _, result := range repo.storedResults() {
 		message, _ := result.Verdict["error"].(string)
 		for _, bad := range []string{"cancelled", "turn failed"} {
@@ -292,8 +292,8 @@ func TestBudgetRefusalsAreToldApart(t *testing.T) {
 	repo, _ := twoCaseRun()
 	completer := &stubCompleter{err: &predict.GatewayStatusError{Status: 402, Code: "insufficient_quota", EstimateOnly: true}}
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
-	if run := repo.run("1"); run.Status != RunStatusFinished || len(completer.requests) != 2 {
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished || len(completer.requests) != 2 {
 		t.Errorf("status %q after %d calls: a call refused on its estimate must not stop the run", run.Status, len(completer.requests))
 	}
 }

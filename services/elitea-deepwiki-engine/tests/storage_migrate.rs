@@ -233,17 +233,16 @@ async fn a_fresh_install_needs_no_vector_extension() {
     assert!(bad.is_err());
 }
 
-/// The ledger keeps the released checksums of the rewritten files that the
-/// database applied: those up to the version `last`.
-async fn assert_released_checksums(pool: &sqlx::PgPool, last: &str) {
-    for (name, _, checksum) in RELEASED.iter().filter(|(name, _, _)| &name[..4] <= last) {
+/// The ledger keeps the released checksums of the rewritten files.
+async fn assert_released_checksums(pool: &sqlx::PgPool) {
+    for (name, _, checksum) in RELEASED {
         let recorded: String =
             sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
                 .bind(&name[..4])
                 .fetch_one(pool)
                 .await
                 .expect("ledger");
-        assert_eq!(recorded, *checksum, "{name}");
+        assert_eq!(recorded, checksum, "{name}");
     }
 }
 
@@ -354,7 +353,7 @@ async fn a_database_on_the_released_texts_upgrades() {
         .await
         .expect("count");
     assert_eq!(nodes, 1, "the wiki's nodes are kept");
-    assert_released_checksums(&pool, "0007").await;
+    assert_released_checksums(&pool).await;
     // Current, so a rerun applies nothing.
     assert_eq!(
         migrate::apply_all(&pool).await.expect("rerun"),
@@ -414,8 +413,6 @@ async fn a_tampered_checksum_of_a_rewritten_migration_is_refused() {
         ("0001", "0001_wiki_index_storage"),
         ("0003", "0003_build_space"),
         ("0005", "0005_project_scope"),
-        ("0011", "0011_wiki_sections"),
-        ("0012", "0012_wiki_section_pages"),
     ] {
         let original: String =
             sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
@@ -640,15 +637,6 @@ async fn the_section_tables_follow_a_wiki_that_has_guids_already() {
         migrate::apply_all(&released).await.expect("0013"),
         ["0013".to_owned()]
     );
-    for (name, _, checksum) in RELEASED.iter().filter(|(name, _, _)| *name > "0010") {
-        let recorded: String =
-            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
-                .bind(&name[..4])
-                .fetch_one(&released)
-                .await
-                .expect("ledger");
-        assert_eq!(recorded, *checksum, "{name}");
-    }
 }
 
 /// 0006: the model a wiki was embedded with, nullable, unrecorded for a wiki

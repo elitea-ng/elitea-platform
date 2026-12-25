@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strings"
@@ -28,6 +27,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,7 +61,7 @@ func newScriptedProvisioner(t *testing.T, pool *pgxpool.Pool, remover projectpro
 func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 	t.Helper()
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision %q: %v (steps=%+v)", name, err, result.Steps)
@@ -85,14 +86,14 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Identity Dies With The Row")
 	email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
 		t.Fatalf("premise: no system user: %v", err)
 	}
 	// The `api` token an earlier release stored for the system user (issue
 	// 2961 stops writing it), with a binding that names the project, so the
 	// removal of both is observable.
-	var tokenID int32
+	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
 		t.Fatalf("seed the earlier release's system PAT: %v", err)
@@ -122,8 +123,8 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 	}
 	counts := func() (tokens, users, memberships, roles, bindings, vault int) {
 		for dest, query := range map[*int]string{
-			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = %d`, userID),
-			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = %d`, userID),
+			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = '%s'`, userID),
+			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = '%s'`, userID),
 			&memberships: fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = '%s'`, projectID),
 			&roles:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = '%s'`, projectID),
 			&bindings:    fmt.Sprintf(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE project_id = '%s'`, projectID),
@@ -406,7 +407,7 @@ func TestRedeleteOfAReusedId(t *testing.T) {
 	insertProject := func(id objectids.ProjectID) {
 		t.Helper()
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
+			`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			id, fmt.Sprintf("Reused %s", id)); err != nil {
 			t.Fatalf("insert project %s: %v", id, err)
 		}

@@ -58,7 +58,7 @@ func (service *ClientApplicationVersionService) WithGuardrails(policy ClientGuar
 // RemoteToolAuthorization is one remote toolkit call to authorize.
 type RemoteToolAuthorization struct {
 	ProjectID objectids.ProjectID
-	ActorID   int64
+	ActorID   objectids.UserID
 	// TurnApplicationID and TurnVersionID are the live local turn's agent: the
 	// version its answering participant is mapped to (0 for a model turn).
 	TurnApplicationID objectids.ApplicationID
@@ -130,7 +130,7 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 		return RemoteToolGrant{}, err
 	}
 	identity := ClientVersionIdentity{ProjectID: request.ProjectID, ApplicationID: request.ApplicationID, VersionID: request.VersionID}
-	if !identity.valid() || request.ActorID <= 0 || request.ActorID > math.MaxInt32 ||
+	if !identity.valid() || !request.ActorID.Valid() ||
 		request.ToolName == "" {
 		return RemoteToolGrant{}, ErrRemoteToolNotInAgent
 	}

@@ -349,7 +349,7 @@ describe('Admin › Home', () => {
   }, testTimeout(30_000));
 
   it('hides the first steps for good when the person says so, for that person only', async () => {
-    window.admin_ui_config = { user_id: 7 };
+    window.admin_ui_config = { user_id: '00000007-0000-4000-8001-000000000000' };
     serveDocument(golden('super_admin'));
     mountAdmin('/');
     fireEvent.click(await screen.findByTestId('admin-home-first-steps-hide', undefined, { timeout: 10_000 }));
@@ -361,7 +361,7 @@ describe('Admin › Home', () => {
     expect(screen.queryByTestId('admin-home-first-steps')).not.toBeInTheDocument();
     // A second administrator on the same browser still sees the list.
     cleanup();
-    window.admin_ui_config = { user_id: 8 };
+    window.admin_ui_config = { user_id: '00000008-0000-4000-8001-000000000000' };
     serveDocument(golden('super_admin'));
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home-first-steps', undefined, { timeout: 10_000 })).toBeInTheDocument();

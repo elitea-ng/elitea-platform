@@ -357,12 +357,12 @@ type deltaPayload struct {
 // MUST match the scheduler consumer's UsageDimensions struct exactly
 // (services/elitea-scheduler/internal/budgetwriteback/types.go).
 type usageDimsPayload struct {
-	UserID           *int   `json:"user_id,omitempty"`
-	Provider         string `json:"provider,omitempty"`
-	Model            string `json:"model,omitempty"`
-	PromptTokens     int64  `json:"prompt_tokens"`
-	CompletionTokens int64  `json:"completion_tokens"`
-	OccurredAtUnix   int64  `json:"occurred_at"`
+	UserID           *objectids.UserID `json:"user_id,omitempty"`
+	Provider         string            `json:"provider,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	PromptTokens     int64             `json:"prompt_tokens"`
+	CompletionTokens int64             `json:"completion_tokens"`
+	OccurredAtUnix   int64             `json:"occurred_at"`
 	// ExecutionID is omitempty because it is absent for most requests, and an
 	// older consumer that does not know the key ignores it — so this field can
 	// ship before the scheduler that reads it without changing what any

@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"time"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -147,7 +146,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	if recorder == nil || recorder.toolkits == nil || recorder.history == nil ||
 		recorder.notifications == nil || recorder.now == nil || ctx == nil ||
 		!candidate.ProjectID.Valid() || !candidate.ToolkitID.Valid() ||
-		candidate.Schedule.CreatedBy <= 0 || candidate.Schedule.CreatedBy > math.MaxInt32 ||
+		!candidate.Schedule.CreatedBy.Valid() ||
 		occurrence.IsZero() {
 		return indexscheduleapp.ErrInvalidScheduleFailure
 	}
@@ -156,7 +155,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	creatorID := candidate.Schedule.CreatedBy
 	toolkit, found, err := recorder.toolkits.GetCurrentToolkit(
-		ctx, candidate.ProjectID, int32(creatorID), candidate.ToolkitID,
+		ctx, candidate.ProjectID, creatorID, candidate.ToolkitID,
 	)
 	if err != nil {
 		return err

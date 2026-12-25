@@ -112,7 +112,7 @@ func (f *fixture) activeRecord(t *testing.T, id string, application uint64) iden
 	e := identity.ExternalAgentIdentity{
 		ID: id, TenantProjectID: testProject, ApplicationID: objectids.ApplicationIDFromTestNumber(application), Mode: identity.IdentityModeDedicatedAgent,
 		Ref: result.Ref, OwnerRef: ownerCanary, State: identity.ExternalIdentityActive, RevocationEpoch: 2,
-		CreatedBy: "100", LastTransitionBy: "200", CreatedAt: now, UpdatedAt: now,
+		CreatedBy: "00000000-0000-0000-0000-000000000100", LastTransitionBy: "200", CreatedAt: now, UpdatedAt: now,
 	}
 	f.store.put(e)
 	return e
@@ -272,7 +272,7 @@ func TestRecreatedObjectIsReplacedAndCannotBeResumed(t *testing.T) {
 	now := f.clock.Now()
 	f.store.put(identity.ExternalAgentIdentity{ID: recordB, TenantProjectID: testProject, ApplicationID: objectids.ApplicationIDFromTestNumber(11),
 		Mode: identity.IdentityModeDedicatedAgent, Ref: newRef, OwnerRef: ownerCanary,
-		State: identity.ExternalIdentityPendingActivation, RevocationEpoch: 1, CreatedBy: "100", LastTransitionBy: "100",
+		State: identity.ExternalIdentityPendingActivation, RevocationEpoch: 1, CreatedBy: "00000000-0000-0000-0000-000000000100", LastTransitionBy: "100",
 		CreatedAt: now, UpdatedAt: now})
 	if report := f.pass(t); report.Closed != 2 || len(report.Transitions) != 0 {
 		t.Fatalf("report = %+v", report)

@@ -10,6 +10,7 @@
  * native runtime persists a string output JSON-encoded), so each layer is
  * decoded until an object comes out.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import { ToolActionStatus } from '@/shared/lib/chat';
 
 const REMEMBER_TOOL_NAME = 'remember';
@@ -22,12 +23,12 @@ export interface RememberToolAction {
   readonly toolInputs?: unknown;
   readonly toolOutputs?: unknown;
   readonly content?: unknown;
-  readonly traceStepId?: number;
-  readonly traceMessageGroupId?: number;
+  readonly traceStepId?: string;
+  readonly traceMessageGroupId?: string;
 }
 
 export interface RememberedEntry {
-  readonly entryId: number;
+  readonly entryId: string;
   /** What the agent saved, as it called the tool. */
   readonly content: string;
   /** `pending` waits for a person's approval before it is recalled. */
@@ -54,15 +55,14 @@ export function rememberActions<T extends RememberToolAction>(toolActions: reado
 
 /**
  * The entry one call saved, or `undefined` when it saved none (a refusal, an
- * output this client cannot read, an id that is not a positive integer).
+ * output this client cannot read, an id that is not a GUID).
  */
 export function rememberedEntryOf(toolInputs: unknown, toolOutputs: unknown): RememberedEntry | undefined {
   const output = objectOf(toolOutputs);
   const status = output?.['status'];
-  const rawId = output?.['entry_id'];
   if (status !== 'active' && status !== 'pending') return undefined;
-  if (typeof rawId !== 'string' && typeof rawId !== 'number') return undefined;
-  if (!/^[1-9]\d{0,14}$/.test(String(rawId))) return undefined;
+  const entryId = parseObjectId(output?.['entry_id']);
+  if (entryId === null) return undefined;
   const content = objectOf(toolInputs)?.['content'];
-  return { entryId: Number(rawId), status, content: typeof content === 'string' ? content.trim() : '' };
+  return { entryId, status, content: typeof content === 'string' ? content.trim() : '' };
 }

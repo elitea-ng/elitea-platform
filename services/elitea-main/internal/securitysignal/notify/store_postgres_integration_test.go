@@ -76,7 +76,7 @@ func TestMigrationCreatesTheTablesAndOneDefaultRoute(t *testing.T) {
 			Categories: []string{}, ProjectIDs: []objectids.ProjectID{}, IncludeFloorTypes: true, IncludeDerived: true,
 			Recipients: notify.Recipients{
 				Kind: notify.RecipientPermission, Permission: "security.signals.view",
-				Roles: []string{}, UserIDs: []int64{},
+				Roles: []string{}, UserIDs: []objectids.UserID{},
 			},
 			Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelEmail},
 			RateCapPerHour: 20, DigestHourUTC: route.DigestHourUTC, IsDefault: true,
@@ -144,7 +144,7 @@ func TestUpdateRouteKeepsTheDefaultRouteDelivering(t *testing.T) {
 		t.Fatalf("UpdateRoute of the cap = %+v (err %v)", updated, err)
 	}
 	missing := def
-	missing.ID, missing.Enabled = 999999, false
+	missing.ID, missing.Enabled = objectids.V4FromTestNumber[objectids.ObjectID](999999), false
 	if _, err := store.UpdateRoute(ctx, missing); !errors.Is(err, notify.ErrRouteNotFound) {
 		t.Fatalf("UpdateRoute of a missing route = %v, want ErrRouteNotFound", err)
 	}
@@ -196,9 +196,9 @@ func TestRouteStoreRefusesTheReservedMobilePushChannel(t *testing.T) {
 	}
 }
 
-func createUser(t *testing.T, pool *pgxpool.Pool, email string, suspended bool) int64 {
+func createUser(t *testing.T, pool *pgxpool.Pool, email string, suspended bool) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name, suspended) VALUES ($1, $1, $2) RETURNING id`,
 		email, suspended).Scan(&id); err != nil {
@@ -207,34 +207,34 @@ func createUser(t *testing.T, pool *pgxpool.Pool, email string, suspended bool) 
 	return id
 }
 
-func assignRole(t *testing.T, pool *pgxpool.Pool, user int64, role, mode string) {
+func assignRole(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, role, mode string) {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = $3
 ON CONFLICT (user_id, role_id) DO NOTHING`, user, role, mode)
 	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("assign %s/%s to %d: %v (rows %d)", role, mode, user, err, tag.RowsAffected())
+		t.Fatalf("assign %s/%s to %s: %v (rows %d)", role, mode, user, err, tag.RowsAffected())
 	}
 }
 
 // grantProjectView gives user a project role holding
 // security.signals.project.view in project (created when missing), the
 // grant the recipient scope (scope.go) asks the resolver about.
-func grantProjectView(t *testing.T, pool *pgxpool.Pool, user, number int64) {
+func grantProjectView(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, number int64) {
 	t.Helper()
 	ctx := context.Background()
 	project := objectids.ProjectIDFromTestNumber(uint64(number))
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'signal-scope-' || $3::bigint::text, $2::bigint)
+INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'signal-scope-' || $3::bigint::text, $2::uuid)
 ON CONFLICT (id) DO NOTHING`, project, user, number); err != nil {
 		t.Fatalf("create project %d: %v", number, err)
 	}
-	var role int64
+	var role objectids.RoleID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::uuid::text) RETURNING id`,
 		project, user).Scan(&role); err != nil {
-		t.Fatalf("create the viewer role of %d in %d: %v", user, number, err)
+		t.Fatalf("create the viewer role of %s in %d: %v", user, number, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, $3)`,
@@ -255,29 +255,29 @@ func projectViews(pool *pgxpool.Pool) notify.ProjectViews {
 
 // administrationHolders are the users who hold any administration-mode role,
 // before the test adds its own: the bootstrap account holds `admin`.
-func administrationHolders(t *testing.T, pool *pgxpool.Pool) []int64 {
+func administrationHolders(t *testing.T, pool *pgxpool.Pool) []objectids.UserID {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT DISTINCT ur.user_id::bigint FROM public.auth_core__user_role ur
+SELECT DISTINCT ur.user_id FROM public.auth_core__user_role ur
 JOIN public.auth_core__role r ON r.id = ur.role_id
 JOIN public.auth_core__user u ON u.id = ur.user_id
 WHERE r.mode = 'administration' AND r.name IN ('super_admin', 'admin') AND NOT u.suspended`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
 		t.Fatal(err)
 	}
 	return ids
 }
 
-func sorted(ids ...[]int64) []int64 {
-	var out []int64
+func sorted(ids ...[]objectids.UserID) []objectids.UserID {
+	var out []objectids.UserID
 	for _, list := range ids {
 		out = append(out, list...)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.UserID.Compare)
 	return slices.Compact(out)
 }
 
@@ -313,7 +313,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := sorted(existing, []int64{superAdmin, admin}); !slices.Equal(got, want) {
+	if want := sorted(existing, []objectids.UserID{superAdmin, admin}); !slices.Equal(got, want) {
 		t.Fatalf("with no Security auditor the default route reaches %v, want the super_admin and admin holders %v", got, want)
 	}
 	if slices.Contains(got, suspended) || slices.Contains(got, projectAdmin) {
@@ -326,7 +326,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := sorted(existing, []int64{superAdmin, admin, auditor}); !slices.Equal(got, want) {
+	if want := sorted(existing, []objectids.UserID{superAdmin, admin, auditor}); !slices.Equal(got, want) {
 		t.Fatalf("with a Security auditor the default route reaches %v, want %v", got, want)
 	}
 
@@ -376,8 +376,8 @@ SELECT id, 'system', 'administration', 'unassignable', 'notify-test' FROM system
 	if err != nil || !slices.Contains(byRole, superAdmin) || slices.Contains(byRole, admin) {
 		t.Fatalf("named role super_admin resolved %v (err %v)", byRole, err)
 	}
-	byUser, err := store.Recipients(ctx, notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{admin, suspended, 999999}})
-	if err != nil || !slices.Equal(byUser, []int64{admin}) {
+	byUser, err := store.Recipients(ctx, notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{admin, suspended, objectids.UserIDFromTestNumber(999999)}})
+	if err != nil || !slices.Equal(byUser, []objectids.UserID{admin}) {
 		t.Fatalf("named users resolved %v (err %v), want only the active, existing one", byUser, err)
 	}
 }
@@ -430,8 +430,8 @@ func TestRemoveUsersLeavesNoRouteNamingThePerson(t *testing.T) {
 	store := notify.NewStore(pool)
 	gone := createUser(t, pool, "route-gone@autotest.local", false)
 	kept := createUser(t, pool, "route-kept@autotest.local", false)
-	var routeIDs []int64
-	for i, users := range [][]int64{{gone, kept}, {kept, gone}, {gone}} {
+	var routeIDs []objectids.ObjectID
+	for i, users := range [][]objectids.UserID{{gone, kept}, {kept, gone}, {gone}} {
 		r, err := store.CreateRoute(ctx, notify.Route{
 			Name: fmt.Sprintf("named %d", i), Enabled: true,
 			MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
@@ -445,7 +445,7 @@ func TestRemoveUsersLeavesNoRouteNamingThePerson(t *testing.T) {
 		routeIDs = append(routeIDs, r.ID)
 	}
 	signal := uuid.New()
-	for _, user := range []int64{gone, kept} {
+	for _, user := range []objectids.UserID{gone, kept} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_notification_deliveries (route_id, signal_event_id, recipient_user_id, channel, state)
 VALUES ($1, $2, $3, 'bell', 'sent')`, routeIDs[0], signal, user); err != nil {
@@ -462,7 +462,7 @@ VALUES ($1, $2, date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (notify.RecipientEraser{}).EraseRouteRecipients(ctx, tx, []int64{gone}); err != nil {
+	if err := (notify.RecipientEraser{}).EraseRouteRecipients(ctx, tx, []objectids.UserID{gone}); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ VALUES ($1, $2, date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_routes WHERE $1 = ANY(recipient_user_ids)`, gone); n != 0 {
 		t.Fatalf("%d route(s) still name the deleted user", n)
 	}
-	want := map[int64][]int64{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
+	want := map[objectids.ObjectID][]objectids.UserID{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
 	for id, users := range want {
 		r, err := store.GetRoute(ctx, id)
 		if err != nil {

@@ -125,11 +125,13 @@ type RuntimeOptions struct {
 // runtime: the waits of the runs that RuntimeSteps ended. They must be in the
 // After list, because they use the server code on the converted database. Put
 // them first, before the steps that read the converted tables.
-func RuntimeAfterSteps() []Step { return []Step{endedRunWaitsStep{}} }
+func RuntimeAfterSteps() []Step {
+	return []Step{endedRunWaitsStep{}, PersonalProjectsStep{}, agentMemoryVectorsStep{}, configurationEventsStep{}, evaluationCallsStep{}}
+}
 
 // RuntimeSteps returns the steps for Options.Before, in the order they must run.
 func RuntimeSteps(o RuntimeOptions) []Step {
-	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}}
+	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}, SessionsStep{}, actionRulesStep{}, evaluationMarksStep{}}
 	if o.AgentState != nil {
 		steps = append(steps, agentSessionsStep{pool: o.AgentState})
 	}
@@ -393,6 +395,25 @@ func projectGUIDs(ctx context.Context, tx pgx.Tx) (map[int64]string, error) {
 	rows, err := tx.Query(ctx, `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = 'project' AND project_id = old_id`)
 	if err != nil {
 		return nil, fmt.Errorf("read the GUIDs of the projects: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]string{}
+	for rows.Next() {
+		var number int64
+		var guid string
+		if err := rows.Scan(&number, &guid); err != nil {
+			return nil, err
+		}
+		ids[number] = guid
+	}
+	return ids, rows.Err()
+}
+
+// userGUIDs reads the GUID of every user from the map, by the old number.
+func userGUIDs(ctx context.Context, tx pgx.Tx) (map[int64]string, error) {
+	rows, err := tx.Query(ctx, `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = 'user' AND project_id = 0`)
+	if err != nil {
+		return nil, fmt.Errorf("read the GUIDs of the users: %w", err)
 	}
 	defer rows.Close()
 	ids := map[int64]string{}

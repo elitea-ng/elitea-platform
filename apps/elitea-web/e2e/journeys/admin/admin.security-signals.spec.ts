@@ -38,6 +38,7 @@ import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '..
 import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -474,7 +475,7 @@ test('resolving a pseudonym needs the action and a reason, and shows the person 
     (route) =>
       route.fulfill({
         headers: { 'Cache-Control': 'no-store' },
-        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' } },
+        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' } },
       }),
   );
   await page.reload({ waitUntil: 'domcontentloaded' });

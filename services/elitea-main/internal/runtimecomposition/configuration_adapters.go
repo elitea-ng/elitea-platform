@@ -18,7 +18,7 @@ var errInvalidCurrentToolkitAdapterRow = errors.New("current toolkit adapter row
 
 type currentToolkitStore interface {
 	Get(context.Context, objectids.ProjectID, objectids.ToolkitID) (repos.CurrentToolkit, error)
-	GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (repos.CurrentToolkit, error)
+	GetMCPVisible(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (repos.CurrentToolkit, error)
 }
 
 // CurrentToolkitReaderAdapter projects the provider-neutral current toolkit
@@ -52,7 +52,7 @@ func newCurrentToolkitReaderAdapter(
 func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)
@@ -89,7 +89,7 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 func (r *CurrentToolkitReaderAdapter) GetCurrentMCPToolkit(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (toolkitexecutionapp.CurrentMCPToolkitSnapshot, bool, error) {
 	toolkit, found, err := readCurrentMCPToolkit(
@@ -123,7 +123,7 @@ func readCurrentMCPToolkit(
 	ctx context.Context,
 	repository currentToolkitStore,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, bool, error) {
 	toolkit, err := repository.GetMCPVisible(ctx, projectID, userID, toolkitID)
@@ -154,7 +154,7 @@ func readCurrentToolkit(
 
 type CurrentToolkitNameInput struct {
 	ProjectID   objectids.ProjectID
-	UserID      int32
+	UserID      objectids.UserID
 	ToolkitType string
 	StoredName  *string
 	Settings    map[string]any
@@ -200,7 +200,7 @@ func newCurrentNestedToolkitReaderAdapter(
 func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (configurationapp.CurrentNestedToolkit, bool, error) {
 	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)

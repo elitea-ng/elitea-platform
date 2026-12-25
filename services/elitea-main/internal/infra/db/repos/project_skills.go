@@ -78,7 +78,7 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
-       COALESCE(sv.author_id, 0)::bigint
+       COALESCE(sv.author_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
 WHERE sk.id = ANY($1::uuid[])%[2]s`, schema, predicate), args...)
@@ -143,7 +143,7 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
-       COALESCE(sv.author_id, 0)::bigint
+       COALESCE(sv.author_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
 WHERE COALESCE(sv.instructions, '') <> ''
@@ -160,13 +160,13 @@ LIMIT $1`, schema, predicate)
 func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	personUserID int64,
+	personUserID objectids.UserID,
 	limit int,
 ) ([]agentexecutionapp.CurrentProjectSkill, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if !projectID.Valid() || personUserID <= 0 || limit <= 0 {
+	if !projectID.Valid() || !personUserID.Valid() || limit <= 0 {
 		return nil, nil
 	}
 	schema, err := tenantSchema(projectID.String())

@@ -56,16 +56,16 @@ func (h *Handler) exportedEvaluation(ctx context.Context, schema string, applica
 		FROM %[1]s.eval_datasets AS d
 		LEFT JOIN %[1]s.eval_dataset_cases AS c ON c.dataset_id = d.id
 		WHERE d.application_id = $1
-		ORDER BY d.id, c.order_index, c.id`, schema), applicationID)
+		ORDER BY d.created_at, d.id, c.order_index, c.seq`, schema), applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("query the evaluation datasets of application %s in %q: %w", applicationID, schema, err)
 	}
 	defer rows.Close()
 
 	datasets := make([]map[string]any, 0)
-	position := map[int]int{}
+	position := map[objectids.ObjectID]int{}
 	for rows.Next() {
-		var datasetID int
+		var datasetID objectids.ObjectID
 		var name, description, input, variablesText string
 		var expected *string
 		var excluded, hasCase bool
@@ -87,7 +87,7 @@ func (h *Handler) exportedEvaluation(ctx context.Context, schema string, applica
 		}
 		var variables map[string]any
 		if err := json.Unmarshal([]byte(variablesText), &variables); err != nil {
-			return nil, fmt.Errorf("decode the variables of a case of dataset %d in %q: %w", datasetID, schema, err)
+			return nil, fmt.Errorf("decode the variables of a case of dataset %s in %q: %w", datasetID, schema, err)
 		}
 		item := map[string]any{"input": input}
 		if len(variables) > 0 {

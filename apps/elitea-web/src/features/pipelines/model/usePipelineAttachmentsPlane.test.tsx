@@ -18,7 +18,7 @@ const BASE = '/api/v2';
 const PROJECT_ID = 'proj-1';
 
 const GITHUB_ROW = {
-  id: 501,
+  id: '00000015-0000-4000-8001-000000000000',
   tool_id: '00000015-0000-4000-8001-000000000000',
   entity_type: 'agent',
   type: 'github',
@@ -96,7 +96,7 @@ describe('attachmentSeed.helpers', () => {
 
   it('carries the application and version ids of a stored agent', () => {
     const [entry] = toAttachmentEntries([
-      { id: 7, type: 'application', name: 'Helper', config: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000003-0000-4000-8001-000000000000' } },
+      { id: '00000007-0000-4000-8001-000000000000', type: 'application', name: 'Helper', config: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000003-0000-4000-8001-000000000000' } },
     ]);
     expect(entry?.settings).toEqual({ application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000003-0000-4000-8001-000000000000' });
   });

@@ -31,8 +31,8 @@ The producer emits lowercase hexadecimal SHA-256 without a prefix.
 Stored metadata, names, aliases, and redeemed secrets never supply the emitted digest.
 Metadata within the frozen bytes remains ordinary definition data.
 
-The public vector uses the GUIDs ending in 17, 31 and 41, and 65 exact JSON bytes.
-Its digest is `f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510`.
+The public vector uses the GUIDs ending in 17, 31 and 41, and 300 exact JSON bytes. The author of the version and of its tool is the GUID of a user (#4677).
+Its digest is `78f8b12710e9d94cbdbe5283eb6dc23992b1e077314c4791b3a7475864af9f8d`.
 Worker's owner independently reproduces the vector and preserves the byte-identical fixture.
 
 ## Verification

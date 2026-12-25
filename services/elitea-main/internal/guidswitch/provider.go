@@ -46,7 +46,7 @@ type MapRow struct {
 }
 
 // providerKinds are the kinds of object that the tables of the services hold.
-var providerKinds = []string{KindProject, KindToolkit}
+var providerKinds = []string{KindProject, KindToolkit, KindUser, KindGroup}
 
 // ReadProviderMap reads the rows of the map that the tables of a service need.
 func ReadProviderMap(ctx context.Context, tx pgx.Tx) ([]MapRow, error) {

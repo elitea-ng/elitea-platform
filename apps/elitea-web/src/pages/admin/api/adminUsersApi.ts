@@ -58,7 +58,7 @@ export type AdminUserType = 'platform' | 'system';
  * its suspend toggle always computed `true`. This port reads `suspended`.
  */
 export interface AdminUserRow {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly email: string;
   /** ISO-8601 to the second, or `null` for a user who has never logged in. */
@@ -165,7 +165,7 @@ async function postAdminUsersAction(body: AdminAuthUsersActionRequest): Promise<
 export function useDeleteAdminUsers(): UseMutationResult<
   void,
   Error,
-  { readonly userIds: readonly number[]; readonly reason: AdminReason }
+  { readonly userIds: readonly string[]; readonly reason: AdminReason }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -188,7 +188,7 @@ export function useSetAdminRoles(): UseMutationResult<
   void,
   Error,
   {
-    readonly userId: number;
+    readonly userId: string;
     readonly roleNames: readonly string[];
     /** Roles of the set a group gives that the caller also grants directly (issue 2622). */
     readonly directRoleNames?: readonly string[];
@@ -218,7 +218,7 @@ export function useSetAdminRoles(): UseMutationResult<
 export function useSuspendAdminUser(): UseMutationResult<
   void,
   Error,
-  { userId: number; suspended: boolean; reason?: AdminReason }
+  { userId: string; suspended: boolean; reason?: AdminReason }
 > {
   const queryClient = useQueryClient();
   return useMutation({

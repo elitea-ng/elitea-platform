@@ -244,7 +244,7 @@ func TestAnInvalidReasonIsRefused(t *testing.T) {
 func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, seen := newReasonRouter(t, recorder)
-	body := `{"action":"set_admin_role","user_id":2,"role_names":[],"reason_code":"offboarding","reason":"left the team"}`
+	body := `{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_names":[],"reason_code":"offboarding","reason":"left the team"}`
 	rec := serveReason(t, router, http.MethodPost, "/api/v2/admin/auth_users/administration", body, http.Header{
 		adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident},
 		adminaccess.ReasonHeader:     {"from%20the%20header"},
@@ -256,7 +256,7 @@ func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 	if event.ReasonCode != adminaccess.ReasonOffboarding || event.Reason != "left the team" {
 		t.Errorf("audit reason = %q %q, want the body's", event.ReasonCode, event.Reason)
 	}
-	if want := `{"action":"set_admin_role","role_names":[],"user_id":2}`; seen.body != want {
+	if want := `{"action":"set_admin_role","role_names":[],"user_id":"00000000-0000-0000-0000-000000000002"}`; seen.body != want {
 		t.Errorf("the handler read %q, want %q", seen.body, want)
 	}
 	// A body without the fields falls back to the headers, field by field.

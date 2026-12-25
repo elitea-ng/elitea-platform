@@ -32,7 +32,7 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 	store := NewStore(pool)
 	old := time.Now().Add(-48 * time.Hour).UTC()
 	records := []Record{{
-		OccurredAt: old, ProjectID: "00000000-0000-0000-0000-000000000003", UserID: "8", Route: "/llm/v1/chat/completions", ExecutionID: execution,
+		OccurredAt: old, ProjectID: "00000000-0000-0000-0000-000000000003", UserID: "00000000-0000-4000-8000-000000000008", Route: "/llm/v1/chat/completions", ExecutionID: execution,
 		Guardrails: []guardrail.Verdict{
 			{Stage: "output", Row: "no-secrets", Detector: "secrets", DetectorType: "secrets", Action: "mask",
 				Outcome: "masked", FailMode: "closed", Labels: []string{"github-token"}, Findings: 1, LatencyMS: 3, Runs: 2},
@@ -51,7 +51,7 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 	var count int
 	var labels []string
 	if err := pool.QueryRow(ctx, `SELECT count(*), max(labels::text)::text[] FROM gateway.guardrail_verdicts
-		WHERE execution_id = $1 AND project_id = $2 AND user_id = 8`, execution, "00000000-0000-0000-0000-000000000003").Scan(&count, &labels); err != nil {
+		WHERE execution_id = $1 AND project_id = $2 AND user_id = '00000000-0000-4000-8000-000000000008'`, execution, "00000000-0000-0000-0000-000000000003").Scan(&count, &labels); err != nil {
 		t.Fatal(err)
 	}
 	if count != 4 {

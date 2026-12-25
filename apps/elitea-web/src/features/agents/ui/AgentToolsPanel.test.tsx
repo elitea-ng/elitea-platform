@@ -25,10 +25,8 @@ import { AgentToolsPanel } from './AgentToolsPanel';
  * against the very defects this panel exists to fix.
  */
 const ATTACHED_TOOL: VersionToolRef = {
-  // `id` (the entity_tool_mapping row) and `tool_id` (the toolkit instance)
-  // deliberately differ — a detach addressed by `id` hits an unrelated
-  // toolkit instance, project-wide. See `lib/toolRelation.ts`.
-  id: 5,
+  // `id` and `tool_id` both name the toolkit instance.
+  id: '00000077-0000-4000-8001-000000000000',
   tool_id: '00000077-0000-4000-8001-000000000000',
   entity_type: 'agent',
   name: 'Github',
@@ -136,7 +134,7 @@ beforeEach(() => {
           settings: {},
           meta: {},
           created_at: '2026-01-01T00:00:00Z',
-          author_id: 1,
+          author_id: '00000001-0000-4000-8001-000000000000',
         },
       ],
       total: 1,
@@ -217,7 +215,7 @@ describe('AgentToolsPanel', () => {
         selected_tools: ['create_issue', 'get_issue'],
       }),
     );
-    // Same id space as attach/detach: `tool_id`, not the mapping row's `id`.
+    // The same id as attach/detach: `tool_id`.
     expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '00000077-0000-4000-8001-000000000000' });
   });
 
@@ -265,13 +263,13 @@ describe('AgentToolsPanel', () => {
   });
 
   it('shows the delegation state of an attached agent on its row, and none on a toolkit row (ADR-0044 amendment 1)', async () => {
-    const SUB_AGENT: VersionToolRef = { id: 6, tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
+    const SUB_AGENT: VersionToolRef = { id: '00000078-0000-4000-8001-000000000000', tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
     server.use(
       http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () =>
         HttpResponse.json({
           grants: [
             {
-              id: 5, caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: '00000007-0000-4000-8001-000000000000', edge_kind: 'agent_tool', callee_version_id: '00000070-0000-4000-8001-000000000000', state: 'stale', legacy: false, governed: false, origin: 'attach',
+              id: '00000005-0000-4000-8001-000000000000', caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: '00000007-0000-4000-8001-000000000000', edge_kind: 'agent_tool', callee_version_id: '00000070-0000-4000-8001-000000000000', state: 'stale', legacy: false, governed: false, origin: 'attach',
               digest: 'a', requested_digest: 'b', items: [], requested_items: [], omitted: [], created_at: '2026-11-17T10:00:00Z', updated_at: '2026-11-17T10:00:00Z',
             },
           ],
@@ -296,15 +294,15 @@ describe('AgentToolsPanel', () => {
   });
 
   it('opens the review dialog of the edge a review_delegation deep link names, not another edge', async () => {
-    const GIT_AGENT: VersionToolRef = { id: 6, tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
-    const DB_AGENT: VersionToolRef = { id: 8, tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
-    const edge = (id: number, calleeId: string, calleeVersion: string) => ({
+    const GIT_AGENT: VersionToolRef = { id: '00000078-0000-4000-8001-000000000000', tool_id: '00000078-0000-4000-8001-000000000000', entity_type: 'agent', name: 'Git specialist', type: 'application', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000070-0000-4000-8001-000000000000' } };
+    const DB_AGENT: VersionToolRef = { id: '00000079-0000-4000-8001-000000000000', tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
+    const edge = (id: string, calleeId: string, calleeVersion: string) => ({
       id, caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: calleeId, edge_kind: 'agent_tool', callee_version_id: calleeVersion, state: 'pending', legacy: false, governed: false, origin: 'attach',
       digest: '', requested_digest: 'x', items: [], requested_items: [], omitted: [], created_at: '2026-11-17T10:00:00Z', updated_at: '2026-11-17T10:00:00Z',
     });
     const previewed: unknown[] = [];
     server.use(
-      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge(5, '00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000'), edge(6, '00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000')] })),
+      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge('00000005-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000'), edge('00000006-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000')] })),
       getGetApplicationMockHandler({
         id: '00000009-0000-4000-8001-000000000000', name: 'DB specialist', description: '', icon: '', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', versions: [],
         version_details: { id: '00000090-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [], meta: {} },
@@ -336,7 +334,7 @@ describe('AgentToolsPanel', () => {
   });
 
   it('drops a review_delegation link that names a callee with no grant row once the grants have loaded (#2236)', async () => {
-    const DB_AGENT: VersionToolRef = { id: 8, tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
+    const DB_AGENT: VersionToolRef = { id: '00000079-0000-4000-8001-000000000000', tool_id: '00000079-0000-4000-8001-000000000000', entity_type: 'agent', name: 'DB specialist', type: 'application', config: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000090-0000-4000-8001-000000000000' } };
     let grantsRead = 0;
     server.use(
       http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => {

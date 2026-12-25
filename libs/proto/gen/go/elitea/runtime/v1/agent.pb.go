@@ -1628,8 +1628,10 @@ func (x *AgentFloorV1) GetUnattendedToolsOnly() bool {
 // One agent the reader may hand the floor to.
 type AgentFloorPeerV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat_participants row id in the conversation's project.
-	ParticipantId int64 `protobuf:"varint,1,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	// The GUID of the participant (a chat_participants row of the conversation's
+	// project). The model never sees it: it names a peer by a short label that is
+	// good for one turn.
+	ParticipantId string `protobuf:"bytes,16,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
 	// The agent's display name and role in this conversation, from its
 	// persona snapshot; role may be empty.
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
@@ -1668,11 +1670,11 @@ func (*AgentFloorPeerV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *AgentFloorPeerV1) GetParticipantId() int64 {
+func (x *AgentFloorPeerV1) GetParticipantId() string {
 	if x != nil {
 		return x.ParticipantId
 	}
-	return 0
+	return ""
 }
 
 func (x *AgentFloorPeerV1) GetName() string {
@@ -1783,7 +1785,7 @@ func (x *ContextViewV1) GetBinding() string {
 // One agent memory entry recalled into a turn (#1826).
 type RecalledMemoryEntryV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The entry id, a positive decimal number, as the recall tool gives it
+	// The entry id, a GUID, as the recall tool gives it
 	// (bare: the run's tag is `recalled_memory_tag`).
 	EntryId string `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
 	// The entry's text as stored, at most 2048 bytes.
@@ -1973,8 +1975,9 @@ type UnattendedGrantV1 struct {
 	GrantId string `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
 	// The execution id of the chain's first run. Empty on the first run.
 	ChainRootExecutionId string `protobuf:"bytes,2,opt,name=chain_root_execution_id,json=chainRootExecutionId,proto3" json:"chain_root_execution_id,omitempty"`
-	// The person who gave the grant: the owner of the chain's first run.
-	OwnerUserId int64 `protobuf:"varint,3,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
+	// The person who gave the grant: the owner of the chain's first run. The
+	// user's GUID in canonical lower-case text.
+	OwnerUserId string `protobuf:"bytes,17,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	// The sensitive tools the owner named. At a sensitive pause for one of
 	// these pairs the worker approves the call itself, does not end the run,
 	// and emits one agent_unattended_approval node event. Any other pause ends
@@ -2046,11 +2049,11 @@ func (x *UnattendedGrantV1) GetChainRootExecutionId() string {
 	return ""
 }
 
-func (x *UnattendedGrantV1) GetOwnerUserId() int64 {
+func (x *UnattendedGrantV1) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
-	return 0
+	return ""
 }
 
 func (x *UnattendedGrantV1) GetSensitiveTools() []*UnattendedGrantToolV1 {
@@ -3153,11 +3156,11 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\fAgentFloorV1\x12\x14\n" +
 	"\x05cause\x18\x01 \x01(\tR\x05cause\x129\n" +
 	"\x05peers\x18\x02 \x03(\v2#.elitea.runtime.v1.AgentFloorPeerV1R\x05peers\x122\n" +
-	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"g\n" +
+	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"m\n" +
 	"\x10AgentFloorPeerV1\x12%\n" +
-	"\x0eparticipant_id\x18\x01 \x01(\x03R\rparticipantId\x12\x12\n" +
+	"\x0eparticipant_id\x18\x10 \x01(\tR\rparticipantId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x04\x10\x10\"\x86\x01\n" +
+	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x01\x10\x02J\x04\b\x04\x10\x10\"\x86\x01\n" +
 	"\rContextViewV1\x12\x18\n" +
 	"\ahistory\x18\x01 \x01(\tR\ahistory\x12#\n" +
 	"\rwindow_tokens\x18\x02 \x01(\rR\fwindowTokens\x12\x16\n" +
@@ -3175,17 +3178,17 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\acontrol\x18\x01 \x01(\tR\acontrol\x12\x1d\n" +
 	"\n" +
 	"tool_steps\x18\x02 \x01(\bR\ttoolSteps\x12$\n" +
-	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe0\x03\n" +
+	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe6\x03\n" +
 	"\x11UnattendedGrantV1\x12\x19\n" +
 	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x125\n" +
 	"\x17chain_root_execution_id\x18\x02 \x01(\tR\x14chainRootExecutionId\x12\"\n" +
-	"\rowner_user_id\x18\x03 \x01(\x03R\vownerUserId\x12Q\n" +
+	"\rowner_user_id\x18\x11 \x01(\tR\vownerUserId\x12Q\n" +
 	"\x0fsensitive_tools\x18\x04 \x03(\v2(.elitea.runtime.v1.UnattendedGrantToolV1R\x0esensitiveTools\x12.\n" +
 	"\x13continue_step_limit\x18\x05 \x01(\bR\x11continueStepLimit\x122\n" +
 	"\x15continue_output_limit\x18\x06 \x01(\bR\x13continueOutputLimit\x12@\n" +
 	"\x05chain\x18\a \x01(\v2*.elitea.runtime.v1.UnattendedChainLimitsV1R\x05chain\x12-\n" +
 	"\x12continuation_index\x18\b \x01(\rR\x11continuationIndex\x12'\n" +
-	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10\"]\n" +
+	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10J\x04\b\x03\x10\x04\"]\n" +
 	"\x15UnattendedGrantToolV1\x12!\n" +
 	"\ftoolkit_name\x18\x01 \x01(\tR\vtoolkitName\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolNameJ\x04\b\x03\x10\b\"\xa4\x01\n" +

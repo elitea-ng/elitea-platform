@@ -22,8 +22,8 @@ import {
 } from './api/adminUsersApi';
 
 type PendingUserAction =
-  | { readonly kind: 'delete'; readonly ids: readonly number[] }
-  | { readonly kind: 'roles'; readonly userId: number; readonly roleNames: readonly string[] }
+  | { readonly kind: 'delete'; readonly ids: readonly string[] }
+  | { readonly kind: 'roles'; readonly userId: string; readonly roleNames: readonly string[] }
   | { readonly kind: 'suspend'; readonly user: AdminUserRow };
 
 /** The page-specific props of the dialog for a pending action. */
@@ -32,8 +32,8 @@ export type AdminUserDangerousDialog = Pick<
   'action' | 'title' | 'change' | 'reach' | 'target' | 'confirmLabel'
 >;
 
-function emailOf(rows: readonly AdminUserRow[], id: number): string {
-  return rows.find((row) => row.id === id)?.email ?? String(id);
+function emailOf(rows: readonly AdminUserRow[], id: string): string {
+  return rows.find((row) => row.id === id)?.email ?? id;
 }
 
 function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): AdminUserDangerousDialog {
@@ -49,7 +49,7 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
         reach: { count: pending.ids.length, unit: 'people' },
         target:
           pending.ids.length === 1
-            ? emailOf(rows, pending.ids[0] ?? 0)
+            ? emailOf(rows, pending.ids[0] ?? '')
             : t('pages.admin.users.dangerous.deleteTarget', '{{count}} users', { count: pending.ids.length }),
         confirmLabel: t('pages.admin.users.dangerous.deleteConfirm', 'Delete'),
       };
@@ -86,7 +86,7 @@ interface Callbacks {
   /** A request starts: the page clears the error of the one before. */
   readonly onStart: () => void;
   readonly onError: (message: string) => void;
-  readonly onDeleted: (ids: readonly number[]) => void;
+  readonly onDeleted: (ids: readonly string[]) => void;
 }
 
 function message(error: unknown, fallback: string): string {
@@ -163,9 +163,9 @@ export function useAdminUserDangerousActions({ rows, onStart, onError, onDeleted
     setAdminRole,
     suspendUser,
     dialog: pending === undefined ? undefined : dialogFor(pending, rows),
-    onRequestDelete: useCallback((ids: readonly number[]) => setPending({ kind: 'delete', ids }), []),
+    onRequestDelete: useCallback((ids: readonly string[]) => setPending({ kind: 'delete', ids }), []),
     onRequestRoles: useCallback(
-      (userId: number, roleNames: readonly string[]) => setPending({ kind: 'roles', userId, roleNames }),
+      (userId: string, roleNames: readonly string[]) => setPending({ kind: 'roles', userId, roleNames }),
       [],
     ),
     onToggleSuspended,

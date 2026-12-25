@@ -33,9 +33,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -46,7 +46,7 @@ type authorMemoryFixture struct {
 	t      *testing.T
 	routes chi.Router
 	email  string
-	userID int64
+	userID objectids.UserID
 }
 
 func newAuthorMemoryFixture(t *testing.T, email string) authorMemoryFixture {
@@ -70,8 +70,8 @@ func (f authorMemoryFixture) request(method, target string, body []byte) *httpte
 	}
 	request := httptest.NewRequest(method, target, reader)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID:     strconv.FormatInt(f.userID, 10),
-		UserID: strconv.FormatInt(f.userID, 10),
+		ID:     f.userID.String(),
+		UserID: f.userID.String(),
 		Email:  f.email,
 	}))
 	recorder := httptest.NewRecorder()

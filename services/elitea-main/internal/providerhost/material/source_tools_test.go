@@ -31,12 +31,12 @@ type fakeGrants struct {
 	lookups int
 }
 
-func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID int64, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
+func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID objectids.TokenID, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
 	f.lookups++
 	if f.err != nil {
 		return false, f.err
 	}
-	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == 11 && tokenID == 900 && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
+	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == objectids.UserIDFromTestNumber(11) && tokenID == objectids.TokenIDFromTestNumber(900) && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
 		provider == "inventory" && tool == "investigate", nil
 }
 
@@ -75,7 +75,7 @@ const engineBody = `{"request_id":"investigate-101-get_issue","tool_name":"get_i
 
 func callbackUser() auth.User {
 	bound := int64(42)
-	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromTestNumber(uint64(bound)))}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromTestNumber(uint64(bound)))}
 }
 
 func serve(t *testing.T, handler http.Handler, path, body string, user *auth.User) *httptest.ResponseRecorder {
@@ -118,8 +118,8 @@ func TestTheInvestigateGrantStillNeedsExecute(t *testing.T) {
 // Every request the grant does not cover takes the route's own gate, and a
 // caller without patch is refused there.
 func TestEverythingElseTakesThePatchGate(t *testing.T) {
-	session := auth.User{ID: "11", UserID: "11", AuthType: "session"}
-	pat := auth.User{ID: "11", UserID: "11", TokenID: "901", AuthType: "token"}
+	session := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", AuthType: "session"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}
 	native := callbackUser()
 	native.NativeClientID = "desktop"
 	boundElsewhere := callbackUser()
@@ -208,7 +208,7 @@ func TestAnExpiredOrUnrecordedGrantAndALookupFailureTakeThePatchGate(t *testing.
 // A caller WITH patch is unaffected by any of this: the patch gate admits it
 // and the body arrives intact.
 func TestACallerWithPatchIsUnchanged(t *testing.T) {
-	pat := auth.User{ID: "11", UserID: "11", TokenID: "901", AuthType: "token"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
 	response := serve(t, gate(&fakeGrants{}, "tool.patch"), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", write, &pat)
 	if response.Code != http.StatusOK || response.Header().Get("X-Gate") != "tool.patch" ||
@@ -280,10 +280,10 @@ func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id obje
 
 type fakeMinter struct{}
 
-func (fakeMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
+func (fakeMinter) Mint(context.Context, objectids.UserID, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
 	return material.Grant{Bearer: "b", UUID: "u", Expires: time.Now().Add(time.Minute)}, nil
 }
-func (fakeMinter) Revoke(context.Context, int64, string) error { return nil }
+func (fakeMinter) Revoke(context.Context, objectids.UserID, string) error { return nil }
 
 type recordingGrants struct{ grant repos.CallbackTokenGrant }
 
@@ -307,7 +307,7 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 	}
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 	body := `{"configuration":{"application_id":"` + objectids.ToolkitIDFromTestNumber(101).String() + `","parameters":{}}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11); err != nil {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11)); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
 	if toolkits.gets > 65 {
@@ -354,7 +354,7 @@ func TestTheInvestigateGrantSettlesTheChosenModel(t *testing.T) {
 			}
 			rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 			body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},"parameters":` + tc.tool + `}`
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) || grants.grant.TokenUUID != "" {
 					t.Fatalf("err = %v, grant %+v; want %v and no grant", err, grants.grant, tc.wantErr)
@@ -397,7 +397,7 @@ func TestTheInvestigateGrantReadsTheCatalogueOnce(t *testing.T) {
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},` +
 		`"parameters":{"llm_model":"chosen"}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}

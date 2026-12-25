@@ -67,11 +67,11 @@ func (s *starterStub) ContinueCurrentAgent(
 func cloudView() SettleView {
 	return SettleView{Latest: true, Chain: unattended.Chain{
 		RootExecutionID: "0123456789abcdef0123456789abcdef", ExecutionID: "fedcba9876543210fedcba9876543210",
-		ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(7), ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
 		Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: "4d6f8b0c-2e3a-4b7c-9d1e-3f5a7b9c1d2e",
 		Grant: unattended.Grant{
 			ContinueStepLimit: true, ContinueOutputLimit: true,
-			Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: 5},
+			Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: objectids.ParticipantIDFromTestNumber(5)},
 		},
 	}}
 }
@@ -90,7 +90,7 @@ func TestSettleStartsTheStepLimitContinuation(t *testing.T) {
 		t.Fatalf("starts = %+v", starter.applications)
 	}
 	start := starter.applications[0]
-	if start.UserInput != unattended.ContinuePrompt || start.ActorUserID != 7 || start.TargetParticipantID != 5 ||
+	if start.UserInput != unattended.ContinuePrompt || start.ActorUserID != objectids.UserIDFromTestNumber(7) || start.TargetParticipantID != objectids.ParticipantIDFromTestNumber(5) ||
 		start.QuestionID != agentexecution.ContinuationQuestionID(chains.view.Chain.ExecutionID) ||
 		start.UnattendedContinuation == nil || start.UnattendedContinuation.Kind != unattended.LinkStepLimit {
 		t.Fatalf("start = %+v", start)

@@ -76,15 +76,15 @@ INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     catalog_revision, catalog_digest, schema_id, schema_revision,
     schema_digest, created_by
 ) VALUES (
-    'legacy-delete-shadow', 1, 'openapi', 'settings', '1', $1, 'bundle',
+    'legacy-delete-shadow', '00000000-0000-0000-0000-000000000001', 'openapi', 'settings', '1', $1, 'bundle',
     'catalog', $1, 'schema', '1', $1, 'test'
 )`, digest); err != nil {
 		t.Fatalf("seed shadow revision: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatalf("tenant expansion blocked legacy configuration delete: %v", err)
 	}
-	var configurationID *int
+	var configurationID *objectids.ConfigurationID
 	if err := pool.QueryRow(ctx, `
 SELECT configuration_id
 FROM p_00000000000000000000000000000001.configuration_revisions
@@ -92,7 +92,7 @@ WHERE revision_id = 'legacy-delete-shadow'`).Scan(&configurationID); err != nil 
 		t.Fatalf("read detached shadow revision: %v", err)
 	}
 	if configurationID != nil {
-		t.Fatalf("deleted legacy configuration remains attached to shadow revision: %d", *configurationID)
+		t.Fatalf("deleted legacy configuration remains attached to shadow revision: %s", *configurationID)
 	}
 }
 
@@ -835,7 +835,7 @@ func newPostgresIntegrationPoolFromTemplate(t *testing.T, templateName string) *
 func seedPostgresIntegrationFixture(t *testing.T, db *dbtest.Database) {
 	t.Helper()
 	db.SeedConfiguration(t, postgresIntegrationTenantID, dbtest.ConfigurationSeed{
-		UUID: objectids.ObjectIDFromTestNumber(1), Label: "Integration fixture",
+		ID: objectids.ConfigurationIDFromTestNumber(1), Label: "Integration fixture",
 		Title: "integration_fixture", Type: "openapi", Section: "credentials",
 	})
 }
@@ -1259,7 +1259,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
     schema_digest, created_by
-) VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		binding.Command.ConfigurationRevisionID,
 		binding.Command.ConfigurationType,
 		binding.Command.SettingsEntryID,

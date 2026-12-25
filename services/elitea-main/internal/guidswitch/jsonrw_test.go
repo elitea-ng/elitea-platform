@@ -37,6 +37,9 @@ func TestRewriteForms(t *testing.T) {
 		{"a list of ids", "$.ids", OnRemoveElement, `{"ids": [1, 99, 2]}`, `{"ids":["` + guidOne + `","` + guidTwo + `"]}`},
 		{"no object, set empty", "$.project_id", OnSetEmpty, `{"project_id": 99}`, `{"project_id":null}`},
 		{"the value of a key row", "$ (key = k)", OnRemoveElement, `[1, 99, 2]`, `["` + guidOne + `","` + guidTwo + `"]`},
+		{"only the principals of one kind", "$.principals[*kind=user].id", OnSetEmpty, `{"scope":"restricted","principals":[{"kind":"user","id":1},{"kind":"group","id":2},{"kind":"email","id":"a@b.c"}]}`, `{"principals":[{"id":"` + guidOne + `","kind":"user"},{"id":2,"kind":"group"},{"id":"a@b.c","kind":"email"}],"scope":"restricted"}`},
+		{"the creator of every schedule", "$.m.*.s.*.by", OnSetEmpty, `{"m":{"a":{"s":{"-1":{"by":1},"2":{"by":99}}},"b":{},"c":null}}`, `{"m":{"a":{"s":{"-1":{"by":"` + guidOne + `"},"2":{"by":null}}},"b":{},"c":null}}`},
+		{"keys that are ids", "$.m.*.s.~", OnRemoveElement, `{"m":{"a":{"s":{"-1":{"by":1},"2":{"n":2},"99":{}}},"b":{"s":null}}}`, `{"m":{"a":{"s":{"-1":{"by":1},"` + guidTwo + `":{"n":2}}},"b":{"s":null}}}`},
 		{"a null stays", "$.project_id", OnNone, `{"project_id": null}`, `{"project_id": null}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +66,7 @@ func TestRewriteStopsAtNumbersItCannotPlace(t *testing.T) {
 }
 
 func TestParsePath(t *testing.T) {
-	for _, ok := range []string{"$.a", "$..a", "$[*]", "$[*].params.project_id", "$.agent..model_project_id", "$ (key = support_agent_id)", "$.rosters[*]"} {
+	for _, ok := range []string{"$.a", "$..a", "$[*]", "$[*].params.project_id", "$.agent..model_project_id", "$ (key = support_agent_id)", "$.rosters[*]", "$.a.*.b", "$.a.*.b.~"} {
 		p, err := ParsePath(ok)
 		if err != nil {
 			t.Errorf("%s: %v", ok, err)
@@ -73,7 +76,7 @@ func TestParsePath(t *testing.T) {
 			t.Errorf("%s reads back as %s", ok, p.String())
 		}
 	}
-	for _, bad := range []string{"", "a.b", "$.", "$.a b", "$ (key = )", "$.a[0]"} {
+	for _, bad := range []string{"", "a.b", "$.", "$.a b", "$ (key = )", "$.a[0]", "$.~.a", "$..*", "$..~"} {
 		if _, err := ParsePath(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}

@@ -26,7 +26,7 @@ func TestRootGraphThreadFramesTheProjectGUIDs(t *testing.T) {
 }
 
 func TestRulePolicyWireCarriesTheProjectAsText(t *testing.T) {
-	rule := Rule{ID: 4, ProjectID: objectids.ProjectIDFromTestNumber(9), Revision: 2}
+	rule := Rule{ID: objectids.ObjectIDFromTestNumber(4), ProjectID: objectids.ProjectIDFromTestNumber(9), Revision: 2}
 	if wire := string(rule.PolicyWire()); !strings.Contains(wire, `"project_id":"00000000-0000-0000-0000-000000000009"`) {
 		t.Fatalf("policy wire = %s", wire)
 	}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -525,7 +524,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusBadRequest, "untrusted_token_endpoint"}
 }
 
-func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, int32, error) {
+func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, objectids.UserID, error) {
 	// An id that is not a GUID names no project: the zero id is what no project
 	// has, so the request ends exactly as it does for a GUID nobody holds
 	// (ADR-0068, decision 4). The project of these routes is an address
@@ -533,13 +532,13 @@ func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids
 	projectID, _ := objectids.Param[objectids.ProjectID](projectIDText)
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
+		return objectids.ProjectID{}, objectids.UserID{}, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
 	actorID, ok := principal.OwningUserID()
-	if !ok || actorID <= 0 || actorID > math.MaxInt32 {
-		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
+	if !ok || !actorID.Valid() {
+		return objectids.ProjectID{}, objectids.UserID{}, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
-	return projectID, int32(actorID), nil
+	return projectID, actorID, nil
 }
 
 // decodeOptionalToolkitID reads the optional toolkit id of a request body: a

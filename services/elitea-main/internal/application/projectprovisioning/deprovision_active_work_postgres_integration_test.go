@@ -10,9 +10,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -38,7 +39,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $3, 'v1', $4,
+    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $3, 'v1', $4,
     decode(repeat('61', 32), 'hex'), 'scope-' || $2, 'key-' || $2, 'RUNNING', 'RUNNING')`,
 		projectID, executionID, capability, bundle); err != nil {
 		t.Fatalf("seed running %s job: %v", capability, err)
@@ -54,7 +55,7 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 	// resource the walk would remove (and a successful delete can finish).
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Busy Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Busy Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

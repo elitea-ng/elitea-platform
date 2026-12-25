@@ -27,6 +27,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
@@ -146,10 +147,10 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
                 sx={{ alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}
               >
                 <Typography variant="bodyMedium" component="p">
-                  {t('pages.admin.toolkitTypes.projects.row', 'Project {{project}} — {{availability}}', {
+                  <ShortIds text={t('pages.admin.toolkitTypes.projects.row', 'Project {{project}} — {{availability}}', {
                     project: grant.project_id,
                     availability: grant.availability,
-                  })}
+                  })} />
                   <Typography variant="bodySmall" color="text.secondary" component="div">
                     {grant.reason} · {grant.granted_by}
                   </Typography>

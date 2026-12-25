@@ -32,7 +32,7 @@ import { kindLabel, statusLabel } from './MemoryEditDialog';
 import { writerLabel } from './MemoryHistoryDialog';
 
 export interface MemoryRowAbilities {
-  readonly userId: number | undefined;
+  readonly userId: string | undefined;
   readonly canManage: boolean;
   readonly canDelete: boolean;
   readonly canApprove: boolean;
@@ -42,7 +42,7 @@ export type MemoryRowAction = 'approve' | 'reject' | 'edit' | 'pin' | 'unpin' | 
 
 export interface MemoryEntryRowProps {
   readonly entry: AgentMemoryEntry;
-  readonly names: ReadonlyMap<number, string>;
+  readonly names: ReadonlyMap<string, string>;
   readonly abilities: MemoryRowAbilities;
   readonly busy: boolean;
   readonly onAction: (action: MemoryRowAction, entry: AgentMemoryEntry) => void;

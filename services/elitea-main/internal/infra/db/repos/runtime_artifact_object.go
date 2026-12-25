@@ -98,7 +98,7 @@ const maxAttachmentListingPages = 20
 func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	prefix string,
 	limit int32,
@@ -186,7 +186,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	need string,
 ) (BucketRow, error) {
@@ -194,7 +194,7 @@ func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 		repository.permissions == nil || repository.store == nil || ctx == nil {
 		return BucketRow{}, errors.New("current runtime artifact repository is unavailable")
 	}
-	if !projectID.Valid() || actorID <= 0 || bucket == "" {
+	if !projectID.Valid() || !actorID.Valid() || bucket == "" {
 		return BucketRow{}, storage.ErrContentNotFound
 	}
 	// The hidden workspace bucket (ADR-0034 decision 3) is absent, before the
@@ -268,7 +268,7 @@ var _ storage.AttachmentListingSource = (*CurrentRuntimeArtifactRepository)(nil)
 func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	prefix string,
 	recursive bool,
@@ -331,7 +331,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 	maxBytes int64,
@@ -425,7 +425,7 @@ func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 	content []byte,
@@ -514,7 +514,7 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 ) (bool, error) {
@@ -554,7 +554,7 @@ func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 // wildcards, so the prefix alone could match a neighbour.
 func (repository *CurrentRuntimeArtifactRepository) objectRow(
 	ctx context.Context,
-	bucketID int64,
+	bucketID objectids.BucketID,
 	name string,
 ) (ObjectRow, bool, error) {
 	rows, err := repository.objects.ListObjects(ctx, bucketID, name)

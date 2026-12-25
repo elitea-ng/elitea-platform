@@ -174,7 +174,7 @@ ORDER BY expires_at
 LIMIT $2;
 
 -- name: DeleteArtifactObjectRows :execrows
-DELETE FROM elitea_storage.objects WHERE id = ANY(sqlc.arg(ids)::bigint[]);
+DELETE FROM elitea_storage.objects WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: GetArtifactBucketOwningProjectUserID :one
 -- elitea_storage.buckets has no user-identifying column of its own (S8 never
@@ -186,12 +186,12 @@ SELECT owner_id FROM centry.project WHERE id = $1;
 
 -- name: InsertArtifactBucketExpiryNotification :execrows
 INSERT INTO centry.notifications (
-    uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
+    id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
 ) VALUES (
-    sqlc.arg(notification_uuid)::text::uuid, FALSE,
-    sqlc.arg(project_id), sqlc.arg(user_id)::integer,
+    sqlc.arg(notification_id), FALSE,
+    sqlc.arg(project_id), sqlc.arg(user_id),
     sqlc.arg(meta)::jsonb, 'artifact_bucket_expiring', now(), now()
-) ON CONFLICT (uuid) DO NOTHING;
+) ON CONFLICT (id) DO NOTHING;
 
 -- name: ListProjectBucketsForTeardown :many
 -- The ONE definition of "the buckets project deletion owns": every live bucket

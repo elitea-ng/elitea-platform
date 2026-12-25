@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -37,17 +38,17 @@ import (
 //     session: the GET is now bound beside its DELETE sibling under
 //     `models.chat.messages.details`, so the read is LIVE and this test is
 //     what keeps the 42P01 from coming back with it.
-func seedFreshInstallTextItem(t *testing.T, pool *pgxpool.Pool, content string) (groupID, itemID int, groupUUID string) {
+func seedFreshInstallTextItem(t *testing.T, pool *pgxpool.Pool, content string) (groupID, itemID objectids.MessageID, groupUUID string) {
 	t.Helper()
 	seedFreshInstallTranscript(t, pool, content)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := pool.QueryRow(ctx, `
-SELECT mg.id, mi.id, mg.uuid::text
+SELECT mg.id, mi.id, mg.id::text
 FROM p_00000000000000000000000000000001.chat_message_group mg
 JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.message_group_id = mg.id
-ORDER BY mi.id
+ORDER BY mi.seq
 LIMIT 1`).Scan(&groupID, &itemID, &groupUUID); err != nil {
 		t.Fatalf("read back the seeded group and item: %v", err)
 	}
@@ -101,8 +102,8 @@ func TestCreateCanvasRoundTripsOnAFreshInstallTenant(t *testing.T) {
 	// the selection, not the text.
 	const startsAt, endsAt = 7, 18
 	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          itemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          itemID.String(),
 		"name":                     "extracted snippet",
 		"canvas_type":              "code",
 		"code_language":            "python",
@@ -120,7 +121,7 @@ func TestCreateCanvasRoundTripsOnAFreshInstallTenant(t *testing.T) {
 		t.Errorf("canvas_content=%v, want %q", got, seeded[startsAt:endsAt])
 	}
 
-	canvasItemID, _ := canvas["id"].(int)
+	canvasItemID, _ := canvas["id"].(objectids.ObjectID)
 	var storedName, storedType, storedContent string
 	var storedLanguage *string
 	if err := pool.QueryRow(ctx, `
@@ -179,13 +180,13 @@ WHERE mc.id = $1`, canvasItemID).Scan(&storedName, &storedType, &storedContent, 
 	}
 }
 
-func canvasGroupUUID(t *testing.T, pool *pgxpool.Pool, groupID int) string {
+func canvasGroupUUID(t *testing.T, pool *pgxpool.Pool, groupID objectids.MessageID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var groupUUID string
 	if err := pool.QueryRow(ctx,
-		`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&groupUUID); err != nil {
+		`SELECT id::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&groupUUID); err != nil {
 		t.Fatalf("read the group uuid: %v", err)
 	}
 	return groupUUID
@@ -247,7 +248,7 @@ func TestFreshInstallCanvasTablesMatchTheTenantCorpusShape(t *testing.T) {
 		"chat_canvas_version_authors",
 	} {
 		baseline := readColumns(ctx, t, pool, "p_00000000000000000000000000000001", table)
-		corpus := readColumns(ctx, t, pool, corpusSchema, table)
+		corpus := afterGUIDSwitch(readColumns(ctx, t, pool, corpusSchema, table), seqTables[table])
 		if len(baseline) == 0 {
 			t.Errorf("p_00000000000000000000000000000001.%s does not exist; create_tenant_schema does not build it", table)
 			continue

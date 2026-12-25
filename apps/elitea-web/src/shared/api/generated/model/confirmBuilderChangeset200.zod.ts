@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ConfirmBuilderChangeset200 = zod.object({
   status: zod.string().optional(),
   changeset_id: zod.string().optional(),
-  confirmed_by: zod.int().optional(),
+  confirmed_by: zod.uuid().optional(),
 });
 
 export type ConfirmBuilderChangeset200 = zod.input<

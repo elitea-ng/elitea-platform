@@ -201,7 +201,7 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 	if s == nil || s.DB == nil || s.AdminAudit == nil {
 		return BackfillResult{}, errors.New("auditexport: the backfill service needs a database and an admin audit recorder")
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return BackfillResult{}, &BackfillError{Code: BackfillNoActor, Message: "a backfill needs the acting user"}
 	}
 	reason = strings.TrimSpace(reason)
@@ -297,7 +297,7 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 	}
 	status := int32(200)
 	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: now.UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: now.UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: out.Sink.Name,
 	})
 	return out, nil

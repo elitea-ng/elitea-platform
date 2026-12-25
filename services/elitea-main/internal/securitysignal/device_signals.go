@@ -110,7 +110,7 @@ func DeviceSignalType(toolkit, outcomeKind string) (string, bool) {
 // below the contract, with no person, no project or no run.
 func DeriveDeviceSignals(commit localturn.DeviceCommit) []Input {
 	if commit.SignalContract < localturn.SignalContractOutcomeKinds || !commit.ProjectID.Valid() ||
-		commit.ActorUserID <= 0 || commit.ExecutionID == "" {
+		!commit.ActorUserID.Valid() || commit.ExecutionID == "" {
 		return nil
 	}
 	at := eventTime(commit.At)

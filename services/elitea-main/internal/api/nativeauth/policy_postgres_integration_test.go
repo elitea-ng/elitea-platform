@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -35,7 +36,7 @@ func (s *stack) setClientMinimum(minimum string) {
 	s.t.Helper()
 	client := fileClient()
 	client.MinClientVersion = minimum
-	if _, err := s.store.UpsertClient(context.Background(), client, 0); err != nil {
+	if _, err := s.store.UpsertClient(context.Background(), client, objectids.UserIDFromTestNumber(0)); err != nil {
 		s.t.Fatalf("upsert client: %v", err)
 	}
 	s.registry.Invalidate()
@@ -194,7 +195,7 @@ func TestNativeClientMinimumIsValidatedAndStored(t *testing.T) {
 	s := newStack(t)
 	client := fileClient()
 	client.MinClientVersion = "latest"
-	_, err := s.store.UpsertClient(context.Background(), client, 0)
+	_, err := s.store.UpsertClient(context.Background(), client, objectids.UserIDFromTestNumber(0))
 	var invalid *domain.ClientValidationError
 	if !errors.As(err, &invalid) || invalid.Reasons["min_client_version"] == "" {
 		t.Fatalf("UpsertClient(latest) = %v, want a min_client_version reason", err)

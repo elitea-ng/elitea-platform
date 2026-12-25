@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,14 +55,15 @@ func scanSuite(row pgx.Row) (releasegate.SuiteConfig, error) {
 	return suite, nil
 }
 
-// ListSuites answers the agent's gate suites in dataset order. A suite
-// whose dataset no longer exists is answered with DatasetMissing.
+// ListSuites answers the agent's gate suites in the order their datasets were
+// made. A suite whose dataset no longer exists is answered with DatasetMissing,
+// after the others.
 func (s *ReleaseGates) ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+suiteColumns+`
 		FROM elitea_lifecycle.release_gate_suites
 		WHERE tenant_project_id = $1 AND application_id = $2
-		ORDER BY dataset_id`, tenantProjectID, applicationID)
+`, tenantProjectID, applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: list suites: %w", err)
 	}
@@ -75,7 +77,7 @@ func (s *ReleaseGates) ListSuites(ctx context.Context, tenantProjectID objectids
 		return []releasegate.SuiteConfig{}, nil
 	}
 
-	ids := make([]int64, 0, len(suites))
+	ids := make([]objectids.ObjectID, 0, len(suites))
 	for _, suite := range suites {
 		ids = append(ids, suite.DatasetID)
 	}
@@ -84,36 +86,54 @@ func (s *ReleaseGates) ListSuites(ctx context.Context, tenantProjectID objectids
 		return nil, err
 	}
 	for index := range suites {
-		suites[index].DatasetMissing = !existing[suites[index].DatasetID]
+		_, found := existing[suites[index].DatasetID]
+		suites[index].DatasetMissing = !found
 	}
+	slices.SortStableFunc(suites, func(a, b releasegate.SuiteConfig) int {
+		madeA, foundA := existing[a.DatasetID]
+		madeB, foundB := existing[b.DatasetID]
+		switch {
+		case foundA && !foundB:
+			return -1
+		case !foundA && foundB:
+			return 1
+		}
+		if order := madeA.Compare(madeB); order != 0 {
+			return order
+		}
+		return a.DatasetID.Compare(b.DatasetID)
+	})
 	return suites, nil
 }
 
-// existingDatasets answers which of the datasets exist in the tenant. A
+// existingDatasets answers when each of the datasets that exist in the tenant
+// was made. A
 // project whose schema or dataset table is gone has none.
-func (s *ReleaseGates) existingDatasets(ctx context.Context, tenantProjectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
+func (s *ReleaseGates) existingDatasets(ctx context.Context, tenantProjectID objectids.ProjectID, ids []objectids.ObjectID) (map[objectids.ObjectID]time.Time, error) {
 	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(
-		`SELECT id::bigint FROM %s.eval_datasets WHERE id = ANY($1::bigint[])`, schema), ids)
+		`SELECT id, created_at FROM %s.eval_datasets WHERE id = ANY($1::uuid[])`, schema), ids)
 	if err != nil {
 		if missingRelation(err) {
-			return map[int64]bool{}, nil
+			return map[objectids.ObjectID]time.Time{}, nil
 		}
 		return nil, fmt.Errorf("release gates: read datasets: %w", err)
 	}
-	found, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	existing := make(map[objectids.ObjectID]time.Time, len(ids))
+	var id objectids.ObjectID
+	var made time.Time
+	_, err = pgx.ForEachRow(rows, []any{&id, &made}, func() error {
+		existing[id] = made
+		return nil
+	})
 	if err != nil {
 		if missingRelation(err) {
-			return map[int64]bool{}, nil
+			return map[objectids.ObjectID]time.Time{}, nil
 		}
 		return nil, fmt.Errorf("release gates: read datasets: %w", err)
-	}
-	existing := make(map[int64]bool, len(found))
-	for _, id := range found {
-		existing[id] = true
 	}
 	return existing, nil
 }
@@ -149,7 +169,7 @@ func (s *ReleaseGates) PutSuite(ctx context.Context, tenantProjectID objectids.P
 }
 
 // DeleteSuite removes a gate suite. It answers whether one was removed.
-func (s *ReleaseGates) DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error) {
+func (s *ReleaseGates) DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
 		DELETE FROM elitea_lifecycle.release_gate_suites
 		WHERE tenant_project_id = $1 AND application_id = $2 AND dataset_id = $3`,
@@ -162,7 +182,7 @@ func (s *ReleaseGates) DeleteSuite(ctx context.Context, tenantProjectID objectid
 
 // DatasetApplication answers the agent of a dataset (nil for a
 // project-wide dataset).
-func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*objectids.ApplicationID, error) {
+func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID objectids.ObjectID) (*objectids.ApplicationID, error) {
 	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
@@ -208,7 +228,7 @@ func scanGateRelease(row pgx.Row) (releasegate.Release, error) {
 }
 
 // Release answers a release of the agent.
-func (s *ReleaseGates) Release(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (releasegate.Release, error) {
+func (s *ReleaseGates) Release(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) (releasegate.Release, error) {
 	release, err := scanGateRelease(s.pool.QueryRow(ctx, `
 		SELECT `+gateReleaseColumns+`
 		FROM elitea_lifecycle.application_releases AS release
@@ -246,12 +266,12 @@ func (s *ReleaseGates) CurrentRelease(ctx context.Context, tenantProjectID objec
 // CreateGate stores a gate and its runs in one transaction. A Starting
 // gate is stored with runs_started_at NULL (Gate.start adds its runs as
 // they start, then FinishStart).
-func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResult) (int64, error) {
+func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResult) (objectids.ObjectID, error) {
 	suites, outcome, failures, err := encodeGateJSON(gate)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
-	var id int64
+	var id objectids.ObjectID
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		if gate.Kind == releasegate.KindScheduled {
 			if err := refuseSecondScheduledGate(ctx, tx, gate); err != nil {
@@ -284,7 +304,7 @@ func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResu
 		return nil
 	})
 	if err != nil {
-		return 0, fmt.Errorf("release gates: create gate: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("release gates: create gate: %w", err)
 	}
 	return id, nil
 }
@@ -318,7 +338,7 @@ func refuseSecondScheduledGate(ctx context.Context, tx pgx.Tx, gate releasegate.
 }
 
 // AddGateRuns records runs a starting gate started.
-func (s *ReleaseGates) AddGateRuns(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, runs []releasegate.GateRun) error {
+func (s *ReleaseGates) AddGateRuns(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, runs []releasegate.GateRun) error {
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		for _, run := range runs {
 			tag, err := tx.Exec(ctx, `
@@ -344,7 +364,7 @@ func (s *ReleaseGates) AddGateRuns(ctx context.Context, tenantProjectID objectid
 
 // FinishStart marks every run of a starting gate started: from now on the
 // gate is evaluated.
-func (s *ReleaseGates) FinishStart(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) error {
+func (s *ReleaseGates) FinishStart(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) error {
 	if _, err := s.pool.Exec(ctx, `
 		UPDATE elitea_lifecycle.release_gates SET runs_started_at = clock_timestamp()
 		WHERE tenant_project_id = $1 AND id = $2 AND runs_started_at IS NULL`, tenantProjectID, gateID); err != nil {
@@ -387,7 +407,7 @@ const gateColumns = `id, tenant_project_id, application_id, kind, candidate_vers
 func scanGate(row pgx.Row) (releasegate.GateResult, error) {
 	var gate releasegate.GateResult
 	var suites, outcome, failures []byte
-	var overriddenBy *int64
+	var overriddenBy *objectids.UserID
 	var overriddenAt *time.Time
 	var reason *string
 	if err := row.Scan(&gate.ID, &gate.TenantProjectID, &gate.ApplicationID, &gate.Kind,
@@ -424,7 +444,7 @@ func scanGate(row pgx.Row) (releasegate.GateResult, error) {
 }
 
 // GetGate answers one gate of the project with its runs.
-func (s *ReleaseGates) GetGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (releasegate.GateResult, error) {
+func (s *ReleaseGates) GetGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (releasegate.GateResult, error) {
 	gate, err := scanGate(s.pool.QueryRow(ctx, `
 		SELECT `+gateColumns+`
 		FROM elitea_lifecycle.release_gates
@@ -451,7 +471,7 @@ func (s *ReleaseGates) ListGates(ctx context.Context, tenantProjectID objectids.
 		SELECT `+gateColumns+`
 		FROM elitea_lifecycle.release_gates
 		WHERE tenant_project_id = $1 AND application_id = $2
-		ORDER BY id DESC
+		ORDER BY seq DESC
 		LIMIT $3`, tenantProjectID, applicationID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: list gates: %w", err)
@@ -475,8 +495,8 @@ func (s *ReleaseGates) attachRuns(ctx context.Context, gates []releasegate.GateR
 	if len(gates) == 0 {
 		return nil
 	}
-	index := make(map[int64]int, len(gates))
-	ids := make([]int64, 0, len(gates))
+	index := make(map[objectids.ObjectID]int, len(gates))
+	ids := make([]objectids.ObjectID, 0, len(gates))
 	for position, gate := range gates {
 		index[gate.ID] = position
 		ids = append(ids, gate.ID)
@@ -484,14 +504,14 @@ func (s *ReleaseGates) attachRuns(ctx context.Context, gates []releasegate.GateR
 	rows, err := s.pool.Query(ctx, `
 		SELECT gate_id, dataset_id, role, application_version_id, eval_run_id, reused
 		FROM elitea_lifecycle.release_gate_runs
-		WHERE gate_id = ANY($1::bigint[])
+		WHERE gate_id = ANY($1::uuid[])
 		ORDER BY gate_id, dataset_id, role DESC`, ids)
 	if err != nil {
 		return fmt.Errorf("release gates: read gate runs: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var gateID int64
+		var gateID objectids.ObjectID
 		var run releasegate.GateRun
 		if err := rows.Scan(&gateID, &run.DatasetID, &run.Role, &run.ApplicationVersionID, &run.EvalRunID, &run.Reused); err != nil {
 			return fmt.Errorf("release gates: read gate runs: %w", err)
@@ -502,12 +522,27 @@ func (s *ReleaseGates) attachRuns(ctx context.Context, gates []releasegate.GateR
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("release gates: read gate runs: %w", err)
 	}
+	for _, gate := range gates {
+		sortGateRuns(gate)
+	}
 	return nil
+}
+
+// sortGateRuns puts the runs in the order of the gate's own suites, the
+// candidate before the baseline.
+func sortGateRuns(gate releasegate.GateResult) {
+	place := make(map[objectids.ObjectID]int, len(gate.Suites))
+	for index, suite := range gate.Suites {
+		place[suite.DatasetID] = index
+	}
+	slices.SortStableFunc(gate.Runs, func(a, b releasegate.GateRun) int {
+		return place[a.DatasetID] - place[b.DatasetID]
+	})
 }
 
 // SettleGate stores the outcome of a pending gate; a settled gate is left
 // as it is.
-func (s *ReleaseGates) SettleGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, state string, outcome []releasegate.SuiteOutcome, failures []releasegate.GateFailure) error {
+func (s *ReleaseGates) SettleGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, state string, outcome []releasegate.SuiteOutcome, failures []releasegate.GateFailure) error {
 	_, encodedOutcome, encodedFailures, err := encodeGateJSON(releasegate.GateResult{Outcome: outcome, Failures: failures})
 	if err != nil {
 		return err
@@ -524,7 +559,7 @@ func (s *ReleaseGates) SettleGate(ctx context.Context, tenantProjectID objectids
 }
 
 // OverrideGate records the override of a failed gate that has none.
-func (s *ReleaseGates) OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error {
+func (s *ReleaseGates) OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, actorID objectids.UserID, reason string) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE elitea_lifecycle.release_gates
 		SET overridden_by = $3, overridden_at = clock_timestamp(), override_reason = $4
@@ -552,7 +587,7 @@ func (s *ReleaseGates) PendingGates(ctx context.Context, limit int) ([]releasega
 		SELECT tenant_project_id, id
 		FROM elitea_lifecycle.release_gates
 		WHERE state = 'pending'
-		ORDER BY id
+		ORDER BY seq
 		LIMIT $1`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: pending gates: %w", err)
@@ -619,7 +654,7 @@ func (s *ReleaseGates) DueScheduled(ctx context.Context, now time.Time, limit in
 
 // ReferenceRuns answers the candidate runs of the earliest passed
 // scheduled gate of the release.
-func (s *ReleaseGates) ReferenceRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) ([]releasegate.GateRun, error) {
+func (s *ReleaseGates) ReferenceRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) ([]releasegate.GateRun, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT run.dataset_id, run.role, run.application_version_id, run.eval_run_id, run.reused
 		FROM elitea_lifecycle.release_gate_runs AS run
@@ -629,9 +664,9 @@ func (s *ReleaseGates) ReferenceRuns(ctx context.Context, tenantProjectID object
 			WHERE gate.tenant_project_id = $1 AND gate.application_id = $2
 			  AND gate.kind = 'scheduled' AND gate.current_release_id = $3
 			  AND gate.state = 'passed'
-			ORDER BY gate.id
+			ORDER BY gate.seq
 			LIMIT 1)
-		ORDER BY run.dataset_id`, tenantProjectID, applicationID, releaseID)
+`, tenantProjectID, applicationID, releaseID)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: reference runs: %w", err)
 	}
@@ -648,17 +683,17 @@ func (s *ReleaseGates) ReferenceRuns(ctx context.Context, tenantProjectID object
 
 // ScheduledGatesSince answers the scheduled gates of the release created
 // at or after since, newest first.
-func (s *ReleaseGates) ScheduledGatesSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, since time.Time, limit int) ([]int64, error) {
+func (s *ReleaseGates) ScheduledGatesSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID, since time.Time, limit int) ([]objectids.ObjectID, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id FROM elitea_lifecycle.release_gates
 		WHERE tenant_project_id = $1 AND application_id = $2
 		  AND kind = 'scheduled' AND current_release_id = $3 AND created_at >= $4
-		ORDER BY id DESC
+		ORDER BY seq DESC
 		LIMIT $5`, tenantProjectID, applicationID, releaseID, since, limit)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: scheduled gates: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ObjectID])
 	if err != nil {
 		return nil, fmt.Errorf("release gates: scheduled gates: %w", err)
 	}

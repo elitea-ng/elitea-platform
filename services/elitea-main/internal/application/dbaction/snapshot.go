@@ -42,24 +42,24 @@ type FrozenSnapshot struct {
 
 // FrozenRule is one start-time frozen DB rule and its sealed SQL configuration.
 type FrozenRule struct {
-	Name             string         `json:"name"`
-	RuleID           int64          `json:"rule_id"`
-	Revision         int64          `json:"revision"`
-	Dialect          string         `json:"dialect"`
-	DatabaseName     string         `json:"database_name"`
-	Mode             string         `json:"mode"`
-	MarkerTable      string         `json:"marker_table,omitempty"`
-	ConfigurationID  int32          `json:"configuration_id"`
-	SQLConfiguration map[string]any `json:"sql_configuration"`
-	PolicyDigest     string         `json:"policy_digest"`
-	BindingDigest    string         `json:"binding_digest"`
+	Name             string                    `json:"name"`
+	RuleID           objectids.ObjectID        `json:"rule_id"`
+	Revision         int64                     `json:"revision"`
+	Dialect          string                    `json:"dialect"`
+	DatabaseName     string                    `json:"database_name"`
+	Mode             string                    `json:"mode"`
+	MarkerTable      string                    `json:"marker_table,omitempty"`
+	ConfigurationID  objectids.ConfigurationID `json:"configuration_id"`
+	SQLConfiguration map[string]any            `json:"sql_configuration"`
+	PolicyDigest     string                    `json:"policy_digest"`
+	BindingDigest    string                    `json:"binding_digest"`
 }
 
 // RuleLoader loads one enabled project DB rule and its sealed `sql`
 // configuration after checking the executing actor's live RBAC on that
 // configuration (implemented by repos.DBActionCredentials).
 type RuleLoader interface {
-	LoadFrozenRule(ctx context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (FrozenRule, error)
+	LoadFrozenRule(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, ruleName string) (FrozenRule, error)
 }
 
 // FreezeSnapshot resolves and freezes the distinct DB action rule names
@@ -67,11 +67,11 @@ type RuleLoader interface {
 // is empty lets non-DB pipelines skip the snapshot cleanly.
 func FreezeSnapshot(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	ruleNames []string,
 	loader RuleLoader,
 ) (*FrozenSnapshot, error) {
-	if ctx == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() || !applicationID.Valid() || !versionID.Valid() {
 		return nil, ErrInvalid
 	}
 	if len(ruleNames) == 0 {
@@ -128,10 +128,10 @@ func FrozenRuleBindingDigest(snapshot FrozenSnapshot, rule FrozenRule) string {
 		snapshot.VersionID,
 		snapshot.ProjectID.String(),
 		rule.Name,
-		strconv.FormatInt(rule.RuleID, 10),
+		rule.RuleID.String(),
 		strconv.FormatInt(rule.Revision, 10),
 		rule.PolicyDigest,
-		strconv.FormatInt(int64(rule.ConfigurationID), 10),
+		rule.ConfigurationID.String(),
 	}
 	for _, part := range parts {
 		var size [8]byte
@@ -168,7 +168,7 @@ func (s FrozenSnapshot) Verify(projectID objectids.ProjectID, applicationID obje
 // policy-bearing field of a FrozenRule, re-validates it, and proves
 // rule.PolicyDigest matches the canonical PolicyDigest of those exact fields.
 func validFrozenRulePolicy(projectID objectids.ProjectID, rule FrozenRule) bool {
-	if rule.RuleID <= 0 || !projectID.Valid() || rule.Revision <= 0 || rule.ConfigurationID <= 0 ||
+	if !rule.RuleID.Valid() || !projectID.Valid() || rule.Revision <= 0 || !rule.ConfigurationID.Valid() ||
 		rule.SQLConfiguration == nil || !validHexDigest(rule.PolicyDigest) {
 		return false
 	}

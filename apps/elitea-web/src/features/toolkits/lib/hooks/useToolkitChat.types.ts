@@ -77,7 +77,7 @@ export interface UseToolkitChatParams {
     readonly interaction_uuid: string;
     readonly projectId: string | undefined;
     readonly selectedModel: ToolkitChatModel | null;
-    readonly participant: { readonly entity_name?: string; readonly id?: string | number } | undefined;
+    readonly participant: { readonly entity_name?: string; readonly id?: string } | undefined;
     readonly llmSettings: ToolkitChatLlmSettings;
     readonly participants: readonly unknown[];
   }) => Readonly<Record<string, unknown>>;

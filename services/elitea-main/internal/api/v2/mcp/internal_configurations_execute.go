@@ -28,7 +28,7 @@ type internalConfigurationExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalConfigurationOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -49,21 +49,21 @@ func newHandlerInternalConfigurationExecutor(handler *configurationsapi.Handler,
 func (executor *handlerInternalConfigurationExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalConfigurationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal configuration executor is unavailable")
 	}
-	if ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal configuration request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 	params := map[string]string{"projectID": projectID.String()}
 
@@ -97,14 +97,14 @@ func (executor *handlerInternalConfigurationExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodPost, nil, body, params, executor.handler.Create)
 	case internalGetConfiguration:
-		configID, err := requiredNumberArgument(arguments, "config_id")
+		configID, err := requiredIDArgument(arguments, "config_id")
 		if err != nil {
 			return internalConfigurationBadRequest(err.Error())
 		}
 		params["configID"] = configID
 		return invokeInternalHandler(ctx, http.MethodGet, nil, nil, params, executor.handler.Get)
 	case internalUpdateConfiguration:
-		configID, err := requiredNumberArgument(arguments, "config_id")
+		configID, err := requiredIDArgument(arguments, "config_id")
 		if err != nil {
 			return internalConfigurationBadRequest(err.Error())
 		}

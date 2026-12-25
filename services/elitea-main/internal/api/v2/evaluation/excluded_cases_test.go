@@ -20,7 +20,7 @@ func TestRunStartLeavesExcludedCasesOutOfTheSnapshot(t *testing.T) {
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -28,7 +28,7 @@ func TestRunStartLeavesExcludedCasesOutOfTheSnapshot(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(created.Snapshot.Cases) != 1 || created.Snapshot.Cases[0].ID != "11" {
+	if len(created.Snapshot.Cases) != 1 || created.Snapshot.Cases[0].ID != oid(11) {
 		t.Fatalf("snapshot cases = %+v, want case 11 alone", created.Snapshot.Cases)
 	}
 	if created.Progress.Total != 1 {
@@ -53,7 +53,7 @@ func TestRunStartRefusesWhenEveryCaseIsExcluded(t *testing.T) {
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("start: %d %s, want 422", response.Code, response.Body.String())
 	}
@@ -71,22 +71,22 @@ func TestOrchestratorExecutesOnlyTheSnapshotCases(t *testing.T) {
 	t.Parallel()
 
 	repo, run := twoCaseRun()
-	run.Snapshot.Cases = []SnapshotCase{{ID: "12"}}
+	run.Snapshot.Cases = []SnapshotCase{{ID: oid(12)}}
 	run.Progress.Total = 1
 	repo.seedRun(run)
 	completer := &stubCompleter{answer: "an answer"}
 
 	NewOrchestrator(repo, &scriptedJudge{answers: []JudgeVerdict{{Score: 5}}}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if got := repo.run("1"); got.Status != RunStatusFinished || got.Progress.Done != 1 {
+	if got := repo.run(oid(1)); got.Status != RunStatusFinished || got.Progress.Done != 1 {
 		t.Fatalf("run = %q done %d (error %q), want finished with 1 case", got.Status, got.Progress.Done, got.Error)
 	}
 	if len(completer.requests) != 1 {
 		t.Fatalf("the agent was called %d times, want once", len(completer.requests))
 	}
 	results := repo.storedResults()
-	if len(results) != 1 || results[0].DatasetCaseID != "12" {
+	if len(results) != 1 || results[0].DatasetCaseID != oid(12) {
 		t.Fatalf("results = %+v, want case 12 alone", results)
 	}
 }
@@ -94,9 +94,9 @@ func TestOrchestratorExecutesOnlyTheSnapshotCases(t *testing.T) {
 func TestSnapshotCasesWithoutFrozenCasesSkipsExcluded(t *testing.T) {
 	t.Parallel()
 
-	cases := []DatasetCase{{ID: "1"}, {ID: "2", Excluded: true}, {ID: "3"}}
+	cases := []DatasetCase{{ID: oid(1)}, {ID: oid(2), Excluded: true}, {ID: oid(3)}}
 	got := snapshotCases(cases, RunSnapshot{})
-	if len(got) != 2 || got[0].ID != "1" || got[1].ID != "3" {
+	if len(got) != 2 || got[0].ID != oid(1) || got[1].ID != oid(3) {
 		t.Fatalf("got %+v, want cases 1 and 3", got)
 	}
 }

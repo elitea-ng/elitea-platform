@@ -252,12 +252,7 @@ mod tests {
             };
             assert_eq!(rewritten.released_checksums.len(), 1);
             for released in rewritten.released_checksums {
-                assert!(
-                    migration.sql.starts_with("-- REWRITTEN (#1359")
-                        || migration.sql.starts_with("-- REWRITTEN (ADR-0068"),
-                    "{} says why it was rewritten",
-                    migration.name
-                );
+                assert!(migration.sql.starts_with("-- REWRITTEN (#1359"));
                 assert!(migration.sql.contains(released), "{}", migration.name);
                 assert_ne!(migration.checksum(), *released);
             }

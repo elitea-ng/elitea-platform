@@ -46,7 +46,7 @@ func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 }
 
 // grant saves a delegated grant and returns its opaque reference.
-func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, resource string) string {
+func (h *authorizeHarness) grant(projectID int32, actorID objectids.UserID, toolkitID int64, resource string) string {
 	h.t.Helper()
 	reference, err := h.tokens.Save(h.t.Context(),
 		mcpoauth.TokenBinding{ProjectID: auditedProjectOf(uint64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkitID)), Resource: resource},
@@ -69,7 +69,7 @@ func (h *authorizeHarness) wakeReferences(response string) ([]*runtimev1.McpToke
 	return references, err
 }
 
-func (h *authorizeHarness) authorize(actor int64, response, key, reference string) error {
+func (h *authorizeHarness) authorize(actor objectids.UserID, response, key, reference string) error {
 	h.t.Helper()
 	_, canonical := decisionBody(h.t, "authorize-"+key+reference, "authorize", "", reference)
 	_, err := h.repo.Decide(h.t.Context(), domain.DecideInput{
@@ -102,23 +102,23 @@ WHERE card.root_response_id = $1::uuid AND card.interrupt_key = $2`, response, k
 // nothing (the card stays PENDING at its revision, no audit, no bump).
 func TestAuthorizeAcceptsOnlyTheRunActorsOwnGrantForThisCard(t *testing.T) {
 	h := newAuthorizeHarness(t)
-	foreignActor := h.grant(1, int32(interruptOwner), authorizeToolkit, authorizeResource)
-	otherToolkit := h.grant(1, int32(interruptAsker), authorizeToolkit+1, authorizeResource)
-	otherResource := h.grant(1, int32(interruptAsker), authorizeToolkit, "https://mcp.other.example/v1/sse")
-	otherProject := h.grant(2, int32(interruptAsker), authorizeToolkit, authorizeResource)
-	revoked := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
+	foreignActor := h.grant(1, interruptOwner, authorizeToolkit, authorizeResource)
+	otherToolkit := h.grant(1, interruptAsker, authorizeToolkit+1, authorizeResource)
+	otherResource := h.grant(1, interruptAsker, authorizeToolkit, "https://mcp.other.example/v1/sse")
+	otherProject := h.grant(2, interruptAsker, authorizeToolkit, authorizeResource)
+	revoked := h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)
 	if err := h.tokens.Revoke(t.Context(), revoked, mcpoauth.TokenBinding{
-		ProjectID: auditedProject, ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)), Resource: authorizeResource,
+		ProjectID: auditedProject, ActorID: interruptAsker, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)), Resource: authorizeResource,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	expired := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
+	expired := h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)
 	h.exec(`UPDATE elitea_auth.mcp_oauth_tokens SET expires_at = now() - interval '1 second' WHERE id = $1`, expired)
 	unknown := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 	refusals := []struct {
 		name      string
-		actor     int64
+		actor     objectids.UserID
 		reference string
 	}{
 		{"another user's grant", interruptAsker, foreignActor},
@@ -145,7 +145,7 @@ func TestAuthorizeAcceptsOnlyTheRunActorsOwnGrantForThisCard(t *testing.T) {
 
 	response := h.newResponse()
 	key := h.raise(response, authorizeCard)
-	own := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
+	own := h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)
 	if err := h.authorize(interruptAsker, response, key, own); err != nil {
 		t.Fatalf("the run's actor with their own grant: %v", err)
 	}
@@ -156,10 +156,10 @@ func TestARefusedAuthorizeLeavesTheCardDecidable(t *testing.T) {
 	h := newAuthorizeHarness(t)
 	response := h.newResponse()
 	key := h.raise(response, authorizeCard)
-	if err := h.authorize(interruptAsker, response, key, h.grant(1, int32(interruptOwner), authorizeToolkit, authorizeResource)); !errors.Is(err, domain.ErrCredentialRefused) {
+	if err := h.authorize(interruptAsker, response, key, h.grant(1, interruptOwner, authorizeToolkit, authorizeResource)); !errors.Is(err, domain.ErrCredentialRefused) {
 		t.Fatal(err)
 	}
-	if err := h.authorize(interruptAsker, response, key, h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)); err != nil {
+	if err := h.authorize(interruptAsker, response, key, h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)); err != nil {
 		t.Fatalf("a valid authorize at the same expected revision: %v", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestAnOlderCardOrNoGrantStoreRefusesAuthorize(t *testing.T) {
 	h := newAuthorizeHarness(t)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.delegated-auth.json")
-	if err := h.authorize(interruptAsker, response, key, h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)); !errors.Is(err, domain.ErrAuthorizeUnavailable) {
+	if err := h.authorize(interruptAsker, response, key, h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)); !errors.Is(err, domain.ErrAuthorizeUnavailable) {
 		t.Fatalf("older card: %v", err)
 	}
 	if _, err := h.decide(interruptAsker, response, key, "older-skip", "skip", ""); err != nil {
@@ -196,7 +196,7 @@ func TestListOffersAuthorizeOnlyToTheRunActor(t *testing.T) {
 	response := h.newResponse()
 	h.raise(response, authorizeCard)
 	h.raise(response, "fanout-interrupt-card-v1.delegated-auth.json")
-	offered := func(viewer int64) []bool {
+	offered := func(viewer objectids.UserID) []bool {
 		listed, err := h.repo.List(t.Context(), domain.Selector{ProjectID: auditedProject, ActorUserID: viewer, ResponseMessageID: response})
 		if err != nil {
 			t.Fatal(err)
@@ -234,7 +234,7 @@ func TestAWakeCarriesOnlyDecidedAuthorizeReferences(t *testing.T) {
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	decided := h.raise(response, authorizeCard)
-	own := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
+	own := h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)
 	if err := h.authorize(interruptAsker, response, decided, own); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ FROM elitea_runtime.execution_jobs j WHERE j.execution_id = $1 AND j.generation 
 	if carries() {
 		t.Fatal("a wake with no decision is gated")
 	}
-	if err := h.authorize(interruptAsker, response, key, h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)); err != nil {
+	if err := h.authorize(interruptAsker, response, key, h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)); err != nil {
 		t.Fatal(err)
 	}
 	if !carries() {
@@ -306,7 +306,7 @@ FROM elitea_runtime.execution_jobs j WHERE j.execution_id = $1 AND j.generation 
 func TestAuthorizeRefusesAnotherProjectsToolkitAndAnotherServer(t *testing.T) {
 	h := newAuthorizeHarness(t)
 	const foreignToolkit = int64(99)
-	foreignGrant := h.grant(2, int32(interruptAsker), foreignToolkit, authorizeResource)
+	foreignGrant := h.grant(2, interruptAsker, foreignToolkit, authorizeResource)
 	response := h.newResponse()
 	key, raw := h.card(authorizeCard, func(card map[string]any) {
 		card["display"].(map[string]any)["toolkit_id"] = objectids.ToolkitIDFromTestNumber(uint64(foreignToolkit)).String()
@@ -322,7 +322,7 @@ func TestAuthorizeRefusesAnotherProjectsToolkitAndAnotherServer(t *testing.T) {
 		t.Fatalf("a refusal wrote %s", after)
 	}
 
-	otherServer := h.grant(1, int32(interruptAsker), authorizeToolkit, "https://mcp.other.example/v1/sse")
+	otherServer := h.grant(1, interruptAsker, authorizeToolkit, "https://mcp.other.example/v1/sse")
 	response = h.newResponse()
 	key = h.raise(response, authorizeCard)
 	if err := h.authorize(interruptAsker, response, key, otherServer); !errors.Is(err, domain.ErrCredentialRefused) {

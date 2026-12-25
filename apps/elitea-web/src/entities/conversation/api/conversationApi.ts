@@ -24,7 +24,7 @@ export interface ConversationWire {
   readonly source?: string;
   readonly editor_test_runs?: EditorTestRunsPage;
   readonly is_private?: boolean;
-  readonly folder_id?: string | number;
+  readonly folder_id?: string;
   readonly created_at?: string;
   readonly updated_at?: string;
   readonly participants?: readonly ChatParticipantWire[];

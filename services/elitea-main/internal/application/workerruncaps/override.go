@@ -55,7 +55,7 @@ var (
 // OverrideRequest asks to let a stopped response's conversation continue.
 type OverrideRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// ConversationUUID, when set, must be the response's conversation;
 	// empty takes the response's own.
 	ConversationUUID string
@@ -68,7 +68,7 @@ type OverrideRequest struct {
 
 // OverrideGrant is a recorded grant.
 type OverrideGrant struct {
-	ID                int64
+	ID                objectids.ObjectID
 	Cap               string
 	SourceExecutionID string
 	GrantedAt         time.Time
@@ -99,7 +99,7 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 
 // Grant records a grant. The caller checked safety.override_cap.
 func (s *OverrideService) Grant(ctx context.Context, request OverrideRequest) (OverrideGrant, error) {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		(request.ConversationUUID != "" && !uuidShape.MatchString(request.ConversationUUID)) ||
 		!uuidShape.MatchString(request.MessageID) {
 		return OverrideGrant{}, ErrOverrideInvalid

@@ -67,7 +67,7 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 	// when it is read (ADR-0058 E11.1a). The acting operator is user 1, whose
 	// seeded account (001_initial.sql) has another address; give the account
 	// the operator's address, so the row names the operator exactly.
-	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET email = $1 WHERE id = 1`,
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET email = $1 WHERE id = '00000000-0000-0000-0000-000000000001'`,
 		privilegedAuditTestUser().Email); err != nil {
 		t.Fatalf("name the operator's account: %v", err)
 	}

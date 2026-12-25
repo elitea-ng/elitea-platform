@@ -162,7 +162,7 @@ test('a real toolkit turn is attributed to its agent and its tool on the cost es
     `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${projectId}/${agent.agentId}`,
   );
   const frozenTools =
-    ((await withTools.json()) as { version_details?: { tools?: readonly { tool_id?: number }[] } })
+    ((await withTools.json()) as { version_details?: { tools?: readonly { tool_id?: string }[] } })
       .version_details?.tools ?? [];
   expect(
     frozenTools.find((tool) => String(tool.tool_id ?? '') === toolkitId),
@@ -177,7 +177,7 @@ test('a real toolkit turn is attributed to its agent and its tool on the cost es
     { timeout: 45_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId).not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });

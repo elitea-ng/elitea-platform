@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -49,8 +50,8 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 
 	rowsStart := cursor.RowsStart()
 	rows, err := r.pool.Query(ctx, messageSelectSQL(s, true)+`
-		WHERE mg.conversation_id = $1 AND (mg.sync_at, mg.id) > ($2::timestamptz, $3::bigint)
-		ORDER BY mg.sync_at, mg.id
+		WHERE mg.conversation_id = $1 AND (mg.sync_at, mg.seq) > ($2::timestamptz, $3::bigint)
+		ORDER BY mg.sync_at, mg.seq
 		LIMIT $4`, id, rowsStart.At, rowsStart.ID, limit+1)
 	if err != nil {
 		return conversations.MessageChanges{}, fmt.Errorf("conversations: list message changes: %w", err)
@@ -67,9 +68,9 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 
 	tombsStart := cursor.TombstonesStart(bound)
 	tombRows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, group_id, entity_uuid::text, deleted_at
+		SELECT id, group_id, deleted_at
 		FROM %s.chat_sync_tombstones
-		WHERE kind = 'message_group' AND conversation_id = $1
+		WHERE kind = 'message_group' AND conversation_id = $1 AND group_id IS NOT NULL
 		  AND (deleted_at, id) > ($2::timestamptz, $3::bigint)
 		ORDER BY deleted_at, id
 		LIMIT $4`, s), id, tombsStart.At, tombsStart.ID, limit+1)
@@ -80,20 +81,13 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 	tombPositions := []changesync.Position{}
 	for tombRows.Next() {
 		var tombID int64
-		var group *int64
-		var uuid *string
+		var groupID objectids.MessageID
 		var deletedAt time.Time
-		if err := tombRows.Scan(&tombID, &group, &uuid, &deletedAt); err != nil {
+		if err := tombRows.Scan(&tombID, &groupID, &deletedAt); err != nil {
 			return conversations.MessageChanges{}, fmt.Errorf("conversations: scan message tombstone: %w", err)
 		}
-		// group_id keeps the number of the group (a message keeps its number); a
-		// tombstone made before migration 0273 of a switched database has none.
-		var groupID int64
-		if group != nil {
-			groupID = *group
-		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
-			ID: groupID, UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
+			Message: groupID, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
 		})
 		tombPositions = append(tombPositions, changesync.Position{At: deletedAt, ID: tombID})
 	}

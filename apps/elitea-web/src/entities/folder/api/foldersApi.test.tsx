@@ -133,17 +133,17 @@ describe('foldersList', () => {
     server.use(
       http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          pinned: { conversations: [{ id: 'p1', author_id: 42 }] },
-          date_groups: [{ name: 'today', conversations: [{ id: 't1', author_id: 7 }] }],
-          folders: [{ id: 'f1', name: 'Folder', conversations: [{ id: 'c1', author_id: 7 }] }],
+          pinned: { conversations: [{ id: 'p1', author_id: '00000042-0000-4000-8001-000000000000' }] },
+          date_groups: [{ name: 'today', conversations: [{ id: 't1', author_id: '00000007-0000-4000-8001-000000000000' }] }],
+          folders: [{ id: 'f1', name: 'Folder', conversations: [{ id: 'c1', author_id: '00000007-0000-4000-8001-000000000000' }] }],
           total_folders: 1,
         }),
       ),
     );
     const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
-    expect(result.pinned.conversations[0]?.authorId).toBe('42');
-    expect(result.dateGroups[0]?.conversations[0]?.authorId).toBe('7');
-    expect(result.folders[0]?.conversations[0]?.authorId).toBe('7');
+    expect(result.pinned.conversations[0]?.authorId).toBe('00000042-0000-4000-8001-000000000000');
+    expect(result.dateGroups[0]?.conversations[0]?.authorId).toBe('00000007-0000-4000-8001-000000000000');
+    expect(result.folders[0]?.conversations[0]?.authorId).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   /*
@@ -158,8 +158,8 @@ describe('foldersList', () => {
           pinned: { conversations: [] },
           date_groups: [],
           folders: [
-            { id: 'f1', name: 'Mine', owner_id: '7', conversations: [] },
-            { id: 'f2', name: 'Numeric', owner_id: 9, conversations: [] },
+            { id: 'f1', name: 'Mine', owner_id: '00000007-0000-4000-8001-000000000000', conversations: [] },
+            { id: 'f2', name: 'Numeric', owner_id: '00000009-0000-4000-8001-000000000000', conversations: [] },
             { id: 'f3', name: 'Unowned', conversations: [] },
           ],
           total_folders: 3,
@@ -167,7 +167,7 @@ describe('foldersList', () => {
       ),
     );
     const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
-    expect(result.folders.map((folder) => folder.ownerId)).toEqual(['7', '9', undefined]);
+    expect(result.folders.map((folder) => folder.ownerId)).toEqual(['00000007-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', undefined]);
   });
 
   /*

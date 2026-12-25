@@ -146,7 +146,7 @@ func InsufficientScopeChallenge(scope string) string {
 // sent.
 func RefuseInsufficientScope(w http.ResponseWriter, r *http.Request, source string, user auth.User, scope string) {
 	userID, _ := positiveSessionUserID(user.UserID)
-	logCredentialRefusalAs(r, source, reasonResourceScopeMissing, authnRefusal{userID: userID, authenticated: userID > 0})
+	logCredentialRefusalAs(r, source, reasonResourceScopeMissing, authnRefusal{userID: userID, authenticated: userID.Valid()})
 	w.Header().Set("WWW-Authenticate", InsufficientScopeChallenge(scope))
 	writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthInsufficientScope),
 		faults.NativeAuthInsufficientScope.Sentence())

@@ -3,10 +3,10 @@ package evaluation
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // WithCodeExecutor lets the orchestrator score code dimensions. Concurrency
@@ -128,8 +128,8 @@ func (o *Orchestrator) runCode(
 		return codeFault(faults.EvaluationCodeResultMissing,
 			"the dimension has no validation code", "", ""), CodeExecution{}, nil
 	}
-	actorID, convErr := strconv.Atoi(userID)
-	if convErr != nil || actorID <= 0 {
+	actorID, convErr := objectids.ParseUserID(userID)
+	if convErr != nil || !actorID.Valid() {
 		return codeFault(faults.EvaluationCodeExecutionFailed,
 			"the run has no recorded author, and the validation runs as its author", "", ""), CodeExecution{}, nil
 	}

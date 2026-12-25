@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // The test_tool source-tool gate admits a call only for the token that
@@ -23,28 +22,19 @@ func TestCallbackTokenGrantsAdmitOnlyTheRecordedGrant(t *testing.T) {
 	ctx := context.Background()
 
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY,
-    uuid VARCHAR(36) UNIQUE,
-    expires TIMESTAMP,
-    user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
-    name TEXT
-)`)
-	require.NoError(t, err)
-	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner, stranger int64
+	var owner objectids.UserID
+	var stranger objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('grant-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('grant-stranger@autotest.local', 'Stranger') RETURNING id`).Scan(&stranger))
 	project, otherProject := objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(11)
 
-	token := func(uuid string, expires *time.Time, bound objectids.ProjectID) int64 {
-		var id int64
+	token := func(uuid string, expires *time.Time, bound objectids.ProjectID) objectids.TokenID {
+		var id objectids.TokenID
 		require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO auth_core__token (uuid, expires, user_id, name)
-VALUES ($1, $2, $3, 'inventory callback (project 10)') RETURNING id`,
+INSERT INTO auth_core__token (id, uuid, expires, user_id, name)
+VALUES ($1::text::uuid, $1::text, $2, $3, 'inventory callback (project 10)') RETURNING id`,
 			uuid, expires, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, bound.String())
@@ -79,11 +69,13 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	}
 
 	cases := []struct {
-		name              string
-		project           objectids.ProjectID
-		user, token, tool int64
-		toolName          string
-		want              bool
+		name     string
+		project  objectids.ProjectID
+		user     objectids.UserID
+		token    objectids.TokenID
+		tool     int64
+		toolName string
+		want     bool
 	}{
 		{"the recorded grant, a listed source", project, owner, live, 101, "investigate", true},
 		{"the other listed source", project, owner, live, 103, "investigate", true},
@@ -93,7 +85,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		{"an expired grant", project, owner, expired, 101, "investigate", false},
 		{"a grant for another tool", project, owner, wrongTool, 101, "investigate", false},
 		{"a PAT with the same name and binding", project, owner, pat, 101, "investigate", false},
-		{"a malformed id", project, owner, 0, 101, "investigate", false},
+		{"a malformed id", project, owner, objectids.TokenID{}, 101, "investigate", false},
 	}
 	for _, tc := range cases {
 		got, err := grants.AdmitsSourceTool(ctx, tc.project, tc.user, tc.token, objectids.ToolkitIDFromTestNumber(uint64(tc.tool)), "inventory", tc.toolName)
@@ -102,7 +94,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	}
 
 	// A deleted grant (a revoked token cascades to it) admits nothing.
-	_, err = pool.Exec(ctx, `DELETE FROM elitea_identity.callback_token_grant WHERE token_id = $1`, live)
+	_, err := pool.Exec(ctx, `DELETE FROM elitea_identity.callback_token_grant WHERE token_id = $1`, live)
 	require.NoError(t, err)
 	got, err := grants.AdmitsSourceTool(ctx, project, owner, live, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
 	require.NoError(t, err)

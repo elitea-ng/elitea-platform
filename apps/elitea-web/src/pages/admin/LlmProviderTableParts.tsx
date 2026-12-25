@@ -51,9 +51,9 @@ export interface ProviderRowActions {
    */
   readonly onAdopt: (row: LlmProvider) => void;
   /** This session's own live-check verdicts, keyed by row id. Absent for a row = Test has not been pressed since the panel loaded. */
-  readonly checkResults: Readonly<Record<number, LlmProviderCheckResult>>;
-  readonly checkingId: number | undefined;
-  readonly revalidatingId: number | undefined;
+  readonly checkResults: Readonly<Record<string, LlmProviderCheckResult>>;
+  readonly checkingId: string | undefined;
+  readonly revalidatingId: string | undefined;
 }
 
 /**
@@ -131,7 +131,7 @@ export function ProviderAlerts({
  * — collapsing them into one indicator would hide exactly the case an
  * operator presses Test to find.
  */
-function ProviderCheckResult({ id, result }: { readonly id: number; readonly result: LlmProviderCheckResult }): ReactNode {
+function ProviderCheckResult({ id, result }: { readonly id: string; readonly result: LlmProviderCheckResult }): ReactNode {
   return (
     <Box
       data-testid={`admin-provider-check-result-${String(id)}`}

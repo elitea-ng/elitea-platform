@@ -15,13 +15,14 @@
  * moves the item with its ownership, so that the hand-off of the NEWER answer
  * takes it, and the hand-off of the older answer does not.
  */
+import { idOrNone, type UserId } from '../ids';
 import { STEERING_STATE, type SteeringState } from './frameTypes';
 
 /** One steering message, as the clients keep it. */
 export interface SteeringItem {
   readonly id: string;
   readonly responseMessageId: string;
-  readonly authorId: number | null;
+  readonly authorId: UserId | null;
   readonly content: string;
   readonly state: SteeringState;
   readonly revision: number;
@@ -86,7 +87,7 @@ export function parseSteeringMessage(raw: unknown): SteeringItem | undefined {
   return {
     id,
     responseMessageId,
-    authorId: typeof author === 'number' && Number.isFinite(author) ? author : null,
+    authorId: idOrNone(author) ?? null,
     content,
     state: steeringStateOf(row['state']),
     revision: typeof revision === 'number' && Number.isFinite(revision) ? revision : 1,

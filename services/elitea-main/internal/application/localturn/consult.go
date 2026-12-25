@@ -1,5 +1,7 @@
 package localturn
 
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 // Consults of thread members, recorded at the caller's commit (ADR-0061
 // decision 3e, issue 3065).
 //
@@ -35,9 +37,9 @@ const (
 // Consult is one consult a turn ran.
 type Consult struct {
 	// ParticipantID is the consulted agent of the thread.
-	ParticipantID int64  `json:"participant_id"`
-	Question      string `json:"question"`
-	Reply         string `json:"reply"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
+	Question      string                  `json:"question"`
+	Reply         string                  `json:"reply"`
 }
 
 func validConsults(consults []Consult) bool {
@@ -45,7 +47,7 @@ func validConsults(consults []Consult) bool {
 		return false
 	}
 	for _, consult := range consults {
-		if consult.ParticipantID <= 0 || consult.ParticipantID > 2147483647 ||
+		if consult.ParticipantID.IsZero() ||
 			!validText(consult.Question, MaxConsultQuestionBytes, false) ||
 			!validText(consult.Reply, MaxConsultReplyBytes, true) {
 			return false

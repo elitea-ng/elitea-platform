@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
@@ -16,7 +17,7 @@ func TestReplayEventsRepositoryVerifiesDurableDigestAndCopiesData(t *testing.T) 
 	executor := &scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(0), int64(7), true, true,
-			int64(7), "configuration.validation.completed", data, digest[:], true, int64(0), nil,
+			int64(7), "configuration.validation.completed", data, digest[:], true, objectids.ParticipantID{}, nil,
 		}}}},
 	}
 	repository := newReplayEventsRepository(executor)
@@ -43,8 +44,8 @@ func TestReplayEventsRepositoryHidesAgentTerminalUntilProjectionCommits(t *testi
 	terminalDigest := runtimedomain.SHA256(terminal)
 	executor := &scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{
-			{values: []any{int64(0), int64(7), true, true, int64(6), replayEventNodeEvent, suggestion, suggestionDigest[:], true, int64(0), nil}},
-			{values: []any{int64(0), int64(7), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], false, int64(0), nil}},
+			{values: []any{int64(0), int64(7), true, true, int64(6), replayEventNodeEvent, suggestion, suggestionDigest[:], true, objectids.ParticipantID{}, nil}},
+			{values: []any{int64(0), int64(7), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], false, objectids.ParticipantID{}, nil}},
 		}},
 	}
 	events, err := newReplayEventsRepository(executor).Replay(
@@ -80,7 +81,7 @@ func TestReplayEventsRepositoryReleasesAgentTerminalAfterProjectionCommits(t *te
 	executor := &scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(0), int64(7), true, true,
-			int64(7), replayEventNodeEvent, terminal, digest[:], true, int64(0), nil,
+			int64(7), replayEventNodeEvent, terminal, digest[:], true, objectids.ParticipantID{}, nil,
 		}}}},
 	}
 	events, err := newReplayEventsRepository(executor).Replay(
@@ -108,16 +109,16 @@ func TestReplayEventsRepositoryDoesNotAdvancePastUnprojectedTerminal(t *testing.
 	executor := &scriptedExecutor{
 		rowsResults: []*scriptedRows{
 			{rows: []scriptedRow{
-				{values: []any{int64(0), int64(8), true, true, int64(6), replayEventNodeEvent, progress, progressDigest[:], true, int64(0), nil}},
-				{values: []any{int64(0), int64(8), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], false, int64(0), nil}},
-				{values: []any{int64(0), int64(8), true, true, int64(8), replayEventNodeEvent, later, laterDigest[:], true, int64(0), nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(6), replayEventNodeEvent, progress, progressDigest[:], true, objectids.ParticipantID{}, nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], false, objectids.ParticipantID{}, nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(8), replayEventNodeEvent, later, laterDigest[:], true, objectids.ParticipantID{}, nil}},
 			}},
 			{rows: []scriptedRow{
-				{values: []any{int64(0), int64(8), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], true, int64(0), nil}},
-				{values: []any{int64(0), int64(8), true, true, int64(8), replayEventNodeEvent, later, laterDigest[:], true, int64(0), nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(7), replayEventNodeEvent, terminal, terminalDigest[:], true, objectids.ParticipantID{}, nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(8), replayEventNodeEvent, later, laterDigest[:], true, objectids.ParticipantID{}, nil}},
 			}},
 			{rows: []scriptedRow{
-				{values: []any{int64(0), int64(8), true, true, int64(0), "", []byte(nil), []byte(nil), false, int64(0), nil}},
+				{values: []any{int64(0), int64(8), true, true, int64(0), "", []byte(nil), []byte(nil), false, objectids.ParticipantID{}, nil}},
 			}},
 		},
 	}
@@ -154,7 +155,7 @@ func TestReplayEventsRepositoryRejectsTamperedDurableData(t *testing.T) {
 	repository := newReplayEventsRepository(&scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(0), int64(7), true, true,
-			int64(7), "configuration.validation.completed", data, wrong[:], true, int64(0), nil,
+			int64(7), "configuration.validation.completed", data, wrong[:], true, objectids.ParticipantID{}, nil,
 		}}}},
 	})
 	_, err := repository.Replay(context.Background(), projectOneText, "execution-1", 0, 10)
@@ -169,7 +170,7 @@ func TestReplayEventsRepositoryEmitsResetThenRetainedTerminal(t *testing.T) {
 	executor := &scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(11), int64(15), true, false,
-			int64(15), "index.ingest.completed", terminal, digest[:], true, int64(0), nil,
+			int64(15), "index.ingest.completed", terminal, digest[:], true, objectids.ParticipantID{}, nil,
 		}}}},
 	}
 	events, err := newReplayEventsRepository(executor).Replay(context.Background(), projectOneText, "execution-1", 3, 10)
@@ -195,7 +196,7 @@ func TestReplayEventsRepositoryRejectsUnknownOrCrossExecutionCursor(t *testing.T
 	repository := newReplayEventsRepository(&scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(4), int64(12), true, false,
-			int64(0), "", []byte(nil), []byte(nil), false, int64(0), nil,
+			int64(0), "", []byte(nil), []byte(nil), false, objectids.ParticipantID{}, nil,
 		}}}},
 	})
 	_, err := repository.Replay(context.Background(), projectOneText, "execution-1", 9, 10)
@@ -214,7 +215,7 @@ func TestReplayEventsRepositoryBoundsStaleReconnectStorm(t *testing.T) {
 	for range reconnects {
 		executor.rowsResults = append(executor.rowsResults, &scriptedRows{rows: []scriptedRow{{values: []any{
 			int64(11), int64(15), true, false,
-			int64(15), "index.ingest.completed", terminal, digest[:], true, int64(0), nil,
+			int64(15), "index.ingest.completed", terminal, digest[:], true, objectids.ParticipantID{}, nil,
 		}}}})
 	}
 	repository := newReplayEventsRepository(executor)
@@ -249,7 +250,7 @@ func TestReplayEventsRepositorySkipsRowsQueryAtHighCursor(t *testing.T) {
 			afterCursor: 15,
 			row: scriptedRow{values: []any{
 				int64(11), int64(15), true, true,
-				int64(0), "", []byte(nil), []byte(nil), false, int64(0), nil,
+				int64(0), "", []byte(nil), []byte(nil), false, objectids.ParticipantID{}, nil,
 			}},
 		},
 		{
@@ -257,7 +258,7 @@ func TestReplayEventsRepositorySkipsRowsQueryAtHighCursor(t *testing.T) {
 			afterCursor: 3,
 			row: scriptedRow{values: []any{
 				int64(11), int64(11), true, false,
-				int64(0), "", []byte(nil), []byte(nil), false, int64(0), nil,
+				int64(0), "", []byte(nil), []byte(nil), false, objectids.ParticipantID{}, nil,
 			}},
 			wantEventType: replayEventReset,
 			wantCursor:    11,

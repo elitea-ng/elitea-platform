@@ -10,43 +10,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 type listedAccessToken struct {
-	ID          int64    `json:"id"`
-	Name        *string  `json:"name"`
-	AdminAccess string   `json:"admin_access"`
-	AdminScopes []string `json:"admin_scopes"`
-	OwnerID     int      `json:"owner_id"`
-	OwnerEmail  string   `json:"owner_email"`
-	LastUsedAt  *string  `json:"last_used_at"`
-}
-
-// applyCredentialLastUse creates the credential inventory's last-use table
-// as shared 0208 declares it, without the rest of that migration (its
-// permission grants would change the role fixture).
-func applyCredentialLastUse(t *testing.T, env escalationEnvironment) {
-	t.Helper()
-	file, err := migrations.Files.ReadFile("shared/0208_credential_inventory.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := string(file)
-	start := strings.Index(source, "CREATE TABLE IF NOT EXISTS elitea_identity.credential_last_use")
-	if start < 0 {
-		t.Fatal("shared 0208 no longer declares elitea_identity.credential_last_use")
-	}
-	end := strings.Index(source[start:], ");")
-	if end < 0 {
-		t.Fatal("shared 0208's credential_last_use statement has no end")
-	}
-	for _, statement := range []string{"CREATE SCHEMA IF NOT EXISTS elitea_identity", source[start : start+end+2]} {
-		if _, err := env.pool.Exec(t.Context(), statement); err != nil {
-			t.Fatalf("apply %q: %v", statement, err)
-		}
-	}
+	ID          objectids.TokenID `json:"id"`
+	Name        *string           `json:"name"`
+	AdminAccess string            `json:"admin_access"`
+	AdminScopes []string          `json:"admin_scopes"`
+	OwnerID     objectids.UserID  `json:"owner_id"`
+	OwnerEmail  string            `json:"owner_email"`
+	LastUsedAt  *string           `json:"last_used_at"`
 }
 
 // Acceptance: a holder of only access.roles.view reads the listing; a caller
@@ -54,10 +29,7 @@ func applyCredentialLastUse(t *testing.T, env escalationEnvironment) {
 // tokens whose access is scoped (a row an
 // older release wrote as inherit holds nothing and is not listed).
 func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
-	// The auth_core baseline projection carries admin_access and admin_scopes
-	// (shared 0265).
 	env := newAccessEnvironment(t)
-	applyCredentialLastUse(t, env)
 	owner := env.ids[escalationSuper]
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access, admin_scopes) VALUES
@@ -80,7 +52,9 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 	recorder := adminDo(t, env.gatedAccessRouter(accessReader), http.MethodGet, accessTokens, nil)
 	expectStatus(t, recorder, http.StatusOK)
 	raw := recorder.Body.String()
-	for _, forbidden := range []string{`"token"`, `"uuid"`, "digest", "11111111-1111", "22222222-2222"} {
+	// The id of a token is its GUID: a name for the row, not a credential. The
+	// second GUID is that of the stale inherit row, which is not listed.
+	for _, forbidden := range []string{`"token"`, `"uuid"`, "digest", "22222222-2222"} {
 		if strings.Contains(raw, forbidden) {
 			t.Fatalf("the listing carries %s: %s", forbidden, raw)
 		}

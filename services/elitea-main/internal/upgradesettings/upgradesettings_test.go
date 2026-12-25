@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -155,6 +157,8 @@ func TestEveryStoredSettingThatHoldsAnObjectNumberHasARule(t *testing.T) {
 	for _, m := range keys.FindAllStringSubmatch(string(schemas), -1) {
 		declared = append(declared, m[1])
 	}
+	// The schema of the entitlement export names its key by a constant.
+	declared = append(declared, platformconfig.KeyEntitlementExportSCIMClientIDs)
 	for key := range have {
 		require.True(t, slices.Contains(declared, key), "the rule for %q names no setting", key)
 	}

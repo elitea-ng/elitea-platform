@@ -2,9 +2,10 @@ package securityaudit
 
 import (
 	"fmt"
-	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/google/uuid"
 )
 
@@ -131,7 +132,7 @@ type ElevationChange struct {
 	// ElevationID is the elevation row (elitea_auth.admin_elevations.id).
 	ElevationID string
 	// UserID is the person elevated, or who signed in.
-	UserID int64
+	UserID objectids.UserID
 	// Level, Path and ReasonCode are the elevation's level (admin,
 	// super_admin), path (approved, self, sealed) and reason code, when
 	// known at the step.
@@ -153,18 +154,18 @@ type ElevationChange struct {
 // elevationData is the canonical JSON of ElevationChange, inside eventData.
 // Its field order and tags are part of the chain contract.
 type elevationData struct {
-	Action       string `json:"action"`
-	Source       string `json:"source"`
-	ElevationID  string `json:"elevation_id,omitempty"`
-	UserID       int64  `json:"user_id,omitempty"`
-	Level        string `json:"level,omitempty"`
-	Path         string `json:"path,omitempty"`
-	ReasonCode   string `json:"reason_code,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty"`
-	EndReason    string `json:"end_reason,omitempty"`
-	NoteID       string `json:"note_id,omitempty"`
-	NoteLength   *int   `json:"note_length,omitempty"`
-	CredentialID string `json:"credential_id,omitempty"`
+	Action       string           `json:"action"`
+	Source       string           `json:"source"`
+	ElevationID  string           `json:"elevation_id,omitempty"`
+	UserID       objectids.UserID `json:"user_id,omitzero"`
+	Level        string           `json:"level,omitempty"`
+	Path         string           `json:"path,omitempty"`
+	ReasonCode   string           `json:"reason_code,omitempty"`
+	ExpiresAt    string           `json:"expires_at,omitempty"`
+	EndReason    string           `json:"end_reason,omitempty"`
+	NoteID       string           `json:"note_id,omitempty"`
+	NoteLength   *int             `json:"note_length,omitempty"`
+	CredentialID string           `json:"credential_id,omitempty"`
 }
 
 func (c *ElevationChange) data() *elevationData {
@@ -223,9 +224,6 @@ func (c *ElevationChange) validate(e SecurityEvent) error {
 	if c.Action.elevationBound() && c.ElevationID == "" {
 		return fmt.Errorf("%w: %s names its elevation", ErrInvalidEvent, c.Action)
 	}
-	if c.UserID < 0 {
-		return fmt.Errorf("%w: elevation.user_id must not be negative", ErrInvalidEvent)
-	}
 	for name, code := range map[string]string{
 		"level": c.Level, "path": c.Path, "reason_code": c.ReasonCode, "end_reason": c.EndReason,
 	} {
@@ -257,9 +255,9 @@ func (c *ElevationChange) validate(e SecurityEvent) error {
 // AdminElevation is the input of NewAdminElevation: who took which step.
 type AdminElevation struct {
 	// ActorUserID is the person who took the step (the requester, the
-	// approver, the holder, the reviewer), 0 for the platform or an
+	// approver, the holder, the reviewer), the zero id for the platform or an
 	// operator command.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// AuthenticationRef is the session or token row behind the step, never
 	// the credential value.
 	AuthenticationRef string
@@ -274,8 +272,8 @@ type AdminElevation struct {
 func NewAdminElevation(c AdminElevation) SecurityEvent {
 	change := c.Change
 	principal := ""
-	if c.ActorUserID > 0 {
-		principal = "user:" + strconv.FormatInt(c.ActorUserID, 10)
+	if c.ActorUserID.Valid() {
+		principal = userref.Ref(c.ActorUserID)
 	}
 	effect := EffectAllow
 	if change.Action == ElevationDenied {
@@ -300,8 +298,8 @@ func NewAdminElevation(c AdminElevation) SecurityEvent {
 		event.ResourceType, event.ResourceID = "elevation", change.ElevationID
 	case change.CredentialID != "":
 		event.ResourceType, event.ResourceID = "sealed_credential", change.CredentialID
-	case change.UserID > 0:
-		event.ResourceType, event.ResourceID = "user", strconv.FormatInt(change.UserID, 10)
+	case change.UserID.Valid():
+		event.ResourceType, event.ResourceID = "user", change.UserID.String()
 	}
 	return event
 }

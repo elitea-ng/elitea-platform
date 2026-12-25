@@ -54,7 +54,7 @@ export interface CopyToProjectButtonProps {
 
 interface CopyVariables {
   readonly targetProjectId: string;
-  readonly entryIds: readonly number[];
+  readonly entryIds: readonly string[];
 }
 
 /** An entry about a person stays in the personal project; the route would skip it anyway. */
@@ -93,7 +93,7 @@ function CopyToProjectDialog({
   onClose,
 }: CopyToProjectButtonProps & { readonly onClose: () => void }): ReactNode {
   const [target, setTarget] = useState(projects[0]?.id ?? '');
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | undefined>(undefined);
   // The copy an attempt forked before its memory copy failed, by target
   // project: a retry copies the memory into it instead of forking again.
@@ -118,7 +118,7 @@ function CopyToProjectDialog({
     },
   });
 
-  const toggle = (id: number, checked: boolean): void =>
+  const toggle = (id: string, checked: boolean): void =>
     setPicked((current) => {
       const next = new Set(current);
       if (checked) next.add(id);

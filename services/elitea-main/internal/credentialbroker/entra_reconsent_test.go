@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ func (c *reconsentCustody) RecordRequirement(ctx context.Context, r delegationst
 	return c.w.custody.RecordRequirement(ctx, r)
 }
 
-func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user objectids.UserID) (delegationstore.Requirement, error) {
 	for _, r := range c.w.custody.requirements {
 		if r.Reference == reference && r.TenantProjectID == project && r.ActorUserID == user {
 			r.CreatedAt = tNow
@@ -55,7 +54,7 @@ func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, p
 	return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound
 }
 
-func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project objectids.ProjectID, user int64, delegationID string) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project objectids.ProjectID, user objectids.UserID, delegationID string) (delegationstore.Requirement, error) {
 	r, err := c.RequirementFor(ctx, reference, project, user)
 	if err != nil {
 		return delegationstore.Requirement{}, err
@@ -135,12 +134,12 @@ func entraRoutes(t *testing.T, custody *reconsentCustody, continuer *rerunContin
 	return r
 }
 
-func asBrowser(router http.Handler, userID int64, method, target, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+func asBrowser(router http.Handler, userID objectids.UserID, method, target, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: id, UserID: id}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -184,7 +183,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	// Bound to the caller and the tenant project: refused before any
 	// identity provider call, and no state is issued.
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"another user":    asBrowser(router, tUser+1, http.MethodPost, "/credential_consent/entra:start", body),
+		"another user":    asBrowser(router, objectids.UserIDFromTestNumber(987651), http.MethodPost, "/credential_consent/entra:start", body),
 		"another project": asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, tenantGUID(tTenant+1), denial.AuthorizationReference)),
 		"binding ids":     asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"agent_binding_id":%q}`, tenantGUID(tTenant), denial.AuthorizationReference, tBinding)),
 	} {
@@ -223,7 +222,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	callback := "/credential_consent/entra:callback?" + target.RawQuery
 
 	// The callback of another user, or with another state, does nothing.
-	if rec := asBrowser(router, tUser+1, http.MethodGet, callback, "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {
+	if rec := asBrowser(router, objectids.UserIDFromTestNumber(987651), http.MethodGet, callback, "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {
 		t.Fatalf("another user's callback: %d %s", rec.Code, rec.Body)
 	}
 	if rec := asBrowser(router, tUser, http.MethodGet, "/credential_consent/entra:callback?state=forged", "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {

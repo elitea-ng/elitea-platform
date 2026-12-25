@@ -21,11 +21,12 @@ import { testTimeout } from '@/test/timeouts';
 import type { AdminConsoleAction } from './api/adminConsoleApi';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
+import { guid } from '@/test/guid';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const BASE = '*/api/v2/admin/access';
 
-function reviewed(id: number): Elevation {
+function reviewed(id: string): Elevation {
   return {
     id: `0193a1c4-7a5e-7cc1-9a51-${String(id).padStart(12, '0')}`,
     state: 'review_pending',
@@ -35,7 +36,7 @@ function reviewed(id: number): Elevation {
     reason: 'The model provider is down.',
     ticket: null,
     duration_minutes: 60,
-    person: { id: 12, name: 'Rui Responder', email: 'rui@example.com' },
+    person: { id: '00000012-0000-4000-8001-000000000000', name: 'Rui Responder', email: 'rui@example.com' },
     approver: null,
     denial_reason_code: null,
     requested_at: '2026-11-25T10:00:00Z',
@@ -63,10 +64,10 @@ function serveLedger(reads: string[]): void {
       reads.push(url.search);
       if (url.searchParams.get('awaiting_review') === 'true') {
         const offset = Number(url.searchParams.get('offset') ?? 0);
-        const rows = Array.from({ length: 25 }, (_, i) => reviewed(i + 1)).slice(offset, offset + 20);
+        const rows = Array.from({ length: 25 }, (_, i) => reviewed(guid(i + 1))).slice(offset, offset + 20);
         return HttpResponse.json({ rows, total: 25 });
       }
-      return HttpResponse.json({ rows: [reviewed(101), reviewed(102), reviewed(103)], total: 3 });
+      return HttpResponse.json({ rows: [reviewed('00000101-0000-4000-8001-000000000000'), reviewed('00000102-0000-4000-8001-000000000000'), reviewed('00000103-0000-4000-8001-000000000000')], total: 3 });
     }),
     http.get(`${BASE}/reverts`, () => HttpResponse.json({ rows: [], total: 0 })),
   );

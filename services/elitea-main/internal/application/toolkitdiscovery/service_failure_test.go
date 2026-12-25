@@ -52,7 +52,7 @@ func TestFailedDiscoveryCarriesTheWorkerFailureCode(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &resultStore{found: true, settlement: tc.settlement}
 			admissions := &admissionStub{admitted: AdmittedRun{Outcome: executionapp.AdmissionOutcome{ExecutionID: "execution"}}}
-			_, err := discoveryService(t, resolverStub{}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
+			_, err := discoveryService(t, resolverStub{}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			var failure *RuntimeFailure
 			if !errors.As(err, &failure) || failure.Code != tc.code || !errors.Is(err, ErrRuntimeFailure) || store.calls != 0 {
 				t.Fatalf("err=%v", err)
@@ -75,7 +75,7 @@ func TestDiscoveryOfAnMCPWithoutAURLAdmitsNothing(t *testing.T) {
 		t.Run(settings, func(t *testing.T) {
 			store := &resultStore{found: true, settlement: Settlement{PayloadType: PayloadTypeToolkitAvailableToolsResult, Outcome: executionapp.SettlementSucceeded, Payload: payload}}
 			admissions := &admissionStub{admitted: AdmittedRun{Outcome: executionapp.AdmissionOutcome{ExecutionID: "execution"}}}
-			_, err := discoveryService(t, mcpResolver{settings}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
+			_, err := discoveryService(t, mcpResolver{settings}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			if refused != errors.Is(err, ErrMCPURLMissing) {
 				t.Fatalf("refused=%v err=%v", refused, err)
 			}
@@ -111,7 +111,7 @@ func TestFailedDiscoveryCarriesTheWorkersTypedCause(t *testing.T) {
 			}
 			store := &resultStore{found: true, settlement: Settlement{PayloadType: "RUNTIME_FAILURE", Outcome: executionapp.SettlementFailed, Payload: payload}}
 			admissions := &admissionStub{admitted: AdmittedRun{Outcome: executionapp.AdmissionOutcome{ExecutionID: "execution"}}}
-			_, err = discoveryService(t, resolverStub{}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
+			_, err = discoveryService(t, resolverStub{}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			var failure *RuntimeFailure
 			if !errors.As(err, &failure) || failure.Code != dependency || failure.Cause != tc.cause || failure.HTTPStatus != tc.status {
 				t.Fatalf("err=%v failure=%+v", err, failure)

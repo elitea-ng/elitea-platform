@@ -28,19 +28,19 @@ const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const Q = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 
-const me = { id: 1, entity_name: 'user', entity_meta: { id: 7 }, entity_settings: {}, meta: {} };
+const me = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} };
 const agent = (id: number, name: string) => ({
-  id,
+  id: gid(id),
   entity_name: 'application',
   kind: 'agent',
-  entity_meta: { id: id * 10, project_id: P },
+  entity_meta: { id: gid(id * 10), project_id: P },
   entity_settings: { version_id: id * 100 },
   meta: { name },
 });
 const group = (id: number, author: number, text: string, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
-  author_participant_id: author,
+  author_participant_id: gid(author),
   created_at: `2026-11-08T10:00:${String(id).padStart(2, '0')}Z`,
   message_items: [{ item_type: 'text_message', order_index: 0, item_details: { content: text } }],
   ...extra,
@@ -95,11 +95,11 @@ afterEach(() => {
 
 describe('send body: addressed_to', () => {
   it('prepareTurn adds addressed_to (deduped) only when non-empty, and refuses a bad id', () => {
-    const base = { projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi' };
-    expect(JSON.parse(prepareTurn({ ...base, addressedTo: [5, 3, 5] }).bodyJson).addressed_to).toEqual([5, 3]);
+    const base = { projectId: gid(7), conversationUuid: UUID, participantId: gid(3), questionId: Q, userInput: 'hi' };
+    expect(JSON.parse(prepareTurn({ ...base, addressedTo: [gid(5), gid(3), gid(5)] }).bodyJson).addressed_to).toEqual([gid(5), gid(3)]);
     expect(prepareTurn({ ...base, addressedTo: [] }).bodyJson).not.toContain('addressed_to');
-    expect(() => prepareTurn({ ...base, addressedTo: [0] })).toThrow(TurnInputError);
-    expect(() => prepareTurn({ ...base, addressedTo: Array.from({ length: 17 }, (_, i) => i + 1) })).toThrow(TurnInputError);
+    expect(() => prepareTurn({ ...base, addressedTo: ['0'] })).toThrow(TurnInputError);
+    expect(() => prepareTurn({ ...base, addressedTo: Array.from({ length: 17 }, (_, i) => gid(i + 1)) })).toThrow(TurnInputError);
   });
 
   it('an @-mention of an agent of the conversation addresses it; a plain message does not', async () => {
@@ -112,13 +112,13 @@ describe('send body: addressed_to', () => {
     await fireEvent.press(screen.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(sends(server)).toHaveLength(1));
     // Research (the sticky target) is not addressed, so Main routes to Writer: the turn starts as Writer.
-    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: 5, addressed_to: [5] });
+    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: gid(5), addressed_to: [gid(5)] });
   });
 
   it('a 422 addressee_not_in_conversation reads as a sentence, not a code', async () => {
     const server = fakeServer();
     server.on('POST', `/elitea_core/messages/prompt_lib/${gid(7)}/${UUID}`, { status: 422, body: { error: 'addressee_not_in_conversation' } });
-    const prepared = prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi', addressedTo: [99] });
+    const prepared = prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: gid(3), questionId: Q, userInput: 'hi', addressedTo: [gid(99)] });
     await expect(startTurn(prepared, { client: server.client })).rejects.toMatchObject({ failure: { kind: 'addressee_not_in_conversation' } });
     await expect(startTurn(prepared, { client: server.client })).rejects.toBeInstanceOf(TurnStartError);
   });
@@ -138,7 +138,7 @@ describe('#1624: a new conversation with several agents asks who answers', () =>
     expect(screen.getByLabelText('To: Writer')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(sends(server)).toHaveLength(1));
-    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: 5, payload: { user_input: 'hello team' } });
+    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: gid(5), payload: { user_input: 'hello team' } });
   });
 
   it('one agent: unchanged, the message goes to it', async () => {
@@ -148,13 +148,13 @@ describe('#1624: a new conversation with several agents asks who answers', () =>
     expect(screen.queryByLabelText(TURN_TAKING_COPY.chooseAgent)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(sends(server)).toHaveLength(1));
-    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: 2 });
+    expect(JSON.parse(sends(server)[0].body ?? '{}')).toMatchObject({ participant_id: gid(2) });
   });
 
   it('with a lead floor the chip names the lead, and nothing asks', async () => {
     installServer({
       participants: [me, agent(2, 'Research'), agent(5, 'Writer')],
-      meta: { floor: { policy: 'lead', lead_participant_id: 5 } },
+      meta: { floor: { policy: 'lead', lead_participant_id: gid(5) } },
     });
     await renderWithQueries(<ThreadScreen />);
     expect(await screen.findByLabelText('To: Writer (lead)')).toBeTruthy();
@@ -167,8 +167,8 @@ describe('side talk and system lines', () => {
       participants: [me, agent(2, 'Research'), agent(5, 'Writer')],
       message_groups: [
         group(1, 1, 'Plan the launch'),
-        group(2, 2, 'Writer, draft it', { author_kind: 'agent', visibility: 'side', cause: 'agent_mention', addressed_to: [5] }),
-        group(3, 5, 'Draft done', { author_kind: 'agent', visibility: 'side', cause: 'agent_mention', addressed_to: [2] }),
+        group(2, 2, 'Writer, draft it', { author_kind: 'agent', visibility: 'side', cause: 'agent_mention', addressed_to: [gid(5)] }),
+        group(3, 5, 'Draft done', { author_kind: 'agent', visibility: 'side', cause: 'agent_mention', addressed_to: [gid(2)] }),
         group(4, 2, 'Here is the plan', { author_kind: 'agent' }),
         group(5, 0, 'Agents stopped: too many turns in a row.', { author_kind: 'system', cause: 'system' }),
       ],
@@ -198,7 +198,7 @@ describe('lead toggle in the participants sheet', () => {
         projectId={P}
         conversationId={gid(3)}
         participants={participants}
-        selfUserId={7}
+        selfUserId={gid(7)}
         offline={false}
         onChanged={onChanged}
         conversationMeta={meta}
@@ -209,9 +209,9 @@ describe('lead toggle in the participants sheet', () => {
     await fireEvent.press(screen.getByLabelText('Make Writer the lead'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     const put = server.requests.filter((r) => r.method === 'PUT');
-    expect(JSON.parse(put[0].body ?? '{}')).toEqual({ meta: { instructions_mode: 'x', floor: { policy: 'lead', lead_participant_id: 5 } } });
+    expect(JSON.parse(put[0].body ?? '{}')).toEqual({ meta: { instructions_mode: 'x', floor: { policy: 'lead', lead_participant_id: gid(5) } } });
 
-    await view.rerender(<QueryClientProvider client={queries!}>{sheet({ instructions_mode: 'x', floor: { policy: 'lead', lead_participant_id: 5 } })}</QueryClientProvider>);
+    await view.rerender(<QueryClientProvider client={queries!}>{sheet({ instructions_mode: 'x', floor: { policy: 'lead', lead_participant_id: gid(5) } })}</QueryClientProvider>);
     expect(screen.getByText('Agent · Lead')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Stop Writer being the lead'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));

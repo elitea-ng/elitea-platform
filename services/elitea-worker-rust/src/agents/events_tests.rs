@@ -1,7 +1,7 @@
 use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
 use adk_rust::{Content, Event, FinishReason, Part, ToolConfirmationDecision};
 use chrono::{TimeZone, Utc};
-use elitea_object_ids::{ApplicationId, ToolkitId};
+use elitea_object_ids::{ApplicationId, DelegationGrantId, ToolkitId};
 use serde_json::{Value, json};
 
 use super::events::{
@@ -3190,7 +3190,7 @@ fn evidence(
         enforced: refusal.is_some(),
         refusal,
         grant: (!narrowed.is_empty()).then(|| GrantEvidence {
-            grant_id: 5,
+            grant_id: DelegationGrantId::from_test_number(5),
             grant_digest: "1".repeat(64),
             narrowed,
         }),

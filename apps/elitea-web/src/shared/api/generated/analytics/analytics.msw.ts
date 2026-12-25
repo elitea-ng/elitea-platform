@@ -109,7 +109,7 @@ export const getGetProjectAnalyticsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    user_id: faker.string.uuid(),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -224,7 +224,7 @@ export const getListAnalyticsUsersResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    user_id: faker.string.uuid(),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -272,7 +272,7 @@ export const getGetAnalyticsUserDetailResponseAnalyticsUsersListMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      user_id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -561,7 +561,7 @@ export const getGetAnalyticsCostsResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          user_id: faker.number.int(),
+          user_id: faker.string.uuid(),
           email: faker.string.alpha({ length: { min: 10, max: 20 } }),
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           calls: faker.number.int(),
@@ -792,7 +792,7 @@ export const getGetExecutionAnalyticsResponseMock = (
   execution_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   capability_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   trigger_origin: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  actor_user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  actor_user_id: faker.string.uuid(),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   admitted_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   settled_at: faker.helpers.arrayElement([
@@ -894,7 +894,7 @@ export const getGetExecutionAnalyticsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      user_id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -978,14 +978,14 @@ export const getGetExecutionAnalyticsResponseMock = (
 export const getGetEvaluationRunAnalyticsResponseMock = (
   overrideResponse: Partial<Extract<AnalyticsEvaluationRun, object>> = {},
 ): AnalyticsEvaluationRun => ({
-  run_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  run_id: faker.string.uuid(),
   application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_version_id: faker.helpers.arrayElement([
     faker.string.uuid(),
     null,
   ]),
   status: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   finished_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -1145,7 +1145,7 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      case_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      case_id: faker.string.uuid(),
       agent: {
         llm_calls: faker.number.int(),
         prompt_tokens: faker.number.int(),
@@ -1330,7 +1330,7 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      user_id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),

@@ -49,7 +49,7 @@ func unsignedRequest(remote string) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{}`))
 	r.RemoteAddr = remote
 	r.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000004242")
-	r.Header.Set(headerUserID, "77")
+	r.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000077")
 	return r
 }
 
@@ -83,7 +83,7 @@ func TestEveryIdentityRefusalWriterPublishesTheRefusal(t *testing.T) {
 				!slices.Contains(s.Labels, signalpub.Label("reason:signature_missing")) {
 				t.Fatalf("signal %+v", s)
 			}
-			if !s.ProjectID.IsZero() || s.UserID != 0 || s.ExecutionID != "" {
+			if !s.ProjectID.IsZero() || !s.UserID.IsZero() || s.ExecutionID != "" {
 				t.Fatalf("the refused tuple's claims reached the signal: %+v", s)
 			}
 			if subject := capture.msgs[0].Subject; !strings.HasPrefix(subject, signalpub.VolumeSubjectPrefix) {
@@ -96,15 +96,15 @@ func TestEveryIdentityRefusalWriterPublishesTheRefusal(t *testing.T) {
 func TestIdentityRefusalReasons(t *testing.T) {
 	signed := func(execution string) http.Header {
 		h := http.Header{}
-		SignIdentityHeaders(h, edgeTestSecret, "00000000-0000-0000-0000-000000000001", "2", "3", execution)
+		SignIdentityHeaders(h, edgeTestSecret, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "3", execution)
 		return h
 	}
 	v1WithExecution := signed("")
 	v1WithExecution.Set(headerExecutionID, "exec-1")
 	wrongSecret := http.Header{}
-	SignIdentityHeaders(wrongSecret, []byte("another-secret-of-enough-length-000"), "00000000-0000-0000-0000-000000000001", "2", "3", "")
+	SignIdentityHeaders(wrongSecret, []byte("another-secret-of-enough-length-000"), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "3", "")
 	badAssembler := http.Header{}
-	SignIdentityHeadersWithAssembler(badAssembler, edgeTestSecret, "1", "2", "3", "exec-1", "worker")
+	SignIdentityHeadersWithAssembler(badAssembler, edgeTestSecret, "1", "00000000-0000-0000-0000-000000000002", "3", "exec-1", "worker")
 	badAssembler.Set(headerAssembler, "engine:other")
 	otherScheme := http.Header{}
 	otherScheme.Set(headerSignature, "md5=abcdef")
@@ -219,11 +219,11 @@ func TestNoIdentityRefusalSignalHoldsTheSignatureHeadersOrSecret(t *testing.T) {
 	h := NewHandler(nil, nil, edgeTestSecret, WithSignalPublisher(pub))
 	r := unsignedRequest("192.0.2.40:1")
 	r.Header.Set(headerProjectID, "project-claim-marker")
-	r.Header.Set(headerUserID, "user-claim-marker")
+	r.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
 	r.Header.Set(headerTenantID, "tenant-claim-marker")
 	r.Header.Set(headerExecutionID, "execution-claim-marker")
 	forged := http.Header{}
-	SignIdentityHeaders(forged, []byte("forger-secret-of-sufficient-length0"), "00000000-0000-0000-0000-000000000001", "2", "3", "")
+	SignIdentityHeaders(forged, []byte("forger-secret-of-sufficient-length0"), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "3", "")
 	signature := forged.Get(headerSignature)
 	r.Header.Set(headerSignature, signature)
 	h.Models(httptest.NewRecorder(), r)
@@ -236,7 +236,7 @@ func TestNoIdentityRefusalSignalHoldsTheSignatureHeadersOrSecret(t *testing.T) {
 	published := string(m.Data) + string(raw)
 	for _, secretValue := range []string{
 		signature, strings.TrimPrefix(signature, signaturePrefix), string(edgeTestSecret),
-		"project-claim-marker", "user-claim-marker", "tenant-claim-marker", "execution-claim-marker",
+		"project-claim-marker", "00000000-0000-0000-0000-000000000007", "tenant-claim-marker", "execution-claim-marker",
 	} {
 		if strings.Contains(published, secretValue) {
 			t.Fatalf("the published message holds %q", secretValue)

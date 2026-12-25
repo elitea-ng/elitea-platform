@@ -23,24 +23,22 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	defer cancel()
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
-		ConfigurationUUID: "11111111-1111-4111-8111-111111111111",
-		StatusOK:          false,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
+		StatusOK: false,
 	})
 	if err != nil || !updated {
 		t.Fatalf("set exact status updated=%t error=%v", updated, err)
 	}
 	updated, err = repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
-		ConfigurationUUID: "22222222-2222-4222-8222-222222222222",
-		StatusOK:          true,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(222),
+		StatusOK: true,
 	})
 	if err != nil || updated {
 		t.Fatalf("stale status updated=%t error=%v", updated, err)
 	}
 	var statusOK bool
 	var label string
-	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_00000000000000000000000000000001.configuration WHERE id = 11`).Scan(&statusOK, &label); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_00000000000000000000000000000001.configuration WHERE id = '00000000-0000-0000-0000-000000000011'`).Scan(&statusOK, &label); err != nil {
 		t.Fatal(err)
 	}
 	if statusOK || label != "preserved-label" {
@@ -241,20 +239,20 @@ func prepareCurrentConfigurationLifecycleEffectsPostgres(t *testing.T, pool *pgx
 UPDATE centry.project SET create_success = false WHERE id = '%[2]s';
 UPDATE centry.project SET suspended = true WHERE id = '%[3]s';
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES (
-    11, '11111111-1111-4111-8111-111111111111', '%[1]s', 'preserved-label',
+    '00000000-0000-0000-0000-000000000011', '%[1]s', 'preserved-label',
     'configuration-one', 'openai', 'credentials', '{}', '{}', false, true, 'user', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, owner_id, settings, author_id, meta, created_at) VALUES
-    ('%[4]s', 'jira', 'later-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC'),
-    ('%[5]s', 'github', 'earlier-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC');
+    ('%[4]s', 'jira', 'later-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', '00000000-0000-0000-0000-000000000001', '{}', now() AT TIME ZONE 'UTC'),
+    ('%[5]s', 'github', 'earlier-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', '00000000-0000-0000-0000-000000000001', '{}', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('%[6]s', 'one', '%[1]s', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('%[7]s', 'two', '%[1]s', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-    ('%[8]s', '%[6]s', 'v1', 'active', 1, '{"model_name":"old-model","model_project_id":"%[1]s","temperature":1}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC'),
-    ('%[9]s', '%[6]s', 'v2', 'draft', 1, '{"model_name":"old-model","model_project_id":"%[1]s","temperature":2}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC'),
-    ('%[10]s', '%[7]s', 'v1', 'active', 1, '{"model_name":"old-model-extra","model_project_id":"%[1]s","temperature":3}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC');
+    ('%[8]s', '%[6]s', 'v1', 'active', '00000000-0000-0000-0000-000000000001', '{"model_name":"old-model","model_project_id":"%[1]s","temperature":1}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC'),
+    ('%[9]s', '%[6]s', 'v2', 'draft', '00000000-0000-0000-0000-000000000001', '{"model_name":"old-model","model_project_id":"%[1]s","temperature":2}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC'),
+    ('%[10]s', '%[7]s', 'v1', 'active', '00000000-0000-0000-0000-000000000001', '{"model_name":"old-model-extra","model_project_id":"%[1]s","temperature":3}', '[]', '', 'agent', '{}', '{}', now() AT TIME ZONE 'UTC');
 `,
 		g7Project(1), g7Project(2), g7Project(3), g7Toolkit(5), g7Toolkit(2), g7App(1), g7App(2), g7Version(1), g7Version(2), g7Version(3))); err != nil {
 		t.Fatalf("prepare configuration lifecycle effects PostgreSQL: %v", err)

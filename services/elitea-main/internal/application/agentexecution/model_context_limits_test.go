@@ -25,7 +25,7 @@ func TestCurrentModelContextLimitsUseAuthorizedCatalogue(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"model_context_limits":{"context_window_tokens":999999999,"max_output_tokens":1,"max_input_tokens":999999999}}`),
 	})
 	if err != nil {
@@ -188,7 +188,7 @@ func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":` + test.llm + `,"tools":[]}`),
 			})
 			if err != nil {

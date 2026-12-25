@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -62,7 +61,7 @@ func NewCodeIntentRepository(pool *pgxpool.Pool, signer *storage.CodeOwnerGrantS
 type codeAccess struct {
 	tenant, actor, response, inputBundle, peer, desired, mode string
 	project, projection                                       objectids.ProjectID
-	actorID                                                   int64
+	actorID                                                   objectids.UserID
 	attempt, epoch                                            uint64
 	input, digest                                             []byte
 	now, lease, deadline                                      time.Time
@@ -111,8 +110,8 @@ func (r *CodeIntentRepository) lockAccessIdentity(ctx context.Context, tx sqlExe
 			return codeAccess{}, storage.ErrContentUnauthorized
 		}
 	}
-	a.actorID, err = strconv.ParseInt(a.actor, 10, 64)
-	if err != nil || a.actorID <= 0 || a.actorID > math.MaxInt32 || strconv.FormatInt(a.actorID, 10) != a.actor || !a.project.Valid() || !a.projection.Valid() || a.peer != peer || a.inputBundle == "" || len(a.input) == 0 || len(a.digest) != 32 || !bytes.Equal(codeIntentDigestBytes(code.Digest(a.input)), a.digest) || a.attempt == 0 || a.epoch == 0 {
+	a.actorID, err = objectids.ParseUserID(a.actor)
+	if err != nil || !a.actorID.Valid() || a.actorID.String() != a.actor || !a.project.Valid() || !a.projection.Valid() || a.peer != peer || a.inputBundle == "" || len(a.input) == 0 || len(a.digest) != 32 || !bytes.Equal(codeIntentDigestBytes(code.Digest(a.input)), a.digest) || a.attempt == 0 || a.epoch == 0 {
 		return codeAccess{}, storage.ErrContentUnauthorized
 	}
 	if err = r.permissions(ctx, tx, recoveryapp.Selector{ProjectID: a.project, ActorUserID: a.actorID, ResponseMessageID: a.response}, "models.chat.messages.create"); err != nil {

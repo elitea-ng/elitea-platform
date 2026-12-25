@@ -81,7 +81,7 @@ export interface ToolkitEditorDeps {
 export interface ToolkitEditorParticipant {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId; readonly name?: string | undefined };
   readonly meta?: { readonly id?: string; readonly mcp?: boolean; readonly name?: string | undefined };
   readonly name?: string;

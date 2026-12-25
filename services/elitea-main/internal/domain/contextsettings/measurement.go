@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"time"
@@ -127,7 +128,7 @@ func (r RuntimeContext) occupancy() (int, int) {
 // a conversation (ADR-0050 decision 9b2, issue 1610): its latest answer's, or
 // its latest idle compaction's when that is newer.
 type AgentContextRecord struct {
-	ParticipantID  int64
+	ParticipantID  objectids.ParticipantID
 	RuntimeContext []byte
 	// Idle: the record is an idle compaction's, not an answer's.
 	Idle bool
@@ -137,11 +138,11 @@ type AgentContextRecord struct {
 // its own model and its own history, so each has its own occupancy; the
 // conversation's single meter shows the latest answer's.
 type AgentContext struct {
-	ParticipantID int64   `json:"participant_id"`
-	Phase         string  `json:"phase"`
-	CurrentTokens int     `json:"current_tokens"`
-	MaxTokens     int     `json:"max_tokens"`
-	Utilization   float64 `json:"utilization"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
+	Phase         string                  `json:"phase"`
+	CurrentTokens int                     `json:"current_tokens"`
+	MaxTokens     int                     `json:"max_tokens"`
+	Utilization   float64                 `json:"utilization"`
 	// IdleCompacted: the agent's context was last compacted while idle, so
 	// its next turn starts from the summary.
 	IdleCompacted bool      `json:"idle_compacted"`
@@ -155,7 +156,7 @@ func WithAgentContexts(status Status, records []AgentContextRecord) Status {
 	agents := make([]AgentContext, 0, len(records))
 	for _, record := range records {
 		runtime, ok := decodeRuntimeContext(record.RuntimeContext)
-		if !ok || record.ParticipantID <= 0 {
+		if !ok || record.ParticipantID.IsZero() {
 			continue
 		}
 		current, maximum := runtime.occupancy()

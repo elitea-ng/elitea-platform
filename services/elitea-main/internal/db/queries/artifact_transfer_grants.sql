@@ -9,7 +9,7 @@ INSERT INTO elitea_storage.transfer_grants (
     id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at
 ) VALUES (
-    sqlc.arg(id)::text::uuid, sqlc.arg(project_id), sqlc.arg(bucket_id)::bigint,
+    sqlc.arg(id)::text::uuid, sqlc.arg(project_id), sqlc.arg(bucket_id),
     sqlc.arg(key)::text, sqlc.arg(method)::text, sqlc.arg(content_type)::text,
     sqlc.arg(max_bytes)::bigint, sqlc.narg(digest_alg)::text, sqlc.narg(digest)::bytea,
     sqlc.narg(upload_id)::text, sqlc.arg(expires_at)::timestamptz

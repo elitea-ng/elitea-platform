@@ -15,6 +15,7 @@
  *  4. **The delete confirmation says what it withdraws**, because a group
  *     binding removal takes access away from everybody the group granted.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,7 +31,6 @@ import { AdminScimGroupBindingsEditor } from "./AdminScimGroupBindingsEditor";
 import { confirmDangerousAction } from "./__tests__/dangerousDialog";
 import { renderAdminRoute } from "./__tests__/testRouter";
 
-const PLATFORM_ID = '00000012-0000-4000-8001-000000000000';
 
 const BINDING_TEMPLATE = {
   id: "7",
@@ -40,8 +40,8 @@ const BINDING_TEMPLATE = {
   project_name: "Platform",
   role_name: "editor",
   members: [
-    { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-    { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+    { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+    { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
   ],
 };
 
@@ -54,8 +54,8 @@ const BINDINGS = [
     project_name: "Platform",
     role_name: "editor",
     members: [
-      { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-      { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+      { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+      { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
     ],
   },
 ];
@@ -190,7 +190,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText(`Platform (#${PLATFORM_ID})`)).toBeInTheDocument();
+    expect(screen.getByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`)).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -240,7 +240,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -341,7 +341,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -364,7 +364,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save

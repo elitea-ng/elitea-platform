@@ -32,11 +32,9 @@ import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-cor
  * therefore two DIFFERENT requests — do not collapse them with `?? []`.
  *
  * **The URL's `{toolkit_id}` is `elitea_tools.id`, i.e. the version tool
- * row's `tool_id` — NOT its `id`.** `fetchVersionDetails` emits `id` =
- * `entity_tool_mapping.id` (the MAPPING row's own serial) and `tool_id` =
- * the joined toolkit instance; the two id spaces are unrelated. Sending
- * `id` addresses whichever toolkit instance happens to share that serial —
- * see `resolveToolkitId` below.
+ * row's `tool_id`.** On a toolkit row `id` is the same GUID; on a sub-agent
+ * row of an old tenant `id` names the agent and there is no `tool_id` — see
+ * `resolveToolkitId` below.
  */
 export interface ToolkitRelationParams {
   readonly projectId: string;
@@ -84,11 +82,9 @@ export async function setToolkitRelation({
 }
 
 /**
- * The `elitea_tools.id` to address a version `tools[]` row by. Falls back to
- * `id` only for rows that carry no `tool_id` at all (`application_tools`
- * legacy rows — those are `type: 'application'` sub-agent entries, which take
- * the separate `updateApplicationRelation` path instead, so the fallback is
- * defensive rather than load-bearing).
+ * The `elitea_tools.id` to address a version `tools[]` row by, or nothing for a
+ * row without a toolkit (a sub-agent row of an old tenant, which takes the
+ * separate `updateApplicationRelation` path instead).
  */
 export function resolveToolkitId(tool: AgentToolAssociation): string | undefined {
   return tool.tool_id;

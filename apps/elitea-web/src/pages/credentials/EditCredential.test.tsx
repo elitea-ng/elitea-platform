@@ -262,8 +262,8 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
   };
 
   const STORED_MODEL = {
-    id: 42,
-    uid: '42',
+    id: '00000042-0000-4000-8001-000000000000',
+    uid: '00000042-0000-4000-8001-000000000000',
     type: 'llm_model',
     section: 'models',
     elitea_title: 'qwen3-0.6b',
@@ -278,7 +278,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   /** The rows the `ai_credentials` picker draws its options from. */
   const CREDENTIAL_ROWS = {
-    items: [{ id: 7, uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
+    items: [{ id: '00000007-0000-4000-8001-000000000000', uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
     total: 1,
     limit: 200,
     offset: 0,
@@ -290,7 +290,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
       <QueryClientProvider client={client}>
         <EditCredential
           context={CONTEXT}
-          credentialUid="42"
+          credentialUid="00000042-0000-4000-8001-000000000000"
           configurationMode
           onSaved={vi.fn()}
           onDiscarded={vi.fn()}
@@ -304,9 +304,9 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
     const puts: { url: string; body: string }[] = [];
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([LLM_MODEL_TYPE])),
-      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/42`, () => HttpResponse.json(STORED_MODEL)),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json(STORED_MODEL)),
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json(CREDENTIAL_ROWS)),
-      http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/42`, async ({ request }) => {
+      http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         puts.push({ url: new URL(request.url).pathname, body: await request.text() });
         return HttpResponse.json(STORED_MODEL);
       }),
@@ -328,7 +328,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]?.url).toBe('/api/v2/configurations/configuration/00000007-0000-4000-8001-000000000000/42');
+    expect(puts[0]?.url).toBe('/api/v2/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000');
     const body = JSON.parse(puts[0]?.body ?? '{}') as Record<string, unknown>;
     // The stable lookup key other domains resolve this row by survives the
     // round trip, and so does every value that was loaded into the form.

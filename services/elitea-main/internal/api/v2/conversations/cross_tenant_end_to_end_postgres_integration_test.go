@@ -17,7 +17,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,14 +40,15 @@ var (
 	e2eProjectB = objectids.ProjectIDFromTestNumber(2) // another project: only the record of its runs is read
 )
 
-const (
-	e2eProber  = 9101 // a member of project A only: asks for both
-	e2eFetcher = 9103 // a member of project A only: asks for the attachment
-	e2eBMember = 9102 // a member of project B
-)
-
 // newCorpusPool is a converted database: project A is the default project, with
 // its tenant history.
+// The two callers of project A.
+var (
+	e2eProber  = objectids.UserIDFromTestNumber(9101)
+	e2eBMember = objectids.UserIDFromTestNumber(9102) // a member of project B
+	e2eFetcher = objectids.UserIDFromTestNumber(9103)
+)
+
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return dbtest.New(t).Pool
@@ -66,14 +66,14 @@ func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachme
 	}{
 		{sql: `INSERT INTO auth_core__user (id, email) VALUES ($1, 'prober@example.test'), ($2, 'fetcher@example.test'), ($3, 'b-member@example.test')`,
 			args: []any{e2eProber, e2eFetcher, e2eBMember}},
-		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES (9101, $1, 'e2e-member'), (9102, $2, 'e2e-member')`,
+		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009101', $1, 'e2e-member'), ('00000000-0000-0000-0000-000000009102', $2, 'e2e-member')`,
 			args: []any{e2eProjectA, e2eProjectB}},
-		{sql: `INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, 9101), ($1, $3, 9101), ($4, $5, 9102)`,
+		{sql: `INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000009101'), ($1, $3, '00000000-0000-0000-0000-000000009101'), ($4, $5, '00000000-0000-0000-0000-000000009102')`,
 			args: []any{e2eProjectA, e2eProber, e2eFetcher, e2eProjectB, e2eBMember}},
 		{sql: `INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('e2e-b-conversation', $1, $2::uuid), ('e2e-b-attachment', $1, $3::uuid)`,
 			args: []any{e2eProjectB, conversationOfB, attachmentConversationOfB}},
-		{sql: `INSERT INTO centry.audit_events (user_id, project_guid, event_type, action, http_method, http_route, status_code)
+		{sql: `INSERT INTO centry.audit_events (user_guid, project_guid, event_type, action, http_method, http_route, status_code)
 VALUES ($1, $2, 'api', 'PUT /api/v2/x', 'PUT', '/api/v2/x', 200), ($3, $4, 'api', 'DELETE /api/v2/y', 'DELETE', '/api/v2/y', 204)`,
 			args: []any{e2eProber, e2eProjectA, e2eBMember, e2eProjectB}},
 	} {
@@ -136,12 +136,12 @@ SELECT s.partition, c->'actor'->>'type', coalesce(c->'actor'->>'id', ''), coales
 }
 
 // surrogateOf is the subject surrogate the ledger issued to userID.
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var surrogate string
 	if err := pool.QueryRow(context.Background(), `
 SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, userID).Scan(&surrogate); err != nil {
-		t.Fatalf("the surrogate of %d: %v", userID, err)
+		t.Fatalf("the surrogate of %s: %v", userID, err)
 	}
 	return surrogate
 }
@@ -204,8 +204,8 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	sink := &teeSink{next: securitysignal.AccessRefusalSignals{Buffer: buffer}}
 	served := accesssignal.Middleware(sink, nil)(router)
 
-	serve := func(caller int64, path string) (*httptest.ResponseRecorder, []string) {
-		request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(chatActor(strconv.FormatInt(caller, 10)))
+	serve := func(caller objectids.UserID, path string) (*httptest.ResponseRecorder, []string) {
+		request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(chatActor(caller.String()))
 		response := httptest.NewRecorder()
 		recorder.take()
 		served.ServeHTTP(response, request)
@@ -216,7 +216,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	}
 	for _, probe := range []struct {
 		name           string
-		caller         int64
+		caller         objectids.UserID
 		foreign, route string
 		entity         string
 		unknown        string
@@ -249,7 +249,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 				}
 			}
 			candidates := sink.taken()[before:]
-			if len(candidates) != 1 || candidates[0].Kind != accesssignal.KindCrossTenant || candidates[0].UserID != probe.caller ||
+			if len(candidates) != 1 || candidates[0].Kind != accesssignal.KindCrossTenant || candidates[0].UserGUID != probe.caller ||
 				candidates[0].EntityKind != accesssignal.EntityConversation || candidates[0].EntityID != probe.entity ||
 				candidates[0].Route != probe.route {
 				t.Fatalf("candidates = %+v, want one for %s on %s", candidates, probe.entity, probe.route)
@@ -278,7 +278,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	}
 	go replica.Run(runCtx)
 	repeat := httptest.NewRequest(http.MethodGet, attachmentOf(conversationOfB), nil).
-		WithContext(chatActor(strconv.FormatInt(e2eProber, 10)))
+		WithContext(chatActor(e2eProber.String()))
 	response := httptest.NewRecorder()
 	accesssignal.Middleware(securitysignal.AccessRefusalSignals{Buffer: replica}, nil)(router).ServeHTTP(response, repeat)
 	if response.Code != http.StatusNotFound {
@@ -316,7 +316,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 		delete(want, key)
 	}
 	for _, surrogate := range []string{prober, fetcher} {
-		if surrogate == "" || surrogate == strconv.Itoa(e2eProber) || surrogate == strconv.Itoa(e2eFetcher) {
+		if surrogate == "" || surrogate == e2eProber.String() || surrogate == e2eFetcher.String() {
 			t.Fatalf("surrogate %q: a row must name its caller by a surrogate, never by the user id", surrogate)
 		}
 	}

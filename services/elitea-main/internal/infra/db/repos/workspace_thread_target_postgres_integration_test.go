@@ -26,7 +26,7 @@ import (
 // question is a new question of the thread, as the start use case admits a
 // posted message or an occurrence on a CLOUD_IDLE thread: no completion,
 // and the CLOUD_IDLE fence.
-func (f handoffContinueFixture) question(owner int64, chain *agentapp.UnattendedAdmission) agentapp.SubmitRequest {
+func (f handoffContinueFixture) question(owner objectids.UserID, chain *agentapp.UnattendedAdmission) agentapp.SubmitRequest {
 	request := f.submit(owner, f.snapshotSHA, chain)
 	question, response := uuid.NewString(), uuid.NewString()
 	input := agentCapacityInput(question)
@@ -46,7 +46,7 @@ func TestPostgresThreadTargetReadsTheHandedOffThread(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5501
+	var owner = objectids.UserIDFromTestNumber(5501)
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestPostgresThreadTargetReadsTheHandedOffThread(t *testing.T) {
 	}
 	// An answer of the thread that still streams: not idle.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		f.thread.conversationID, f.model); err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestPostgresCloudThreadAdmissionIsFencedAndSingle(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5502
+	var owner = objectids.UserIDFromTestNumber(5502)
 	admissions := handoffContinueAdmissions(t, pool)
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
@@ -187,7 +187,7 @@ func TestPostgresThreadOccurrenceChainNotifiesTheOwner(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5503
+	var owner = objectids.UserIDFromTestNumber(5503)
 	admissions := handoffContinueAdmissions(t, pool)
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
@@ -221,7 +221,7 @@ WHERE execution_id = $1`, outcome.ExecutionID); err != nil {
 	if active, err := repo.RunActive(ctx, objectids.ProjectIDFromTestNumber(1), outcome.ExecutionID); err != nil || active {
 		t.Fatalf("ended chain = %v, %v", active, err)
 	}
-	var user int64
+	var user objectids.UserID
 	var origin, conversation string
 	if err := pool.QueryRow(ctx, `
 SELECT user_id, meta ->> 'origin', meta ->> 'conversation_uuid' FROM centry.notifications
@@ -230,7 +230,7 @@ WHERE event_type = 'run_finished' AND meta ->> 'chain_root_execution_id' = $1`, 
 		t.Fatalf("run_finished: %v", err)
 	}
 	if user != owner || origin != unattended.OriginCloud || conversation != f.thread.thread.ConversationUUID {
-		t.Fatalf("run_finished = user %d, origin %s, conversation %s", user, origin, conversation)
+		t.Fatalf("run_finished = user %s, origin %s, conversation %s", user, origin, conversation)
 	}
 }
 
@@ -242,7 +242,7 @@ func TestPostgresThreadRunPolicyIsWrittenWithTheAdmission(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5504
+	var owner = objectids.UserIDFromTestNumber(5504)
 	admissions := handoffContinueAdmissions(t, pool)
 	f := newHandoffContinueFixture(t, pool, owner)
 	conversation := f.thread.thread.ConversationUUID

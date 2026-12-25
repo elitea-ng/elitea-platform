@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -55,7 +56,7 @@ type ElevationNote struct {
 	// Source is NoteSourceOperator (AuthorUserID 0) or NoteSourceConsole
 	// (AuthorUserID the person).
 	Source       string
-	AuthorUserID int64
+	AuthorUserID objectids.UserID
 	// Acknowledge marks the note as the acknowledgement of an
 	// unreviewed_no_reviewer elevation (console only).
 	Acknowledge bool
@@ -82,9 +83,9 @@ func (n ElevationNote) validate() error {
 		return fmt.Errorf("%w: the note is longer than %d characters", ErrElevationInvalid, MaxReviewNoteLength)
 	case n.At.IsZero():
 		return ErrElevationNoTimestamp
-	case n.Source == NoteSourceOperator && (n.AuthorUserID != 0 || n.Acknowledge):
+	case n.Source == NoteSourceOperator && (!n.AuthorUserID.IsZero() || n.Acknowledge):
 		return fmt.Errorf("%w: an operator note names no person and acknowledges nothing", ErrElevationInvalid)
-	case n.Source == NoteSourceConsole && n.AuthorUserID <= 0:
+	case n.Source == NoteSourceConsole && !n.AuthorUserID.Valid():
 		return fmt.Errorf("%w: a console note names its person", ErrElevationInvalid)
 	case n.Source != NoteSourceOperator && n.Source != NoteSourceConsole:
 		return fmt.Errorf("%w: unknown note source %q", ErrElevationInvalid, n.Source)
@@ -128,8 +129,8 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_elevation_items WHERE elevation_i
 		}
 	}
 	text := strings.TrimSpace(note.Text)
-	var author *int64
-	if note.AuthorUserID > 0 {
+	var author *objectids.UserID
+	if note.AuthorUserID.Valid() {
 		author = &note.AuthorUserID
 	}
 	var id uuid.UUID
@@ -168,7 +169,7 @@ RETURNING id`, note.ID, author, text, note.Source, note.Acknowledge, note.At.UTC
 type ElevationNoteRecord struct {
 	ID              uuid.UUID
 	Source          string
-	AuthorUserID    int64
+	AuthorUserID    objectids.UserID
 	Text            string
 	Acknowledgement bool
 	CreatedAt       time.Time
@@ -177,7 +178,7 @@ type ElevationNoteRecord struct {
 // ElevationNotes answers the notes of the elevation, oldest first.
 func ElevationNotes(ctx context.Context, q Querier, id uuid.UUID) ([]ElevationNoteRecord, error) {
 	rows, err := q.Query(ctx, `
-SELECT id, note_source, COALESCE(user_id, 0), note, acknowledgement, created_at
+SELECT id, note_source, COALESCE(user_id, '00000000-0000-0000-0000-000000000000'::uuid), note, acknowledgement, created_at
 FROM elitea_auth.admin_elevation_items
 WHERE elevation_id = $1 AND kind = '`+ReviewItemNote+`'
 ORDER BY created_at, id`, id)
@@ -215,7 +216,7 @@ SELECT id FROM elitea_auth.admin_elevation_items WHERE elevation_id = $1 AND ack
 // id, person, level, path and state. No reason text.
 type ElevationSummary struct {
 	ID          uuid.UUID
-	UserID      int64
+	UserID      objectids.UserID
 	Level       string
 	Path        string
 	State       string

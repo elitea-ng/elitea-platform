@@ -24,12 +24,12 @@ func TestSessionTokensStayInExecutionInputForStartAndRegeneration(t *testing.T) 
 					ChatHistory:    json.RawMessage(`[]`),
 				},
 				adhocTarget: CurrentAdhocTarget{
-					TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
+					TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 					Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`),
 				},
 				regenerationTarget: CurrentRegenerationTarget{
 					Kind: regenerationKind, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-					TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question",
+					TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question",
 				},
 			}
 			admissions := &currentApplicationAdmissionStub{}

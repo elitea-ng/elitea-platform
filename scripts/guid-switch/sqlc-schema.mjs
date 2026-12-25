@@ -35,18 +35,39 @@ const GO_TYPES = {
   skill: 'SkillID',
   skill_version: 'SkillVersionID',
   agent_team: 'AgentTeamID',
+  user: 'UserID',
+  role: 'RoleID',
+  project_role: 'RoleID',
+  scope: 'ScopeID',
+  group: 'GroupID',
+  token: 'TokenID',
+  configuration: 'ConfigurationID',
+  project_folder: 'FolderID',
+  scim_client: 'ScimClientID',
+  scim_group_binding: 'ScimGroupID',
+  message_group: 'MessageID',
+  participant: 'ParticipantID',
+  chat_folder: 'FolderID',
+  release: 'ReleaseID',
+  listing: 'ListingID',
+  bucket: 'BucketID',
+  notification: 'NotificationID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
 // Tables that hold objects: the id is the GUID, and the old uuid column goes.
 const OBJECT_TABLES = new Set([
   'chat_conversations', 'applications', 'application_versions', 'elitea_tools', 'skills', 'skill_versions',
-  'centry.project', 'elitea_chat.agent_teams',
+  'centry.project', 'elitea_chat.agent_teams', 'configuration', 'centry.social_pins',
+  'chat_participants', 'chat_conversation_folders', 'chat_message_group', 'chat_message_items', 'chat_message_trace_step',
+  'chat_message_feedback', 'chat_canvas_versions', 'chat_message_context_view_frames',
+  'centry.project_quota', 'centry.statistic', 'centry.notifications', 'elitea_storage.buckets', 'elitea_storage.objects',
 ]);
 
 const moves = new Map();
 for (const e of entries) {
-  if (e.decision === 'moves' && !e.path) moves.set(`${e.scope}|${e.table}|${e.column}`, e);
+  // keep-number: the column keeps its number, a new column beside it holds the GUID.
+  if (e.decision === 'moves' && e.on_deleted !== 'keep-number' && !e.path) moves.set(`${e.scope}|${e.table}|${e.column}`, e);
 }
 // The projection names a table the way the social plugin did; the list names it as the
 // platform does. Same columns, same decision.

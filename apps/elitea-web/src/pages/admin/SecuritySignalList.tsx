@@ -153,7 +153,7 @@ export function SecuritySignalList({
         </Alert>
       ) : blocked === 'invalid-id' ? (
         <Alert severity="warning" data-testid="security-signals-invalid-id">
-          {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a whole number: correct it to read the signals.')}
+          {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a GUID: correct it to read the signals.')}
         </Alert>
       ) : (
         <>

@@ -42,7 +42,7 @@ func (repo *ExecutionChildScopesRepository) CaptureOriginalRootSource(ctx contex
 	return reference, err
 }
 
-func captureMainSourceReference(ctx context.Context, tx sqlExecutor, project objectids.ProjectID, actor int64, application objectids.ApplicationID, version objectids.ApplicationVersionID, definition []byte) (scope.SourceReference, error) {
+func captureMainSourceReference(ctx context.Context, tx sqlExecutor, project objectids.ProjectID, actor objectids.UserID, application objectids.ApplicationID, version objectids.ApplicationVersionID, definition []byte) (scope.SourceReference, error) {
 	wire, err := scope.NewSourceWire(project, actor, application, version, definition)
 	if err != nil {
 		return scope.SourceReference{}, err
@@ -63,7 +63,7 @@ func captureMainSourceReference(ctx context.Context, tx sqlExecutor, project obj
 	return ref, nil
 }
 
-func readCapturedRootSource(ctx context.Context, tx sqlExecutor, ref scope.SourceReference, project objectids.ProjectID, actor int64) (scope.SourceDefinition, error) {
+func readCapturedRootSource(ctx context.Context, tx sqlExecutor, ref scope.SourceReference, project objectids.ProjectID, actor objectids.UserID) (scope.SourceDefinition, error) {
 	if tx == nil || ref.Validate() != nil {
 		return scope.SourceDefinition{}, scope.ErrDenied
 	}
@@ -120,7 +120,7 @@ func (repo *ExecutionChildScopesRepository) RestoreOriginalRootSource(ctx contex
 }
 
 func (repo *ExecutionChildScopesRepository) RestoreOriginalRootContinuation(ctx context.Context, request app.RootSourceRestoreRequest) (app.RootSourceContinuation, error) {
-	if repo == nil || repo.store == nil || !request.ProjectID.Valid() || request.ActorID <= 0 || request.ConversationID == "" || request.ResponseMessageID == "" || request.ExecutionGeneration == "" {
+	if repo == nil || repo.store == nil || !request.ProjectID.Valid() || !request.ActorID.Valid() || request.ConversationID == "" || request.ResponseMessageID == "" || request.ExecutionGeneration == "" {
 		return app.RootSourceContinuation{}, scope.ErrDenied
 	}
 	var result app.RootSourceContinuation
@@ -129,7 +129,7 @@ func (repo *ExecutionChildScopesRepository) RestoreOriginalRootContinuation(ctx 
 		// the original owner. Select chat_predict only and reject ANY second
 		// original identity, even byte-identical. LIMIT 2 is a cardinality probe;
 		// a third conflicting row can never hide behind two equal rows.
-		rows, err := tx.Query(ctx, `SELECT e.content_bytes FROM elitea_runtime.agent_execution_jobs a JOIN elitea_runtime.execution_jobs j USING(execution_id,generation) JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=a.input_bundle_id AND e.entry_id=a.request_entry_id WHERE j.resource_project_id=$1 AND j.actor_id=$2::bigint::text AND a.client_stream_id=$3 AND a.client_message_id=$4 AND a.client_execution_generation=$5 AND a.sio_event='chat_predict' AND j.capability_id=a.capability_id AND e.semantic_role='agent.execution_request' AND e.content_size<=8388608 ORDER BY j.admitted_at ASC LIMIT 2 FOR SHARE OF a,j,e`, request.ProjectID, request.ActorID, request.ConversationID, request.ResponseMessageID, request.ExecutionGeneration)
+		rows, err := tx.Query(ctx, `SELECT e.content_bytes FROM elitea_runtime.agent_execution_jobs a JOIN elitea_runtime.execution_jobs j USING(execution_id,generation) JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=a.input_bundle_id AND e.entry_id=a.request_entry_id WHERE j.resource_project_id=$1 AND j.actor_id=$2::uuid::text AND a.client_stream_id=$3 AND a.client_message_id=$4 AND a.client_execution_generation=$5 AND a.sio_event='chat_predict' AND j.capability_id=a.capability_id AND e.semantic_role='agent.execution_request' AND e.content_size<=8388608 ORDER BY j.admitted_at ASC LIMIT 2 FOR SHARE OF a,j,e`, request.ProjectID, request.ActorID, request.ConversationID, request.ResponseMessageID, request.ExecutionGeneration)
 		if err != nil {
 			// A failed lookup is not a denial: naming it one hid a
 			// column-type error behind "not authorized" on every real

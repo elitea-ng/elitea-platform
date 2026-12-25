@@ -25,7 +25,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 const PROJECT: AdminProjectRow = {
   id: '00000042-0000-4000-8001-000000000000',
   name: 'Payments',
-  owner_id: 1,
+  owner_id: '00000001-0000-4000-8001-000000000000',
   owner_name: 'Owner',
   admin_names: [],
   status: 'active',

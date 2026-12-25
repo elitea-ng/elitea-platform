@@ -35,6 +35,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -136,7 +137,7 @@ type CriticalChange struct {
 	// Action is the action table entry the change is.
 	Action Action
 	// ActorUserID is the elevated person.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// SessionRef is the browser session the elevation is bound to.
 	SessionRef int64
 	At         time.Time

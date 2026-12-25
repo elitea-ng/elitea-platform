@@ -56,7 +56,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -72,7 +72,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.number.int(),
+      id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       application_count: faker.helpers.arrayElement([
         faker.number.int({ min: 0 }),
@@ -92,7 +92,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -109,7 +109,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -126,7 +126,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -146,7 +146,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -163,7 +163,7 @@ export const getGetSearchOptionsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,

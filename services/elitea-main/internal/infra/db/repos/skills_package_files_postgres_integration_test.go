@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -91,11 +92,11 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	pool := newSkillsTestPool(t)
 	store := newMemSkillObjectStore()
 	repo := NewSkillsRepo(pool).WithObjectStore(store)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{
-		AuthorID:     1,
+		AuthorID:     objectids.UserIDFromTestNumber(1),
 		Name:         "package-skill",
 		Description:  "package lifecycle test",
 		Instructions: "Base instructions",
@@ -127,7 +128,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 
 	// Clone into named version v2 -> shares ref_count=2 on the blob.
-	v2, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
+	v2, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v2"})
 	if err != nil {
 		t.Fatalf("CreateVersion: %v", err)
 	}
@@ -201,7 +202,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 
 	// Atomic ImportPluginPackages writes skills + files together.
 	f1, _ := skills.BuildSkillFileEntry("scripts/check.py", []byte("print(1)\n"))
-	pluginSkills, err := repo.ImportPluginPackages(ctx, skillsProject, 1, []skills.SkillPackageImport{
+	pluginSkills, err := repo.ImportPluginPackages(ctx, skillsProject, objectids.UserIDFromTestNumber(1), []skills.SkillPackageImport{
 		{
 			Name:           "plugin-one",
 			Description:    "one",
@@ -232,11 +233,11 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool).WithObjectStore(newMemSkillObjectStore())
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{
-		AuthorID: 1, Name: "keeps-files", Description: "keeps files", Instructions: "Base instructions",
+		AuthorID: objectids.UserIDFromTestNumber(1), Name: "keeps-files", Description: "keeps files", Instructions: "Base instructions",
 		VersionDetails: &skills.SkillVersion{RunSettings: map[string]any{"ignore_project_context": true}},
 	})
 	if err != nil {
@@ -253,7 +254,7 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 	}
 
 	v2, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{
-		AuthorID: 1, Name: "v2", Instructions: "Edited instructions",
+		AuthorID: objectids.UserIDFromTestNumber(1), Name: "v2", Instructions: "Edited instructions",
 	})
 	if err != nil {
 		t.Fatalf("CreateVersion: %v", err)
@@ -287,11 +288,11 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	pool := newSkillsTestPool(t)
 	store := newMemSkillObjectStore()
 	repo := NewSkillsRepo(pool).WithObjectStore(store)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	skillA, err := repo.Create(ctx, skillsProject, skills.Skill{
-		AuthorID:     1,
+		AuthorID:     objectids.UserIDFromTestNumber(1),
 		Name:         "source-skill-a",
 		Description:  "A",
 		Instructions: "A base",
@@ -300,7 +301,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 		t.Fatalf("Create A: %v", err)
 	}
 	skillB, err := repo.Create(ctx, skillsProject, skills.Skill{
-		AuthorID:     1,
+		AuthorID:     objectids.UserIDFromTestNumber(1),
 		Name:         "target-skill-b",
 		Description:  "B",
 		Instructions: "B base",
@@ -318,7 +319,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	for _, instr := range []string{"", "explicit override"} {
 		_, crossErr := repo.CreateVersion(ctx, skillsProject, skillB.ID, skills.VersionCreateInput{
 			Name:            "stolen-" + instr,
-			AuthorID:        1,
+			AuthorID:        objectids.UserIDFromTestNumber(1),
 			SourceVersionID: verA,
 			Instructions:    instr,
 		})
@@ -337,7 +338,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	// Same-skill clone -> RestoreVersion -> DeleteVersion -> Delete releases all ref counts cleanly.
 	vA2, err := repo.CreateVersion(ctx, skillsProject, skillA.ID, skills.VersionCreateInput{
 		Name:            "v2",
-		AuthorID:        1,
+		AuthorID:        objectids.UserIDFromTestNumber(1),
 		SourceVersionID: verA,
 	})
 	if err != nil {

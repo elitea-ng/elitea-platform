@@ -60,7 +60,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			run := page.Rows[0]
 			if run.ExecutionID != outcome.ExecutionID || run.ExecutionGeneration != request.CurrentTurn.QuestionID ||
 				run.QuestionID != request.CurrentTurn.QuestionID || run.ResponseMessageID != request.ClientMessageID ||
-				run.ResponseMessageGroupID != int64(responseGroup) || run.State != "CANCELLED" || run.DesiredState != "CANCELLED" ||
+				run.ResponseMessageGroupID != responseGroup || run.State != "CANCELLED" || run.DesiredState != "CANCELLED" ||
 				run.Phase != "TERMINAL" || run.SettledAt == nil || run.TraceAvailable || run.EventsURL != "" ||
 				!run.AdmittedAt.Equal(before.Rows[0].AdmittedAt) || run.InputReference != before.Rows[0].InputReference {
 				t.Fatalf("fresh History changed the original cancelled receipt: %+v", run)
@@ -105,7 +105,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		responseGroup, questionGroup := editorEmptyStopPair(t, pool, request, outcome, true)
 		before := editorLifecycleSnapshot(t, pool)
 		wrongActor := editorEmptyStopRequest(request)
-		wrongActor.ActorUserID = 2
+		wrongActor.ActorUserID = objectids.UserIDFromTestNumber(2)
 		cancelRepo := editorEmptyStopCancelRepo(t, pool)
 		if _, err := cancelRepo.CancelCurrentAgent(t.Context(), wrongActor); !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign actor Stop: %v", err)
@@ -120,12 +120,12 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		}
 		queries := sqlcgen.New(tx)
 		if _, err := queries.CancelCurrentAgentExecution(t.Context(), sqlcgen.CancelCurrentAgentExecutionParams{
-			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 1,
+			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(1)),
 		}); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("wrong durable project scope: %v", err)
 		}
 		projection, err := queries.ProjectCurrentAgentStop(t.Context(), sqlcgen.ProjectCurrentAgentStopParams{
-			ResponseMessageGroupID: responseGroup, QuestionMessageGroupID: questionGroup,
+			ResponseMessageGroupID: objectids.PG(responseGroup), QuestionMessageGroupID: objectids.PG(questionGroup),
 			ExecutionID: outcome.ExecutionID, ExecutionGeneration: uuid.NewString(),
 		})
 		if err != nil || projection != (sqlcgen.ProjectCurrentAgentStopRow{}) {
@@ -162,8 +162,8 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		if err != nil || !stopped.Deleted || stopped.Salvaged || stopped.Replay {
 			t.Fatalf("ordinary empty Stop: %+v %v", stopped, err)
 		}
-		var groups int
-		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
+		var groups objectids.MessageID
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE id::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups.Valid() {
 			t.Fatalf("ordinary empty pair retained: %d %v", groups, err)
 		}
 		editorEmptyStopRetire(t, jobs)
@@ -235,7 +235,7 @@ func editorEmptyStopCancelRepo(t *testing.T, pool *pgxpool.Pool) *CurrentAgentCa
 }
 
 func editorEmptyStopRequest(request agentapp.SubmitRequest) agentapp.CurrentAgentCancelRequest {
-	return agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: 1, ResponseMessageID: request.ClientMessageID}
+	return agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ResponseMessageID: request.ClientMessageID}
 }
 
 func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {
@@ -248,16 +248,16 @@ func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {
 	}
 }
 
-func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.SubmitRequest, outcome executionapp.AdmissionOutcome, streaming bool) (int32, int32) {
+func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.SubmitRequest, outcome executionapp.AdmissionOutcome, streaming bool) (objectids.MessageID, objectids.MessageID) {
 	t.Helper()
-	var responseGroup, questionGroup int32
+	var responseGroup, questionGroup objectids.MessageID
 	var responseID, questionID, executionID, generation string
 	var gotStreaming bool
 	var items, traces int
 	err := pool.QueryRow(t.Context(), `SELECT response.id,question.id,response.uuid::text,question.uuid::text,response.task_id,response.meta->>'execution_generation',response.is_streaming,
  (SELECT count(*) FROM `+editorSchema+`.chat_message_items i WHERE i.message_group_id=response.id),
  (SELECT count(*) FROM `+editorSchema+`.chat_message_trace_step s WHERE s.message_group_id=response.id)
- FROM `+editorSchema+`.chat_message_group response JOIN `+editorSchema+`.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=response.conversation_id WHERE response.uuid=$1`, request.ClientMessageID).
+ FROM `+editorSchema+`.chat_message_group response JOIN `+editorSchema+`.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=response.conversation_id WHERE response.id=$1`, request.ClientMessageID).
 		Scan(&responseGroup, &questionGroup, &responseID, &questionID, &executionID, &generation, &gotStreaming, &items, &traces)
 	if err != nil || responseID != request.ClientMessageID || questionID != request.CurrentTurn.QuestionID || executionID != outcome.ExecutionID || generation != request.CurrentTurn.QuestionID || gotStreaming != streaming || items != 0 || traces != 0 {
 		t.Fatalf("original empty pair changed: response=%s question=%s execution=%s generation=%s streaming=%t items=%d traces=%d error=%v", responseID, questionID, executionID, generation, gotStreaming, items, traces, err)

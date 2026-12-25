@@ -157,7 +157,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     catalog_revision, catalog_digest, schema_id, schema_revision,
     schema_digest, settings_entry_id, state, desired_state
 ) VALUES (
-    'execution-gap-sequence', 1, 'command-gap-sequence', '1', 1, 1, '1',
+    'execution-gap-sequence', 1, 'command-gap-sequence', '1', 1, 1, '00000000-0000-0000-0000-000000000001',
     'principal-gap-sequence', 'index.ingest.v1', '1', 'bundle-gap-sequence',
     $1, 'tests', 'gap-sequence', NULL, NULL, NULL, NULL, NULL, NULL, NULL,
     NULL, 'RUNNING', 'RUNNING'

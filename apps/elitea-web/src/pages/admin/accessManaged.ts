@@ -11,6 +11,7 @@
  */
 import type { AdministrationRoleHolder, AdministrationRoleHolderRole } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 /** The roles of a holder that a SCIM group gives. */
 export function managedRolesOf(holder: AdministrationRoleHolder): AdministrationRoleHolderRole[] {
@@ -23,7 +24,7 @@ export function bindingNames(role: AdministrationRoleHolderRole): string {
     .map((binding) =>
       t('pages.admin.access.managed.binding', '“{{name}}” (binding {{id}})', {
         name: binding.display_name,
-        id: binding.id,
+        id: shortId(binding.id),
       }),
     )
     .join(', ');

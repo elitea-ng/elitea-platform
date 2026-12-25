@@ -66,7 +66,7 @@ func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.Project
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = COALESCE(meta, '{}'::jsonb) || $2::jsonb
-WHERE uuid = $1::uuid`, schema), messageID, string(mark)); err != nil {
+WHERE id = $1::uuid`, schema), messageID, string(mark)); err != nil {
 		return fmt.Errorf("run brief: mark the answer: %w", err)
 	}
 	return nil
@@ -311,12 +311,12 @@ func (r *RunChainsRepository) RootRequest(ctx context.Context, root string) (str
 	}
 	var text string
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index), '')
+SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), '')
 FROM %[1]s.chat_message_group AS answer
 JOIN %[1]s.chat_message_group AS question ON question.id = answer.reply_to_id
 JOIN %[1]s.chat_message_items AS i ON i.message_group_id = question.id
 JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
-WHERE answer.uuid = $1::uuid`, schema), response).Scan(&text)
+WHERE answer.id = $1::uuid`, schema), response).Scan(&text)
 	if err != nil {
 		return "", fmt.Errorf("run brief: read the request: %w", err)
 	}
@@ -341,7 +341,7 @@ func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (stri
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 WITH anchor AS (
     SELECT conversation_id, COALESCE(reply_to_id, id) AS first_id
-    FROM %[1]s.chat_message_group WHERE uuid = $1::uuid
+    FROM %[1]s.chat_message_group WHERE id = $1::uuid
 )
 SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
        COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -358,16 +358,17 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                                            ORDER BY e.key LIMIT $6) AS a)
                                 WHEN octet_length(s.tool_inputs::text) <= $4 THEN s.tool_inputs
                                 ELSE to_jsonb($5::text) END,
-                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.id)
+                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.seq)
                  FROM %[1]s.chat_message_trace_step AS s
                  WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), '[]'::jsonb),
-       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index)
+       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq)
                  FROM %[1]s.chat_message_items AS i
                  JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
                  WHERE i.message_group_id = g.id), '')
 FROM %[1]s.chat_message_group AS g, anchor
-WHERE g.conversation_id = anchor.conversation_id AND g.id >= anchor.first_id
-ORDER BY g.id DESC
+WHERE g.conversation_id = anchor.conversation_id AND g.seq >= (
+    SELECT first.seq FROM %[1]s.chat_message_group AS first WHERE first.id = anchor.first_id)
+ORDER BY g.seq DESC
 LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
 		transcriptArgReadRunes, transcriptArgOmitted, transcriptArgKeys)
 	if err != nil {

@@ -19,13 +19,14 @@ package personalproject
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -39,11 +40,11 @@ import (
 // while the work is still running, and both are released when it ends.
 func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 	var attempts atomic.Int64
-	entered := make(chan int64, 8)
+	entered := make(chan objectids.UserID, 8)
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
+		func(_ context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 			attempts.Add(1)
 			entered <- userID
 			<-release
@@ -61,7 +62,7 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 		go func() {
 			defer callers.Done()
 			<-begin
-			waits[index] = ensurer.EnsureStarted(9)
+			waits[index] = ensurer.EnsureStarted(objectids.UserIDFromTestNumber(9))
 		}()
 	}
 	close(begin)
@@ -78,7 +79,7 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 			"for the same attempt")
 	}
 
-	awaitAttempt(t, entered, 9)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(9))
 
 	// The signal must mean "finished", not "started".
 	for index, wait := range waits {
@@ -101,7 +102,7 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 	// The close is the LAST action, after the in-flight entry is released and
 	// the slot is returned. A caller woken by the channel therefore re-reads a
 	// world in which nothing about this user is still pending.
-	if _, pending := ensurer.inFlight.Load(int64(9)); pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(9)); pending {
 		t.Fatal("the in-flight entry outlived the channel close")
 	}
 	awaitIdle(t, ensurer)
@@ -111,21 +112,21 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 // not swallow the provisioning of anybody else.
 func TestAnotherUserTakesAnAttemptOfItsOwn(t *testing.T) {
 	var attempts atomic.Int64
-	entered := make(chan int64, 8)
+	entered := make(chan objectids.UserID, 8)
 	release := make(chan struct{})
 
 	// A budget of two, because the production budget is one and this test is
 	// about the KEY rather than about the budget. The case where the budget is
 	// what refuses the second user is the next test.
-	ensurer := newSeamEnsurer(t, 2, maxQueuedProvisions, func(_ context.Context, userID int64) (objectids.ProjectID, error) {
+	ensurer := newSeamEnsurer(t, 2, maxQueuedProvisions, func(_ context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 		attempts.Add(1)
 		entered <- userID
 		<-release
 		return objectids.ProjectID{}, nil
 	})
 
-	first := ensurer.EnsureStarted(9)
-	second := ensurer.EnsureStarted(10)
+	first := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(9))
+	second := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(10))
 	if first == nil || second == nil {
 		t.Fatalf("EnsureStarted(9) = %v, EnsureStarted(10) = %v; both must start", first, second)
 	}
@@ -133,7 +134,7 @@ func TestAnotherUserTakesAnAttemptOfItsOwn(t *testing.T) {
 		t.Fatal("two users share one channel, so one of them waits for the other's project")
 	}
 
-	awaitAttempt(t, entered, 9, 10)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(10))
 	close(release)
 	awaitClosed(t, 0, first)
 	awaitClosed(t, 1, second)
@@ -158,24 +159,24 @@ func TestAnotherUserTakesAnAttemptOfItsOwn(t *testing.T) {
 // rather than immediately.
 func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 	var attempts atomic.Int64
-	entered := make(chan int64, 8)
+	entered := make(chan objectids.UserID, 8)
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
+		func(_ context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 			attempts.Add(1)
 			entered <- userID
 			<-release
 			return objectids.ProjectID{}, nil
 		})
 
-	holder := ensurer.EnsureStarted(9)
+	holder := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(9))
 	if holder == nil {
 		t.Fatal("the first call was refused, so nothing holds the budget")
 	}
-	awaitAttempt(t, entered, 9)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(9))
 
-	queued := ensurer.EnsureStarted(10)
+	queued := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(10))
 	if queued == nil {
 		t.Fatal("the second caller was dropped; a shared-project member dropped here " +
 			"is told the shared project is their personal one, for good")
@@ -190,11 +191,11 @@ func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 		t.Fatal("the queued caller was released before its attempt ever ran")
 	default:
 	}
-	if _, pending := ensurer.inFlight.Load(int64(10)); !pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(10)); !pending {
 		t.Fatal("the queued call left the user unmarked, so its own next request " +
 			"would take a second place in the queue")
 	}
-	if again := ensurer.EnsureStarted(10); again != queued {
+	if again := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(10)); again != queued {
 		t.Fatal("a second call for a QUEUED user did not join its entry, so one user " +
 			"can occupy two places in the queue")
 	}
@@ -206,16 +207,16 @@ func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 
 	// A third account queues behind the second, and the queue is drained
 	// OLDEST FIRST. Without the order, a burst starves whoever arrived first.
-	third := ensurer.EnsureStarted(11)
+	third := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(11))
 	if third == nil {
 		t.Fatal("the third caller was dropped")
 	}
 
 	close(release)
 	awaitClosed(t, 9, holder)
-	awaitAttempt(t, entered, 10)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(10))
 	awaitClosed(t, 10, queued)
-	awaitAttempt(t, entered, 11)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(11))
 	awaitClosed(t, 11, third)
 
 	if got := attempts.Load(); got != 3 {
@@ -229,13 +230,13 @@ func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 // its attempts all block on one channel. Ten accounts arrive behind a held
 // slot; they must be provisioned in arrival order.
 func TestTheQueueIsDrainedOldestFirst(t *testing.T) {
-	entered := make(chan int64, 16)
+	entered := make(chan objectids.UserID, 16)
 	release := make(chan struct{})
 
 	ensurer := newSeamEnsurer(t, maxConcurrentProvisions, maxQueuedProvisions,
-		func(_ context.Context, userID int64) (objectids.ProjectID, error) {
+		func(_ context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 			entered <- userID
-			if userID == 1 {
+			if userID == objectids.UserIDFromTestNumber(1) {
 				<-release
 			}
 			return objectids.ProjectID{}, nil
@@ -244,16 +245,17 @@ func TestTheQueueIsDrainedOldestFirst(t *testing.T) {
 	// User 1 takes the slot and holds it, so the rest are enqueued in the
 	// order these calls are made — one goroutine per caller would make the
 	// arrival order itself a race.
-	if ensurer.EnsureStarted(1) == nil {
+	if ensurer.EnsureStarted(objectids.UserIDFromTestNumber(1)) == nil {
 		t.Fatal("the first caller was refused")
 	}
-	awaitAttempt(t, entered, 1)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(1))
 
 	var waits []<-chan struct{}
-	for userID := int64(2); userID <= 11; userID++ {
+	for number := uint64(2); number <= 11; number++ {
+		userID := objectids.UserIDFromTestNumber(number)
 		wait := ensurer.EnsureStarted(userID)
 		if wait == nil {
-			t.Fatalf("user %d was dropped with a queue of %d", userID, maxQueuedProvisions)
+			t.Fatalf("user %s was dropped with a queue of %d", userID, maxQueuedProvisions)
 		}
 		waits = append(waits, wait)
 	}
@@ -262,14 +264,15 @@ func TestTheQueueIsDrainedOldestFirst(t *testing.T) {
 	for index, wait := range waits {
 		awaitClosed(t, index, wait)
 	}
-	for want := int64(2); want <= 11; want++ {
+	for number := uint64(2); number <= 11; number++ {
+		want := objectids.UserIDFromTestNumber(number)
 		select {
 		case got := <-entered:
 			if got != want {
-				t.Fatalf("the queue ran user %d where user %d was waiting longer", got, want)
+				t.Fatalf("the queue ran user %s where user %s was waiting longer", got, want)
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("user %d was never provisioned", want)
+			t.Fatalf("user %s was never provisioned", want)
 		}
 	}
 	awaitIdle(t, ensurer)
@@ -280,25 +283,25 @@ func TestTheQueueIsDrainedOldestFirst(t *testing.T) {
 // so its next authenticated request queues it again. This is what keeps a
 // burst from costing unbounded memory.
 func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
-	entered := make(chan int64, 8)
+	entered := make(chan objectids.UserID, 8)
 	release := make(chan struct{})
 
 	// One slot, one waiting place.
-	ensurer := newSeamEnsurer(t, 1, 1, func(_ context.Context, userID int64) (objectids.ProjectID, error) {
+	ensurer := newSeamEnsurer(t, 1, 1, func(_ context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 		entered <- userID
 		<-release
 		return objectids.ProjectID{}, nil
 	})
 
-	if ensurer.EnsureStarted(9) == nil {
+	if ensurer.EnsureStarted(objectids.UserIDFromTestNumber(9)) == nil {
 		t.Fatal("the first caller was refused")
 	}
-	awaitAttempt(t, entered, 9)
-	if ensurer.EnsureStarted(10) == nil {
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(9))
+	if ensurer.EnsureStarted(objectids.UserIDFromTestNumber(10)) == nil {
 		t.Fatal("the second caller was refused with a free place in the queue")
 	}
 
-	refused := ensurer.EnsureStarted(11)
+	refused := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(11))
 	if refused != nil {
 		select {
 		case <-refused:
@@ -306,20 +309,20 @@ func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
 			t.Fatal("the refused caller holds a channel nothing closes")
 		}
 	}
-	if _, pending := ensurer.inFlight.Load(int64(11)); pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(11)); pending {
 		t.Fatal("the refused call left the user marked as being provisioned, so its " +
 			"next request would join an entry no worker holds")
 	}
 
 	close(release)
-	awaitAttempt(t, entered, 10)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(10))
 	awaitIdle(t, ensurer)
 
 	// And the bound is a bound, not a fuse: the queue is usable again.
-	if after := ensurer.EnsureStarted(11); after == nil {
+	if after := ensurer.EnsureStarted(objectids.UserIDFromTestNumber(11)); after == nil {
 		t.Fatal("the drained queue never took another caller")
 	}
-	awaitAttempt(t, entered, 11)
+	awaitAttempt(t, entered, objectids.UserIDFromTestNumber(11))
 }
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
@@ -331,7 +334,7 @@ func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
 // rot with no test noticing. The pool is a zero value nothing dereferences,
 // because `attempt` replaces the only method that reads it.
 func newSeamEnsurer(
-	t *testing.T, budget, queued int, attempt func(context.Context, int64) (objectids.ProjectID, error),
+	t *testing.T, budget, queued int, attempt func(context.Context, objectids.UserID) (objectids.ProjectID, error),
 ) *Ensurer {
 	t.Helper()
 	ensurer, err := NewEnsurer(&pgxpool.Pool{}, refusingProvisioner{})
@@ -363,9 +366,9 @@ func (refusingProvisioner) Deprovision(context.Context, objectids.ProjectID, ...
 }
 
 // awaitAttempt waits for the named users to enter the seam, in any order.
-func awaitAttempt(t *testing.T, entered <-chan int64, want ...int64) {
+func awaitAttempt(t *testing.T, entered <-chan objectids.UserID, want ...objectids.UserID) {
 	t.Helper()
-	pending := make(map[int64]bool, len(want))
+	pending := make(map[objectids.UserID]bool, len(want))
 	for _, userID := range want {
 		pending[userID] = true
 	}
@@ -374,7 +377,7 @@ func awaitAttempt(t *testing.T, entered <-chan int64, want ...int64) {
 		select {
 		case userID := <-entered:
 			if !pending[userID] {
-				t.Fatalf("user %d was provisioned, and no test asked for it", userID)
+				t.Fatalf("user %s was provisioned, and no test asked for it", userID)
 			}
 			delete(pending, userID)
 		case <-deadline:

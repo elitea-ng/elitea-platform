@@ -2019,7 +2019,22 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 434: shared/0434_notification_held_guid.sql, centry.notification_held for
 	// a project that is a GUID (ADR-0068). No table, no permission.
-	require.EqualValues(t, 434, Head(shared))
+	//
+	// 435: shared/0435_object_guid_columns.sql, a uuid column on the other
+	// object tables, seq (the internal order) on the tables read by their
+	// number, and guid and lookup_no on the tokens (ADR-0068, issue 4673).
+	// No permission.
+	//
+	// 436: shared/0436_user_guid_evidence.sql, the GUID of the person beside the
+	// number in the sealed audit and ledger tables, the chain form v6, the
+	// erasure and the legal hold by GUID, and a scope id of 80 characters in the
+	// budget ledger (ADR-0068 Amendment 3, issue 4674). No permission.
+	//
+	// 437: shared/0437_release_guid_and_orphan_erasure.sql, a uuid column on the
+	// objects 0435 left out, the erasure of the events of removed people by GUID
+	// and the order columns of the release tables (ADR-0068, issues 4682 and
+	// 4683). No permission.
+	require.EqualValues(t, 437, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2452,7 +2467,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// chat_sync_tombstones.group_id, the number of a deleted message group, so
 	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
 	// permission.
-	require.EqualValues(t, 273, Head(tenant))
+	//
+	// 274: tenant/0274_object_guid_columns.sql, the same for the project
+	// tables (ADR-0068, issue 4673). No permission.
+	//
+	// 275: tenant/0275_chat_order_by_seq.sql, the chat indexes end in seq in
+	// place of id (ADR-0068, issue 4679). No permission.
+	//
+	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
+	// of index_meta and seq of eval_human_scores and monitoring_turn_results
+	// (ADR-0068, issues 4681 and 4680). No permission.
+	require.EqualValues(t, 276, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

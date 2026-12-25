@@ -27,7 +27,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,8 +92,8 @@ type Mark struct {
 
 // Run is one evaluation run of an attempt and what it measures.
 type Run struct {
-	ID         int64
-	DatasetID  int64
+	ID         objectids.ObjectID
+	DatasetID  objectids.ObjectID
 	Version    Version
 	Unfinished bool
 }
@@ -113,7 +112,7 @@ type Agent struct {
 type Candidate struct {
 	Agent
 	// Periods are the days of each suite that has a period, by dataset.
-	Periods map[int64]int
+	Periods map[objectids.ObjectID]int
 	// Attempt is the number of attempts so far: what a claim must still find.
 	Attempt int64
 	// Seen is the version last seen, unchanged since SeenSince. Scored is the
@@ -121,7 +120,7 @@ type Candidate struct {
 	// dataset. A mark is nil when there is none.
 	Seen, Scored *Mark
 	SeenSince    time.Time
-	SuiteScores  map[int64]time.Time
+	SuiteScores  map[objectids.ObjectID]time.Time
 	// Release is the published release's definition, or nil.
 	Release *Version
 }
@@ -131,7 +130,7 @@ type OpenAttempt struct {
 	Agent
 	Attempt   int64
 	StartedAt time.Time
-	RunIDs    []int64
+	RunIDs    []objectids.ObjectID
 }
 
 // Claim errors.
@@ -283,11 +282,11 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 
 // due answers why the agent is due and the datasets of the suites to run, or
 // "" when its scores are carried forward.
-func due(candidate Candidate, version Version, now time.Time) (faults.Code, map[int64]bool) {
+func due(candidate Candidate, version Version, now time.Time) (faults.Code, map[objectids.ObjectID]bool) {
 	if candidate.Release != nil && candidate.Release.Digest() == version.Digest() {
 		return "", nil
 	}
-	datasets := make(map[int64]bool, len(candidate.Periods))
+	datasets := make(map[objectids.ObjectID]bool, len(candidate.Periods))
 	if !candidate.Scored.matches(version) {
 		for dataset := range candidate.Periods {
 			datasets[dataset] = true
@@ -348,7 +347,7 @@ func (s *Scheduler) observe(ctx context.Context, candidate Candidate, seen *Mark
 // a run started. The attempt is stored before the first run, so an agent whose
 // start fails, or whose process stops, waits AttemptInterval like any other and
 // is not tried on every pass.
-func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Version, reason faults.Code, datasets map[int64]bool) (bool, error) {
+func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Version, reason faults.Code, datasets map[objectids.ObjectID]bool) (bool, error) {
 	// Read again: a pass can be long, and the next attempt counts from here.
 	now, err := s.store.Now(ctx)
 	if err != nil {
@@ -385,7 +384,7 @@ func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Vers
 // the refusal of the last suite that did not start, with its cause. A suite
 // that cannot run does not stop the others: each score stands alone, and a
 // suite with no score is due again after AttemptInterval.
-func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, version Version, datasets map[int64]bool, now time.Time) (int, faults.Code, error) {
+func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, version Version, datasets map[objectids.ObjectID]bool, now time.Time) (int, faults.Code, error) {
 	// The suites are read again, so a period that was cleared, or saved by
 	// another user, counts from this attempt.
 	suites, err := s.store.ListSuites(ctx, agent.TenantProjectID, agent.ApplicationID)
@@ -401,7 +400,7 @@ func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, v
 		return 0, faults.EvaluationScheduleStartFailed, err
 	}
 	if !allowed {
-		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %d may not start evaluation runs", *actor)
+		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %s may not start evaluation runs", *actor)
 	}
 	started, tried := 0, 0
 	refusal, cause := faults.EvaluationScheduleNotRunnable, errors.New("no scheduled suite has a dataset")
@@ -420,8 +419,8 @@ func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, v
 			if err = s.recordRun(ctx, agent, attempt, run, now); err == nil {
 				continue
 			}
-			// The run executes. endFinished finds it by its uuid.
-			err = fmt.Errorf("record run %d: %w", runID, err)
+			// The run executes. endFinished finds it by its id.
+			err = fmt.Errorf("record run %s: %w", runID, err)
 		}
 		s.logger.Warn("scheduled evaluation: a suite was not started or not recorded",
 			"project_id", agent.TenantProjectID, "application_id", agent.ApplicationID,
@@ -435,7 +434,7 @@ func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, v
 }
 
 // scheduleActor answers the user who last saved a suite with a period.
-func scheduleActor(suites []releasegate.SuiteConfig) *int64 {
+func scheduleActor(suites []releasegate.SuiteConfig) *objectids.UserID {
 	var newest *releasegate.SuiteConfig
 	for index, suite := range suites {
 		if suite.ReevaluateEveryDays != nil && (newest == nil || suite.UpdatedAt.After(newest.UpdatedAt)) {
@@ -448,12 +447,12 @@ func scheduleActor(suites []releasegate.SuiteConfig) *int64 {
 	return newest.UpdatedBy
 }
 
-// runSpace is the namespace of the run uuids.
+// runSpace is the namespace of the run ids.
 var runSpace = uuid.MustParse("0b6b9c0e-6f0b-4d53-9b6e-3f8a5b4c4162")
 
-// runUUID is the uuid of the n-th run of an attempt. It is made from the
+// runUUID is the id of the n-th run of an attempt. It is made from the
 // attempt, so a process that finds an open attempt finds its runs too, and the
-// unique uuid column refuses a second copy of a run.
+// primary key refuses a second copy of a run.
 func runUUID(agent Agent, attempt int64, n int) string {
 	return uuid.NewSHA1(runSpace, fmt.Appendf(nil, "%s:%s:%d:%d",
 		agent.TenantProjectID, agent.ApplicationID, attempt, n)).String()
@@ -490,31 +489,31 @@ func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt int64, r
 // startRun starts one run through the starter that the run route and the
 // release gate use, so the budget check and the run bounds are the same. The
 // definition is frozen: an edit after this moment changes nothing in the run.
-func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
+func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID objectids.UserID, version Version, suite releasegate.SuiteConfig, runUUID string) (objectids.ObjectID, error) {
 	project := agent.TenantProjectID.String()
 	exhausted, err := s.budget.ProjectBudgetExhausted(ctx, project)
 	if err != nil {
-		return 0, fmt.Errorf("read the project's budget: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("read the project's budget: %w", err)
 	}
 	if exhausted {
-		return 0, errBudget
+		return objectids.ObjectID{}, errBudget
 	}
-	application, versionID, actor := agent.ApplicationID, version.ID, int(actorID)
+	application, versionID, actor := agent.ApplicationID, version.ID, actorID
 	input := evaluation.RunStartInput{
-		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: new(application),
+		DatasetID: suite.DatasetID.String(), ApplicationID: new(application),
 		ApplicationVersionID: new(versionID), DimensionIDs: suite.DimensionIDs(),
 		TriggerType: evaluation.RunTriggerOfflineBatch, UUID: runUUID,
 	}
 	input.Normalize()
 	if err := input.Validate(); err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	run, err := s.starter.Start(ctx, project, input, &actor,
 		&evaluation.SnapshotAgent{Instructions: version.Instructions, ModelName: version.ModelName})
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
-	return strconv.ParseInt(run.ID, 10, 64)
+	return objectids.ParseObjectID(run.ID)
 }
 
 // errBudget is a project whose enforced budget is used up.

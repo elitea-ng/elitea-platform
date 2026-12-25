@@ -41,20 +41,20 @@ var ErrInvalidCurrentFeedbackCreateRoute = errors.New("invalid current feedback-
 type CurrentFeedbackCreator interface {
 	CreateCurrentFeedback(
 		ctx context.Context,
-		userID int64,
+		userID objectids.UserID,
 		projectID objectids.ProjectID,
 		description string,
 		rating int,
 		referrer *string,
 		userAgent string,
-	) (int64, error)
+	) (objectids.ObjectID, error)
 }
 
 // CurrentFeedbackLister is the listing side of the same shared table.
 type CurrentFeedbackLister interface {
 	ListCurrentFeedback(
 		ctx context.Context,
-		callerID int64,
+		callerID objectids.UserID,
 		projectID objectids.ProjectID,
 		ownOnly bool,
 		page repos.FeedbackPage,
@@ -111,7 +111,7 @@ type currentFeedbackCreateRequest struct {
 }
 
 type currentFeedbackCreateResponse struct {
-	ID int64 `json:"id"`
+	ID objectids.ObjectID `json:"id"`
 }
 
 func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, request *http.Request) {

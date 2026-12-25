@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/jackc/pgx/v5"
@@ -15,8 +16,8 @@ import (
 
 // Result assembly uses the existing fenced provisional item. The first chunk
 // replaces streamed intermediate turns. Success still requires a terminal ref.
-func appendCurrentAgentResultChunk(ctx context.Context, tx sqlExecutor, schema string, groupID int64, executionID string, generation uint64, fragment string, metadata json.RawMessage) error {
-	var itemID int64
+func appendCurrentAgentResultChunk(ctx context.Context, tx sqlExecutor, schema string, groupID objectids.MessageID, executionID string, generation uint64, fragment string, metadata json.RawMessage) error {
+	var itemID objectids.ObjectID
 	var content string
 	var priorMetadata []byte
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
@@ -25,7 +26,7 @@ FROM %s item JOIN %s text_item ON text_item.id = item.id
 WHERE item.message_group_id = $1
   AND item.meta ->> 'runtime_stream_execution_id' = $2
   AND item.meta ->> 'runtime_stream_generation' = $3
-ORDER BY item.id LIMIT 1 FOR UPDATE OF item, text_item`, schema+".chat_message_items", schema+".chat_messages_text"), groupID, executionID, fmt.Sprint(generation)).Scan(&itemID, &content, &priorMetadata)
+ORDER BY item.seq LIMIT 1 FOR UPDATE OF item, text_item`, schema+".chat_message_items", schema+".chat_messages_text"), groupID, executionID, fmt.Sprint(generation)).Scan(&itemID, &content, &priorMetadata)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("load result assembly: %w", err)
 	}
@@ -94,10 +95,10 @@ func resolveCurrentAgentResultContent(ctx context.Context, tx sqlExecutor, expec
 SELECT text_item.content, item.meta -> 'runtime_result_chunk_v1'
 FROM %s item JOIN %s text_item ON text_item.id = item.id
 JOIN %s message_group ON message_group.id = item.message_group_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND item.meta ->> 'runtime_stream_execution_id' = $2
   AND item.meta ->> 'runtime_stream_generation' = $3
-ORDER BY item.id LIMIT 1`, schema+".chat_message_items", schema+".chat_messages_text", schema+".chat_message_group"), expected.ClientMessageID, expected.ExecutionID, fmt.Sprint(expected.Generation)).Scan(&text, &chunkJSON)
+ORDER BY item.seq LIMIT 1`, schema+".chat_message_items", schema+".chat_messages_text", schema+".chat_message_group"), expected.ClientMessageID, expected.ExecutionID, fmt.Sprint(expected.Generation)).Scan(&text, &chunkJSON)
 	if err != nil {
 		return "", fmt.Errorf("load completed result assembly: %w", err)
 	}

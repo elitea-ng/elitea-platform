@@ -46,11 +46,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -89,21 +89,21 @@ const (
 
 // bindableAdministrationRole answers the auth_core__role id of an
 // administration role that a group may give, or a RoleNotBindableError.
-func bindableAdministrationRole(ctx context.Context, q queryRower, roleName string) (int, error) {
+func bindableAdministrationRole(ctx context.Context, q queryRower, roleName string) (objectids.RoleID, error) {
 	if roleName == adminaccess.RoleSuperAdmin || roleName == adminaccess.RoleAdmin {
-		return 0, RoleNotBindableError{RoleName: roleName, Reason: notBindableTopRole}
+		return objectids.RoleID{}, RoleNotBindableError{RoleName: roleName, Reason: notBindableTopRole}
 	}
 	var seeded bool
 	if err := q.QueryRow(ctx,
 		`SELECT to_regclass('elitea_auth.admin_role_seeds') IS NOT NULL`).Scan(&seeded); err != nil {
-		return 0, err
+		return objectids.RoleID{}, err
 	}
 	if !seeded {
 		// Without the built-in record no role is built-in.
-		return 0, RoleNotBindableError{RoleName: roleName, Reason: notBindableCustom}
+		return objectids.RoleID{}, RoleNotBindableError{RoleName: roleName, Reason: notBindableCustom}
 	}
 	var (
-		roleID int
+		roleID objectids.RoleID
 		marker *string
 	)
 	err := q.QueryRow(ctx, `
@@ -113,13 +113,13 @@ LEFT JOIN elitea_auth.admin_role_seeds AS seed ON seed.role_id = role.id
 WHERE role.mode = $1 AND role.name = $2`, adminaccess.ModeAdministration, roleName).Scan(&roleID, &marker)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, RoleNotBindableError{RoleName: roleName, Reason: notBindableUnknown}
+		return objectids.RoleID{}, RoleNotBindableError{RoleName: roleName, Reason: notBindableUnknown}
 	case err != nil:
-		return 0, err
+		return objectids.RoleID{}, err
 	case marker == nil:
-		return 0, RoleNotBindableError{RoleName: roleName, Reason: notBindableCustom}
+		return objectids.RoleID{}, RoleNotBindableError{RoleName: roleName, Reason: notBindableCustom}
 	case *marker != string(adminaccess.MarkerDeclared):
-		return 0, RoleNotBindableError{RoleName: roleName, Reason: notBindableMarker}
+		return objectids.RoleID{}, RoleNotBindableError{RoleName: roleName, Reason: notBindableMarker}
 	}
 	return roleID, nil
 }
@@ -127,16 +127,16 @@ WHERE role.mode = $1 AND role.name = $2`, adminaccess.ModeAdministration, roleNa
 // adminOrigin is the history origin of a change a binding makes: the source
 // `scim` with the binding id. actor is the administrator who wrote the binding
 // when the change comes from the admin route, and 0 for a push.
-func adminOrigin(binding Group, actor int64) rolegrants.Origin {
+func adminOrigin(binding Group, actor objectids.UserID) rolegrants.Origin {
 	return rolegrants.Origin{
 		ActorUserID: actor,
 		Source:      rolegrants.SourceSCIM,
-		SourceRef:   strconv.FormatInt(binding.ID, 10),
+		SourceRef:   binding.ID.String(),
 	}
 }
 
 // grantAdminMembers gives each member the bound administration role.
-func (s *Store) grantAdminMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+func (s *Store) grantAdminMembers(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID, actor objectids.UserID) error {
 	if len(members) == 0 {
 		return nil
 	}
@@ -157,10 +157,10 @@ func (s *Store) grantAdminMembers(ctx context.Context, tx pgx.Tx, binding Group,
 		if err != nil {
 			return err
 		}
-		created, err := rolegrants.Grant(ctx, tx, int64(member), adminaccess.ModeAdministration,
+		created, err := rolegrants.Grant(ctx, tx, member, adminaccess.ModeAdministration,
 			binding.RoleName, adminOrigin(binding, actor))
 		if errors.Is(err, rolegrants.ErrReservedAccount) {
-			return &ProtectedError{Reason: "the member " + strconv.Itoa(member) +
+			return &ProtectedError{Reason: "the member " + member.String() +
 				" is the reserved break-glass account, which holds no role"}
 		}
 		if err != nil {
@@ -199,9 +199,9 @@ SELECT EXISTS (
 
 // revokeAdminMembers withdraws the claim of this binding on each member, and
 // takes the role when nothing else gives it.
-func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group, members []objectids.UserID, actor objectids.UserID) error {
 	for _, member := range members {
-		var roleID int
+		var roleID objectids.RoleID
 		err := tx.QueryRow(ctx,
 			`DELETE FROM elitea_auth.scim_group_members
 			  WHERE binding_id = $1 AND user_id = $2
@@ -236,7 +236,7 @@ func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group
 		if err != nil {
 			return err
 		}
-		removed, err := rolegrants.Revoke(ctx, tx, int64(member), adminaccess.ModeAdministration,
+		removed, err := rolegrants.Revoke(ctx, tx, member, adminaccess.ModeAdministration,
 			roleName, adminOrigin(binding, actor))
 		if err != nil {
 			return err
@@ -258,14 +258,14 @@ func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group
 // the binding by a global administrator (actor; the admin route allowed it
 // only to a standing holder of identity.sso.trust.manage, which only
 // super_admin holds) is allowed, and listed in each pending review.
-func guardPendingReviewer(ctx context.Context, tx pgx.Tx, member int, roleName string, actor int64) error {
-	takes, err := adminaccess.RolesTakePermission(ctx, tx, adminaccess.ModeAdministration, int64(member),
+func guardPendingReviewer(ctx context.Context, tx pgx.Tx, member objectids.UserID, roleName string, actor objectids.UserID) error {
+	takes, err := adminaccess.RolesTakePermission(ctx, tx, adminaccess.ModeAdministration, member,
 		[]string{roleName}, nil, adminaccess.AccessBreakglassReview)
 	if err != nil || !takes {
 		return err
 	}
-	caller := adminaccess.Caller{UserID: actor, SuperAdmin: actor > 0}
-	refusal, err := adminaccess.GuardPendingReviewer(ctx, tx, caller, int64(member),
+	caller := adminaccess.Caller{UserID: actor, SuperAdmin: actor.Valid()}
+	refusal, err := adminaccess.GuardPendingReviewer(ctx, tx, caller, member,
 		adminaccess.ReviewerChangeRoleRemoved, time.Now())
 	if err != nil {
 		return err
@@ -281,7 +281,7 @@ func guardPendingReviewer(ctx context.Context, tx pgx.Tx, member int, roleName s
 // latest grant of it in the history came from somewhere other than SCIM. A
 // role with no grant row at all predates the history (or came from a
 // migration) and was not given by a group, so it is kept too.
-func adminRoleHasOtherSource(ctx context.Context, tx pgx.Tx, member, roleID int, roleName string) (bool, error) {
+func adminRoleHasOtherSource(ctx context.Context, tx pgx.Tx, member objectids.UserID, roleID objectids.RoleID, roleName string) (bool, error) {
 	var claimed bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (
@@ -298,7 +298,7 @@ SELECT EXISTS (
 	err := tx.QueryRow(ctx, `
 SELECT source FROM elitea_auth.admin_role_grants
 WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4
-ORDER BY id DESC LIMIT 1`,
+ORDER BY seq DESC LIMIT 1`,
 		member, adminaccess.ModeAdministration, roleName, rolegrants.ActionGranted).Scan(&source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
@@ -311,7 +311,7 @@ ORDER BY id DESC LIMIT 1`,
 
 // appendAdminRoleChange appends the admin.access.changed event of one
 // person's administration roles, in the transaction of the change.
-func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int, before []string, actor int64) error {
+func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member objectids.UserID, before []string, actor objectids.UserID) error {
 	after, err := adminaccess.UserCentralRoles(ctx, tx, member, adminaccess.ModeAdministration)
 	if err != nil {
 		return err
@@ -326,7 +326,7 @@ func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int
 	change := securityaudit.AdminAccessChanged{
 		ActorUserID: actor,
 		SubjectType: "user",
-		SubjectID:   strconv.Itoa(member),
+		SubjectID:   member.String(),
 		Change: securityaudit.AccessChange{
 			Kind:   securityaudit.AccessRoleAssignment,
 			Mode:   adminaccess.ModeAdministration,
@@ -335,7 +335,7 @@ func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int
 			After:  nonNilStrings(after),
 		},
 	}
-	if actor > 0 {
+	if actor.Valid() {
 		// An administrator's binding write: the event carries the request's
 		// credential reference, elevation and trace id, as a console write's
 		// does. A push carries none: its actor is the identity provider.

@@ -22,7 +22,7 @@ var ErrCustodyIntegrity = errors.New("microsoftlogin: ciphertext does not match 
 // binding is everything a sealed value is bound to. A ciphertext copied to another
 // row, another user, another client or another scope does not open.
 type binding struct {
-	userID       int64
+	userID       objectids.UserID
 	projectID    objectids.ProjectID
 	credentialID string
 	credType     string
@@ -34,10 +34,10 @@ type binding struct {
 	scope        string
 }
 
-// fieldsFor lays the binding out with the given value for the project: its
-// number now, its GUID after the switch to GUIDs (ADR-0068).
-func (b binding) fieldsFor(project any) []any {
-	return []any{b.userID, project, b.credentialID, b.credType, b.appRef, b.clientKind, b.challenge,
+// fieldsFor lays the binding out with the given values for the person and the
+// project: their numbers now, their GUIDs after the switch to GUIDs (ADR-0068).
+func (b binding) fieldsFor(user, project any) []any {
+	return []any{user, project, b.credentialID, b.credType, b.appRef, b.clientKind, b.challenge,
 		b.fingerprint, b.authority, b.scope}
 }
 
@@ -49,11 +49,11 @@ type stateAAD struct {
 	binding
 }
 
-func (a stateAAD) bytes() []byte { return a.bytesFor(a.projectID) }
+func (a stateAAD) bytes() []byte { return a.bytesFor(a.userID, a.projectID) }
 
-func (a stateAAD) bytesFor(project any) []byte {
+func (a stateAAD) bytesFor(user, project any) []byte {
 	fields := append([]any{"microsoft_login_state", KeyLabel, "verifier", a.digest[:], a.redirectURI,
-		a.expiresAt.UTC().UnixMicro()}, a.fieldsFor(project)...)
+		a.expiresAt.UTC().UnixMicro()}, a.fieldsFor(user, project)...)
 	encoded, _ := json.Marshal(fields)
 	return encoded
 }
@@ -68,11 +68,11 @@ type handoffAAD struct {
 	binding
 }
 
-func (a handoffAAD) bytes() []byte { return a.bytesFor(a.projectID) }
+func (a handoffAAD) bytes() []byte { return a.bytesFor(a.userID, a.projectID) }
 
-func (a handoffAAD) bytesFor(project any) []byte {
+func (a handoffAAD) bytesFor(user, project any) []byte {
 	fields := append([]any{"microsoft_login_handoff", KeyLabel, "access", a.handoffDigest[:], a.stateDigest[:],
-		a.tid, a.oid, a.expiresAt.UTC().UnixMicro()}, a.fieldsFor(project)...)
+		a.tid, a.oid, a.expiresAt.UTC().UnixMicro()}, a.fieldsFor(user, project)...)
 	encoded, _ := json.Marshal(fields)
 	return encoded
 }
@@ -114,10 +114,11 @@ func (s *sealer) open(ciphertext []byte, aad aadSource) (string, error) {
 // lived, but the vault key rotation re-seals the live ones all the same, so a
 // key id can be removed as soon as the census shows nothing under it.
 
-// bindingFields reads the binding from field from on. The project is returned
-// apart, as the reader gives it (a number or a GUID), and the binding holds 0.
-func bindingFields(f []any, from int, projectOf vaultseal.IDField) (binding, any, error) {
-	user, err1 := vaultseal.Int64(f, from)
+// bindingFields reads the binding from field from on. The person and the project
+// are returned apart, as the readers give them (a number or a GUID), and the
+// binding holds none of them.
+func bindingFields(f []any, from int, userOf, projectOf vaultseal.IDField) (binding, any, any, error) {
+	user, err1 := userOf(f, from)
 	project, err2 := projectOf(f, from+1)
 	credential, err3 := vaultseal.String(f, from+2)
 	credType, err4 := vaultseal.String(f, from+3)
@@ -127,9 +128,9 @@ func bindingFields(f []any, from int, projectOf vaultseal.IDField) (binding, any
 	fingerprint, err8 := vaultseal.String(f, from+7)
 	authority, err9 := vaultseal.String(f, from+8)
 	scope, err10 := vaultseal.String(f, from+9)
-	return binding{userID: user, credentialID: credential, credType: credType, appRef: appRef,
+	return binding{credentialID: credential, credType: credType, appRef: appRef,
 			clientKind: kind, challenge: challenge, fingerprint: fingerprint, authority: authority, scope: scope},
-		project, errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10)
+		project, user, errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10)
 }
 
 var bindingColumns = []string{"user_id", "tenant_project_id", "credential_id::text", "credential_type", "app_ref",
@@ -143,7 +144,7 @@ func StatesTable() vaultseal.Table {
 		Columns: []string{"verifier_ciphertext"},
 		Fields:  append([]string{"state_digest", "redirect_uri", "expires_at"}, bindingColumns...),
 		AAD: func(_ string, f []any) ([]byte, error) {
-			return statesAAD(f, vaultseal.IntegerID)
+			return statesAAD(f, vaultseal.IntegerID, vaultseal.IntegerID)
 		},
 	}
 }
@@ -152,18 +153,18 @@ func StatesTable() vaultseal.Table {
 // after the switch to GUIDs: the layout of the table's own, with the tenant
 // project as its GUID text.
 func StatesAADAfterSwitch(_ string, f []any) ([]byte, error) {
-	return statesAAD(f, vaultseal.GUIDText)
+	return statesAAD(f, vaultseal.GUIDText, vaultseal.GUIDText)
 }
 
-func statesAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
+func statesAAD(f []any, projectOf, userOf vaultseal.IDField) ([]byte, error) {
 	digest, err1 := vaultseal.Digest(f, 0)
 	redirect, err2 := vaultseal.String(f, 1)
 	expires, err3 := vaultseal.Time(f, 2)
-	b, project, err4 := bindingFields(f, 3, projectOf)
+	b, project, user, err4 := bindingFields(f, 3, userOf, projectOf)
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		return nil, err
 	}
-	return stateAAD{digest: digest, redirectURI: redirect, expiresAt: expires, binding: b}.bytesFor(project), nil
+	return stateAAD{digest: digest, redirectURI: redirect, expiresAt: expires, binding: b}.bytesFor(user, project), nil
 }
 
 // HandoffsTable is the parked sign-in results for the vault key rotation.
@@ -174,7 +175,7 @@ func HandoffsTable() vaultseal.Table {
 		Columns: []string{"access_token_ciphertext"},
 		Fields:  append([]string{"handoff_digest", "state_digest", "entra_tid", "entra_oid", "expires_at"}, bindingColumns...),
 		AAD: func(_ string, f []any) ([]byte, error) {
-			return handoffsAAD(f, vaultseal.IntegerID)
+			return handoffsAAD(f, vaultseal.IntegerID, vaultseal.IntegerID)
 		},
 	}
 }
@@ -183,21 +184,21 @@ func HandoffsTable() vaultseal.Table {
 // after the switch to GUIDs: the layout of the table's own, with the tenant
 // project as its GUID text.
 func HandoffsAADAfterSwitch(_ string, f []any) ([]byte, error) {
-	return handoffsAAD(f, vaultseal.GUIDText)
+	return handoffsAAD(f, vaultseal.GUIDText, vaultseal.GUIDText)
 }
 
-func handoffsAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
+func handoffsAAD(f []any, projectOf, userOf vaultseal.IDField) ([]byte, error) {
 	handoff, err1 := vaultseal.Digest(f, 0)
 	state, err2 := vaultseal.Digest(f, 1)
 	tid, err3 := vaultseal.String(f, 2)
 	oid, err4 := vaultseal.String(f, 3)
 	expires, err5 := vaultseal.Time(f, 4)
-	b, project, err6 := bindingFields(f, 5, projectOf)
+	b, project, user, err6 := bindingFields(f, 5, userOf, projectOf)
 	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		return nil, err
 	}
 	return handoffAAD{handoffDigest: handoff, stateDigest: state, tid: tid, oid: oid, expiresAt: expires,
-		binding: b}.bytesFor(project), nil
+		binding: b}.bytesFor(user, project), nil
 }
 
 // digestOf is the stored form of a state value or a handoff code: only the digest

@@ -71,7 +71,7 @@ WHERE project_id = $1
   AND section = 'ai_credentials'
   AND status_ok = true
   AND (NOT $2::boolean OR shared = true)
-ORDER BY id ASC
+ORDER BY seq ASC
 LIMIT $3`
 
 func (q currentModelSQL) ListCurrentModelCredentialTypes(
@@ -107,7 +107,7 @@ JOIN unnest(
 WHERE c.project_id = $1
   AND c.status_ok = true
   AND (NOT $2::boolean OR c.shared = true)
-ORDER BY s.ord, c.id
+ORDER BY s.ord, c.seq
 LIMIT $3`
 
 func (q currentModelSQL) ListGatewayModelRows(
@@ -120,7 +120,7 @@ func (q currentModelSQL) ListGatewayModelRows(
 	defer rows.Close()
 	result := make([]configurationapp.GatewayModelRow, 0)
 	for rows.Next() {
-		var id int32
+		var id objectids.ConfigurationID
 		var title string
 		var data []byte
 		if err := rows.Scan(&id, &title, &data); err != nil {
@@ -364,7 +364,6 @@ func (r *CurrentModelsRepository) List(
 }
 
 type currentModelCandidate struct {
-	id   int32
 	item configurationapp.CurrentModelCatalogItem
 }
 
@@ -377,7 +376,7 @@ func mapCurrentModelCandidate(
 	// A tenant-invariant break is NOT a skippable row. It means the query or
 	// the transaction handed back a row from another scope, so the whole read
 	// is untrustworthy.
-	if row.ID <= 0 || row.ProjectID != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
+	if !row.ID.Valid() || row.ProjectID != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
 		return currentModelCandidate{}, errCurrentModelRowNotOwned
 	}
 
@@ -405,7 +404,7 @@ func mapCurrentModelCandidate(
 	}
 	if section == configurationapp.CurrentModelSectionVectorStorage {
 		item.Name = row.EliteaTitle
-		return currentModelCandidate{id: row.ID, item: item}, nil
+		return currentModelCandidate{item: item}, nil
 	}
 	if row.Label == nil {
 		return currentModelCandidate{}, errInvalidCurrentModelConfiguration
@@ -423,7 +422,7 @@ func mapCurrentModelCandidate(
 	item.Name = name
 	item.DisplayName = &displayName
 	if section != configurationapp.CurrentModelSectionLLM {
-		return currentModelCandidate{id: row.ID, item: item}, nil
+		return currentModelCandidate{item: item}, nil
 	}
 
 	// The description is read tolerantly: it is display text, and a
@@ -464,7 +463,7 @@ func mapCurrentModelCandidate(
 	}
 	item.ReasoningControl, item.ReasoningToolSteps, item.ReasoningOffWithTools = currentModelReasoning(data)
 	item.Credential = currentModelCredentialLink(data)
-	return currentModelCandidate{id: row.ID, item: item}, nil
+	return currentModelCandidate{item: item}, nil
 }
 
 // currentModelCredentialLink reads the row's `data.ai_credentials` link in the
@@ -682,12 +681,9 @@ func orderCurrentLLMDuplicates(candidates []currentModelCandidate) {
 			group[index] = candidates[position]
 		}
 		sort.SliceStable(group, func(left, right int) bool {
-			leftMax := currentModelEffectiveMaxOutput(group[left].item)
-			rightMax := currentModelEffectiveMaxOutput(group[right].item)
-			if leftMax != rightMax {
-				return leftMax < rightMax
-			}
-			return group[left].id < group[right].id
+			// Equal maximums keep the order of the rows, which is the order
+			// of creation (seq).
+			return currentModelEffectiveMaxOutput(group[left].item) < currentModelEffectiveMaxOutput(group[right].item)
 		})
 		for index, position := range positions {
 			candidates[position] = group[index]

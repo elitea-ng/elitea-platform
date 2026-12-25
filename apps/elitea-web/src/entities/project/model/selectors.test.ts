@@ -63,8 +63,8 @@ describe('sortProjectsByName', () => {
 
 describe('isPersonalProjectName', () => {
   it('accepts the reserved storage name', () => {
-    expect(isPersonalProjectName('project_user_1')).toBe(true);
-    expect(isPersonalProjectName('project_user_90101')).toBe(true);
+    expect(isPersonalProjectName('project_user_00000001-0000-4000-8001-000000000000')).toBe(true);
+    expect(isPersonalProjectName('project_user_00090101-0000-4000-8001-000000000000')).toBe(true);
   });
 
   /*

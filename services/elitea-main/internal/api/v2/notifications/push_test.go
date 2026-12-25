@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/webpush"
@@ -53,7 +54,7 @@ func (stub *pushStoreStub) SaveSubscription(_ context.Context, subscription repo
 	return stub.ids[subscription.Endpoint], true, nil
 }
 
-func (stub *pushStoreStub) DeleteSubscription(_ context.Context, _ int64, endpoint string) error {
+func (stub *pushStoreStub) DeleteSubscription(_ context.Context, _ objectids.UserID, endpoint string) error {
 	stub.deletes++
 	for i, row := range stub.rows {
 		if row.Endpoint == endpoint {
@@ -75,7 +76,7 @@ func newPushTestRoute(t *testing.T, config webpush.Config, store *pushStoreStub,
 			}),
 			FormSessions: authtest.FormSessions{},
 		},
-		currentNotificationPermissionResolver{userID: 42, permissions: permissions},
+		currentNotificationPermissionResolver{userID: objectids.UserIDFromTestNumber(42), permissions: permissions},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func pushRequest(t *testing.T, route http.Handler, method, path string, body any
 	request := httptest.NewRequest(method, path, reader)
 	request.Header.Set("Content-Type", "application/json")
 	if signedIn {
-		authtest.SignIn(request, "42")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	}
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -181,7 +182,7 @@ func TestPushSubscribeIsIdempotentOnTheEndpoint(t *testing.T) {
 	if second.Code != http.StatusOK || first.Body.String() != second.Body.String() {
 		t.Fatalf("second POST = %d %s (first %s)", second.Code, second.Body, first.Body)
 	}
-	if len(store.rows) != 1 || store.rows[0].P256dh != body["keys"].(map[string]string)["p256dh"] || store.rows[0].UserID != 42 {
+	if len(store.rows) != 1 || store.rows[0].P256dh != body["keys"].(map[string]string)["p256dh"] || store.rows[0].UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("rows = %+v", store.rows)
 	}
 }

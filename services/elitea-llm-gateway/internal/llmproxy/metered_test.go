@@ -81,7 +81,7 @@ func admitBody(provider, operation string) map[string]any {
 func admit(t *testing.T, h *Handler, provider, operation string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	h.MeteredAdmit(rec, meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "7", "exec-1", admitBody(provider, operation)))
+	h.MeteredAdmit(rec, meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admitBody(provider, operation)))
 	return rec
 }
 
@@ -118,7 +118,7 @@ func llmRefusalBody(t *testing.T, gate BudgetChecker) []byte {
 	router.chatResp = &schemas.BifrostChatResponse{ID: "unreached"}
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, &fakeCostEstimator{}))
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 	return rec.Body.Bytes()
 }
 
@@ -211,7 +211,7 @@ func TestMeteredAdmitRunsRateCeiling(t *testing.T) {
 func TestMeteredAdmitNeedsAnExecution(t *testing.T) {
 	h := newMeteredHandler(newScopedChecker(allow(), allow()), defaultMeteredPrices())
 	rec := httptest.NewRecorder()
-	h.MeteredAdmit(rec, meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "7", "", admitBody("tavily", "web_search")))
+	h.MeteredAdmit(rec, meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "", admitBody("tavily", "web_search")))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
@@ -238,7 +238,7 @@ func TestMeteredSettleIdempotent(t *testing.T) {
 	eventID := uuid.NewString()
 	body := settleBody(admission, eventID, "tavily", "web_search", "ok", map[string]any{"requests": 1, "credits": 1})
 	for range 2 {
-		if rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", body); rec.Code != http.StatusOK {
+		if rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body); rec.Code != http.StatusOK {
 			t.Fatalf("settle = %d, body %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -271,7 +271,7 @@ func TestMeteredSettleMemberDerivedID(t *testing.T) {
 	h := newMeteredHandler(gate, defaultMeteredPrices())
 	admission := admissionID(t, admit(t, h, "tavily", "web_search"))
 	eventID := uuid.NewString()
-	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, eventID, "tavily", "web_search", "ok", map[string]any{"requests": 1, "credits": 2}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settle = %d, body %s", rec.Code, rec.Body.String())
@@ -322,13 +322,13 @@ func TestMeteredSettleRejectsForeignAdmission(t *testing.T) {
 		project, user, execution    string
 		admission, provider, opname string
 	}{
-		"another project":      {h, "43", "7", "exec-1", admission, "tavily", "web_search"},
-		"another member":       {h, "00000000-0000-0000-0000-000000000042", "8", "exec-1", admission, "tavily", "web_search"},
-		"another execution":    {h, "00000000-0000-0000-0000-000000000042", "7", "exec-2", admission, "tavily", "web_search"},
-		"another operation":    {h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", admission, "tavily", "web_fetch"},
-		"another provider":     {h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", admission, "firecrawl", "web_search"},
-		"a tampered signature": {h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", tampered, "tavily", "web_search"},
-		"another key":          {other, "00000000-0000-0000-0000-000000000042", "7", "exec-1", admission, "tavily", "web_search"},
+		"another project":      {h, "43", "00000000-0000-0000-0000-000000000007", "exec-1", admission, "tavily", "web_search"},
+		"another member":       {h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000008", "exec-1", admission, "tavily", "web_search"},
+		"another execution":    {h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-2", admission, "tavily", "web_search"},
+		"another operation":    {h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admission, "tavily", "web_fetch"},
+		"another provider":     {h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admission, "firecrawl", "web_search"},
+		"a tampered signature": {h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", tampered, "tavily", "web_search"},
+		"another key":          {other, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admission, "tavily", "web_search"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -352,10 +352,10 @@ func TestMeteredSettleRejectsForeignAdmission(t *testing.T) {
 func TestMeteredSettleRefusesExpiredAdmission(t *testing.T) {
 	h := newMeteredHandler(newScopedChecker(allow(), allow()), defaultMeteredPrices())
 	admission := h.signAdmission(meteredAdmission{
-		Version: 1, ProjectID: "00000000-0000-0000-0000-000000000042", UserID: "7", ExecutionID: "exec-1", Provider: "tavily",
+		Version: 1, ProjectID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000007", ExecutionID: "exec-1", Provider: "tavily",
 		Operation: "web_search", Unit: "credit", NanoPerUnit: 1, ExpiresUnix: time.Now().Add(-time.Second).Unix(),
 	})
-	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, uuid.NewString(), "tavily", "web_search", "ok", map[string]any{"credits": 1}))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
@@ -369,7 +369,7 @@ func TestMeteredZeroPriceStillWritesLedgerRow(t *testing.T) {
 	h := newMeteredHandler(gate, defaultMeteredPrices())
 	admission := admissionID(t, admit(t, h, "ddg_instant", "web_search"))
 	eventID := uuid.NewString()
-	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, eventID, "ddg_instant", "web_search", "ok", map[string]any{"requests": 1}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settle = %d, body %s", rec.Code, rec.Body.String())
@@ -416,7 +416,7 @@ func TestMeteredSettleBillsTheDocumentedFailureCharge(t *testing.T) {
 			if tc.failure != "" {
 				body["failure"] = tc.failure
 			}
-			rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", body)
+			rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body)
 			var resp meteredSettleResponse
 			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.BilledNanoUSD != tc.want {
 				t.Fatalf("settle = %d %s, want billed %d", rec.Code, rec.Body.String(), tc.want)
@@ -434,7 +434,7 @@ func TestMeteredRoutesRefuseWithoutASharedSecret(t *testing.T) {
 		WithBudgetGate(gate, &fakeCostEstimator{}), WithMeteredPrices(defaultMeteredPrices()))
 	for _, path := range []string{"/llm/v1/metered/admit", "/llm/v1/metered/settle"} {
 		rec := httptest.NewRecorder()
-		req := meteredRequest(t, path, "00000000-0000-0000-0000-000000000042", "7", "exec-1", admitBody("tavily", "web_search"))
+		req := meteredRequest(t, path, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admitBody("tavily", "web_search"))
 		if path == "/llm/v1/metered/admit" {
 			h.MeteredAdmit(rec, req)
 		} else {
@@ -459,7 +459,7 @@ func TestMeteredAdmissionVerifiesOnAnotherReplica(t *testing.T) {
 	first := newMeteredHandler(gate, defaultMeteredPrices())
 	second := newMeteredHandler(gate, defaultMeteredPrices())
 	admission := admissionID(t, admit(t, first, "tavily", "web_search"))
-	rec := settle(t, second, "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	rec := settle(t, second, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, uuid.NewString(), "tavily", "web_search", "ok", map[string]any{"credits": 1}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settle on the other replica = %d, body %s", rec.Code, rec.Body.String())
@@ -477,7 +477,7 @@ func TestMeteredSettleReportsADuplicate(t *testing.T) {
 	eventID := uuid.NewString()
 	body := settleBody(admission, eventID, "tavily", "web_search", "ok", map[string]any{"credits": 1})
 	for i, want := range []bool{false, true} {
-		rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1", body)
+		rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body)
 		var resp meteredSettleResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusOK || resp.Duplicate != want {
 			t.Fatalf("settle %d = %d %s, want duplicate %v", i, rec.Code, rec.Body.String(), want)
@@ -485,7 +485,7 @@ func TestMeteredSettleReportsADuplicate(t *testing.T) {
 	}
 	other := newMeteredHandler(gate, defaultMeteredPrices(), WithMeteredLedger(ledger))
 	ledger.billed[eventID] = true
-	rec := settle(t, other, "00000000-0000-0000-0000-000000000042", "7", "exec-1", body)
+	rec := settle(t, other, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body)
 	var resp meteredSettleResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.Duplicate {
 		t.Fatalf("settle on another replica = %s, want duplicate from the ledger", rec.Body.String())
@@ -532,7 +532,7 @@ func TestMeteredAdmitHoldsTheReservationUntilTheSettle(t *testing.T) {
 	h := newMeteredHandler(gate, defaultMeteredPrices())
 
 	holds := failmode.NewHolds()
-	req := meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "7", "exec-1", admitBody("tavily", "web_search"))
+	req := meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admitBody("tavily", "web_search"))
 	rec := httptest.NewRecorder()
 	h.MeteredAdmit(rec, req.WithContext(failmode.WithHolds(req.Context(), holds)))
 	holds.End() // the admit handler returns
@@ -542,7 +542,7 @@ func TestMeteredAdmitHoldsTheReservationUntilTheSettle(t *testing.T) {
 	}
 
 	settleHolds := failmode.NewHolds()
-	sreq := meteredRequest(t, "/llm/v1/metered/settle", "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	sreq := meteredRequest(t, "/llm/v1/metered/settle", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, uuid.NewString(), "tavily", "web_search", "ok", map[string]any{"credits": 1}))
 	srec := httptest.NewRecorder()
 	h.MeteredSettle(srec, sreq.WithContext(failmode.WithHolds(sreq.Context(), settleHolds)))
@@ -580,7 +580,7 @@ func TestMeteredHoldsReleaseAtExpiry(t *testing.T) {
 func TestMeteredSettleRefusesANonUUIDEventID(t *testing.T) {
 	h := newMeteredHandler(newScopedChecker(allow(), allow()), defaultMeteredPrices())
 	admission := admissionID(t, admit(t, h, "tavily", "web_search"))
-	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "7", "exec-1",
+	rec := settle(t, h, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1",
 		settleBody(admission, "not-a-uuid", "tavily", "web_search", "ok", map[string]any{"credits": 1}))
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "event_id") {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
@@ -598,7 +598,7 @@ func TestMeteredSettleLogsUnitsOnlyForTheFirstSettle(t *testing.T) {
 	recorder := requestlog.New(sink, nil)
 	for range 2 {
 		requestlog.Middleware(recorder)(http.HandlerFunc(h.MeteredSettle)).ServeHTTP(httptest.NewRecorder(),
-			meteredRequest(t, "/llm/v1/metered/settle", "00000000-0000-0000-0000-000000000042", "7", "exec-1", body))
+			meteredRequest(t, "/llm/v1/metered/settle", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

@@ -101,7 +101,7 @@ func TestProviderFilterStopGivesTheSignalPerDialect(t *testing.T) {
 				}
 				h := providerRefusalHandler(t, router, c)
 				req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", streamed)
-				req.Header.Set(headerUserID, "7")
+				req.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
 				req.Header.Set(headerExecutionID, "exec-1")
 				resp, records := serveRecorded(t, h.Chat, req)
 				if resp.Code != http.StatusOK || len(records) != 1 {
@@ -130,7 +130,7 @@ func TestProviderFilterStopGivesTheSignalPerDialect(t *testing.T) {
 				if labelSet(s) != wantLabels {
 					t.Fatalf("labels = %s, want %s", labelSet(s), wantLabels)
 				}
-				if s.Stage != signalpub.StageOutput || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != 7 || s.ExecutionID != "exec-1" {
+				if s.Stage != signalpub.StageOutput || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != objectids.UserIDFromTestNumber(7) || s.ExecutionID != "exec-1" {
 					t.Fatalf("signal context = %+v", s)
 				}
 				c.mu.Lock()

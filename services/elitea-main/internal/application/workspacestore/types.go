@@ -119,7 +119,7 @@ type Thread struct {
 // (ExecutionID), which the later gRPC adapter takes from the claim.
 type Caller struct {
 	Writer      Writer
-	UserID      int64
+	UserID      objectids.UserID
 	ExecutionID string
 }
 
@@ -212,7 +212,7 @@ func validThread(thread Thread) bool {
 func validCaller(caller Caller) bool {
 	switch caller.Writer {
 	case WriterDesktop:
-		return caller.UserID > 0 && caller.UserID <= 2147483647
+		return caller.UserID.Valid()
 	case WriterCloudExecutor:
 		return caller.ExecutionID != "" && len(caller.ExecutionID) <= 64
 	}

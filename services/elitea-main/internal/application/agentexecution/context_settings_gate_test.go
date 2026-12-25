@@ -22,9 +22,9 @@ type contextPolicyStub struct {
 	reads, restores int
 }
 
-func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project objectids.ProjectID, actor int64, conversation string) (contextsettings.Strategy, error) {
+func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project objectids.ProjectID, actor objectids.UserID, conversation string) (contextsettings.Strategy, error) {
 	s.reads++
-	if project != objectids.ProjectIDFromTestNumber(7) || actor != 11 || conversation != validCurrentApplicationStartRequest().ConversationUUID {
+	if project != objectids.ProjectIDFromTestNumber(7) || actor != objectids.UserIDFromTestNumber(11) || conversation != validCurrentApplicationStartRequest().ConversationUUID {
 		return contextsettings.Strategy{}, ErrInvalidCurrentAgentStart
 	}
 	if err := ctx.Err(); err != nil {
@@ -32,9 +32,9 @@ func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project objecti
 	}
 	return s.strategy, s.err
 }
-func (s *contextPolicyStub) ContinuationContextPolicy(_ context.Context, project objectids.ProjectID, actor int64, conversation string, response string, generation string) (FrozenContextPolicy, error) {
+func (s *contextPolicyStub) ContinuationContextPolicy(_ context.Context, project objectids.ProjectID, actor objectids.UserID, conversation string, response string, generation string) (FrozenContextPolicy, error) {
 	s.restores++
-	if project != objectids.ProjectIDFromTestNumber(7) || actor != 11 || conversation != validCurrentApplicationStartRequest().ConversationUUID || response != validCurrentRegenerationRequest().ResponseMessageID || generation != validCurrentRegenerationRequest().RegenerationID {
+	if project != objectids.ProjectIDFromTestNumber(7) || actor != objectids.UserIDFromTestNumber(11) || conversation != validCurrentApplicationStartRequest().ConversationUUID || response != validCurrentRegenerationRequest().ResponseMessageID || generation != validCurrentRegenerationRequest().RegenerationID {
 		return FrozenContextPolicy{}, ErrInvalidCurrentAgentStart
 	}
 	return s.frozen, s.err
@@ -45,9 +45,9 @@ func contextDeliveryFixture(t *testing.T, source *contextPolicyStub) (*CurrentAp
 	request := validCurrentApplicationStartRequest()
 	resolver := &currentApplicationResolverStub{
 		target:             CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Keep this instruction","llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"tools":[]}`)},
-		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
-		regenerationTarget: CurrentRegenerationTarget{Kind: CurrentRegenerationApplication, ConversationUUID: request.ConversationUUID, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput},
-		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
+		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
+		regenerationTarget: CurrentRegenerationTarget{Kind: CurrentRegenerationApplication, ConversationUUID: request.ConversationUUID, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: request.QuestionID, UserInput: request.UserInput},
+		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
 	}
 	admissions := &currentApplicationAdmissionStub{}
 	freezer, _ := summaryFreezer(t)
@@ -108,7 +108,7 @@ func TestContinuationRestoresFrozenPolicyWithoutReadingChangedDefaults(t *testin
 		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = kind
-		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
+		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
 		if _, err := service.ContinueCurrentAgent(t.Context(), request); err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,7 @@ func TestAdhocContinuationRestoresAdmittedModelWithEmptyOrChangedParticipant(t *
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = CurrentRegenerationAdhoc
 		resolver.adhocTarget.LLMSettings = json.RawMessage(saved)
-		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
+		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
 		if _, err := service.ContinueCurrentAgent(t.Context(), request); err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestAdhocContinuationRejectsUnavailableFrozenModel(t *testing.T) {
 	source := &contextPolicyStub{frozen: FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"not-authorized","model_project_id":"00000000-0000-0000-0000-000000000007"}}`)}}
 	service, admissions, resolver := contextDeliveryFixture(t, source)
 	resolver.continuationTarget.Kind = CurrentRegenerationAdhoc
-	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
 	if _, err := service.ContinueCurrentAgent(t.Context(), request); !errors.Is(err, ErrUnsupportedCurrentAgentStart) || len(admissions.requests) != 0 {
 		t.Fatalf("unavailable model admitted: %v", err)
 	}
@@ -212,8 +212,8 @@ func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback
 	}
 	request := validCurrentApplicationStartRequest()
 	resolver := &currentApplicationResolverStub{
-		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
-		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationAdhoc, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
+		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
+		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationAdhoc, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
 	}
 	admissions := &currentApplicationAdmissionStub{}
 	service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)
@@ -223,7 +223,7 @@ func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback
 	service.WithContextPolicy(source)
 
 	if _, err := service.ContinueCurrentAgent(t.Context(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: request.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: request.ConversationUUID,
 		ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit,
 	}); err != nil {
 		t.Fatalf("ContinueCurrentAgent() error = %v", err)

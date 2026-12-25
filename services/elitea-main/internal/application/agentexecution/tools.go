@@ -52,7 +52,7 @@ type CurrentApplicationVersionFallbackFreezer interface {
 
 type CurrentApplicationVersionFreezeRequest struct {
 	ProjectID      objectids.ProjectID
-	ActorUserID    int32
+	ActorUserID    objectids.UserID
 	VersionDetails json.RawMessage
 	InternalTools  json.RawMessage
 	// SummaryLLMSettings comes from the resolved context strategy. A saved
@@ -83,7 +83,7 @@ type CurrentApplicationVersionFreezeRequest struct {
 
 type CurrentAgentToolkitNameRequest struct {
 	ProjectID   objectids.ProjectID
-	UserID      int32
+	UserID      objectids.UserID
 	ToolkitType string
 	StoredName  *string
 	Settings    map[string]any
@@ -279,7 +279,7 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	if service == nil || service.settings == nil || service.names == nil || service.models == nil ||
 		service.guardrails == nil || service.projectContext == nil ||
 		!service.publicProjectID.Valid() || ctx == nil ||
-		!request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+		!request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validJSONObject(request.VersionDetails) {
 		return nil, false, unsupportedStart("freeze dependencies or request identity are invalid")
 	}
@@ -608,7 +608,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
 	name, validName := boundedCurrentAgentReferenceString(tool["name"], false)
 	_, validDescription := optionalBoundedCurrentAgentReferenceString(tool["description"])
-	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
+	authorID, validAuthorID := jsonAnyID[objectids.UserID](tool["author_id"])
 	toolkitName, validToolkitName := boundedCurrentAgentReferenceString(tool["toolkit_name"], false)
 	agentType, validAgentType := boundedCurrentAgentReferenceString(tool["agent_type"], false)
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
@@ -636,7 +636,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 	}
 
 	tool["id"] = toolID.String()
-	tool["author_id"] = authorID
+	tool["author_id"] = authorID.String()
 	tool["settings"] = map[string]any{
 		"application_id":         applicationID.String(),
 		"application_version_id": versionID.String(),
@@ -660,7 +660,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 func freezeCurrentAdhocApplicationReference(
 	tool map[string]any,
 	projectID objectids.ProjectID,
-	actorUserID int32,
+	actorUserID objectids.UserID,
 ) (map[string]any, bool) {
 	toolID, hasToolID := tool["id"]
 	_, hasNestedSkills := tool[currentNestedSkillRegistryField]
@@ -676,13 +676,13 @@ func freezeCurrentAdhocApplicationReference(
 	description, validDescription := boundedCurrentAgentReferenceString(tool["description"], true)
 	agentType, validAgentType := boundedCurrentAgentReferenceString(tool["agent_type"], false)
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
-	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
-	participantID, validParticipantID := positiveCurrentAgentJSONInteger(tool["participant_id"])
+	authorID, validAuthorID := jsonAnyID[objectids.UserID](tool["author_id"])
+	participantID, validParticipantID := jsonAnyID[objectids.ParticipantID](tool["participant_id"])
 	toolProjectID, validProjectID := jsonAnyID[objectids.ProjectID](tool["project_id"])
 	settings, validSettings := tool["settings"].(map[string]any)
 	if !validName || !validToolkitName || name != toolkitName || !validDescription ||
 		!validAgentType || !validCreatedAt ||
-		!validAuthorID || authorID != int64(actorUserID) || !validParticipantID ||
+		!validAuthorID || authorID != actorUserID || !validParticipantID ||
 		!validProjectID || toolProjectID != projectID || !validSettings ||
 		len(settings) != 4 || !emptyCurrentAgentJSONArray(settings["variables"]) ||
 		!emptyCurrentAgentJSONArray(settings["selected_tools"]) {
@@ -704,8 +704,8 @@ func freezeCurrentAdhocApplicationReference(
 		"type":           "application",
 		"name":           name,
 		"description":    description,
-		"author_id":      authorID,
-		"participant_id": participantID,
+		"author_id":      authorID.String(),
+		"participant_id": participantID.String(),
 		"project_id":     toolProjectID.String(),
 		"settings": map[string]any{
 			"variables":              []any{},

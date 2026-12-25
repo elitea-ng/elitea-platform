@@ -976,7 +976,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     let canonical = valid_set.canonical();
 
     let valid_bytes = serde_json::to_vec(&vec![json!({
-        "id": 9,
+        "id": guid_text(9),
         "caller_entity_id": guid_text(1),
         "callee_entity_id": guid_text(10),
         "edge_kind": "agent_tool",
@@ -1011,7 +1011,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     assert!(parse_and_verify_admitted_grants(b"{}", agent).is_err());
 
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
-        "id": 9,
+        "id": guid_text(9),
         "caller_entity_id": guid_text(1),
         "callee_entity_id": guid_text(10),
         "edge_kind": "agent_tool",

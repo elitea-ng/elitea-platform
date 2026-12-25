@@ -142,7 +142,7 @@ func TestPostgresAttachmentWriteBackRefusesAnItemFromAnotherConversation(t *test
 	// A turn in a DIFFERENT conversation, whose worker names the other
 	// conversation's item id.
 	intruder := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(23),
 		ConversationUUID:  writeBackAdhocUUID,
 		QuestionID:        "20000000-0000-4000-8000-0000000000b1",
 		QuestionItemID:    "30000000-0000-4000-8000-0000000000b1",
@@ -194,7 +194,7 @@ func TestPostgresAttachmentWriteBackRefusesAnItemFromAnEarlierTurnOfTheSameConve
 		t, tx, mustCurrentPGUUID(t, first.ResponseMessageID), "it is a report",
 	)
 	second := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  writeBackConversationUUID,
 		QuestionID:        "20000000-0000-4000-8000-0000000000c1",
@@ -271,7 +271,7 @@ func writeBackApplicationTurn(
 ) writeBackTurn {
 	t.Helper()
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  writeBackConversationUUID,
 		QuestionID:        questionID,
@@ -341,7 +341,7 @@ func writeBackAttachmentContentFor(
 		sqlcgen.UpdateCurrentAgentAttachmentContentParams{
 			Content:                []byte(content),
 			ItemID:                 mustCurrentPGUUID(t, itemID),
-			ResponseMessageGroupID: int64(messageGroupID),
+			ResponseMessageGroupID: objectids.PG(messageGroupID),
 		},
 	)
 	if err != nil {
@@ -357,7 +357,7 @@ func writeBackStoredContent(t *testing.T, tx pgx.Tx, itemID string) string {
 SELECT attachment.content::text
 FROM p_00000000000000000000000000000001.chat_messages_attachment AS attachment
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = attachment.id
-WHERE item.uuid = $1::uuid`, itemID).Scan(&stored); err != nil {
+WHERE item.id = $1::uuid`, itemID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	return stored

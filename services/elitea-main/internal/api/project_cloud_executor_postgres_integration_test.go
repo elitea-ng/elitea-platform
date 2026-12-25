@@ -20,33 +20,40 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const (
 	cloudSwitchProjectID = 2
-	cloudSwitchAdminID   = 9201 // administration `admin`: view and edit
-	cloudSwitchViewerID  = 9202 // a custom administration role with view only
-	cloudSwitchPlainID   = 9203 // no central role
+	// administration `admin`: view and edit
+	// a custom administration role with view only
+	// no central role
 )
+
+var cloudSwitchViewerID = objectids.UserIDFromTestNumber(9202)
+
+var cloudSwitchPlainID = objectids.UserIDFromTestNumber(9203)
+
+var cloudSwitchAdminID = objectids.UserIDFromTestNumber(9201)
 
 func seedCloudSwitchCallers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__user (id, email, name)
-VALUES (9201, 'ce-admin@autotest.local', 'Admin'), (9202, 'ce-viewer@autotest.local', 'Viewer'),
-       (9203, 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
+VALUES ('00000000-0000-0000-0000-000000009201', 'ce-admin@autotest.local', 'Admin'), ('00000000-0000-0000-0000-000000009202', 'ce-viewer@autotest.local', 'Viewer'),
+       ('00000000-0000-0000-0000-000000009203', 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9201, role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
+SELECT '00000000-0000-0000-0000-000000009201', role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
 ON CONFLICT (user_id, role_id) DO NOTHING`,
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ('ce_projects_viewer', 'administration')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 SELECT id, 'projects.projects.projects.view' FROM public.auth_core__role
 WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
+SELECT '00000000-0000-0000-0000-000000009202', id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed the callers: %v\n%s", err, statement)
@@ -54,8 +61,8 @@ SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AN
 	}
 }
 
-func newCloudSwitchRouter(pool *pgxpool.Pool, userID int, projectPermissions ...string) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+func newCloudSwitchRouter(pool *pgxpool.Pool, userID objectids.UserID, projectPermissions ...string) http.Handler {
+	id := fmt.Sprintf("%s", userID)
 	user := auth.User{ID: id, UserID: id, Email: "ce-" + id + "@autotest.local"}
 	// A browser session: only it carries the administration set (ADR-0059 R1.2a).
 	return asConsoleSession(NewRouter(RouterConfig{
@@ -108,12 +115,12 @@ func cloudSwitchRow(t *testing.T, pool *pgxpool.Pool) map[string]any {
 
 // cloudSwitchLastActor is the actor of the project row's latest lifecycle
 // outbox event.
-func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) int64 {
+func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
-	var actor int64
+	var actor objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT outbox.actor_id FROM elitea_runtime.configuration_lifecycle_outbox AS outbox
-JOIN p_00000000000000000000000000000002.configuration AS row ON row.uuid = outbox.configuration_uuid
+JOIN p_00000000000000000000000000000002.configuration AS row ON row.id = outbox.configuration_uuid
 WHERE row.type = 'cloud_executor' ORDER BY outbox.revision DESC LIMIT 1`).Scan(&actor); err != nil {
 		t.Fatalf("read the lifecycle outbox: %v", err)
 	}
@@ -206,7 +213,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 		}
 		// The central resolver resolves the admin himself: he is the actor.
 		if actor := cloudSwitchLastActor(t, pool); actor != cloudSwitchAdminID {
-			t.Fatalf("lifecycle actor = %d, want %d", actor, cloudSwitchAdminID)
+			t.Fatalf("lifecycle actor = %s, want %s", actor, cloudSwitchAdminID)
 		}
 		// The platform's off wins over the stored on, which stays stored.
 		setCloudExecutorPlatform(t, pool, "enabled", "false")
@@ -277,8 +284,8 @@ func TestProjectCloudExecutorSwitch(t *testing.T) {
 	// The write is a configuration mutation: its lifecycle event names the
 	// caller as the actor, the user the permission gate resolved (the fake
 	// project resolver resolves every caller to user 1).
-	if actor := cloudSwitchLastActor(t, pool); actor != 1 {
-		t.Fatalf("lifecycle actor = %d, want the resolved user 1", actor)
+	if actor := cloudSwitchLastActor(t, pool); actor != objectids.UserIDFromTestNumber(1) {
+		t.Fatalf("lifecycle actor = %s, want the resolved user 1", actor)
 	}
 	// Another project: the same caller holds nothing there.
 	if code, _ := cloudSwitchCall(t, projectAdmin, http.MethodPut,

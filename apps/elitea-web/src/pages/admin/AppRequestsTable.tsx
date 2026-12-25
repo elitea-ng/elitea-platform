@@ -60,7 +60,7 @@ export interface AppRequestsTableProps {
   onApprove: ((request: AppRequestRow) => void) | undefined;
   onOpenReject: ((request: AppRequestRow) => void) | undefined;
   /** Ids whose decision is in flight. */
-  pendingIds: ReadonlySet<number>;
+  pendingIds: ReadonlySet<string>;
 }
 
 const STATUS_COLOUR: Record<AppRequestStatus, 'warning' | 'success' | 'error'> = {

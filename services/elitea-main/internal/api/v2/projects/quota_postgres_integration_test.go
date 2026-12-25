@@ -21,12 +21,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -88,7 +89,7 @@ func newQuotaEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'quota-team', 1, '{}', true)`, quotaProjectID),
+			VALUES ('%s', 'quota-team', '00000000-0000-0000-0000-000000000001', '{}', true)`, quotaProjectID),
 		fmt.Sprintf(`INSERT INTO centry.project_quota
 			(project_id, data_retention_limit, dast_scans, sast_scans,
 			 vcu_hard_limit, vcu_soft_limit, vcu_limit_total_block,

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -131,7 +130,7 @@ type ProjectTokenValidator interface {
 // It must not select a different principal, and it never reads or signs an
 // existing token row.
 type ActorTokenIssuer interface {
-	MintActorToken(context.Context, int64) (string, error)
+	MintActorToken(context.Context, objectids.UserID) (string, error)
 }
 
 // ProjectSystemToken is a token minted for the already-provisioned project
@@ -139,16 +138,16 @@ type ActorTokenIssuer interface {
 // attribution actor; it is intentionally not the bearer principal.
 type ProjectSystemToken struct {
 	projectID objectids.ProjectID
-	userID    int64
+	userID    objectids.UserID
 	token     string
 }
 
-func NewProjectSystemToken(projectID objectids.ProjectID, userID int64, token string) ProjectSystemToken {
+func NewProjectSystemToken(projectID objectids.ProjectID, userID objectids.UserID, token string) ProjectSystemToken {
 	return ProjectSystemToken{projectID: projectID, userID: userID, token: token}
 }
 
 func (t ProjectSystemToken) ProjectID() objectids.ProjectID { return t.projectID }
-func (t ProjectSystemToken) UserID() int64                  { return t.userID }
+func (t ProjectSystemToken) UserID() objectids.UserID       { return t.userID }
 func (t ProjectSystemToken) Token() string                  { return t.token }
 func (t ProjectSystemToken) String() string                 { return "storage.ProjectSystemToken{redacted}" }
 func (t ProjectSystemToken) GoString() string               { return t.String() }
@@ -164,7 +163,7 @@ type ProjectSystemTokenIssuer interface {
 // ProjectSystemIdentityChecker answers the user id of a project's active
 // system identity without minting a token.
 type ProjectSystemIdentityChecker interface {
-	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (int64, error)
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (objectids.UserID, error)
 }
 
 // ProjectSystemIdentityService is the schedule executor's preflight: it
@@ -192,7 +191,7 @@ func (service *ProjectSystemIdentityService) CheckProjectSystemIdentity(
 		return runtimeContextUnavailable(runtimeContextStageSystemPATIssuance)
 	}
 	principalID, err := service.checker.CheckProjectSystemIdentity(ctx, projectID)
-	if err != nil || principalID <= 0 {
+	if err != nil || !principalID.Valid() {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return contextErr
 		}
@@ -266,7 +265,7 @@ type EliteaClientTokenService struct {
 
 // InternalOBOIssuer mints signed eio1. internal OBO run tokens bound to an active claim.
 type InternalOBOIssuer interface {
-	MintForClaim(ctx context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error)
+	MintForClaim(ctx context.Context, actorUserID objectids.UserID, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error)
 }
 
 // WithInternalOBO attaches an eio1. internal OBO token issuer to runtime context redemption.
@@ -387,8 +386,8 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 		return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageProjectIdentity)
 	}
 	*authorized = authorization
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() || actorID.String() != authorization.ActorID {
 		return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageExecutionActor)
 	}
 	token := ""
@@ -543,19 +542,19 @@ func issueProjectSystemToken(
 	ctx context.Context,
 	issuer ProjectSystemTokenIssuer,
 	projectID objectids.ProjectID,
-) (string, int64, error) {
+) (string, objectids.UserID, error) {
 	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID)
 	token := projectToken.Token()
 	principalID := projectToken.UserID()
 	if err != nil ||
 		projectToken.ProjectID() != projectID ||
-		principalID <= 0 ||
+		!principalID.Valid() ||
 		len(token) == 0 ||
 		len(token) > maxEliteaClientTokenBytes {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return "", 0, contextErr
+			return "", objectids.UserID{}, contextErr
 		}
-		return "", 0, runtimeContextUnavailable(
+		return "", objectids.UserID{}, runtimeContextUnavailable(
 			runtimeContextStageSystemPATIssuance,
 		)
 	}
@@ -568,22 +567,22 @@ func validatedRuntimeTokenID(
 	ctx context.Context,
 	validator ProjectTokenValidator,
 	token string,
-	expectedPrincipalID int64,
-) (int64, error) {
+	expectedPrincipalID objectids.UserID,
+) (objectids.TokenID, error) {
 	principal, err := validator.ValidateToken(ctx, token)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return 0, contextErr
+			return objectids.TokenID{}, contextErr
 		}
-		return 0, runtimeContextUnavailable(runtimeContextStagePATValidation)
+		return objectids.TokenID{}, runtimeContextUnavailable(runtimeContextStagePATValidation)
 	}
 	ownerID, ownerOK := principal.OwningUserID()
-	tokenID, tokenIDErr := strconv.ParseInt(principal.TokenID, 10, 64)
-	expectedPrincipal := strconv.FormatInt(expectedPrincipalID, 10)
-	if !ownerOK || ownerID <= 0 || tokenIDErr != nil || tokenID <= 0 ||
+	tokenID, tokenOK := objectids.Param[objectids.TokenID](principal.TokenID)
+	expectedPrincipal := expectedPrincipalID.String()
+	if !ownerOK || !ownerID.Valid() || !tokenOK ||
 		ownerID != expectedPrincipalID || principal.ID != expectedPrincipal ||
 		principal.UserID != expectedPrincipal || principal.AuthType != "token" {
-		return 0, runtimeContextUnavailable(runtimeContextStagePrincipalBinding)
+		return objectids.TokenID{}, runtimeContextUnavailable(runtimeContextStagePrincipalBinding)
 	}
 	return tokenID, nil
 }

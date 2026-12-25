@@ -35,6 +35,13 @@ func (convertStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 					detail[t.Name] = d
 				}
 			}
+			threads, err := rewriteSessionThreads(ctx, tx, schema, n)
+			if err != nil {
+				return nil, err
+			}
+			if threads > 0 {
+				detail["session threads"] = threads
+			}
 			return detail, nil
 		})
 }
@@ -71,15 +78,23 @@ func (c *Column) kindSQL() string {
 func (c *Column) scopeSQL(ctx sqlCtx, self string) string {
 	base := c.baseScopeSQL(ctx, self)
 	if c.Kind == "" && c.KindExpr != "" {
-		return fmt.Sprintf("(CASE WHEN %s = 'project' THEN %s ELSE %s END)", c.kindSQL(), self, base)
+		// A global kind has no project: a project is its own project, any other
+		// global kind has the project 0 in the map.
+		others := ""
+		if list := otherGlobalKindsSQL(); list != "" {
+			others = fmt.Sprintf("WHEN %s IN (%s) THEN 0::bigint ", c.kindSQL(), list)
+		}
+		return fmt.Sprintf("(CASE WHEN %s = 'project' THEN %s %sELSE %s END)", c.kindSQL(), self, others, base)
 	}
 	return base
 }
 
 func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	switch {
-	case c.Kind == KindProject:
+	case c.isSelfScopedKind():
 		return self
+	case c.isGlobalKind():
+		return "0::bigint"
 	case c.ScopeExpr != "":
 		return "(" + ctx.expand(c.ScopeExpr) + ")"
 	case !ctx.shared:
@@ -90,41 +105,56 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }
 
-// convertTable converts the columns of one table. The sync triggers of a chat
-// table (chat_sync_*) are off while it runs: they call functions that still
-// expect the number types of the old schema, and a rewrite of a JSON key in a
-// message group would fire them against a chat table that is a uuid by then. The
-// clients read all chats again after the switch, so nothing is lost by it.
+// convertTable converts the columns of one table, with the triggers off that
+// withoutSyncTriggers names.
 func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
 	qualified := t.Qualified(schema)
 	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
 		return nil, err
 	}
+	var detail map[string]any
+	err := withoutSyncTriggers(ctx, tx, qualified, func() (err error) {
+		detail, err = convertTableColumns(ctx, tx, env, t, schema, project)
+		return err
+	})
+	return detail, err
+}
+
+// withoutSyncTriggers runs change while the sync triggers of a chat table
+// (chat_sync_*) are off: they call functions that still expect the number types
+// of the old schema, and a rewrite of a JSON key in a message group would fire
+// them against a chat table that is a uuid by then. The clients read all chats
+// again after the switch, so nothing is lost by it.
+//
+// Two guards are off for the same time: one refuses a change of a release gate,
+// and one a change of a human score. The switch only writes the same ids in their
+// new form, in the transaction that turns the guard on again.
+func withoutSyncTriggers(ctx context.Context, tx pgx.Tx, qualified string, change func() error) error {
 	rows, err := tx.Query(ctx, `
 SELECT tgname FROM pg_trigger
- WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname LIKE 'chat\_sync\_%'`, qualified)
+ WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O'
+   AND (tgname LIKE 'chat\_sync\_%' OR tgname IN ('release_gates_guard', 'eval_human_scores_no_update'))`, qualified)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, name := range names {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DISABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	detail, err := convertTableColumns(ctx, tx, env, t, schema, project)
-	if err != nil {
-		return nil, err
+	if err := change(); err != nil {
+		return err
 	}
 	for _, name := range names {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ENABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return detail, nil
+	return nil
 }
 
 func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
@@ -134,6 +164,10 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 	}
 	sc := sqlCtx{project: project, schema: schema, shared: t.Scope == ScopeShared}
 	detail := map[string]any{}
+	dropLookups, err := prepareLookups(ctx, tx, t, sc)
+	if err != nil {
+		return nil, err
+	}
 	var alters, defaults, sequences, identities []string
 	var own *Column
 	for _, c := range t.Columns {
@@ -161,23 +195,28 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 			identities = append(identities, ident)
 			if c.Own {
 				own = c
-				alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE uuid USING "uuid"`, ident))
+				if spec, ok := lookupKind(c.Kind); ok && spec.KeepSeq {
+					if err := keepSeq(ctx, tx, qualified, c.Column); err != nil {
+						return nil, err
+					}
+				}
+				alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE uuid USING %[2]s`, ident, pgx.Identifier{guidColumnOf(c.Kind)}.Sanitize()))
 				continue
 			}
-			counts, err := handleOrphans(ctx, tx, qualified, c, sc)
+			counts, err := handleOrphans(ctx, tx, qualified, c, sc, notNull)
 			if err != nil {
 				return nil, err
 			}
 			for k, v := range counts {
 				detail[c.Column+" "+k] = v
 			}
-			fn, self := "guid_of", ident
+			using := c.guidSQL(sc, ident)
 			if c.Class == ClassArray {
-				// A list of projects: guids_of reads the project of each element
-				// from the element itself.
-				fn, self = "guids_of", "0::bigint"
+				using = c.guidsSQL(sc, ident)
 			}
-			using := fmt.Sprintf(`elitea_switch.%[1]s(%[2]s, %[3]s, %[4]s)`, fn, c.kindSQL(), c.scopeSQL(sc, self), ident)
+			if c.namesPeopleForGood(notNull) {
+				using = fmt.Sprintf(`COALESCE(%s, %s)`, using, deletedPersonSQL(ident))
+			}
 			if notNull && c.Class == ClassScalar {
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
 				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
@@ -209,7 +248,7 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 		}
 	}
 	if len(alters) == 0 {
-		return detail, nil
+		return detail, dropAll(ctx, tx, dropLookups)
 	}
 	for _, ident := range identities {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s DROP IDENTITY IF EXISTS`, qualified, ident)); err != nil {
@@ -231,11 +270,112 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 	}
 	if own != nil {
 		ident := pgx.Identifier{own.Column}.Sanitize()
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s SET DEFAULT gen_random_uuid(), DROP COLUMN "uuid"`, qualified, ident)); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s SET DEFAULT gen_random_uuid(), DROP COLUMN %s`, qualified, ident, pgx.Identifier{guidColumnOf(own.Kind)}.Sanitize())); err != nil {
 			return nil, fmt.Errorf("drop the uuid column of %s: %w", qualified, err)
 		}
 	}
-	return detail, nil
+	return detail, dropAll(ctx, tx, dropLookups)
+}
+
+func dropAll(ctx context.Context, tx pgx.Tx, statements []string) error {
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepSeq keeps the old number of an object in the internal column seq, before
+// the id of the table changes. The column is added when it is missing (a table
+// that a migration gave it already has it). seq gets the old id, and becomes an
+// identity that goes on after the largest number, so that a new row has a
+// larger seq than every old one. A run that is done again does the same again.
+func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
+	ident := pgx.Identifier{idColumn}.Sanitize()
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN IF NOT EXISTS seq bigint`, qualified)); err != nil {
+		return fmt.Errorf("add seq to %s: %w", qualified, err)
+	}
+	var identity string
+	if err := tx.QueryRow(ctx, `SELECT attidentity::text FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'seq' AND NOT attisdropped`, qualified).Scan(&identity); err != nil {
+		return err
+	}
+	if identity == "a" {
+		// An identity that is always generated refuses a value; the number is the one to keep.
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN seq SET GENERATED BY DEFAULT`, qualified)); err != nil {
+			return err
+		}
+	}
+	if err := fillSeq(ctx, tx, qualified, ident); err != nil {
+		return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
+	}
+	var next int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(max(seq), 0) + 1 FROM %s`, qualified)).Scan(&next); err != nil {
+		return err
+	}
+	statements := []string{fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN seq SET NOT NULL`, qualified)}
+	var sequence *string
+	if identity == "" {
+		// A table of a fresh install (shared migration 0435) has the sequence
+		// already: it stays, and moves above the highest number.
+		if err := tx.QueryRow(ctx, `SELECT pg_get_serial_sequence($1, 'seq')`, qualified).Scan(&sequence); err != nil {
+			return err
+		}
+	}
+	if sequence != nil {
+		statements = append(statements, fmt.Sprintf(`SELECT setval(%s::regclass, %d, false)`, quoteLiteral(*sequence), next))
+	} else if identity == "" {
+		statements = append(statements,
+			fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN seq DROP DEFAULT`, qualified),
+			fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN seq ADD GENERATED BY DEFAULT AS IDENTITY (START WITH %d)`, qualified, next))
+	} else {
+		statements = append(statements, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN seq RESTART WITH %d`, qualified, next))
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("make seq of %s an identity: %w", qualified, err)
+		}
+	}
+	return nil
+}
+
+// fillSeq writes the old numbers to seq where a row does not have its number
+// there. An append-only table (monitoring_consents) refuses every update with a
+// trigger, and seq is not a part of its record: the triggers of the table that
+// are on are off for this statement only.
+func fillSeq(ctx context.Context, tx pgx.Tx, qualified, ident string) error {
+	var differ bool
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE seq IS DISTINCT FROM %s)`, qualified, ident)).Scan(&differ); err != nil || !differ {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' ORDER BY tgname`, qualified)
+	if err != nil {
+		return err
+	}
+	triggers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	set := func(state string) error {
+		for _, name := range triggers {
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s %s TRIGGER %s`, qualified, state, pgx.Identifier{name}.Sanitize())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := set("DISABLE"); err != nil {
+		return err
+	}
+	// seq can have a unique index, which PostgreSQL checks row by row. A row whose
+	// seq is not its number first gets the negative number, which no row has, so the
+	// second statement never meets the number of a row that has not moved yet.
+	for _, value := range []string{"-" + ident, ident} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, value, ident)); err != nil {
+			return err
+		}
+	}
+	return set("ENABLE")
 }
 
 // convertedDefault is the default of a column after the switch: an empty list
@@ -277,17 +417,20 @@ SELECT format('%I.%I', n.nspname, s.relname)
 
 // handleOrphans applies on_deleted to the numbers of a scalar or array column
 // that name no object. It returns the counts for the detail of the unit.
-func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx) (map[string]int64, error) {
+func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx, notNull bool) (map[string]int64, error) {
 	ident := pgx.Identifier{c.Column}.Sanitize()
 	counts := map[string]int64{}
 	var cond string
 	if c.Class == ClassArray {
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE elitea_switch.guid_of(%[2]s, %[3]s, element) IS NULL)`,
-			ident, c.kindSQL(), c.scopeSQL(sc, "element"))
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE %[2]s IS NULL)`,
+			ident, c.guidSQL(sc, "element"))
 	} else {
 		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
 		// a number without an object.
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND %[2]s IS NULL`, ident, c.guidSQL(sc, ident))
+		if c.namesPeopleForGood(notNull) {
+			cond += ` AND ` + deletedPersonSQL(ident) + ` IS NULL`
+		}
 	}
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
@@ -302,8 +445,13 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 		statement, counts["rows removed"] = fmt.Sprintf(`DELETE FROM %s WHERE %s`, qualified, cond), orphans
 	case OnSetEmpty:
 		value := "NULL"
-		if c.Class == ClassArray {
+		switch {
+		case c.Class == ClassArray:
 			value = "'{}'"
+		case notNull:
+			// A column that cannot be NULL holds 0 for "no object", which becomes the
+			// empty GUID with the type (the same rule as for the number 0 itself).
+			value = "0"
 		}
 		statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = %s WHERE %s`, qualified, ident, value, cond), orphans
 	case OnRemoveElement:
@@ -312,7 +460,7 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 			break
 		}
 		statement = fmt.Sprintf(`UPDATE %[1]s SET %[2]s = ARRAY(SELECT u.element FROM unnest(%[2]s) WITH ORDINALITY AS u(element, position)
- WHERE elitea_switch.guid_of(%[3]s, %[4]s, u.element) IS NOT NULL ORDER BY u.position) WHERE %[5]s`, qualified, ident, c.kindSQL(), c.scopeSQL(sc, "u.element"), cond)
+ WHERE %[3]s IS NOT NULL ORDER BY u.position) WHERE %[4]s`, qualified, ident, c.guidSQL(sc, "u.element"), cond)
 		counts["rows with an element removed"] = orphans
 	default:
 		return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
@@ -339,11 +487,23 @@ func newMemo(ctx context.Context, tx pgx.Tx) *memo {
 }
 
 func (m *memo) guid(kind string, project, number int64) (string, bool, error) {
+	if spec, ok := lookupKind(kind); ok && !spec.InMap && spec.Parent == "" {
+		// Too many for the map (lookup.go): one number at a time.
+		var guid *string
+		if err := m.tx.QueryRow(m.ctx, `SELECT elitea_switch.guid_in_table($1, $2, $3, $4)::text`, project, spec.Table, guidColumnOf(kind), number).Scan(&guid); err != nil {
+			return "", false, err
+		}
+		if guid == nil {
+			return "", false, nil
+		}
+		return *guid, true, nil
+	}
 	key := kind + ":" + strconv.FormatInt(project, 10)
 	query, args := `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = $2`, []any{kind, project}
-	if kind == KindProject {
-		// The projects are few: all of them at once.
-		key = KindProject
+	if spec, ok := lookupKind(kind); ok && spec.Global {
+		// A global kind has one number space: all of it at once (the projects are
+		// few; the other global kinds have the project 0 in the map).
+		key = kind
 		query, args = `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1`, []any{kind}
 	}
 	known, ok := m.loaded[key]
@@ -375,7 +535,7 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 	ident := pgx.Identifier{c.Column}.Sanitize()
 	scope := "0::bigint"
 	switch {
-	case c.Kind == KindProject:
+	case c.isGlobalKind():
 	case !sc.shared && c.ScopeExpr == "":
 		scope = strconv.FormatInt(sc.project, 10) + "::bigint"
 	default:
@@ -433,8 +593,8 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 			}
 			rows++
 			w := &rewriter{path: c.Path, onDelete: c.OnDeleted, where: fmt.Sprintf("%s.%s %s", qualified, c.Column, c.Path.String())}
-			if kind == KindProject {
-				w.resolve = func(number int64) (string, bool, error) { return m.guid(KindProject, number, number) }
+			if spec, ok := lookupKind(kind); ok && spec.Global {
+				w.resolve = func(number int64) (string, bool, error) { return m.guid(kind, mapProjectOf(spec, 0, number), number) }
 			} else {
 				w.resolve = func(number int64) (string, bool, error) {
 					if r.scope == nil {
@@ -482,7 +642,7 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		// A row whose kind is NULL holds no id of an object.
 		isNumber += ` AND ` + c.kindSQL() + ` IS NOT NULL`
 	}
-	cond := fmt.Sprintf(`%s AND elitea_switch.guid_of(%s, %s, %s) IS NULL`, isNumber, c.kindSQL(), c.scopeSQL(sc, number), number)
+	cond := fmt.Sprintf(`%s AND %s IS NULL`, isNumber, c.guidSQL(sc, number))
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
 		return nil, err
@@ -493,10 +653,11 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		case OnRemoveRow:
 			statement, counts["rows removed"] = fmt.Sprintf(`DELETE FROM %s WHERE %s`, qualified, cond), orphans
 		case OnSetEmpty, OnRemoveElement:
-			if err := requireNullable(ctx, tx, qualified, c.Column); err != nil {
+			empty, err := emptyText(ctx, tx, qualified, c.Column)
+			if err != nil {
 				return nil, err
 			}
-			statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, qualified, ident, cond), orphans
+			statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = %s WHERE %s`, qualified, ident, empty, cond), orphans
 		default:
 			return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
 		}
@@ -504,8 +665,8 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 			return nil, err
 		}
 	}
-	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = elitea_switch.guid_of(%s, %s, %s)::text WHERE %s`,
-		qualified, ident, c.kindSQL(), c.scopeSQL(sc, number), number, isNumber))
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = %s::text WHERE %s`,
+		qualified, ident, c.guidSQL(sc, number), isNumber))
 	if err != nil {
 		return nil, err
 	}
@@ -522,6 +683,10 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	}
 	rewrite := env.Options.Rules.Text[c.Key()]
 	scoped := env.Options.Rules.TextScoped[c.Key()]
+	if rewrite == nil && scoped == nil && c.Kind == KindUser {
+		// The text form of a person is "user:<number>" wherever the code writes one.
+		rewrite = PrefixedIDRewriter("user:", KindUser)
+	}
 	if rewrite == nil && scoped == nil {
 		return nil, fmt.Errorf("%s.%s, %d rows: %w", qualified, c.Column, composed, ErrComposedText)
 	}
@@ -531,79 +696,95 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	if scoped != nil {
 		scopeExpr = "(" + c.scopeSQL(sc, "NULL::bigint") + ")::bigint"
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s, %s FROM %s WHERE %s`, ident, scopeExpr, qualified, other))
-	if err != nil {
-		return nil, err
+	// The rows are read in pages, so the size of the table does not matter.
+	const cursor = "guid_text"
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`DECLARE %s NO SCROLL CURSOR FOR SELECT ctid::text, %s, %s FROM %s WHERE %s`, cursor, ident, scopeExpr, qualified, other)); err != nil {
+		return nil, fmt.Errorf("read %s.%s: %w", qualified, c.Column, err)
 	}
+	defer func() { _, _ = tx.Exec(context.WithoutCancel(ctx), "CLOSE "+cursor) }()
 	type textRow struct {
 		ctid, value string
 		project     *int64
 	}
-	batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
-		var v textRow
-		err := r.Scan(&v.ctid, &v.value, &v.project)
-		return v, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range batch {
-		var next string
-		if scoped != nil {
-			var project int64
-			if r.project != nil {
-				project = *r.project
-			}
-			next, err = scoped(r.value, project, r.project != nil, m.guid)
-		} else {
-			next, err = rewrite(r.value, m.guid)
-		}
-		if errors.Is(err, ErrNoObject) {
-			// The key names an object that is gone: the rule of the column decides.
-			switch c.OnDeleted {
-			case OnRemoveRow:
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
-					return nil, err
-				}
-				counts["rows removed"]++
-			case OnSetEmpty, OnRemoveElement:
-				if err := requireNullable(ctx, tx, qualified, c.Column); err != nil {
-					return nil, err
-				}
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE ctid = $1::tid`, qualified, ident), r.ctid); err != nil {
-					return nil, err
-				}
-				counts["set empty"]++
-			default:
-				return nil, fmt.Errorf("%w: %s.%s holds the key %q, which names an object that does not exist, and the list says %q", ErrNumberLeft, qualified, c.Column, r.value, c.OnDeleted)
-			}
-			continue
-		}
+	for {
+		rows, err := tx.Query(ctx, "FETCH 500 FROM "+cursor)
 		if err != nil {
-			return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
-		}
-		if next == r.value {
-			continue
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE ctid = $2::tid`, qualified, ident), next, r.ctid); err != nil {
 			return nil, err
 		}
-		counts["keys rewritten"]++
+		batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
+			var v textRow
+			err := r.Scan(&v.ctid, &v.value, &v.project)
+			return v, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			return counts, nil
+		}
+		for _, r := range batch {
+			var next string
+			if scoped != nil {
+				var project int64
+				if r.project != nil {
+					project = *r.project
+				}
+				next, err = scoped(r.value, project, r.project != nil, m.guid)
+			} else {
+				next, err = rewrite(r.value, m.guid)
+			}
+			if errors.Is(err, ErrNoObject) {
+				// The key names an object that is gone: the rule of the column decides.
+				switch c.OnDeleted {
+				case OnRemoveRow:
+					if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
+						return nil, err
+					}
+					counts["rows removed"]++
+				case OnSetEmpty, OnRemoveElement:
+					empty, err := emptyText(ctx, tx, qualified, c.Column)
+					if err != nil {
+						return nil, err
+					}
+					if empty != "NULL" {
+						// Keep the prefix of the key: "user:<empty GUID>" is a person that is gone.
+						head := r.value[:strings.LastIndex(r.value, ":")+1]
+						empty = "'" + strings.ReplaceAll(head, "'", "''") + NilGUID + "'"
+					}
+					if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = %s WHERE ctid = $1::tid`, qualified, ident, empty), r.ctid); err != nil {
+						return nil, err
+					}
+					counts["set empty"]++
+				default:
+					return nil, fmt.Errorf("%w: %s.%s holds the key %q, which names an object that does not exist, and the list says %q", ErrNumberLeft, qualified, c.Column, r.value, c.OnDeleted)
+				}
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
+			}
+			if next == r.value {
+				continue
+			}
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE ctid = $2::tid`, qualified, ident), next, r.ctid); err != nil {
+				return nil, err
+			}
+			counts["keys rewritten"]++
+		}
 	}
-	return counts, nil
 }
 
-// requireNullable refuses to set a NOT NULL column empty. The list should say
-// remove-row for such a column; a clear error is better than a failed UPDATE
-// in the middle of a unit.
-func requireNullable(ctx context.Context, tx pgx.Tx, qualified, column string) error {
+// emptyText is the SQL value that "no object" has in a text column: NULL, or
+// the empty GUID where the column cannot be NULL (the number 0 of a column of
+// numbers becomes the empty GUID in the same way).
+func emptyText(ctx context.Context, tx pgx.Tx, qualified, column string) (string, error) {
 	var notNull bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT attnotnull FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), false)`,
 		qualified, column).Scan(&notNull); err != nil {
-		return err
+		return "", err
 	}
 	if notNull {
-		return fmt.Errorf("%w: %s.%s is NOT NULL, so a key that names no object cannot be set empty; the list should say remove-row", ErrNumberLeft, qualified, column)
+		return "'" + NilGUID + "'", nil
 	}
-	return nil
+	return "NULL", nil
 }

@@ -70,7 +70,7 @@ import (
 // the browser can replace the row it holds without a second read.
 func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -116,7 +116,7 @@ func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request
 	}
 
 	snapshot, ok := configurationAdmissionSnapshot(
-		c.ID, c.UUID, pID, c.Name, c.Type, c.Section, c.Data, c.AuthorID,
+		c.ID, pID, c.Name, c.Type, c.Section, c.Data, c.AuthorID,
 	)
 	if !ok {
 		// configurationAdmissionSnapshot refuses an id or a project id outside
@@ -145,20 +145,20 @@ func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request
 func (h *Handler) readConfigurationForRevalidation(
 	ctx context.Context,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (Configuration, bool, error) {
 	query := fmt.Sprintf(`
-		SELECT id, COALESCE(uuid::text, ''), project_id, COALESCE(label, ''), elitea_title, type, section,
+		SELECT id, project_id, COALESCE(label, ''), elitea_title, type, section,
 			data, meta, shared, status_ok, COALESCE(status_logs, ''), source, author_id,
 			created_at, updated_at
-		FROM %s.configuration WHERE %s = $1
-	`, schema, configurationIDColumn(configID))
+		FROM %s.configuration WHERE id = $1
+	`, schema)
 
 	var c Configuration
 	var data, meta []byte
 	var createdAt, updatedAt *time.Time
 	if err := h.pool.QueryRow(ctx, query, configID).Scan(
-		&c.ID, &c.UUID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
+		&c.ID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
 		&data, &meta, &c.Shared, &c.StatusOK, &c.StatusLogs, &c.Source, &c.AuthorID,
 		&createdAt, &updatedAt,
 	); err != nil {
@@ -167,12 +167,15 @@ func (h *Handler) readConfigurationForRevalidation(
 		}
 		return Configuration{}, false, err
 	}
+	c.UUID = c.ID
 	if err := json.Unmarshal(data, &c.Data); err != nil {
 		return Configuration{}, false, err
 	}
+	c.UUID = c.ID
 	if err := json.Unmarshal(meta, &c.Meta); err != nil {
 		return Configuration{}, false, err
 	}
+	c.UUID = c.ID
 	if createdAt != nil {
 		c.CreatedAt = createdAt.Format(time.RFC3339)
 	}

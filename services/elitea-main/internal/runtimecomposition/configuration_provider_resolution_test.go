@@ -21,7 +21,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
 		if projectID != objectids.ProjectIDFromTestNumber(7) || data["api_key"] != "{{secret.key}}" {
-			t.Fatalf("project=%d data=%#v", projectID, data)
+			t.Fatalf("project=%s data=%#v", projectID, data)
 		}
 		return map[string]any{
 			"api_key": "resolved-root",
@@ -35,7 +35,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 		request configurationapp.CurrentExpansionRequest,
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "expand")
-		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret || request.UserID == nil || *request.UserID != 13 ||
+		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret || request.UserID == nil || *request.UserID != objectids.UserIDFromTestNumber(13) ||
 			request.Payload["api_key"] != "resolved-root" {
 			t.Fatalf("request=%#v", request)
 		}
@@ -53,9 +53,9 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 	if err != nil {
 		t.Fatal(err)
 	}
-	authorID := int32(13)
+	authorID := objectids.UserIDFromTestNumber(13)
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{
-		UUID: "model-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "llm_model", AuthorID: &authorID,
+		ID: objectids.ConfigurationIDFromTestNumber(21), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "llm_model", AuthorID: &authorID,
 		Data: map[string]any{
 			"api_key": "{{secret.key}}",
 			"ai_credentials": map[string]any{
@@ -67,7 +67,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 		context.Background(),
 		configurationapp.CurrentProviderConfigurationResolution{
 			EffectID: "event-1:provider:resolve", Revision: 4, ProjectID: objectids.ProjectIDFromTestNumber(7),
-			ConfigurationUUID: "model-uuid", Section: "llm", Configuration: snapshot,
+			ConfigurationUUID: objectids.ConfigurationIDFromTestNumber(21).String(), Section: "llm", Configuration: snapshot,
 		},
 	); err != nil {
 		t.Fatal(err)
@@ -137,9 +137,9 @@ func TestCurrentProviderConfigurationResolutionRedactsDependenciesAndPreservesCa
 			err = resolution.ResolveCurrentProviderConfiguration(
 				context.Background(),
 				configurationapp.CurrentProviderConfigurationResolution{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationUUID: "uuid", Section: "ai_credentials",
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationUUID: objectids.ConfigurationIDFromTestNumber(22).String(), Section: "ai_credentials",
 					Configuration: configurationapp.CurrentConfigurationLifecycleSnapshot{
-						UUID: "uuid", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "open_ai", Data: map[string]any{},
+						ID: objectids.ConfigurationIDFromTestNumber(22), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "open_ai", Data: map[string]any{},
 					},
 				},
 			)

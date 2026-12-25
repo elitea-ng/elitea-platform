@@ -105,10 +105,11 @@ package middleware
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -373,7 +374,7 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		// the account's current email from the id. A token with no owning
 		// user is named by its token id, never by an address.
 		if id, resolved := user.OwningUserID(); resolved {
-			event.UserID = &id
+			event.UserGUID = &id
 		} else if user.TokenID != "" {
 			event.ActorLabel = "token:" + user.TokenID
 		} else if user.AuthType != "" {
@@ -417,7 +418,7 @@ func ApplyAnnotation(event *audit.Event, annotation audit.Annotation, status int
 	// A non-user actor (a SCIM client) fills actor_label only when no
 	// user principal named the row. A user id is never replaced by a
 	// label.
-	if annotation.Actor != "" && event.UserID == nil && event.ActorLabel == "" {
+	if annotation.Actor != "" && event.UserGUID == nil && event.ActorLabel == "" {
 		event.ActorLabel = annotation.Actor
 		if !hasUser {
 			event.CredentialKind = annotation.ActorCredentialKind

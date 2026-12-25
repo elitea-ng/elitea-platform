@@ -333,7 +333,7 @@ describe('applyAutoSelectFormReset', () => {
       { isAutoSelect: true, section: 'credentials' },
       { type: 'github', settings: { github_configuration: null } },
       'settings.github_configuration',
-      { id: 7 },
+      { id: '00000007-0000-4000-8001-000000000000' },
       onResetForm,
     );
     expect(onResetForm).not.toHaveBeenCalled();
@@ -346,10 +346,10 @@ describe('applyAutoSelectFormReset', () => {
       { isAutoSelect: true, section: 'embedding' },
       { type: 'github', settings: { embedding_model: null } },
       'settings.embedding_model',
-      { id: 9 },
+      { id: '00000009-0000-4000-8001-000000000000' },
       onResetForm,
     );
-    expect(onResetForm).toHaveBeenCalledWith({ type: 'github', settings: { embedding_model: { id: 9 } } });
+    expect(onResetForm).toHaveBeenCalledWith({ type: 'github', settings: { embedding_model: { id: '00000009-0000-4000-8001-000000000000' } } });
   });
 });
 

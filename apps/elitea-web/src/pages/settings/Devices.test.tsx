@@ -136,7 +136,7 @@ describe('Settings › Devices', () => {
     expect(within(modelRow).getByText('Bills Team Alpha')).toBeVisible();
     // The name is the server's to give: without it only the id is shown.
     const hiddenRow = screen.getByTestId(`native-device-row-${hidden.id}`);
-    expect(within(hiddenRow).getByText('Bills project 00000007-0000-4000-8001-000000000000')).toBeVisible();
+    expect(within(hiddenRow).getByText('Bills project 00000007…')).toBeVisible();
     expect(within(hiddenRow).queryByText(/Team Alpha/)).not.toBeInTheDocument();
     const projectRow = screen.getByTestId(`native-device-row-${project.id}`);
     expect(within(projectRow).getByText('Project MCP server')).toBeVisible();

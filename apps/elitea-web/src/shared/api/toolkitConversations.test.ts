@@ -35,8 +35,8 @@ describe('listToolkitConversations', () => {
         return HttpResponse.json({
           total: 2,
           rows: [
-            { id: 5, name: 'Routing', updated_at: '2026-12-17T10:00:00Z', meta: { chat_key: 'k-5', wiki_chat_key: 'other' } },
-            { id: 4, name: 7, meta: {} },
+            { id: '00000005-0000-4000-8001-000000000000', name: 'Routing', updated_at: '2026-12-17T10:00:00Z', meta: { chat_key: 'k-5', wiki_chat_key: 'other' } },
+            { id: '00000004-0000-4000-8001-000000000000', name: 7, meta: {} },
           ],
         });
       }),
@@ -50,8 +50,8 @@ describe('listToolkitConversations', () => {
       mine: 'true',
     });
     expect(rows).toEqual([
-      { id: '5', name: 'Routing', updatedAt: '2026-12-17T10:00:00Z', chatKey: 'k-5' },
-      { id: '4', name: '', updatedAt: undefined, chatKey: undefined },
+      { id: '00000005-0000-4000-8001-000000000000', name: 'Routing', updatedAt: '2026-12-17T10:00:00Z', chatKey: 'k-5' },
+      { id: '00000004-0000-4000-8001-000000000000', name: '', updatedAt: undefined, chatKey: undefined },
     ]);
   });
 });
@@ -64,7 +64,7 @@ describe('loadStoredGroups', () => {
         query = new URL(request.url).searchParams;
         return HttpResponse.json({
           message_groups: [
-            { reply_to_id: 1, meta: { capability: 'ask' }, message_items: [{ item_type: 'text_message', item_details: { content: 'answer' } }] },
+            { reply_to_id: '00000001-0000-4000-8001-000000000000', meta: { capability: 'ask' }, message_items: [{ item_type: 'text_message', item_details: { content: 'answer' } }] },
             { message_items: [{ item_type: 'attachment' }, { item_type: 'text_message', item_details: { content: 'question' } }] },
           ],
         });

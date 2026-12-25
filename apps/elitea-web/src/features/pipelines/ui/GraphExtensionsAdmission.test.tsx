@@ -69,7 +69,7 @@ describe('SplitOut and Aggregate are admitted by default', () => {
           type: 'http',
           revision: 2,
           operation: 'fx_reference.rates',
-          configuration_id: 7,
+          configuration_id: '00000007-0000-4000-8001-000000000000',
           request: { path: { run_id: { from: 'missing_var' } } },
           response: { mode: 'empty' },
           output: ['fx'],

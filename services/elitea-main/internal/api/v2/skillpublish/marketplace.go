@@ -21,7 +21,7 @@ type listingWrite struct {
 	twinSkill                 objectids.SkillID
 	publicVersion             objectids.SkillVersionID
 	versionName, releaseNotes string
-	publisher                 int64
+	publisher                 objectids.UserID
 	activeCategories          []string
 	category                  string
 }

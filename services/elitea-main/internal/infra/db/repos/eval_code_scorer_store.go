@@ -50,7 +50,7 @@ func NewEvalCodeScorerStore(pool *pgxpool.Pool) (*EvalCodeScorerStore, error) {
 // advisory lock per project makes concurrent first uses create one
 // application.
 func (s *EvalCodeScorerStore) EnsureScorer(
-	ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string,
+	ctx context.Context, projectID objectids.ProjectID, authorID objectids.UserID, versionName, instructions string,
 ) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {

@@ -50,7 +50,7 @@ func TestJobValidateRejectsAnUnknownTriggerOrigin(t *testing.T) {
 
 	job := Job{
 		ID: "e", CommandID: "c", TenantID: "1", ResourceProjectID: "1",
-		ProjectionProjectID: "1", ActorID: "1", CapabilityID: AgentApplicationCapability,
+		ProjectionProjectID: "1", ActorID: "00000000-0000-0000-0000-000000000001", CapabilityID: AgentApplicationCapability,
 		Generation: 1, State: JobPending, CreatedAt: time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC),
 	}
 	if err := job.Validate(); err != nil {

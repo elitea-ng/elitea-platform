@@ -19,7 +19,7 @@ import (
 type mintCredentialValidator struct{}
 
 func (mintCredentialValidator) ValidateToken(_ context.Context, token string) (auth.User, error) {
-	user := auth.User{ID: "7", UserID: "7", TokenID: "70", Email: "mint@example.test", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", Email: "mint@example.test", AuthType: "token"}
 	if strings.HasPrefix(token, "elnat_") {
 		user.NativeClientID = "ai.elitea.desktop"
 	}

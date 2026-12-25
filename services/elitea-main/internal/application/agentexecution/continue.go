@@ -9,7 +9,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +46,7 @@ const (
 
 type CurrentContinuationResolveRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ConversationUUID  string
 	ResponseMessageID string
 	Kind              CurrentContinuationKind
@@ -59,7 +58,7 @@ func (request CurrentContinuationResolveRequest) Validate() error {
 	if request.StaticTools && request.normalizedKind() != CurrentContinuationStatic {
 		return ErrInvalidCurrentAgentStart
 	}
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -92,7 +91,7 @@ func (request CurrentContinuationResolveRequest) normalizedKind() CurrentContinu
 type CurrentContinuationTarget struct {
 	ContinuationKind      CurrentContinuationKind
 	Kind                  CurrentRegenerationKind
-	TargetParticipantID   int64
+	TargetParticipantID   objectids.ParticipantID
 	QuestionID            string
 	UserInput             string
 	ThreadID              string
@@ -155,7 +154,7 @@ func (target CurrentContinuationTarget) Validate() error {
 		kind = CurrentContinuationHITL
 	}
 	if (target.Kind != CurrentRegenerationApplication && target.Kind != CurrentRegenerationAdhoc) ||
-		target.TargetParticipantID <= 0 || !validUUID(target.QuestionID) ||
+		target.TargetParticipantID.IsZero() || !validUUID(target.QuestionID) ||
 		!validCurrentAgentText(target.UserInput, maxCurrentAgentUserInputBytes) ||
 		target.ThreadID == "" || len(target.ThreadID) > 256 || strings.ContainsRune(target.ThreadID, '\x00') ||
 		!validStoredUUID(target.ExecutionGeneration) ||
@@ -256,7 +255,7 @@ type CurrentContinuationRequest struct {
 	StaticInputText    string
 	StaticDecisions    []CurrentStaticLeafDecision
 	ProjectID          objectids.ProjectID
-	ActorUserID        int64
+	ActorUserID        objectids.UserID
 	ConversationUUID   string
 	ResponseMessageID  string
 	ThreadID           string
@@ -283,7 +282,7 @@ type CurrentContinuationRequest struct {
 
 func (request CurrentContinuationRequest) Validate() error {
 	kind := request.normalizedKind()
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || !request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.ResponseMessageID) ||
 		len(request.Value) > maxCurrentHITLValueBytes ||
 		strings.ContainsRune(request.Value, '\x00') ||
@@ -470,9 +469,9 @@ func (request CurrentContinuationRequest) normalizedKind() CurrentContinuationKi
 // atomically consuming the exact pending card set and resuming the response.
 type CurrentContinueTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	Kind                 CurrentRegenerationKind
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -516,7 +515,7 @@ func (turn CurrentContinueTurn) ProjectionResponseID() string {
 }
 
 func (turn CurrentContinueTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validStoredUUID(turn.ExecutionGeneration) ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') {
@@ -680,9 +679,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 		targetKind = CurrentContinuationHITL
 	}
 	if err := target.Validate(); err != nil || targetKind != request.normalizedKind() ||
-		(request.ThreadID != "" && request.ThreadID != target.ThreadID) ||
-		request.ActorUserID > math.MaxInt32 ||
-		target.TargetParticipantID > math.MaxInt32 {
+		(request.ThreadID != "" && request.ThreadID != target.ThreadID) {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
 	var decisions []CurrentHITLDecision
@@ -708,7 +705,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 		return CurrentApplicationStartOutcome{}, err
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	idempotencyKey := currentContinuationIdempotencyKey(
 		request.ResponseMessageID,
 		input.HitlDecisions,
@@ -825,8 +822,8 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		return service.currentStaticContinuationInput(ctx, request, target)
 	}
 	projectID := request.ProjectID
-	actorUserID, actorUserIDValid := currentContinuationDatabaseID(request.ActorUserID)
-	if !projectID.Valid() || !actorUserIDValid {
+	actorUserID := request.ActorUserID
+	if !projectID.Valid() || !actorUserID.Valid() {
 		return nil, nil, "", ErrUnsupportedCurrentAgentStart
 	}
 	policy, err := service.loadContinuationContext(ctx, request, target)
@@ -1073,13 +1070,6 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		turn.HITLDecisions = bytes.Clone(encodedDecisions)
 	}
 	return input, turn, capabilityID, nil
-}
-
-func currentContinuationDatabaseID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }
 
 func currentRootHITLAction(action string) bool {

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SkillPackageFile = zod
   .object({
-    id: zod.int().optional(),
+    id: zod.uuid().optional(),
     path: zod
       .string()
       .describe(

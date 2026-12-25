@@ -63,7 +63,7 @@ func idColumns() ([]idColumn, error) {
 // project scope in every schema p_<32 hex digits>. A column that is a uuid
 // already, or is not there, is left alone. Keys and checks on a moving column
 // are dropped first and its default goes (a number sequence has no meaning for a
-// GUID); the column is retyped with every value NULL, so the table must be
+// GUID; the id of an object gets gen_random_uuid()); the column is retyped with every value NULL, so the table must be
 // empty.
 func RetypeIDColumns(ctx context.Context, pool *pgxpool.Pool) error {
 	list, err := idColumns()
@@ -154,9 +154,13 @@ func retype(ctx context.Context, pool *pgxpool.Pool, table string, c idColumn) e
 		target = "uuid[]"
 	}
 	statements := append(drops,
-		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",
+		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING NULL")
+	if c.Column == "id" && target == "uuid" {
+		// The id of the object itself: the switch gives it a new default.
+		statements = append(statements, "ALTER TABLE "+table+" ALTER COLUMN id SET DEFAULT gen_random_uuid()")
+	}
 	for _, sql := range statements {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			return fmt.Errorf("%s: %w", sql, err)

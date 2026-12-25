@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -49,10 +50,11 @@ func newRequestDatabase(t *testing.T) *pgxpool.Pool {
 
 // seedAccount is an account with the administration roles and a live
 // browser session; it answers the account and the session's reference.
-func seedAccount(t *testing.T, pool *pgxpool.Pool, roles ...string) (int64, int64) {
+func seedAccount(t *testing.T, pool *pgxpool.Pool, roles ...string) (objectids.UserID, int64) {
 	t.Helper()
 	ctx := t.Context()
-	var id, ref int64
+	var ref int64
+	var id objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Request test') RETURNING id`,
 		"request-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
 		t.Fatal(err)
@@ -96,7 +98,7 @@ func (l *ledgerHarness) router(t *testing.T) http.Handler {
 	return r
 }
 
-func sessionOf(id, ref int64) auth.User {
+func sessionOf(id objectids.UserID, ref int64) auth.User {
 	return auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: ref}
 }
 
@@ -106,7 +108,7 @@ type routeView struct {
 	Path     string `json:"path"`
 	Level    string `json:"level"`
 	Approver *struct {
-		ID int64 `json:"id"`
+		ID objectids.UserID `json:"id"`
 	} `json:"approver"`
 }
 
@@ -119,10 +121,10 @@ func decodeView(t *testing.T, body []byte) routeView {
 	return view
 }
 
-func storedRow(t *testing.T, pool *pgxpool.Pool, id string) (path, decision, level string, approver int64) {
+func storedRow(t *testing.T, pool *pgxpool.Pool, id string) (path, decision, level string, approver objectids.UserID) {
 	t.Helper()
 	if err := pool.QueryRow(t.Context(), `
-SELECT path, COALESCE(decision, ''), COALESCE(level, ''), COALESCE(approver_user_id, 0)
+SELECT path, COALESCE(decision, ''), COALESCE(level, ''), COALESCE(approver_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_auth.admin_elevations WHERE id = $1::uuid`, id).Scan(&path, &decision, &level, &approver); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +165,7 @@ func TestTheRequestRoutesOnPostgreSQL(t *testing.T) {
 	superAdmin, superRef := seedAccount(t, pool, registry.RoleSuperAdmin)
 	seedAccount(t, pool, registry.RoleSecurityAuditor)
 
-	for approverID, want := range map[int64]struct {
+	for approverID, want := range map[objectids.UserID]struct {
 		ref   int64
 		level string
 	}{admin: {adminRef, registry.ElevationLevelAdmin}, superAdmin: {superRef, registry.ElevationLevelSuperAdmin}} {
@@ -173,7 +175,7 @@ func TestTheRequestRoutesOnPostgreSQL(t *testing.T) {
 			t.Fatalf("request: %d %s", rec.Code, rec.Body)
 		}
 		requested := decodeView(t, rec.Body.Bytes())
-		var recipients []int64
+		var recipients []objectids.UserID
 		rows, err := pool.Query(t.Context(), `
 SELECT recipient_user_id FROM elitea_auth.admin_access_notices
 WHERE elevation_id = $1::uuid AND kind = 'request' ORDER BY recipient_user_id`, requested.ID)
@@ -181,15 +183,15 @@ WHERE elevation_id = $1::uuid AND kind = 'request' ORDER BY recipient_user_id`, 
 			t.Fatal(err)
 		}
 		for rows.Next() {
-			var id int64
+			var id objectids.UserID
 			if err := rows.Scan(&id); err != nil {
 				t.Fatal(err)
 			}
 			recipients = append(recipients, id)
 		}
 		rows.Close()
-		wantRecipients := []int64{admin, superAdmin}
-		slices.Sort(wantRecipients)
+		wantRecipients := []objectids.UserID{admin, superAdmin}
+		slices.SortFunc(wantRecipients, objectids.UserID.Compare)
 		if !slices.Equal(recipients, wantRecipients) {
 			t.Fatalf("request notices to %v, want %v (every approver but the requester)", recipients, wantRecipients)
 		}
@@ -199,15 +201,15 @@ WHERE elevation_id = $1::uuid AND kind = 'request' ORDER BY recipient_user_id`, 
 
 		rec = call(t, h, sessionOf(approverID, want.ref), http.MethodPost, approvePath(uuid.MustParse(requested.ID)), ``)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("approve by %d: %d %s", approverID, rec.Code, rec.Body)
+			t.Fatalf("approve by %s: %d %s", approverID, rec.Code, rec.Body)
 		}
 		if view := decodeView(t, rec.Body.Bytes()); view.Level != want.level || view.State != registry.ElevationStateApproved ||
 			view.Approver == nil || view.Approver.ID != approverID {
-			t.Fatalf("approved by %d = %s, want level %s", approverID, rec.Body, want.level)
+			t.Fatalf("approved by %s = %s, want level %s", approverID, rec.Body, want.level)
 		}
 		if _, decision, level, approver := storedRow(t, pool, requested.ID); decision != registry.ElevationDecisionApproved ||
 			level != want.level || approver != approverID {
-			t.Fatalf("stored decision %s level %s approver %d", decision, level, approver)
+			t.Fatalf("stored decision %s level %s approver %s", decision, level, approver)
 		}
 	}
 }
@@ -237,7 +239,7 @@ func TestApprovalOffTakesEffectAfterItsDelay(t *testing.T) {
 	var notices int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM elitea_auth.admin_access_notices WHERE elevation_id = $1::uuid`,
 		during.ID).Scan(&notices); err != nil || notices != 1 {
-		t.Fatalf("during the delay %d request notices (%v), want 1 (the approver %d)", notices, err, approver)
+		t.Fatalf("during the delay %d request notices (%v), want 1 (the approver %s)", notices, err, approver)
 	}
 
 	l.now = settings.ApprovalOffEffectiveFrom.Add(time.Minute)
@@ -249,8 +251,8 @@ func TestApprovalOffTakesEffectAfterItsDelay(t *testing.T) {
 	self := decodeView(t, rec.Body.Bytes())
 	path, decision, level, approverID := storedRow(t, pool, self.ID)
 	if path != registry.ElevationPathSelf || decision != registry.ElevationDecisionApproved ||
-		level != registry.ElevationLevelAdmin || approverID != 0 || self.Approver != nil {
-		t.Fatalf("after the delay: path %s decision %s level %s approver %d", path, decision, level, approverID)
+		level != registry.ElevationLevelAdmin || approverID != (objectids.UserID{}) || self.Approver != nil {
+		t.Fatalf("after the delay: path %s decision %s level %s approver %s", path, decision, level, approverID)
 	}
 	events := routeEvents(t, pool, self.ID)
 	if len(events) != 2 || !strings.Contains(events[1], `"approved"`) ||

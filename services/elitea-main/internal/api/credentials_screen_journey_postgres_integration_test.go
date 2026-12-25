@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,7 +61,7 @@ const credentialJourneyDatabaseURL = "ELITEA_TEST_DATABASE_URL"
 const credentialJourneyDeadline = 120 * time.Second
 
 // The caller: a member of project 1 and of no other project.
-const credentialJourneyUserID = 4964
+var credentialJourneyUserID = objectids.UserIDFromTestNumber(4964)
 
 func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing.T) {
 	pool := newCredentialJourneyPool(t)
@@ -261,7 +262,7 @@ func assertNoPlaintextInStoredRow(t *testing.T, pool *pgxpool.Pool, configuratio
 
 	var stored string
 	if err := pool.QueryRow(ctx,
-		`SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE uuid::text = $1 OR id::text = $1`,
+		`SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE id = $1::uuid`,
 		configurationID).Scan(&stored); err != nil {
 		t.Fatalf("read the stored configuration row: %v", err)
 	}
@@ -329,8 +330,8 @@ func (credentialJourneyValidator) ValidateToken(_ context.Context, token string)
 		return auth.User{}, fmt.Errorf("credential journey validator: unexpected token %q", token)
 	}
 	return auth.User{
-		ID:     fmt.Sprint(credentialJourneyUserID),
-		UserID: fmt.Sprint(credentialJourneyUserID),
+		ID:     credentialJourneyUserID.String(),
+		UserID: credentialJourneyUserID.String(),
 		Email:  "journey-member@test.local",
 	}, nil
 }
@@ -393,7 +394,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'editor')
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatalf("seed the project role: %v", err)
 	}
-	var editorRoleID int
+	var editorRoleID objectids.RoleID
 	if err := pool.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'editor'`,
 	).Scan(&editorRoleID); err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -57,7 +58,7 @@ func TestNewPostgresResolverWithNilPoolFailsClosed(t *testing.T) {
 	resolver := NewPostgresResolver(nil)
 	if _, err := resolver.ResolvePermissions(
 		context.Background(),
-		auth.User{ID: "1", UserID: "1", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "token"},
 		auth.PermissionModeDefault,
 		"00000000-0000-0000-0000-000000000007",
 	); !errors.Is(err, ErrPermissionDenied) {
@@ -75,19 +76,19 @@ func TestPostgresResolverRejectsIncompleteCachedTokenBeforeLookup(t *testing.T) 
 	}{
 		{
 			name:      "ID-only stale cache with numeric collision",
-			principal: auth.User{ID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "owner ID without token ID",
-			principal: auth.User{ID: "42", UserID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "token ID without owner ID",
-			principal: auth.User{ID: "42", TokenID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "typed token ID without auth type or owner ID",
-			principal: auth.User{ID: "42", TokenID: "42"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String()},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -163,42 +164,42 @@ func TestPostgresResolverLegacyCompatibility(t *testing.T) {
 
 	if _, err := tx.Exec(ctx, `
 CREATE SCHEMA centry;
-CREATE TABLE public.auth_core__user (id bigint PRIMARY KEY, suspended boolean NOT NULL, last_login timestamp without time zone);
-CREATE TABLE public.auth_core__token (id bigint PRIMARY KEY, user_id bigint NOT NULL, expires timestamp without time zone);
-CREATE TABLE public.auth_core__role (id bigint PRIMARY KEY, name text NOT NULL, mode text NOT NULL);
-CREATE TABLE public.auth_core__role_permission (id bigint PRIMARY KEY, role_id bigint NOT NULL, permission text NOT NULL);
-CREATE TABLE public.auth_core__user_role (id bigint PRIMARY KEY, user_id bigint NOT NULL, role_id bigint NOT NULL);
-CREATE TABLE public.auth_core__project_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
-CREATE TABLE public.auth_core__project_role_permission (id bigint PRIMARY KEY, project_id uuid NOT NULL, role_id bigint NOT NULL, permission text NOT NULL);
-CREATE TABLE public.auth_core__project_user_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, user_id bigint NOT NULL, role_id bigint NOT NULL);
+CREATE TABLE public.auth_core__user (id uuid PRIMARY KEY, suspended boolean NOT NULL, last_login timestamp without time zone);
+CREATE TABLE public.auth_core__token (id uuid PRIMARY KEY, user_id uuid NOT NULL, expires timestamp without time zone);
+CREATE TABLE public.auth_core__role (id uuid PRIMARY KEY, name text NOT NULL, mode text NOT NULL);
+CREATE TABLE public.auth_core__role_permission (id bigint PRIMARY KEY, role_id uuid NOT NULL, permission text NOT NULL);
+CREATE TABLE public.auth_core__user_role (id bigint PRIMARY KEY, user_id uuid NOT NULL, role_id uuid NOT NULL);
+CREATE TABLE public.auth_core__project_role (id uuid PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
+CREATE TABLE public.auth_core__project_role_permission (id bigint PRIMARY KEY, project_id uuid NOT NULL, role_id uuid NOT NULL, permission text NOT NULL);
+CREATE TABLE public.auth_core__project_user_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL);
 CREATE TABLE centry.project (id uuid PRIMARY KEY, suspended boolean NOT NULL);
 
-INSERT INTO public.auth_core__user (id, suspended) VALUES (1, false), (2, true);
+INSERT INTO public.auth_core__user (id, suspended) VALUES ('00000000-0000-0000-0000-000000000001', false), ('00000000-0000-0000-0000-000000000002', true);
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
-    (100, 1, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
-    (101, 1, (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'),
-    (102, 2, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
+    ('00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000001', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000002', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (10, 'editor', 'default'),
-    (11, 'admin', 'administration'),
-    (12, 'editor', 'developer');
+    ('00000000-0000-0000-0000-000000000010', 'editor', 'default'),
+    ('00000000-0000-0000-0000-000000000011', 'admin', 'administration'),
+    ('00000000-0000-0000-0000-000000000012', 'editor', 'developer');
 INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
-    (20, 10, 'fallback.details'),
-    (21, 10, 'fallback.list'),
-    (22, 11, 'central.administration'),
-    (23, 12, 'central.developer');
+    (20, '00000000-0000-0000-0000-000000000010', 'fallback.details'),
+    (21, '00000000-0000-0000-0000-000000000010', 'fallback.list'),
+    (22, '00000000-0000-0000-0000-000000000011', 'central.administration'),
+    (23, '00000000-0000-0000-0000-000000000012', 'central.developer');
 INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
-    (30, 1, 11),
-    (31, 1, 12);
+    (30, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011'),
+    (31, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000012');
 INSERT INTO centry.project (id, suspended) VALUES ('00000000-0000-0000-0000-000000000007', false), ('00000000-0000-0000-0000-000000000008', true);
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (40, '00000000-0000-0000-0000-000000000007', 'editor'),
-    (41, '00000000-0000-0000-0000-000000000008', 'editor');
+    ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000007', 'editor'),
+    ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000008', 'editor');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (50, '00000000-0000-0000-0000-000000000007', 1, 40),
-    (51, '00000000-0000-0000-0000-000000000008', 1, 41);
+    (50, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000040'),
+    (51, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041');
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
-    (60, '00000000-0000-0000-0000-000000000007', 40, 'project.override');`); err != nil {
+    (60, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000040', 'project.override');`); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbtest.ApplyPATSecretHash(ctx, tx); err != nil {
@@ -206,7 +207,7 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	}
 
 	resolver := &PostgresResolver{store: tx}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"project.override"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"project.override"})
 
 	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
@@ -214,31 +215,31 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	if _, err := tx.Exec(ctx, `SET LOCAL TIME ZONE 'Pacific/Honolulu'`); err != nil {
 		t.Fatal(err)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
-	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
 	var lastLogin *time.Time
-	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = 1`).Scan(&lastLogin); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = '00000000-0000-0000-0000-000000000001'`).Scan(&lastLogin); err != nil {
 		t.Fatal(err)
 	}
 	if lastLogin == nil || lastLogin.UTC().Format("2006-01-02") != time.Now().UTC().Format("2006-01-02") {
 		t.Fatalf("token permission lookup last_login = %v, want current UTC day", lastLogin)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", 1, []string{"central.administration"})
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDeveloper, "", 1, []string{"central.developer"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", objectids.UserIDFromTestNumber(1), []string{"central.administration"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, auth.PermissionModeDeveloper, "", objectids.UserIDFromTestNumber(1), []string{"central.developer"})
 
 	for _, test := range []struct {
 		principal auth.User
 		projectID string
 	}{
-		{principal: auth.User{ID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "1", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "1", TokenID: "101", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "2", UserID: "2", TokenID: "102", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "2", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "999", TokenID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "999", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000008"},
-		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "999"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(101).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), TokenID: objectids.TokenIDFromTestNumber(102).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(2).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(999).String(), TokenID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(999).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000008"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, projectID: "999"},
 	} {
 		if _, err := resolver.ResolvePermissions(ctx, test.principal, auth.PermissionModeDefault, test.projectID); !errors.Is(err, ErrPermissionDenied) {
 			t.Fatalf("principal=%+v project=%q error=%v, want permission denied", test.principal, test.projectID, err)
@@ -252,7 +253,7 @@ func assertResolution(
 	principal auth.User,
 	mode string,
 	projectID string,
-	wantUserID int64,
+	wantUserID objectids.UserID,
 	wantPermissions []string,
 ) {
 	t.Helper()
@@ -261,6 +262,6 @@ func assertResolution(
 		t.Fatal(err)
 	}
 	if resolution.UserID != wantUserID || !reflect.DeepEqual(resolution.Permissions, wantPermissions) {
-		t.Fatalf("resolution = %+v, want user=%d permissions=%v", resolution, wantUserID, wantPermissions)
+		t.Fatalf("resolution = %+v, want user=%s permissions=%v", resolution, wantUserID, wantPermissions)
 	}
 }

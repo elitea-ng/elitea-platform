@@ -47,6 +47,7 @@ import (
 
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
@@ -67,7 +68,7 @@ type TokenValidator interface {
 // CallbackFacts reads what makes a token a live callback token
 // (*repos.CallbackTokenGrants).
 type CallbackFacts interface {
-	Facts(ctx context.Context, tokenID int64) (repos.CallbackTokenFacts, error)
+	Facts(ctx context.Context, tokenID objectids.TokenID) (repos.CallbackTokenFacts, error)
 }
 
 // ClaimTokenFacts reads a live worker claim token by its hash
@@ -250,13 +251,13 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 		}
 		sources = append(sources, source)
 	}
-	if !facts.ProjectID.Valid() || facts.ActorID <= 0 || len(sources) == 0 {
+	if !facts.ProjectID.Valid() || !facts.ActorID.Valid() || len(sources) == 0 {
 		return inactive, nil
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
 		ProjectId:      facts.ProjectID.String(),
-		Principal:      "user:" + strconv.FormatInt(facts.ActorID, 10),
+		Principal:      userref.Ref(facts.ActorID),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
 		AllowedSources: sources,
@@ -291,12 +292,12 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 		user.TokenProjectActive == nil || !*user.TokenProjectActive {
 		return inactive, nil
 	}
-	tokenID, err := strconv.ParseInt(user.TokenID, 10, 64)
-	if err != nil || tokenID <= 0 {
+	tokenID, err := objectids.ParseTokenID(user.TokenID)
+	if err != nil || !tokenID.Valid() {
 		return inactive, nil
 	}
-	userID, err := strconv.ParseInt(user.UserID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, err := objectids.ParseUserID(user.UserID)
+	if err != nil || !userID.Valid() {
 		return inactive, nil
 	}
 
@@ -319,7 +320,7 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
 		ProjectId:      facts.ProjectID.String(),
-		Principal:      "user:" + strconv.FormatInt(userID, 10),
+		Principal:      userref.Ref(userID),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
 		AllowedSources: []vectorv1.Source{source},

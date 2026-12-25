@@ -90,7 +90,7 @@ describe('useChatBoxSkillsMenu', () => {
     const order: string[] = [];
     server.use(http.post('*/conversation_skills/prompt_lib/00000005-0000-4000-8001-000000000000/new-uuid', async ({ request }) => {
       order.push(JSON.stringify(await request.json()));
-      return HttpResponse.json({ id: 1, skill_id: '00000007-0000-4000-8001-000000000000' }, { status: 201 });
+      return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', skill_id: '00000007-0000-4000-8001-000000000000' }, { status: 201 });
     }));
     const newChat = { create: vi.fn(() => Promise.resolve({ id: '00000009-0000-4000-8001-000000000000', uuid: 'new-uuid' })), onCreated: vi.fn(() => { order.push('opened'); }) };
     const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinSkill: undefined, unpinSkill: undefined }), vi.fn(), newChat));

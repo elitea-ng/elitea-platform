@@ -244,17 +244,17 @@ func TestParseGrantSetRefusesWhatTheWorkerCouldNotRead(t *testing.T) {
 }
 
 func TestMakerChecker(t *testing.T) {
-	proposer := int64(7)
-	if err := CheckApprover(true, &proposer, 7); !errors.Is(err, ErrSelfApproval) {
+	proposer := objectids.UserIDFromTestNumber(7)
+	if err := CheckApprover(true, &proposer, objectids.UserIDFromTestNumber(7)); !errors.Is(err, ErrSelfApproval) {
 		t.Fatalf("governed self-approval: %v", err)
 	}
-	if err := CheckApprover(true, nil, 8); !errors.Is(err, ErrSelfApproval) {
+	if err := CheckApprover(true, nil, objectids.UserIDFromTestNumber(8)); !errors.Is(err, ErrSelfApproval) {
 		t.Fatalf("governed, no proposer: %v", err)
 	}
-	if err := CheckApprover(true, &proposer, 8); err != nil {
+	if err := CheckApprover(true, &proposer, objectids.UserIDFromTestNumber(8)); err != nil {
 		t.Fatalf("governed, a second person: %v", err)
 	}
-	if err := CheckApprover(false, &proposer, 7); err != nil {
+	if err := CheckApprover(false, &proposer, objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("outside governed an editor approves their own: %v", err)
 	}
 }

@@ -20,7 +20,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -71,7 +70,7 @@ type AttachmentCopy struct {
 // ForkRequest is one fork. NewUUID is the fork's conversation UUID, chosen
 // before the transaction so the attachment keys can be named.
 type ForkRequest struct {
-	// MessageID is the fork point (a message group's numeric id or UUID);
+	// MessageID is the fork point (the GUID of a message group);
 	// empty forks the whole conversation.
 	MessageID string
 	// Name is the fork's name, already validated; empty takes the default.
@@ -209,7 +208,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			payload["source"] = LocalWorkSource
 		}
 		if actor, err := chatauthority.Actor(r.Context()); err == nil {
-			payload["created_by"] = strconv.FormatInt(actor, 10)
+			payload["created_by"] = actor.String()
 		}
 		h.events.Emit(r.Context(), projectID, "conversation.created", payload)
 	}
@@ -279,7 +278,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 		retentionDays = *policyRetention
 	}
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
-	buckets := map[string]int64{}
+	buckets := map[string]objectids.BucketID{}
 	for _, item := range copies {
 		info, err := h.attachments.AttachmentObject(ctx, projectID, item.Bucket, item.From)
 		if errors.Is(err, storage.ErrNotFound) {
@@ -343,7 +342,7 @@ func conversationRow(ctx context.Context, pool *pgxpool.Pool, s, projectID strin
 	defer rows.Close()
 	result := []map[string]any{}
 	for rows.Next() {
-		row, _, _, err := scanConversationRow(rows, false)
+		row, _, err := scanConversationRow(rows, false)
 		if err != nil {
 			return nil, err
 		}
@@ -381,31 +380,12 @@ func forkedFrom(meta map[string]any) map[string]any {
 	}
 	out := map[string]any{"conversation_id": conversationID}
 	out["conversation_uuid"] = conversationID.String()
-	if messageID, ok := forkID(value["message_id"]); ok {
+	if messageID, ok := guidFrom[objectids.MessageID](value["message_id"]); ok {
 		out["message_id"] = messageID
-		if text, ok := value["message_uuid"].(string); ok && validUUID(text) {
-			out["message_uuid"] = text
-		}
+		out["message_uuid"] = messageID.String()
 	}
 	forkMarkerOptions(value, out)
 	return out
-}
-
-func forkID(value any) (int64, bool) {
-	switch v := value.(type) {
-	case float64:
-		if v >= 1 && v <= 1<<53 && v == float64(int64(v)) {
-			return int64(v), true
-		}
-	case int64:
-		return v, v > 0
-	case int:
-		return int64(v), v > 0
-	case json.Number:
-		n, err := v.Int64()
-		return n, err == nil && n > 0
-	}
-	return 0, false
 }
 
 // guidFrom reads a JSON id: the canonical text of a GUID.

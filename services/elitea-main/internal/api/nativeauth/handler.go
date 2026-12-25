@@ -29,6 +29,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -306,5 +307,13 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func int64Ptr(v int64) *int64 { return &v }
+
+// userPtr is the person of an audit row: nil for the zero id, which names nobody.
+func userPtr(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
 
 func int32Ptr(v int32) *int32 { return &v }

@@ -92,8 +92,8 @@ func TestAStopWhileWaitingEndsTheWait(t *testing.T) {
 	}
 }
 
-func TestTheWaitGrowsToTwoSecondsAndNoFurther(t *testing.T) {
-	want := []time.Duration{time.Second, 2 * time.Second, 2 * time.Second, 2 * time.Second}
+func TestTheWaitGrowsToFifteenSecondsAndNoFurther(t *testing.T) {
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, 15 * time.Second}
 	for i, w := range want {
 		if got := publicProjectBackoff(i + 1); got != w {
 			t.Errorf("attempt %d: %v, want %v", i+1, got, w)

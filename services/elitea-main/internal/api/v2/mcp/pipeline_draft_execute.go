@@ -46,7 +46,7 @@ func (h *Handler) executeGetPipelineDocs(actorPermissions []string, args map[str
 
 func (h *Handler) executeDraftPipelineInit(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
@@ -219,7 +219,7 @@ func canMutatePipelineDraft(actorPermissions []string, sess *PipelineDraftSessio
 
 func (h *Handler) executeAddOrUpdateNodes(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
@@ -514,7 +514,7 @@ func boundedStringsList(in []string, maxItems, maxRunes int) []string {
 	return out
 }
 
-func (h *Handler) verifyProjectToolkitExists(ctx context.Context, projectID objectids.ProjectID, actorID int64, tkName string) (bool, error) {
+func (h *Handler) verifyProjectToolkitExists(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, tkName string) (bool, error) {
 	rows, err := h.findToolkitsPage(ctx, projectID, actorID, tkName, maxLookupPageSize, 0, true)
 	if err != nil {
 		return false, err
@@ -546,7 +546,7 @@ func (h *Handler) verifyProjectToolkitExists(ctx context.Context, projectID obje
 	return false, nil
 }
 
-func (h *Handler) verifyProjectApplicationExists(ctx context.Context, projectID objectids.ProjectID, actorID int64, alias string) (bool, error) {
+func (h *Handler) verifyProjectApplicationExists(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, alias string) (bool, error) {
 	for _, entityType := range []string{"agent", "pipeline"} {
 		rows, err := h.findApplicationsPage(ctx, projectID, actorID, entityType, alias, maxLookupPageSize, 0, true)
 		if err != nil {
@@ -619,7 +619,7 @@ func normalizeLegacyKey(v string) string {
 
 func (h *Handler) executeConnectEdges(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
@@ -881,7 +881,7 @@ func computeFanoutOwnedMap(nodes []map[string]any) map[string]bool {
 
 func (h *Handler) executeValidatePipelineYAML(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
@@ -942,7 +942,7 @@ func (h *Handler) executeValidatePipelineYAML(
 
 func (h *Handler) executeSavePipeline(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
@@ -1149,7 +1149,7 @@ func (h *Handler) executeSavePipeline(
 		mutated         bool
 	)
 
-	actorStr := strconv.FormatInt(actorID, 10)
+	actorStr := actorID.String()
 	execCtx := auth.ContextWithUser(ctx, auth.User{ID: actorStr, UserID: actorStr})
 
 	switch mode {
@@ -1242,7 +1242,7 @@ func (h *Handler) executeSavePipeline(
 	if h.builderAudit != nil {
 		h.builderAudit.Record(ctx, audit.Event{
 			Timestamp:  time.Now().UTC(),
-			UserID:     audit.ID(actorID),
+			UserGUID:   audit.UserGUID(actorID),
 			ProjectID:  &projectID,
 			EventType:  audit.EventTypeAPI,
 			Action:     "builder_apply:pipeline:save_" + mode,
@@ -1306,7 +1306,7 @@ func (h *Handler) executeSavePipeline(
 
 func (h *Handler) linkPipelineReferencedAgents(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	savedAppID, savedVerID objectids.ObjectID,
 	nodes []map[string]any,
@@ -1430,7 +1430,7 @@ func (h *Handler) resolveProjectAgentVersionForLink(
 
 func (h *Handler) executeRunPipeline(
 	r *http.Request,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	actorPermissions []string,
 	args map[string]any,
 ) (internalApplicationExecution, error) {

@@ -54,7 +54,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	continuation := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: inFlightContinuationQuestion,
 		QuestionItemID: inFlightContinuationQuestionItem, ResponseMessageID: inFlightContinuationResponse,
@@ -73,7 +73,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	regenerateFirst := agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: regenCanvasResponse,
 	}
 
 	// 3. While the continuation streams, the regeneration of the first answer
@@ -85,7 +85,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 
 	// 4. The streaming answer itself is still the finalizing case, not this one.
 	_, err = startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: inFlightContinuationResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: inFlightContinuationResponse,
 	})
 	if !errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing) {
 		t.Fatalf("regeneration of the streaming answer: error=%v, want ErrCurrentAgentRegenerationStillFinalizing", err)

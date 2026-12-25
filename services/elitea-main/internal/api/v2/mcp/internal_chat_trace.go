@@ -23,7 +23,7 @@ const (
 
 type chatTraceStepQuery struct {
 	ConversationID objectids.ConversationID
-	MessageGroupID *int64
+	MessageGroupID *objectids.MessageID
 	Kind           string
 	Limit          int
 	Offset         int
@@ -89,7 +89,7 @@ SELECT %s
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS mg ON mg.id = trace.message_group_id
 WHERE %s
-ORDER BY trace.started_at ASC NULLS LAST, trace.id ASC
+ORDER BY trace.started_at ASC NULLS LAST, trace.seq ASC
 LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 
 	pgRows, err := r.pool.Query(ctx, stmt, args...)
@@ -101,8 +101,8 @@ LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 	rows := make([]map[string]any, 0)
 	for pgRows.Next() {
 		var (
-			id                int64
-			messageGroupID    int64
+			id                objectids.ObjectID
+			messageGroupID    objectids.MessageID
 			kind              string
 			toolName          *string
 			parentAgentName   *string
@@ -220,8 +220,13 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 		ConversationID: conversationID,
 		Limit:          maxChatTraceSteps,
 	}
-	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {
-		query.MessageGroupID = &mgID
+	// A message id that cannot be read is an error, never "every message".
+	if raw, given := args["message_group_id"]; given {
+		messageID, ok := objectids.Param[objectids.MessageID](scalarArgument(raw))
+		if !ok {
+			return internalNotificationBadRequest("invalid message_group_id")
+		}
+		query.MessageGroupID = &messageID
 	}
 	if kind, ok := args["kind"].(string); ok && kind != "" {
 		if kind != "tool_call" && kind != "thinking_step" {

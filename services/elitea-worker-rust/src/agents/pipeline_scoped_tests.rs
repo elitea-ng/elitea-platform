@@ -127,7 +127,7 @@ pub(crate) fn saved_runtime_for_project(
 
 pub(crate) fn reference(identity: Saved, kind: &str, alias: &str) -> Value {
     json!({"id":ToolkitId::from_test_number(u128::from(identity.0)).to_string(),"type":"application","name":alias,"toolkit_name":alias,
-        "description":"A saved application.","agent_type":kind,"author_id":11,
+        "description":"A saved application.","agent_type":kind,"author_id":"00000000-0000-0000-0000-000000000011",
         "settings":{"application_id":application_guid(identity.0),"application_version_id":version_guid(identity.1)},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})
 }
@@ -1169,11 +1169,11 @@ async fn the_ordinary_graph_scope_budget_admits_the_limit_and_refuses_one_more()
 /// The ad hoc reference shape, the only one that names a project.
 fn foreign_reference(identity: Saved, kind: &str, alias: &str) -> Value {
     json!({"id":null,"type":"application","name":alias,"toolkit_name":alias,
-        "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
+        "description":"A saved application.","author_id":"00000000-0000-0000-0000-000000000011","created_at":"2026-08-21T10:00:00Z",
         "settings":{"application_id":application_guid(identity.0),
             "application_version_id":version_guid(identity.1),
             "variables":[],"selected_tools":[]},
-        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":kind})
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":"00000000-0000-0000-0000-000000000007","agent_type":kind})
 }
 
 #[tokio::test(flavor = "current_thread")]

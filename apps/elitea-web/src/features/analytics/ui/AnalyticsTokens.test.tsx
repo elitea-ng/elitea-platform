@@ -46,7 +46,7 @@ const ESTIMATE: AnalyticsUsageEstimate = {
   ],
   by_user: [
     {
-      user_id: 7,
+      user_id: '00000007-0000-4000-8001-000000000000',
       email: 'admin@client.local',
       name: 'Client Admin',
       calls: 2,
@@ -159,7 +159,7 @@ describe('AnalyticsTokens', () => {
     });
     const { findByText } = renderTab();
 
-    expect(await findByText('User 7')).toBeVisible();
+    expect(await findByText('User 00000007…')).toBeVisible();
   });
 
   // The cache tiles the reference deployment shows are ABSENT here, and the tab

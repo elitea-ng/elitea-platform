@@ -36,7 +36,7 @@ type internalApplicationExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalApplicationOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -69,14 +69,14 @@ func newPostgresInternalApplicationExecutor(pool *pgxpool.Pool, recorder ...audi
 func (executor *postgresInternalApplicationExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalApplicationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.pool == nil || executor.applications == nil || executor.eliteacore == nil {
 		return internalApplicationExecution{}, errors.New("internal application executor is unavailable")
 	}
-	if ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal application request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
@@ -86,7 +86,7 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 	project := projectID.String()
 	switch operation {
 	case internalListApplications:
-		actor := strconv.FormatInt(actorID, 10)
+		actor := actorID.String()
 		ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 		query := url.Values{}
 		for _, name := range []string{"query", "agents_type", "limit", "offset", "tags", "author_id", "statuses", "my_liked", "ids", "without_tags", "trend_start_period", "trend_end_period", "sort_by", "sort_order"} {
@@ -95,7 +95,7 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 				switch name {
 				case "my_liked", "without_tags":
 					_, valid = value.(bool)
-				case "author_id", "limit", "offset":
+				case "limit", "offset":
 					switch value.(type) {
 					case json.Number, int, int32, int64, float64:
 						valid = true
@@ -293,20 +293,6 @@ func requiredIDArgument(arguments map[string]any, name string) (string, error) {
 		return "", fmt.Errorf("%s must be an id (a GUID)", name)
 	}
 	return id.String(), nil
-}
-
-// requiredNumberArgument is the argument of an id that is still a number (a
-// configuration, a notification, a user): a positive integer, as canonical text.
-func requiredNumberArgument(arguments map[string]any, name string) (string, error) {
-	value, present := arguments[name]
-	if !present {
-		return "", fmt.Errorf("%s is required", name)
-	}
-	parsed, err := strconv.ParseInt(strings.TrimSpace(scalarArgument(value)), 10, 64)
-	if err != nil || parsed <= 0 {
-		return "", fmt.Errorf("%s must be a positive integer", name)
-	}
-	return strconv.FormatInt(parsed, 10), nil
 }
 
 func scalarArgument(value any) string {

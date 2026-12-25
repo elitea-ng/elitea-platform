@@ -13,12 +13,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,14 +44,13 @@ const (
 
 type escalationEnvironment struct {
 	pool *pgxpool.Pool
-	ids  map[string]int
+	ids  map[string]objectids.UserID
 }
 
 func newEscalationEnvironment(t *testing.T) escalationEnvironment {
 	t.Helper()
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
-	applyAccessTables(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
 	ctx := context.Background()
 	for _, statement := range []string{
@@ -94,7 +94,7 @@ func newEscalationEnvironment(t *testing.T) escalationEnvironment {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
-	ids := map[string]int{}
+	ids := map[string]objectids.UserID{}
 	for _, email := range []string{escalationAdmin, escalationSuper, escalationMatrix, escalationModes,
 		escalationUsersAdmin, escalationTarget, escalationPlainTarget} {
 		ids[email] = userID(t, pool, email)
@@ -304,7 +304,7 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 	}
 	// Removing an admin needs every permission of `admin` as well.
 	expectRefusal(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:admin", env.ids[escalationTarget]), nil),
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:admin", env.ids[escalationTarget]), nil),
 		adminaccess.CodePermissionNotHeld)
 	// super_admin keeps its own guard and code.
 	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
@@ -321,14 +321,14 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'admin.auth.users' FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %d, id FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`, plain),
+			SELECT '%s', id FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`, plain),
 	} {
 		if _, err := env.pool.Exec(context.Background(), statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:developer:legacy_dev", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:developer:legacy_dev", plain), nil), http.StatusOK)
 }
 
 /* ── assignment: the Users page ───────────────────────────────────────── */
@@ -395,7 +395,7 @@ func TestABulkInviteCannotGiveTheCallerAProjectRole(t *testing.T) {
 	// The admin holds nothing in project 2, so its own account in the batch
 	// refuses the whole batch.
 	expectRefusal(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationAdmin], env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
+		"users": []objectids.UserID{env.ids[escalationAdmin], env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), adminaccess.CodeSelfEscalation)
 	var members int
 	if err := env.pool.QueryRow(context.Background(),
@@ -407,7 +407,7 @@ func TestABulkInviteCannotGiveTheCallerAProjectRole(t *testing.T) {
 	}
 	// Placing other accounts is the operator authority the central gate grants.
 	expectStatus(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
+		"users": []objectids.UserID{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), http.StatusOK)
 }
 
@@ -422,12 +422,12 @@ func TestARenameCannotWidenTheCallerThroughTheTemplateFallback(t *testing.T) {
 			SELECT id, 'models.beta.edit' FROM public.auth_core__role WHERE name = 'power' AND mode = 'default'`,
 		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('{{public}}', 'helper')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT '{{public}}', %d, id FROM public.auth_core__project_role WHERE project_id = '{{public}}' AND name = 'helper'`,
+			SELECT '{{public}}', '%s', id FROM public.auth_core__project_role WHERE project_id = '{{public}}' AND name = 'helper'`,
 			env.ids[escalationAdmin]),
 		// The admin's viewer membership would hide the gain: drop it.
 		fmt.Sprintf(`DELETE FROM public.auth_core__project_user_role assignment
 			USING public.auth_core__project_role role
-			WHERE role.id = assignment.role_id AND role.name = 'viewer' AND assignment.user_id = %d`,
+			WHERE role.id = assignment.role_id AND role.name = 'viewer' AND assignment.user_id = '%s'`,
 			env.ids[escalationAdmin]),
 	} {
 		if _, err := env.pool.Exec(context.Background(), fixtureProjects.Replace(statement)); err != nil {

@@ -31,6 +31,7 @@ package middleware
 import (
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -86,7 +87,7 @@ type authnRefusal struct {
 	// userID is the account the refused request named through a valid
 	// credential (a principal refusal, a run token outside its scope); 0
 	// when the credential itself was refused.
-	userID int64
+	userID objectids.UserID
 	// authenticated: the credential and the principal were validated.
 	authenticated bool
 }
@@ -102,7 +103,7 @@ func signalAuthnRefusal(r *http.Request, source, reason string, refusal authnRef
 		Kind:          accesssignal.KindAuthnFailed,
 		Reason:        reason,
 		Plane:         source,
-		UserID:        refusal.userID,
+		UserGUID:      refusal.userID,
 		Authenticated: refusal.authenticated,
 	}))
 }

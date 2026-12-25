@@ -23,7 +23,7 @@ type stubDBRuleLoader struct {
 	calls int
 }
 
-func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, _ int64, ruleName string) (dbaction.FrozenRule, error) {
+func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, _ objectids.UserID, ruleName string) (dbaction.FrozenRule, error) {
 	l.calls++
 	if l.err != nil {
 		return dbaction.FrozenRule{}, l.err
@@ -38,12 +38,12 @@ func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids
 
 func makeTestDBRule(projectID int64, name, dialect, mode, marker string) dbaction.FrozenRule {
 	r := dbaction.Rule{
-		ID:              10,
+		ID:              objectids.ObjectIDFromTestNumber(10),
 		ProjectID:       objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Revision:        2,
 		SchemaVersion:   dbaction.RuleSchema,
 		Name:            name,
-		ConfigurationID: 5,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(5),
 		Dialect:         dialect,
 		DatabaseName:    "warehouse",
 		Mode:            mode,
@@ -103,11 +103,11 @@ nodes:
 
 	// Fails closed when loader is nil.
 	svc := &CurrentApplicationStartService{}
-	err := svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
+	err := svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 
 	// Non-DB pipeline does zero queries even with nil loader.
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput("nodes:\n  - id: s\n    type: state_modifier\n"))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput("nodes:\n  - id: s\n    type: state_modifier\n"))
 	require.NoError(t, err)
 
 	// Attaches verified db_action_snapshot when loader succeeds.
@@ -118,7 +118,7 @@ nodes:
 	}
 	svc.WithDBActionRules(loader)
 	inp := buildInput(dbYAML)
-	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), inp))
+	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), inp))
 	require.Equal(t, 1, loader.calls)
 
 	var app map[string]json.RawMessage
@@ -133,13 +133,13 @@ nodes:
 
 	// Dialect mismatch fails closed with typed pipelinelimits refusal.
 	loader.rules["warehouse.read"] = makeTestDBRule(7, "warehouse.read", "mysql", "read", "")
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.Error(t, err)
 	require.NotNil(t, pipelinelimits.Refusal(err))
 
 	// Unauthorized actor fails closed.
 	loader.err = errors.New("forbidden")
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 
 	// SEC-01: Pre-existing db_action_snapshot is stripped defensively even when
@@ -157,7 +157,7 @@ nodes:
 	})
 	require.NoError(t, err)
 	staleInput := &runtimev1.AgentExecutionInputV1{Application: staleApp}
-	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), staleInput))
+	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), staleInput))
 	require.NotContains(t, string(staleInput.Application), "db_action_snapshot")
 }
 
@@ -207,7 +207,7 @@ nodes:
 			in.Application = appBytes
 		})
 		target.Turn.ProjectID = objectids.ProjectIDFromTestNumber(7)
-		target.Turn.ActorUserID = 11
+		target.Turn.ActorUserID = objectids.UserIDFromTestNumber(11)
 		raw, marshalErr := proto.Marshal(&runtimev1.AgentExecutionInputV1{
 			SchemaRevision:      agentInputSchemaRevision,
 			ExecutionGeneration: proto.String(target.Turn.ExecutionGeneration),
@@ -307,7 +307,7 @@ nodes:
 	target := CurrentContinuationTarget{
 		ContinuationKind:    CurrentContinuationStatic,
 		Kind:                CurrentRegenerationApplication,
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:           "original task",
 		ThreadID:            original.GetThreadId(),
@@ -316,7 +316,7 @@ nodes:
 	}
 	request := CurrentContinuationRequest{
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  original.GetConversationId(),
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		Kind:              CurrentContinuationStatic,

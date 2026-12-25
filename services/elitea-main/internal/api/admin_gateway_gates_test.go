@@ -253,7 +253,7 @@ func (stubModelDefaults) SeedProjectModelDefault(context.Context, objectids.Proj
 
 // newGatewayDatabase is a migrated database (ELITEA_TEST_DATABASE_URL) with
 // one platform model in the public project, and the id of that model.
-func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
+func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, objectids.ConfigurationID) {
 	t.Helper()
 	if testpg.DSN(os.Getenv(credentialJourneyDatabaseURL)) == "" {
 		t.Skipf("set %s to run the gateway gate tables on a database", credentialJourneyDatabaseURL)
@@ -261,10 +261,10 @@ func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
 	pool := newCredentialJourneyPool(t)
 	// The shared project is a GUID now; the platform model below is its own.
 	t.Setenv(publicproject.Canonical, projectOf(1).String())
-	var modelID int
+	var modelID objectids.ConfigurationID
 	if err := pool.QueryRow(context.Background(), `
 		INSERT INTO p_00000000000000000000000000000001.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(id, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
 		VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'r03_model', 'r03_model', 'llm_model', 'llm',
 			'{"name":"r03-model"}'::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
@@ -296,7 +296,7 @@ func TestGatewayReadHolderReadsEveryRead(t *testing.T) {
 	router := gatewayDatabaseRouter(pool, gatewayReadHolder...)
 	for _, route := range gatewayGateRoutes {
 		path := strings.Replace(route.path, "/platform_models/999999/default_usage",
-			fmt.Sprintf("/platform_models/%d/default_usage", modelID), 1)
+			fmt.Sprintf("/platform_models/%s/default_usage", modelID), 1)
 		rec := servePlatformGate(t, router, route.method, path, route.body)
 		want := http.StatusOK
 		if route.class == gatewayWrite {

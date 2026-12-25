@@ -174,11 +174,11 @@ type fixedToolkits struct {
 
 type failingToolkits struct{ err error }
 
-func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
+func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (Toolkit, error) {
 	return Toolkit{}, t.err
 }
 
-func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
+func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (Toolkit, error) {
 	return Toolkit{ID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Source: t.source}, t.err
 }
 
@@ -242,7 +242,7 @@ func (s *suspendAll) Check(context.Context, safety.Subject) error {
 }
 
 func run() RunContext {
-	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9,
+	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(9),
 		ConversationUUID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
 }
 
@@ -325,7 +325,7 @@ func armedTarget(waits ...TargetWait) Target {
 }
 
 func targetWait(id string, spec externalwait.Spec, created time.Time) TargetWait {
-	return TargetWait{WaitID: id, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9, Spec: spec, CreatedAt: created,
+	return TargetWait{WaitID: id, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(9), Spec: spec, CreatedAt: created,
 		WaitUntil: created.Add(3 * time.Hour), ToolkitID: objectids.ToolkitIDFromTestNumber(7)}
 }
 

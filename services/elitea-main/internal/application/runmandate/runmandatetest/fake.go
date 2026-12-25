@@ -60,7 +60,7 @@ func (s *Store) PutBinding(id string, tenant objectids.ProjectID, versionID obje
 
 // PutMandate stores an active mandate of kind on binding, valid for an hour.
 // subject is 0 for none.
-func (s *Store) PutMandate(id string, tenant objectids.ProjectID, kind mandate.Kind, binding string, subject int64, scopes ...string) {
+func (s *Store) PutMandate(id string, tenant objectids.ProjectID, kind mandate.Kind, binding string, subject objectids.UserID, scopes ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := mandate.Mandate{
@@ -69,7 +69,7 @@ func (s *Store) PutMandate(id string, tenant objectids.ProjectID, kind mandate.K
 		NotBefore: time.Now().Add(-time.Hour), ExpiresAt: time.Now().Add(time.Hour),
 		State: mandate.StateActive, RevocationEpoch: 2,
 	}
-	if subject > 0 {
+	if subject.Valid() {
 		m.SubjectUserID = &subject
 	}
 	s.Mandates[id] = m

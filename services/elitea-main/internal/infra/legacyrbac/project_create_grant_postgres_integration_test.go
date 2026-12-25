@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -47,7 +48,7 @@ func TestProjectCreateGrantResolvesForAnAdministrationAdmin(t *testing.T) {
 	seedFreshDatabaseShape(t, pool)
 	seedAdministrationRoles(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	administrator := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}
+	administrator := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}
 
 	before, err := resolver.ResolvePermissions(
 		context.Background(), administrator, auth.PermissionModeAdministration, "")
@@ -84,7 +85,7 @@ func TestProjectCreateGrantWithholdsFromEditorAndViewer(t *testing.T) {
 	applyProjectCreateGrant(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
-	for role, userID := range map[string]string{"editor": "2", "viewer": "3"} {
+	for role, userID := range map[string]string{"editor": "00000000-0000-0000-0000-000000000002", "viewer": "00000000-0000-0000-0000-000000000003"} {
 		t.Run(role, func(t *testing.T) {
 			resolution, err := resolver.ResolvePermissions(
 				context.Background(), auth.User{ID: userID, UserID: userID, CredentialKind: auth.CredentialKindSession},
@@ -116,7 +117,7 @@ func TestProjectCreateGrantDoesNotLeakIntoProjectScope(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,11 +136,11 @@ func seedAdministrationRoles(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(2, 'editor@example.com', 'Edith'), (3, 'viewer@example.com', 'Vera')`,
+			('00000000-0000-0000-0000-000000000002', 'editor@example.com', 'Edith'), ('00000000-0000-0000-0000-000000000003', 'viewer@example.com', 'Vera')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(4, 'super_admin', 'administration'), (5, 'admin', 'administration'),
-			(6, 'editor', 'administration'), (7, 'viewer', 'administration')`,
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 5), (2, 6), (3, 7)`,
+			('00000000-0000-0000-0000-000000000004', 'super_admin', 'administration'), ('00000000-0000-0000-0000-000000000005', 'admin', 'administration'),
+			('00000000-0000-0000-0000-000000000006', 'editor', 'administration'), ('00000000-0000-0000-0000-000000000007', 'viewer', 'administration')`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000006'), ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

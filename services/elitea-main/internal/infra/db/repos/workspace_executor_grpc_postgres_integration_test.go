@@ -153,7 +153,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '11', 'user:11', $3, '1', $4, decode(repeat('ef', 32), 'hex'),
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000011', $3, '1', $4, decode(repeat('ef', 32), 'hex'),
     'cloud-turn', $5, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, executiondomain.AgentApplicationCapability, inputBundleID, "idempotency-"+executionID); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func executorPublish(claim *runtimev1.WorkspaceClaimV1, content []byte, old *str
 func answerMeta(t *testing.T, pool *pgxpool.Pool, response string) map[string]any {
 	t.Helper()
 	var meta map[string]any
-	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	return meta
@@ -235,7 +235,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	prepareCurrentMutationVault(t, pool)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -289,7 +289,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 			"30000000-0000-4000-8000-0000000000e1", response1, "fix the build", "exec-cloud-1")
 	})
 	seedCloudTurnExecution(t, pool, "exec-cloud-1", response1)
-	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: "11", ConversationUUID: executorConversation}
+	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: "00000000-0000-0000-0000-000000000011", ConversationUUID: executorConversation}
 	field, err := contexts.ResolveWorkspaceContext(ctx, claim1)
 	if err != nil || field == nil {
 		t.Fatalf("claim 1 = %+v %v", field, err)
@@ -439,7 +439,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	time.Sleep(5 * time.Millisecond) // the regenerate is admitted after the finish
 	withTenantTx(t, pool, func(tx pgx.Tx) {
 		if err := resetCurrentAgentResponse(ctx, tx, sqlcgen.New(tx), "exec-cloud-2", agentexecutionapp.CurrentRegenerateTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: 21,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			Kind: agentexecutionapp.CurrentRegenerationKind("application"), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: question1, ResponseMessageID: response1, ExecutionGeneration: uuid.NewString(),
 		}); err != nil {
@@ -566,7 +566,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -641,7 +641,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 
 type recordedStateEvent struct {
 	project  objectids.ProjectID
-	audience []int64
+	audience []objectids.UserID
 	event    workspacehandoff.StateEvent
 }
 
@@ -650,7 +650,7 @@ type recordingStateEvents struct {
 	events []recordedStateEvent
 }
 
-func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
+func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []objectids.UserID, event workspacehandoff.StateEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, recordedStateEvent{projectID, audience, event})
@@ -663,7 +663,7 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -765,7 +765,7 @@ func TestPostgresExecutorAuditEventsReachTheAuditTable(t *testing.T) {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS centry.audit_events (
-    id SERIAL PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), user_id INTEGER,
+    id SERIAL PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), user_id UUID,
     user_email VARCHAR(256), project_id INTEGER, event_type VARCHAR(32) NOT NULL, action VARCHAR(512) NOT NULL,
     http_method VARCHAR(10), http_route VARCHAR(512), status_code SMALLINT, duration_ms DOUBLE PRECISION,
     is_error BOOLEAN NOT NULL DEFAULT FALSE, entity_type VARCHAR(32), entity_id INTEGER, entity_name VARCHAR(256),
@@ -778,7 +778,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
     actor_label VARCHAR(256))`); err != nil {
 		t.Fatal(err)
 	}
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -902,7 +902,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)

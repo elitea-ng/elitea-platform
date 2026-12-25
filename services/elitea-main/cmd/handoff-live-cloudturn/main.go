@@ -148,7 +148,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND deleted_at IS NULL`, 
 	}
 	var meta map[string]any
 	var raw []byte
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE id = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
 		answer).Scan(&raw); err != nil {
 		return fmt.Errorf("read the answer's meta: %w", err)
 	}
@@ -404,7 +404,7 @@ func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project obj
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var conversationID objectids.ConversationID
-	var userID, answeringID int64
+	var userID, answeringID objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.id, author.id, answering.id
 FROM %[1]s.chat_conversations AS conversation
@@ -415,11 +415,11 @@ JOIN LATERAL (
     FROM %[1]s.chat_participant_mapping AS mapping
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     WHERE mapping.conversation_id = conversation.id AND participant.entity_name IN ('application', 'dummy')
-    ORDER BY (participant.entity_name = 'application') DESC, participant.id
+    ORDER BY (participant.entity_name = 'application') DESC, participant.seq
     LIMIT 1
 ) AS answering ON TRUE
 WHERE conversation.id = $1::uuid
-ORDER BY author.id
+ORDER BY author.seq
 LIMIT 1`, schema), conversation).Scan(&conversationID, &userID, &answeringID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errors.New("the conversation has no user participant and answering participant")
@@ -427,11 +427,11 @@ LIMIT 1`, schema), conversation).Scan(&conversationID, &userID, &answeringID)
 	if err != nil {
 		return "", fmt.Errorf("resolve the participants: %w", err)
 	}
-	var questionID int64
+	var questionID objectids.MessageID
 	var questionAt time.Time
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
 VALUES ($1::uuid, $2, $3, $4, '{}'::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond' FROM %[1]s.chat_message_group WHERE conversation_id = $3)))
@@ -445,7 +445,7 @@ RETURNING id, created_at`, schema), uuid.NewString(), userID, conversationID, an
 	var answerID int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
 VALUES ($1::uuid, $2, $3, $4, '{}'::jsonb, FALSE, $5::timestamp + interval '1 millisecond')
 RETURNING id`, schema), answer, answeringID, conversationID, questionID, questionAt).Scan(&answerID); err != nil {
 		return "", fmt.Errorf("insert the answer: %w", err)
@@ -459,10 +459,10 @@ RETURNING id`, schema), answer, answeringID, conversationID, questionID, questio
 	return answer, nil
 }
 
-func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID int64, content string) error {
+func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID objectids.MessageID, content string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
-    INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
     RETURNING id
 )

@@ -1075,7 +1075,7 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	db := &fakeDB{rowErr: failmode.ErrNoBudgetRow}
 	gs := newStore(nc, db)
 
-	userID := 7
+	userID := objectids.UserIDFromTestNumber(7)
 	dims := &failmode.UsageDimensions{
 		UserID:           &userID,
 		Provider:         "openai",
@@ -1104,12 +1104,12 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	var envelope struct {
 		DeltaNanoUSD int64 `json:"delta_nano_usd"`
 		Usage        *struct {
-			UserID           *int   `json:"user_id"`
-			Provider         string `json:"provider"`
-			Model            string `json:"model"`
-			PromptTokens     int64  `json:"prompt_tokens"`
-			CompletionTokens int64  `json:"completion_tokens"`
-			OccurredAtUnix   int64  `json:"occurred_at"`
+			UserID           *string `json:"user_id"`
+			Provider         string  `json:"provider"`
+			Model            string  `json:"model"`
+			PromptTokens     int64   `json:"prompt_tokens"`
+			CompletionTokens int64   `json:"completion_tokens"`
+			OccurredAtUnix   int64   `json:"occurred_at"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(published[0], &envelope); err != nil {
@@ -1118,8 +1118,8 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	if envelope.Usage == nil {
 		t.Fatalf("delta carries no usage object; the ledger row would never be written: %s", published[0])
 	}
-	if envelope.Usage.UserID == nil || *envelope.Usage.UserID != userID {
-		t.Fatalf("usage.user_id = %v, want %d", envelope.Usage.UserID, userID)
+	if envelope.Usage.UserID == nil || *envelope.Usage.UserID != userID.String() {
+		t.Fatalf("usage.user_id = %v, want the GUID text %v", envelope.Usage.UserID, userID)
 	}
 	if envelope.Usage.Provider != "openai" || envelope.Usage.Model != "gpt-4o" {
 		t.Fatalf("usage provider/model = (%q, %q), want (openai, gpt-4o)",

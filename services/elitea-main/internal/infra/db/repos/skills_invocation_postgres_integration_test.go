@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -16,7 +17,7 @@ import (
 func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	cases := []struct {
@@ -37,7 +38,7 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 	}
 	ids := map[string]string{}
 	for _, tc := range cases {
-		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: tc.name, Instructions: "Do the thing."})
+		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: tc.name, Instructions: "Do the thing."})
 		if err != nil {
 			t.Fatalf("create %s: %v", tc.name, err)
 		}
@@ -49,7 +50,7 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 
 	// The create response carries what the read would (review of PR 3898).
 	createdHidden, err := repo.Create(ctx, skillsProject, skills.Skill{
-		AuthorID: 1, Name: "created-hidden", Instructions: "Do it.",
+		AuthorID: objectids.UserIDFromTestNumber(1), Name: "created-hidden", Instructions: "Do it.",
 		VersionDetails: &skills.SkillVersion{Frontmatter: map[string]any{"user-invocable": false, "argument-hint": "[x]"}},
 	})
 	if err != nil {

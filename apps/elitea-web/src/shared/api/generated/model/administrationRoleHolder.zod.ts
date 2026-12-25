@@ -45,7 +45,7 @@ import { AdministrationRoleHolderRole } from "./administrationRoleHolderRole.zod
 
 export const AdministrationRoleHolder = zod
   .object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     name: zod.string(),
     email: zod.string(),
     suspended: zod.boolean(),

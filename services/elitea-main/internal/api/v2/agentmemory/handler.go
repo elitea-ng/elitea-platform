@@ -58,14 +58,14 @@ const (
 // Store is *repos.AgentMemory.
 type Store interface {
 	ListMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error)
-	GetMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
-	UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
-	DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) error
-	ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) (int64, error)
-	SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, optOut bool) error
-	SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
-	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
-	PeopleNames(ctx context.Context, ids []int64) ([]repos.AgentMemoryPerson, error)
+	GetMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID objectids.ObjectID, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
+	UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID objectids.ObjectID, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
+	DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID objectids.ObjectID, viewer repos.AgentMemoryViewer) error
+	ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID) (int64, error)
+	SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, optOut bool) error
+	SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (bool, error)
+	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (bool, error)
+	PeopleNames(ctx context.Context, ids []objectids.UserID) ([]repos.AgentMemoryPerson, error)
 }
 
 var _ Store = (*repos.AgentMemory)(nil)
@@ -93,7 +93,7 @@ func NewHandler(store Store, holds PermissionCheck) *Handler {
 type caller struct {
 	projectID            objectids.ProjectID
 	applicationID        objectids.ApplicationID
-	userID               int64
+	userID               objectids.UserID
 	owner                bool
 	update, del, approve bool
 }
@@ -119,7 +119,7 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return caller{}, false
 	}
@@ -180,7 +180,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if raw := query.Get("subject_user_id"); raw != "" {
-		if filter.SubjectUserID, err = strconv.ParseInt(raw, 10, 32); err != nil || filter.SubjectUserID <= 0 {
+		var ok bool
+		if filter.SubjectUserID, ok = objectids.Param[objectids.UserID](raw); !ok {
 			apierr.Write(w, apierr.BadRequest("subject_user_id is not valid"))
 			return
 		}
@@ -330,11 +331,12 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
+func pathID(w http.ResponseWriter, r *http.Request, name string) (objectids.ObjectID, bool) {
+	value, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	if !ok {
+		// The same answer as for an entry that is not there.
+		writeError(w, r, repos.ErrAgentMemoryNotFound)
+		return value, false
 	}
 	return value, true
 }
@@ -361,16 +363,16 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 // peopleOf answers the distinct subjects and writers of entries, sorted.
-func peopleOf(entries []repos.AgentMemoryEntry) []int64 {
-	ids := []int64{}
+func peopleOf(entries []repos.AgentMemoryEntry) []objectids.UserID {
+	ids := []objectids.UserID{}
 	for _, entry := range entries {
-		for _, id := range []*int64{entry.SubjectUserID, entry.WrittenByUserID} {
-			if id != nil && *id > 0 && !slices.Contains(ids, *id) {
+		for _, id := range []*objectids.UserID{entry.SubjectUserID, entry.WrittenByUserID} {
+			if id != nil && id.Valid() && !slices.Contains(ids, *id) {
 				ids = append(ids, *id)
 			}
 		}
 	}
-	slices.Sort(ids)
+	slices.SortFunc(ids, objectids.UserID.Compare)
 	return ids
 }
 

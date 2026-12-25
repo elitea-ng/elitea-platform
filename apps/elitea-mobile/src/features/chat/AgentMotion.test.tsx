@@ -5,6 +5,7 @@ import { AccessibilityInfo, Text } from 'react-native';
 
 import { DesignProvider } from '@/design/DesignProvider';
 import { AgentMotion, useAvatarClock } from '@/features/chat/AgentMotion';
+import { gid } from '@/test/ids';
 
 /** ADR-0050 decision 6: the default motion pack over an agent's avatar. */
 describe('AgentMotion', () => {
@@ -49,14 +50,14 @@ describe('useAvatarClock', () => {
 
   it('is the newest state change, then moves on when a success slot ends', async () => {
     jest.useFakeTimers();
-    const states = { 4: { state: 'success' as const, since: 1_000 } };
+    const states = { [gid(4)]: { state: 'success' as const, since: 1_000 } };
     const { result } = await renderHook(() => useAvatarClock(states));
     expect(result.current).toBe(1_000);
-    expect(avatarMotion({ participantId: 4, newest: true }, states, result.current, { reducedMotion: false })).toBe('success');
+    expect(avatarMotion({ participantId: gid(4), newest: true }, states, result.current, { reducedMotion: false })).toBe('success');
     await act(async () => {
       jest.advanceTimersByTime(ONE_SHOT_MS);
     });
     expect(result.current).toBe(1_000 + ONE_SHOT_MS);
-    expect(avatarMotion({ participantId: 4, newest: true }, states, result.current, { reducedMotion: false })).toBe('still');
+    expect(avatarMotion({ participantId: gid(4), newest: true }, states, result.current, { reducedMotion: false })).toBe('still');
   });
 });

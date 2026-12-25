@@ -70,7 +70,7 @@ VALUES ('bundle-index-origin', 'admission:bundle-index-origin', $1::uuid, 'appli
 	executionID, err := sqlcgen.New(pool).InsertIndexIngestExecutionJob(ctx, sqlcgen.InsertIndexIngestExecutionJobParams{
 		ExecutionID: "exec-index-origin", Generation: 1, CommandID: "cmd-index-origin",
 		TenantID: "1", ResourceProjectID: objectids.ProjectIDFromTestNumber(1), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1),
-		ActorID: "7", PrincipalRef: "7", CapabilityVersion: "v1",
+		ActorID: "00000000-0000-0000-0000-000000000007", PrincipalRef: "7", CapabilityVersion: "v1",
 		InputBundleID: "bundle-index-origin", RequestDigest: digest,
 		IdempotencyScope: "scope-index-origin", IdempotencyKey: "key-index-origin",
 		State:      "PENDING",

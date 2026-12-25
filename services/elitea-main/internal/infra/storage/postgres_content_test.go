@@ -108,7 +108,7 @@ func TestPostgresContentAuthorizationRequiresInputReadAudience(t *testing.T) {
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 8)
 			*dest[0].(*string) = "42"
-			*dest[1].(*string) = "17"
+			*dest[1].(*string) = "00000000-0000-0000-0000-000000000017"
 			*dest[2].(*string) = "bundle-1"
 			*dest[3].(*string) = "index.ingest.v1"
 			*dest[4].(*string) = "index.toolkit_configuration"
@@ -132,7 +132,7 @@ func TestPostgresContentAuthorizationRequiresInputReadAudience(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "42", authorization.ResourceProjectID)
-	require.Equal(t, "17", authorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", authorization.ActorID)
 	require.Equal(t, "bundle-1", authorization.InputBundleID)
 	require.Equal(t, "index.ingest.v1", authorization.CapabilityID)
 	require.Equal(t, "index.toolkit_configuration", authorization.SemanticRole)

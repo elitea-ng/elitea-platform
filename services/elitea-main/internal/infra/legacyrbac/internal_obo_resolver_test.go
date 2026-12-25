@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -51,7 +52,7 @@ func (s *oboProjectStore) QueryRow(_ context.Context, statement string, args ...
 		if s.suspended {
 			return oboIntRow{err: pgx.ErrNoRows}
 		}
-		return activeUserRow{id: 42}
+		return activeUserRow{id: objectids.UserIDFromTestNumber(42)}
 	}
 	// project active check
 	return oboIntRow{val: 7}
@@ -61,8 +62,8 @@ func TestPostgresResolverInternalOBOResolvesProjectAndEmptyAdmin(t *testing.T) {
 	t.Parallel()
 
 	principal := auth.User{
-		ID:             "42",
-		UserID:         "42",
+		ID:             objectids.UserIDFromTestNumber(42).String(),
+		UserID:         objectids.UserIDFromTestNumber(42).String(),
 		AuthType:       "internal_obo",
 		CredentialKind: auth.CredentialKindRun,
 	}

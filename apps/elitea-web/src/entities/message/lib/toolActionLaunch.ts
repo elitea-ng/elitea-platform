@@ -31,9 +31,9 @@ export function resolveActionEndedAt(timestampFinish?: string, timestampStart?: 
  * The persisted row a restored step came from, carried onto the draft so
  * `ToolModal` can fetch that one row's heavy columns when the pin is opened (#951).
  */
-export function traceStepIdentity(step: { readonly trace_step_id?: number; readonly trace_message_group_id?: number }): {
-  traceStepId?: number;
-  traceMessageGroupId?: number;
+export function traceStepIdentity(step: { readonly trace_step_id?: string; readonly trace_message_group_id?: string }): {
+  traceStepId?: string;
+  traceMessageGroupId?: string;
 } {
   if (step.trace_step_id === undefined || step.trace_message_group_id === undefined) return {};
   return { traceStepId: step.trace_step_id, traceMessageGroupId: step.trace_message_group_id };

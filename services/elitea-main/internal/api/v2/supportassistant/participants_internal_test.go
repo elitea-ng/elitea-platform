@@ -14,11 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -38,7 +39,7 @@ type fakeChatStore struct {
 	updateErr    error
 	// nextID numbers the participants the fake creates, so an add is visible
 	// to the read that follows it.
-	nextID int
+	nextID objectids.ParticipantID
 }
 
 func (f *fakeChatStore) ListMessageGroups(
@@ -63,13 +64,12 @@ func (f *fakeChatStore) AddParticipant(
 		return f.addErr
 	}
 	f.added = append(f.added, body)
-	f.nextID++
 	entityMeta, _ := body["entity_meta"].(map[string]any)
 	entitySettings, _ := body["entity_settings"].(map[string]any)
 	name, _ := body["entity_name"].(string)
 	// A stored participant is JSON read back, so typed ids are text there.
 	f.participants = append(f.participants, conversations.Participant{
-		ID: f.nextID, EntityName: name,
+		ID: objectids.ParticipantIDFromTestNumber(uint64(len(f.added))), EntityName: name,
 		EntityMeta: throughJSON(entityMeta), EntitySettings: throughJSON(entitySettings),
 	})
 	return nil
@@ -113,10 +113,10 @@ func (f *fakeChatStore) UpdateEntitySettings(
 func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
-		{ID: 1, EntityName: userEntityName, EntityMeta: map[string]any{"id": float64(11)}},
-		{ID: 2, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(99), "project_id": projectText(7)}},
-		{ID: 3, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(8)}},
-		{ID: 4, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)},
+		{ID: objectids.ParticipantIDFromTestNumber(1), EntityName: userEntityName, EntityMeta: map[string]any{"id": float64(11)}},
+		{ID: objectids.ParticipantIDFromTestNumber(2), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(99), "project_id": projectText(7)}},
+		{ID: objectids.ParticipantIDFromTestNumber(3), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(8)}},
+		{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{"version_id": versionText(41)}},
 	}}
 	handler.chat = store
@@ -125,7 +125,7 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
-	if id != 4 {
+	if id != objectids.ParticipantIDFromTestNumber(4) {
 		t.Fatalf("participant = %d, want 4: a different agent or a different project answered", id)
 	}
 	if settings["version_id"] != versionText(41) {
@@ -135,9 +135,9 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	// A participant written before an operator set a project id still names the
 	// same agent, so an ABSENT project matches.
 	store.participants = []conversations.Participant{
-		{ID: 9, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31)}},
+		{ID: objectids.ParticipantIDFromTestNumber(9), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31)}},
 	}
-	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != 9 {
+	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != objectids.ParticipantIDFromTestNumber(9) {
 		t.Fatalf("a participant with no project id was not matched: id=%d found=%v", id, found)
 	}
 
@@ -159,7 +159,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 	handler.chat = store
 
 	for range 3 {
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err != nil {
+		if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 	}
@@ -171,7 +171,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 		t.Fatalf("entity_name = %v, want %q", body["entity_name"], userEntityName)
 	}
 	meta, _ := body["entity_meta"].(map[string]any)
-	if meta["id"] != int64(11) || meta["project_id"] != objectids.ProjectIDFromTestNumber(7) {
+	if meta["id"] != objectids.UserIDFromTestNumber(11) || meta["project_id"] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("entity_meta = %+v, want the caller and the support project", meta)
 	}
 }
@@ -180,7 +180,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 // routes answer 503 before reaching here; this is the second line.
 func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	handler := NewHandler(nil)
-	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(err, errChatStoreUnavailable) {
+	if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	_, err := handler.resolveAnsweringVersion(context.Background(),
@@ -334,37 +334,22 @@ func TestJSONScalarsCompareByValue(t *testing.T) {
 	}
 }
 
-// ENTITY META NUMBERS ARRIVE IN FOUR SPELLINGS, because the document travels
-// through jsonb, through encoding/json and through a Go literal in this
-// package's own writes.
-func TestEntityMetaNumbersAreReadInEverySpelling(t *testing.T) {
-	for name, raw := range map[string]any{
-		"float64": float64(31),
-		"int64":   int64(31),
-		"int":     31,
-		"string":  "31",
-	} {
-		t.Run(name, func(t *testing.T) {
-			value, ok := metaIntPresent(map[string]any{"id": raw}, "id")
-			if !ok || value != 31 {
-				t.Fatalf("metaIntPresent = (%d, %v), want (31, true)", value, ok)
-			}
-		})
+// The ids of an entity document are GUID texts: a number or a document names
+// nobody.
+func TestEntityMetaTextReadsOnlyText(t *testing.T) {
+	person := objectids.UserIDFromTestNumber(31).String()
+	if got := metaText(map[string]any{"id": person}, "id"); got != person {
+		t.Fatalf("metaText = %q, want %q", got, person)
 	}
 	for name, meta := range map[string]map[string]any{
-		"absent":       {},
-		"null":         {"id": nil},
-		"not a number": {"id": "thirty-one"},
-		"a document":   {"id": map[string]any{}},
+		"absent":     {},
+		"null":       {"id": nil},
+		"a number":   {"id": float64(31)},
+		"a document": {"id": map[string]any{}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if value, ok := metaIntPresent(meta, "id"); ok || value != 0 {
-				t.Fatalf("metaIntPresent(%+v) = (%d, %v), want (0, false)", meta, value, ok)
-			}
-			if metaInt(meta, "id") != 0 {
-				t.Fatalf("metaInt(%+v) is not zero", meta)
-			}
-		})
+		if got := metaText(meta, "id"); got != "" {
+			t.Errorf("%s: metaText = %q, want nothing", name, got)
+		}
 	}
 }
 
@@ -375,7 +360,7 @@ func TestEntityMetaNumbersAreReadInEverySpelling(t *testing.T) {
 func resolvedRequest(method, path, body string, settings platformconfig.SupportAssistant) *http.Request {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request = request.WithContext(withSettings(request.Context(), settings))
-	return withUser(request, auth.User{ID: "11", UserID: "11", Name: "Caller"})
+	return withUser(request, auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", Name: "Caller"})
 }
 
 // EVERY REQUEST THE ROUTE CAN REFUSE ON ITS OWN IS REFUSED AS THE CLIENT'S
@@ -441,7 +426,7 @@ func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
 	recorder = httptest.NewRecorder()
 	NewHandler(nil).Predict(recorder,
 		withUser(httptest.NewRequest(http.MethodPost, "/predict/"+sampleUUID, strings.NewReader(`{}`)),
-			auth.User{ID: "11", UserID: "11"}))
+			auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", recorder.Code)
 	}
@@ -525,7 +510,7 @@ func TestAnUnusableProjectIDGivesAnImpossibleSchema(t *testing.T) {
 // empty string; no failure to find one costs the caller their widget.
 func TestAMissingAvatarIsTheEmptyString(t *testing.T) {
 	store := &store{}
-	if got := store.avatar(context.Background(), 11); got != "" {
+	if got := store.avatar(context.Background(), objectids.UserIDFromTestNumber(11)); got != "" {
 		t.Fatalf("avatar = %q, want empty", got)
 	}
 }

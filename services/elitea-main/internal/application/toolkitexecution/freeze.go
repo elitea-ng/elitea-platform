@@ -91,7 +91,7 @@ type CurrentMCPToolkitSnapshot struct {
 // CurrentMCPToolkitReader loads one exact toolkit from the already-authorized
 // project. Missing or invisible rows return found=false.
 type CurrentMCPToolkitReader interface {
-	GetCurrentMCPToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (CurrentMCPToolkitSnapshot, bool, error)
+	GetCurrentMCPToolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (CurrentMCPToolkitSnapshot, bool, error)
 }
 
 type CurrentToolkitSettingsResolver interface {
@@ -104,7 +104,7 @@ type CurrentGuardrailResolver interface {
 
 type FreezeCurrentReadToolRequest struct {
 	ProjectID objectids.ProjectID
-	ActorID   int32
+	ActorID   objectids.UserID
 	ToolkitID objectids.ToolkitID
 	ToolName  string
 	Arguments map[string]any
@@ -164,7 +164,7 @@ func (f *CurrentReadToolFreezer) Freeze(
 	ctx context.Context,
 	request FreezeCurrentReadToolRequest,
 ) (FrozenCurrentReadTool, error) {
-	if f == nil || ctx == nil || !request.ProjectID.Valid() || request.ActorID <= 0 ||
+	if f == nil || ctx == nil || !request.ProjectID.Valid() || !request.ActorID.Valid() ||
 		!request.ToolkitID.Valid() || !validIdentity(request.ToolName) || request.Arguments == nil {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 			CurrentReadToolAdmissionInput, ErrInvalidCurrentReadTool,

@@ -76,7 +76,7 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 
 	serve := func(sink accesssignal.Sink) (*httptest.ResponseRecorder, []string) {
 		req := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/conversations/"+foreign, nil)
-		ctx := chatActor("9") // a member (admin) of project 1
+		ctx := chatActor("00000000-0000-0000-0000-000000000009") // a member (admin) of project 1
 		if sink != nil {
 			ctx = accesssignal.WithSink(ctx, sink)
 		}
@@ -107,7 +107,7 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 		t.Fatalf("candidates = %+v, want one", sink.got)
 	}
 	c := sink.got[0]
-	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != objectids.ProjectIDFromTestNumber(1) || c.UserID != 9 ||
+	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != objectids.ProjectIDFromTestNumber(1) || c.UserGUID != objectids.UserIDFromTestNumber(9) ||
 		c.EntityKind != accesssignal.EntityConversation || c.EntityID != foreign || c.Reason != "foreign_entity" {
 		t.Fatalf("candidate %+v", c)
 	}
@@ -115,7 +115,7 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 	// A numeric id names no conversation across projects: no candidate.
 	numeric := &candidateSink{}
 	req := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/conversations/424242", nil)
-	router.ServeHTTP(httptest.NewRecorder(), req.WithContext(accesssignal.WithSink(chatActor("9"), numeric)))
+	router.ServeHTTP(httptest.NewRecorder(), req.WithContext(accesssignal.WithSink(chatActor("00000000-0000-0000-0000-000000000009"), numeric)))
 	if len(numeric.got) != 0 {
 		t.Fatalf("a numeric id raised %+v", numeric.got)
 	}

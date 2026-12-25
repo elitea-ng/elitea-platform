@@ -15,7 +15,7 @@ const ROOT = `${BASE}/elitea_core/agent_workforce/prompt_lib/:projectId`;
 
 function mock(agent = workforceAgent({ scorecard: scorecard() }), proposals = [workforceProposal()]): void {
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 4, name: 'Ann' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000', name: 'Ann' })),
     http.get(`${ROOT}/agents/:applicationId`, () => HttpResponse.json(agent)),
     http.get(`${ROOT}/agents/:applicationId/scorecards`, () => HttpResponse.json({ rows: [scorecard()], total: 1 })),
     http.get(`${ROOT}/agents/:applicationId/impact`, () =>
@@ -50,7 +50,7 @@ describe('WorkforcePanel', () => {
     renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-workforce-state')).toHaveTextContent('Active');
     expect(screen.getByTestId('agent-workforce-scorecard')).toHaveTextContent('25%');
-    expect(await screen.findByTestId('agent-workforce-proposal-7')).toHaveTextContent('reviewer agent');
+    expect(await screen.findByTestId('agent-workforce-proposal-00000007-0000-4000-8001-000000000000')).toHaveTextContent('reviewer agent');
   });
 
   it('names the rule of a notice the workforce policy raised', async () => {
@@ -58,7 +58,7 @@ describe('WorkforcePanel', () => {
       workforceProposal({ source: 'policy', policy_rule: 'unused', proposer_application_id: null, execution_id: null }),
     ]);
     renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
-    expect(await screen.findByTestId('agent-workforce-proposal-7')).toHaveTextContent('workforce policy (rule unused)');
+    expect(await screen.findByTestId('agent-workforce-proposal-00000007-0000-4000-8001-000000000000')).toHaveTextContent('workforce policy (rule unused)');
   });
 
   it('shows a viewer the state only: no scorecard, no proposals, no reads of them', async () => {
@@ -92,7 +92,7 @@ describe('WorkforcePanel', () => {
       }),
     );
     renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
-    await userEvent.click(await screen.findByTestId('agent-workforce-approve-7'));
+    await userEvent.click(await screen.findByTestId('agent-workforce-approve-00000007-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-workforce-impact-nested')).toHaveTextContent('Router');
     await userEvent.click(screen.getByTestId('agent-workforce-confirm-nested'));
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));

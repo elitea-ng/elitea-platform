@@ -3,11 +3,12 @@ package delegationgrants
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,7 +27,7 @@ type fakeService struct {
 func (f *fakeService) List(context.Context, objectids.ProjectID, objectids.ApplicationID, bool) ([]appgrants.View, error) {
 	return []appgrants.View{f.view}, f.err
 }
-func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (appgrants.View, error) {
+func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID) (appgrants.View, error) {
 	if f.err == dg.ErrGoverned { // the refusal is the approve route's, the read still works
 		return f.view, nil
 	}
@@ -35,12 +36,12 @@ func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.Applic
 func (f *fakeService) Propose(context.Context, appgrants.ProposeRequest) (appgrants.View, error) {
 	return f.view, f.err
 }
-func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, _ int64, choose []dg.Item) (appgrants.View, error) {
+func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ objectids.ObjectID, _ objectids.UserID, choose []dg.Item) (appgrants.View, error) {
 	f.approves++
 	f.approve = choose
 	return f.view, f.err
 }
-func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, int64) (appgrants.View, error) {
+func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID, objectids.UserID) (appgrants.View, error) {
 	return f.view, f.err
 }
 func (f *fakeService) Preview(context.Context, appgrants.PreviewRequest) (appgrants.Preview, error) {
@@ -58,14 +59,14 @@ func serve(t *testing.T, f Service, method, target, body string) *httptest.Respo
 	r.Delete("/g/{projectID}/{applicationID}/{grantID}", h.Revoke)
 	r.Post("/g/{projectID}/{applicationID}/{grantID}/approve", h.Approve)
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec
 }
 
 func grantView() appgrants.View {
-	return appgrants.View{Grant: dg.Grant{ID: 3, ProjectID: objectids.ProjectIDFromTestNumber(1), Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(2), CalleeEntityID: objectids.ApplicationIDFromTestNumber(1), Kind: dg.EdgeSubAgent}, State: dg.StatePending}}
+	return appgrants.View{Grant: dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), ProjectID: objectids.ProjectIDFromTestNumber(1), Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(2), CalleeEntityID: objectids.ApplicationIDFromTestNumber(1), Kind: dg.EdgeSubAgent}, State: dg.StatePending}}
 }
 
 func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
@@ -88,14 +89,14 @@ func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
 	if rec := serve(t, ok, http.MethodGet, "/preview/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002?callee_application_id=00000000-0000-0000-0000-000000000001", ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("preview without a version: %d", rec.Code)
 	}
-	if rec := serve(t, ok, http.MethodGet, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/x", ""); rec.Code != http.StatusBadRequest {
-		t.Fatalf("a bad grant id: %d", rec.Code)
+	if rec := serve(t, &fakeService{err: dg.ErrNotFound, view: grantView()}, http.MethodGet, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/x", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("a bad grant id answers like an unknown one: %d", rec.Code)
 	}
 	for err, want := range map[error]int{
 		dg.ErrNotFound: 404, dg.ErrCalleeNotFound: 404, dg.ErrActiveEdgeExists: 409, dg.ErrWrongState: 409,
 		dg.ErrSelfApproval: 403, dg.ErrNothingToApprove: 400, dg.ErrInvalid: 400,
 	} {
-		if rec := serve(t, &fakeService{err: err, view: grantView()}, http.MethodDelete, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3", ""); rec.Code != want {
+		if rec := serve(t, &fakeService{err: err, view: grantView()}, http.MethodDelete, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003", ""); rec.Code != want {
 			t.Errorf("%v: %d, want %d", err, rec.Code, want)
 		}
 	}
@@ -104,27 +105,27 @@ func TestRoutesAnswerTheViewAndMapRefusals(t *testing.T) {
 func TestApproveTakesTheChosenItemsAndPointsAGovernedGrantAtItsChangeRequest(t *testing.T) {
 	f := &fakeService{view: grantView()}
 	body := `{"items":[{"kind":"toolkit","name":"toolkit:11"}]}`
-	if rec := serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", body); rec.Code != http.StatusOK || len(f.approve) != 1 || f.approve[0].Name != "toolkit:11" {
+	if rec := serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", body); rec.Code != http.StatusOK || len(f.approve) != 1 || f.approve[0].Name != "toolkit:11" {
 		t.Fatalf("approve with items: %d %s %+v", rec.Code, rec.Body, f.approve)
 	}
 	// No body, or items: null, keeps everything (nil), an empty list keeps nothing.
 	f = &fakeService{view: grantView()}
-	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", "")
+	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", "")
 	if f.approves != 1 || f.approve != nil {
 		t.Fatalf("no body keeps all: %+v", f.approve)
 	}
-	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", `{"items":[]}`)
+	serve(t, f, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", `{"items":[]}`)
 	if f.approve == nil || len(f.approve) != 0 {
 		t.Fatalf("an empty list keeps none: %+v", f.approve)
 	}
 
 	governed := grantView()
-	governed.ChangeRequestID = 77
+	governed.ChangeRequestID = objectids.V4FromTestNumber[objectids.ObjectID](77)
 	gf := &fakeService{err: dg.ErrGoverned, view: governed}
-	rec := serve(t, gf, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/3/approve", "")
+	rec := serve(t, gf, http.MethodPost, "/g/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-4000-8000-000000000003/approve", "")
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if rec.Code != http.StatusConflict || out["code"] != GovernedCode || out["change_request_id"] != float64(77) {
+	if rec.Code != http.StatusConflict || out["code"] != GovernedCode || out["change_request_id"] != "00000000-0000-4000-8000-000000000077" {
 		t.Fatalf("governed: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -143,14 +144,14 @@ func (k *knownAgents) List(_ context.Context, _ objectids.ProjectID, caller obje
 	return []appgrants.View{k.view}, nil
 }
 
-func (k *knownAgents) Get(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64) (appgrants.View, error) {
+func (k *knownAgents) Get(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ objectids.ObjectID) (appgrants.View, error) {
 	if caller != k.known {
 		return appgrants.View{}, dg.ErrNotFound
 	}
 	return k.view, nil
 }
 
-func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64, _ int64) (appgrants.View, error) {
+func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ objectids.ObjectID, _ objectids.UserID) (appgrants.View, error) {
 	if caller != k.known {
 		return appgrants.View{}, dg.ErrNotFound
 	}
@@ -166,8 +167,8 @@ func TestAnIdThatIsNotAGUIDAnswersLikeAnUnknownOne(t *testing.T) {
 	service := &knownAgents{fakeService: fakeService{view: grantView()}, known: objectids.ApplicationIDFromTestNumber(2)}
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/p/" + project + "/%s"},
-		{http.MethodGet, "/g/" + project + "/%s/3"},
-		{http.MethodDelete, "/g/" + project + "/%s/3"},
+		{http.MethodGet, "/g/" + project + "/%s/00000000-0000-4000-8000-000000000003"},
+		{http.MethodDelete, "/g/" + project + "/%s/00000000-0000-4000-8000-000000000003"},
 	} {
 		want := serve(t, service, route.method, strings.Replace(route.path, "%s", unknown, 1), "")
 		for _, id := range []string{"7", "0000000A-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000000", "%20"} {

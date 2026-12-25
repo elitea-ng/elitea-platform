@@ -7,6 +7,7 @@
  */
 import { createFileRoute } from '@tanstack/react-router';
 
+import { parseObjectId } from '@elitea/client-core/ids';
 import { pickParams } from '../../-search/params';
 
 import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
@@ -34,7 +35,7 @@ function AnalyticsPage() {
   const project = useSelectedProjectStore((s) => s.project);
   const projectId = project?.id;
   const { user_id: userId, date_from: dateFrom, date_to: dateTo } = Route.useSearch();
-  const initialUserId = /^\d+$/.test(userId) ? userId : undefined;
+  const initialUserId = parseObjectId(userId) ?? undefined;
   const initialRange = linkedRange(dateFrom, dateTo);
   // Keyed on the link, so following another link to this same route re-opens
   // on that person and range instead of keeping the previous one.

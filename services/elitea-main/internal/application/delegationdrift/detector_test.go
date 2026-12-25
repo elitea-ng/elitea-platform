@@ -29,7 +29,7 @@ func (f *fakeStore) ListTracked(context.Context, objectids.ProjectID, []objectid
 	return f.tracked, nil
 }
 
-func (f *fakeStore) ApplyDrift(_ context.Context, _ objectids.ProjectID, id int64, _ dg.State, v dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
+func (f *fakeStore) ApplyDrift(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID, _ dg.State, v dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
 	f.applied = append(f.applied, v)
 	f.closure = append(f.closure, closure)
 	return dg.DriftApplied{Grant: dg.Grant{ID: id}, Changed: true, NotifiedStale: 2}, nil
@@ -63,7 +63,7 @@ func (f fakeCallees) AttachedVersions(context.Context, objectids.ProjectID, obje
 func approved(requested dg.GrantSet) dg.Tracked {
 	return dg.Tracked{
 		Grant: dg.Grant{
-			ID: 1, State: dg.StateApproved, CalleeVersionID: ver(5), RequestedSet: requested.Normalize(), GrantSet: requested.Normalize(),
+			ID: objectids.V4FromTestNumber[objectids.ObjectID](1), State: dg.StateApproved, CalleeVersionID: ver(5), RequestedSet: requested.Normalize(), GrantSet: requested.Normalize(),
 			Edge: dg.Edge{CallerEntityID: app(2), CalleeEntityID: app(1), Kind: dg.EdgeAgentTool},
 		},
 		Closure: dg.Closure{},

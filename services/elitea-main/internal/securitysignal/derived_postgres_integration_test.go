@@ -45,15 +45,15 @@ func TestWriteDerivedWithholdsOnlyThePersonPendingErasure(t *testing.T) {
 	var subject, author string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		if subject, err = SurrogateFor(ctx, tx, 31); err != nil {
+		if subject, err = SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(31)); err != nil {
 			return err
 		}
-		author, err = SurrogateFor(ctx, tx, 32)
+		author, err = SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(32))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	markErasurePending(t, pool, 32)
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(32))
 	d := Derived{
 		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), Type: fixtureDerivedType,
 		ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), SubjectType: "user", Subject: subject,
@@ -79,7 +79,7 @@ func TestWriteDerivedWithholdsOnlyThePersonPendingErasure(t *testing.T) {
 		t.Fatalf("provenance %+v withheld %v: want the pending author withheld", c.Signal.Provenance, out.Withheld)
 	}
 
-	markErasurePending(t, pool, 31)
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(31))
 	d.EventID, d.Provenance = uuid.NewString(), nil
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
@@ -103,10 +103,10 @@ func TestWriteDerivedNamesAPersonTargetBySurrogateAndWithholdsItPending(t *testi
 	var subject, account string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		if subject, err = SurrogateFor(ctx, tx, 41); err != nil {
+		if subject, err = SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(41)); err != nil {
 			return err
 		}
-		account, err = SurrogateFor(ctx, tx, 42)
+		account, err = SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(42))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestWriteDerivedNamesAPersonTargetBySurrogateAndWithholdsItPending(t *testi
 	if c := canonicalOf(t, row); c.Target == nil || *c.Target != (Target{Type: "user", ID: account}) || out.Withheld {
 		t.Fatalf("target %+v withheld %v: want the account's surrogate", c.Target, out.Withheld)
 	}
-	markErasurePending(t, pool, 42)
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(42))
 	d.EventID = uuid.NewString()
 	row, out = write()
 	c := canonicalOf(t, row)

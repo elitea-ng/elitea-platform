@@ -6,19 +6,19 @@ const PUBLIC = '00000001-0000-4000-8001-000000000000';
 
 describe('publicAgentRow (#3580)', () => {
   it('takes the composer picker for an agent of the public project', () => {
-    const agent = { id: 25, entity_name: 'application', entity_meta: { id: '00000131-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000141-0000-4000-8001-000000000000' } };
+    const agent = { id: '00000025-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000131-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000141-0000-4000-8001-000000000000' } };
     expect(publicAgentRow(agent, PUBLIC)).toBe(agent);
   });
 
   it('leaves an agent of the person\'s own project on its chat-model behaviour', () => {
-    const own = { id: 21, entity_name: 'application', entity_meta: { id: '00000031-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000041-0000-4000-8001-000000000000' } };
+    const own = { id: '00000021-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000031-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000041-0000-4000-8001-000000000000' } };
     expect(publicAgentRow(own, PUBLIC)).toBeUndefined();
   });
 
   it('ignores the model responder, a missing target and an unknown public project', () => {
-    expect(publicAgentRow({ id: 23, entity_name: 'dummy', entity_meta: {} }, PUBLIC)).toBeUndefined();
+    expect(publicAgentRow({ id: '00000023-0000-4000-8001-000000000000', entity_name: 'dummy', entity_meta: {} }, PUBLIC)).toBeUndefined();
     expect(publicAgentRow(undefined, PUBLIC)).toBeUndefined();
-    expect(publicAgentRow({ id: 25, entity_name: 'application', entity_meta: { project_id: '00000001-0000-4000-8001-000000000000' } }, '')).toBeUndefined();
+    expect(publicAgentRow({ id: '00000025-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { project_id: '00000001-0000-4000-8001-000000000000' } }, '')).toBeUndefined();
   });
 });
 

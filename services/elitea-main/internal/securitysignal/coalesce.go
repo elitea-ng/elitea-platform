@@ -103,10 +103,10 @@ var errDuplicateReference = errors.New("security signal notice reference already
 
 // foldedDuplicateError: the event id is already folded into the window (a
 // redelivery). The savepoint is rolled back.
-type foldedDuplicateError struct{ windowID int64 }
+type foldedDuplicateError struct{ windowID objectids.ObjectID }
 
 func (e *foldedDuplicateError) Error() string {
-	return fmt.Sprintf("security signal already folded into window %d", e.windowID)
+	return fmt.Sprintf("security signal already folded into window %s", e.windowID)
 }
 
 // windowSpec is the window one signal falls in.
@@ -195,7 +195,7 @@ SELECT id FROM elitea_runtime.security_signal_windows
 
 // windowDecision is what the window said about one signal.
 type windowDecision struct {
-	windowID int64
+	windowID objectids.ObjectID
 	// first: the signal opened the window and goes to the ledger.
 	first bool
 	// standalone: the window is closed; the signal goes to the ledger and
@@ -222,7 +222,7 @@ func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry, n int64) (win
 		}
 	}
 	var (
-		id       int64
+		id       objectids.ObjectID
 		inserted bool
 	)
 	err := tx.QueryRow(ctx, upsertWindowSQL, w.key, w.start, w.end, partition, e.ProjectID, e.Signal.Type,
@@ -230,7 +230,7 @@ func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry, n int64) (win
 	if err == nil && inserted {
 		// A redelivery of a signal folded into the key's previous window,
 		// arriving after the window rolled over, is not a new first row.
-		var previous int64
+		var previous objectids.ObjectID
 		perr := tx.QueryRow(ctx, previousWindowHoldsSQL, w.key, w.start.Add(-w.end.Sub(w.start)), e.EventID).Scan(&previous)
 		switch {
 		case perr == nil:
@@ -257,11 +257,11 @@ func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry, n int64) (win
 		return windowDecision{}, &foldedDuplicateError{windowID: id}
 	case owner != partition:
 		// The key holds the owning partition, so this needs a forged row.
-		return windowDecision{}, fmt.Errorf("%w: coalescing window %d belongs to another partition", ErrAppendFailed, id)
+		return windowDecision{}, fmt.Errorf("%w: coalescing window %s belongs to another partition", ErrAppendFailed, id)
 	case closed:
 		return windowDecision{standalone: true}, nil
 	default:
-		return windowDecision{}, fmt.Errorf("%w: coalescing window %d refused an open fold", ErrAppendFailed, id)
+		return windowDecision{}, fmt.Errorf("%w: coalescing window %s refused an open fold", ErrAppendFailed, id)
 	}
 }
 
@@ -284,7 +284,7 @@ ON CONFLICT (reference) DO NOTHING`
 type referenceRow struct {
 	Reference uuid.UUID
 	SignalID  *int64
-	WindowID  *int64
+	WindowID  *objectids.ObjectID
 	CreatedAt time.Time
 }
 
@@ -294,7 +294,7 @@ type referenceRow struct {
 // stored only while the window has none: an administrator needs one
 // reference per window, and a flood of refusals must not add one row per
 // signal (E6.8 review).
-func writeFoldedReference(ctx context.Context, tx pgx.Tx, in Input, windowID int64, at time.Time) error {
+func writeFoldedReference(ctx context.Context, tx pgx.Tx, in Input, windowID objectids.ObjectID, at time.Time) error {
 	if !in.referenceMinted {
 		return writeReference(ctx, tx, in.NoticeReference, 0, windowID, at)
 	}
@@ -310,7 +310,7 @@ func writeFoldedReference(ctx context.Context, tx pgx.Tx, in Input, windowID int
 
 // writeReference stores a notice reference for a ledger row (signalID) or a
 // window (windowID). An empty reference writes nothing.
-func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID, windowID int64, at time.Time) error {
+func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID int64, windowID objectids.ObjectID, at time.Time) error {
 	if reference == "" {
 		return nil
 	}
@@ -499,8 +499,8 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 type Reference struct {
 	// SignalID is the ledger row, or 0 for a window.
 	SignalID int64
-	// WindowID is the coalescing window, or 0 for a ledger row.
-	WindowID int64
+	// WindowID is the coalescing window, or the zero id for a ledger row.
+	WindowID objectids.ObjectID
 	// SummarySignalID is the window's summary signal, 0 until the sweeper
 	// (E0.5b) writes it.
 	SummarySignalID int64
@@ -517,7 +517,7 @@ type Querier interface {
 }
 
 const resolveReferenceSQL = `
-SELECT COALESCE(r.signal_id, 0), COALESCE(r.window_id, 0), COALESCE(w.summary_signal_id, 0),
+SELECT COALESCE(r.signal_id, 0), COALESCE(r.window_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(w.summary_signal_id, 0),
        COALESCE(s.partition, w.partition), r.created_at
   FROM elitea_runtime.security_signal_references r
   LEFT JOIN elitea_runtime.security_signals s ON s.id = r.signal_id

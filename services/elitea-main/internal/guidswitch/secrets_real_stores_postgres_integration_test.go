@@ -20,7 +20,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitchstores"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultrotation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -60,14 +59,12 @@ func seeds(expires time.Time) []realSeed {
 	// ADR-0068), so it cannot seal the old form.
 	tables := map[string]vaultseal.Table{}
 	for _, table := range []vaultseal.Table{
-		mcpoauth.ClientsTable(), mcpoauth.TokensTable(), provideroauth.GrantsTable(), provideroauth.ConsentStatesTable(),
-		microsoftlogin.StatesTable(), microsoftlogin.HandoffsTable(), delegationstore.DelegationsTable(),
+		mcpoauth.ClientsTable(), mcpoauth.TokensTable(), provideroauth.GrantsTable(), delegationstore.DelegationsTable(),
 	} {
 		tables[table.Name] = table
 	}
 	ref := strings.Repeat("r", 43)
 	tokenRef := strings.Repeat("t", 43)
-	msBinding := []any{int64(1), int64(1), bindingA, "outlook", "custom", "web", "", fingerprint, "https://login.example.test", "Mail.Read"}
 	return []realSeed{
 		{table: tables["mcp_oauth_clients"],
 			insert: `INSERT INTO elitea_auth.mcp_oauth_clients (id, project_id, actor_id, client_id, token_endpoint, resource, encrypted_credentials) VALUES ($1, 1, 1, 'client', 'https://example.test/token', 'https://example.test/mcp', $2)`,
@@ -84,21 +81,6 @@ func seeds(expires time.Time) []realSeed {
 			args: func(e [][]byte) []any {
 				return []any{"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", bindingA, bindingB, e[0], e[1]}
 			}},
-		{table: tables["provider_oauth_consent_states"],
-			insert: `INSERT INTO elitea_identity.provider_oauth_consent_states (state_digest, provider_type, tenant_project_id, user_id, agent_binding_id, target_binding_id, redirect_uri, verifier_ciphertext, key_label, expires_at)
- VALUES ($1, 'atlassian', 1, 1, $2::uuid, $3::uuid, 'https://example.test/cb', $4, 'k', $5)`,
-			fields: []any{digestOf(1), "atlassian", int64(1), int64(1), bindingA, bindingB, "https://example.test/cb", expires},
-			args:   func(e [][]byte) []any { return []any{digestOf(1), bindingA, bindingB, e[0], expires} }},
-		{table: tables["microsoft_login_states"],
-			insert: `INSERT INTO elitea_identity.microsoft_login_states (state_digest, user_id, tenant_project_id, credential_id, credential_type, app_ref, client_kind, client_id_fingerprint, redirect_uri, authority, scope, verifier_ciphertext, key_label, expires_at)
- VALUES ($1, 1, 1, $2::uuid, 'outlook', 'custom', 'web', $3, 'https://example.test/cb', 'https://login.example.test', 'Mail.Read', $4, 'k', $5)`,
-			fields: append([]any{digestOf(2), "https://example.test/cb", expires}, msBinding...),
-			args:   func(e [][]byte) []any { return []any{digestOf(2), bindingA, fingerprint, e[0], expires} }},
-		{table: tables["microsoft_login_handoffs"],
-			insert: `INSERT INTO elitea_identity.microsoft_login_handoffs (handoff_digest, state_digest, user_id, tenant_project_id, credential_id, credential_type, app_ref, client_kind, client_id_fingerprint, authority, scope, entra_tid, entra_oid, access_token_ciphertext, key_label, access_expires_at, expires_at)
- VALUES ($1, $2, 1, 1, $3::uuid, 'outlook', 'custom', 'web', $4, 'https://login.example.test', 'Mail.Read', 'tid', 'oid', $5, 'k', $6, $6)`,
-			fields: append([]any{digestOf(3), digestOf(4), "tid", "oid", expires}, msBinding...),
-			args:   func(e [][]byte) []any { return []any{digestOf(3), digestOf(4), bindingA, fingerprint, e[0], expires} }},
 		{table: tables["entra_delegations"],
 			insert: `INSERT INTO elitea_identity.delegations (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id, consent_recorded_at, expires_at, assertion_ciphertext, assertion_expires_at, assertion_audience, key_label)
  VALUES ($1::uuid, 1, 'issuer', 'tenant', 'object', $2::uuid, now(), $3, $4, $3, 'api://audience', 'k')`,

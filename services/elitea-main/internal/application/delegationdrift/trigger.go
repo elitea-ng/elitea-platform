@@ -28,11 +28,11 @@ type Trigger struct {
 
 	// sync runs after the drift check, as the person whose write armed it: the
 	// grants of the edges a saved composition gained (story S6).
-	sync func(ctx context.Context, projectID objectids.ProjectID, actorID int64)
+	sync func(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID)
 
 	mu      sync.Mutex
 	pending map[objectids.ProjectID]*time.Timer
-	actors  map[objectids.ProjectID]int64
+	actors  map[objectids.ProjectID]objectids.UserID
 	// background parents the checks; cancelling it (Stop) ends them.
 	background context.Context
 	cancel     context.CancelFunc
@@ -42,13 +42,13 @@ type Trigger struct {
 // once (tests).
 func NewTrigger(detector *Detector, delay time.Duration) *Trigger {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Trigger{detector: detector, delay: delay, pending: map[objectids.ProjectID]*time.Timer{}, actors: map[objectids.ProjectID]int64{}, background: ctx, cancel: cancel}
+	return &Trigger{detector: detector, delay: delay, pending: map[objectids.ProjectID]*time.Timer{}, actors: map[objectids.ProjectID]objectids.UserID{}, background: ctx, cancel: cancel}
 }
 
 // WithSync composes what runs after each project check: the sync that gives the
 // edges a save created their pending grants. It runs as the person whose write
 // armed the check; with none (a write with no person) it is not asked.
-func (t *Trigger) WithSync(sync func(ctx context.Context, projectID objectids.ProjectID, actorID int64)) *Trigger {
+func (t *Trigger) WithSync(sync func(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID)) *Trigger {
 	t.sync = sync
 	return t
 }
@@ -67,19 +67,21 @@ func (t *Trigger) Stop() {
 
 // ProjectChanged asks for a drift check of the project. A check already waiting
 // for the project absorbs the request.
-func (t *Trigger) ProjectChanged(projectID objectids.ProjectID) { t.ProjectChangedBy(projectID, 0) }
+func (t *Trigger) ProjectChanged(projectID objectids.ProjectID) {
+	t.ProjectChangedBy(projectID, objectids.UserID{})
+}
 
 // ProjectChangedBy is ProjectChanged with the person who wrote. A check already
 // waiting absorbs the request and keeps the first person it was armed by, unless
 // it had none.
-func (t *Trigger) ProjectChangedBy(projectID objectids.ProjectID, actorID int64) {
+func (t *Trigger) ProjectChangedBy(projectID objectids.ProjectID, actorID objectids.UserID) {
 	if t == nil || !projectID.Valid() {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, waiting := t.pending[projectID]; waiting {
-		if t.actors[projectID] <= 0 && actorID > 0 {
+		if !t.actors[projectID].Valid() && actorID.Valid() {
 			t.actors[projectID] = actorID
 		}
 		return
@@ -95,13 +97,13 @@ func (t *Trigger) ProjectChangedBy(projectID objectids.ProjectID, actorID int64)
 	})
 }
 
-func (t *Trigger) run(projectID objectids.ProjectID, actorID int64) {
+func (t *Trigger) run(projectID objectids.ProjectID, actorID objectids.UserID) {
 	ctx, cancel := context.WithTimeout(t.background, checkTimeout)
 	defer cancel()
 	if _, err := t.detector.CheckProject(ctx, projectID); err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "delegation drift: the check failed", "project_id", projectID, "error", err)
 	}
-	if t.sync != nil && actorID > 0 && ctx.Err() == nil {
+	if t.sync != nil && actorID.Valid() && ctx.Err() == nil {
 		t.sync(ctx, projectID, actorID)
 	}
 }

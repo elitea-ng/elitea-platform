@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -33,7 +34,7 @@ type internalToolsFixture struct {
 func newInternalToolsFixture(t *testing.T) *internalToolsFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	repo := NewConversationsRepo(pool)
 	_, uuid, _ := seedConversationWithParticipant(t, repo, "hello")
 	if _, err := pool.Exec(context.Background(),
@@ -50,7 +51,7 @@ func newInternalToolsFixture(t *testing.T) *internalToolsFixture {
 func (f *internalToolsFixture) do(t *testing.T, method, path, body string) (int, string) {
 	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
 	return recorder.Code, recorder.Body.String()
@@ -58,7 +59,7 @@ func (f *internalToolsFixture) do(t *testing.T, method, path, body string) (int,
 
 func (f *internalToolsFixture) meta(t *testing.T) map[string]any {
 	t.Helper()
-	conversation, err := f.repo.Get(asUser("7"), "00000000-0000-0000-0000-000000000001", f.uuid)
+	conversation, err := f.repo.Get(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", f.uuid)
 	if err != nil {
 		t.Fatalf("get conversation: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestInternalToolsPatchRefusesNamesOutsideTheCatalogue(t *testing.T) {
 func TestInternalToolsPatchHidesAConversationTheCallerCannotSee(t *testing.T) {
 	f := newInternalToolsFixture(t)
 	request := httptest.NewRequest(http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, strings.NewReader(`{"internal_tools": []}`))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "8"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000008"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {

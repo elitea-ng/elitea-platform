@@ -283,6 +283,13 @@
 // ("toolkit:7:9", "7/7/12") is rewritten by Rules.Text; a rewriter that finds a
 // number without an object returns ErrNoObject and on_deleted decides.
 //
+// The parts of a chat that have very many rows (messages, items, canvas
+// versions, trace steps, context frames) are not in the map of old numbers and
+// not in the CSV (KindSpec.InMap is false). A column that refers to them reads
+// the GUID from their own table. Participants, chat folders, chat templates,
+// shared links and feedback are in the map. The old number of a row stays in seq, so the order
+// of the messages is the same before and after, also for the same time.
+//
 // The number 0 is "no object" (the platform, all versions). It is not counted
 // as a number without an object. It becomes NULL, or the empty GUID where the
 // column cannot be NULL (a key part). A check that says "the id is positive"
@@ -300,13 +307,16 @@
 //   - remove-row: the row is deleted;
 //   - set-empty: a scalar becomes NULL (the column must allow it, else the run
 //     stops with the column named), an array becomes empty, a JSON value
-//     becomes null;
+//     becomes null. A person who is gone and whom a column must name (NOT NULL,
+//     with the check "the id is positive") gets a GUID of the kind deleted_user;
 //   - remove-element: the element leaves its array;
 //   - none: the run stops and names the column, the number and the number of
 //     rows. This is the "number left at a known path" rule;
 //   - keep-number: the column is handled by a plug-in step (evidence keeps the
 //     old number beside the GUID). The core does not touch it, and Check lists
-//     it as deferred.
+//     it as deferred. The exception is the sender in the meta of a
+//     notification (KeepsNumberInPlace): the core writes the GUID, and the
+//     number of a deleted account stays.
 //
 // The count of every case is stored in the detail of the unit.
 //

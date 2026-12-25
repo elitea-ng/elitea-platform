@@ -993,6 +993,8 @@
         "docker-bake.hcl",
         "libs/go/tenantschema/**",
         "scripts/ci/guid-upgrade-*.mjs",
+        "scripts/ci/guid-kind*.mjs",
+        "scripts/ci/guid-switch-seed.mjs",
         "scripts/ci/stack-images.mjs",
         ".github/workflows/ci-guid-upgrade.yml",
         ".github/workflows/ci-build-once.yml",
@@ -1014,6 +1016,7 @@
         "libs/go/tenantschema/**",
         "scripts/ci/guid-switch-seed.mjs",
         "scripts/ci/guid-switch-rehearsal.mjs",
+        "scripts/ci/guid-kind*.mjs",
         ".github/workflows/ci-guid-switch-rehearsal.yml"
       ]
     }

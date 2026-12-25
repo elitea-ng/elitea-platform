@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { hasId, idOrNone, isObjectId, parseObjectId, sameId } from './ids';
+import {
+  hasId,
+  idOrNone,
+  isObjectId,
+  parseObjectId,
+  sameId,
+  type BucketId,
+  type ConfigurationId,
+  type FolderId,
+  type ListingId,
+  type MessageId,
+  type NotificationId,
+  type ParticipantId,
+  type ReleaseId,
+  type RoleId,
+  type UserId,
+} from './ids';
 
 const GUID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const OTHER = '3f2c9e0a-0000-4000-8000-000000000000';
@@ -51,4 +67,23 @@ test('isObjectId reads the shape only', () => {
   assert.equal(isObjectId(5), false);
   assert.equal(isObjectId('5'), false);
   assert.equal(isObjectId(0), false);
+});
+
+test('the ids of users, messages and the other second-set objects are GUID text like any other', () => {
+  const user: UserId = GUID;
+  const role: RoleId = GUID;
+  const message: MessageId = GUID;
+  const participant: ParticipantId = GUID;
+  const configuration: ConfigurationId = GUID;
+  const release: ReleaseId = GUID;
+  const listing: ListingId = GUID;
+  const bucket: BucketId = GUID;
+  const notification: NotificationId = GUID;
+  const folder: FolderId = GUID;
+  const all = [user, role, message, participant, configuration, release, listing, bucket];
+  for (const id of [...all, notification, folder]) {
+    assert.equal(isObjectId(id), true);
+    assert.equal(sameId(id, GUID.toUpperCase()), true);
+    assert.equal(parseObjectId(id), GUID);
+  }
 });

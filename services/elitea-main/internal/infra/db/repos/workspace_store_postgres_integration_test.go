@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore/workspacestoretest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -30,7 +31,7 @@ import (
 
 func ptr(value string) *string { return &value }
 
-func desktopPublish(thread workspacestore.Thread, owner, epoch int64, sha string, bytes int64, refs ...workspacestore.RefUpdate) workspacestore.PublishRequest {
+func desktopPublish(thread workspacestore.Thread, owner objectids.UserID, epoch int64, sha string, bytes int64, refs ...workspacestore.RefUpdate) workspacestore.PublishRequest {
 	return workspacestore.PublishRequest{
 		Thread: thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: owner},
 		Epoch: epoch, Kind: workspacestore.KindCompact, SHA256: sha, Bytes: bytes,
@@ -41,7 +42,7 @@ func desktopPublish(thread workspacestore.Thread, owner, epoch int64, sha string
 func TestPostgresWorkspaceStoreUploadGrant(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5101
+	var owner = objectids.UserIDFromTestNumber(5101)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	desktop := workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: owner}
@@ -120,7 +121,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 			{"stale epoch", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 2, SHA256: sha, Bytes: 6}, workspacestore.ErrStaleEpoch},
 			{"too large", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 1, SHA256: sha, Bytes: 101}, workspacestore.ErrSegmentTooLarge},
 			{"quota", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 1, SHA256: sha, Bytes: 60}, workspacestore.ErrQuotaExceeded},
-			{"not the owner", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: owner + 1}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrNotFound},
+			{"not the owner", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: objectids.UserIDFromTestNumber(987651)}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrNotFound},
 			{"the executor outside CLOUD_RUNNING", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterCloudExecutor, ExecutionID: "e"}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrStaleEpoch},
 		} {
 			if _, err := service.RequestUpload(ctx, tc.request); !errors.Is(err, tc.want) {
@@ -133,7 +134,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 func TestPostgresWorkspaceStorePublishFencesAndReplay(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5111
+	var owner = objectids.UserIDFromTestNumber(5111)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
 	seedHandoffRow(t, pool, thread, owner, workspacestore.StateHandingOff, 1, false, "")
@@ -180,7 +181,7 @@ func TestPostgresWorkspaceStorePublishFencesAndReplay(t *testing.T) {
 			workspacestore.RefUpdate{Name: workspacestore.RefCloud, New: base}), workspacestore.ErrRefNotAllowed},
 		{"upstream without an upstream", desktopPublish(thread, owner, 1, sha, int64(len(content)),
 			workspacestore.RefUpdate{Name: workspacestore.RefUpstream, New: base}), workspacestore.ErrRefNotAllowed},
-		{"another user's thread", desktopPublish(thread, owner+1, 1, sha, int64(len(content)), refs...), workspacestore.ErrNotFound},
+		{"another user's thread", desktopPublish(thread, objectids.UserIDFromTestNumber(987651), 1, sha, int64(len(content)), refs...), workspacestore.ErrNotFound},
 		{"an expected old value on an absent ref", desktopPublish(thread, owner, 1, sha, int64(len(content)),
 			workspacestore.RefUpdate{Name: workspacestore.RefBase, Old: ptr(base), New: base},
 			workspacestore.RefUpdate{Name: workspacestore.RefHandoff1, New: snapshot}), workspacestore.ErrRefConflict},
@@ -286,7 +287,7 @@ func TestPostgresWorkspaceStorePublishFencesAndReplay(t *testing.T) {
 func TestPostgresWorkspaceStoreConcurrentPublishOneWinner(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5121
+	var owner = objectids.UserIDFromTestNumber(5121)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
@@ -347,7 +348,7 @@ func TestPostgresWorkspaceStoreConcurrentPublishOneWinner(t *testing.T) {
 func TestPostgresWorkspaceStoreIdenticalRetryJoinsThePublishInFlight(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5123
+	var owner = objectids.UserIDFromTestNumber(5123)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
@@ -413,7 +414,7 @@ func TestPostgresWorkspaceStoreIdenticalRetryJoinsThePublishInFlight(t *testing.
 func TestPostgresWorkspaceStorePublishesOnDifferentThreadsDoNotBlock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5131
+	var owner = objectids.UserIDFromTestNumber(5131)
 	store := workspacestoretest.New(true)
 	service, _ := newWorkspaceStoreService(t, pool, store, defaultWorkspaceLimits())
 	threads := make([]workspacestore.Thread, 6)
@@ -465,7 +466,7 @@ WHERE conversation_uuid = $1::uuid FOR UPDATE`, threads[0].ConversationUUID); er
 func TestPostgresWorkspaceStoreSweeper(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5141
+	var owner = objectids.UserIDFromTestNumber(5141)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
 	seedHandoffRow(t, pool, thread, owner, workspacestore.StateHandingOff, 1, false, "")
@@ -572,7 +573,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 			{Name: workspacestore.RefBase, New: sha1Of(seed + "-base")}, {Name: workspacestore.RefHandoff1, New: sha1Of(seed)},
 		}
 	}
-	thread := func(owner int64) workspacestore.Thread {
+	thread := func(owner objectids.UserID) workspacestore.Thread {
 		fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 		seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 		return fixture.thread
@@ -587,7 +588,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 	}
 
 	t.Run("the grant binds the digest", func(t *testing.T) {
-		const owner int64 = 5161
+		var owner = objectids.UserIDFromTestNumber(5161)
 		th := thread(owner)
 		store := workspacestoretest.New(true)
 		store.Checksum, store.Multipart = true, true
@@ -624,7 +625,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 	})
 
 	t.Run("publish reads the checksum, not the bytes", func(t *testing.T) {
-		const owner int64 = 5162
+		var owner = objectids.UserIDFromTestNumber(5162)
 		th := thread(owner)
 		store := workspacestoretest.New(true)
 		store.Checksum = true
@@ -641,7 +642,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 	})
 
 	t.Run("a reported digest that is not the address is refused and deleted", func(t *testing.T) {
-		const owner int64 = 5163
+		var owner = objectids.UserIDFromTestNumber(5163)
 		th := thread(owner)
 		store := workspacestoretest.New(true)
 		store.Checksum = true
@@ -663,7 +664,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 	})
 
 	t.Run("no full-object checksum falls back to hashing the bytes", func(t *testing.T) {
-		const owner int64 = 5164
+		var owner = objectids.UserIDFromTestNumber(5164)
 		th := thread(owner)
 		store := workspacestoretest.New(true)
 		store.Checksum = true
@@ -680,7 +681,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 	})
 
 	t.Run("a backend without checksums hashes the bytes", func(t *testing.T) {
-		const owner int64 = 5165
+		var owner = objectids.UserIDFromTestNumber(5165)
 		th := thread(owner)
 		store := workspacestoretest.New(true)
 		service, _ := newWorkspaceStoreService(t, pool, store, defaultWorkspaceLimits())
@@ -717,7 +718,7 @@ func TestPostgresWorkspaceStoreQuotaHoldsAcrossConcurrentThreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const owner int64 = 5171
+	var owner = objectids.UserIDFromTestNumber(5171)
 	threads := []workspacestore.Thread{}
 	for range 2 {
 		fixture := seedLocalWorkThread(t, pool, owner, "local_work")
@@ -776,7 +777,7 @@ UPDATE elitea_runtime.workspace_handoffs SET last_seq = 0`); err != nil {
 func TestPostgresWorkspaceStoreFacadeKeepsAValidSegment(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5181
+	var owner = objectids.UserIDFromTestNumber(5181)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(false)
@@ -853,7 +854,7 @@ func TestPostgresWorkspaceStoreFacadeKeepsAValidSegment(t *testing.T) {
 func TestPostgresWorkspaceStoreFetchRowsIsOneSnapshot(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5191
+	var owner = objectids.UserIDFromTestNumber(5191)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
@@ -901,7 +902,7 @@ func TestPostgresWorkspaceStoreFetchRowsIsOneSnapshot(t *testing.T) {
 func TestPostgresWorkspaceStorePublishWaitsOutAShortRowLock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5197
+	var owner = objectids.UserIDFromTestNumber(5197)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
@@ -962,7 +963,7 @@ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid 
 func TestPostgresWorkspaceStoreFacadePromotesByCopyAndHashesASameSizeObject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5183
+	var owner = objectids.UserIDFromTestNumber(5183)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(false)
@@ -1031,7 +1032,7 @@ func TestPostgresWorkspaceStoreFacadePromotesByCopyAndHashesASameSizeObject(t *t
 func TestPostgresWorkspaceStoreBusyThreadTakesNoConnection(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5125
+	var owner = objectids.UserIDFromTestNumber(5125)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	store := workspacestoretest.New(true)
@@ -1078,7 +1079,7 @@ func TestPostgresWorkspaceStoreBusyThreadTakesNoConnection(t *testing.T) {
 func TestPostgresWorkspaceStoreCrossReplicaPublishes(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5127
+	var owner = objectids.UserIDFromTestNumber(5127)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateHandingOff, 1, false, "")
 	other, err := pgxpool.NewWithConfig(ctx, pool.Config().Copy())

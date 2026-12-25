@@ -30,7 +30,7 @@ import (
 
 // Release is one stored release.
 type Release struct {
-	ID                   int64
+	ID                   objectids.ReleaseID
 	ProjectID            objectids.ProjectID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -38,10 +38,10 @@ type Release struct {
 	Name                 string
 	DefinitionDigest     [32]byte
 	State                string
-	PublishedBy          int64
+	PublishedBy          objectids.UserID
 	CreatedAt            time.Time
 	WithdrawnAt          *time.Time
-	WithdrawnBy          int64
+	WithdrawnBy          objectids.UserID
 	// IsHead is true for the application's published release.
 	IsHead bool
 	// Definition and ToolkitPins are read for one release only.
@@ -54,13 +54,13 @@ func (r Release) DigestHex() string { return hex.EncodeToString(r.DefinitionDige
 
 // Revision is one draft save of a version.
 type Revision struct {
-	ID                   int64
+	ID                   objectids.ObjectID
 	ProjectID            objectids.ProjectID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
 	Revision             int
 	Kind                 string
-	ActorID              int64
+	ActorID              objectids.UserID
 	CreatedAt            time.Time
 	Snapshot             json.RawMessage
 	Diff                 json.RawMessage

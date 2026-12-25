@@ -55,7 +55,7 @@ var writesProject = objectids.ProjectIDFromTestNumber(2)
 type writeActor struct {
 	name string // the column name
 	role string // the administration role it holds
-	id   int
+	id   objectids.UserID
 }
 
 func (a writeActor) email() string { return "sm-" + a.name + "@autotest.local" }
@@ -63,23 +63,26 @@ func (a writeActor) email() string { return "sm-" + a.name + "@autotest.local" }
 // writeActors are the six built-in roles and the synthetic column of the
 // issue: a custom role holding identity.sso.settings.manage and nothing else.
 var writeActors = []writeActor{
-	{name: adminaccess.RoleSuperAdmin, role: adminaccess.RoleSuperAdmin, id: 9301},
-	{name: adminaccess.RoleAdmin, role: adminaccess.RoleAdmin, id: 9302},
-	{name: adminaccess.RoleLLMManager, role: adminaccess.RoleLLMManager, id: 9303},
-	{name: adminaccess.RoleProjectAdministrator, role: adminaccess.RoleProjectAdministrator, id: 9304},
-	{name: adminaccess.RoleSecurityAuditor, role: adminaccess.RoleSecurityAuditor, id: 9305},
-	{name: adminaccess.RoleEmergencyAccess, role: adminaccess.RoleEmergencyAccess, id: 9306},
-	{name: writesSSOSettingsOnly, role: writesSSOSettingsOnly, id: 9307},
+	{name: adminaccess.RoleSuperAdmin, role: adminaccess.RoleSuperAdmin, id: objectids.UserIDFromTestNumber(9301)},
+	{name: adminaccess.RoleAdmin, role: adminaccess.RoleAdmin, id: objectids.UserIDFromTestNumber(9302)},
+	{name: adminaccess.RoleLLMManager, role: adminaccess.RoleLLMManager, id: objectids.UserIDFromTestNumber(9303)},
+	{name: adminaccess.RoleProjectAdministrator, role: adminaccess.RoleProjectAdministrator, id: objectids.UserIDFromTestNumber(9304)},
+	{name: adminaccess.RoleSecurityAuditor, role: adminaccess.RoleSecurityAuditor, id: objectids.UserIDFromTestNumber(9305)},
+	{name: adminaccess.RoleEmergencyAccess, role: adminaccess.RoleEmergencyAccess, id: objectids.UserIDFromTestNumber(9306)},
+	{name: writesSSOSettingsOnly, role: writesSSOSettingsOnly, id: objectids.UserIDFromTestNumber(9307)},
 }
 
 const (
 	writesSSOSettingsOnly = "sso_settings_only"
 	// The second user of a row whose target is not the actor: no role
 	// anywhere until a case gives it one.
-	writesTargetID    = 9310
 	writesTargetEmail = "sm-target@autotest.local"
+)
+
+var (
+	writesTargetID = objectids.UserIDFromTestNumber(9310)
 	// A viewer member of writesProject, for the update and the removal.
-	writesMemberID = 9311
+	writesMemberID = objectids.UserIDFromTestNumber(9311)
 )
 
 type writesEnv struct {
@@ -95,9 +98,9 @@ func (e writesEnv) exec(sql string, args ...any) {
 	}
 }
 
-func (e writesEnv) id(sql string, args ...any) int64 {
+func (e writesEnv) id(sql string, args ...any) string {
 	e.t.Helper()
-	var id int64
+	var id string
 	if err := e.pool.QueryRow(context.Background(), sql, args...).Scan(&id); err != nil {
 		e.t.Fatalf("query %q: %v", sql, err)
 	}
@@ -214,16 +217,16 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 
 func resetBindings(e writesEnv, _ writeActor, state map[string]string) {
 	e.exec(`DELETE FROM elitea_auth.scim_group_bindings WHERE display_name LIKE 'sm-%'`)
-	state["binding"] = fmt.Sprint(e.id(`
+	state["binding"] = (e.id(`
 INSERT INTO elitea_auth.scim_group_bindings (display_name, project_id, role_name)
-VALUES ('sm-existing', $1, 'viewer') RETURNING id`, writesProject))
+VALUES ('sm-existing', $1, 'viewer') RETURNING id::text`, writesProject))
 }
 
 func resetSCIMClients(e writesEnv, _ writeActor, state map[string]string) {
 	e.exec(`DELETE FROM elitea_auth.scim_clients WHERE name LIKE 'sm-%'`)
-	state["client"] = fmt.Sprint(e.id(`
+	state["client"] = (e.id(`
 INSERT INTO elitea_auth.scim_clients (name, auth_method, secret_hash, secret_hint)
-VALUES ('sm-existing', 'bearer', repeat('a', 64), 'aaaa') RETURNING id`))
+VALUES ('sm-existing', 'bearer', repeat('a', 64), 'aaaa') RETURNING id::text`))
 }
 
 func identityProviderBody(displayName, issuer, extra string) string {
@@ -251,14 +254,14 @@ func resetConfigurations(e writesEnv, _ writeActor, state map[string]string) {
 		{"guarded", "cloud_executor", "cloud_executor", `{"enabled": false}`},
 		{"credential", "github", "credentials", `{"base_url": "https://api.github.com"}`},
 	} {
-		state[row.key] = fmt.Sprint(e.id(fmt.Sprintf(`
+		state[row.key] = (e.id(fmt.Sprintf(`
 INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
-VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`, dbtest.On(e.pool).Schema(writesProject)),
+VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id::text`, dbtest.On(e.pool).Schema(writesProject)),
 			writesProject, "sm-"+row.key, row.typeName, row.section, row.data))
 	}
 }
 
-func selfOr(a writeActor, self bool) int {
+func selfOr(a writeActor, self bool) objectids.UserID {
 	if self {
 		return a.id
 	}
@@ -296,13 +299,13 @@ func memberUpdate(self bool) func(writeActor) string {
 		if self {
 			id = a.id
 		}
-		return fmt.Sprintf(`{"userId":"%d","roles":["admin"]}`, id)
+		return fmt.Sprintf(`{"userId":"%s","roles":["admin"]}`, id)
 	}
 }
 
 func bulkInvite(self bool) func(writeActor) string {
 	return func(a writeActor) string {
-		return fmt.Sprintf(`{"users":[%d],"projects":["%s"],"role":"admin"}`, selfOr(a, self), writesProject)
+		return fmt.Sprintf(`{"users":[%q],"projects":["%s"],"role":"admin"}`, selfOr(a, self), writesProject)
 	}
 }
 
@@ -334,19 +337,19 @@ func writeCases() []writeCase {
 		{http.MethodPost, adminAPI + "/auth_users/{mode}", "set_admin_role:self:none",
 			staticPath(adminAPI + "/auth_users/administration"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"action":"set_admin_role","user_id":%d,"role_names":[]}`, a.id)
+				return fmt.Sprintf(`{"action":"set_admin_role","user_id":%q,"role_names":[]}`, a.id)
 			}, nil},
 		{http.MethodPost, adminAPI + "/modes/administration", "assign:target:editor",
 			staticPath(adminAPI + "/modes/administration"),
-			staticBody(fmt.Sprintf(`{"user_id":%d,"mode":"administration","role":"editor"}`, writesTargetID)),
+			staticBody(fmt.Sprintf(`{"user_id":%q,"mode":"administration","role":"editor"}`, writesTargetID)),
 			resetTargetAdministration},
 		{http.MethodPost, adminAPI + "/modes/administration", "assign:self:super_admin",
 			staticPath(adminAPI + "/modes/administration"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"user_id":%d,"mode":"administration","role":"super_admin"}`, a.id)
+				return fmt.Sprintf(`{"user_id":%q,"mode":"administration","role":"super_admin"}`, a.id)
 			}, nil},
 		{http.MethodDelete, adminAPI + "/modes/administration", "remove:target:editor",
-			staticPath(fmt.Sprintf("%s/modes/administration?id=%d:administration:editor", adminAPI, writesTargetID)),
+			staticPath(fmt.Sprintf("%s/modes/administration?id=%s:administration:editor", adminAPI, writesTargetID)),
 			staticBody(""),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetTargetAdministration(e, a, state)
@@ -355,7 +358,7 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 			}},
 		{http.MethodDelete, adminAPI + "/modes/administration", "remove:self:own_role",
 			func(_ writesEnv, a writeActor, _ map[string]string) string {
-				return fmt.Sprintf("%s/modes/administration?id=%d:administration:%s", adminAPI, a.id, a.role)
+				return fmt.Sprintf("%s/modes/administration?id=%s:administration:%s", adminAPI, a.id, a.role)
 			}, staticBody(""), nil},
 
 		// The Roles matrix: the central plane (the administration roles) and
@@ -409,13 +412,13 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 		{http.MethodPut, adminAPI + "/users/administration/{projectID}", "update:self:admin",
 			staticPath(membersCentral), memberUpdate(true), resetProjectPlane},
 		{http.MethodDelete, adminAPI + "/users/administration/{projectID}", "remove:member",
-			staticPath(fmt.Sprintf("%s?id=%d", membersCentral, writesMemberID)), staticBody(""), resetProjectPlane},
+			staticPath(fmt.Sprintf("%s?id=%s", membersCentral, writesMemberID)), staticBody(""), resetProjectPlane},
 		{http.MethodPost, adminAPI + "/users/{mode}/{projectID}", "add:target:admin",
 			staticPath(membersMode), memberCreate(false), resetProjectPlane},
 		{http.MethodPut, adminAPI + "/users/{mode}/{projectID}", "update:member:admin",
 			staticPath(membersMode), memberUpdate(false), resetProjectPlane},
 		{http.MethodDelete, adminAPI + "/users/{mode}/{projectID}", "remove:member",
-			staticPath(fmt.Sprintf("%s?id=%d", membersMode, writesMemberID)), staticBody(""), resetProjectPlane},
+			staticPath(fmt.Sprintf("%s?id=%s", membersMode, writesMemberID)), staticBody(""), resetProjectPlane},
 		{http.MethodPost, adminAPI + "/invites_bulk/administration", "invite:target:admin",
 			staticPath(adminAPI + "/invites_bulk/administration"), bulkInvite(false), resetProjectPlane},
 		{http.MethodPost, adminAPI + "/invites_bulk/administration", "invite:self:admin",
@@ -534,7 +537,7 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 }
 
 // id2 is a name-safe suffix for a role an actor creates.
-func (a writeActor) id2() string { return fmt.Sprint(a.id) }
+func (a writeActor) id2() string { return a.id.String() }
 
 // seedWritesFixture writes the actors, the target and the member, the custom
 // administration roles and writesProject's roles.
@@ -575,12 +578,12 @@ WHERE role.mode = 'administration' AND role.name = $1 AND grant_row.permission =
 // restoreActors gives every actor exactly its one administration role, and
 // takes away any project role a case gave it.
 func restoreActors(e writesEnv) {
-	ids := make([]int, 0, len(writeActors))
+	ids := make([]objectids.UserID, 0, len(writeActors))
 	for _, a := range writeActors {
 		ids = append(ids, a.id)
 	}
-	e.exec(`DELETE FROM public.auth_core__user_role WHERE user_id = ANY($1)`, ids)
-	e.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id = ANY($1)`, ids)
+	e.exec(`DELETE FROM public.auth_core__user_role WHERE user_id = ANY($1::uuid[])`, objectids.PGs(ids))
+	e.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id = ANY($1::uuid[])`, objectids.PGs(ids))
 	for _, a := range writeActors {
 		e.exec(`INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = $2`, a.id, a.role)
@@ -635,7 +638,7 @@ func TestSeparationMatrixWritesMatchTheDatabase(t *testing.T) {
 	env := writesEnv{t: t, pool: pool, routers: map[string]http.Handler{}}
 	seedWritesFixture(env)
 	for _, a := range writeActors {
-		user := auth.User{ID: fmt.Sprint(a.id), UserID: fmt.Sprint(a.id), Email: a.email()}
+		user := auth.User{ID: a.id.String(), UserID: a.id.String(), Email: a.email()}
 		env.routers[a.name] = asConsoleSession(NewRouter(RouterConfig{
 			Pool:               pool,
 			SkillsRepo:         struct{ v2skills.Repository }{},

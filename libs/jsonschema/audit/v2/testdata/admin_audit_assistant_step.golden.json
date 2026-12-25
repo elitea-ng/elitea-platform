@@ -13,7 +13,7 @@
   },
   "actor": {
     "type": "user",
-    "id": "7"
+    "id": "00000000-0000-0000-0000-000000000007"
   },
   "action": "GET /api/v2/admin/users",
   "outcome": "success",

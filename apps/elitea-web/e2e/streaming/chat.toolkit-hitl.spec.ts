@@ -176,7 +176,7 @@ test('a sensitive tool call pauses, a rejection blocks the effect, and a read-on
     );
     await expect(page.getByTestId('chat-with-agent-button')).toBeEnabled({ timeout: 30_000 });
     await page.getByTestId('chat-with-agent-button').click();
-    const body = (await (await created).json()) as { id?: string | number };
+    const body = (await (await created).json()) as { id?: string };
     const id = String(body.id ?? '');
     expect(id, 'the Chat button must create a conversation').not.toBe('');
     await expectChatAddress(page, id, { timeout: 45_000 });

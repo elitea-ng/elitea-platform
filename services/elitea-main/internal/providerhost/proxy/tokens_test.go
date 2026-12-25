@@ -63,7 +63,7 @@ func TestAnInvokeRelaysTheProvidersTokenStream(t *testing.T) {
 		return recorder
 	}
 	invoke := func(userID string) *httptest.ResponseRecorder { return invokeTool("ask", userID) }
-	if got := invoke("11"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "invocation_a") {
+	if got := invoke("00000000-0000-0000-0000-000000000011"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "invocation_a") {
 		t.Fatalf("the acceptance %d %q", got.Code, got.Body.String())
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -88,13 +88,13 @@ func TestAnInvokeRelaysTheProvidersTokenStream(t *testing.T) {
 
 	invoke("service-token")
 	// A tool that writes no answer holds no relay slot (code review).
-	invokeTool("generate_wiki", "13")
+	invokeTool("generate_wiki", "00000000-0000-0000-0000-000000000013")
 	unrelayed := build(t, cfg)
 	recorder := httptest.NewRecorder()
-	unrelayed.Forward(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/x", strings.NewReader(`{}`)), spi.InvokePath("Kit", "ask"), "7", "12")
+	unrelayed.Forward(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/x", strings.NewReader(`{}`)), spi.InvokePath("Kit", "ask"), "7", "00000000-0000-0000-0000-000000000012")
 	mu.Lock()
 	defer mu.Unlock()
-	if !asked["11"] || asked["service-token"] || asked["12"] || asked["13"] {
+	if !asked["00000000-0000-0000-0000-000000000011"] || asked["service-token"] || asked["00000000-0000-0000-0000-000000000012"] || asked["00000000-0000-0000-0000-000000000013"] {
 		t.Fatalf("stream_tokens asked for %v; want only the relayed, addressable caller", asked)
 	}
 }

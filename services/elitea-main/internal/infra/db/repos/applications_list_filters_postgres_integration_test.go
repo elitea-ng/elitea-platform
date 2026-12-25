@@ -2,7 +2,6 @@ package repos
 
 import (
 	"reflect"
-	"strconv"
 	"testing"
 	"time"
 
@@ -25,12 +24,12 @@ func TestApplicationsRepoPostgres_ListOriginInstalledAndUpdateAvailable(t *testi
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	seedUser(t, pool, 1, "first@example.com")
-	own := createTestApplication(t, repo, "Own", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	installed := createTestApplication(t, repo, "Installed", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	forked := createTestApplication(t, repo, "Forked", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	own := createTestApplication(t, repo, "Own", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	installed := createTestApplication(t, repo, "Installed", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	forked := createTestApplication(t, repo, "Forked", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	_ = own
 
-	var listingID int64
+	var listingID objectids.ListingID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name)
 VALUES ('agent', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005', 'Listing') RETURNING id`).Scan(&listingID); err != nil {
@@ -53,7 +52,7 @@ VALUES ($1, $2::uuid, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::time
 			t.Fatal(err)
 		}
 	}
-	pinned := `"origin_listing_id": "` + strconv.FormatInt(listingID, 10) + `", "origin_version_id": "00000000-0000-0000-0000-000000000101"`
+	pinned := `"origin_listing_id": "` + listingID.String() + `", "origin_version_id": "00000000-0000-0000-0000-000000000101"`
 	setMeta(installed.ID, `{"origin_kind": "installed", `+pinned+`, "origin_version_name": "v1", "origin_listing_name": "Listing"}`)
 	setMeta(forked.ID, `{"origin_kind": "forked", "parent_entity_id": "00000000-0000-0000-0000-000000000005", "parent_project_id": "00000000-0000-0000-0000-000000000001", `+pinned+`}`)
 
@@ -108,7 +107,7 @@ VALUES ($1, $2::uuid, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::time
 	}
 	// Every caller that makes or deletes a version of an installed agent ends
 	// in the repository, which refuses it (ADR-0051 decision 3).
-	if _, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, applications.Version{Name: "second", AuthorID: 1, AgentType: "openai"}); apiStatus(err) != 409 {
+	if _, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, applications.Version{Name: "second", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"}); apiStatus(err) != 409 {
 		t.Errorf("a new version of an installed agent: %v, want 409", err)
 	}
 	var baseVersion string
@@ -132,15 +131,15 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	seedUser(t, pool, 2, "second@example.com")
 	alpha := tagTestApplication(t, repo, pool, "Alpha", "red")
 	beta := tagTestApplication(t, repo, pool, "Beta", "red")
-	gamma := createTestApplication(t, repo, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: 2, AgentType: "openai"})
+	gamma := createTestApplication(t, repo, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "openai"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: 2, AgentType: "pipeline"}); err != nil {
+	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "pipeline"}); err != nil {
 		t.Fatal(err)
 	}
-	var blue int
+	var blue objectids.ObjectID
 	if err = pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.tags(name) VALUES('blue') RETURNING id`).Scan(&blue); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +151,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		user int
 		date string
 	}{{alpha.ID, 1, "2026-01-10"}, {alpha.ID, 2, "2026-01-11"}, {beta.ID, 2, "2026-02-10"}, {gamma.ID, 1, "2026-03-10"}} {
-		if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, like.user, like.date); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, objectids.UserIDFromTestNumber(uint64(like.user)), like.date); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -169,14 +168,14 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		{"classic excludes mixed", applications.ListRequest{AgentsType: "classic"}, []string{"Alpha", "Beta"}, 2},
 		{"pipeline includes mixed", applications.ListRequest{AgentsType: "pipeline"}, []string{"Gamma"}, 1},
 		{"AND tags across versions", applications.ListRequest{Tags: "red,blue"}, []string{"Alpha"}, 1},
-		{"author any version", applications.ListRequest{AuthorID: 2}, []string{"Alpha", "Gamma"}, 2},
+		{"author any version", applications.ListRequest{AuthorID: objectids.UserIDFromTestNumber(2)}, []string{"Alpha", "Gamma"}, 2},
 		{"status any version", applications.ListRequest{Statuses: []string{"published"}}, []string{"Alpha"}, 1},
 		{"IDs with page", applications.ListRequest{IDs: []objectids.ApplicationID{mustAppID(t, alpha.ID), mustAppID(t, gamma.ID)}, PageSize: 1}, []string{"Alpha"}, 2},
 		{"exact offset", applications.ListRequest{PageSize: 2, Offset: &offset}, []string{"Beta", "Gamma"}, 3},
 		{"actor likes", applications.ListRequest{MyLiked: true}, []string{"Alpha", "Gamma"}, 2},
 		{"trend period", applications.ListRequest{TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
 		{"without tags", applications.ListRequest{WithoutTags: true}, []string{"Gamma"}, 1},
-		{"combined", applications.ListRequest{Tags: "red", AuthorID: 2, Statuses: []string{"published"}, MyLiked: true, TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
+		{"combined", applications.ListRequest{Tags: "red", AuthorID: objectids.UserIDFromTestNumber(2), Statuses: []string{"published"}, MyLiked: true, TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.req.ProjectID = testProjectID
@@ -204,9 +203,9 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	}
 	if _, err = pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
  CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id uuid);
- CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id uuid,access_level text);
  INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES(1);
- INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,1,'no_access');`); err != nil {
+ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,'00000000-0000-0000-0000-000000000001','no_access');`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'agent',$1),(1,'pipeline',$2)`, beta.ID, gamma.ID); err != nil {
@@ -219,7 +218,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	if hidden.Total != 1 || len(hidden.Rows) != 1 || hidden.Rows[0].ID != alpha.ID {
 		t.Fatalf("folder exclusion total/page=%+v", hidden)
 	}
-	otherCtx := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	otherCtx := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	other, err := repo.List(otherCtx, applications.ListRequest{ProjectID: testProjectID, MyLiked: true, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)

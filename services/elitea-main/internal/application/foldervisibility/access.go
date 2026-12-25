@@ -5,12 +5,13 @@ import (
 	"context"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Access struct {
-	ActorID            int64
+	ActorID            objectids.UserID
 	FolderRestrictions bool
 }
 
@@ -33,8 +34,8 @@ func Resolve(ctx context.Context, pool *pgxpool.Pool, schema string) (Access, er
 // ResolveFor is Resolve for a named person instead of the caller in ctx: the
 // person a run acts for when nobody is signed in, such as the holder of an
 // unattended run's mandate (ADR-0050 amendment 3, decision 4).
-func ResolveFor(ctx context.Context, pool *pgxpool.Pool, schema string, actor int64) (Access, error) {
-	if actor <= 0 {
+func ResolveFor(ctx context.Context, pool *pgxpool.Pool, schema string, actor objectids.UserID) (Access, error) {
+	if !actor.Valid() {
 		return Access{}, ErrIdentity
 	}
 	if pool == nil {

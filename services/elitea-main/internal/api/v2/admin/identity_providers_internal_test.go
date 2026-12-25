@@ -32,6 +32,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 )
@@ -41,7 +42,7 @@ func providerRequest(method, key, body string) *http.Request {
 	req := httptest.NewRequest(method, "/identity_providers/administration/"+key, strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("key", key)
-	ctx := auth.ContextWithUser(req.Context(), auth.User{ID: "5", UserID: "5"})
+	ctx := auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
 	return req.WithContext(context.WithValue(ctx, chi.RouteCtxKey, routeContext))
 }
 

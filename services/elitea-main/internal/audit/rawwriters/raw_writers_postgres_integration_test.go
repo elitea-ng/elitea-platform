@@ -96,7 +96,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	// 2. The entitlement export, 3. the access review export (api).
 	entitlements := repos.NewEntitlements(pool)
 	if err := entitlements.RecordExport(ctx, repos.EntitlementExportAudit{
-		UserID: 1, Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/admin/entitlements/export",
+		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/admin/entitlements/export",
 	}); err != nil {
 		t.Fatalf("entitlement export: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 		t.Fatalf("SCIM entitlement export: %v", err)
 	}
 	if err := entitlements.RecordAccessReview(ctx, repos.AccessReviewAudit{
-		UserID: 1, Actor: "admin@example.com", Format: "json", Sets: []string{"holders"},
+		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "json", Sets: []string{"holders"},
 		Counts: map[string]int{"holders": 2}, Route: "/api/v2/admin/access_review/export",
 	}); err != nil {
 		t.Fatalf("access review export: %v", err)
@@ -117,7 +117,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runSteps.RecordContentRead(ctx, 1, objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
+	if err := runSteps.RecordContentRead(ctx, objectids.UserIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
 		"/api/v2/run_evidence/{projectID}/content"); err != nil {
 		t.Fatalf("evidence content read: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_auth.browser_sessions
     (id, user_id, email, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds, ended_at, end_reason)
-VALUES ($1, 1, 'person@example.com', 'oidc', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day', 3600,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 'person@example.com', 'oidc', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day', 3600,
         now() - interval '1 minute', 'logout')`, "rawwriters-session-0123456789abcdef0123456789abcd"); err != nil {
 		t.Fatalf("seed a browser session: %v", err)
 	}

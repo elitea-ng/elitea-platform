@@ -91,7 +91,7 @@ VALUES ($1, '1', 'application/x-protobuf', $2::uuid, sha256('m'::bytea), 1, 'm':
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/json', sha256('{}'::bytea), 2, 'inline://request', 'internal', 'worker', '{}'::bytea)`, bundle)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
-VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, '11', 'user:11', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
+VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000011', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
 }
 
 // access makes the execution claimable by one worker and returns its claim.
@@ -118,7 +118,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', 'bundle-'||$1, 'request', gen_ran
 func (w *effectsWorld) registration(execution, activation, prepared string, project objectids.ProjectID) {
 	w.t.Helper()
 	w.exec(`INSERT INTO elitea_runtime.code_platform_jobs (tenant_id, execution_id, original_generation, activation_sha256, prepared_sha256, policy_sha256, retained_runtime_id, project_id, actor_id, max_calls, max_total_bytes)
-VALUES (($1::uuid)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::uuid, 11, 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
+VALUES (($1::uuid)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::uuid, '00000000-0000-0000-0000-000000000011', 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
 }
 
 // call inserts one journal row. Prepared rows carry no dispatch authority.

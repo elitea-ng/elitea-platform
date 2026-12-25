@@ -40,7 +40,7 @@ func codeContentAAD(binding domain.ContentBinding, kind, reference, keyID string
 	}
 	job := binding.Job
 	buffer := bytes.NewBufferString("elitea.code.platform-content.aes-gcm.v1\x00")
-	for _, field := range []string{"elitea.code.platform-" + kind + ".v1", keyID, reference, job.TenantID, job.ProjectID.String(), job.ExecutionID, strconv.FormatUint(job.OriginalGeneration, 10), job.RuntimeID, strconv.FormatInt(job.ActorID, 10), strconv.FormatUint(binding.Sequence, 10), binding.Operation} {
+	for _, field := range []string{"elitea.code.platform-" + kind + ".v1", keyID, reference, job.TenantID, job.ProjectID.String(), job.ExecutionID, strconv.FormatUint(job.OriginalGeneration, 10), job.RuntimeID, job.ActorID.String(), strconv.FormatUint(binding.Sequence, 10), binding.Operation} {
 		var length [8]byte
 		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
 		buffer.Write(length[:])

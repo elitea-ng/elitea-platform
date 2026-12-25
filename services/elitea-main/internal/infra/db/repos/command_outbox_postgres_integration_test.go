@@ -204,7 +204,7 @@ func admitPostgresToolkitReadIn(ctx context.Context, t *testing.T, pool *pgxpool
 	}
 	outcome, err := service.Submit(ctx, toolkitexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "1", ResourceProjectID: "00000000-0000-0000-0000-000000000001", ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7",
+			TenantID: "1", ResourceProjectID: "00000000-0000-0000-0000-000000000001", ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey: "toolkit-read-" + suffix,
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{

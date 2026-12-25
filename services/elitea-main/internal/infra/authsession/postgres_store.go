@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -74,7 +75,7 @@ type Config struct {
 }
 
 // SignInHook is Config.OnSignIn.
-type SignInHook func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error
+type SignInHook func(ctx context.Context, tx pgx.Tx, userID objectids.UserID, sessionRef int64) error
 
 type idGenerator func() (string, error)
 
@@ -236,7 +237,7 @@ func authenticatedAtParameter(at *time.Time) any {
 }
 
 // userIDParameter writes NULL for a state without a person.
-func userIDParameter(userID *int64) any {
+func userIDParameter(userID *objectids.UserID) any {
 	if userID == nil {
 		return nil
 	}
@@ -382,8 +383,8 @@ func (s *PostgresStore) RotateAndReplace(
 
 // rotationPeople is the person of the session before and after a rotation.
 type rotationPeople struct {
-	current     *int64
-	replacement *int64
+	current     *objectids.UserID
+	replacement *objectids.UserID
 }
 
 // continues reports whether the rotation keeps an authenticated session of

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -329,7 +330,7 @@ func TestUnlockBurstStaysWithinTheVerificationCap(t *testing.T) {
 			for round := 0; round < rounds; round++ {
 				// A distinct client per request, so only the process-wide
 				// cap (not the per-client budget) is under test.
-				id := itoa(int64(g*rounds + round))
+				id := strconv.Itoa(g*rounds + round)
 				body := `{"password":"wrong horse"}`
 				req, _ := http.NewRequest(http.MethodPost, srv.URL+unlockPath+fx.token+"/unlock", strings.NewReader(body))
 				req.Header.Set("X-Test-Client", "client-"+id)

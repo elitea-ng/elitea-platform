@@ -39,7 +39,7 @@ func testFence() runtimedomain.Fence {
 func TestClaimTokenIssuerStoresOnlyTheHashOfTheBearerItReturns(t *testing.T) {
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
 	store := &recordingStore{answer: repos.VectorClaimTokenMinted{
-		Minted: true, ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires,
+		Minted: true, ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"toolkit_index"}, ExpiresAt: expires,
 	}}
 	issuer, err := NewClaimTokenIssuer(store)
 	if err != nil {

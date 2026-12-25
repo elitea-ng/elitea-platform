@@ -28,10 +28,10 @@ import ChatBox from './ChatBox';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000003561';
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
+const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT = { id: '901', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 const CONVERSATION = { id: '00003561-0000-4000-8001-000000000000', uuid: UUID, name: 'Attachments', participants: [USER, AGENT], message_groups: [] };
-const APPLICATION = { id: 144, name: 'Agent B', versions: [{ id: '165', name: 'base' }],
+const APPLICATION = { id: '00000144-0000-4000-8001-000000000000', name: 'Agent B', versions: [{ id: '165', name: 'base' }],
   version_details: { id: '165', meta: { internal_tools: ['attachments'] }, tools: [] } };
 
 let registry: TestEventSourceRegistry;
@@ -71,7 +71,7 @@ function renderChat(isAgentsPage: boolean): void {
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: CONVERSATION }} participant={{ active: AGENT }} isAgentsPage={isAgentsPage}
-              user={{ id: '6', name: 'Reader', avatar: '' }} setChatHistory={() => {}} />
+              user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }} setChatHistory={() => {}} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>

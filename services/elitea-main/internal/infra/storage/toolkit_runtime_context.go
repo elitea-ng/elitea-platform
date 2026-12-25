@@ -55,7 +55,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	actorID, ok := positiveCurrentMaterializationID(authorization.ActorID)
+	actorID, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID)
 	if !ok {
 		return nil, ErrContentRejected
 	}

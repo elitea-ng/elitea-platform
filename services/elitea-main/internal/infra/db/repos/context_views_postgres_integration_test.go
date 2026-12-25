@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -23,26 +22,22 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-func seedContextViewMessage(t *testing.T, repo *ConversationsRepo, conversationID string, authorID int, text string) string {
+func seedContextViewMessage(t *testing.T, repo *ConversationsRepo, conversationID string, authorID objectids.ParticipantID, text string) string {
 	t.Helper()
 	var id string
 	if err := repo.pool.QueryRow(context.Background(), tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2::uuid, jsonb_build_object('note', $3::text), now() AT TIME ZONE 'UTC')
-RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
+RETURNING id::text`), authorID, conversationID, text).Scan(&id); err != nil {
 		t.Fatalf("seed message: %v", err)
 	}
 	return id
 }
 
-func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) int {
+func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) objectids.ParticipantID {
 	t.Helper()
-	var participantID int
-	// A user is named by its number, every other participant by its GUID.
-	want := strconv.Itoa(id)
-	if entityName != "user" {
-		want = objectids.ObjectIDFromTestNumber(uint64(id)).String()
-	}
+	var participantID objectids.ParticipantID
+	want := objectids.ObjectIDFromTestNumber(uint64(id)).String()
 	if err := repo.pool.QueryRow(context.Background(), tq(`
 SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2`),
 		entityName, want).Scan(&participantID); err != nil {
@@ -76,7 +71,7 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	ctx := context.Background()
 	conversationID := seedConversation(t, repo)
 	for _, body := range []map[string]any{
-		{"entity_name": "user", "entity_meta": map[string]any{"id": 7, "user_name": "Ann <b>"}},
+		{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000007", "user_name": "Ann <b>"}},
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Other"}},
 	} {
@@ -94,7 +89,7 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 
 	digest := contextview.Digest(contextview.HistorySinceJoined, 8192, []byte(`[]`), nil)
 	recordView(t, repo, answer, agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: int64(reader), ParticipantHistory: "since_joined",
+		ReaderParticipantID: reader, ParticipantHistory: "since_joined",
 		Settings:     contextview.Settings{History: contextview.HistorySinceJoined, SideTalk: contextview.SideTalkParty},
 		WindowTokens: 8192, Digest: digest,
 		Entries: []agentexecutionapp.ContextViewEntry{
@@ -107,7 +102,7 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	// The other agent's answer carries a record whose reader is not its
 	// author: it must never be served as the other agent's view.
 	recordView(t, repo, otherAnswer, agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: int64(reader), Settings: contextview.Default, Digest: digest,
+		ReaderParticipantID: reader, Settings: contextview.Default, Digest: digest,
 	})
 
 	store := NewContextViews(pool)
@@ -143,14 +138,14 @@ UPDATE p_00000000000000000000000000000001.chat_message_group
 SET task_id = 'run-2',
     meta = meta || jsonb_build_object('execution_generation', '2',
         'runtime_context', jsonb_build_object('execution_id', $2::text, 'execution_generation', '2', 'measurement', $3::jsonb))
-WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
+WHERE id = $1::uuid`), answer, "run-2", measurement); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction == nil ||
 		view.Compaction.Phase != "compacted" || view.Compaction.EstimatedInputTokens != 90000 {
 		t.Fatalf("current run's measurement: %+v %v", view.Compaction, err)
 	}
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = 'run-3' WHERE uuid = $1::uuid`), answer); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = 'run-3' WHERE id = $1::uuid`), answer); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction != nil {
@@ -159,7 +154,7 @@ WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
 
 	// A regeneration replaces the record.
 	recordView(t, repo, answer, agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: int64(reader), Settings: contextview.Default, WindowTokens: 4096, Digest: digest,
+		ReaderParticipantID: reader, Settings: contextview.Default, WindowTokens: 4096, Digest: digest,
 	})
 	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.History != "full" || len(view.Entries) != 0 {
 		t.Fatalf("after regeneration: %+v %v", view, err)

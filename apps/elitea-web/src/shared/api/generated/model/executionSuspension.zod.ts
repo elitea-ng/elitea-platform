@@ -45,7 +45,7 @@ import { ExecutionSuspensionBreaker } from "./executionSuspensionBreaker.zod";
 
 export const ExecutionSuspension = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     scope: zod
       .string()
       .describe("One of platform, project, agent, toolkit_type."),
@@ -65,9 +65,10 @@ export const ExecutionSuspension = zod
       .describe("The canonical toolkit type. Set for the toolkit_type scope."),
     reason: zod.string(),
     actor_id: zod
-      .int()
+      .uuid()
+      .nullable()
       .describe(
-        "The user who suspended. 0 is the system (the scheduled self-test or the circuit breaker).",
+        "The user who suspended. Null is the system (the scheduled self-test or the circuit breaker).",
       ),
     source: zod
       .string()
@@ -83,7 +84,7 @@ export const ExecutionSuspension = zod
       ),
     active: zod.boolean(),
     resumed_at: zod.iso.datetime({ offset: true }).nullable(),
-    resumed_by: zod.int().nullable(),
+    resumed_by: zod.uuid().nullable(),
     resume_reason: zod.string().nullable(),
     breaker: zod
       .union([ExecutionSuspensionBreaker, zod.null()])
@@ -92,7 +93,7 @@ export const ExecutionSuspension = zod
         "The circuit breaker's record of the trip. Set for the source breaker only.",
       ),
     resume_approved_by: zod
-      .int()
+      .uuid()
       .nullish()
       .describe(
         "The first platform administrator who approved the resume of a two_person suspension the system wrote. A different administrator must complete the resume.\n",

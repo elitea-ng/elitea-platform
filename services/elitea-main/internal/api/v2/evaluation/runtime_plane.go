@@ -67,7 +67,7 @@ type AgentRunRequest struct {
 	RunID     string
 	CaseID    string
 	// ActorUserID is the run's author: the identity the agent run signs.
-	ActorUserID int
+	ActorUserID objectids.UserID
 	// ApplicationID and VersionID pin the agent version the run scores.
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID

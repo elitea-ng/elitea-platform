@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
@@ -28,14 +28,16 @@ import (
 const spreadType = securitysignal.TypeAdminMembershipSpread
 
 // Distinctive user ids, so a clear id is recognisable in any stored text.
-const (
-	actorA   int64 = 918273641
-	actorB   int64 = 918273642
-	account1 int64 = 827364551
+var (
+	actorB = objectids.UserIDFromTestNumber(918273642)
 )
 
+var actorA = objectids.UserIDFromTestNumber(918273641)
+
+var account1 = objectids.UserIDFromTestNumber(827364551)
+
 // accountN is a distinct receiving account per n.
-func accountN(n int) int64 { return 827364600 + int64(n) }
+func accountN(n int) objectids.UserID { return objectids.UserIDFromTestNumber(uint64(827364600 + n)) }
 
 // spreadReplica is one replica over Default (the registered rule).
 func spreadReplica(t *testing.T, c *clock) replica {
@@ -44,7 +46,7 @@ func spreadReplica(t *testing.T, c *clock) replica {
 }
 
 // grantIn is a membership by actor of account in project at the clock time.
-func grantIn(c *clock, actor, project, account int64) securitysignal.Input {
+func grantIn(c *clock, actor objectids.UserID, project int64, account objectids.UserID) securitysignal.Input {
 	in := grant(actor, project, account)
 	in.Time = c.Now()
 	return in
@@ -259,7 +261,7 @@ func TestTheRecipientIsNeverStoredOrLoggedInClear(t *testing.T) {
 	if stored.Target == nil || *stored.Target != (securitysignal.Target{Type: "user", ID: surrogateOf(t, pool, account1)}) {
 		t.Fatalf("stored target %+v, want the recipient's surrogate", stored.Target)
 	}
-	clearIDs := []string{strconv.FormatInt(account1, 10), strconv.FormatInt(actorA, 10)}
+	clearIDs := []string{account1.String(), actorA.String()}
 	for _, table := range []string{"security_signals", "security_signal_counters", "security_signal_rule_fires"} {
 		rows, err := pool.Query(ctx, `SELECT row_to_json(t)::text FROM elitea_runtime.`+table+` t`)
 		if err != nil {

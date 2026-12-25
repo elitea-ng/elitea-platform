@@ -82,7 +82,7 @@ func edgeRequest(header, value string) *http.Request {
 	if header != "" {
 		req.Header.Set(header, value)
 	}
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000900", Name: "Regular User", AuthType: "token"}
 	return withEdgeProvenance(req, user)
 }
 

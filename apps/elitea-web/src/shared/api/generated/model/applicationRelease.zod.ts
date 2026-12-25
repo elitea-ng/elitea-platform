@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ApplicationRelease = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     application_id: zod.uuid(),
     application_version_id: zod
       .uuid()
@@ -65,10 +65,10 @@ export const ApplicationRelease = zod
     is_published_release: zod
       .boolean()
       .describe("The release a run that names no release executes."),
-    published_by: zod.int().nullable(),
+    published_by: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     withdrawn_at: zod.iso.datetime({ offset: true }).nullable(),
-    withdrawn_by: zod.int().nullable(),
+    withdrawn_by: zod.uuid().nullable(),
   })
   .describe(
     "An immutable release of an agent (ADR-0040 decision 2). The publish that made it recorded it; definition_digest is the SHA-256 definition digest of the published version. NOTE(W2): internal/api/v2/agentreleases/handler.go, ReleaseSummary.\n",

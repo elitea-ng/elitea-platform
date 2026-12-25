@@ -11,12 +11,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/handoffcontinue"
@@ -93,7 +94,7 @@ func newThreadHarness(t *testing.T) (*harness, *fakeThreadRuns) {
 
 // seedThread writes a conversation the user participant `user` belongs to,
 // and answers its uuid.
-func seedThread(t *testing.T, h *harness, user int64) string {
+func seedThread(t *testing.T, h *harness, user objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	var conversationID objectids.ConversationID
@@ -104,10 +105,10 @@ VALUES ('Local work', TRUE, $1, '{}'::jsonb, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, homeSchema), user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed thread: %v", err)
 	}
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
-VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::bigint), '{}'::json)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
+VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
 RETURNING id`, homeSchema), user).Scan(&participantID); err != nil {
 		t.Fatalf("seed user participant: %v", err)
 	}
@@ -140,7 +141,7 @@ func TestAThreadScheduleSaveChecksTheTarget(t *testing.T) {
 	h, threads := newThreadHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, h, ownerUserID)
-	stranger := seedThread(t, h, ownerUserID+1)
+	stranger := seedThread(t, h, objectids.UserIDFromTestNumber(43))
 	valid := map[string]any{
 		"cron": "0 7 * * *", "active": true, "target_kind": "workspace_thread",
 		"conversation_uuid": thread, "prompt": "Run the nightly checks.",
@@ -308,7 +309,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	}
 	// The run's approval snapshot goes with the start, for the admission
 	// to write behind the CLOUD_IDLE fence: the schedule's own action.
-	if run := turn.Run; run == nil || run.ScheduleID == 0 || run.TriggerID != 0 || run.Policy == nil ||
+	if run := turn.Run; run == nil || run.ScheduleID.IsZero() || run.TriggerID.Valid() || run.Policy == nil ||
 		run.Policy.OnApprovalRequired != "skip" || run.Policy.OwnerUserID != ownerUserID ||
 		run.Policy.VersionID != versionID {
 		t.Fatalf("run = %+v", turn.Run)
@@ -422,7 +423,7 @@ func TestAThreadTriggerStartsATurnAndAnswers409WhenBusy(t *testing.T) {
 	turn := threads.turns[0]
 	if turn.Prompt != "Triage the alert.\n\ndisk full on db-2" || turn.TriggerOrigin != executiondomain.TriggerOriginWebhook ||
 		turn.ActorUserID != ownerUserID || turn.Grant == nil || !turn.Grant.GoalCheck ||
-		turn.Run == nil || turn.Run.TriggerID == 0 || turn.Run.ScheduleID != 0 {
+		turn.Run == nil || turn.Run.TriggerID.IsZero() || turn.Run.ScheduleID.Valid() {
 		t.Fatalf("turn = %+v", turn)
 	}
 	if h.start.count() != 0 {
@@ -482,12 +483,12 @@ func TestARotationKeepsTheThreadTarget(t *testing.T) {
 
 // seedTriggerQuestions writes n questions of the thread that the trigger
 // started (the `trigger_id` meta its admission stamps), created now.
-func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID int64, n int) {
+func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID objectids.ObjectID, n int) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
-       jsonb_build_object('trigger_id', $2::bigint), now() AT TIME ZONE 'UTC'
+       jsonb_build_object('trigger_id', $2::uuid), now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
  CROSS JOIN generate_series(1, $3)
@@ -496,9 +497,9 @@ SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
 	}
 }
 
-func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) int64 {
+func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT id FROM %s.pipeline_triggers WHERE version_id = $1`, homeSchema), versionID).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -519,7 +520,7 @@ func TestAThreadTriggerHasTheAgentRunLimit(t *testing.T) {
 	// 29 started turns in the window: the 30th call is admitted.
 	seedTriggerQuestions(t, h, thread, triggerID, 29)
 	// Another trigger's turns do not count.
-	seedTriggerQuestions(t, h, thread, triggerID+1000, 10)
+	seedTriggerQuestions(t, h, thread, objectids.ObjectIDFromTestNumber(1000), 10)
 	if response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), "", bearer); response.Code != http.StatusAccepted {
 		t.Fatalf("under the limit: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -556,7 +557,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	threads := &fakeThreadRuns{handedOff: true}
 	g.handler = pipelinetriggers.NewPlatformHandler(
 		g.pool, g.start, g.vault,
-		multiUserPermissions{users: map[int64]bool{ownerUserID: true, subjectUserID: true}},
+		multiUserPermissions{users: map[objectids.UserID]bool{ownerUserID: true, subjectUserID: true}},
 		g.recorder, nil, nil, nil,
 		pipelinetriggers.WithGovernedRuns(g.mandates.Service()),
 		pipelinetriggers.WithThreadRuns(threads),
@@ -571,8 +572,8 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	trigger := threadBody(t, map[string]any{"target_kind": "workspace_thread", "conversation_uuid": thread, "prompt": "Go."})
 
 	for name, participant := range map[string]handoffcontinue.ThreadTarget{
-		"model thread":  {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3}},
-		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: objectids.ApplicationVersionIDFromTestNumber(999)},
+		"model thread":  {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3)}},
+		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: objectids.ApplicationVersionIDFromTestNumber(999)},
 	} {
 		threads.thread = participant
 		for route, payload := range map[string]string{scheduleRoute(versionID): body} {
@@ -591,7 +592,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	}
 
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: versionID,
 	}
 	if response := h.do(t, http.MethodPut, scheduleRoute(versionID), body, nil); response.Code != http.StatusOK {
 		t.Fatalf("the version's agent: status = %d, body = %s", response.Code, response.Body.String())
@@ -599,7 +600,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 }
 
 // removeFromThread drops the user's participant mapping from the thread.
-func removeFromThread(t *testing.T, h *harness, thread string, user int64) {
+func removeFromThread(t *testing.T, h *harness, thread string, user objectids.UserID) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 DELETE FROM %[1]s.chat_participant_mapping AS mapping
@@ -732,7 +733,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	threads := &fakeThreadRuns{handedOff: true}
 	g.handler = pipelinetriggers.NewPlatformHandler(
 		g.pool, g.start, g.vault,
-		multiUserPermissions{users: map[int64]bool{ownerUserID: true, subjectUserID: true}},
+		multiUserPermissions{users: map[objectids.UserID]bool{ownerUserID: true, subjectUserID: true}},
 		g.recorder, nil, nil, nil,
 		pipelinetriggers.WithGovernedRuns(g.mandates.Service()),
 		pipelinetriggers.WithThreadRuns(threads),
@@ -741,7 +742,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	versionID := seedPipeline(t, g.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, g.harness, ownerUserID)
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: versionID,
 	}
 	if response := g.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
 		"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",
@@ -750,7 +751,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
 	}
 	g.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), versionID)
-	g.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", 0)
+	g.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	g.attachSchedule(t, versionID, "auto")
 	return g, threads, versionID
 }
@@ -775,13 +776,13 @@ func TestAGovernedThreadVersionSkipIsAudited(t *testing.T) {
 	}
 }
 
-// A run identity that is not a user (an autonomous mandate on a row with no
-// author) is refused before the start, so no turn runs with the previous
+// A run identity that is not a user (an autonomous mandate on a row with
+// no author) is refused before the start, so no turn runs with the previous
 // turn's policy row.
 func TestAThreadOccurrenceWithNoIdentityIsRefused(t *testing.T) {
 	g, threads, versionID := newGovernedThreadHarness(t)
 	if _, err := g.pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE %s.pipeline_schedules SET author_id = 0 WHERE version_id = $1`, homeSchema), versionID); err != nil {
+		`UPDATE %s.pipeline_schedules SET author_id = '00000000-0000-0000-0000-000000000000' WHERE version_id = $1`, homeSchema), versionID); err != nil {
 		t.Fatal(err)
 	}
 	result, err := g.handler.RunDueSchedules(context.Background(), governedNow())

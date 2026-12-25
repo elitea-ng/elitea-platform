@@ -47,10 +47,10 @@ export const configurationModelItemDescriptionMax = 40;
 export const ConfigurationModelItem = zod
   .object({
     id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
-        "`compat` only, and it is the CONFIGURATION row id, not a model id. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`.\n",
+        "`compat` only, and it is the id of the CONFIGURATION, not of a model. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`.\n",
       ),
     name: zod.string().describe("BOTH. The model name a caller selects."),
     gateway_model_id: zod
@@ -73,11 +73,7 @@ export const ConfigurationModelItem = zod
       .describe(
         "`compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model.\n",
       ),
-    project_id: zod
-      .uuid()
-      .describe(
-        "BOTH, and a NUMBER on both, for the reason ConfigurationRow gives.",
-      ),
+    project_id: zod.uuid().describe("BOTH."),
     section: zod.string().optional().describe("`compat` only."),
     shared: zod.boolean().optional().describe("`reviewed` only."),
     is_default: zod
@@ -90,7 +86,7 @@ export const ConfigurationModelItem = zod
       .boolean()
       .optional()
       .describe("`reviewed` only. The project default."),
-    config_id: zod.int().optional().describe("`compat` only. A copy of `id`."),
+    config_id: zod.uuid().optional().describe("`compat` only. A copy of `id`."),
     config_name: zod
       .string()
       .optional()

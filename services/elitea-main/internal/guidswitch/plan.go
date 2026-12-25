@@ -22,24 +22,11 @@ const (
 	KindSkill        = "skill"
 	KindSkillVersion = "skill_version"
 	KindTeam         = "agent_team"
-	// KindConfiguration is a configuration of a project. Its id stays a number
-	// (the table has its own uuid column); the kind exists so that a pin of a
-	// configuration can be rewritten to that uuid (decision 6).
+	// KindConfiguration is a configuration of a project (a credential, a model).
 	KindConfiguration  = "configuration"
 	sharedProjectTable = "centry.project"
 	sharedTeamTable    = "elitea_chat.agent_teams"
 )
-
-// tenantObjectTables maps the table of a project to the kind it holds.
-var tenantObjectTables = map[string]string{
-	"chat_conversations":   KindChat,
-	"applications":         KindAgent,
-	"application_versions": KindAgentVersion,
-	"elitea_tools":         KindToolkit,
-	"skills":               KindSkill,
-	"skill_versions":       KindSkillVersion,
-	"configuration":        KindConfiguration,
-}
 
 // Class is how a column holds its ids.
 type Class int
@@ -282,7 +269,7 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	// the evidence story is not one of them.
 	siblingColumns := map[string][]string{}
 	for _, e := range entries {
-		if e.Moves() && e.Path == "" && e.Object == KindProject && e.OnDeleted != OnKeepNumber && e.Scope != ScopeAgentState && classOf(e) == ClassScalar {
+		if e.Moves() && e.Path == "" && isSelfScopedObject(e.Object) && e.OnDeleted != OnKeepNumber && e.Scope != ScopeAgentState && classOf(e) == ClassScalar {
 			siblingColumns[e.Scope+" "+e.Table] = append(siblingColumns[e.Scope+" "+e.Table], e.Column)
 		}
 	}
@@ -362,8 +349,8 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		}
 		c.Kind = kind.name
 		c.KindExpr = kind.expr
-		c.Own = e.Column == "id" && ownTable(e) != ""
-		if e.Scope == ScopeShared && c.Kind != KindProject && !c.Own {
+		c.Own = e.Column == "id" && ownKindOf(e) != ""
+		if e.Scope == ScopeShared && !c.isGlobalKind() && !c.Own {
 			var beside []string
 			for _, name := range siblingColumns[e.Scope+" "+e.Table] {
 				if name != e.Column {
@@ -384,7 +371,7 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 				continue
 			}
 		}
-		if e.Scope == ScopeProject && c.Kind != KindProject && !c.Own && rules.Scope[e.Key()] != "" {
+		if e.Scope == ScopeProject && !c.isGlobalKind() && !c.Own && rules.Scope[e.Key()] != "" {
 			// A project table whose row names another scope than its own project: the
 			// listing of a Marketplace version.
 			c.ScopeExpr = rules.Scope[e.Key()]
@@ -408,8 +395,9 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		// A text or JSON path that holds a project is rewritten after the other
 		// columns of its table: they may read the number in it to find the project
 		// of the row (Rules.Scope), for instance the project that a participant
-		// names beside its agent number.
-		sort.SliceStable(t.Columns, func(i, j int) bool { return !isProjectLast(t.Columns[i]) && isProjectLast(t.Columns[j]) })
+		// names beside its agent number. The same is true for the listing that a
+		// document names beside a version of it.
+		sort.SliceStable(t.Columns, func(i, j int) bool { return !isScopeOfOthers(t.Columns[i]) && isScopeOfOthers(t.Columns[j]) })
 	}
 	sortTables := func(ts []*Table) {
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Schema+"."+ts[i].Name < ts[j].Schema+"."+ts[j].Name })
@@ -420,34 +408,28 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	return plan, report, nil
 }
 
-// isProjectLast says that a column or path holds a project that other paths of
-// the table may read as the project of their row.
-func isProjectLast(c *Column) bool {
-	return isTextProject(c) || (c.Class == ClassJSON && c.Object == KindProject)
+// isScopeOfOthers says that a column or path holds a project or a listing that
+// other paths of the table may read as the scope of their number.
+func isScopeOfOthers(c *Column) bool {
+	return isTextProject(c) || (c.Class == ClassJSON && (c.Object == KindProject || c.Object == KindListing))
 }
 
 // isTextProject says that the column holds the number of a project as text.
 func isTextProject(c *Column) bool { return c.Class == ClassText && c.Kind == KindProject }
 
-// ownTable gives the kind whose table this line is, or "".
-func ownTable(e Entry) string {
-	if e.Scope == ScopeShared {
-		switch e.Table {
-		case sharedProjectTable:
-			return KindProject
-		case sharedTeamTable:
-			return KindTeam
-		}
-		return ""
-	}
-	return tenantObjectTables[e.Table]
+// KeepsNumberInPlace says that the core converts a keep-number path itself: the
+// meta of a notification is no sealed evidence, so the GUID replaces the number
+// of a living person, and only the number of a deleted account, which a legal
+// hold still names, stays as it was written.
+func KeepsNumberInPlace(e Entry) bool {
+	return e.OnDeleted == OnKeepNumber && e.Table == "centry.notifications" && e.Column == "meta"
 }
 
 func deferral(e Entry, c *Column) string {
 	switch {
 	case e.Scope == ScopeAgentState:
 		return "the agent-state database has its own URL, and its sessions are deleted at the switch: story #4481 (paused runs and agent sessions)"
-	case e.OnDeleted == OnKeepNumber:
+	case e.OnDeleted == OnKeepNumber && !KeepsNumberInPlace(e):
 		return "keep-number: the old number stays beside the GUID, done by a plug-in step (the frozen definition of releases: DigestSteps; audit and legal holds: story #4480)"
 	}
 	return ""
@@ -462,11 +444,11 @@ func kindOf(e Entry, rules Rules) (kindRule, error) {
 	if expr := rules.Kind[e.Key()]; expr != "" {
 		return kindRule{expr: expr}, nil
 	}
-	switch e.Object {
-	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam, KindConfiguration:
-		return kindRule{name: e.Object}, nil
+	k, err := kindNamed(e.Object)
+	if err != nil {
+		return kindRule{}, err
 	}
-	return kindRule{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", e.Object)
+	return kindRule{name: k.Name}, nil
 }
 
 // projectNumbers lists the projects whose schema exists. After the map step it

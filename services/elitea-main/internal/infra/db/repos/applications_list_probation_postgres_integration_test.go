@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -19,9 +20,9 @@ func TestApplicationsRepoPostgres_ListCarriesTheProbationOfAnAutomaticHire(t *te
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	seedUser(t, pool, 1, "first@example.com")
-	probation := createTestApplication(t, repo, "On probation", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	kept := createTestApplication(t, repo, "Kept", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	person := createTestApplication(t, repo, "By a person", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	probation := createTestApplication(t, repo, "On probation", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	kept := createTestApplication(t, repo, "Kept", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	person := createTestApplication(t, repo, "By a person", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hired_at, probation_until)

@@ -18,12 +18,12 @@ SELECT EXISTS (
     WHERE project.id = $1
       AND project.suspended = FALSE
       AND (
-          project.owner_id = $2::integer
+          project.owner_id = $2
           OR EXISTS (
               SELECT 1
               FROM public.auth_core__project_user_role AS assignment
               WHERE assignment.project_id = project.id
-                AND assignment.user_id = $2::integer
+                AND assignment.user_id = $2
           )
       )
 ) AS authorized
@@ -31,7 +31,7 @@ SELECT EXISTS (
 
 type AuthorizeRuntimeValidationProjectParams struct {
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    int32               `db:"user_id" json:"user_id"`
+	UserID    objectids.UserID    `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) AuthorizeRuntimeValidationProject(ctx context.Context, arg AuthorizeRuntimeValidationProjectParams) (bool, error) {

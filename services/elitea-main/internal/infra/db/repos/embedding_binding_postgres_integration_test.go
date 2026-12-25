@@ -27,15 +27,15 @@ func TestCurrentEmbeddingBindingResolvesFromTenantPostgres(t *testing.T) {
 	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    3, '00000000-0000-0000-0000-000000000107', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_current',
+    '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_current',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
 , now() AT TIME ZONE 'UTC'), (
-    4, '00000000-0000-0000-0000-000000000108', '00000000-0000-0000-0000-000000000001', 'Private embedding', 'embedding_private',
+    '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'Private embedding', 'embedding_private',
     'embedding_model', 'embedding',
     '{"name":"private-embedding","ai_credentials":{"elitea_title":"credential-private","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'
@@ -59,7 +59,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 		binding.ResolvedModelGroup != "text-embedding-current" ||
 		binding.Route != "raw" ||
 		binding.ConfigurationProjectID != objectids.ProjectIDFromTestNumber(1) ||
-		binding.ConfigurationUUID != "00000000-0000-0000-0000-000000000107" ||
+		binding.ConfigurationUUID != "00000000-0000-0000-0000-000000000003" ||
 		binding.ConfigurationDigest.IsZero() {
 		t.Fatalf("binding=%#v", binding)
 	}
@@ -75,10 +75,10 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    5, '00000000-0000-0000-0000-000000000207', '00000000-0000-0000-0000-000000000002', 'Embedding', 'embedding_current',
+    '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000002', 'Embedding', 'embedding_current',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-local","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'
@@ -90,7 +90,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
 		t.Fatal(err)
 	}
 	if local.ConfigurationProjectID != objectids.ProjectIDFromTestNumber(2) ||
-		local.ConfigurationUUID != "00000000-0000-0000-0000-000000000207" ||
+		local.ConfigurationUUID != "00000000-0000-0000-0000-000000000005" ||
 		local.ConfigurationDigest == binding.ConfigurationDigest {
 		t.Fatalf("project-local row lost to the shared duplicate: %#v", local)
 	}
@@ -100,10 +100,10 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
 	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    6, '00000000-0000-0000-0000-000000000208', '00000000-0000-0000-0000-000000000002', 'Embedding copy', 'embedding_current_copy',
+    '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', 'Embedding copy', 'embedding_current_copy',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-local","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'
@@ -125,11 +125,10 @@ func TestPostgresServiceBackedCurrentModelCatalogBoundsBeforeJSONProjection(t *t
 	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    uuid, project_id, label, elitea_title, type, section, data, meta,
+    project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at)
-SELECT gen_random_uuid(),
-       '00000000-0000-0000-0000-000000000002'::uuid,
+SELECT '00000000-0000-0000-0000-000000000002'::uuid,
        'Embedding ' || value,
        'embedding_' || value,
        'embedding_model',
@@ -161,11 +160,10 @@ FROM generate_series(1, 40) AS value`); err != nil {
 	if _, err := pool.Exec(ctx, `
 DELETE FROM p_00000000000000000000000000000002.configuration;
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    uuid, project_id, label, elitea_title, type, section, data, meta,
+    project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at)
-SELECT gen_random_uuid(),
-       '00000000-0000-0000-0000-000000000002'::uuid,
+SELECT '00000000-0000-0000-0000-000000000002'::uuid,
        'Embedding ' || value,
        'embedding_' || value,
        'embedding_model',
@@ -190,7 +188,7 @@ FROM generate_series(1, 10001) AS value`); err != nil {
 	if _, err := pool.Exec(ctx, `
 DELETE FROM p_00000000000000000000000000000002.configuration;
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
     gen_random_uuid(),

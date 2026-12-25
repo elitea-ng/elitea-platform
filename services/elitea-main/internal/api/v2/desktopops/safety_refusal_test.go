@@ -24,7 +24,7 @@ func TestDesktopRoutesMapSafetyRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: 5, Scope: safety.ScopePlatform}),
+		{fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](5), Scope: safety.ScopePlatform}),
 			http.StatusConflict, safety.ErrorCode},
 		{fmt.Errorf("admit: %w: db down", safety.ErrStateUnavailable),
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},

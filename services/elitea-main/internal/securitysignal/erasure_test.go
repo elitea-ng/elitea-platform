@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Only a `user` hold keeps a deleted person's mapping row: a `project` or
@@ -43,7 +45,7 @@ func TestResolveRefusesWithoutAPurposeOrASurrogate(t *testing.T) {
 	}
 	for p, want := range map[Purpose]string{
 		PurposeExport: "export", PurposeNotification: "notification", PurposeConsole: "console",
-		ConsoleForHold(3): "console_for_hold", {}: "none",
+		ConsoleForHold(objectids.ObjectIDFromTestNumber(3)): "console_for_hold", {}: "none",
 	} {
 		if p.String() != want {
 			t.Errorf("%v: %s", want, p.String())
@@ -57,11 +59,11 @@ const testSurrogateForm = "5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47"
 // invalid user id or with a reviews contract missing a column.
 func TestEraseUsersRefusesBadInput(t *testing.T) {
 	ctx := context.Background()
-	if _, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, nil, []int64{1}); !errors.Is(err, ErrErasureFailed) || !errors.Is(err, ErrNoTransaction) {
+	if _, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, nil, []objectids.UserID{objectids.UserIDFromTestNumber(1)}); !errors.Is(err, ErrErasureFailed) || !errors.Is(err, ErrNoTransaction) {
 		t.Fatalf("nil tx: %v", err)
 	}
 	var nilEraser *Eraser
-	if _, err := nilEraser.EraseUsers(ctx, nil, []int64{1}); !errors.Is(err, ErrErasureFailed) {
+	if _, err := nilEraser.EraseUsers(ctx, nil, []objectids.UserID{objectids.UserIDFromTestNumber(1)}); !errors.Is(err, ErrErasureFailed) {
 		t.Fatalf("nil eraser: %v", err)
 	}
 	broken := DefaultReviewColumns

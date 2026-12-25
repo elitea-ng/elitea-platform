@@ -46,11 +46,11 @@ func TestCurrentIndexScheduleRoutePreservesPathPermissionDefaultsAndRawResponse(
 		user auth.User,
 		mode, projectID string,
 	) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{handler.CurrentIndexSchedulePermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexSchedulePermission},
 		}, nil
 	})
 	route := newCurrentScheduleRoute(t, updater, permissions, nil)
@@ -65,10 +65,10 @@ func TestCurrentIndexScheduleRoutePreservesPathPermissionDefaultsAndRawResponse(
 	if response.Code != http.StatusOK || updater.calls != 1 {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, updater.calls, response.Body.String())
 	}
-	if updater.update.ProjectID != objectids.ProjectIDFromTestNumber(7) || updater.update.ActorUserID != 11 ||
+	if updater.update.ProjectID != objectids.ProjectIDFromTestNumber(7) || updater.update.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		updater.update.ToolkitID != objectids.ToolkitIDFromTestNumber(9) || updater.update.IndexMetaID != "docs" ||
 		updater.update.Cron != " 0 3 * * * " || updater.update.Enabled ||
-		updater.update.RequestedUserID != -1 ||
+		updater.update.RequestedUserID != (objectids.UserID{}) ||
 		updater.update.Timezone != "Europe/Kyiv" ||
 		updater.update.Credentials == nil ||
 		updater.update.Credentials.Private == nil ||
@@ -104,7 +104,7 @@ func TestCurrentIndexScheduleRouteAppliesExistingRBACBeforeBody(t *testing.T) {
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				resolution := auth.PermissionResolution{UserID: 11}
+				resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 				if test.permission {
 					resolution.Permissions = []string{handler.CurrentIndexSchedulePermission}
 				}
@@ -381,7 +381,7 @@ func TestCurrentIndexScheduleRouteRestrictsPersonalScopeAndUsesSafeBoundedErrors
 
 	request := currentScheduleRequest(
 		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs",
-		`{"cron":"0 3 * * *","timezone":"UTC","user_id":12}`,
+		`{"cron":"0 3 * * *","timezone":"UTC","user_id":"00000000-0000-0000-0000-000000000012"}`,
 	)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -397,13 +397,13 @@ func TestCurrentIndexScheduleRouteRestrictsPersonalScopeAndUsesSafeBoundedErrors
 
 	request = currentScheduleRequest(
 		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs",
-		`{"cron":"0 3 * * *","timezone":"UTC","user_id":11}`,
+		`{"cron":"0 3 * * *","timezone":"UTC","user_id":"00000000-0000-0000-0000-000000000011"}`,
 	)
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || store.calls != 1 ||
-		store.mutation.RequestedUserID != 11 ||
-		store.mutation.Schedule.CreatedBy != 11 {
+		store.mutation.RequestedUserID != objectids.UserIDFromTestNumber(11) ||
+		store.mutation.Schedule.CreatedBy != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf(
 			"own-user selection status=%d calls=%d mutation=%#v body=%s",
 			response.Code,
@@ -598,7 +598,7 @@ var allowCurrentSchedulePermission = permissionResolverFunc(func(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID: 11, Permissions: []string{handler.CurrentIndexSchedulePermission},
+		UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexSchedulePermission},
 	}, nil
 })
 
@@ -614,7 +614,7 @@ func newCurrentScheduleRoute(
 			_ context.Context,
 			user auth.User,
 		) (auth.User, error) {
-			if user.ID != "11" {
+			if user.ID != "00000000-0000-0000-0000-000000000011" {
 				return auth.User{}, errors.New("unexpected user")
 			}
 			return user, nil
@@ -637,7 +637,7 @@ func newCurrentScheduleRoute(
 func currentScheduleRequest(path, body string) *http.Request {
 	request := httptest.NewRequest(http.MethodPatch, path, bytes.NewBufferString(body))
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

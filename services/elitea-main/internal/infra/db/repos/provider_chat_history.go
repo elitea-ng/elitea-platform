@@ -87,7 +87,7 @@ func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question provider
 		return fmt.Errorf("provider chat history: project %s: %w", question.ProjectID, err)
 	}
 	if question.Source == "" || question.ChatKey == "" || question.InvocationID == "" ||
-		question.UserID <= 0 || !question.ToolkitID.Valid() {
+		!question.UserID.Valid() || !question.ToolkitID.Valid() {
 		return errors.New("provider chat history: a source, a conversation key, a toolkit, an invocation and a caller are required")
 	}
 
@@ -123,7 +123,7 @@ func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question provider
 	if err != nil {
 		return err
 	}
-	for _, participantID := range []int64{userParticipant, toolkitParticipant} {
+	for _, participantID := range []objectids.ParticipantID{userParticipant, toolkitParticipant} {
 		if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, '{}'::jsonb, now() AT TIME ZONE 'UTC')
@@ -149,10 +149,10 @@ ON CONFLICT (participant_id, conversation_id) DO NOTHING`, schema),
 	if err != nil {
 		return fmt.Errorf("provider chat history: encode question meta: %w", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, task_id)
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, task_id)
 VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, (clock_timestamp() AT TIME ZONE 'UTC'), $5)
 RETURNING id`, schema),
 		userParticipant, conversationID, toolkitParticipant, string(meta), question.InvocationID,
@@ -190,7 +190,7 @@ func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat
 	if err != nil {
 		return false, fmt.Errorf("provider chat history: project %s: %w", answer.ProjectID, err)
 	}
-	if answer.Source == "" || answer.InvocationID == "" || answer.UserID <= 0 {
+	if answer.Source == "" || answer.InvocationID == "" || !answer.UserID.Valid() {
 		return false, errors.New("provider chat history: a source, an invocation and a caller are required")
 	}
 
@@ -208,9 +208,9 @@ func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat
 	// The question this invocation opened, in the caller's OWN conversation
 	// of this feature. A caller who names an invocation belonging to somebody
 	// else's conversation matches nothing.
-	var questionGroup int64
+	var questionGroup objectids.MessageID
 	var conversationID objectids.ConversationID
-	var toolkitParticipant int64
+	var toolkitParticipant objectids.ParticipantID
 	err = transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT mg.id, mg.conversation_id, mg.sent_to_id
 FROM %s.chat_message_group mg
@@ -219,7 +219,7 @@ WHERE mg.task_id = $1
   AND mg.sent_to_id IS NOT NULL
   AND c.source = $2
   AND c.author_id = $3
-ORDER BY mg.id
+ORDER BY mg.seq
 LIMIT 1`, schema, schema), answer.InvocationID, answer.Source, answer.UserID).
 		Scan(&questionGroup, &conversationID, &toolkitParticipant)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -232,7 +232,7 @@ LIMIT 1`, schema, schema), answer.InvocationID, answer.Source, answer.UserID).
 		return false, fmt.Errorf("provider chat history: resolve question: %w", err)
 	}
 
-	var existing int64
+	var existing objectids.MessageID
 	err = transaction.QueryRow(ctx, fmt.Sprintf(
 		`SELECT id FROM %s.chat_message_group WHERE reply_to_id = $1 LIMIT 1`, schema),
 		questionGroup).Scan(&existing)
@@ -254,10 +254,10 @@ LIMIT 1`, schema, schema), answer.InvocationID, answer.Source, answer.UserID).
 	if err != nil {
 		return false, fmt.Errorf("provider chat history: encode answer meta: %w", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_message_group
-    (uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at, task_id)
+    (id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at, task_id)
 VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, (clock_timestamp() AT TIME ZONE 'UTC'), $5)
 RETURNING id`, schema),
 		toolkitParticipant, conversationID, questionGroup, string(meta), answer.InvocationID,
@@ -302,7 +302,7 @@ func (r *ProviderChatRepo) resolveConversation(
 SELECT id FROM %s.chat_conversations
 WHERE source = $1 AND author_id = $2 AND meta->>$3 = $4
   AND meta->'single_participant'->'entity_meta'->>'id' = $5
-ORDER BY id
+ORDER BY created_at, id
 LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(question.Source),
 		question.ChatKey, question.ToolkitID.String()).Scan(&conversationID)
 	if err == nil {
@@ -365,36 +365,36 @@ func (r *ProviderChatRepo) toolkitName(ctx context.Context, schema string, quest
 func (r *ProviderChatRepo) participant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string,
 	entityMeta, displayMeta map[string]any,
-) (int64, error) {
+) (objectids.ParticipantID, error) {
 	encodedEntity, err := json.Marshal(entityMeta)
 	if err != nil {
-		return 0, fmt.Errorf("provider chat history: encode participant identity: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("provider chat history: encode participant identity: %w", err)
 	}
-	var participantID int64
+	var participantID objectids.ParticipantID
 	err = transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1
   AND entity_meta->>'id' IS NOT DISTINCT FROM $2::jsonb->>'id'
   AND entity_meta->>'project_id' IS NOT DISTINCT FROM $2::jsonb->>'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, string(encodedEntity)).Scan(&participantID)
 	if err == nil {
 		return participantID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("provider chat history: resolve participant: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("provider chat history: resolve participant: %w", err)
 	}
 
 	encodedDisplay, err := json.Marshal(displayMeta)
 	if err != nil {
-		return 0, fmt.Errorf("provider chat history: encode participant meta: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("provider chat history: encode participant meta: %w", err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, $3::json)
 RETURNING id`, schema), entityName, string(encodedEntity), string(encodedDisplay)).
 		Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("provider chat history: create participant: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("provider chat history: create participant: %w", err)
 	}
 	return participantID, nil
 }
@@ -405,11 +405,11 @@ RETURNING id`, schema), entityName, string(encodedEntity), string(encodedDisplay
 // cannot disagree), so the payload insert must see the id the item insert
 // generated.
 func insertTextItem(
-	ctx context.Context, transaction pgx.Tx, schema string, groupID int64, content string,
+	ctx context.Context, transaction pgx.Tx, schema string, groupID objectids.MessageID, content string,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
-    INSERT INTO %s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO %s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
     RETURNING id
 )

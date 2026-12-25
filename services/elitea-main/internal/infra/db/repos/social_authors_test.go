@@ -38,14 +38,14 @@ func TestCurrentSocialAuthorsRepositoryMapsOneGeneratedQuery(t *testing.T) {
 	stored := time.Date(2026, time.July, 27, 11, 12, 13, 987654321, time.FixedZone("source", 3*60*60))
 	queries := &currentSocialAuthorsQueriesStub{
 		rows: []sqlcgen.ListCurrentProjectAuthorsRow{{
-			ID:        41,
+			ID:        objectids.UserIDFromTestNumber(41),
 			Email:     &email,
 			Name:      &name,
 			LastLogin: pgtype.Timestamp{Time: stored, Valid: true},
 			Suspended: true,
 			Avatar:    &avatar,
 		}, {
-			ID: 42,
+			ID: objectids.UserIDFromTestNumber(42),
 		}},
 	}
 	repository, err := newCurrentSocialAuthorsRepository(queries)
@@ -65,7 +65,7 @@ func TestCurrentSocialAuthorsRepositoryMapsOneGeneratedQuery(t *testing.T) {
 	if !ok || remaining <= 0 || remaining > CurrentSocialAuthorsQueryTimeout {
 		t.Fatalf("query deadline present=%t remaining=%v", ok, remaining)
 	}
-	if len(authors) != 2 || authors[0].ID != 41 || authors[0].Email == nil ||
+	if len(authors) != 2 || authors[0].ID != objectids.UserIDFromTestNumber(41) || authors[0].Email == nil ||
 		*authors[0].Email != email || authors[0].Name == nil || *authors[0].Name != name ||
 		authors[0].Avatar == nil || *authors[0].Avatar != avatar || !authors[0].Suspended {
 		t.Fatalf("authors=%+v", authors)

@@ -35,7 +35,7 @@ func seedTranscript(t *testing.T, repo *ConversationsRepo) (numericID, conversat
 
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -43,15 +43,15 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 	for _, entityName := range []string{"user", "application"} {
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $1, '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $2::uuid, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )

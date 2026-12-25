@@ -48,7 +48,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -105,7 +104,7 @@ func (h *Handler) ListGlobalProviderModels(w http.ResponseWriter, r *http.Reques
 // database standing in the way.
 func (h *Handler) writeStoredProviderModels(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -276,8 +275,8 @@ func storedResolutionFor(projectID string, row storedConfigurationRow) (StoredCo
 		return StoredConfigurationResolution{}, false
 	}
 	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data}
-	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
-		author := int32(*row.authorID)
+	if row.authorID != nil && row.authorID.Valid() {
+		author := *row.authorID
 		resolution.AuthorID = &author
 	}
 	return resolution, true

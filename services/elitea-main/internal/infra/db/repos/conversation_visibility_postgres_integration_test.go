@@ -25,11 +25,11 @@ func TestUpdatePublishesAConversationAndTheReadAnswersIt(t *testing.T) {
 		t.Setenv(key, "2")
 	}
 	pool := newFreshInstallPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 
-	created, err := repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "autotest_visibility", CreatedBy: "1"})
+	created, err := repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "autotest_visibility", CreatedBy: "00000000-0000-0000-0000-000000000001"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

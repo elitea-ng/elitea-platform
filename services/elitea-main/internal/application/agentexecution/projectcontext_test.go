@@ -318,7 +318,7 @@ func TestCurrentApplicationStartIsAdmittedWithAnEnabledProjectContext(t *testing
 func TestCurrentAdhocStartInjectsTheProjectContext(t *testing.T) {
 	const phrase = "QA-TEST-PHRASE: Red kite soars at midday"
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved"}`),
 		Instructions:        "Project chat instructions",
 		Tools:               json.RawMessage(`[]`),

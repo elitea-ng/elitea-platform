@@ -87,7 +87,7 @@ function useAdminUserHandlers(): void {
     http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(ROLE_MATRIX_BODY)),
     http.put('*/admin/user_suspend/administration/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
-      return HttpResponse.json({ id: 11, suspended: true });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', suspended: true });
     }),
     // The activity drawer's four reads. Empty, because what this file asserts
     // about the drawer is that it OPENS for the right row — the rows it then
@@ -176,7 +176,7 @@ describe('Admin › Users', () => {
     expect(request.method).toBe('PUT');
     // The id is in the PATH, mirroring the legacy
     // `user_suspend/<mode>/<user_id>`.
-    expect(request.url).toContain('/admin/user_suspend/administration/11');
+    expect(request.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000011');
     expect(request.body).toEqual({ suspended: true, reason_code: 'offboarding', reason: 'ticket 42' });
   });
 
@@ -192,7 +192,7 @@ describe('Admin › Users', () => {
     // against a field that does not exist, so it could only ever send `true` —
     // its unsuspend control was incapable of unsuspending anyone.
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/12');
+    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000012');
   });
 
   // ADR-0059 decision 5: the reserved break-glass account is shown on Access
@@ -205,7 +205,7 @@ describe('Admin › Users', () => {
           ...USERS_BODY,
           rows: [
             ...USERS_BODY.rows,
-            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
+            { ...USERS_BODY.rows[0]!, id: '00000077-0000-4000-8001-000000000000', name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
           ],
           total: USERS_BODY.total + 1,
           counts: { ...USERS_BODY.counts, platform: USERS_BODY.counts.platform + 1 },
@@ -261,7 +261,7 @@ describe('Admin › Users', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({
       action: 'set_admin_role',
-      user_id: 12,
+      user_id: '00000000-0000-4000-8000-001000000012',
       role_names: ['llm_manager', 'security_auditor'],
       reason_code: 'incident',
       reason: 'ticket 42',
@@ -282,7 +282,7 @@ describe('Admin › Users', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({
       action: 'set_admin_role',
-      user_id: 11,
+      user_id: '00000000-0000-4000-8000-001000000011',
       role_names: ['admin', 'llm_manager', 'e2e_ops'],
       reason_code: 'incident',
       reason: 'ticket 42',
@@ -380,7 +380,7 @@ describe('Admin › Users', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.method).toBe('POST');
-    expect(writes()[0]!.body).toEqual({ action: 'delete', users: [{ id: 11 }], reason_code: 'offboarding', reason: '' });
+    expect(writes()[0]!.body).toEqual({ action: 'delete', users: [{ id: '00000000-0000-4000-8000-001000000011' }], reason_code: 'offboarding', reason: '' });
   });
 
   it('surfaces a refused write instead of swallowing it', async () => {
@@ -417,7 +417,7 @@ describe('Admin › Users', () => {
 
     // The SECOND row's user, not the first: a drawer wired to `rows[0]` looks
     // right until the operator opens it from any other row.
-    expect(await screen.findByText('Bo Blocked (ID: 12)')).toBeInTheDocument();
+    expect(await screen.findByText('Bo Blocked (ID: 00000000…)')).toBeInTheDocument();
   });
 
   /**

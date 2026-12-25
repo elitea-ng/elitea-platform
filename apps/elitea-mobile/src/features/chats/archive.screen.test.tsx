@@ -265,7 +265,7 @@ describe('Archived chats', () => {
     speak('1.10');
     server.on('GET', `/elitea_core/conversations/prompt_lib/${P}?archived=only`, {
       status: 200,
-      body: { total: 2, rows: [row(23, 'Retro', { is_archived: true, archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: now }), row(24, 'Spike', { is_archived: true, archived_by: { id: 5, name: '' } })] },
+      body: { total: 2, rows: [row(23, 'Retro', { is_archived: true, archived_by: { id: gid(4), name: 'Ana Ruiz' }, archived_at: now }), row(24, 'Spike', { is_archived: true, archived_by: { id: gid(5), name: '' } })] },
     });
     await openArchived();
     expect(await screen.findByRole('button', { name: 'Retro, Archived by Ana Ruiz, now' })).toBeTruthy();

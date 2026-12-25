@@ -56,7 +56,7 @@ type ClaimExpiredArtifactTransferGrantsParams struct {
 type ClaimExpiredArtifactTransferGrantsRow struct {
 	ID        string              `db:"id" json:"id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID  int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID  objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key       string              `db:"key" json:"key"`
 	Method    string              `db:"method" json:"method"`
 	UploadID  *string             `db:"upload_id" json:"upload_id"`
@@ -138,7 +138,7 @@ INSERT INTO elitea_storage.transfer_grants (
     id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at
 ) VALUES (
-    $1::text::uuid, $2, $3::bigint,
+    $1::text::uuid, $2, $3,
     $4::text, $5::text, $6::text,
     $7::bigint, $8::text, $9::bytea,
     $10::text, $11::timestamptz
@@ -150,7 +150,7 @@ RETURNING id::text AS id, project_id, bucket_id, key, method, content_type, max_
 type CreateArtifactTransferGrantParams struct {
 	ID          string              `db:"id" json:"id"`
 	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID    objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key         string              `db:"key" json:"key"`
 	Method      string              `db:"method" json:"method"`
 	ContentType string              `db:"content_type" json:"content_type"`
@@ -164,7 +164,7 @@ type CreateArtifactTransferGrantParams struct {
 type CreateArtifactTransferGrantRow struct {
 	ID          string              `db:"id" json:"id"`
 	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID    objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key         string              `db:"key" json:"key"`
 	Method      string              `db:"method" json:"method"`
 	ContentType string              `db:"content_type" json:"content_type"`
@@ -235,7 +235,7 @@ type GetArtifactTransferGrantParams struct {
 type GetArtifactTransferGrantRow struct {
 	ID          string              `db:"id" json:"id"`
 	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID    objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key         string              `db:"key" json:"key"`
 	Method      string              `db:"method" json:"method"`
 	ContentType string              `db:"content_type" json:"content_type"`
@@ -285,7 +285,7 @@ WHERE id = $1::text::uuid
 type GetArtifactTransferGrantByIDRow struct {
 	ID          string              `db:"id" json:"id"`
 	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID    objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key         string              `db:"key" json:"key"`
 	Method      string              `db:"method" json:"method"`
 	ContentType string              `db:"content_type" json:"content_type"`
@@ -349,7 +349,7 @@ type ListExpiredArtifactGrantStagingParams struct {
 type ListExpiredArtifactGrantStagingRow struct {
 	ID        string              `db:"id" json:"id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID  int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID  objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key       string              `db:"key" json:"key"`
 }
 

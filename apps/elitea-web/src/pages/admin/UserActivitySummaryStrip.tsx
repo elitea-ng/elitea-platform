@@ -31,7 +31,7 @@ import { useUserActivitySummary, type UserActivitySummaryResult } from './api/ad
 const ANALYTICS_URL = '/app/settings/analytics';
 
 /** Analytics › Users for `userId` over the UTC day `date` (YYYY-MM-DD). */
-function analyticsUserHref(userId: number, date: string): string {
+function analyticsUserHref(userId: string, date: string): string {
   const query = new URLSearchParams({
     user_id: String(userId),
     date_from: `${date}T00:00:00.000Z`,
@@ -41,7 +41,7 @@ function analyticsUserHref(userId: number, date: string): string {
 }
 
 export interface UserActivitySummaryStripProps {
-  readonly userId: number;
+  readonly userId: string;
   /** The drawer's applied window: the strip covers the same days as the rows below it. */
   readonly dateFrom: Date;
   readonly dateTo: Date;
@@ -77,7 +77,7 @@ export function UserActivitySummaryStrip({ userId, dateFrom, dateTo }: UserActiv
   );
 }
 
-function SummaryBody({ summary, userId }: { readonly summary: UserActivitySummaryResult; readonly userId: number }): ReactNode {
+function SummaryBody({ summary, userId }: { readonly summary: UserActivitySummaryResult; readonly userId: string }): ReactNode {
   if (summary.tooWide) {
     return (
       <Typography variant="bodySmall">

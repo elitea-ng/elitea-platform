@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 
 import type { PermissionTrimmingItem, PermissionTrimmingItemKind } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 /**
  * The permission trimming report as a table (ADR-0044 decision 5, #1501):
@@ -181,7 +182,8 @@ function AgentCell({
 }): ReactNode {
   if (item.application_id === null) return '—';
   const name = item.application_name ?? `#${item.application_id}`;
-  return href === undefined ? name : <a href={href}>{name}</a>;
+  const text = <ShortIds text={name} />;
+  return href === undefined ? text : <a href={href}>{text}</a>;
 }
 
 function UnusedScopes({ item }: { readonly item: PermissionTrimmingItem }): ReactNode {

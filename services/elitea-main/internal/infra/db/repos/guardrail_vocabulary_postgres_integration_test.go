@@ -72,7 +72,7 @@ func TestScorecardHitDecisionPerOutcome(t *testing.T) {
 		wfExec(t, pool, `
 INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
        detector_type, action, outcome, fail_mode, labels)
-VALUES ($1, 8, 'exec-hit-2487', '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000008', 'exec-hit-2487', '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
 			wfProject, outcome)
 		now = time.Now().UTC().Add(time.Minute)
 		if _, err := store.ScorecardPass(ctx); err != nil {

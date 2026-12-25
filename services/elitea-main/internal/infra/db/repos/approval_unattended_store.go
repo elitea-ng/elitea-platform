@@ -71,7 +71,7 @@ func (r *UnattendedApprovalsRepository) ClaimUnattendedSkips(
 	for rows.Next() {
 		var executionID, interruptID, responseID, conversationUUID, origin, refusal string
 		var projectID objectids.ProjectID
-		var owner int64
+		var owner objectids.UserID
 		var attempts int
 		if err := rows.Scan(&executionID, &interruptID, &projectID, &responseID, &conversationUUID, &owner,
 			&origin, &refusal, &attempts); err != nil {
@@ -143,7 +143,7 @@ WHERE execution_id = $1 AND state = 'QUEUED'`, target.ExecutionID, failureCode);
 // pausedResponse is a locked response row and whether it still holds the
 // root pause of one execution.
 type pausedResponse struct {
-	groupID int64
+	groupID objectids.MessageID
 	pending bool
 }
 
@@ -156,7 +156,7 @@ func lockPausedResponse(ctx context.Context, tx sqlExecutor, responseMessageID, 
 	err := tx.QueryRow(ctx, `
 SELECT id, (COALESCE(task_id, '') = $2 AND (meta ? 'hitl_interrupts' OR meta ? 'hitl_interrupt'
         OR meta ? 'pipeline_static_v1' OR meta ? 'pipeline_static_tools_v1'))
-FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID, executionID).
+FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, responseMessageID, executionID).
 		Scan(&locked.groupID, &locked.pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pausedResponse{}, nil
@@ -172,10 +172,10 @@ FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID, ex
 // (outcome), and the response becomes the typed error code. A pause that
 // was answered meanwhile is left as it is.
 func endRootPauseForApproval(ctx context.Context, tx sqlExecutor, pause pausedResponse, responseMessageID, outcome, code string) error {
-	if pause.groupID == 0 || !pause.pending {
+	if pause.groupID.IsZero() || !pause.pending {
 		return nil
 	}
-	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathRoot, outcome, 0, code); err != nil {
+	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathRoot, outcome, objectids.UserID{}, code); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -311,7 +311,7 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 	}
 	// A fan-out run: the cards' pauses end timed_out before the cards
 	// close, so the close changes nothing in the ledger.
-	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathInterrupt, ApprovalOutcomeTimedOut, 0,
+	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathInterrupt, ApprovalOutcomeTimedOut, objectids.UserID{},
 		ApprovalTimedOutCode); err != nil {
 		return err
 	}
@@ -330,7 +330,7 @@ WHERE execution_id = $1 ORDER BY claimed_at DESC, claim_id DESC LIMIT 1`, execut
 	if err := cancelRunForApproval(ctx, tx, executionID, 0, ApprovalTimedOutCode); err != nil {
 		return err
 	}
-	if pause.groupID == 0 {
+	if pause.groupID.IsZero() {
 		return nil
 	}
 	_, err = tx.Exec(ctx, `

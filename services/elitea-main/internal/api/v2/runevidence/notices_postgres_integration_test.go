@@ -130,12 +130,12 @@ func seedNoticeRun(t *testing.T, pool *pgxpool.Pool) {
 		// masked verdict (no blocked notice).
 		`INSERT INTO gateway.guardrail_verdicts
        (project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
-VALUES ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Credential leaks', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{github-token}', '` + evBlocked + `'),
-       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Prompt attacks', 'injection', 'prompt_injection', 'block', 'blocked', 'closed', '{jailbreak}', '` + evFolded + `'),
-       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Cloud moderation', 'azure', 'azure', 'block', 'error_closed', 'closed', '{detector_error}', '` + evNoSignal + `'),
-       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Legacy row', 'regex', 'regex', 'block', 'blocked', 'closed', '{}', NULL),
-       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Strays', 'other', 'regex', 'block', 'blocked', 'closed', '{}', '` + evOther + `'),
-       ('` + p3 + `', 8, 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Personal data', 'pii', 'personal_data', 'mask', 'masked', 'open', '{email}', gen_random_uuid())`,
+VALUES ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Credential leaks', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{github-token}', '` + evBlocked + `'),
+       ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Prompt attacks', 'injection', 'prompt_injection', 'block', 'blocked', 'closed', '{jailbreak}', '` + evFolded + `'),
+       ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Cloud moderation', 'azure', 'azure', 'block', 'error_closed', 'closed', '{detector_error}', '` + evNoSignal + `'),
+       ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Legacy row', 'regex', 'regex', 'block', 'blocked', 'closed', '{}', NULL),
+       ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'output', 'Strays', 'other', 'regex', 'block', 'blocked', 'closed', '{}', '` + evOther + `'),
+       ('` + p3 + `', '00000000-0000-0000-0000-000000000008', 'exec-bn-1', '/llm/v1/chat/completions', 'input', 'Personal data', 'pii', 'personal_data', 'mask', 'masked', 'open', '{email}', gen_random_uuid())`,
 		// The ledger row of the first verdict, in partition 3 (its project GUID), with its
 		// reference.
 		`INSERT INTO elitea_runtime.security_signals
@@ -214,7 +214,7 @@ func TestGuardrailNoticesResolveTheReferenceFromTheLedger(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get(NoticesPath, handler.GuardrailNotices)
 	request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/exec-bn-1", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "9", UserID: "9"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009"}))
 	other := httptest.NewRecorder()
 	router.ServeHTTP(other, request)
 	if body := other.Body.String(); other.Code != http.StatusOK || strings.Contains(body, refLedger) || strings.Contains(body, refWindow) {

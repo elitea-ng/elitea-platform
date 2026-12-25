@@ -39,13 +39,13 @@ func TestIdleCompactionCallsStayTaggedAfterTheSourceIsPruned(t *testing.T) {
 		source = "cccccccccccccccccccccccccccccccc"
 		idle   = "dddddddddddddddddddddddddddddddd"
 	)
-	seedOriginExecutionAs(t, pool, 1, source, "manual", "7", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, idle, "manual", "8", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, source, "manual", "00000000-0000-0000-0000-000000000007", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, idle, "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		source, idle, now.Add(-time.Minute))
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.execution_jobs SET idle_compaction = true WHERE execution_id = $1`, idle)

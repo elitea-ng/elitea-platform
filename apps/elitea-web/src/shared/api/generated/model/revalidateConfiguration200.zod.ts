@@ -43,14 +43,9 @@
 import * as zod from "zod";
 
 export const RevalidateConfiguration200 = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   uuid: zod.string().optional(),
-  project_id: zod
-    .uuid()
-    .optional()
-    .describe(
-      "The owning project's numeric id. This route re-emits the detail route's Configuration projection (internal/api/v2/configurations/handler.go), whose ProjectID is a Go int, so the value on the wire is a JSON number. The spec declared a string, and the generated web client turned that into `zod.string()`; a zod parse of a correct answer threw.\n",
-    ),
+  project_id: zod.uuid().optional().describe("The GUID of the owning project."),
   label: zod.string().optional(),
   name: zod.string(),
   type: zod.string(),
@@ -61,7 +56,7 @@ export const RevalidateConfiguration200 = zod.object({
   status_ok: zod.boolean(),
   status_logs: zod.string().optional(),
   source: zod.string().optional(),
-  author_id: zod.int().optional(),
+  author_id: zod.uuid().optional(),
   created_at: zod.string().optional(),
   updated_at: zod.string().optional(),
 });

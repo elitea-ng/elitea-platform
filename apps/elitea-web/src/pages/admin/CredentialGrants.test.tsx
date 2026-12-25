@@ -68,7 +68,7 @@ describe('AdminCredentialGrants', () => {
     serveList(LIST, [{ ...GRANT, obligations: ['require.approval'] }]);
     await openProject();
     const line = await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
-    expect(line).toHaveTextContent('Toolkit 00000055-0000-4000-8001-000000000000');
+    expect(line).toHaveTextContent('Toolkit 00000055…');
     expect(line).toHaveTextContent('jira.issue.read');
     expect(line).toHaveTextContent('Every resource of the target');
     expect(line).toHaveTextContent('No end date');
@@ -139,7 +139,7 @@ describe('AdminCredentialGrants', () => {
     const cached = JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data));
     expect(cached).toContain('jira.example.com');
     expect(cached).not.toContain('vault-path-never-shown');
-    expect(screen.getByTestId('credential-grant-project')).toHaveTextContent('Project 00000007-0000-4000-8001-000000000000');
+    expect(screen.getByTestId('credential-grant-project')).toHaveTextContent('Project 00000007…');
     await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
     expect(screen.getByTestId('credential-grant-strong')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));

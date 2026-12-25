@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, ToolkitId, UserId};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -62,7 +62,7 @@ pub struct FakeVector {
     tokens: Arc<HashMap<String, ProjectId>>,
     /// Token to the user it was minted for and whether personal memory is
     /// allowed for its claim; a token not listed names no user.
-    users: Arc<HashMap<String, (i64, bool)>>,
+    users: Arc<HashMap<String, (UserId, bool)>>,
     state: Arc<Mutex<State>>,
 }
 
@@ -85,7 +85,7 @@ impl FakeVector {
     /// The same fake where each listed token was minted for a user
     /// (`personal_memory_allowed` true), as a worker claim token is.
     #[must_use]
-    pub fn with_users(mut self, users: &[(&str, i64)]) -> Self {
+    pub fn with_users(mut self, users: &[(&str, UserId)]) -> Self {
         self.users = Arc::new(
             users
                 .iter()
@@ -245,7 +245,7 @@ impl FakeVector {
 
     /// The memory owner the service would stamp, from the TOKEN only.
     ///
-    /// The fake folds the toolkit id into the owner string (`user:7@41`),
+    /// The fake folds the toolkit id into the owner string (`user:<GUID>@<GUID>`),
     /// where the service keeps it in its own payload key; the effect, a store
     /// per (owner, toolkit), is the same.
     fn owner_for(

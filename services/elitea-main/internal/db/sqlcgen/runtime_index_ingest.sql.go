@@ -548,7 +548,7 @@ func (q *Queries) GetRuntimeAdmissionByIdempotency(ctx context.Context, arg GetR
 const insertCurrentIndexTerminalNotification = `-- name: InsertCurrentIndexTerminalNotification :execrows
 WITH source AS MATERIALIZED (
     SELECT j.resource_project_id,
-           j.actor_id::integer AS user_id,
+           j.actor_id::uuid AS user_id,
            i.toolkit_id,
            i.index_name,
            i.index_meta_id,
@@ -622,7 +622,7 @@ notification AS (
     )
 )
 INSERT INTO centry.notifications (
-    uuid,
+    id,
     is_seen,
     project_id,
     user_id,
@@ -631,7 +631,7 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 )
-SELECT $1::text::uuid,
+SELECT $1::uuid,
        FALSE,
        notification.resource_project_id,
        notification.user_id,
@@ -655,25 +655,25 @@ SELECT $1::text::uuid,
        now(),
        now()
 FROM notification
-ON CONFLICT (uuid) DO NOTHING
+ON CONFLICT (id) DO NOTHING
 `
 
 type InsertCurrentIndexTerminalNotificationParams struct {
-	NotificationUuid string `db:"notification_uuid" json:"notification_uuid"`
-	ErrorMessage     string `db:"error_message" json:"error_message"`
-	Indexed          int64  `db:"indexed" json:"indexed"`
-	Updated          int64  `db:"updated" json:"updated"`
-	TerminalState    string `db:"terminal_state" json:"terminal_state"`
-	CompletionStatus string `db:"completion_status" json:"completion_status"`
-	ReindexPresent   bool   `db:"reindex_present" json:"reindex_present"`
-	Reindex          bool   `db:"reindex" json:"reindex"`
-	ExecutionID      string `db:"execution_id" json:"execution_id"`
-	Generation       int64  `db:"generation" json:"generation"`
+	NotificationID   pgtype.UUID `db:"notification_id" json:"notification_id"`
+	ErrorMessage     string      `db:"error_message" json:"error_message"`
+	Indexed          int64       `db:"indexed" json:"indexed"`
+	Updated          int64       `db:"updated" json:"updated"`
+	TerminalState    string      `db:"terminal_state" json:"terminal_state"`
+	CompletionStatus string      `db:"completion_status" json:"completion_status"`
+	ReindexPresent   bool        `db:"reindex_present" json:"reindex_present"`
+	Reindex          bool        `db:"reindex" json:"reindex"`
+	ExecutionID      string      `db:"execution_id" json:"execution_id"`
+	Generation       int64       `db:"generation" json:"generation"`
 }
 
 func (q *Queries) InsertCurrentIndexTerminalNotification(ctx context.Context, arg InsertCurrentIndexTerminalNotificationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertCurrentIndexTerminalNotification,
-		arg.NotificationUuid,
+		arg.NotificationID,
 		arg.ErrorMessage,
 		arg.Indexed,
 		arg.Updated,

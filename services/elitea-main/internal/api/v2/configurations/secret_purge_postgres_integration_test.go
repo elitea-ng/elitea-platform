@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -46,7 +47,7 @@ func purgeVaultHolds(t *testing.T, pool *pgxpool.Pool, name string) bool {
 
 // purgeStoredSecretName returns the hidden-secret name the row's api_key
 // references.
-func purgeStoredSecretName(t *testing.T, pool *pgxpool.Pool, id int) string {
+func purgeStoredSecretName(t *testing.T, pool *pgxpool.Pool, id objectids.ConfigurationID) string {
 	t.Helper()
 	var reference string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
@@ -80,8 +81,8 @@ func purgeDo(t *testing.T, router http.Handler, method, target string, body any)
 	return recorder
 }
 
-func purgeConfigurationPath(id int) string {
-	return fmt.Sprintf("/api/v2/configurations/configuration/%s/%d", storedCheckProject.String(), id)
+func purgeConfigurationPath(id objectids.ConfigurationID) string {
+	return fmt.Sprintf("/api/v2/configurations/configuration/%s/%s", storedCheckProject.String(), id)
 }
 
 func TestDeletingAConfigurationPurgesItsHiddenSecret(t *testing.T) {
@@ -123,14 +124,14 @@ func TestDeletingAConfigurationKeepsAStillReferencedSecret(t *testing.T) {
 				// The tenant schema carries p_N.elitea_tools; owner_id is the project's GUID.
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
 					INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at, settings)
-					VALUES ('gh', 'github', $2::uuid, 1, (now() AT TIME ZONE 'UTC'),
+					VALUES ('gh', 'github', $2::uuid, '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'UTC'),
 						jsonb_build_object('access_token', $1::text))`,
 					schemaOf(storedCheckProject)), reference, storedCheckProject); err != nil {
 					t.Fatalf("seed the toolkit row: %v", err)
 				}
 			case "participant":
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
+					INSERT INTO %s.chat_participants (id, entity_name, entity_meta)
 					VALUES (gen_random_uuid(), 'toolkit',
 						jsonb_build_object('settings', jsonb_build_object('token', $1::text)))`,
 					schemaOf(storedCheckProject)), reference); err != nil {

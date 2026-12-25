@@ -111,7 +111,7 @@ func TestTheCentralAggregateIncludesThePlatformPartition(t *testing.T) {
 		t.Fatalf("the central aggregate counts %v, want projects 7, 8 and the platform partition 0", projects)
 	}
 	if last := store.queries[len(store.queries)-1]; last.ProjectID != nil {
-		t.Fatalf("the central aggregate narrowed to %d", *last.ProjectID)
+		t.Fatalf("the central aggregate narrowed to %s", *last.ProjectID)
 	}
 	if got.OpenHighSeverity != 3 {
 		t.Fatalf("open high severity %d, want 3 (two high, one critical)", got.OpenHighSeverity)

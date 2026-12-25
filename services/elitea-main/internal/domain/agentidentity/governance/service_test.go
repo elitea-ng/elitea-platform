@@ -358,7 +358,7 @@ func TestIssueMandateRefusesADelegationOfAnotherTenantOrBinding(t *testing.T) {
 	f.mandates.delegations[otherBind] = live(otherBind, tenant(7), "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0fff", mandate.StateActive)
 	f.mandates.delegations[revoked] = live(revoked, tenant(7), b.ID, mandate.StateRevoked)
 
-	subject := int64(5)
+	subject := objectids.UserIDFromTestNumber(5)
 	request := func(delegation string) mandate.Request {
 		return mandate.Request{
 			TenantProjectID: tenant(7), Kind: mandate.KindDelegatedBackground, AgentBindingID: b.ID,

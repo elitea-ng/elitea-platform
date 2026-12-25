@@ -424,11 +424,11 @@ func NewCredentialGrantEntityAccess(pool *pgxpool.Pool) *CredentialGrantEntityAc
 }
 
 // AgentAccessible implements authzcompose.EntityAccess.
-func (a *CredentialGrantEntityAccess) AgentAccessible(ctx context.Context, userID int64, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
+func (a *CredentialGrantEntityAccess) AgentAccessible(ctx context.Context, userID objectids.UserID, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
 	if a == nil || a.pool == nil {
 		return false, errors.New("credential grant entity access: no database pool")
 	}
-	if userID <= 0 || !tenantProjectID.Valid() || !applicationID.Valid() {
+	if !userID.Valid() || !tenantProjectID.Valid() || !applicationID.Valid() {
 		return false, nil
 	}
 	schema, err := tenantSchema(tenantProjectID.String())

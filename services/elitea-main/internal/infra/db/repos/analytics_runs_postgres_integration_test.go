@@ -44,7 +44,7 @@ WHERE target_kind = 'shared' AND name IN ($1, $2)`,
 // an admission time. The actor is user 8, and the run has not settled.
 func seedOriginExecution(t *testing.T, pool *pgxpool.Pool, projectID int64, executionID, origin string, admittedAt time.Time) {
 	t.Helper()
-	seedOriginExecutionAs(t, pool, projectID, executionID, origin, "8", admittedAt, nil)
+	seedOriginExecutionAs(t, pool, projectID, executionID, origin, "00000000-0000-0000-0000-000000000008", admittedAt, nil)
 }
 
 // seedOriginExecutionAs is seedOriginExecution with an explicit actor and
@@ -105,7 +105,7 @@ INSERT INTO gateway.llm_request_logs
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
 VALUES ($1, $2, $3, $10, 'POST', $4::smallint, 200,
         'openai', $5, $6, $7, $8, $9)`,
-		at, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, status, model, prompt, completion, execution, errorCode, route)
+		at, objectids.ProjectIDFromTestNumber(uint64(projectID)), objectids.UserIDFromTestNumber(uint64(userID)), status, model, prompt, completion, execution, errorCode, route)
 	require.NoError(t, err, "plant request log row")
 }
 
@@ -117,7 +117,7 @@ func recordRunToolCall(t *testing.T, pool *pgxpool.Pool, executionID string, isE
 		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "ref-" + executionID,
 		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "search",
 		StartedAt: started, FinishedAt: started.Add(100 * time.Millisecond),
-		IsError: isError, ActorUserID: 7, ExecutionID: executionID,
+		IsError: isError, ActorUserID: objectids.UserIDFromTestNumber(7), ExecutionID: executionID,
 	})
 }
 
@@ -180,7 +180,7 @@ func TestExecutionAnalyticsSumsTheRunsOwnCalls(t *testing.T) {
 	require.EqualValues(t, 2, result.ByModel[0].LLMCalls)
 
 	require.Len(t, result.ByUser, 1)
-	require.Equal(t, "7", result.ByUser[0].UserID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", result.ByUser[0].UserID)
 	require.EqualValues(t, 2, result.ByUser[0].LLMCalls)
 
 	require.Len(t, result.ByErrorCode, 1)
@@ -223,7 +223,7 @@ INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id,
      operation, units, unit, cost_usd)
-VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, '/llm/v1/metered/settle', 'POST', 200, 40,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '/llm/v1/metered/settle', 'POST', 200, 40,
         $2, 'web_search', 0, 0, 'exec_tool', 'tool', 1, 'credit', 0.008)`, now, provider)
 		require.NoError(t, err, "plant metered settlement")
 	}
@@ -326,7 +326,7 @@ func TestExecutionAnalyticsSurvivesAMissingMigrationLedger(t *testing.T) {
 	require.True(t, result.Available)
 	require.EqualValues(t, 1, result.Totals.LLMCalls)
 
-	run, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "31")
+	run, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(31))
 	require.NoError(t, err, "a missing ledger aborted the snapshot transaction")
 	require.False(t, run.Available)
 	require.Equal(t, analytics.UnavailableBeforeAttribution, run.UnavailableReason)
@@ -404,12 +404,12 @@ func TestScheduledRunDoesNotCountTowardAdoption(t *testing.T) {
 	// The converted catalog carries the membership tables; the test adds the
 	// two people and the one role.
 	_, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (7, 'u7@example.com', 'Seven'), (8, 'u8@example.com', 'Eight')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000007', 'u7@example.com', 'Seven'), ('00000000-0000-0000-0000-000000000008', 'u8@example.com', 'Eight')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (1, '00000000-0000-0000-0000-000000000001', 'member')
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'member')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000-000000000001', 8, 1)`)
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001')`)
 	require.NoError(t, err, "seed project membership")
 
 	seedOriginExecution(t, pool, 1, "exec-cron-adoption", "schedule", now.Add(-time.Minute))
@@ -440,11 +440,11 @@ func seedEvalRun(t *testing.T, pool *pgxpool.Pool, runID int, applicationID int,
 			Name: "evaluated agent", Type: "agent"})
 	}
 	_, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES (900, 'dataset') ON CONFLICT (id) DO NOTHING`)
+INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES ('00000000-0000-0000-0000-000000000900', 'dataset') ON CONFLICT (id) DO NOTHING`)
 	require.NoError(t, err, "seed dataset")
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_runs (id, dataset_id, application_id, application_version_id, created_by, status, created_at)
-VALUES ($1, 900, $2, $3, 7, 'finished', $4)`, runID, objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
+VALUES ($1, '00000000-0000-0000-0000-000000000900', $2, $3, '00000000-0000-0000-0000-000000000007', 'finished', $4)`, objectids.ObjectIDFromTestNumber(uint64(runID)), objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
 		objectids.ApplicationVersionIDFromTestNumber(uint64(applicationID)+1), createdAt)
 	require.NoError(t, err, "seed evaluation run")
 }
@@ -462,13 +462,13 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 11, 4001, now.Add(-time.Minute))
 
-	plantRunCall(t, pool, 1, 7, "eval:1:case:21", now, "gpt-4o", 200, 100, 50)
-	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
-	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 500, 30, 0)
-	plantRunCall(t, pool, 1, 7, "eval:1:case:22", now, "gpt-4o", 200, 200, 100)
-	plantRunCall(t, pool, 1, 7, "eval:11:case:21", now, "gpt-4o", 200, 9999, 9999)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "case", 21), now, "gpt-4o", 200, 100, 50)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "judge", 21), now, "gpt-4o", 200, 30, 5)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "judge", 21), now, "gpt-4o", 500, 30, 0)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "case", 22), now, "gpt-4o", 200, 200, 100)
+	plantRunCall(t, pool, 1, 7, evalCall(11, "case", 21), now, "gpt-4o", 200, 9999, 9999)
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(1))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.NotNil(t, result.ApplicationID)
@@ -486,14 +486,14 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	require.Equal(t, "0.000515000000", numberString(t, result.Totals.TotalCost))
 
 	require.Len(t, result.ByCase, 2)
-	require.Equal(t, "21", result.ByCase[0].CaseID)
+	require.Equal(t, evalID(21), result.ByCase[0].CaseID)
 	require.EqualValues(t, 1, result.ByCase[0].Agent.LLMCalls)
 	require.EqualValues(t, 2, result.ByCase[0].Judge.LLMCalls)
-	require.Equal(t, "22", result.ByCase[1].CaseID)
+	require.Equal(t, evalID(22), result.ByCase[1].CaseID)
 	require.EqualValues(t, 1, result.ByCase[1].Agent.LLMCalls)
 	require.EqualValues(t, 0, result.ByCase[1].Judge.LLMCalls)
 
-	_, err = repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "404")
+	_, err = repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(404))
 	require.True(t, errors.Is(err, analytics.ErrNotFound), "%v", err)
 	_, err = repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "x")
 	require.True(t, errors.Is(err, analytics.ErrBadID), "%v", err)
@@ -506,7 +506,7 @@ func TestEvaluationRunAnalyticsBeforeAttributionIsUnavailable(t *testing.T) {
 	repo := NewAnalyticsRepo(pool)
 
 	seedEvalRun(t, pool, 5, 4001, time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC))
-	result, err := repo.GetEvaluationRunAnalytics(context.Background(), "00000000-0000-0000-0000-000000000001", "5")
+	result, err := repo.GetEvaluationRunAnalytics(context.Background(), "00000000-0000-0000-0000-000000000001", evalID(5))
 	require.NoError(t, err)
 	require.False(t, result.Available)
 	require.Equal(t, analytics.UnavailableBeforeAttribution, result.UnavailableReason)
@@ -530,9 +530,9 @@ func TestCostEstimateReportsEvaluationSpend(t *testing.T) {
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 2, 4001, now.Add(-time.Minute))
 
-	plantRunCall(t, pool, 1, 7, "eval:1:case:21", now, "gpt-4o", 200, 100, 50)
-	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
-	plantRunCall(t, pool, 1, 7, "eval:2:case:21", now, "gpt-4o", 200, 10, 10)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "case", 21), now, "gpt-4o", 200, 100, 50)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "judge", 21), now, "gpt-4o", 200, 30, 5)
+	plantRunCall(t, pool, 1, 7, evalCall(2, "case", 21), now, "gpt-4o", 200, 10, 10)
 	seedUnattributedRequests(t, pool, 2)
 
 	estimate := costAttributionEstimate(t, router, now)

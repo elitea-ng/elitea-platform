@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
@@ -42,7 +43,7 @@ type tokenRuleResolver struct {
 func (p tokenRuleResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), p.granted...),
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), p.granted...),
 		TokenAdminAccess: p.access}, nil
 }
 
@@ -66,7 +67,7 @@ func newTokenRuleRouter(t *testing.T, kind auth.CredentialKind, access string, g
 	user := authenticatedTestUser()
 	user.CredentialKind = kind
 	if kind == auth.CredentialKindToken || kind == auth.CredentialKindSystem {
-		user.TokenID = "5"
+		user.TokenID = "00000000-0000-0000-0000-000000000005"
 	}
 	return NewRouter(RouterConfig{
 		SkillsRepo:         struct{ v2skills.Repository }{},
@@ -104,13 +105,13 @@ const tokenRuleUsersPath = "/api/v2/admin/auth_users/administration"
 func TestAScopedTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
 	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
 	if status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath,
-		`{"action":"set_admin_role","user_ids":[2],"role":"admin"}`); status != http.StatusForbidden ||
+		`{"action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`); status != http.StatusForbidden ||
 		code != adminaccess.CodeTokenCriticalAction {
 		t.Errorf("set_admin_role = %d %q, want 403 %s", status, code, adminaccess.CodeTokenCriticalAction)
 	}
 	for _, action := range []string{"delete"} {
 		status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath,
-			`{"action":"`+action+`","user_ids":[2]}`)
+			`{"action":"`+action+`","user_ids":["00000000-0000-0000-0000-000000000002"]}`)
 		if code == adminaccess.CodeTokenCriticalAction {
 			t.Errorf("%s = %d, refused by the token rule", action, status)
 		}
@@ -128,8 +129,8 @@ func TestAScopedTokenIsRefusedCriticalActions(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body string
 	}{
-		{http.MethodPost, tokenRuleUsersPath, `{"action":"set_admin_role","user_ids":[2],"role":"admin"}`},
-		{http.MethodPost, "/api/v2/admin/modes/administration", `{"user_ids":[2]}`},
+		{http.MethodPost, tokenRuleUsersPath, `{"action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`},
+		{http.MethodPost, "/api/v2/admin/modes/administration", `{"user_ids":["00000000-0000-0000-0000-000000000002"]}`},
 		{http.MethodDelete, "/api/v2/admin/identity_providers/administration/corporate", ""},
 		{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
 	} {
@@ -186,7 +187,7 @@ func TestOtherCredentialsAreNotTokens(t *testing.T) {
 	for _, kind := range []auth.CredentialKind{auth.CredentialKindNone, auth.CredentialKindSystem} {
 		router := newTokenRuleRouter(t, kind, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
 		if status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath,
-			`{"action":"set_admin_role","user_ids":[2],"role":"admin"}`); code == adminaccess.CodeTokenCriticalAction {
+			`{"action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`); code == adminaccess.CodeTokenCriticalAction {
 			t.Errorf("%q set_admin_role = %d, refused by the token rule", kind, status)
 		}
 	}
@@ -201,7 +202,7 @@ func TestOtherCredentialsAreNotTokens(t *testing.T) {
 		auth.CredentialKindSealed, auth.CredentialKindNative, auth.CredentialKindRun, auth.CredentialKindSystem} {
 		req := httptest.NewRequest(http.MethodPost, tokenRuleUsersPath,
 			strings.NewReader(`{"action":"set_admin_role"}`))
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", CredentialKind: kind}))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", CredentialKind: kind}))
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}
 	if reached != 6 {
@@ -209,7 +210,7 @@ func TestOtherCredentialsAreNotTokens(t *testing.T) {
 	}
 	// And the same middleware refuses a token, so the loop above measured it.
 	req := httptest.NewRequest(http.MethodPost, tokenRuleUsersPath, strings.NewReader(`{"action":"set_admin_role"}`))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", TokenID: "5",
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005",
 		CredentialKind: auth.CredentialKindToken}))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -226,7 +227,7 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 	gate := &tokenCriticalActions{resolver: tokenRuleResolver{granted: tokenRuleSuperAdmin,
 		access: adminaccess.TokenAccessScoped}}
 	user := authenticatedTestUser()
-	user.CredentialKind, user.TokenID = auth.CredentialKindToken, "5"
+	user.CredentialKind, user.TokenID = auth.CredentialKindToken, "00000000-0000-0000-0000-000000000005"
 	gate.mark(NewRouter(RouterConfig{
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		AuthValidator:      testTokenValidator{user: user},
@@ -255,7 +256,7 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 			holdsCaller = adminaccess.TokenRefused(r.Context(), tc.method, tc.pattern, tc.critical)
 		}))
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", TokenID: "5",
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005",
 			CredentialKind: auth.CredentialKindToken}))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -274,7 +275,7 @@ func TestATokenWhoseAccessCannotBeReadIsRefused(t *testing.T) {
 		t.Error("reached the handler")
 	}))
 	req := httptest.NewRequest(http.MethodPost, tokenRuleUsersPath, strings.NewReader(`{"action":"set_admin_role"}`))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", TokenID: "5",
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005",
 		CredentialKind: auth.CredentialKindToken}))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -289,15 +290,15 @@ func TestATokenWhoseAccessCannotBeReadIsRefused(t *testing.T) {
 // an unknown action.
 func TestATokenCannotHideTheActionFromTheRule(t *testing.T) {
 	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
-	padded := `{"action":"set_admin_role","user_ids":[2],"role":"admin"}` + strings.Repeat(" ", apimw.MaxAdminActionBody+1)
+	padded := `{"action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}` + strings.Repeat(" ", apimw.MaxAdminActionBody+1)
 	for name, body := range map[string]string{
-		"another case":   `{"Action":"set_admin_role","user_ids":[2],"role":"admin"}`,
-		"upper case":     `{"ACTION":"set_admin_role","user_ids":[2],"role":"admin"}`,
-		"two spellings":  `{"action":"delete","Action":"set_admin_role","user_ids":[2]}`,
+		"another case":   `{"Action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`,
+		"upper case":     `{"ACTION":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`,
+		"two spellings":  `{"action":"delete","Action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"]}`,
 		"padded":         padded,
 		"two objects":    `{"action":"delete"} {"action":"set_admin_role"}`,
-		"unknown action": `{"action":"set_admin_role_v2","user_ids":[2]}`,
-		"no action":      `{"user_ids":[2]}`,
+		"unknown action": `{"action":"set_admin_role_v2","user_ids":["00000000-0000-0000-0000-000000000002"]}`,
+		"no action":      `{"user_ids":["00000000-0000-0000-0000-000000000002"]}`,
 	} {
 		if status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath, body); code != adminaccess.CodeTokenCriticalAction {
 			t.Errorf("%s = %d %q, want the token refusal", name, status, code)
@@ -332,7 +333,7 @@ func TestAnMCPSessionIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
 	} {
 		req := httptest.NewRequestWithContext(context.Background(), route.method, route.path, nil)
 		req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(),
-			auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP},
+			auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000009", CredentialKind: auth.CredentialKindMCP},
 			auth.AuthenticationSourceToken))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)

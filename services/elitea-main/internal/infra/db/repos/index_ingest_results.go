@@ -748,9 +748,7 @@ func persistCurrentIndexTerminalNotification(
 	rows, err := notifications.InsertCurrentIndexTerminalNotification(
 		ctx,
 		sqlcgen.InsertCurrentIndexTerminalNotificationParams{
-			NotificationUuid: currentIndexTerminalNotificationUUID(
-				record.LogicalOutputID,
-			),
+			NotificationID:   objectids.PG(currentIndexTerminalNotificationID(record.LogicalOutputID)),
 			ErrorMessage:     errorMessage,
 			Indexed:          int64(indexed),
 			Updated:          int64(summary.Updated),
@@ -771,8 +769,8 @@ func persistCurrentIndexTerminalNotification(
 	return nil
 }
 
-func currentIndexTerminalNotificationUUID(logicalOutputID string) string {
-	return scheduleFailureUUID(
+func currentIndexTerminalNotificationID(logicalOutputID string) objectids.NotificationID {
+	return scheduleFailureNotificationID(
 		"index.ingest.terminal.notification.v1:" + logicalOutputID,
 	)
 }

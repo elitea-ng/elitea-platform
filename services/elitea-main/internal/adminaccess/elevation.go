@@ -36,6 +36,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -159,15 +160,15 @@ var (
 // NULL column.
 type ElevationRecord struct {
 	ID                uuid.UUID
-	UserID            int64
+	UserID            objectids.UserID
 	BrowserSessionRef int64
 	Level             string
 	Path              string
 	ReasonCode        string
 	Reason            string
 	Ticket            string
-	RequesterUserID   int64
-	ApproverUserID    int64
+	RequesterUserID   objectids.UserID
+	ApproverUserID    objectids.UserID
 	RequestedAt       time.Time
 	Decision          string
 	DecidedAt         time.Time
@@ -218,7 +219,7 @@ func (e ElevationRecord) State(now time.Time) string {
 // ElevationStart is what starts an elevation.
 type ElevationStart struct {
 	// UserID is the person elevated.
-	UserID int64
+	UserID objectids.UserID
 	// BrowserSessionRef is the principal's BrowserSessionRef: the session the
 	// elevation is bound to. Never 0.
 	BrowserSessionRef int64
@@ -227,11 +228,11 @@ type ElevationStart struct {
 	ReasonCode        string
 	Reason            string
 	Ticket            string
-	// RequesterUserID is who asked; 0 means UserID.
-	RequesterUserID int64
-	// ApproverUserID is the second person on the approved path; 0 on the
-	// self and sealed paths.
-	ApproverUserID int64
+	// RequesterUserID is who asked; the zero id means UserID.
+	RequesterUserID objectids.UserID
+	// ApproverUserID is the second person on the approved path; the zero id on
+	// the self and sealed paths.
+	ApproverUserID objectids.UserID
 	// RequestedAt and DecidedAt default to At.
 	RequestedAt time.Time
 	DecidedAt   time.Time
@@ -253,7 +254,7 @@ func (s ElevationStart) Validate() error {
 	if s.BrowserSessionRef <= 0 {
 		return ErrElevationNoSession
 	}
-	if s.UserID <= 0 || s.RequesterUserID < 0 || s.ApproverUserID < 0 {
+	if !s.UserID.Valid() {
 		return fmt.Errorf("%w: a person is missing", ErrElevationInvalid)
 	}
 	switch s.Level {
@@ -264,14 +265,14 @@ func (s ElevationStart) Validate() error {
 	requester := s.requester()
 	switch s.Path {
 	case ElevationPathApproved:
-		if s.ApproverUserID == 0 {
+		if s.ApproverUserID.IsZero() {
 			return fmt.Errorf("%w: the approved path needs an approver", ErrElevationInvalid)
 		}
 		if s.ApproverUserID == requester || s.ApproverUserID == s.UserID {
 			return fmt.Errorf("%w: nobody approves the own elevation", ErrElevationInvalid)
 		}
 	case ElevationPathSelf, ElevationPathSealed:
-		if s.ApproverUserID != 0 {
+		if !s.ApproverUserID.IsZero() {
 			return fmt.Errorf("%w: the %s path has no approver", ErrElevationInvalid, s.Path)
 		}
 		if s.Path == ElevationPathSelf && s.Level == ElevationLevelSuperAdmin {
@@ -305,8 +306,8 @@ func (s ElevationStart) Validate() error {
 	return nil
 }
 
-func (s ElevationStart) requester() int64 {
-	if s.RequesterUserID == 0 {
+func (s ElevationStart) requester() objectids.UserID {
+	if s.RequesterUserID.IsZero() {
 		return s.UserID
 	}
 	return s.RequesterUserID
@@ -328,7 +329,7 @@ func (s ElevationStart) decidedAt() time.Time {
 
 // elevationColumns is the SELECT list scanElevation reads.
 const elevationColumns = `id, user_id, browser_session_ref, COALESCE(level, ''), path, reason_code, reason,
-    COALESCE(ticket, ''), requester_user_id, COALESCE(approver_user_id, 0), requested_at,
+    COALESCE(ticket, ''), requester_user_id, COALESCE(approver_user_id, '00000000-0000-0000-0000-000000000000'::uuid), requested_at,
     COALESCE(decision, ''), decided_at, started_at, expires_at, ended_at,
     COALESCE(end_reason, ''), COALESCE(review_state, ''), COALESCE(duration_minutes, 0),
     COALESCE(denial_reason_code, '')`
@@ -413,8 +414,8 @@ SELECT
     OR EXISTS (
         SELECT 1 FROM elitea_auth.form_sessions
         WHERE ref = $1 AND expires_at > $3 AND ended_at IS NULL
-          AND convert_from(record, 'UTF8')::jsonb ->> 'user_id' = $2::bigint::text),
-    $4::bigint = 0 OR EXISTS (
+          AND convert_from(record, 'UTF8')::jsonb ->> 'user_id' = $2::uuid::text),
+    $4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
         SELECT 1
         FROM public.auth_core__user account
         JOIN public.auth_core__user_role assignment ON assignment.user_id = account.id
@@ -447,7 +448,7 @@ SELECT
 INSERT INTO elitea_auth.admin_elevations
     (user_id, browser_session_ref, level, path, reason_code, reason, ticket,
      requester_user_id, approver_user_id, requested_at, decision, decided_at, started_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, NULLIF($9::bigint, 0), $10, 'approved', $11, $12, $13)
+VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, NULLIF($9::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $10, 'approved', $11, $12, $13)
 RETURNING `+elevationColumns,
 			start.UserID, start.BrowserSessionRef, start.Level, start.Path, start.ReasonCode, start.Reason,
 			strings.TrimSpace(start.Ticket), start.requester(), start.ApproverUserID,
@@ -477,11 +478,11 @@ RETURNING `+elevationColumns,
 // the start must check: the approver of a super_admin-level elevation on the
 // approved path, 0 otherwise (the admin level needs no such permission, and
 // on the sealed path the operator who issued the credential chose the level).
-func (s ElevationStart) superAdminApprover() int64 {
+func (s ElevationStart) superAdminApprover() objectids.UserID {
 	if s.Path == ElevationPathApproved && s.Level == ElevationLevelSuperAdmin {
 		return s.ApproverUserID
 	}
-	return 0
+	return objectids.UserID{}
 }
 
 // ElevationEnd is what ends an elevation.
@@ -493,7 +494,7 @@ type ElevationEnd struct {
 	// ActorUserID is who ended it; 0 for the platform or an operator. 0 with
 	// the reason `holder` is the elevated person; the reason `approver`
 	// requires it.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// Source is the source of the event (securityaudit ElevationSource*);
 	// "" takes the requested end reason's (defaultEndSource). A process
 	// command passes operator.
@@ -536,7 +537,7 @@ func EndElevation(ctx context.Context, tx pgx.Tx, appender securityaudit.Appende
 	if end.Source != "" && !knownElevationSource(end.Source) {
 		return ElevationRecord{}, false, fmt.Errorf("%w: unknown event source %q", ErrElevationInvalid, end.Source)
 	}
-	if end.Reason == ElevationEndApprover && end.ActorUserID <= 0 {
+	if end.Reason == ElevationEndApprover && !end.ActorUserID.Valid() {
 		// An approver's end names the approver: the event must say who.
 		return ElevationRecord{}, false, fmt.Errorf("%w: an approver end names the approver", ErrElevationInvalid)
 	}
@@ -598,7 +599,7 @@ WHERE ref = $1 AND provider = 'sealed' AND revoked_at IS NULL AND ended_at IS NU
 			source = defaultEndSource(end.Reason)
 		}
 		actor := end.ActorUserID
-		if actor == 0 && end.Reason == ElevationEndHolder {
+		if actor.IsZero() && end.Reason == ElevationEndHolder {
 			actor = elevation.UserID
 		}
 		return AppendElevationEvent(ctx, sp, appender, ElevationEvent{

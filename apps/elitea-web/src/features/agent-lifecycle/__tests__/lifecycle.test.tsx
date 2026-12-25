@@ -48,7 +48,7 @@ const registryLow = {
   application_id: '00000007-0000-4000-8001-000000000000',
   application_name: 'Audit Agent',
   business_owner_id: null,
-  technical_owner_id: 4,
+  technical_owner_id: '00000004-0000-4000-8001-000000000000',
   risk_tier: 'low',
   intended_use: '',
   out_of_scope_use: '',
@@ -852,7 +852,7 @@ describe('import', () => {
     server.use(
       http.post(`${BASE}/elitea_core/team_import/prompt_lib/:projectId`, async ({ request }) => {
         record(request, await request.json());
-        return HttpResponse.json({ team: { id: 1 }, result: {}, errors: {} }, { status: 201 });
+        return HttpResponse.json({ team: { id: '00000001-0000-4000-8001-000000000000' }, result: {}, errors: {} }, { status: 201 });
       }),
     );
     const user = userEvent.setup({ applyAccept: false });

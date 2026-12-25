@@ -41,7 +41,7 @@ func (permissionResolverStub) ResolvePermissions(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID:      1,
+		UserID:      objectids.UserIDFromTestNumber(1),
 		Permissions: []string{"configurations.view"},
 	}, nil
 }

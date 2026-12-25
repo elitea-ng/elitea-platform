@@ -96,7 +96,7 @@ func TestCurrentExpansionPrefersEliteaTitleOverAlitaTitle(t *testing.T) {
 }
 
 func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
-	userID := int32(44)
+	userID := objectids.UserIDFromTestNumber(44)
 	tests := []struct {
 		name            string
 		payload         map[string]any
@@ -160,7 +160,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			scope := &currentExpansionScopeStub{publicID: 1, personalID: 99}
+			scope := &currentExpansionScopeStub{publicID: objectids.ProjectIDFromTestNumber(1), personalID: objectids.ProjectIDFromTestNumber(99)}
 			finder := &currentExpansionFinderStub{rows: test.rows}
 			service, err := NewCurrentExpansionService(scope, finder, &currentExpansionUnsecreterStub{})
 			if err != nil {
@@ -192,7 +192,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 // read, so a reference to one expands to nothing, exactly like a missing row,
 // and its secrets are never redeemed. Own project and public shared alike.
 func TestCurrentExpansionNeverExpandsTheRetiredPgvectorType(t *testing.T) {
-	userID := int32(44)
+	userID := objectids.UserIDFromTestNumber(44)
 	for name, test := range map[string]struct {
 		rows    map[currentExpansionLookup]CurrentExpansionConfiguration
 		payload map[string]any
@@ -309,7 +309,7 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 	}}
 	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error) {
 		if projectID != objectids.ProjectIDFromTestNumber(1) {
-			t.Fatalf("unsecret project=%d, want configuration owner 1", projectID)
+			t.Fatalf("unsecret project=%s, want configuration owner 1", projectID)
 		}
 		data["token"] = "redeemed-value"
 		data["nested"].(map[string]any)["endpoint"] = "https://redeemed.invalid"
@@ -391,7 +391,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	})
 
 	t.Run("private lookup requires positive user identity", func(t *testing.T) {
-		zero := int32(0)
+		zero := objectids.UserID{}
 		result, err := service.Expand(context.Background(), CurrentExpansionRequest{
 			Payload: map[string]any{
 				"elitea_title": "private",
@@ -406,7 +406,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	})
 
 	t.Run("unused zero user identity does not change public behavior", func(t *testing.T) {
-		zero := int32(0)
+		zero := objectids.UserID{}
 		publicFinder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
 			{projectID: objectids.ProjectIDFromTestNumber(7), title: "public"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "ok"),
 		}}
@@ -478,8 +478,8 @@ type currentExpansionLookup struct {
 }
 
 type currentExpansionScopeStub struct {
-	publicID      int32
-	personalID    int32
+	publicID      objectids.ProjectID
+	personalID    objectids.ProjectID
 	publicErr     error
 	personalErr   error
 	publicCalls   int
@@ -488,12 +488,12 @@ type currentExpansionScopeStub struct {
 
 func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	s.publicCalls++
-	return objectids.ProjectIDFromTestNumber(uint64(s.publicID)), s.publicErr
+	return s.publicID, s.publicErr
 }
 
-func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
+func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error) {
 	s.personalCalls++
-	return objectids.ProjectIDFromTestNumber(uint64(s.personalID)), s.personalErr
+	return s.personalID, s.personalErr
 }
 
 type currentExpansionFinderStub struct {
@@ -546,7 +546,7 @@ func newCurrentExpansionTestService(
 ) *CurrentExpansionService {
 	t.Helper()
 	service, err := NewCurrentExpansionService(
-		&currentExpansionScopeStub{publicID: 1, personalID: 99},
+		&currentExpansionScopeStub{publicID: objectids.ProjectIDFromTestNumber(1), personalID: objectids.ProjectIDFromTestNumber(99)},
 		finder,
 		unsecreter,
 	)

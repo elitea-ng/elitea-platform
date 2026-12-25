@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -200,8 +199,8 @@ func (route *Route) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // principal carries no owning user; llmproxy omits the header rather than
 // signing a blank one.
 func userIDFrom(r *http.Request) string {
-	if owner := material.OwnerID(r); owner > 0 {
-		return strconv.FormatInt(owner, 10)
+	if owner := material.OwnerID(r); owner.Valid() {
+		return owner.String()
 	}
 	return ""
 }

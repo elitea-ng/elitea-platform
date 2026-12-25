@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/responsepause"
@@ -59,7 +58,7 @@ func (r *ConversationsRepo) EditorTestRuns(ctx context.Context, projectID, conve
 	query := fmt.Sprintf(`SELECT response.id,
  COALESCE(binding.execution_id=response.task_id AND binding.client_execution_generation=response.meta->>'execution_generation'
   AND EXISTS (SELECT 1 FROM %[1]s.chat_message_trace_step trace WHERE trace.message_group_id=response.id
-   AND (trace.kind<>'thinking_step' OR trace.has_visible_content)),FALSE),response.uuid::text,question.uuid::text,job.execution_id,binding.client_execution_generation,
+   AND (trace.kind<>'thinking_step' OR trace.has_visible_content)),FALSE),response.id::text,question.id::text,job.execution_id,binding.client_execution_generation,
  CASE WHEN binding.execution_id IS DISTINCT FROM response.task_id OR binding.client_execution_generation IS DISTINCT FROM response.meta->>'execution_generation' THEN 'TERMINAL'
  WHEN NOT response.is_streaming AND (%[3]s OR response.meta->'output_limit_reached'='true'::jsonb OR response.meta ? 'pipeline_static_v1' OR response.meta ? 'node_recovery_required_v1') THEN 'PAUSED'
  WHEN job.settled_at IS NOT NULL THEN 'TERMINAL' ELSE 'RUNNING' END,
@@ -69,7 +68,7 @@ func (r *ConversationsRepo) EditorTestRuns(ctx context.Context, projectID, conve
  FROM %[1]s.chat_conversations c
  JOIN %[1]s.chat_message_group response ON response.conversation_id=c.id
  JOIN %[1]s.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=c.id
- JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=response.uuid::text
+ JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=response.id::text
   AND binding.client_stream_id=c.id::text
  JOIN elitea_runtime.execution_jobs job ON job.execution_id=binding.execution_id AND job.generation=binding.generation
   AND job.capability_id=binding.capability_id AND job.input_bundle_id=binding.input_bundle_id
@@ -77,8 +76,8 @@ func (r *ConversationsRepo) EditorTestRuns(ctx context.Context, projectID, conve
  WHERE %[2]s AND c.source='editor_test' AND job.tenant_id=$2
   AND job.resource_project_id=$2::uuid AND job.projection_project_id=$2::uuid
   AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
- ORDER BY job.admitted_at DESC,job.execution_id DESC,job.generation DESC,response.id DESC LIMIT $4 OFFSET $5`, s, predicate, responsepause.SQL(responsepause.Response))
-	rows, err := tx.Query(ctx, query, conversationID, projectID, strconv.FormatInt(access.ActorID, 10), limit+1, offset)
+ ORDER BY job.admitted_at DESC,job.execution_id DESC,job.generation DESC,response.seq DESC LIMIT $4 OFFSET $5`, s, predicate, responsepause.SQL(responsepause.Response))
+	rows, err := tx.Query(ctx, query, conversationID, projectID, access.ActorID.String(), limit+1, offset)
 	if err != nil {
 		return page, err
 	}

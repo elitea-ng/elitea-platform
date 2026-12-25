@@ -137,12 +137,12 @@ function detailWithTags() {
     ...base,
     version_details: {
       ...base.version_details,
-      tags: [{ id: 4, name: 'finance', data: null }],
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'finance', data: null }],
     },
   };
 }
 
-/** `detail()` plus one attached toolkit — `id` (the mapping row) and `tool_id` (the toolkit instance) differ on purpose, see `features/agents/lib/toolRelation.ts`. */
+/** `detail()` plus one attached toolkit: `id` and `tool_id` both name the toolkit. */
 function detailWithTools() {
   const base = detail();
   return {
@@ -151,7 +151,7 @@ function detailWithTools() {
       ...base.version_details,
       tools: [
         {
-          id: 5,
+          id: '00000077-0000-4000-8001-000000000000',
           tool_id: '00000077-0000-4000-8001-000000000000',
           entity_type: 'agent',
           name: 'Github',
@@ -209,7 +209,7 @@ beforeEach(() => {
     // The Chat button resolves the signed-in user to add the USER participant
     // (the resolver's author join needs it), so every render of this page now
     // issues the author read.
-    http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'E2E Chat Driver', avatar: '' })),
+    http.get('*/social/author*', () => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', name: 'E2E Chat Driver', avatar: '' })),
     // Every render also reads the AI-edit service prompts (their types and
     // the project's configurations) and the read-aloud voices of the test
     // chat. Unanswered, each one went to MSW's unhandled-request error on
@@ -760,7 +760,7 @@ describe('EditApplication', () => {
     // The whole list reaches the wire, not just the edit: the handler
     // REPLACES the association rows, so a body carrying only the new name
     // would silently delete the stored one.
-    expect(versionBodies[0]?.['tags']).toEqual([{ id: 4, name: 'finance' }, { name: 'newtag' }]);
+    expect(versionBodies[0]?.['tags']).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'finance' }, { name: 'newtag' }]);
   });
 
   it('exposes the agent through MCP by adding the existing exact tag contract', async () => {
@@ -782,7 +782,7 @@ describe('EditApplication', () => {
     await user.click(await screen.findByTestId('agent-save-button'));
 
     await waitFor(() => expect(versionBodies).toHaveLength(1));
-    expect(versionBodies[0]?.['tags']).toEqual([{ id: 4, name: 'finance' }, { name: 'mcp' }]);
+    expect(versionBodies[0]?.['tags']).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'finance' }, { name: 'mcp' }]);
   });
 
   it('offers a read-only viewer neither tool control (no attach menu, remove disabled)', async () => {
@@ -1085,7 +1085,7 @@ describe('talking to the agent', () => {
     expect(captured.body).toHaveLength(2);
     expect(captured.body[0]).toMatchObject({
       entity_name: 'user',
-      entity_meta: { id: 6 },
+      entity_meta: { id: '00000006-0000-4000-8001-000000000000' },
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',
@@ -1098,7 +1098,7 @@ describe('talking to the agent', () => {
     const reason = 'These attachments would create a circular agent reference: "Agent" → "Flow" → "Agent". Remove the circular dependency first.';
     server.use(
       getGetApplicationMockHandler(detail()),
-      http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ id: 7, uuid: 'c-7', name: 'Agent' }, { status: 201 })),
+      http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', uuid: 'c-7', name: 'Agent' }, { status: 201 })),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: reason }, { status: 400 })),
     );
     const user = userEvent.setup();

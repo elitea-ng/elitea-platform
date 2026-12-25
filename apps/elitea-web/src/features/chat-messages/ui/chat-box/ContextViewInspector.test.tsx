@@ -22,7 +22,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const VIEW: MessageContextView = {
   message_id: MESSAGE,
-  reader_participant_id: 31,
+  reader_participant_id: '00000031-0000-4000-8001-000000000000',
   reader_name: 'Reviewer',
   history: 'since_joined',
   include_side_talk: 'party',

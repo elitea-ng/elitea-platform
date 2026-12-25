@@ -45,14 +45,14 @@ import { ApplicationReleaseChange } from "./applicationReleaseChange.zod";
 
 export const VersionRevision = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     revision: zod.int().min(1),
     kind: zod
       .enum(["baseline", "save"])
       .describe(
         "baseline is the state the first save found; save is one save.",
       ),
-    actor_id: zod.int().nullable(),
+    actor_id: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     snapshot: zod
       .record(zod.string(), zod.unknown())

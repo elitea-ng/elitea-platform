@@ -31,7 +31,7 @@ func TestCurrentSDKValidationExecutionUsesActualBundleAndWaitsForProjectionAndSe
 		"access_token": "expanded-secret",
 	}
 	err := validator.ValidateCurrentSDKConfiguration(context.Background(), CurrentSDKConfigurationValidationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Settings: settings,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Settings: settings,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestCurrentSDKValidationExecutionUsesActualBundleAndWaitsForProjectionAndSe
 		t.Fatalf("candidate was not bound to actual admitted bundle: candidate=%+v bundle=%+v", candidates.staged, jobs.request.InputBundle)
 	}
 	if candidates.staged.RevisionID != "candidate-revision" || candidates.staged.SettingsEntryVersion != "candidate-revision" ||
-		candidates.staged.CreatedBy != "13" || candidates.staged.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		candidates.staged.CreatedBy != "00000000-0000-0000-0000-000000000013" || candidates.staged.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("candidate identity = %+v", candidates.staged)
 	}
 	if bundles.revisionID != candidates.staged.RevisionID || bundles.entryID != contracts.contract.SettingsEntryID ||
@@ -58,7 +58,7 @@ func TestCurrentSDKValidationExecutionUsesActualBundleAndWaitsForProjectionAndSe
 		t.Fatalf("settings bytes = %q", got)
 	}
 	if jobs.request.Identity.TenantID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
-		jobs.request.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ActorID != "13" {
+		jobs.request.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ActorID != "00000000-0000-0000-0000-000000000013" {
 		t.Fatalf("admission identity = %+v", jobs.request.Identity)
 	}
 	if jobs.request.Command.ConfigurationRevisionID != candidates.staged.RevisionID ||
@@ -92,7 +92,7 @@ func TestCurrentSDKValidationExecutionMapsOnlyDurableBusinessInvalidToRejected(t
 				&sdkExecutionWaiterStub{},
 			)
 			err := validator.ValidateCurrentSDKConfiguration(context.Background(), CurrentSDKConfigurationValidationRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
 			})
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error = %v, want %v", err, test.want)
@@ -121,7 +121,7 @@ func TestCurrentSDKValidationExecutionCancellationRequestsDurableCancellationBes
 	)
 
 	err := validator.ValidateCurrentSDKConfiguration(ctx, CurrentSDKConfigurationValidationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
@@ -145,7 +145,7 @@ func TestCurrentSDKValidationExecutionTimeoutIsTypedAndCancels(t *testing.T) {
 		&sdkExecutionWaiterStub{wait: func(context.Context) error { return context.DeadlineExceeded }},
 	)
 	err := validator.ValidateCurrentSDKConfiguration(context.Background(), CurrentSDKConfigurationValidationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Settings: map[string]any{"base_url": "https://api.github.com"},
 	})
 	if !errors.Is(err, ErrCurrentSDKValidationExecutionTimedOut) || candidates.cancelCalls != 1 || candidates.cleanupCalls != 1 {
 		t.Fatalf("error=%v cancel=%d cleanup=%d", err, candidates.cancelCalls, candidates.cleanupCalls)
@@ -159,7 +159,7 @@ func TestCurrentSDKValidationExecutionRejectsInvalidSettingsBeforeDurableEffects
 	jobs := &sdkExecutionJobStub{outcome: sdkExecutionOutcome()}
 	validator := newSDKExecutionValidator(t, contracts, bundles, candidates, jobs, &sdkExecutionWaiterStub{})
 	err := validator.ValidateCurrentSDKConfiguration(context.Background(), CurrentSDKConfigurationValidationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Settings: map[string]any{"value": math.NaN()},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Settings: map[string]any{"value": math.NaN()},
 	})
 	if !errors.Is(err, ErrInvalidCurrentSDKValidationExecution) {
 		t.Fatalf("error = %v", err)

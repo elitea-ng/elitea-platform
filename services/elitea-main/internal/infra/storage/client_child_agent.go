@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -22,7 +21,7 @@ var ErrChildAgentPipeline = errors.New("a pipeline does not run as the child of 
 // authorize (issue 1239).
 type ChildAgentAuthorization struct {
 	ProjectID objectids.ProjectID
-	ActorID   int64
+	ActorID   objectids.UserID
 	// TurnApplicationID and TurnVersionID are the live local turn's agent.
 	TurnApplicationID objectids.ApplicationID
 	TurnVersionID     objectids.ApplicationVersionID
@@ -71,7 +70,7 @@ func (service *ClientApplicationVersionService) AuthorizeChildAgent(
 	}
 	parent := ClientVersionIdentity{ProjectID: request.ProjectID, ApplicationID: request.TurnApplicationID, VersionID: request.TurnVersionID}
 	child := ClientVersionIdentity{ProjectID: request.ProjectID, ApplicationID: request.ApplicationID, VersionID: request.VersionID}
-	if !parent.valid() || !child.valid() || request.ActorID <= 0 || request.ActorID > math.MaxInt32 {
+	if !parent.valid() || !child.valid() || !request.ActorID.Valid() {
 		return ChildAgentGrant{}, ErrChildAgentNotInAgent
 	}
 	if request.TurnIsCloudAgent {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -54,21 +55,21 @@ func TestMembershipWritesRefuseTheReservedAccount(t *testing.T) {
 		wantReads int
 	}{
 		"invite the address": {
-			change:   membershipChange{assigned: []int{3}, invited: []string{"a@corp.com", " Break-Glass@centry.user"}},
+			change:   membershipChange{assigned: []objectids.RoleID{objectids.RoleIDFromTestNumber(3)}, invited: []string{"a@corp.com", " Break-Glass@centry.user"}},
 			wantCode: adminaccess.CodeReservedAccount,
 		},
 		"give it a role": {
-			change: membershipChange{assigned: []int{3}, targets: []int{4, 9}}, row: reservedRow{reserved: true},
+			change: membershipChange{assigned: []objectids.RoleID{objectids.RoleIDFromTestNumber(3)}, targets: []objectids.UserID{objectids.UserIDFromTestNumber(4), objectids.UserIDFromTestNumber(9)}}, row: reservedRow{reserved: true},
 			wantCode: adminaccess.CodeReservedAccount, wantReads: 1,
 		},
 		"the read fails": {
-			change: membershipChange{assigned: []int{3}, targets: []int{4}}, row: reservedRow{err: errors.New("down")},
+			change: membershipChange{assigned: []objectids.RoleID{objectids.RoleIDFromTestNumber(3)}, targets: []objectids.UserID{objectids.UserIDFromTestNumber(4)}}, row: reservedRow{err: errors.New("down")},
 			wantCode: "unresolved", wantReads: 1,
 		},
 		"an ordinary member": {
-			change: membershipChange{assigned: []int{3}, targets: []int{4}}, wantReads: 1,
+			change: membershipChange{assigned: []objectids.RoleID{objectids.RoleIDFromTestNumber(3)}, targets: []objectids.UserID{objectids.UserIDFromTestNumber(4)}}, wantReads: 1,
 		},
-		"remove its roles": {change: membershipChange{targets: []int{9}}, row: reservedRow{reserved: true}},
+		"remove its roles": {change: membershipChange{targets: []objectids.UserID{objectids.UserIDFromTestNumber(9)}}, row: reservedRow{reserved: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := &reservedQuerier{row: tc.row}

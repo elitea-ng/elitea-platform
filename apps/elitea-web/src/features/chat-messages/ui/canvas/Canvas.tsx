@@ -44,7 +44,7 @@ export interface CanvasProps {
   /** Canvas identity and positioning — bundled to stay within §3.5 prop/deps budget. */
   readonly canvasRef?: {
     readonly canvasId?: string;
-    readonly messageItemId?: string | number;
+    readonly messageItemId?: string;
     readonly startPos?: number;
     readonly endPos?: number;
   };
@@ -69,7 +69,7 @@ export interface CodeBlockInfo {
   readonly language: string;
   readonly isBlock: boolean;
   readonly canvasId?: string;
-  readonly messageItemId?: string | number;
+  readonly messageItemId?: string;
   readonly blockId?: number;
   readonly viewOnly?: boolean;
   /** True while a brand-new canvas is being created for this block (canvasId not yet assigned). */
@@ -88,7 +88,7 @@ export interface CanvasEditPayload {
   readonly startPos?: number;
   readonly endPos?: number;
   readonly canvasId?: string;
-  readonly messageItemId?: string | number;
+  readonly messageItemId?: string;
   readonly blockId?: number;
   /** When true, only the current user can edit. */
   readonly viewOnly?: boolean;

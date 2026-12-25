@@ -1709,7 +1709,7 @@ export type resumeProjectExecutionSuspensionResponse =
 
 export const getResumeProjectExecutionSuspensionUrl = (
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
 ) => {
   return `/elitea_core/execution_suspensions/prompt_lib/${projectId}/${suspensionId}:resume`;
 };
@@ -1720,7 +1720,7 @@ export const getResumeProjectExecutionSuspensionUrl = (
  */
 export const resumeProjectExecutionSuspension = async (
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<resumeProjectExecutionSuspensionResponse> => {
@@ -1761,7 +1761,7 @@ export const resumeProjectExecutionSuspension = async (
 
 export const getResumeProjectExecutionSuspensionQueryKey = (
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
 ) => {
   return [
@@ -1776,7 +1776,7 @@ export const getResumeProjectExecutionSuspensionQueryOptions = <
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -1836,7 +1836,7 @@ export function useResumeProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume: undefined | ExecutionSuspensionResume,
   options: {
     query: Partial<
@@ -1865,7 +1865,7 @@ export function useResumeProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -1894,7 +1894,7 @@ export function useResumeProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -1919,7 +1919,7 @@ export function useResumeProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -6165,7 +6165,7 @@ export type replaceParticipantSettingsResponse =
 export const getReplaceParticipantSettingsUrl = (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
 ) => {
   return `/elitea_core/entity_settings/prompt_lib/${projectId}/${conversationId}/${participantId}`;
 };
@@ -6180,7 +6180,7 @@ export const getReplaceParticipantSettingsUrl = (
 export const replaceParticipantSettings = async (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<replaceParticipantSettingsResponse> => {
@@ -6222,7 +6222,7 @@ export const replaceParticipantSettings = async (
 export const getReplaceParticipantSettingsQueryKey = (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest?: ParticipantSettingsRequest,
 ) => {
   return [
@@ -6238,7 +6238,7 @@ export const getReplaceParticipantSettingsQueryOptions = <
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
     query?: Partial<
@@ -6303,7 +6303,7 @@ export function useReplaceParticipantSettings<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options: {
     query: Partial<
@@ -6333,7 +6333,7 @@ export function useReplaceParticipantSettings<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
     query?: Partial<
@@ -6363,7 +6363,7 @@ export function useReplaceParticipantSettings<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
     query?: Partial<
@@ -6389,7 +6389,7 @@ export function useReplaceParticipantSettings<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
     query?: Partial<

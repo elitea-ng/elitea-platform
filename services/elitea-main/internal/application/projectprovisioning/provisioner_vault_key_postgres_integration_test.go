@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -71,7 +72,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Wrapped Vault Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Wrapped Vault Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
@@ -191,7 +192,7 @@ func TestProvisionDeprovisionRemovesTheWrappedVault(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Deleted Vault Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Deleted Vault Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)

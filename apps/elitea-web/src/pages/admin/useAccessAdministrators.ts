@@ -50,7 +50,7 @@ export interface AccessAdministratorsState {
   /** The control state of a role change: view only, or a caller without `admin.auth.users`. */
   readonly control: AdminWriteControlState;
   /** The person whose change is in flight. */
-  readonly savingUserId: number | undefined;
+  readonly savingUserId: string | undefined;
   readonly pending: PendingRoleChange | undefined;
   readonly error: string;
   readonly onRequest: (holder: AdministrationRoleHolder, roleNames: readonly string[]) => void;

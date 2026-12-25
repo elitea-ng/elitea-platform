@@ -100,7 +100,7 @@ func newLedgerPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES ($1, $2)`,
-		testSubjectUserID, testSurrogate); err != nil {
+		objectids.UserIDFromTestNumber(uint64(testSubjectUserID)), testSurrogate); err != nil {
 		t.Fatalf("issue the test surrogate: %v", err)
 	}
 	return pool

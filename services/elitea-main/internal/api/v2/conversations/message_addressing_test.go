@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The map-shaped reads and Message serve the same keys with the same
@@ -12,7 +14,7 @@ func TestMessageAddressingFieldsMatchTheMessageJSON(t *testing.T) {
 	kind, cause := "agent", "agent_mention"
 	for _, addressing := range []MessageAddressing{
 		{Visibility: "all"},
-		{AuthorKind: &kind, AddressedTo: []int{3, 4}, Visibility: "side", Cause: &cause},
+		{AuthorKind: &kind, AddressedTo: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(3), objectids.ParticipantIDFromTestNumber(4)}, Visibility: "side", Cause: &cause},
 	} {
 		encoded, err := json.Marshal(addressing)
 		if err != nil {

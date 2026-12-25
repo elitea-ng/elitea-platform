@@ -54,6 +54,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // failureFixture is the shared fixture's form (the gateway test writes it).
@@ -69,18 +70,18 @@ type failureFixtureMessage struct {
 	Signature string `json:"signature"`
 	Body      string `json:"body"`
 	Row       struct {
-		Table        string   `json:"table"`
-		OccurredAt   string   `json:"occurred_at"`
-		ProjectID    int64    `json:"project_id"`
-		UserID       int64    `json:"user_id"`
-		ExecutionID  string   `json:"execution_id"`
-		Route        string   `json:"route"`
-		Stage        string   `json:"stage"`
-		DetectorType string   `json:"detector_type"`
-		Outcome      string   `json:"outcome"`
-		Labels       []string `json:"labels"`
-		Status       int      `json:"status"`
-		ErrorCode    string   `json:"error_code"`
+		Table        string           `json:"table"`
+		OccurredAt   string           `json:"occurred_at"`
+		ProjectID    int64            `json:"project_id"`
+		UserID       objectids.UserID `json:"user_id"`
+		ExecutionID  string           `json:"execution_id"`
+		Route        string           `json:"route"`
+		Stage        string           `json:"stage"`
+		DetectorType string           `json:"detector_type"`
+		Outcome      string           `json:"outcome"`
+		Labels       []string         `json:"labels"`
+		Status       int              `json:"status"`
+		ErrorCode    string           `json:"error_code"`
 	} `json:"row"`
 }
 

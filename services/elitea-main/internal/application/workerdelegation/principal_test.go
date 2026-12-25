@@ -22,7 +22,7 @@ type principalStub struct {
 	hidden      []objectids.ToolkitID
 	credentials []string
 	seeds       ClosureSeeds
-	hiddenFor   int64
+	hiddenFor   objectids.UserID
 	err         error
 	reads       int
 }
@@ -37,7 +37,7 @@ func (s *principalStub) ReachableToolkits(_ context.Context, _ objectids.Project
 	return s.reachable, s.err
 }
 
-func (s *principalStub) HiddenToolkits(_ context.Context, _ objectids.ProjectID, userID int64, _ []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+func (s *principalStub) HiddenToolkits(_ context.Context, _ objectids.ProjectID, userID objectids.UserID, _ []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	s.hiddenFor = userID
 	return s.hidden, s.err
 }
@@ -72,7 +72,7 @@ func toolkitIDs(bound *runtimev1.WorkerPrincipalBoundV1) []string {
 // in the bound, and the rest of the closure is, with every tool.
 func TestTheBoundHoldsWhatTheUserMayUseOfTheClosure(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9), tid(7), tid(8)}, hidden: []objectids.ToolkitID{tid(9)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(9), tid(7), tid(8)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -89,8 +89,8 @@ func TestTheBoundHoldsWhatTheUserMayUseOfTheClosure(t *testing.T) {
 	if bound.GetCredentialsBounded() || len(bound.GetDataClasses()) != 0 {
 		t.Fatalf("an ungoverned run has no credential or data class bound: %v", bound)
 	}
-	if stub.hiddenFor != 31 {
-		t.Fatalf("hidden asked for user %d, want 31", stub.hiddenFor)
+	if stub.hiddenFor != objectids.UserIDFromTestNumber(31) {
+		t.Fatalf("hidden asked for user %s, want 31", stub.hiddenFor)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestTheBoundHoldsWhatTheUserMayUseOfTheClosure(t *testing.T) {
 // the whole project.
 func TestTheClosureStartsAtTheInputsRootAndAttachments(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}}
 	if _, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand()); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAnAdHocConversationIsBoundedToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := resolver(t, boundedSettings(), content, nil)
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(12), tid(13)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(12), tid(13)}}
 	policy, err := r.WithPrincipalBound(stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestAnAdHocConversationIsBoundedToo(t *testing.T) {
 // bound: absent would read as unbounded.
 func TestAnEmptyBoundIsStillBounded(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestAnEmptyBoundIsStillBounded(t *testing.T) {
 func TestAGovernedRunBoundsCredentialReferences(t *testing.T) {
 	t.Parallel()
 	stub := &principalStub{
-		principal: Principal{UserID: 44, MandateID: "mandate-1", Governed: true},
+		principal: Principal{UserID: objectids.UserIDFromTestNumber(44), MandateID: "mandate-1", Governed: true},
 		reachable: []objectids.ToolkitID{tid(7)}, credentials: []string{"ref-b", "ref-a", "ref-a"},
 	}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
@@ -165,8 +165,8 @@ func TestAGovernedRunBoundsCredentialReferences(t *testing.T) {
 	if !bound.GetCredentialsBounded() || !slices.Equal(bound.GetCredentialReferenceIds(), []string{"ref-a", "ref-b"}) {
 		t.Fatalf("bound = %v", bound)
 	}
-	if stub.hiddenFor != 44 {
-		t.Fatalf("a mandate acts for its subject user: hidden asked for %d", stub.hiddenFor)
+	if stub.hiddenFor != objectids.UserIDFromTestNumber(44) {
+		t.Fatalf("a mandate acts for its subject user: hidden asked for %s", stub.hiddenFor)
 	}
 }
 
@@ -174,7 +174,7 @@ func TestAGovernedRunBoundsCredentialReferences(t *testing.T) {
 // all: a credential bound with an empty list, not an absent one.
 func TestAGovernedRunWithNoGrantsHasAnEmptyCredentialBound(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 44, Governed: true}, reachable: []objectids.ToolkitID{tid(7)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(44), Governed: true}, reachable: []objectids.ToolkitID{tid(7)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestAGovernedRunWithNoGrantsHasAnEmptyCredentialBound(t *testing.T) {
 // otherwise is bounded; a saved false turns it off and nothing is read or sent.
 func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, savedDefaults(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil || policy.GetPrincipalBound() == nil || stub.reads == 0 {
 		t.Fatalf("default: policy = %v, err = %v, reads = %d", policy, err, stub.reads)
@@ -196,7 +196,7 @@ func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 
 	off := savedDefaults()
 	off.PrincipalBound = false
-	stub = &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
+	stub = &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err = boundedResolver(t, off, stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil {
 		t.Fatalf("policy = %v, err = %v", policy, err)
@@ -219,7 +219,7 @@ func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 // carries the compiled-in defaults with the bound, and no data class is read.
 func TestAnUnsavedSectionIsBoundedByDefault(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(7), tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: []objectids.ToolkitID{tid(7), tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	r, classes := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(5)+`,"version_id":`+vj(9)+`,"version_details":{"tools":[
 		{"id":`+tj(7)+`,"type":"jira"}]}}`), map[classKey][]string{{pid(17), aid(5)}: {"pii"}})
 	policy, err := r.WithPrincipalBound(stub).WorkerDelegationPolicy(context.Background(), agentCommand())
@@ -245,7 +245,7 @@ func TestAnOversizeClosureIsRefusedNotTruncated(t *testing.T) {
 	for i := range ids {
 		ids[i] = tid(uint64(i + 1))
 	}
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: ids}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}, reachable: ids}
 	_, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if !errors.Is(err, ErrPrincipalBoundTooLarge) {
 		t.Fatalf("err = %v, want ErrPrincipalBoundTooLarge", err)
@@ -302,7 +302,7 @@ func TestSeedsFromInputReadsOnlyGUIDText(t *testing.T) {
 // references admission froze count as usable.
 func TestARunThatCannotBeBoundedIsNotDispatched(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}}
+	stub := &principalStub{principal: Principal{UserID: objectids.UserIDFromTestNumber(31)}}
 	command := agentCommand()
 	command.ResourceProjectId = "7"
 	_, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), command)
@@ -314,7 +314,7 @@ func TestARunThatCannotBeBoundedIsNotDispatched(t *testing.T) {
 func TestFrozenCredentialReferencesAreUsable(t *testing.T) {
 	t.Parallel()
 	stub := &principalStub{
-		principal: Principal{UserID: 44, Governed: true, FrozenCredentialReferences: []string{"ref-frozen"}},
+		principal: Principal{UserID: objectids.UserIDFromTestNumber(44), Governed: true, FrozenCredentialReferences: []string{"ref-frozen"}},
 		reachable: []objectids.ToolkitID{tid(7)}, credentials: []string{"ref-granted"},
 	}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())

@@ -18,6 +18,7 @@ use elitea_agent_runtime::delegation::{
     DelegationGrant, DelegationPolicy, DelegationScope, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
     PrincipalBound, PrincipalToolkit,
 };
+use elitea_object_ids::DelegationGrantId;
 use std::collections::BTreeMap;
 
 const BATCH_URL: &str = "https://mcp.example.invalid/v1/mcp";
@@ -666,10 +667,10 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
     let fixture = fixture(&versions, vec![text("unexpected")]);
     // The ad hoc reference shape, the only one that names a project.
     let foreign = json!({"id":null,"type":"application","name":"worker","toolkit_name":"worker",
-        "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
+        "description":"A saved application.","author_id":"00000000-0000-0000-0000-000000000011","created_at":"2026-08-21T10:00:00Z",
         "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id": "00000000-0000-0000-0000-000000000004",
             "variables":[],"selected_tools":[]},
-        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":"agent"});
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":"00000000-0000-0000-0000-000000000007","agent_type":"agent"});
     let request = root_request(&root_yaml("worker"), vec![mcp_toolkit(), foreign]);
     let Err(error) = fixture.assembler.assemble(enforcing(&request)).await else {
         panic!("a foreign-project saved Agent must not run");
@@ -1069,7 +1070,8 @@ fn batch_with(tools: &[&str]) -> Value {
 /// The approved grant of the edge root -> S over `tools` of `batch`.
 fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
     let set = GrantSet::from_tools(&[batch_with(tools)]);
-    let grant = DelegationGrant::new(41, set.digest(), set).expect("an approved grant");
+    let grant = DelegationGrant::new(DelegationGrantId::from_test_number(41), set.digest(), set)
+        .expect("an approved grant");
     let edge = EdgeKey {
         caller: ApplicationId::from_test_number(u128::from(ROOT_ID)),
         callee: ApplicationId::from_test_number(u128::from(callee)),

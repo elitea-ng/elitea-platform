@@ -69,7 +69,7 @@ func TestPostgresAdhocChatHistoryOmitsFailedTurnAsPair(t *testing.T) {
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000052"),
 			ConversationID: pgConversationID(conversationID),
 		},
@@ -98,7 +98,7 @@ SET meta = meta || jsonb_build_object(
         'is_error', true,
         'error', 'The runtime operation failed.'
     )
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }

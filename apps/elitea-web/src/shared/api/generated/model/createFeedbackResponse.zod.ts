@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const CreateFeedbackResponse = zod
   .object({
-    id: zod.int().describe("Id of the stored feedback row."),
+    id: zod.uuid().describe("Id of the stored feedback row."),
   })
   .describe(
     "201 body of the feedback POST (internal/api/v2/social/feedback.go, currentFeedbackCreateResponse).\n",

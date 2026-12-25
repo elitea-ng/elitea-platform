@@ -5,9 +5,9 @@ import { gid } from '@/test/ids';
  *
  * - conversation rows are the legacy list row (zoneless microsecond times,
  *   `duration: -1`, `meta` always an object); `total` is the whole list now;
- * - transcript rows carry the group id AS A STRING, `uid`, `role`,
+ * - transcript rows carry the message GUID in `id` and `uid`, `role`,
  *   `content`; `message_items` only for attachments; `is_streaming` /
- *   `task_id` only while in flight; tombstones carry the group id as an int, and a conversation's GUID in `uuid`;
+ *   `task_id` only while in flight; tombstones name the GUID of what was removed;
  * - notification rows as the legacy list (RFC 3339 seconds);
  * - tombstones `{id, uuid (nullable), reason: deleted | access_lost, deleted_at}`;
  * - `next_cursor` is base64url(JSON) of `{v, s, scope, t, i, dt, di}`, opaque
@@ -31,24 +31,24 @@ export const conversationRow = (id: number, overrides: Record<string, unknown> =
 });
 
 export const messageRow = (id: number, overrides: Record<string, unknown> = {}) => ({
-  id: String(id),
-  uid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+  id: gid(id),
+  uid: gid(id),
   conversation_id: gid(42),
   role: id % 2 === 1 ? 'user' : 'assistant',
   content: `message ${id}`,
   content_type: 'text',
-  author_participant_id: id % 2 === 1 ? 1 : 2,
+  author_participant_id: id % 2 === 1 ? gid(1) : gid(2),
   metadata: {},
   created_at: `2026-10-04T12:00:${String(id % 60).padStart(2, '0')}Z`,
   ...overrides,
 });
 
 export const notificationRow = (id: number, overrides: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   uuid: `10000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
   is_seen: false,
   project_id: gid(7),
-  user_id: 3,
+  user_id: gid(3),
   meta: { conversation_id: gid(42) },
   created_at: '2026-10-04T12:00:00Z',
   updated_at: null,
@@ -56,9 +56,9 @@ export const notificationRow = (id: number, overrides: Record<string, unknown> =
   ...overrides,
 });
 
-/** A message or notification tombstone names an integer id; `conversationTombstone` names a conversation. */
+/** The removal of a message or a notification; `conversationTombstone` is one of a conversation. */
 export const tombstone = (id: number, reason: 'deleted' | 'access_lost' = 'deleted', uuid: string | null = null) => ({
-  id,
+  id: gid(id),
   uuid,
   reason,
   deleted_at: '2026-10-04T12:00:01.5Z',

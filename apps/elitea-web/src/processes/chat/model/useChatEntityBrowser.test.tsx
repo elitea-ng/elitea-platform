@@ -51,8 +51,8 @@ beforeEach(() => {
     http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         rows: [
-          { id: 'tk-1', type: 'github', name: 'Github', description: '', settings: {}, meta: {}, created_at: 't', author_id: 1 },
-          { id: 'tk-2', type: 'mcp_custom', name: 'My MCP', description: '', settings: {}, meta: {}, created_at: 't', author_id: 1 },
+          { id: 'tk-1', type: 'github', name: 'Github', description: '', settings: {}, meta: {}, created_at: 't', author_id: '00000001-0000-4000-8001-000000000000' },
+          { id: 'tk-2', type: 'mcp_custom', name: 'My MCP', description: '', settings: {}, meta: {}, created_at: 't', author_id: '00000001-0000-4000-8001-000000000000' },
         ],
         total: 2,
       }),

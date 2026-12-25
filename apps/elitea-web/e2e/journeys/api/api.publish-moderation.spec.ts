@@ -249,9 +249,9 @@ async function agentsNamed(
 
 /** One row of the operator's published-agents dashboard. */
 interface DashboardEntry extends Record<string, unknown> {
-  readonly public_agent_id?: number;
+  readonly public_agent_id?: string;
   readonly name?: string;
-  readonly author_project_id?: number | null;
+  readonly author_project_id?: string | null;
   readonly total_published_versions?: number;
   readonly published_versions?: readonly Record<string, unknown>[];
   readonly adoption?: Record<string, unknown>;

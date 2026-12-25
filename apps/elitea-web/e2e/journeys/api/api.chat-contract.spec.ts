@@ -57,6 +57,7 @@ import {
   readCallerIdentity,
 } from '../../fixtures/api';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -76,7 +77,7 @@ async function createFolder(request: APIRequestContext, name: string): Promise<s
   const response = await request.post(FOLDERS_PATH, { data: { name } });
   expect(response.status(), `the folder was not created: ${(await response.text()).slice(0, 200)}`).toBe(201);
   const id = ((await response.json()) as { id?: unknown }).id;
-  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^\d+$/);
+  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^[0-9a-f-]{36}$/);
   return String(id);
 }
 
@@ -331,14 +332,14 @@ test('a message request is refused, answers no task handle, and stores nothing',
     const conversationUuid = String(conversation['uuid'] ?? '');
     expect(conversationUuid, 'the message route addresses a conversation by uuid').not.toBe('');
 
-    const sends: readonly { readonly what: string; readonly uuid: string; readonly participantId: number }[] = [
-      { what: 'a wait timeout outside its bounds', uuid: conversationUuid, participantId: 1 },
+    const sends: readonly { readonly what: string; readonly uuid: string; readonly participantId: string }[] = [
+      { what: 'a wait timeout outside its bounds', uuid: conversationUuid, participantId: testGuid(1) },
       {
         what: 'a conversation uuid that names nothing',
         uuid: '00000000-0000-4000-8001-000000000000',
-        participantId: 1,
+        participantId: testGuid(1),
       },
-      { what: 'a participant that is in no conversation', uuid: conversationUuid, participantId: 99999 },
+      { what: 'a participant that is in no conversation', uuid: conversationUuid, participantId: testGuid(99999) },
     ];
 
     for (const send of sends) {

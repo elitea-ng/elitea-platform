@@ -53,11 +53,11 @@ import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
 export const AnalyticsEvaluationRun = zod
   .object({
-    run_id: zod.string(),
+    run_id: zod.uuid(),
     application_id: zod.uuid().nullable(),
     application_version_id: zod.uuid().nullable(),
     status: zod.string(),
-    created_by: zod.int().nullable(),
+    created_by: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     finished_at: zod.iso.datetime({ offset: true }).optional(),
     available: zod

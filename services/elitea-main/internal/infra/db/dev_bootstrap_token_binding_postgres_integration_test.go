@@ -66,7 +66,9 @@ func TestDevBootstrapBuildsTokenProjectBindingForPATValidation(t *testing.T) {
 			"dumpGuardExemptMigrations in migrate.go, the way 0067 is.")
 	}
 
-	var userID, tokenID int32
+	var userID objectids.UserID
+	var tokenID objectids.TokenID
+	var lookupNo int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('dev-bootstrap@autotest.local', 'Bootstrap')
 RETURNING id`).Scan(&userID); err != nil {
@@ -74,7 +76,7 @@ RETURNING id`).Scan(&userID); err != nil {
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'pat')
-RETURNING id`, devBootstrapTokenUUID, userID).Scan(&tokenID); err != nil {
+RETURNING id, lookup_no`, devBootstrapTokenUUID, userID).Scan(&tokenID, &lookupNo); err != nil {
 		t.Fatalf("seed token: %v", err)
 	}
 
@@ -86,7 +88,7 @@ RETURNING id`, devBootstrapTokenUUID, userID).Scan(&tokenID); err != nil {
 			t.Fatalf("PAT validation on a dev-bootstrapped database: %v", err)
 		}
 		if principal.UserID != userID || principal.Email != "dev-bootstrap@autotest.local" {
-			t.Fatalf("principal = %+v, want user %d", principal, userID)
+			t.Fatalf("principal = %+v, want user %s", principal, userID)
 		}
 		// The validator's row carries the administration access of shared
 		// 0265, which the dev bootstrap applies (dumpGuardExemptMigrations).
@@ -123,7 +125,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// The v2 credential query (issue 2960) reads secret_hash, which shared
 	// 0369 adds; the dev bootstrap applies it (dumpGuardExemptMigrations).
 	t.Run("the v2 credential query runs on a dev-bootstrapped database", func(t *testing.T) {
-		principal, err := queries.GetActivePATPrincipalByIDForSecret(ctx, tokenID)
+		principal, err := queries.GetActivePATPrincipalByIDForSecret(ctx, lookupNo)
 		if err != nil {
 			t.Fatalf("v2 PAT lookup on a dev-bootstrapped database: %v", err)
 		}

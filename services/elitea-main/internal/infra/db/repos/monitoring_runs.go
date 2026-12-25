@@ -29,29 +29,29 @@ func NewMonitoringRuns(pool *pgxpool.Pool) *MonitoringRuns { return &MonitoringR
 type MonitoringRunStart struct {
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
-	Mode                 string // history or hybrid
-	Trigger              string // on_demand or scheduled
-	ConsentID            int64  // zero for none
-	CreatedBy            int64  // zero for none
+	Mode                 string             // history or hybrid
+	Trigger              string             // on_demand or scheduled
+	ConsentID            objectids.ObjectID // zero for none
+	CreatedBy            objectids.UserID   // zero for none
 }
 
 // CreateRun writes the run row in status running and returns its id. The id
 // seeds the sampler of that run.
-func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start MonitoringRunStart) (int64, error) {
+func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start MonitoringRunStart) (objectids.ObjectID, error) {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
-	var id int64
+	var id objectids.ObjectID
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
                                 consent_id, created_by, started_at)
-VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::bigint, 0), NULLIF($6::bigint, 0), now())
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid), now())
 RETURNING id`, schema),
 		start.ApplicationID, start.ApplicationVersionID, start.Mode, start.Trigger,
 		start.ConsentID, start.CreatedBy).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("monitoring runs: create the run: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("monitoring runs: create the run: %w", err)
 	}
 	return id, nil
 }
@@ -64,7 +64,7 @@ RETURNING id`, schema),
 // a result that was not stored yet. The groups still there are locked FOR SHARE
 // until the commit, so a delete that comes next waits and then erases what this
 // call stored, and one that came first has already removed the group.
-func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, runID int64, results []agentmonitoring.TurnResult) error {
+func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, runID objectids.ObjectID, results []agentmonitoring.TurnResult) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -86,7 +86,7 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	}
 	// Newest first: the order of every delete of answers (beginAnswerDelete), so
 	// the two never wait on each other in a circle.
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE uuid = ANY($1::uuid[]) ORDER BY id DESC FOR SHARE`, schema), responses)
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id::text FROM %s.chat_message_group WHERE id = ANY($1::uuid[]) ORDER BY seq DESC FOR SHARE`, schema), responses)
 	if err != nil {
 		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
 	}
@@ -128,8 +128,8 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 		if err != nil {
 			return fmt.Errorf("monitoring runs: encode the scores: %w", err)
 		}
-		var release *int64
-		if result.AnsweringReleaseID > 0 {
+		var release *objectids.ReleaseID
+		if result.AnsweringReleaseID.Valid() {
 			release = &result.AnsweringReleaseID
 		}
 		var reason, rationale *string
@@ -152,7 +152,7 @@ INSERT INTO %s.monitoring_turn_results (
     run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
     text_digest, answering_version_id, answering_release_id, label, status, reason,
     score, dimension_scores, rationale, rationale_erased_at)
-VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7::uuid, $8::bigint, $9, $10, $11, $12, $13::jsonb, $14,
+VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7::uuid, $8::uuid, $9, $10, $11, $12, $13::jsonb, $14,
         CASE WHEN $15::boolean AND $16::boolean THEN now() END)
 ON CONFLICT (run_id, response_group_uuid) DO NOTHING`, schema),
 			runID, result.ConversationID, result.ConversationUUID, result.QuestionGroupUUID,
@@ -194,7 +194,7 @@ type MonitoringRunEnd struct {
 // transaction it clears the reason of an attempt before it. A reason recorded
 // since the run started (the consent was withdrawn, another start was refused)
 // is newer than this run and stays.
-func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID int64, end MonitoringRunEnd) error {
+func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID objectids.ObjectID, end MonitoringRunEnd) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -241,7 +241,7 @@ WHERE tenant_project_id = $1::uuid AND application_id = $2
 
 // requireRunning fails unless the run exists and still runs: a late retry
 // cannot add results to a run that has ended.
-func (r *MonitoringRuns) requireRunning(ctx context.Context, schema string, runID int64) error {
+func (r *MonitoringRuns) requireRunning(ctx context.Context, schema string, runID objectids.ObjectID) error {
 	var running bool
 	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT status = 'running' FROM %s.monitoring_runs WHERE id = $1`, schema), runID).Scan(&running)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !running) {

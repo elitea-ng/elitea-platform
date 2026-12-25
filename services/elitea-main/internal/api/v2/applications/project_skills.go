@@ -59,7 +59,7 @@ func (h *Handler) latestProjectSkills(ctx context.Context, projectID, applicatio
 
 // recordProjectSkillsChange writes the audit event of a change of the
 // setting: the person, the agent version and the new value.
-func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, projectID, versionID string, on bool) {
+func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID objectids.UserID, projectID, versionID string, on bool) {
 	if h.audit == nil {
 		return
 	}
@@ -71,7 +71,7 @@ func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, 
 	version, _ := objectids.Param[objectids.ApplicationVersionID](versionID)
 	// The audit row names the version by its GUID, in EntityGUID.
 	event := audit.Event{
-		Timestamp: time.Now().UTC(), UserID: audit.ID(actorID), EventType: audit.EventTypeAPI,
+		Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(actorID), EventType: audit.EventTypeAPI,
 		Action:     "Turned " + value + " \"Use project skills\" in an agent version",
 		EntityType: "application_version", EntityGUID: audit.GUID(version),
 	}

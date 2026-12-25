@@ -37,7 +37,7 @@ interface Served {
 function serve(rows: unknown[]): Served {
   const served: Served = { read: [] };
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
     http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
     http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/:id`, ({ params }) => {
       served.read.push(String(params['id']));
@@ -47,7 +47,7 @@ function serve(rows: unknown[]): Served {
   return served;
 }
 
-const reclaim = (id: number, conversation: string, extra: Record<string, unknown> = {}) => ({
+const reclaim = (id: string, conversation: string, extra: Record<string, unknown> = {}) => ({
   id,
   event_type: 'workspace_reclaim_requested',
   created_at: '2026-10-15T10:00:00Z',
@@ -88,7 +88,7 @@ afterEach(() => {
 
 describe('ReclaimRequestToast', () => {
   it('shows the request and, on Take back, opens the thread and asks its page to take it back', async () => {
-    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
+    const served = serve([reclaim('00000005-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
 
@@ -98,12 +98,12 @@ describe('ReclaimRequestToast', () => {
     expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(useTakeBackRequests.getState().requested).toBe('00000077-0000-4000-8001-000000000000');
     // The notification is read, so it does not come back.
-    await waitFor(() => expect(served.read).toEqual(['5']));
+    await waitFor(() => expect(served.read).toEqual(['00000005-0000-4000-8001-000000000000']));
     await waitFor(() => expect(screen.queryByTestId('reclaim-request-toast')).toBeNull());
   });
 
   it('finds the thread by the UUID the notification carries', async () => {
-    serve([reclaim(6, UUID.toUpperCase())]);
+    serve([reclaim('00000006-0000-4000-8001-000000000000', UUID.toUpperCase())]);
     const user = userEvent.setup();
     const { run } = mount();
     await user.click(await screen.findByRole('button', { name: 'Take back' }));
@@ -112,7 +112,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('is dismissed without taking anything back', async () => {
-    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
+    const served = serve([reclaim('00000005-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
     await screen.findByTestId('reclaim-request-toast');
@@ -120,18 +120,18 @@ describe('ReclaimRequestToast', () => {
     await waitFor(() => expect(screen.queryByTestId('reclaim-request-toast')).toBeNull());
     expect(run).not.toHaveBeenCalled();
     expect(useTakeBackRequests.getState().requested).toBeNull();
-    await waitFor(() => expect(served.read).toEqual(['5']));
+    await waitFor(() => expect(served.read).toEqual(['00000005-0000-4000-8001-000000000000']));
   });
 
   it('shows nothing for a thread this computer does not hold', async () => {
-    serve([reclaim(5, 'some-other-conversation')]);
+    serve([reclaim('00000005-0000-4000-8001-000000000000', 'some-other-conversation')]);
     mount();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('reclaim-request-toast')).toBeNull();
   });
 
   it('shows nothing for other kinds of notification', async () => {
-    serve([{ id: 9, event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '00000077-0000-4000-8001-000000000000' } }]);
+    serve([{ id: '00000009-0000-4000-8001-000000000000', event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '00000077-0000-4000-8001-000000000000' } }]);
     mount();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('reclaim-request-toast')).toBeNull();

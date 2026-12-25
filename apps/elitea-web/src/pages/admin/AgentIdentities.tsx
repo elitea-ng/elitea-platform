@@ -21,6 +21,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import type { GridTableColumn } from '@/shared/ui/grid-table';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AgentIdentityCreateDialog } from './AgentIdentityCreateDialog';
 import {
@@ -67,13 +68,13 @@ function AgentCell({ row }: { readonly row: AgentIdentityBinding }): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <Link href={`/app/${row.tenant_project_id}/agents/all/${row.application_id}`} data-testid={`${STEM}-agent-${row.id}`}>
-        {t('pages.admin.agentIdentities.agent', 'Agent {{agent}}, version {{version}}', {
+        <ShortIds text={t('pages.admin.agentIdentities.agent', 'Agent {{agent}}, version {{version}}', {
           agent: row.application_id,
           version: row.application_version_id,
-        })}
+        })} />
       </Link>
       <Typography variant="bodySmall" component="span" sx={{ color: 'role.textMuted' }}>
-        {t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id })}
+        <ShortIds text={t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id })} />
       </Typography>
     </Box>
   );

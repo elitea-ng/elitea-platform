@@ -103,13 +103,13 @@ func openPool(t *testing.T, config *pgxpool.Config, maxConns int32) *pgxpool.Poo
 type allowPermissions struct{}
 
 func (allowPermissions) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(user.UserID)
 	return auth.PermissionResolution{UserID: id, Permissions: credentialgrant.Permissions()}, nil
 }
 
 type allowEntities struct{}
 
-func (allowEntities) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (allowEntities) AgentAccessible(context.Context, objectids.UserID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return true, nil
 }
 
@@ -238,7 +238,7 @@ func seedRuns(t *testing.T, ctx context.Context, pool *pgxpool.Pool, f *Fixture,
 	now := time.Now().UTC()
 	for _, a := range agents {
 		executionID := fmt.Sprintf("scale-%s-%d", label, a.Index)
-		subject := strconv.FormatInt(a.SubjectUserID, 10)
+		subject := a.SubjectUserID.String()
 		c := securitycontext.Context{
 			PolicyRevisionID: f.Revision.ID, PolicyDigest: runtimedomain.Digest(f.Revision.Digest),
 			TenantProjectID: a.TenantProjectID, SubjectPrincipalRef: subject,

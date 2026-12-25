@@ -1,3 +1,4 @@
+import { isObjectId } from '@elitea/client-core/ids';
 import type { ApplicationCreationInput, ApplicationVersionDraft } from '@/entities/application-form';
 import type { VersionSummary } from '@/entities/version';
 import { toAgentLlmSettings, toLlmSettingsBody, type AgentLlmSettings } from '@/shared/api/agentLlmSettings';
@@ -290,7 +291,7 @@ export function toVersionSaveBody(
     name: version.name,
     ...toVersionWriteBody(version, conversationStarters, edits),
     tags: edits.tags.map((tag) => ({
-      ...(tag.id > 0 ? { id: tag.id } : {}),
+      ...(isObjectId(tag.id) ? { id: tag.id } : {}),
       name: tag.name,
       ...(tag.data === null || tag.data === undefined ? {} : { data: tag.data }),
     })),

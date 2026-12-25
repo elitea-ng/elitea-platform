@@ -65,7 +65,7 @@ const ROWS = [
   }),
   row('3', 'Release Notes Writer', { hires: 3 }),
 ];
-const SKILL = row('9', 'PR Reviewer', { kind: 'skill' });
+const SKILL = row('00000009-0000-4000-8001-000000000000', 'PR Reviewer', { kind: 'skill' });
 
 const FACETS = {
   kinds: [{ value: 'agent', label: 'Agents', count: 3 }],
@@ -209,7 +209,7 @@ describe('Marketplace', () => {
     server.use(
       http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', () =>
         HttpResponse.json({
-          rows: [row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', likes: 6, is_liked: true })],
+          rows: [row('00000009-0000-4000-8001-000000000000', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', likes: 6, is_liked: true })],
           total: 1,
           facets: FACETS,
         }),
@@ -232,7 +232,7 @@ describe('Marketplace', () => {
       http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', () =>
         HttpResponse.json({
           rows: [
-            row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
+            row('00000009-0000-4000-8001-000000000000', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
             row('2', 'Support Bot'),
           ],
           total: 2,
@@ -265,7 +265,7 @@ describe('Marketplace', () => {
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'dummy', entity_settings: { llm_settings: { model_name: 'gpt-main' } } }], meta: { origin: 'skill_try' } });
-    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { listing_id: 9, listing_version_id: '00000311-0000-4000-8001-000000000000' } });
+    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { listing_id: '00000009-0000-4000-8001-000000000000', listing_version_id: '00000311-0000-4000-8001-000000000000' } });
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
 
@@ -366,7 +366,7 @@ describe('Marketplace', () => {
     await user.click(within(browse).getByRole('radio', { name: 'Skills' }));
     const all = await screen.findByTestId('marketplace-section-all');
     await waitFor(() =>
-      expect(within(all).getByRole('link', { name: /PR Reviewer/ })).toHaveAttribute('href', '/marketplace/skills/9'),
+      expect(within(all).getByRole('link', { name: /PR Reviewer/ })).toHaveAttribute('href', '/marketplace/skills/00000009-0000-4000-8001-000000000000'),
     );
     expect(requests.some((url) => url.searchParams.get('kind') === 'skill')).toBe(true);
 

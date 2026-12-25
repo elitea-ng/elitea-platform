@@ -40,11 +40,11 @@ const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 describe('AdminAgentMandates', () => {
   it('lists the mandates with their authority, and filters by state', async () => {
-    const reads = serveList(LIST, [{ ...MANDATE, kind: 'delegated_background', subject_user_id: 41 }]);
+    const reads = serveList(LIST, [{ ...MANDATE, kind: 'delegated_background', subject_user_id: '00000041-0000-4000-8001-000000000000' }]);
     renderAdminRoute(<AdminAgentMandates />);
     const line = await row();
     expect(line).toHaveTextContent('For a user, in the background');
-    expect(line).toHaveTextContent('For user 41');
+    expect(line).toHaveTextContent('For user 00000041…');
     expect(line).toHaveTextContent('jira.issue.read');
     setField('agent-mandates-filter-state', 'suspended');
     await waitFor(() => expect(reads.at(-1)?.get('state')).toBe('suspended'));
@@ -105,7 +105,7 @@ describe('AdminAgentMandates', () => {
     setField('agent-mandate-project', PROJECT);
     await waitFor(() => expect(identities).toHaveLength(1));
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Agent identity/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Agent 00000031-0000-4000-8001-000000000000/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Agent 00000031…/ }));
     setField('agent-mandate-kind', 'delegated_background');
     setField('agent-mandate-operations', 'jira.issue.read, jira.issue.read');
     const until = tomorrow();
@@ -115,7 +115,7 @@ describe('AdminAgentMandates', () => {
     setField('agent-mandate-starts', '');
     // A mandate for a user must name the user.
     expect(send).toBeDisabled();
-    setField('agent-mandate-user', '41');
+    setField('agent-mandate-user', '00000041-0000-4000-8001-000000000000');
     expect(send).toBeEnabled();
     await userEvent.click(send);
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -123,7 +123,7 @@ describe('AdminAgentMandates', () => {
       tenant_project_id: PROJECT,
       kind: 'delegated_background',
       agent_binding_id: BINDING_ID,
-      subject_user_id: 41,
+      subject_user_id: '00000041-0000-4000-8001-000000000000',
       operation_scopes: ['jira.issue.read'],
       expires_at: new Date(until).toISOString(),
     });

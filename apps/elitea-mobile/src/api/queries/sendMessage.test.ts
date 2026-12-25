@@ -15,7 +15,7 @@ const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const Q = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 
 function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
-  return { projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hello', ...overrides };
+  return { projectId: gid(7), conversationUuid: UUID, participantId: gid(3), questionId: Q, userInput: 'hello', ...overrides };
 }
 
 const reasonOf = (fn: () => unknown) => {
@@ -30,13 +30,13 @@ const reasonOf = (fn: () => unknown) => {
 describe('prepareTurn body bytes (ChatSendRequest)', () => {
   it('a plain send carries neither mentions nor attachments', () => {
     expect(prepareTurn(request()).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":"${gid(3)}","conversation_uuid":"${UUID}","question_id":"${Q}"}`,
     );
   });
 
   it('adds user_ids (deduped, in order) and is_mentioning_everyone only when true', () => {
-    expect(prepareTurn(request({ mentions: { userIds: [42, 9, 42], everyone: false } })).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","user_ids":[42,9]}`,
+    expect(prepareTurn(request({ mentions: { userIds: [gid(42), gid(9), gid(42)], everyone: false } })).bodyJson).toBe(
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","user_ids":["${gid(42)}","${gid(9)}"]}`,
     );
     expect(prepareTurn(request({ mentions: { userIds: [], everyone: true } })).bodyJson).toBe(
       `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","is_mentioning_everyone":true}`,
@@ -53,7 +53,7 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
       `{"payload":{"user_input":"hello","attachments":[` +
         `{"filepath":"/chat-attachments/${UUID}/photo-a1b2.jpg","name":"photo.jpg"},` +
         `{"filepath":"/chat-attachments/${UUID}/report-c3d4.pdf","name":"report.pdf"}]},` +
-        `"project_id":"${gid(7)}","participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+        `"project_id":"${gid(7)}","participant_id":"${gid(3)}","conversation_uuid":"${UUID}","question_id":"${Q}"}`,
     );
   });
 
@@ -61,15 +61,15 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
     const body = JSON.parse(
       prepareTurn(
         request({
-          participantId: 0,
+          participantId: null,
           model: { name: 'gpt-5', projectId: null },
-          mentions: { userIds: [5], everyone: true },
+          mentions: { userIds: [gid(5)], everyone: true },
           attachments: [{ filepath: `/b/${UUID}/x.md`, name: 'x.md' }],
         }),
       ).bodyJson,
     );
     expect(body).toMatchObject({
-      user_ids: [5],
+      user_ids: [gid(5)],
       is_mentioning_everyone: true,
       payload: { attachments: [{ filepath: `/b/${UUID}/x.md` }] },
     });
@@ -78,16 +78,16 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
 });
 
 describe('prepareTurn refusals', () => {
-  it('refuses a string, zero, negative or fractional mention id', () => {
-    for (const id of ['42', 0, -1, 1.5] as unknown[]) {
-      expect(reasonOf(() => prepareTurn(request({ mentions: { userIds: [id as number], everyone: false } })))).toBe('mentions');
+  it('refuses a mention id that is not a GUID', () => {
+    for (const id of ['42', 42, 0, ''] as unknown[]) {
+      expect(reasonOf(() => prepareTurn(request({ mentions: { userIds: [id as string], everyone: false } })))).toBe('mentions');
     }
   });
 
   it('refuses more than 64 distinct ids, and accepts exactly 64', () => {
-    const ids = Array.from({ length: MAX_MENTION_IDS }, (_, i) => i + 1);
+    const ids = Array.from({ length: MAX_MENTION_IDS }, (_, i) => gid(i + 1));
     expect(reasonOf(() => prepareTurn(request({ mentions: { userIds: ids, everyone: false } })))).toBeNull();
-    expect(reasonOf(() => prepareTurn(request({ mentions: { userIds: [...ids, 65], everyone: false } })))).toBe('mentions');
+    expect(reasonOf(() => prepareTurn(request({ mentions: { userIds: [...ids, gid(65)], everyone: false } })))).toBe('mentions');
   });
 
   it.each([
@@ -111,13 +111,13 @@ describe('restorePreparedTurn with mentions and attachments', () => {
   it('re-sends the stored bytes unchanged and reads the fields back', () => {
     const prepared = prepareTurn(
       request({
-        mentions: { userIds: [42], everyone: true },
+        mentions: { userIds: [gid(42)], everyone: true },
         attachments: [{ filepath: `/chat-attachments/${UUID}/a-1f2e.png`, name: 'a.png' }],
       }),
     );
     const restored = restorePreparedTurn(prepared.bodyJson);
     expect(restored.bodyJson).toBe(prepared.bodyJson);
-    expect(restored.request.mentions).toEqual({ userIds: [42], everyone: true });
+    expect(restored.request.mentions).toEqual({ userIds: [gid(42)], everyone: true });
     expect(restored.request.attachments).toEqual([{ filepath: `/chat-attachments/${UUID}/a-1f2e.png`, name: 'a.png' }]);
     // A retry after restore prepares to the identical bytes.
     expect(prepareTurn(restored.request).bodyJson).toBe(prepared.bodyJson);
@@ -133,26 +133,26 @@ describe('restorePreparedTurn with mentions and attachments', () => {
 });
 
 describe('a message for people alone (contract 1.53)', () => {
-  const people = { userIds: [42], everyone: false };
+  const people = { userIds: [gid(42)], everyone: false };
 
   it('carries no participant and no model settings, whatever the conversation binds', () => {
-    const prepared = prepareTurn(request({ participantId: 3, mentions: people, model: { name: 'gpt', projectId: null } }));
+    const prepared = prepareTurn(request({ participantId: gid(3), mentions: people, model: { name: 'gpt', projectId: null } }));
     const body = JSON.parse(prepared.bodyJson) as Record<string, unknown>;
-    expect(body).toMatchObject({ user_ids: [42] });
+    expect(body).toMatchObject({ user_ids: [gid(42)] });
     expect(body).not.toHaveProperty('participant_id');
     expect(body).not.toHaveProperty('llm_settings');
     expect(executionContractOf(prepared.request)).toBe('agent.execute.application.v1');
   });
 
   it('needs no participant at all, and survives the outbox round trip', () => {
-    const prepared = prepareTurn(request({ participantId: 0, mentions: { userIds: [], everyone: true } }));
+    const prepared = prepareTurn(request({ participantId: null, mentions: { userIds: [], everyone: true } }));
     expect(restorePreparedTurn(prepared.bodyJson).bodyJson).toBe(prepared.bodyJson);
   });
 
   it('an addressed agent keeps the turn: participant and addressed_to are sent', () => {
-    const body = JSON.parse(prepareTurn(request({ mentions: people, addressedTo: [3] })).bodyJson) as Record<string, unknown>;
-    expect(body).toMatchObject({ participant_id: 3, addressed_to: [3], user_ids: [42] });
-    expect(isPeopleOnlyTurn({ mentions: people, addressedTo: [3] })).toBe(false);
+    const body = JSON.parse(prepareTurn(request({ mentions: people, addressedTo: [gid(3)] })).bodyJson) as Record<string, unknown>;
+    expect(body).toMatchObject({ participant_id: gid(3), addressed_to: [gid(3)], user_ids: [gid(42)] });
+    expect(isPeopleOnlyTurn({ mentions: people, addressedTo: [gid(3)] })).toBe(false);
     expect(isPeopleOnlyTurn({ mentions: null, addressedTo: null })).toBe(false);
   });
 

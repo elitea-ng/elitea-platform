@@ -33,7 +33,7 @@ func askBody(model string) string {
 	if model != "" {
 		question += `,"llm_model":"` + model + `","llm_settings":{"model_name":"` + model + `","max_tokens":4096}`
 	}
-	return `{"configuration":{"parameters":{"code_toolkit":42,"llm_model":"gpt-4o",` +
+	return `{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042","llm_model":"gpt-4o",` +
 		`"repository":"octocat/hello","active_branch":"main"}},"parameters":{` + question + `}}`
 }
 
@@ -58,7 +58,7 @@ func callbackModel(t *testing.T, rewritten []byte) string {
 func TestTheWikiChatAnswersWithTheModelChosenForTheQuestion(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("claude-sonnet")), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(askBody("claude-sonnet")), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestTheWikiChatAnswersWithTheModelChosenForTheQuestion(t *testing.T) {
 func TestTheWikiChatKeepsTheToolkitModelWithNoChoice(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("")), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(askBody("")), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestTheWikiChatKeepsTheToolkitModelWithNoChoice(t *testing.T) {
 func TestTheWikiChatRefusesAModelOutsideTheCatalogueBeforeMinting(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	_, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("not-shared")), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(askBody("not-shared")), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, material.ErrModelNotAvailable) {
 		t.Fatalf("want ErrModelNotAvailable, got %v", err)
 	}

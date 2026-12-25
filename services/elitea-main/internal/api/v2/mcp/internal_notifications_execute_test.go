@@ -3,11 +3,12 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -47,7 +48,7 @@ func (handler *recordingInternalNotificationHandler) record(
 func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *testing.T) {
 	handler := &recordingInternalNotificationHandler{}
 	executor := newHandlerInternalNotificationExecutor(handler)
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListNotifications, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListNotifications, map[string]any{
 		"limit": json.Number("25"), "offset": json.Number("3"),
 		"sort_by": "event_type", "sort_order": "asc",
 		"only_new": true, "only_total": true,
@@ -70,7 +71,7 @@ func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *te
 		}
 	}
 	user, ok := auth.UserFromContext(handler.request.Context())
-	if !ok || user.UserID != "41" {
+	if !ok || user.UserID != "00000000-0000-0000-0000-000000000041" {
 		t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
 	}
 	if got := chi.URLParam(handler.request, "projectID"); got != guidText(7) {
@@ -81,7 +82,7 @@ func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *te
 func TestInternalNotificationListSuppliesCurrentDefaults(t *testing.T) {
 	handler := &recordingInternalNotificationHandler{}
 	executor := newHandlerInternalNotificationExecutor(handler)
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListNotifications, nil)
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListNotifications, nil)
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("default list: status=%d error=%v body=%s", result.status, err, result.body)
 	}
@@ -104,15 +105,15 @@ func TestInternalNotificationDetailsAndMarkUseOnlyThePathIdentity(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalNotificationHandler{}
 			executor := newHandlerInternalNotificationExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, map[string]any{
-				"notification_id": json.Number("19"), "id": json.Number("999"),
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, map[string]any{
+				"notification_id": "00000000-0000-4000-8000-000000000019", "id": "00000000-0000-4000-8000-000000000999",
 			})
 			if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
 				handler.operation != test.name || handler.request.Method != test.method {
 				t.Fatalf("status=%d error=%v calls=%d operation=%q method=%q",
 					result.status, err, handler.calls, handler.operation, handler.request.Method)
 			}
-			if got := chi.URLParam(handler.request, "notificationID"); got != "19" {
+			if got := chi.URLParam(handler.request, "notificationID"); got != "00000000-0000-4000-8000-000000000019" {
 				t.Fatalf("notification path ID = %q, want 19", got)
 			}
 		})
@@ -142,13 +143,13 @@ func TestInternalNotificationValidationStopsBeforeHandlerInvocation(t *testing.T
 		{"search words", internalListNotifications, map[string]any{"search": strings.Join(manyWords, " ")}},
 		{"search word length", internalListNotifications, map[string]any{"search": longWord}},
 		{"missing id", internalGetNotification, map[string]any{}},
-		{"invalid id", internalMarkNotification, map[string]any{"notification_id": json.Number("0")}},
+		{"invalid id", internalMarkNotification, map[string]any{"notification_id": json.Number("19")}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalNotificationHandler{}
 			executor := newHandlerInternalNotificationExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			if err != nil {
 				t.Fatalf("validate input: %v", err)
 			}

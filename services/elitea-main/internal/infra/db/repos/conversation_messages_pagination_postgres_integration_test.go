@@ -49,7 +49,7 @@ func seedOrderedTranscript(t *testing.T, repo *ConversationsRepo, count int) (co
 	var numericID string
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'ordered transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'ordered transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -58,17 +58,17 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		content := fmt.Sprintf("group %d", i)
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
@@ -275,7 +275,7 @@ func seedTimedTranscript(t *testing.T, repo *ConversationsRepo, contents ...stri
 
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'searchable transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'searchable transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -283,17 +283,17 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 	for i, content := range contents {
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
@@ -410,7 +410,7 @@ func TestListMessagesQueryReturnsAGroupOnceWhenSeveralItemsMatch(t *testing.T) {
 	// A second text item on the same group, also matching.
 	if _, err := repo.pool.Exec(ctx, `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 1, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_message_group LIMIT 1
     RETURNING id
 )
@@ -488,7 +488,7 @@ WITH grp AS (
  WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)
  RETURNING id
 ), item AS (
- INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+ INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
  SELECT gen_random_uuid(), 'text_message', 1, id, now() AT TIME ZONE 'UTC' FROM grp RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT id, ' suffix' FROM item`, id, tc.meta)

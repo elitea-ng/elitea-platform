@@ -20,7 +20,7 @@ const testAuditEventID = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c"
 
 func accessEvent(subjectType, subjectID string, project int64, c securityaudit.AccessChange) securityaudit.SecurityEvent {
 	e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-		ActorUserID: 7, SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Change: c,
+		ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Change: c,
 	})
 	e.ID, e.Time = testAuditEventID, time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	return e
@@ -35,32 +35,32 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 		rating  string
 		project int64
 	}{
-		{"custom role assigned", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"custom role assigned", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console", After: []string{"helpdesk"}}),
 			TypeAdminRoleChanged, RatingDefault, 0},
-		{"admin assigned", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"admin assigned", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console", Before: []string{"helpdesk"}, After: []string{"admin", "helpdesk"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"super_admin removed", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"super_admin removed", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console", Before: []string{"super_admin"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"admin unchanged beside another change", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"admin unchanged beside another change", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console", Before: []string{"admin"}, After: []string{"admin", "helpdesk"}}),
 			TypeAdminRoleChanged, RatingDefault, 0},
-		{"admin of the default mode is not an administrator role", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"admin of the default mode is not an administrator role", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "default", Source: "console", After: []string{"admin"}}),
 			TypeAdminRoleChanged, RatingDefault, 0},
-		{"direct grant of admin", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"direct grant of admin", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console",
 			Before: []string{"admin"}, After: []string{"admin"}, Fields: []string{"direct_grant:admin"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"locked role", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"locked role", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console", After: []string{"llm_manager"}, LockedRoles: []string{"llm_manager"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"bootstrap", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"bootstrap", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "bootstrap", After: []string{"helpdesk"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"operator", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"operator", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "operator", After: []string{"helpdesk"}}),
 			TypeAdminRoleChanged, RatingRaised, 0},
 		{"reidentify added to a custom role", accessEvent("role", "administration:investigators", 0, securityaudit.AccessChange{
@@ -84,25 +84,25 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 		{"role renamed", accessEvent("role", "administration:support", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleRenamed, Mode: "administration", Before: []string{"helpdesk"}, After: []string{"support"}}),
 			TypeAdminRoleChanged, RatingDefault, 0},
-		{"role change under an elevation", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"role change under an elevation", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "provisional", After: []string{"helpdesk"}, ElevationID: "e-1"}),
 			TypeAdminRoleChanged, RatingBreakGlass, 0},
-		{"review confirmation is rated by its other facts", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"review confirmation is rated by its other facts", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "review", After: []string{"helpdesk"}, ElevationID: "e-1"}),
 			TypeAdminRoleChanged, RatingDefault, 0},
-		{"review confirmation of admin", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"review confirmation of admin", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "review", After: []string{"admin"}, ElevationID: "e-1"}),
 			TypeAdminRoleChanged, RatingRaised, 0},
-		{"membership by a non-member", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"membership by a non-member", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: member}),
 			TypeAdminMembershipGranted, RatingDefault, 42},
-		{"membership of an administration role holder", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"membership of an administration role holder", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{MemberHoldsAdminRole: true}}),
 			TypeAdminMembershipGranted, RatingRaised, 42},
-		{"bulk invite", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"bulk invite", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{Bulk: true}}),
 			TypeAdminMembershipGranted, RatingRaised, 42},
-		{"membership under an elevation", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"membership under an elevation", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, ElevationID: "e-1", Membership: &securityaudit.MembershipFacts{Bulk: true}}),
 			TypeAdminMembershipGranted, RatingBreakGlass, 42},
 		{"provider route", accessEvent("global_provider", "5", 0, securityaudit.AccessChange{
@@ -119,7 +119,7 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 				t.Fatal("no signal")
 			}
 			if in.Type != tc.typ || in.AttributeValue != tc.rating || numberOfTestProject(in.ProjectID) != tc.project {
-				t.Fatalf("got %s/%s/project %d, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
+				t.Fatalf("got %s/%s/project %s, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
 			}
 			if _, err := Builtin().DefaultSeverity(in.Type, in.Disposition, in.AttributeValue); err != nil {
 				t.Fatalf("the derived signal has no severity: %v", err)
@@ -134,17 +134,17 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 			if hasElevation != (tc.rating == RatingBreakGlass) {
 				t.Fatalf("labels %v: elevation label %v for rating %s", in.Labels, hasElevation, tc.rating)
 			}
-			if in.Actor != (InputActor{Type: "user", UserID: 7, Role: "subject"}) {
+			if in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(7), Role: "subject"}) {
 				t.Fatalf("actor %+v", in.Actor)
 			}
 			// A membership names the account that received it (#2578), by
 			// user id for ingest to replace; no other type names one.
-			wantRecipient := int64(0)
+			wantRecipient := objectids.UserID{}
 			if tc.typ == TypeAdminMembershipGranted {
-				wantRecipient = 9
+				wantRecipient = objectids.UserIDFromTestNumber(9)
 			}
 			if in.TargetUserID != wantRecipient || in.Target != nil {
-				t.Fatalf("target user %d target %+v, want user %d and no target", in.TargetUserID, in.Target, wantRecipient)
+				t.Fatalf("target user %s target %+v, want user %s and no target", in.TargetUserID, in.Target, wantRecipient)
 			}
 		})
 	}
@@ -153,15 +153,15 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 func TestMembershipRecipientIsTheSubjectUserOnly(t *testing.T) {
 	for _, tc := range []struct {
 		subjectType, subjectID string
-		want                   int64
+		want                   objectids.UserID
 	}{
-		{"user", "9", 9}, {"user", "0", 0}, {"user", "-3", 0}, {"user", "alice@example.com", 0}, {"group", "9", 0},
+		{"user", "00000000-0000-0000-0000-000000000009", objectids.UserIDFromTestNumber(9)}, {"user", "9", objectids.UserID{}}, {"user", "00000000-0000-0000-0000-000000000000", objectids.UserID{}}, {"user", "alice@example.com", objectids.UserID{}}, {"group", "00000000-0000-0000-0000-000000000009", objectids.UserID{}},
 	} {
 		e := accessEvent(tc.subjectType, tc.subjectID, 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}})
 		in, ok := DeriveAdminAccessSignal(e)
 		if !ok || in.TargetUserID != tc.want || in.Target != nil {
-			t.Errorf("subject %s:%s: target user %d target %+v, want %d", tc.subjectType, tc.subjectID, in.TargetUserID, in.Target, tc.want)
+			t.Errorf("subject %s:%s: target user %s target %+v, want %s", tc.subjectType, tc.subjectID, in.TargetUserID, in.Target, tc.want)
 		}
 		if err := checkInputShape(in); err != nil {
 			t.Errorf("subject %s:%s: %v", tc.subjectType, tc.subjectID, err)
@@ -170,22 +170,24 @@ func TestMembershipRecipientIsTheSubjectUserOnly(t *testing.T) {
 }
 
 // TestAProducerNamesAPersonTargetByUserIDOnly: a person in Target (any
-// value, a user id, an email or a made-up surrogate) is refused, as is a
-// negative target user id or both together; an agent target is not.
+// value, a user id, an email or a made-up surrogate) is refused, as are both
+// together; an agent target is not.
 func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 	base := func() Input {
 		return Input{
 			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)),
-			Actor: InputActor{Type: "user", UserID: 7, Role: "subject"},
+			Actor: InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(7), Role: "subject"},
 			Type:  TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,
 		}
 	}
 	for name, mutate := range map[string]func(*Input){
-		"user target by id":         func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
-		"user target by email":      func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
-		"principal target":          func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
-		"negative target user id":   func(in *Input) { in.TargetUserID = -9 },
-		"target user id and target": func(in *Input) { in.TargetUserID = 9; in.Target = &Target{Type: "application", ID: "3"} },
+		"user target by id":    func(in *Input) { in.Target = &Target{Type: "user", ID: "00000000-0000-0000-0000-000000000009"} },
+		"user target by email": func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
+		"principal target":     func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
+		"target user id and target": func(in *Input) {
+			in.TargetUserID = objectids.UserIDFromTestNumber(9)
+			in.Target = &Target{Type: "application", ID: "3"}
+		},
 	} {
 		in := base()
 		mutate(&in)
@@ -194,7 +196,7 @@ func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 		}
 	}
 	for name, mutate := range map[string]func(*Input){
-		"target user id": func(in *Input) { in.TargetUserID = 9 },
+		"target user id": func(in *Input) { in.TargetUserID = objectids.UserIDFromTestNumber(9) },
 		"agent target":   func(in *Input) { in.Target = &Target{Type: "application", ID: "3"} },
 	} {
 		in := base()
@@ -206,7 +208,7 @@ func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 }
 
 func TestReviewConfirmationNamesTheReviewedElevation(t *testing.T) {
-	in, _ := DeriveAdminAccessSignal(accessEvent("user", "9", 0, securityaudit.AccessChange{
+	in, _ := DeriveAdminAccessSignal(accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 		Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "review", After: []string{"helpdesk"}, ElevationID: "e-1"}))
 	if !slices.Contains(in.Labels, LabelReviewedElevation+"e-1") || slices.Contains(in.Labels, LabelElevation+"e-1") {
 		t.Fatalf("labels %v", in.Labels)
@@ -215,16 +217,16 @@ func TestReviewConfirmationNamesTheReviewedElevation(t *testing.T) {
 
 func TestDeriveAdminAccessSignalGivesNone(t *testing.T) {
 	cases := map[string]securityaudit.SecurityEvent{
-		"membership written by a member": accessEvent("user", "9", 42, securityaudit.AccessChange{
+		"membership written by a member": accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{ActorIsMember: true, Bulk: true}}),
-		"membership removed": accessEvent("user", "9", 42, securityaudit.AccessChange{
+		"membership removed": accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, Before: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}),
-		"membership narrowed": accessEvent("user", "9", 42, securityaudit.AccessChange{
+		"membership narrowed": accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, Before: []string{"admin", "viewer"}, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}),
 		"token scopes":            accessEvent("token", "3", 0, securityaudit.AccessChange{Kind: securityaudit.AccessTokenScopes, After: []string{"admin"}}),
 		"identity trust":          accessEvent("identity_provider", "okta", 0, securityaudit.AccessChange{Kind: securityaudit.AccessIdentityTrust, Fields: []string{"issuer"}}),
 		"break-glass approval":    accessEvent("configuration_section", "break_glass", 0, securityaudit.AccessChange{Kind: securityaudit.AccessBreakGlassApproval, ReasonCode: "approval_off_requested"}),
-		"session reauthenticated": accessEvent("user", "9", 0, securityaudit.AccessChange{Kind: securityaudit.AccessSessionReauthenticated}),
+		"session reauthenticated": accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{Kind: securityaudit.AccessSessionReauthenticated}),
 		"form admin refusal":      accessEvent("configuration_section", "break_glass", 0, securityaudit.AccessChange{Kind: securityaudit.AccessBreakGlassFormAdmin}),
 	}
 	for name, e := range cases {
@@ -267,7 +269,7 @@ func TestAdminAccessActorWithoutAPerson(t *testing.T) {
 		"provisional": {Type: "unknown", Role: "subject"},
 	} {
 		e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			SubjectType: "user", SubjectID: "9",
+			SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000009",
 			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: source, After: []string{"helpdesk"}},
 		})
 		e.ID, e.Time = testAuditEventID, time.Now()
@@ -333,7 +335,7 @@ func TestAdminAccessSignalNamesTheTouchedRoles(t *testing.T) {
 		event securityaudit.SecurityEvent
 		roles []string
 	}{
-		{"assignment: assigned, removed and direct grant", accessEvent("user", "9", 0, securityaudit.AccessChange{
+		{"assignment: assigned, removed and direct grant", accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console",
 			Before: []string{"auditor", "viewer"}, After: []string{"helpdesk", "viewer"}, Fields: []string{"direct_grant:viewer"}}),
 			[]string{"auditor", "helpdesk", "viewer"}},
@@ -346,10 +348,10 @@ func TestAdminAccessSignalNamesTheTouchedRoles(t *testing.T) {
 		{"project permissions push", accessEvent("project_roles", "team:viewer", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectPermissionsPushed, Mode: "default", After: []string{"x"}}),
 			[]string{"viewer"}},
-		{"membership: the added roles only", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"membership: the added roles only", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, Before: []string{"viewer"}, After: []string{"editor", "viewer"}, Membership: member}),
 			[]string{"editor"}},
-		{"bounded", accessEvent("user", "9", 42, securityaudit.AccessChange{
+		{"bounded", accessEvent("user", "00000000-0000-0000-0000-000000000009", 42, securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: many, Membership: member}),
 			many[:maxRoleLabels]},
 		{"provider route names no role", accessEvent("global_provider", "5", 0, securityaudit.AccessChange{
@@ -389,7 +391,7 @@ func TestRoleLabelsFitBesideEveryOtherLabel(t *testing.T) {
 	for i := range maxRoleLabels + 2 {
 		roles = append(roles, fmt.Sprintf("role%02d", i))
 	}
-	e := accessEvent("user", "9", 0, securityaudit.AccessChange{
+	e := accessEvent("user", "00000000-0000-0000-0000-000000000009", 0, securityaudit.AccessChange{
 		Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "provisional",
 		After: roles, ElevationID: "e-1"})
 	in, ok := DeriveAdminAccessSignal(e)

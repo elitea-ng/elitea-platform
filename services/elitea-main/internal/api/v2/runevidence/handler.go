@@ -78,11 +78,11 @@ type Store interface {
 	GuardrailVerdicts(ctx context.Context, projectID objectids.ProjectID, runID string, limit int) ([]repos.GuardrailVerdict, error)
 	// GuardrailNoticeVerdicts reads the verdicts of the run that a chat notice
 	// reports (notices.go), oldest first.
-	GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
+	GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
 	// GuardrailNoticeReferences answers the notice reference of each event
 	// id whose signal has one (ADR-0058 E6.1b).
 	GuardrailNoticeReferences(ctx context.Context, projectID objectids.ProjectID, eventIDs []string) (map[string]string, error)
-	RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
+	RecordContentRead(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
 }
 
 var _ Store = (*repos.RunSteps)(nil)
@@ -154,29 +154,29 @@ type ContentInfo struct {
 
 // Step is one step record in a response.
 type Step struct {
-	Seq                  int64           `json:"seq"`
-	StepID               string          `json:"step_id"`
-	Generation           int64           `json:"generation"`
-	Kind                 string          `json:"kind"`
-	Actor                string          `json:"actor"`
-	ReleaseID            *int64          `json:"release_id"`
-	DefinitionDigest     *string         `json:"definition_digest"`
-	NodeID               string          `json:"node_id"`
-	Name                 string          `json:"name"`
-	ToolkitID            string          `json:"toolkit_id"`
-	StartedAt            time.Time       `json:"started_at"`
-	EndedAt              time.Time       `json:"ended_at"`
-	Summary              json.RawMessage `json:"summary"`
-	Retrieval            json.RawMessage `json:"retrieval"`
-	CitedStepIDs         []string        `json:"cited_step_ids"`
-	CitedDocumentIDs     []string        `json:"cited_document_ids"`
-	Inputs               ContentInfo     `json:"inputs"`
-	Outputs              ContentInfo     `json:"outputs"`
-	PrevHash             string          `json:"prev_hash"`
-	Hash                 string          `json:"hash"`
-	RecordedAt           time.Time       `json:"recorded_at"`
-	ContentExpiredAt     *time.Time      `json:"content_expired_at"`
-	ContentExpiredPolicy *string         `json:"content_expired_policy"`
+	Seq                  int64                `json:"seq"`
+	StepID               string               `json:"step_id"`
+	Generation           int64                `json:"generation"`
+	Kind                 string               `json:"kind"`
+	Actor                string               `json:"actor"`
+	ReleaseID            *objectids.ReleaseID `json:"release_id"`
+	DefinitionDigest     *string              `json:"definition_digest"`
+	NodeID               string               `json:"node_id"`
+	Name                 string               `json:"name"`
+	ToolkitID            string               `json:"toolkit_id"`
+	StartedAt            time.Time            `json:"started_at"`
+	EndedAt              time.Time            `json:"ended_at"`
+	Summary              json.RawMessage      `json:"summary"`
+	Retrieval            json.RawMessage      `json:"retrieval"`
+	CitedStepIDs         []string             `json:"cited_step_ids"`
+	CitedDocumentIDs     []string             `json:"cited_document_ids"`
+	Inputs               ContentInfo          `json:"inputs"`
+	Outputs              ContentInfo          `json:"outputs"`
+	PrevHash             string               `json:"prev_hash"`
+	Hash                 string               `json:"hash"`
+	RecordedAt           time.Time            `json:"recorded_at"`
+	ContentExpiredAt     *time.Time           `json:"content_expired_at"`
+	ContentExpiredPolicy *string              `json:"content_expired_policy"`
 }
 
 // StepsPage is the list response.
@@ -498,12 +498,12 @@ func queryInt(w http.ResponseWriter, r *http.Request, name string, fallback, low
 	return value, true
 }
 
-func signedIn(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func signedIn(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok || !id.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "reading step content needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }

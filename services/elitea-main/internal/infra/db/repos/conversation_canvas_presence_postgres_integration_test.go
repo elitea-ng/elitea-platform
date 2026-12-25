@@ -3,22 +3,18 @@ package repos
 // #622 — the cross-project negative, asked of PostgreSQL rather than of a
 // double.
 //
-// The whole reason the presence route resolves a canvas instead of trusting the
-// path segment is that canvas ids are per-tenant-schema SERIAL integers. Two
-// tenants built by the same create_tenant_schema get independent sequences, so
-// the FIRST canvas in every project is id 1. A double cannot demonstrate that —
-// it is a property of the schema layout — so this test builds two real tenants
+// A canvas id is a GUID, but it names a canvas only inside the schema of its
+// own project. A double cannot show that, so this test builds two real tenants
 // and seeds one canvas in each.
 //
 // RED WITHOUT THE FIX: interpolating a fixed schema, or dropping the
 // tenantSchema call and querying the search path, makes
-// TestResolveCanvasIsScopedToTheProjectSchema return project 1's uuid for
-// project 2's id.
+// TestResolveCanvasIsScopedToTheProjectSchema fail to resolve the canvas of
+// project 2, or resolve it inside project 1.
 
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -29,38 +25,40 @@ import (
 )
 
 // seedCanvasItem writes one canvas message item into the named tenant schema
-// and returns its integer id and its uuid. Raw SQL rather than CreateCanvas: the
+// and returns its id, typed and as text. Raw SQL rather than CreateCanvas: the
 // point here is the SHAPE of the id, and CreateCanvas would drag its text-split
 // behaviour into a test about scoping.
-func seedCanvasItem(t *testing.T, pool *pgxpool.Pool, schemaName, canvasName string) (int, string) {
+func seedCanvasItem(t *testing.T, pool *pgxpool.Pool, schemaName, canvasName string) (objectids.ObjectID, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var participantID, groupID, itemID int
+	var participantID objectids.ParticipantID
+	var groupID objectids.MessageID
+	var itemID objectids.ObjectID
 	var conversationID objectids.ConversationID
 	var itemUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`, canvasName).Scan(&conversationID); err != nil {
+VALUES (gen_random_uuid(), $1, TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, canvasName).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+INSERT INTO `+schemaName+`.chat_participants (id, entity_name, entity_meta)
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`,
 		participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO `+schemaName+`.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'canvas_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, groupID).Scan(&itemID, &itemUUID); err != nil {
+RETURNING id, id::text`, groupID).Scan(&itemID, &itemUUID); err != nil {
 		t.Fatalf("insert canvas item into %s: %v", schemaName, err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -73,32 +71,34 @@ VALUES ($1, $2, 'code')`, itemID, canvasName); err != nil {
 
 // seedTextItem writes a NON-canvas item, so the item_type filter has something
 // to refuse.
-func seedTextItem(t *testing.T, pool *pgxpool.Pool, schemaName string) int {
+func seedTextItem(t *testing.T, pool *pgxpool.Pool, schemaName string) objectids.ObjectID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var participantID, groupID, itemID int
+	var participantID objectids.ParticipantID
+	var groupID objectids.MessageID
+	var itemID objectids.ObjectID
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), 'text only', TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
+VALUES (gen_random_uuid(), 'text only', TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+INSERT INTO `+schemaName+`.chat_participants (id, entity_name, entity_meta)
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`,
 		participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO `+schemaName+`.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`, groupID).Scan(&itemID); err != nil {
 		t.Fatalf("insert text item: %v", err)
 	}
@@ -122,19 +122,10 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	firstID, firstUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000001", "project one canvas")
-	secondID, secondUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000002", "project two canvas")
+	_, firstUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000001", "project one canvas")
+	_, secondUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000002", "project two canvas")
 
-	// The premise. If the sequences ever stopped being per-schema this test
-	// would silently stop discriminating, so it is asserted rather than assumed.
-	if firstID != secondID {
-		t.Fatalf("canvas ids are %d and %d; this test needs the SAME id in both tenants to mean anything", firstID, secondID)
-	}
-	if firstUUID == secondUUID {
-		t.Fatal("the two seeded canvases share a uuid; the fixture is wrong")
-	}
-
-	gotFirst, groupFirst, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", strconv.Itoa(firstID))
+	gotFirst, groupFirst, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", firstUUID)
 	if err != nil {
 		t.Fatalf("resolve project 1's canvas: %v", err)
 	}
@@ -145,7 +136,7 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 		t.Fatal("no message group uuid came back; the reference event carries one and the SPA matches on it")
 	}
 
-	gotSecond, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000002", strconv.Itoa(secondID))
+	gotSecond, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000002", secondUUID)
 	if err != nil {
 		t.Fatalf("resolve project 2's canvas: %v", err)
 	}
@@ -153,13 +144,8 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 		t.Fatalf("project 2 resolved %q, want %q", gotSecond, secondUUID)
 	}
 
-	// THE ONE THAT MATTERS. The same id, resolved in two projects, must be two
-	// different canvases — never one shared room.
-	if gotFirst == gotSecond {
-		t.Fatalf("canvas id %d resolved to the same uuid in both projects (%q); the id was not scoped to the schema", firstID, gotFirst)
-	}
-
-	// And a uuid belonging to the other tenant does not resolve here at all.
+	// THE ONE THAT MATTERS. The id of the other tenant's canvas does not
+	// resolve here at all.
 	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", secondUUID); !isNotFound(err) {
 		t.Fatalf("resolving project 2's canvas uuid inside project 1 returned %v, want 404", err)
 	}
@@ -173,16 +159,20 @@ func TestResolveCanvasRefusesNonCanvasAndUnknownIDs(t *testing.T) {
 
 	textID := seedTextItem(t, pool, "p_00000000000000000000000000000001")
 
-	// chat_message_items holds text, tool-call and canvas items on one id
-	// sequence, so without the item_type filter a text item's id would resolve
+	// chat_message_items holds text, tool-call and canvas items in one
+	// table, so without the item_type filter a text item's id would resolve
 	// and presence would be announced for something that is not a canvas.
-	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", strconv.Itoa(textID)); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", textID.String()); !isNotFound(err) {
 		t.Fatalf("resolving a TEXT item as a canvas returned %v, want 404", err)
 	}
-	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "999999"); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000999999"); !isNotFound(err) {
 		t.Fatalf("resolving an unknown id returned %v, want 404", err)
 	}
-	// Neither an integer nor a uuid. This must be a 404, not the 500 that
+	// The old number of a canvas is not an id. It must be a 404 too.
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "1"); !isNotFound(err) {
+		t.Fatalf("resolving a number returned %v, want 404", err)
+	}
+	// Not a uuid. This must be a 404, not the 500 that
 	// PostgreSQL's "invalid input syntax for type uuid" would produce.
 	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "not-an-id"); !isNotFound(err) {
 		t.Fatalf("resolving a malformed id returned %v, want 404", err)

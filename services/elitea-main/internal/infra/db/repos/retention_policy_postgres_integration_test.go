@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 )
 
@@ -36,7 +37,7 @@ func TestRetentionClassSecuritySignal(t *testing.T) {
 	// A maximum below the 30-day floor is refused, and the row stays.
 	if _, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: ptrInt(29),
-	}, 1, nil); err == nil || !strings.Contains(err.Error(), "between 30 and 36500") {
+	}, objectids.UserIDFromTestNumber(1), nil); err == nil || !strings.Contains(err.Error(), "between 30 and 36500") {
 		t.Fatalf("a 29-day maximum = %v, want the floor refusal", err)
 	}
 	if again, err := store.PlatformPolicy(ctx, retention.ClassSecuritySignal); err != nil || again.MaxAgeDays == nil || *again.MaxAgeDays != 400 {
@@ -46,11 +47,11 @@ func TestRetentionClassSecuritySignal(t *testing.T) {
 	// A maximum saves, and so does keep forever.
 	saved, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: ptrInt(90),
-	}, 1, nil)
-	if err != nil || saved.UpdatedBy == nil || *saved.UpdatedBy != 1 || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 90 {
+	}, objectids.UserIDFromTestNumber(1), nil)
+	if err != nil || saved.UpdatedBy == nil || *saved.UpdatedBy != objectids.UserIDFromTestNumber(1) || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 90 {
 		t.Fatalf("save 90 days = %+v, %v", saved, err)
 	}
-	saved, err = store.SetPlatformPolicy(ctx, retention.Policy{Class: retention.ClassSecuritySignal, MinAgeDays: 30}, 1, nil)
+	saved, err = store.SetPlatformPolicy(ctx, retention.Policy{Class: retention.ClassSecuritySignal, MinAgeDays: 30}, objectids.UserIDFromTestNumber(1), nil)
 	if err != nil || saved.MaxAgeDays != nil {
 		t.Fatalf("save keep forever = %+v, %v", saved, err)
 	}
@@ -95,7 +96,7 @@ func TestRetentionRequestLogBelowSignalStreamWindowIsRefused(t *testing.T) {
 
 	_, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: ptrInt(2),
-	}, 1, check)
+	}, objectids.UserIDFromTestNumber(1), check)
 	if !errors.Is(err, retention.ErrBelowSignalStreamWindow) ||
 		!strings.Contains(err.Error(), retention.SignalStreamName) || !strings.Contains(err.Error(), retention.SignalStreamRetentionValue) {
 		t.Fatalf("2 days under a 3-day window = %v, want the refusal naming the stream and the value", err)
@@ -107,7 +108,7 @@ func TestRetentionRequestLogBelowSignalStreamWindowIsRefused(t *testing.T) {
 
 	saved, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: ptrInt(3),
-	}, 1, check)
+	}, objectids.UserIDFromTestNumber(1), check)
 	if err != nil || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 3 {
 		t.Fatalf("3 days under a 3-day window = %+v, %v; want stored", saved, err)
 	}

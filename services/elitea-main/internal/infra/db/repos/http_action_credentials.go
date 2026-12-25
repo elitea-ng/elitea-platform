@@ -69,7 +69,7 @@ type HTTPActionCredentials struct {
 
 type httpTokenKey struct {
 	project  objectids.ProjectID
-	config   int32
+	config   objectids.ConfigurationID
 	revision string
 }
 
@@ -100,12 +100,12 @@ type httpConfiguration struct {
 // executing actor and the rule's last writer), and its revision is derived
 // from identity, last write and data. It runs on the caller's transaction so
 // Begin orders it against concurrent changes.
-func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy int64, configurationID int32, lock bool) (httpConfiguration, error) {
+func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy objectids.UserID, configurationID objectids.ConfigurationID, lock bool) (httpConfiguration, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
+	if !ok || !projectID.Valid() || !actorID.Valid() || !configurationID.Valid() {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
-	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, projectID.String())
+	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: actorID.String()}, auth.PermissionModeDefault, projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
@@ -122,36 +122,34 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 	if result.UserID != actorID || !permitted {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
-	// The schema name is built from Main's own integer project id, never from
+	// The schema name is built from Main's own project id, never from
 	// request input; identifiers cannot be parameters.
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
-	statement := `SELECT id,uuid::text,type,data::text,shared,author_id,COALESCE(updated_at,created_at)::text FROM ` + table + ` WHERE id=$1 AND project_id=$2`
+	statement := `SELECT type,data::text,shared,author_id,COALESCE(updated_at,created_at)::text FROM ` + table + ` WHERE id=$1 AND project_id=$2`
 	if lock {
 		statement += " FOR SHARE"
 	}
 	var (
-		id        int32
-		uuid      string
 		kind      string
 		data      string
 		shared    bool
-		author    *int64
+		author    *objectids.UserID
 		writtenAt string
 	)
-	err = tx.QueryRow(ctx, statement, configurationID, projectID).Scan(&id, &uuid, &kind, &data, &shared, &author, &writtenAt)
+	err = tx.QueryRow(ctx, statement, configurationID, projectID).Scan(&kind, &data, &shared, &author, &writtenAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
 	if err != nil {
 		return httpConfiguration{}, app.ErrUnavailable
 	}
-	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy > 0 && *author == ruleUpdatedBy
+	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy.Valid() && *author == ruleUpdatedBy
 	if kind != "openapi" || (!shared && author != nil && !privateAllowed) || len(data) > maxHTTPConfigurationData {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
 	h := sha256.New()
 	h.Write([]byte("elitea.http.credential-revision.v1\x00"))
-	for _, part := range []string{strconv.FormatInt(int64(id), 10), uuid, writtenAt, app.Digest([]byte(data))} {
+	for _, part := range []string{configurationID.String(), writtenAt, app.Digest([]byte(data))} {
 		var size [8]byte
 		binary.BigEndian.PutUint64(size[:], uint64(len(part)))
 		h.Write(size[:])
@@ -161,7 +159,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 }
 
 // Resolve returns the auth headers of the configuration for this admission.
-func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admission, configurationID int32) (app.Credential, error) {
+func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admission, configurationID objectids.ConfigurationID) (app.Credential, error) {
 	var configuration httpConfiguration
 	err := c.store.WithinTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		var err error
@@ -200,7 +198,7 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	return app.Credential{Headers: headers, Revision: configuration.revision}, nil
 }
 
-func (c *HTTPActionCredentials) headers(ctx context.Context, admitted app.Admission, configurationID int32, revision string, fields map[string]string) (http.Header, error) {
+func (c *HTTPActionCredentials) headers(ctx context.Context, admitted app.Admission, configurationID objectids.ConfigurationID, revision string, fields map[string]string) (http.Header, error) {
 	headers := http.Header{}
 	switch {
 	case fields["oauth_discovery_endpoint"] != "":

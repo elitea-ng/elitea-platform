@@ -44,6 +44,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { MAPPING_SQL, afterSql, beforeSql, kindProblems, kindSummary, parseAfter, parseBefore, parseMapping } from "./guid-kind-check.mjs";
+import { readKindTable } from "./guid-kinds.mjs";
 import { agentStateSql, expectedCounts, normalize, projectsSql, seedSql } from "./guid-switch-seed.mjs";
 import { FACTS, GUID_SQL, IDS, contentSql, engineGuidMigration, engineHistory, expectedAfter, factDifferences, idProblems, readFacts } from "./guid-upgrade-content.mjs";
 
@@ -198,6 +200,8 @@ export async function main(env = process.env) {
   let before;
   let beforeAgent;
   let contentBefore;
+  let kindsBefore;
+  const kinds = readKindTable();
   const readContent = (questions) => readFacts((sql) => psql(url("app"), { sql }), questions);
 
   await step("database of the older release", () => {
@@ -227,6 +231,7 @@ export async function main(env = process.env) {
     check("the content (a wiki, a graph, the refresh state) is in the older database", Object.values(contentBefore).every((v) => v !== ""), JSON.stringify(contentBefore));
     before = fingerprint(url("app"));
     beforeAgent = fingerprint(url("agent"));
+    kindsBefore = parseBefore(psql(url("app"), { sql: beforeSql(kinds) }));
     const want = expectedCounts(size);
     check("the seed wrote the rows it should", before.counts["centry.project"] === want.projects, `projects ${before.counts["centry.project"]}`);
     check("the older database has numbers (schema p_1) and no GUID tables", psql(url("app"), { sql: `SELECT (to_regnamespace('p_1') IS NOT NULL) AND (to_regnamespace('elitea_switch') IS NULL)` }) === "t", "");
@@ -286,6 +291,10 @@ export async function main(env = process.env) {
     const q = (sql) => psql(url("app"), { sql });
     check("every project schema has the name of its GUID, and no number is left", Number(q(`SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'`)) === 0 && Number(q(`SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$'`)) === want.projects, "");
     check("the mapping of old numbers is a table", q(`SELECT to_regclass('elitea_audit.guid_number_map') IS NOT NULL`) === "t", "");
+    // Every kind of kindTable: seeded, the same rows, uuid ids, no nil GUID, the old number in seq where it is kept, all rows in the mapping table.
+    const found = kindProblems(kinds, { before: kindsBefore, after: parseAfter(q(afterSql(kinds))), mapping: parseMapping(q(MAPPING_SQL)), requireRows: true });
+    check("every kind of kindTable was seeded, kept its rows, has uuid ids and no nil GUID, keeps its number in seq where it should, and has all its rows in the mapping table", found.problems.length === 0, found.problems.slice(0, 4).join("; "));
+    report.notes.push(`Kinds: ${kindSummary(kinds, kindsBefore, found.notChecked)}.`);
     check("the finished marker of the conversion is there", q(`SELECT count(*) > 0 FROM elitea_switch.progress WHERE step = 'cleanup'`) === "t", "");
     const projects = Number(q(`SELECT count(*) FROM centry.project`));
     check("no project was lost", projects === want.projects, `${projects} projects, want ${want.projects}`);

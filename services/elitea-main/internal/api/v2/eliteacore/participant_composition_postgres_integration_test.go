@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -35,7 +34,7 @@ func seedComposedVersion(t *testing.T, pool *pgxpool.Pool, name string) composed
 	if err := pool.QueryRow(context.Background(), `
 WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
-SELECT id, 'latest', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
+SELECT id, 'latest', 'draft', '00000000-0000-0000-0000-000000000001', 'work', 'agent', now() AT TIME ZONE 'UTC' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
 		t.Fatalf("seed %s: %v", name, err)
 	}
 	return saved
@@ -47,7 +46,7 @@ func attachForTest(t *testing.T, pool *pgxpool.Pool, parent, child composedVersi
 	if _, err := pool.Exec(context.Background(), `
 WITH tool AS (
   INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-  VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text), '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+  VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text), '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
   RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 SELECT $4, 'agent', tool.id, $5, now() AT TIME ZONE 'UTC' FROM tool`, name, child.app, child.version, parent.version, parent.app); err != nil {
@@ -129,13 +128,13 @@ func TestSwitchingAParticipantToAVersionThatClosesACycleIsRefused(t *testing.T) 
 	// agent is not a cycle: cycles are per version.)
 	var cyclic composedVersion
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
-		VALUES ($1, 'v2', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
+		VALUES ($1, 'v2', 'draft', '00000000-0000-0000-0000-000000000001', 'work', 'agent', now() AT TIME ZONE 'UTC') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
 		t.Fatal(err)
 	}
 	helper := seedComposedVersion(t, pool, "Helper")
 	attachForTest(t, pool, cyclic, helper, "Helper")
 	attachForTest(t, pool, helper, cyclic, "Child")
-	participant := strconv.Itoa(ids[0])
+	participant := ids[0].String()
 	err = repo.UpdateEntitySettings(ctx, projectOf(1).String(), conversation, participant, map[string]any{"version_id": cyclic.version.String()})
 	expectCompositionRefusal(t, err)
 	var stored string
@@ -156,7 +155,7 @@ func seedCompositionConversation(t *testing.T, pool *pgxpool.Pool) string {
 	var conversation string
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'composition', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&conversation); err != nil {
+VALUES (gen_random_uuid(), 'composition', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&conversation); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	return conversation
@@ -243,7 +242,7 @@ func TestTheParticipantReadJudgesParticipantsTogetherAndOnlyInTheirOwnProject(t 
 	// as the catalogue project is not provisioned in this harness.
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'project_id', $4::text), '{"name": "Catalogue"}'::json)
   RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

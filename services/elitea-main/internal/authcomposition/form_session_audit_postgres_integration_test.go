@@ -76,7 +76,7 @@ func TestAFormSignInAndSignOutAreEachOneSessionEvent(t *testing.T) {
 		rows, err := pool.Query(ctx, `
 			SELECT e.action, e.entity_name
 			FROM centry.audit_events AS e
-			JOIN auth_core__user AS u ON u.id = e.user_id
+			JOIN auth_core__user AS u ON u.id = e.user_guid
 			WHERE e.event_type = 'session' AND u.email = 'admin@example.test'
 			ORDER BY e.id`)
 		if err != nil {

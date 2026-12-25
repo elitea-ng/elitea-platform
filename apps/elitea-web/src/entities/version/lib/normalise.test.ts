@@ -130,7 +130,7 @@ describe('normaliseVersion', () => {
     it('renames the entity_tool_mapping row shape', () => {
       const result = normaliseVersion({
         ...minimalWire,
-        tools: [{ id: 1, tool_id: '00000099-0000-4000-8001-000000000000', entity_type: 'toolkit', selected_tools: { a: 1 } }],
+        tools: [{ id: '00000099-0000-4000-8001-000000000000', tool_id: '00000099-0000-4000-8001-000000000000', entity_type: 'toolkit', selected_tools: { a: 1 } }],
       });
       expect(result.tools).toEqual([{ id: 1, toolId: '00000099-0000-4000-8001-000000000000', entityType: 'toolkit', selectedTools: { a: 1 } }]);
     });
@@ -138,10 +138,10 @@ describe('normaliseVersion', () => {
     it('renames the application_tools row shape', () => {
       const result = normaliseVersion({
         ...minimalWire,
-        tools: [{ id: 2, name: 'search', type: 'function', settings: { key: 'v' }, author_id: 'u1', project_id: '00000003-0000-4000-8001-000000000000' }],
+        tools: [{ id: '00000002-0000-4000-8001-000000000000', name: 'search', type: 'function', settings: { key: 'v' }, author_id: 'u1', project_id: '00000003-0000-4000-8001-000000000000' }],
       });
       expect(result.tools).toEqual([
-        { id: 2, name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: '00000003-0000-4000-8001-000000000000' },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: '00000003-0000-4000-8001-000000000000' },
       ]);
     });
 
@@ -203,8 +203,8 @@ describe('normaliseVersionSummaries', () => {
   };
 
   it('maps every entry in order', () => {
-    const second: ApplicationVersionSummary = { ...wire, id: '2', name: 'v2' };
-    expect(normaliseVersionSummaries([wire, second]).map((v) => v.id)).toEqual(['1', '2']);
+    const second: ApplicationVersionSummary = { ...wire, id: '00000002-0000-4000-8001-000000000000', name: 'v2' };
+    expect(normaliseVersionSummaries([wire, second]).map((v) => v.id)).toEqual(['1', '00000002-0000-4000-8001-000000000000']);
   });
 
   it('returns an empty array for an empty input', () => {

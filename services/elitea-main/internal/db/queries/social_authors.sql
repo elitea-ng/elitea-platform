@@ -14,4 +14,4 @@ LEFT JOIN centry.social_users AS social_user
 WHERE assignment.project_id = sqlc.arg(project_id)
   AND user_account.email IS DISTINCT FROM
       ('system_user_' || sqlc.arg(project_id)::uuid::text || '@centry.user')
-ORDER BY user_account.id;
+ORDER BY user_account.email, user_account.id;

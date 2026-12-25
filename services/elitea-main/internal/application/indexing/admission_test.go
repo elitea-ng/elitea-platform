@@ -149,7 +149,7 @@ func TestAdmissionServiceBuildsIndexJobAndPreservesCurrentIdentity(t *testing.T)
 			TenantID:            "tenant-1",
 			ResourceProjectID:   "1",
 			ProjectionProjectID: "1",
-			ActorID:             "7",
+			ActorID:             "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey:  "index-request-1",
 		CorrelationID:   "message-1",

@@ -31,7 +31,7 @@ func TestTheAssemblerReachesTheHandlerFromMetadataOnly(t *testing.T) {
 	call := func(assembler string, headAssembler string, tamper string) seenCall {
 		seen = seenCall{}
 		signed := http.Header{}
-		llmproxy.SignIdentityHeadersWithAssembler(signed, secret, "7", "3", "", "exec-1", assembler)
+		llmproxy.SignIdentityHeadersWithAssembler(signed, secret, "7", "00000000-0000-0000-0000-000000000003", "", "exec-1", assembler)
 		pairs := []string{}
 		for name, values := range signed {
 			for _, value := range values {

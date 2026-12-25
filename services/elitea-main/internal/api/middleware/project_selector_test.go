@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,7 +48,7 @@ func selectorRequest(header, value string) *http.Request {
 	if header != "" {
 		req.Header.Set(header, value)
 	}
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: "Regular User", AuthType: "token"}
 	return withTokenProvenance(req, user)
 }
 
@@ -125,7 +124,7 @@ func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
+	if got := queries.calls[0]; got.ProjectID != teamProject || *got.UserID != (objectids.UserIDFromTestNumber(42)) {
 		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
@@ -150,7 +149,7 @@ func TestProjectSelector_NonMemberFallsBackSilently(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
+	if got := queries.calls[0]; got.ProjectID != teamProject || *got.UserID != (objectids.UserIDFromTestNumber(42)) {
 		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
@@ -414,7 +413,7 @@ func TestProjectSelector_TokenScopedCallerCannotMoveSpend(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	req.Header.Set(HeaderProjectSelector, teamProject.String())
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: systemProjectUserName(personalProject), AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: systemProjectUserName(personalProject), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
@@ -442,7 +441,7 @@ func TestProjectSelector_UnresolvedOwnerIsIgnored(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	req.Header.Set(HeaderProjectSelector, teamProject.String())
 	// TokenID set, UserID empty: the owner was never resolved.
-	user := auth.User{ID: "900", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(900).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: "Regular User", AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
@@ -494,13 +493,13 @@ func TestIsProjectMember_OutOfRangeUserRefuses(t *testing.T) {
 	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 	checker := NewProjectMembershipWith(queries)
 
-	for _, userID := range []int64{0, -1, math.MaxInt32 + 1} {
+	for _, userID := range []objectids.UserID{{}} {
 		member, err := checker.IsProjectMember(context.Background(), userID, teamProject)
 		if err != nil {
-			t.Fatalf("user %d: err = %v, want nil", userID, err)
+			t.Fatalf("user %s: err = %v, want nil", userID, err)
 		}
 		if member {
-			t.Errorf("user %d was admitted as a member", userID)
+			t.Errorf("user %s was admitted as a member", userID)
 		}
 	}
 	if len(queries.calls) != 0 {

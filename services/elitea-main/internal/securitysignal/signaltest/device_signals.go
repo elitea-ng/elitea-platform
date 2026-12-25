@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -62,7 +63,7 @@ func DeviceToolCalls(m Markers) map[string]map[string]any {
 
 func triggerDesktopDevice(ctx context.Context, env Env) ([]string, error) {
 	commit := localturn.DeviceCommit{
-		ProjectID: Project, ActorUserID: 1, ExecutionID: "exec-desktop-device",
+		ProjectID: Project, ActorUserID: objectids.UserIDFromTestNumber(1), ExecutionID: "exec-desktop-device",
 		SignalContract: localturn.SignalContractOutcomeKinds,
 	}
 	for _, key := range []string{"run-secure", "run-app", "run-browser", "run-shell"} {

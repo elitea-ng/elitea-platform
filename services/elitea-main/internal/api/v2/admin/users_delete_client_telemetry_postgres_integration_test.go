@@ -14,25 +14,26 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-func seedClientReports(t *testing.T, window *repos.ClientTelemetryRecent, userID, n int) {
+func seedClientReports(t *testing.T, window *repos.ClientTelemetryRecent, userID objectids.UserID, n int) {
 	t.Helper()
 	for range n {
 		if _, err := window.Insert(context.Background(), repos.ClientTelemetryRecentEntry{
 			ReceivedAt: time.Now(), ClientKind: "web", AppVersion: "1.0.0", Platform: "web",
-			ErrorClass: "TypeError", Message: "x is undefined", UserID: int64(userID),
+			ErrorClass: "TypeError", Message: "x is undefined", UserID: userID,
 		}); err != nil {
 			t.Fatalf("seed a report: %v", err)
 		}
 	}
 }
 
-func clientReportsOf(t *testing.T, pool *pgxpool.Pool, userID int) int {
+func clientReportsOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),
@@ -53,7 +54,7 @@ func TestAuthUsersDeleteClearsThePersonsClientTelemetryWindow(t *testing.T) {
 	seedClientReports(t, window, third, 1)
 
 	eraser := securitysignal.NewEraser(securitysignal.ErasureConfig{Telemetry: window})
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": victim}}}
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())

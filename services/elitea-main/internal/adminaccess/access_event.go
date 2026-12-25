@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -53,7 +54,7 @@ type AccessEvent struct {
 	PrincipalRef string
 	// SubjectUserID is the user whose access changed; 0 for a role-set
 	// change.
-	SubjectUserID int64
+	SubjectUserID objectids.UserID
 	// Role is the role the change is about.
 	Role string
 	// Before and After are a role's permission sets (a reset), recorded as
@@ -112,8 +113,8 @@ func AppendAccessEvent(ctx context.Context, tx pgx.Tx, source string, event Acce
 	if event.Action == AccessActionDeprovisionRefused {
 		securityEvent.Effect = securityaudit.EffectDeny
 	}
-	if event.SubjectUserID > 0 {
-		securityEvent.ResourceType, securityEvent.ResourceID = "user", strconv.FormatInt(event.SubjectUserID, 10)
+	if event.SubjectUserID.Valid() {
+		securityEvent.ResourceType, securityEvent.ResourceID = "user", event.SubjectUserID.String()
 	} else if event.Role != "" && securityaudit.AcceptsString(event.Role) {
 		securityEvent.ResourceType, securityEvent.ResourceID = "role", event.Role
 	}

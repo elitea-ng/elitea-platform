@@ -51,7 +51,7 @@ type closedWindow struct {
 	summaryID *int64
 }
 
-func windowClosure(t *testing.T, pool *pgxpool.Pool, id int64) closedWindow {
+func windowClosure(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) closedWindow {
 	t.Helper()
 	var w closedWindow
 	if err := pool.QueryRow(context.Background(), `
@@ -141,7 +141,7 @@ func TestSweeperHundredEqualSignalsGiveOneSummary(t *testing.T) {
 	// A late signal for the closed window (a replica whose clock lags) is
 	// its own ledger row.
 	clock.Set(floodStart.Add(time.Second))
-	if _, o := mustIngest(t, pool, ing, equalInput(500)); o.Coalesced || o.WindowID != 0 {
+	if _, o := mustIngest(t, pool, ing, equalInput(500)); o.Coalesced || o.WindowID.Valid() {
 		t.Fatalf("late signal: %+v, want a standalone row", o)
 	}
 }
@@ -231,12 +231,12 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 	clock := newTestClock(floodStart)
 	ing := coalescingIngester(t, clock, nil)
 	const windows = 12
-	ids := map[int64]bool{}
+	ids := map[objectids.ObjectID]bool{}
 	for w := range windows {
 		for k := range 3 {
 			in := equalInput(w*10 + k)
 			// Another person, so another dedup key and window.
-			in.Actor.UserID = int64(100 + w)
+			in.Actor.UserID = objectids.UserIDFromTestNumber(uint64(100 + w))
 			_, out := mustIngest(t, pool, ing, in)
 			ids[out.WindowID] = true
 		}
@@ -395,11 +395,11 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	pool := newLedgerPool(t, 8)
 	clock := newTestClock(floodStart)
 	ing := coalescingIngester(t, clock, nil)
-	var windows []int64
+	var windows []objectids.ObjectID
 	for w := range 2 {
 		for k := range 2 {
 			in := equalInput(w*10 + k)
-			in.Actor.UserID = int64(200 + w)
+			in.Actor.UserID = objectids.UserIDFromTestNumber(uint64(200 + w))
 			_, out := mustIngest(t, pool, ing, in)
 			if k == 0 {
 				windows = append(windows, out.WindowID)
@@ -419,11 +419,15 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	if res := mustSweep(t, s); res.Summarized != 1 {
 		t.Fatalf("second sweep: %+v, want the window behind the failed one", res)
 	}
-	if w := windowClosure(t, pool, windows[1]); !w.closed || w.summaryID == nil {
-		t.Fatalf("the newer window: %+v", w)
+	// The windows end at one time and their ids are GUIDs, so either may be first.
+	closed := 0
+	for _, id := range windows {
+		if w := windowClosure(t, pool, id); w.closed && w.summaryID != nil {
+			closed++
+		}
 	}
-	if w := windowClosure(t, pool, windows[0]); w.closed {
-		t.Fatal("the failed window closed inside its backoff")
+	if closed != 1 {
+		t.Fatalf("%d windows closed, want 1: the failed one waits for its backoff", closed)
 	}
 }
 
@@ -497,7 +501,7 @@ func TestSweeperWithholdsAPersonPendingErasure(t *testing.T) {
 	mustIngest(t, pool, ing, equalInput(0))
 	_, out := mustIngest(t, pool, ing, equalInput(1))
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 11`); err != nil {
+		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatal(err)
 	}
 	clock.Set(windowEnd.Add(DefaultSweepGrace))

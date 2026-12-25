@@ -36,17 +36,17 @@ type fakeLiveStore struct {
 	previous *float64
 	ends     []RunEnd
 	// finishErr makes the finish of a run id fail.
-	finishErr map[int64]error
+	finishErr map[objectids.ObjectID]error
 }
 
-func (s *fakeLiveStore) StartLive(_ context.Context, r NewLiveRun) (LiveRow, error) {
+func (s *fakeLiveStore) StartLive(_ context.Context, r NewLiveRun) (objectids.ObjectID, error) {
 	if s.inFlight {
-		return LiveRow{}, ErrRunInProgress
+		return objectids.ObjectID{}, ErrRunInProgress
 	}
 	s.rows = append(s.rows, r)
-	return LiveRow{ID: int64(len(s.rows)), UUID: "uuid-1"}, nil
+	return objectids.ObjectIDFromTestNumber(uint64(len(s.rows))), nil
 }
-func (s *fakeLiveStore) Link(_ context.Context, _ objectids.ProjectID, _ int64, e string) error {
+func (s *fakeLiveStore) Link(_ context.Context, _ objectids.ProjectID, _ objectids.ObjectID, e string) error {
 	s.linked = append(s.linked, e)
 	return nil
 }
@@ -56,7 +56,7 @@ func (s *fakeLiveStore) Pending(context.Context, objectids.ProjectID) ([]Pending
 func (s *fakeLiveStore) PreviousHeadline(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*float64, error) {
 	return s.previous, nil
 }
-func (s *fakeLiveStore) FinishRun(_ context.Context, _ objectids.ProjectID, id int64, end RunEnd) error {
+func (s *fakeLiveStore) FinishRun(_ context.Context, _ objectids.ProjectID, id objectids.ObjectID, end RunEnd) error {
 	if err := s.finishErr[id]; err != nil {
 		return err
 	}
@@ -89,8 +89,8 @@ func TestALiveRunStartsAnOrdinaryEvaluationRunLinkedToAMonitoringRun(t *testing.
 	if len(store.rows) != 1 || store.rows[0].Fallback != "live" || store.rows[0].Reason != ReasonConsentMissing || store.rows[0].Mode != ModeHybrid {
 		t.Fatalf("rows = %+v", store.rows)
 	}
-	if len(evals.started) != 1 || evals.started[0].UUID != "uuid-1" || evals.started[0].DatasetID != "12" ||
-		evals.started[0].Actor != 7 || strings.Join(evals.started[0].DimensionIDs, ",") != "1" {
+	if len(evals.started) != 1 || evals.started[0].EvalRunID != objectids.ObjectIDFromTestNumber(1) || evals.started[0].DatasetID != "12" ||
+		evals.started[0].Actor != objectids.UserIDFromTestNumber(7) || strings.Join(evals.started[0].DimensionIDs, ",") != objectids.ObjectIDFromTestNumber(1).String() {
 		t.Fatalf("evaluation start = %+v", evals.started)
 	}
 	if len(store.linked) != 1 || store.linked[0] != "55" {
@@ -141,20 +141,20 @@ func TestALiveRunIsSettledWithTheStatusRule(t *testing.T) {
 	prev := 90.0
 	cases := []struct {
 		name     string
-		means    map[int64]float64
+		means    map[objectids.ObjectID]float64
 		previous *float64
 		outcome  string
 		status   string
 	}{
-		{"failed", map[int64]float64{1: 60}, nil, OutcomeFailed, RunFinished},
-		{"passed", map[int64]float64{1: 80}, nil, OutcomePassed, RunFinished},
-		{"warning", map[int64]float64{1: 78}, &prev, OutcomeWarning, RunFinished},
-		{"unscored", map[int64]float64{9: 80}, nil, "", RunErrored},
+		{"failed", map[objectids.ObjectID]float64{objectids.ObjectIDFromTestNumber(1): 60}, nil, OutcomeFailed, RunFinished},
+		{"passed", map[objectids.ObjectID]float64{objectids.ObjectIDFromTestNumber(1): 80}, nil, OutcomePassed, RunFinished},
+		{"warning", map[objectids.ObjectID]float64{objectids.ObjectIDFromTestNumber(1): 78}, &prev, OutcomeWarning, RunFinished},
+		{"unscored", map[objectids.ObjectID]float64{objectids.ObjectIDFromTestNumber(9): 80}, nil, "", RunErrored},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			live, store, evals, _ := newLive(t)
-			store.pending = []PendingLive{{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow}}
+			store.pending = []PendingLive{{ID: objectids.ObjectIDFromTestNumber(4), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow}}
 			store.previous = c.previous
 			evals.outcome = EvalOutcome{Terminal: true, Means: c.means}
 			if _, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil {
@@ -169,7 +169,7 @@ func TestALiveRunIsSettledWithTheStatusRule(t *testing.T) {
 
 func TestALiveRunThatIsNotOverIsLeftAloneUntilItTimesOut(t *testing.T) {
 	live, store, evals, _ := newLive(t)
-	store.pending = []PendingLive{{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow.Add(-time.Hour)}}
+	store.pending = []PendingLive{{ID: objectids.ObjectIDFromTestNumber(4), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow.Add(-time.Hour)}}
 	if n, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || n != 0 || len(store.ends) != 0 {
 		t.Fatalf("settled %d err = %v", n, err)
 	}
@@ -191,11 +191,11 @@ func TestALiveRunThatIsNotOverIsLeftAloneUntilItTimesOut(t *testing.T) {
 func TestASettleThatLostTheRaceGoesOnAndAFailedPlanReadIsRetried(t *testing.T) {
 	live, store, evals, planner := newLive(t)
 	store.pending = []PendingLive{
-		{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow},
-		{ID: 5, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "56", StartedAt: testNow},
+		{ID: objectids.ObjectIDFromTestNumber(4), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow},
+		{ID: objectids.ObjectIDFromTestNumber(5), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "56", StartedAt: testNow},
 	}
-	evals.outcome = EvalOutcome{Terminal: true, Means: map[int64]float64{1: 80}}
-	store.finishErr = map[int64]error{4: ErrRunNotRunning}
+	evals.outcome = EvalOutcome{Terminal: true, Means: map[objectids.ObjectID]float64{objectids.ObjectIDFromTestNumber(1): 80}}
+	store.finishErr = map[objectids.ObjectID]error{objectids.ObjectIDFromTestNumber(4): ErrRunNotRunning}
 	n, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || n != 1 || len(store.ends) != 1 {
 		t.Fatalf("settled %d err = %v ends = %+v", n, err, store.ends)

@@ -21,7 +21,7 @@ var (
 // storage target.
 type DeleteRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ToolkitID   objectids.ToolkitID
 	IndexMetaID string
 }

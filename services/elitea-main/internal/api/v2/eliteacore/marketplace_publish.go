@@ -38,7 +38,7 @@ func (h *Handler) recordListing(ctx context.Context, tx pgx.Tx, p publishWrite, 
 	if twin.VersionID.IsZero() {
 		entityID, catalogueVersionID = objectids.ObjectID(p.appID), objectids.ObjectID(cloneID)
 	}
-	var publisher int64
+	var publisher objectids.UserID
 	if p.hasPublisher {
 		publisher = p.publishedBy
 	}

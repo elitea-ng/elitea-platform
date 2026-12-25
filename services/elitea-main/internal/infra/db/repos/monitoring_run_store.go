@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -88,7 +87,7 @@ func (m *MonitoringRunStore) PreviousHeadline(ctx context.Context, projectID obj
 	var score *float64
 	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT headline_score FROM %s.monitoring_runs
 WHERE application_id = $1 AND mode = $2 AND status = 'finished' AND headline_score IS NOT NULL
-ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
+ORDER BY seq DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return nil, nil
 	}
@@ -105,7 +104,7 @@ func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID objectids.Pr
 	}
 	var last agentmonitoring.LastRun
 	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid), started_at FROM %s.monitoring_runs
-WHERE application_id = $1 AND mode = $2 ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&last.ID, &last.VersionID, &last.StartedAt)
+WHERE application_id = $1 AND mode = $2 ORDER BY seq DESC LIMIT 1`, schema), applicationID, mode).Scan(&last.ID, &last.VersionID, &last.StartedAt)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return nil, nil
 	}
@@ -139,8 +138,9 @@ func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.N
 	}
 	if run.AfterRunID != nil {
 		var newer bool
-		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s.monitoring_runs
-WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %[1]s.monitoring_runs
+WHERE application_id = $1 AND mode = $2
+  AND seq > COALESCE((SELECT seen.seq FROM %[1]s.monitoring_runs AS seen WHERE seen.id = $3), 0))`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
 			return agentmonitoring.StartedRun{}, err
 		}
 		if newer {
@@ -161,14 +161,15 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 		return agentmonitoring.StartedRun{}, agentmonitoring.ErrDailyCap
 	}
 	reserved := min(run.Want, room)
-	var consent, actor *int64
-	if run.ConsentID > 0 {
+	var consent *objectids.ObjectID
+	var actor *objectids.UserID
+	if run.ConsentID.Valid() {
 		consent = &run.ConsentID
 	}
-	if run.Actor > 0 {
+	if run.Actor.Valid() {
 		actor = &run.Actor
 	}
-	var id int64
+	var id objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
                                 created_by, started_at, reserved_count)
@@ -211,7 +212,7 @@ func runNowGuard(ctx context.Context, q interface {
 }
 
 // AddResults records the masked results of a batch.
-func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID objectids.ProjectID, runID int64, results []agentmonitoring.TurnResult) error {
+func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, results []agentmonitoring.TurnResult) error {
 	if len(results) == 0 {
 		return nil
 	}
@@ -219,7 +220,7 @@ func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID objectids
 }
 
 // FinishRun records the end of a run.
-func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end agentmonitoring.RunEnd) error {
+func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, end agentmonitoring.RunEnd) error {
 	return m.runs.FinishRun(ctx, projectID.String(), runID, MonitoringRunEnd{
 		Status: end.Status, Counts: end.Counts, Judged: end.Judged, GuardrailHeld: end.Guardrail,
 		Headline: end.Headline, Outcome: end.Outcome, ErrorCode: end.ErrorCode, Reason: end.Reason,
@@ -262,61 +263,62 @@ var _ agentmonitoring.LiveStore = (*MonitoringRunStore)(nil)
 // run than the decision saw (the guard of StartRun). It takes nothing from the
 // day's cap: a Live run reads no chat and the judge's calls are the evaluation
 // run's.
-func (m *MonitoringRunStore) StartLive(ctx context.Context, run agentmonitoring.NewLiveRun) (agentmonitoring.LiveRow, error) {
+func (m *MonitoringRunStore) StartLive(ctx context.Context, run agentmonitoring.NewLiveRun) (objectids.ObjectID, error) {
 	schema, err := tenantschema.Quote(run.ProjectID.String())
 	if err != nil {
-		return agentmonitoring.LiveRow{}, err
+		return objectids.ObjectID{}, err
 	}
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
-		return agentmonitoring.LiveRow{}, err
+		return objectids.ObjectID{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := projectLock(ctx, tx, "monitoring_runs", run.ProjectID); err != nil {
-		return agentmonitoring.LiveRow{}, err
+		return objectids.ObjectID{}, err
 	}
 	if run.AfterRunID != nil {
 		var newer bool
-		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s.monitoring_runs
-WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
-			return agentmonitoring.LiveRow{}, err
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %[1]s.monitoring_runs
+WHERE application_id = $1 AND mode = $2
+  AND seq > COALESCE((SELECT seen.seq FROM %[1]s.monitoring_runs AS seen WHERE seen.id = $3), 0))`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
+			return objectids.ObjectID{}, err
 		}
 		if newer {
-			return agentmonitoring.LiveRow{}, agentmonitoring.ErrRunInProgress
+			return objectids.ObjectID{}, agentmonitoring.ErrRunInProgress
 		}
 	}
 	if run.Trigger == agentmonitoring.TriggerOnDemand {
 		if err := runNowGuard(ctx, tx, schema, run.ApplicationID); err != nil {
-			return agentmonitoring.LiveRow{}, err
+			return objectids.ObjectID{}, err
 		}
 	}
-	var actor *int64
-	if run.Actor > 0 {
+	var actor *objectids.UserID
+	if run.Actor.Valid() {
 		actor = &run.Actor
 	}
-	var row agentmonitoring.LiveRow
+	var id objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, fallback, reason, created_by, started_at)
 VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
-RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, run.Fallback, run.Reason, actor).Scan(&row.ID, &row.UUID)
+RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, run.Fallback, run.Reason, actor).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return agentmonitoring.LiveRow{}, agentmonitoring.ErrRunInProgress
+		return objectids.ObjectID{}, agentmonitoring.ErrRunInProgress
 	}
 	if err != nil {
-		return agentmonitoring.LiveRow{}, fmt.Errorf("monitoring runs: start the live run: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("monitoring runs: start the live run: %w", err)
 	}
-	return row, tx.Commit(ctx)
+	return id, tx.Commit(ctx)
 }
 
 // Link records the evaluation run a Live run started.
-func (m *MonitoringRunStore) Link(ctx context.Context, projectID objectids.ProjectID, runID int64, evalRunID string) error {
+func (m *MonitoringRunStore) Link(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, evalRunID string) error {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
-	id, err := strconv.ParseInt(evalRunID, 10, 64)
-	if err != nil || id <= 0 {
+	id, err := objectids.ParseObjectID(evalRunID)
+	if err != nil || id.IsZero() {
 		return fmt.Errorf("monitoring runs: %q is not an evaluation run id", evalRunID)
 	}
 	_, err = m.pool.Exec(ctx, fmt.Sprintf(`UPDATE %s.monitoring_runs SET live_eval_run_id = $2 WHERE id = $1 AND status = 'running'`, schema), runID, id)
@@ -335,7 +337,7 @@ func (m *MonitoringRunStore) Pending(ctx context.Context, projectID objectids.Pr
        COALESCE(live_eval_run_id::text, ''), COALESCE(started_at, created_at)
 FROM %s.monitoring_runs
 WHERE status = 'running' AND (mode = 'live' OR (mode = 'hybrid' AND fallback = 'live'))
-ORDER BY id`, schema))
+ORDER BY seq`, schema))
 	if err != nil {
 		if undefinedTable(err) {
 			return nil, nil

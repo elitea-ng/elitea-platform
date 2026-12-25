@@ -66,7 +66,7 @@ function bindingUrl(id: string): string {
  * this app does not actually have.
  */
 interface AdminScimGroupMember {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly user_name: string;
   readonly display_name?: string;
   readonly granted: boolean;

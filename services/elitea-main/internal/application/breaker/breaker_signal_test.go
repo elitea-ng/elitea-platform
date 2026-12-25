@@ -28,7 +28,7 @@ func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 	event := securityaudit.SecurityEvent{
 		ID: "0190a6c8-0000-7000-8000-000000000001", Type: securityaudit.TypeAgentBreaker,
 		Action:  securitysignal.BreakerTrippedAction,
-		Reasons: trip.AuditReasons(99), PrincipalRef: "system:agent_breaker",
+		Reasons: trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](99)), PrincipalRef: "system:agent_breaker",
 		ResourceType: "agent", ResourceID: trip.Key.ApplicationID.String(),
 		ExecutionID: trip.ExecutionID, ToolName: trip.ToolName,
 	}.InProject(uuid.UUID(trip.Key.ProjectID))
@@ -60,7 +60,7 @@ func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 	for _, rule := range []breaker.Rule{breaker.RuleErrorRate, breaker.RuleSpendPerHour, breaker.RuleRunsPerHour} {
 		other := trip
 		other.Rule, other.ToolName, other.ExecutionID = rule, "", ""
-		event.Reasons, event.ExecutionID, event.ToolName = other.AuditReasons(99), "", ""
+		event.Reasons, event.ExecutionID, event.ToolName = other.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](99)), "", ""
 		if got := securitysignal.DeriveBreakerSignals(event); len(got) != 1 || !contains(got[0].Labels, "rule:"+string(rule)) {
 			t.Errorf("%s: signals %+v", rule, got)
 		}

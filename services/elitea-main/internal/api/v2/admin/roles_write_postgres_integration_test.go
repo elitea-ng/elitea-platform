@@ -25,9 +25,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -41,7 +39,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -224,94 +222,9 @@ var (
 
 func newRolesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_admin_roles_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	for _, projection := range []string{
-		dbschema.AuthCoreBaselineSQLCProjection,
-		dbschema.CentryProjectsBaselineSQLCProjection,
-	} {
-		if _, err := pool.Exec(ctx, projection); err != nil {
-			t.Fatalf("apply baseline projection: %v", err)
-		}
-	}
-	// elitea_auth.admin_role_seeds is the record of the built-in roles that
-	// the roles API reads (shared 0263). It is created EMPTY, with the DDL of
-	// the migration itself, so no fixture role is built-in unless a test
-	// seeds it (roles_builtin_lock_test.go).
-	if _, err := pool.Exec(ctx, adminRoleSeedsDDL(t)); err != nil {
-		t.Fatalf("create elitea_auth.admin_role_seeds: %v", err)
-	}
-	// centry.platform_config carries the support project id the support scope
-	// resolves. No baseline projection holds it, so it is created here the same
-	// way internal/api/v2/eliteacore's platform-flags test creates it. Without
-	// the table the support scope reads an ERROR rather than an empty store,
-	// which is a different answer — and a fixture that cannot tell those two
-	// apart cannot test either one.
-	if _, err := pool.Exec(ctx, `
-		CREATE TABLE centry.platform_config (
-			section    text NOT NULL,
-			key        text NOT NULL,
-			value      jsonb NOT NULL,
-			updated_at timestamptz NOT NULL DEFAULT now(),
-			updated_by text,
-			PRIMARY KEY (section, key)
-		);`); err != nil {
-		t.Fatalf("create centry.platform_config: %v", err)
-	}
-	applySecurityAuditOutbox(t, ctx, pool)
-	return pool
+	// The roles, the people and the projects are the test's own: no fixture role
+	// is built-in unless a test seeds elitea_auth.admin_role_seeds.
+	return dbtest.NewBare(t).Pool
 }
 
 // prepareRolesFixture seeds a deployment small enough to reason about exactly.
@@ -320,7 +233,7 @@ func newRolesPool(t *testing.T) *pgxpool.Pool {
 //	central `administration`: super_admin, admin, editor, viewer with a few grants
 //	project 1 (public)     : roles, NO overrides  → inherits central default
 //	project 2 (shared)     : roles + its own overrides
-//	project 3 (personal)   : named `project_user_9`, must be skipped by sync
+//	project 3 (personal)   : named `project_user_00000000-0000-0000-0000-000000000009`, must be skipped by sync
 //	project 4 (support)    : roles, NO overrides
 //
 // `models.orphan.permission` is granted to a PROJECT role and to no central role
@@ -415,13 +328,13 @@ func rolesFixtureStatements() []string {
 			WHERE role.mode = 'administration' AND role.name = 'admin'`,
 
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			('{{public}}', 'promptlib_public', 1, '{}', true),
-			('{{shared}}', 'a14-shared',       1, '{}', true),
-			('{{personal}}', 'project_user_9',   1, '{}', true),
-			('{{support}}', 'a14-support',      1, '{}', true),
+			('{{public}}', 'promptlib_public', '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{shared}}', 'a14-shared',       '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{personal}}', 'project_user_00000000-0000-0000-0000-000000000009',   '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{support}}', 'a14-support',      '00000000-0000-0000-0000-000000000001', '{}', true),
 			-- A SHARED project whose name matches 'project_user_%' only if the
 			-- underscores are treated as SQL wildcards. It must be synced.
-			('{{wildcard}}', 'projectAuserB-team', 1, '{}', true)`,
+			('{{wildcard}}', 'projectAuserB-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 
 		// Project 5 deliberately gets NO roles: the sync has to create them.
 		`INSERT INTO public.auth_core__project_role (project_id, name)
@@ -459,7 +372,7 @@ func newRolesEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	return pool, rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: "1", UserID: "1"})
+	return pool, rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 }
 
 /* ── read ──────────────────────────────────────────────────────────────── */
@@ -1015,10 +928,10 @@ func TestPermissionMatrixRefusesACallerWithoutTheEditPermission(t *testing.T) {
 		auth.PermissionModeAdministration,
 		"configuration.roles.permissions.edit",
 	)
-	guarded := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), viewerGate, &auth.User{ID: "1", UserID: "1"})
+	guarded := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), viewerGate, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	// A second, ungated router is used only to READ the matrix back, so the
 	// assertion "nothing moved" does not depend on the gate under test.
-	open := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: "1", UserID: "1"})
+	open := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := readMatrix(t, open, "administration", "default")
 	body := setCell(t, before, "models.alpha.view", "viewer", false)
@@ -1055,7 +968,7 @@ func TestPermissionMatrixReadIsGated(t *testing.T) {
 		auth.PermissionModeAdministration,
 		"configuration.roles.permissions.view",
 	)
-	router := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), gate, &auth.User{ID: "1", UserID: "1"})
+	router := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), gate, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/administration/default", nil)
 	if recorder.Code != http.StatusForbidden {

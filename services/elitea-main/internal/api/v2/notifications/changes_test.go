@@ -3,12 +3,13 @@ package notifications
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -22,21 +23,20 @@ type changesStoreStub struct {
 	cerr  error
 }
 
-func (stub *changesStoreStub) ListChanges(_ context.Context, userID int64, raw string, limit int) (notificationapp.Changes, error) {
+func (stub *changesStoreStub) ListChanges(_ context.Context, userID objectids.UserID, raw string, limit int) (notificationapp.Changes, error) {
 	stub.userID, stub.raw, stub.limit = userID, raw, limit
 	return stub.page, stub.cerr
 }
 
 func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) {
-	uuid := "75cd2484-bbd0-46e7-b607-92b8df784cab"
 	store := &changesStoreStub{
 		currentNotificationStoreStub: currentNotificationStoreStub{count: 4},
 		page: notificationapp.Changes{
 			Rows: []notificationapp.Notification{{
-				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{}`),
+				ID: objectids.V4FromTestNumber[objectids.NotificationID](15), ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42), Meta: json.RawMessage(`{}`),
 				EventType: "x", CreatedAt: time.Date(2026, 7, 31, 17, 50, 0, 0, time.UTC),
 			}},
-			Tombstones: []changesync.Tombstone{{ID: 9, UUID: &uuid, Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},
+			Tombstones: []changesync.Tombstone{{Object: objectids.V4FromTestNumber[objectids.ObjectID](9), Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},
 			NextCursor: "next",
 			HasMore:    true,
 		},
@@ -44,12 +44,12 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 	handler := &currentNotificationAPIHandler{store: store}
 	response := httptest.NewRecorder()
 	handler.list(response, currentNotificationAPIRequest(http.MethodGet, "/?changes_since=abc&limit=7", nil, ""))
-	if response.Code != http.StatusOK || store.raw != "abc" || store.limit != 7 || store.userID != 42 {
-		t.Fatalf("status=%d raw=%q limit=%d user=%d body=%s", response.Code, store.raw, store.limit, store.userID, response.Body)
+	if response.Code != http.StatusOK || store.raw != "abc" || store.limit != 7 || store.userID != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("status=%d raw=%q limit=%d user=%s body=%s", response.Code, store.raw, store.limit, store.userID, response.Body)
 	}
 	body := response.Body.String()
-	for _, want := range []string{`"total":4`, `"id":15`, `"created_at":"2026-07-31T17:50:00Z"`,
-		`"tombstones":[{"id":9`, `"next_cursor":"next"`, `"has_more":true`} {
+	for _, want := range []string{`"total":4`, `"id":"00000000-0000-4000-8000-000000000015"`, `"created_at":"2026-07-31T17:50:00Z"`,
+		`"tombstones":[{"id":"00000000-0000-4000-8000-000000000009","uuid":"00000000-0000-4000-8000-000000000009"`, `"next_cursor":"next"`, `"has_more":true`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("delta body %s missing %s", body, want)
 		}

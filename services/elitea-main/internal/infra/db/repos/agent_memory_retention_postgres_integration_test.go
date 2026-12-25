@@ -41,7 +41,7 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 	// The application tables are not in the ledgered schema (the agent
 	// editor owns them): the sweep reads only applications.id.
 	_, err := pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.applications (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL, meta JSONB)`, schema))
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL, meta JSONB)`, schema))
 	require.NoError(t, err)
 	// A table an earlier test created without the column: real tenants have it.
 	_, err = pool.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s.applications ADD COLUMN IF NOT EXISTS meta JSONB`, schema))
@@ -55,12 +55,12 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 INSERT INTO %s.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, 'fact', 'a note', 'active', 'agent')`, schema), id)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, 5)`, schema), id)
+		_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, '00000000-0000-0000-0000-000000000005')`, schema), id)
 		require.NoError(t, err)
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by)
-VALUES ('agent', $1, $2, 'litigation', 1)`, project, held)
+VALUES ('agent', $1, $2, 'litigation', '00000000-0000-0000-0000-000000000001')`, project, held)
 	require.NoError(t, err)
 
 	audit := &memoryAuditCapture{}

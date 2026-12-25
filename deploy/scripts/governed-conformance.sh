@@ -137,26 +137,26 @@ ON CONFLICT (user_id) DO NOTHING;
 -- The member's personal project: a model call resolves the CALLER's personal
 -- project for its provider credential, so a member turn without one would
 -- die before the gate under test is reached. Same shape as the chat
--- driver's (90100 + id, its admin permission list).
+-- driver's (the GUID made from the user's, its admin permission list).
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT pg_temp.e2e_guid(90100 + u.id), 'project_user_' || u.id, u.id, '{}', true, false
+SELECT pg_temp.e2e_personal_project(u.id), 'project_user_' || u.id, u.id, '{}', true, false
 FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = false;
 INSERT INTO auth_core__project_role (project_id, name)
-SELECT pg_temp.e2e_guid(90100 + u.id), 'admin' FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
+SELECT pg_temp.e2e_personal_project(u.id), 'admin' FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT r.project_id, u.id, r.id FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_personal_project(u.id) AND r.name = 'admin'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__user chat
-JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_guid(90100 + chat.id) AND origin.name = 'admin'
+JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_personal_project(chat.id) AND origin.name = 'admin'
 JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = origin.project_id
 JOIN auth_core__user member ON member.email = 'e2e-gov-member@autotest.local'
-JOIN auth_core__project_role target ON target.project_id = pg_temp.e2e_guid(90100 + member.id) AND target.name = 'admin'
+JOIN auth_core__project_role target ON target.project_id = pg_temp.e2e_personal_project(member.id) AND target.name = 'admin'
 WHERE chat.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
@@ -182,7 +182,7 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__user chat
-JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_guid(90100 + chat.id) AND origin.name = 'admin'
+JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_personal_project(chat.id) AND origin.name = 'admin'
 JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = origin.project_id
 JOIN auth_core__project_role target ON target.project_id = current_setting('gov.project')::uuid
 WHERE chat.email = 'e2e-chat@autotest.local'
@@ -227,12 +227,12 @@ INSERT INTO centry.secrets_data (id, data)
 SELECT 'project-' || current_setting('gov.project'), data FROM centry.secrets_data WHERE id = :'default_vault'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-' || pg_temp.e2e_guid(90100 + u.id)::text, k.data
+SELECT 'project-' || pg_temp.e2e_personal_project(u.id)::text, k.data
 FROM auth_core__user u JOIN centry.secrets_key k ON k.id = :'default_vault'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-' || pg_temp.e2e_guid(90100 + u.id)::text, d.data
+SELECT 'project-' || pg_temp.e2e_personal_project(u.id)::text, d.data
 FROM auth_core__user u JOIN centry.secrets_data d ON d.id = :'default_vault'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO NOTHING;
@@ -243,7 +243,7 @@ ON CONFLICT (id) DO NOTHING;
 SELECT create_tenant_schema('p_' || replace(p.id::text, '-', ''))
 FROM centry.project p
 WHERE p.id = current_setting('gov.project')::uuid
-   OR p.id IN (SELECT pg_temp.e2e_guid(90100 + u.id) FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local');
+   OR p.id IN (SELECT pg_temp.e2e_personal_project(u.id) FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local');
 SQL
   echo "→ Applying tenant migrations for the governed projects…"
   stack compose run --rm --no-deps elitea-migrate -all-tenants

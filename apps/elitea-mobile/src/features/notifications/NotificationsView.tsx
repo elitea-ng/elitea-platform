@@ -7,10 +7,11 @@ import { useDesign } from '@/design/DesignProvider';
 import { groupChatsByDate } from '@/features/chats/sections';
 import { describeNotification, notificationLabel, type FilterOption, type NotificationFilter, type NotificationTarget } from '@/features/notifications/notificationModel';
 import { Chip, EmptyState, hitTarget, Icon, IconTile, ListSection, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /** What the inbox needs of one notification. */
 export interface InboxRow {
-  id: number;
+  id: ObjectId;
   event_type: string;
   meta: Notification['meta'];
   is_seen: boolean;

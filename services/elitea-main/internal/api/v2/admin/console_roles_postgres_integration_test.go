@@ -21,14 +21,14 @@ func TestTheConsoleRolesReadTheSeedRecord(t *testing.T) {
 	defer cancel()
 	roles := console.NewPostgresRoles(env.pool)
 
-	held, err := roles.HeldRoles(ctx, int64(env.ids[escalationAdmin]))
+	held, err := roles.HeldRoles(ctx, env.ids[escalationAdmin])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(held) != 1 || held[0].Name != "admin" || !held[0].BuiltIn || held[0].Marker != "declared" {
 		t.Errorf("held roles of the admin: got %+v, want the built-in admin", held)
 	}
-	plain, err := roles.HeldRoles(ctx, int64(env.ids["esc-plain-target@autotest.local"]))
+	plain, err := roles.HeldRoles(ctx, env.ids["esc-plain-target@autotest.local"])
 	if err != nil || len(plain) != 0 {
 		t.Errorf("held roles of a user with none: got %+v, %v; want none", plain, err)
 	}

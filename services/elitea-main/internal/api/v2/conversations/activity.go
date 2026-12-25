@@ -20,7 +20,7 @@ import (
 // state at read time. A turn transition stamps the conversation's sync_at
 // (tenant/0153), which is what brings the row back in the delta; a streamed
 // token does not.
-func annotateActivity(ctx context.Context, pool *pgxpool.Pool, s string, reader int64, rows []map[string]any) error {
+func annotateActivity(ctx context.Context, pool *pgxpool.Pool, s string, reader objectids.UserID, rows []map[string]any) error {
 	if len(rows) == 0 {
 		return nil
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -39,15 +38,6 @@ var (
 	_ agentexecutionapp.CurrentMemoryRecallResolver = (*MemoriesRepo)(nil)
 )
 
-// isMemoryRowID reports whether an id path parameter is the canonical number of
-// a memory entry. Memory entries keep number ids (personal_memory_entries.id is
-// a bigserial; they are not objects of a kind): a GUID, a sign or a leading zero
-// names no row, so the answer is 404 rather than a SQL error.
-func isMemoryRowID(id string) bool {
-	n, err := strconv.ParseInt(id, 10, 64)
-	return err == nil && n > 0 && strconv.FormatInt(n, 10) == id
-}
-
 const memoryColumns = `id::text, content, tags, COALESCE(source_conversation_uuid::text, ''), enabled, created_at, updated_at`
 
 func scanMemoryEntry(row pgx.Row) (memories.MemoryEntry, error) {
@@ -74,7 +64,7 @@ func (r *MemoriesRepo) List(ctx context.Context, projectID, userID, search strin
 	if err != nil {
 		return nil, err
 	}
-	q := fmt.Sprintf(`SELECT %s FROM %s.personal_memory_entries WHERE user_id = $1 ORDER BY created_at DESC, id DESC`, memoryColumns, s)
+	q := fmt.Sprintf(`SELECT %s FROM %s.personal_memory_entries WHERE user_id = $1 ORDER BY created_at DESC, seq DESC`, memoryColumns, s)
 	rows, err := r.pool.Query(ctx, q, userID)
 	if err != nil {
 		return nil, fmt.Errorf("memories: list: %w", err)
@@ -134,7 +124,8 @@ func (r *MemoriesRepo) Update(ctx context.Context, projectID, userID, memoryID s
 	if err != nil {
 		return memories.MemoryEntry{}, err
 	}
-	if !isMemoryRowID(memoryID) {
+	entryID, ok := objectids.Param[objectids.ObjectID](memoryID)
+	if !ok {
 		return memories.MemoryEntry{}, apierr.NotFound("memory not found")
 	}
 	source := parsedMemorySourceUUID(entry.SourceConversationID)
@@ -143,7 +134,7 @@ func (r *MemoriesRepo) Update(ctx context.Context, projectID, userID, memoryID s
 		SET content = $3, tags = $4, source_conversation_uuid = $5, enabled = $6, updated_at = now()
 		WHERE id = $1 AND user_id = $2
 		RETURNING %s`, s, memoryColumns)
-	updated, err := scanMemoryEntry(r.pool.QueryRow(ctx, q, memoryID, userID, entry.Content, nonNilMemoryTags(entry.Tags), source, entry.Enabled))
+	updated, err := scanMemoryEntry(r.pool.QueryRow(ctx, q, entryID, userID, entry.Content, nonNilMemoryTags(entry.Tags), source, entry.Enabled))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return memories.MemoryEntry{}, apierr.NotFound("memory not found")
 	}
@@ -159,14 +150,15 @@ func (r *MemoriesRepo) Delete(ctx context.Context, projectID, userID, memoryID s
 	if err != nil {
 		return err
 	}
-	if !isMemoryRowID(memoryID) {
+	entryID, ok := objectids.Param[objectids.ObjectID](memoryID)
+	if !ok {
 		// Deleting a memory that never existed is the same observable
 		// outcome as deleting one that did and is now gone — DELETE's usual
 		// idempotent shape, matching DeleteMessageFeedback's own comment.
 		return nil
 	}
 	q := fmt.Sprintf(`DELETE FROM %s.personal_memory_entries WHERE id = $1 AND user_id = $2`, s)
-	if _, err := r.pool.Exec(ctx, q, memoryID, userID); err != nil {
+	if _, err := r.pool.Exec(ctx, q, entryID, userID); err != nil {
 		return fmt.Errorf("memories: delete: %w", err)
 	}
 	return nil
@@ -274,7 +266,7 @@ const (
 // has no previous turn, and the newest memory is then always reserved.
 func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID objectids.UserID,
 	userInput string,
 ) (agentexecutionapp.CurrentMemoryRecall, error) {
 	s, err := tenantSchema(projectID.String())
@@ -289,12 +281,12 @@ func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 				 JOIN %[1]s.chat_message_group AS message
 				   ON message.author_participant_id = participant.id
 				 WHERE participant.entity_name = 'user'
-				   AND participant.entity_meta ->> 'id' = ($1::bigint)::text
+				   AND participant.entity_meta ->> 'id' = ($1::uuid)::text
 				   AND (message.meta ->> 'executed_by') IS DISTINCT FROM 'desktop'),
 				(SELECT max(local_turn.started_at)
 				 FROM elitea_runtime.local_turn_executions AS local_turn
 				 WHERE local_turn.project_id = $2
-				   AND local_turn.actor_id = ($1::bigint)::text
+				   AND local_turn.actor_id = ($1::uuid)::text
 				   AND local_turn.committed_at IS NOT NULL)
 			) AS at
 		)
@@ -302,8 +294,8 @@ func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 		       (previous_turn.at IS NULL OR memory.created_at > previous_turn.at) AS after_previous_turn
 		FROM %[1]s.personal_memory_entries AS memory
 		CROSS JOIN previous_turn
-		WHERE memory.user_id = $1::bigint AND memory.enabled = TRUE
-		ORDER BY memory.created_at DESC, memory.id DESC
+		WHERE memory.user_id = $1::uuid AND memory.enabled = TRUE
+		ORDER BY memory.created_at DESC, memory.seq DESC
 		LIMIT %[2]d`, s, currentMemoryRecallPoolSize)
 	// Inside a local-turn start, on its transaction (startQuerier, issue 1888).
 	rows, err := startQuerier(ctx, r.pool).Query(ctx, q, actorUserID, projectID)
@@ -457,7 +449,7 @@ func (r *MemoriesRepo) RecordCurrentMemoryUsage(
 	q := fmt.Sprintf(`
 		UPDATE %s.chat_message_group
 		SET meta = meta || jsonb_build_object('memories_used', $2::int)
-		WHERE uuid = $1::uuid`, s)
+		WHERE id = $1::uuid`, s)
 	if _, err := r.pool.Exec(ctx, q, responseMessageID, count); err != nil {
 		return fmt.Errorf("memories: record usage: %w", err)
 	}

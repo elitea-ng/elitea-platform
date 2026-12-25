@@ -3,11 +3,11 @@ title: "Object ids and client contract 2.0"
 description: "Which ids are GUIDs, the one accepted text form, what a number or a malformed id gets as an answer, client contract 2.0, and how to translate an old number with the mapping table."
 ---
 
-Projects, chats, agents, pipelines, agent and pipeline versions, toolkits, MCP toolkits, skills, skill versions and agent teams are named by a **GUID**. They have no number any more (ADR-0068). This page is for people who write clients, scripts, SQL, SIEM rules and MCP calls.
+Every object in the platform is named by a **GUID**: projects, chats, agents, toolkits, skills, users, messages, configurations and all the others. No object has a number any more (ADR-0068). This page is for people who write clients, scripts, SQL, SIEM rules and MCP calls.
 
 ## Which ids are GUIDs
 
-| Kind | Where you see it |
+| Object | Where you see it |
 | --- | --- |
 | Project | `project_id` in addresses, bodies and answers. `/app/<project GUID>/mcp`. |
 | Chat (conversation) | The chat id in addresses and in the chat link. |
@@ -16,8 +16,24 @@ Projects, chats, agents, pipelines, agent and pipeline versions, toolkits, MCP t
 | Toolkit and MCP toolkit | `toolkit_id`. |
 | Skill and skill version | `skill_id`, `skill_version_id`. |
 | Agent team | The team id. |
+| User | `user_id`, `owner_id`, `author_id`, `created_by`, and the participant of a chat that is a person. |
+| Participant and message of a chat | `participant_id`, `message_group_id`, `message_item_id`, `reply_to_id`, `addressed_to`, and the id of a canvas. |
+| Folder, bucket, tag | `folder_id`, the bucket id, the tag id. |
+| Configuration: a credential, a provider, a model | `configuration_id`. |
+| Dataset, run, memory, notification, listing, release, share link | The id of the row, and each field that points to it. |
+| Role | The role id. People and scripts still name a role by its name. |
+| Suspension, legal hold, outbound webhook, security response and route | The id of the row. |
 
-These ids stay numbers: users, participants, messages, folders, datasets, runs, configurations, notifications, listings, releases, tags, suspensions, legal holds and outbound webhooks. A row that points to one of the GUID objects holds the GUID of that object and keeps its own number.
+A row that points to an object holds the GUID of that object. A field that can hold a user or an agent (`entity_meta.id`, `owner_id`, `group_id`) holds a GUID too. The field next to it (`entity_name`, `owner_type`) says which kind it is.
+
+These values stay numbers, because they are not the id of an object:
+
+- Counters and positions: the sequence number of an event, the position of an item in a list, a turn, a step, a number of rows, a size.
+- A revision that is shown as a version, for example `version: 3` of a memory.
+- A row in the audit trail and in the audit chain (`AuditSpan.id`, `link_id`, `row_id`). The number is the place of the row in the chain.
+- The digits in a personal token (`elitea_pat_<digits>_<secret>`). They are a part of the secret text, not an id for another call.
+
+A field with no object is `null` or is left out. It is never `0`.
 
 The names of the fields did not change. `project_id` is still `project_id`. Only its type changed: `string` with `format: uuid`.
 
@@ -68,8 +84,8 @@ The upgrade writes the old number of every object that moved to a GUID in the ta
 
 | Column | Meaning |
 | --- | --- |
-| `kind` | `project`, `agent`, `agent_version`, `toolkit`, `chat`, `skill`, `skill_version` or `agent_team` (and a few more for listings and configurations). |
-| `old_project_number` | The number of the project that held the object. For a project it is the project's own number. |
+| `kind` | The kind of the object, for example `project`, `agent`, `agent_version`, `toolkit`, `chat`, `skill`, `skill_version`, `agent_team`, `user`, `participant`, `configuration`, `release`, `listing` or `bucket`. Messages, message items, trace steps and canvas versions are not in the table: there are too many of them, and nothing outside the platform names one. |
+| `old_project_number` | The number of the project that held the object. For a project it is the project's own number. For an object that belongs to the platform and not to one project, such as a user, a role, a release or a listing, it is `0`. |
 | `old_number` | The old number of the object. |
 | `guid` | The GUID. |
 | `old_digest`, `new_digest` | The definition digest before and after, for objects that a release or a binding pins. |
@@ -82,6 +98,13 @@ The primary key is `(kind, old_project_number, old_number)`. The same number in 
 SELECT guid FROM elitea_audit.guid_number_map
  WHERE kind = 'agent' AND old_project_number = 7 AND old_number = 31;
 ```
+
+```sql
+-- the person who was user number 12
+SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 12;
+```
+
+A record that must name who did something keeps a GUID that belongs to nobody when the person was deleted before the upgrade. That GUID is in the table under the kind `deleted_user`.
 
 Rules for the table:
 

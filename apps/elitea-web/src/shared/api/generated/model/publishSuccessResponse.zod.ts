@@ -46,7 +46,7 @@ export const PublishSuccessResponse = zod
   .object({
     public_agent_id: zod.uuid(),
     release_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "The release this publish recorded (listApplicationReleases), in the publish transaction: a publish whose release cannot be recorded fails whole with 500. Absent only when the deployment records no releases.\n",

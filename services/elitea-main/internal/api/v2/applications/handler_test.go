@@ -144,7 +144,7 @@ func setupRouter(repo applications.Repository) *chi.Mux {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		})
 	})
 	r.Route("/api/v2/projects/{projectID}/applications", func(r chi.Router) {
@@ -350,7 +350,7 @@ func setupVersionRouter(repo applications.Repository) *chi.Mux {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		})
 	})
 	r.Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", h.UpdateVersion)

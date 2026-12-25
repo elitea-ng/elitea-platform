@@ -99,7 +99,7 @@ func TestCleanDatabaseGrantsBothProjectListingsInAdministrationMode(t *testing.T
 // This is the operator's own path, and the one the member dialog needs. Remove
 // shared/0085 and this test fails.
 func TestAnAdministrationAdminPassesBothProjectListingGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 3131, "admin")
 
 	resolution := resolveAdministrationModeFor(t, pool, "3131")
@@ -130,7 +130,7 @@ func TestAnAdministrationAdminPassesBothProjectListingGates(t *testing.T) {
 // that page's gate ever changes, this comment is wrong and the split has to be
 // read again.
 func TestAnAdministrationViewerGetsTheRoleListingAndNotTheMemberListing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 3132, "viewer")
 
 	resolution := resolveAdministrationModeFor(t, pool, "3132")
@@ -173,7 +173,7 @@ func TestAnAdministrationViewerGetsTheRoleListingAndNotTheMemberListing(t *testi
 // legitimately and could not show this. The user and role ids are this file's
 // own, so they cannot collide with the ids the other migration tests seed.
 func TestAProjectRoleAloneResolvesNeitherProjectListing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedProjectOnlyCaller(t, pool, 3133, 3133)
 
 	resolution := resolveAdministrationModeFor(t, pool, "3133")
@@ -206,7 +206,7 @@ func seedProjectOnlyCaller(t *testing.T, pool *pgxpool.Pool, userID, roleID int)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES ($1, $2, 'Project-only caller')
-ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
+ON CONFLICT (id) DO NOTHING`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed the project-only caller: %v", err)
 	}
 	// The conflict target is (project_id, name), not (id): shared/0111 gives
@@ -214,19 +214,19 @@ ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
 	// already there under an id this fixture did not choose. The membership is
 	// assigned against the row that exists.
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, 1, 'admin')
-ON CONFLICT (project_id, name) DO NOTHING`, roleID); err != nil {
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'admin')
+ON CONFLICT (project_id, name) DO NOTHING`, seededID(pool, roleID)); err != nil {
 		t.Fatalf("seed the project role: %v", err)
 	}
-	var adminRoleID int
+	var adminRoleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'admin'`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'admin'`,
 	).Scan(&adminRoleID); err != nil {
 		t.Fatalf("resolve the project role: %v", err)
 	}
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, $1, $2)
-ON CONFLICT DO NOTHING`, userID, adminRoleID); err != nil {
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
+ON CONFLICT DO NOTHING`, seededID(pool, userID), adminRoleID); err != nil {
 		t.Fatalf("assign the project role: %v", err)
 	}
 }

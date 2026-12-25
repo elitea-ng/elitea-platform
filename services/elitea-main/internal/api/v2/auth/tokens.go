@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"net/http"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,11 +41,14 @@ var (
 )
 
 type Token struct {
-	ID      int64      `json:"id"`
-	UUID    *string    `json:"uuid"`
-	Expires *time.Time `json:"expires"`
-	UserID  int64      `json:"user_id"`
-	Name    *string    `json:"name"`
+	// ID is the token's GUID, the same text as UUID. The number inside the
+	// bearer (elitea_pat_<number>_<secret>) is an internal lookup number and
+	// never the id of the token.
+	ID      objectids.TokenID `json:"id"`
+	UUID    *string           `json:"uuid"`
+	Expires *time.Time        `json:"expires"`
+	UserID  objectids.UserID  `json:"user_id"`
+	Name    *string           `json:"name"`
 	// ProjectID is the project this key bills, or null when the key is unbound.
 	// It is reported without omitempty so a client can tell "unbound" from "a
 	// server that does not know about bindings" (spec-llm-project-scope §4).
@@ -66,10 +70,13 @@ type Token struct {
 }
 
 type tokenRecord struct {
-	ID        int64
+	ID objectids.TokenID
+	// LookupNo is the number in the bearer of a v2 token. It finds the row and
+	// is shown nowhere but inside the bearer.
+	LookupNo  int64
 	UUID      *string
 	Expires   *time.Time
-	UserID    int64
+	UserID    objectids.UserID
 	Name      *string
 	ProjectID *objectids.ProjectID
 	Admin     tokenAdminAccess
@@ -84,7 +91,7 @@ type tokenRecord struct {
 // tokenCreateInput carries the create arguments as one value. ProjectID is nil
 // for an unbound token, which is the default and the current behaviour.
 type tokenCreateInput struct {
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	Name      *string
 	Expires   *time.Time
 	ProjectID *objectids.ProjectID
@@ -110,10 +117,10 @@ type tokenCreateInput struct {
 type tokenAdminAccessHook func(ctx context.Context, tx pgx.Tx, change tokenAdminAccessChange) error
 
 type tokenRepository interface {
-	List(context.Context, int64) ([]tokenRecord, error)
-	GetOwned(context.Context, int64, string) (tokenRecord, error)
+	List(context.Context, objectids.UserID) ([]tokenRecord, error)
+	GetOwned(context.Context, objectids.UserID, objectids.TokenID) (tokenRecord, error)
 	Create(context.Context, tokenCreateInput) (tokenRecord, error)
-	DeleteOwned(context.Context, int64, string) error
+	DeleteOwned(context.Context, objectids.UserID, objectids.TokenID) error
 	SetAdminAccess(context.Context, tokenAdminAccessUpdate) (tokenRecord, error)
 }
 
@@ -129,19 +136,18 @@ func newPostgresTokenRepository(pool *pgxpool.Pool) *postgresTokenRepository {
 	}
 }
 
-func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return nil, err
+func (r *postgresTokenRepository) List(ctx context.Context, userID objectids.UserID) ([]tokenRecord, error) {
+	if !userID.Valid() {
+		return nil, errPATOwnerInvalid
 	}
-	rows, err := r.queries.ListOwnedPATs(ctx, databaseUserID)
+	rows, err := r.queries.ListOwnedPATs(ctx, &userID)
 	if err != nil {
 		return nil, err
 	}
 	records := make([]tokenRecord, 0, len(rows))
-	ids := make([]int32, 0, len(rows))
+	ids := make([]objectids.TokenID, 0, len(rows))
 	for _, row := range rows {
-		record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
+		record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 		if err != nil {
 			return nil, err
 		}
@@ -154,19 +160,18 @@ func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tok
 		return nil, err
 	}
 	for i := range records {
-		records[i].Admin = admin[int32(records[i].ID)]
+		records[i].Admin = admin[records[i].ID]
 	}
 	return records, nil
 }
 
-func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, tokenUUID string) (tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return tokenRecord{}, err
+func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID objectids.UserID, tokenID objectids.TokenID) (tokenRecord, error) {
+	if !userID.Valid() {
+		return tokenRecord{}, errPATOwnerInvalid
 	}
 	row, err := r.queries.GetOwnedPAT(ctx, sqlcgen.GetOwnedPATParams{
-		Uuid:   tokenUUID,
-		UserID: databaseUserID,
+		ID:     tokenID,
+		UserID: &userID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return tokenRecord{}, errTokenNotFound
@@ -174,12 +179,12 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
+	record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}
 	record.Hashed = row.Hashed
-	admin, err := readTokenAdminAccess(ctx, r.pool, []int32{row.ID})
+	admin, err := readTokenAdminAccess(ctx, r.pool, []objectids.TokenID{row.ID})
 	if err != nil {
 		return tokenRecord{}, err
 	}
@@ -196,9 +201,8 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 // key bound to a project its owner cannot reach. A refused project therefore
 // creates no token row at all.
 func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateInput) (tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(input.OwnerID)
-	if err != nil {
-		return tokenRecord{}, err
+	if !input.OwnerID.Valid() {
+		return tokenRecord{}, errPATOwnerInvalid
 	}
 	var boundProjectID *objectids.ProjectID
 	if input.ProjectID != nil {
@@ -208,10 +212,8 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 		bound := *input.ProjectID
 		boundProjectID = &bound
 	}
-	tokenUUID, err := generateUUID()
-	if err != nil {
-		return tokenRecord{}, err
-	}
+	tokenID := objectids.New[objectids.TokenID]()
+	var err error
 	var secret authsvc.PATv2Secret
 	var secretHash []byte
 	if input.V2 {
@@ -234,7 +236,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 
 	if boundProjectID != nil {
 		member, err := queries.IsCurrentUserProjectMember(ctx, sqlcgen.IsCurrentUserProjectMemberParams{
-			UserID:    databaseUserID,
+			UserID:    &input.OwnerID,
 			ProjectID: *boundProjectID,
 		})
 		if err != nil {
@@ -248,10 +250,10 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	row, err := queries.CreatePATForActiveUser(
 		ctx,
 		sqlcgen.CreatePATForActiveUserParams{
-			Uuid:       tokenUUID,
+			ID:         objectids.PG(tokenID),
 			Expires:    patDatabaseTimestamp(input.Expires),
 			Name:       input.Name,
-			UserID:     databaseUserID,
+			UserID:     input.OwnerID,
 			SecretHash: secretHash,
 			Purpose:    purpose,
 		},
@@ -277,16 +279,16 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	// minted (ELITEA-0755). auth_core__token is a legacy-era table and carries
 	// no creation timestamp, so the stamp lives in this corpus's own side table
 	// (shared migration 0125, and 0071's header for why a side table).
-	if err := repos.RecordPATIssued(ctx, tx, int64(row.ID), time.Now().UTC()); err != nil {
+	if err := repos.RecordPATIssued(ctx, tx, row.ID, time.Now().UTC()); err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, boundProjectID)
+	record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, boundProjectID)
 	if err != nil {
 		return tokenRecord{}, err
 	}
 	record.Hashed = row.Hashed
 	if row.Hashed {
-		record.Bearer = secret.Bearer(int64(row.ID))
+		record.Bearer = secret.Bearer(row.LookupNo)
 	}
 	// The administration access goes in the SAME transaction, with its
 	// security audit event (ADR-0059 R1.3a): a scoped token never exists
@@ -300,7 +302,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 			return tokenRecord{}, errNoAdminAccessHook
 		}
 		if err := input.OnAdminAccess(ctx, tx, tokenAdminAccessChange{
-			TokenID: int64(row.ID), Before: record.Admin, After: input.Admin, Created: true,
+			TokenID: row.ID, Before: record.Admin, After: input.Admin, Created: true,
 		}); err != nil {
 			return tokenRecord{}, err
 		}
@@ -312,10 +314,9 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	return record, nil
 }
 
-func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64, tokenUUID string) error {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return err
+func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenID objectids.TokenID) error {
+	if !userID.Valid() {
+		return errPATOwnerInvalid
 	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -324,14 +325,14 @@ func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64,
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	queries := r.queries.WithTx(tx)
-	locked, err := queries.LockPATByUUID(ctx, tokenUUID)
+	locked, err := queries.LockPATByID(ctx, tokenID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errTokenNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if locked.UserID != databaseUserID {
+	if locked.UserID == nil || *locked.UserID != userID {
 		return errTokenForbidden
 	}
 	// Delete the binding explicitly rather than leaning on ON DELETE CASCADE.
@@ -353,12 +354,7 @@ func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64,
 	return tx.Commit(ctx)
 }
 
-func patDatabaseID(id int64) (int32, error) {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, fmt.Errorf("PAT owner ID is outside the baseline integer range")
-	}
-	return int32(id), nil
-}
+var errPATOwnerInvalid = errors.New("PAT owner is not a user id")
 
 func patDatabaseTimestamp(value *time.Time) pgtype.Timestamp {
 	if value == nil {
@@ -368,14 +364,15 @@ func patDatabaseTimestamp(value *time.Time) pgtype.Timestamp {
 }
 
 func patRecord(
-	id int32,
+	id objectids.TokenID,
+	lookupNo int64,
 	uuid *string,
 	expires pgtype.Timestamp,
-	userID int32,
+	userID *objectids.UserID,
 	name *string,
 	projectID *objectids.ProjectID,
 ) (tokenRecord, error) {
-	if id <= 0 || userID <= 0 || (uuid != nil && !validTokenUUID(*uuid)) {
+	if !id.Valid() || userID == nil || !userID.Valid() || lookupNo <= 0 || (uuid != nil && !validTokenUUID(*uuid)) {
 		return tokenRecord{}, errors.New("PAT row contains invalid identity data")
 	}
 	var expiration *time.Time
@@ -391,10 +388,11 @@ func patRecord(
 		boundProject = &value
 	}
 	return tokenRecord{
-		ID:        int64(id),
+		ID:        id,
+		LookupNo:  lookupNo,
 		UUID:      uuid,
 		Expires:   expiration,
-		UserID:    int64(userID),
+		UserID:    *userID,
 		Name:      name,
 		ProjectID: boundProject,
 	}, nil
@@ -435,12 +433,12 @@ func (h *Handler) TokenGet(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenUUID := chi.URLParam(r, "tokenUUID")
-	if !validTokenUUID(tokenUUID) {
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	if !parsed {
 		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
 		return
 	}
-	record, err := h.tokens.GetOwned(r.Context(), ownerID, tokenUUID)
+	record, err := h.tokens.GetOwned(r.Context(), ownerID, tokenID)
 	if errors.Is(err, errTokenNotFound) {
 		apierr.Write(w, apierr.BadRequest("token not found"))
 		return
@@ -694,12 +692,12 @@ func (h *Handler) TokenDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenUUID := chi.URLParam(r, "tokenUUID")
-	if !validTokenUUID(tokenUUID) {
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	if !parsed {
 		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
 		return
 	}
-	err := h.tokens.DeleteOwned(r.Context(), ownerID, tokenUUID)
+	err := h.tokens.DeleteOwned(r.Context(), ownerID, tokenID)
 	switch {
 	case errors.Is(err, errTokenNotFound):
 		apierr.Write(w, apierr.BadRequest("token not found"))
@@ -712,10 +710,10 @@ func (h *Handler) TokenDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func tokenOwnerID(r *http.Request) (int64, bool) {
+func tokenOwnerID(r *http.Request) (objectids.UserID, bool) {
 	user, ok := identity.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }
@@ -804,7 +802,7 @@ func (h *Handler) tokenValue(record tokenRecord, reveal bool) (string, error) {
 			}
 			return record.Bearer, nil
 		}
-		return authsvc.PATv2Display(record.ID), nil
+		return authsvc.PATv2Display(record.LookupNo), nil
 	}
 	if reveal {
 		return "", errors.New("a legacy token is never revealed: no route creates one")

@@ -27,13 +27,13 @@ const childTestParent = "0123456789abcdef0123456789abcdef"
 func prepareChildForTest(t *testing.T, repo *LocalChildTurnsRepo, key string) localturn.ChildConversation {
 	t.Helper()
 	conversation, err := repo.PrepareChildConversation(context.Background(), localturn.ChildConversationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ParentExecutionID: childTestParent, IdempotencyKey: key,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ParentExecutionID: childTestParent, IdempotencyKey: key,
 		InputSHA256: "digest", ApplicationID: objectids.ApplicationIDFromTestNumber(21), VersionID: objectids.ApplicationVersionIDFromTestNumber(22), Name: "Jira reader",
 	})
 	if err != nil {
 		t.Fatalf("prepare child conversation: %v", err)
 	}
-	if !conversation.Created || conversation.ParticipantID == 0 {
+	if !conversation.Created || conversation.ParticipantID.IsZero() {
 		t.Fatalf("prepared = %+v", conversation)
 	}
 	return conversation
@@ -88,7 +88,7 @@ func TestDiscardChildConversationKeepsATurnAndOtherSources(t *testing.T) {
 	ctx := context.Background()
 	conversation := prepareChildForTest(t, repo, "k1")
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		conversation.ConversationUUID, conversation.ParticipantID); err != nil {
 		t.Fatalf("seed group: %v", err)
@@ -101,7 +101,7 @@ SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000
 	var chatUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'mine', 7, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&chatUUID); err != nil {
+VALUES (gen_random_uuid(), 'mine', '00000000-0000-0000-0000-000000000007', 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&chatUUID); err != nil {
 		t.Fatalf("seed chat: %v", err)
 	}
 	repo.DiscardChildConversation(ctx, objectids.ProjectIDFromTestNumber(1), chatUUID)
@@ -119,17 +119,17 @@ func TestReadChildTurnFindsTheStampedResponseGroup(t *testing.T) {
 	conversation := prepareChildForTest(t, repo, "k1")
 	var responseUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at, task_id, is_streaming)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at, task_id, is_streaming)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC', 'child-exec-1', TRUE
   FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid
-RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {
+RETURNING id::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {
 		t.Fatalf("seed response group: %v", err)
 	}
 	if err := repo.RecordChildStart(ctx, objectids.ProjectIDFromTestNumber(1), conversation.ConversationUUID, "child-exec-1", responseUUID); err != nil {
 		t.Fatalf("record start: %v", err)
 	}
 
-	state, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), 7, childTestParent, "child-exec-1")
+	state, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), childTestParent, "child-exec-1")
 	if err != nil {
 		t.Fatalf("read child: %v", err)
 	}
@@ -137,7 +137,7 @@ RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID
 		state.ConversationUUID != conversation.ConversationUUID || state.ExecutionID != "child-exec-1" {
 		t.Fatalf("state = %+v", state)
 	}
-	if _, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), 8, childTestParent, "child-exec-1"); err != localturn.ErrChildTurnNotFound {
+	if _, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), childTestParent, "child-exec-1"); err != localturn.ErrChildTurnNotFound {
 		t.Fatalf("another caller's read: %v", err)
 	}
 

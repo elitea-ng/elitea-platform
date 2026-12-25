@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,7 +119,10 @@ func pollUntilTerminal(t *testing.T, h http.Handler, path string) map[string]any
 // on every turn and never declared. legacy-v0 stays in the fixtures as the
 // record of what the legacy plugin ACTUALLY declared — the test below reads
 // both, so deleting either fails rather than passing quietly.
-const DeepWikiDescriptorRevision = "legacy-v1"
+//
+// It moved to legacy-v2 when object ids became GUIDs: `code_toolkit` and
+// `wikis_toolkit` are UUID and no longer Integer.
+const DeepWikiDescriptorRevision = "legacy-v2"
 
 func TestDescriptorIsByteIdenticalToTheGoldenFixture(t *testing.T) {
 	recorder, _ := do(host(t, spi.UnavailableRunner{}), http.MethodGet, "/descriptor", nil)
@@ -545,7 +549,7 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 		}
 		return document
 	}
-	v0, v1 := read("legacy-v0"), read(DeepWikiDescriptorRevision)
+	v0, v1 := read("legacy-v0"), read("legacy-v1")
 
 	// Strip the added keys out of v1 and the two documents must be equal.
 	// Comparing the WHOLE document, rather than walking the tools, is what
@@ -598,5 +602,36 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	original, _ := json.Marshal(v0)
 	if string(stripped) != string(original) {
 		t.Fatalf("legacy-v1 differs from legacy-v0 by more than the added arguments\n got: %.400s\nwant: %.400s", stripped, original)
+	}
+}
+
+// legacy-v2 differs from legacy-v1 by the type of the two id fields and by
+// nothing else.
+func TestDeepWikiDescriptorV2OnlyRetypesTheIDFields(t *testing.T) {
+	before := rawFixture(t, "descriptor", "legacy-v1", "provider_descriptor.json")
+	after := rawFixture(t, "descriptor", "legacy-v2", "provider_descriptor.json")
+	assertOnlyIDFieldsRetyped(t, before, after, []string{"code_toolkit", "wikis_toolkit"})
+}
+
+// assertOnlyIDFieldsRetyped compares two descriptor revisions line by line:
+// the only changed lines are the types of the named fields, in this order.
+func assertOnlyIDFieldsRetyped(t *testing.T, before, after []byte, want []string) {
+	t.Helper()
+	old, renewed := strings.Split(string(before), "\n"), strings.Split(string(after), "\n")
+	if len(old) != len(renewed) {
+		t.Fatalf("the revisions have %d and %d lines", len(old), len(renewed))
+	}
+	var got []string
+	for i := range old {
+		if old[i] == renewed[i] {
+			continue
+		}
+		if strings.TrimSpace(old[i]) != `"type": "Integer",` || strings.TrimSpace(renewed[i]) != `"type": "UUID",` {
+			t.Fatalf("line %d changed from %s to %s", i+1, old[i], renewed[i])
+		}
+		got = append(got, strings.Trim(strings.TrimSpace(old[i-1]), `": {`))
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("retyped fields %v, want %v", got, want)
 	}
 }

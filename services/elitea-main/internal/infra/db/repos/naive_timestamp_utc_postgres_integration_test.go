@@ -65,7 +65,7 @@ SELECT current_setting('TimeZone'),
 
 func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	before := time.Now().UTC()
@@ -81,7 +81,7 @@ func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	// A message group bumps its conversation's updated_at (tenant/0145's
 	// trigger, rewritten by tenant/0150).
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1`, conversation.ID); err != nil {
 		t.Fatalf("insert message group: %v", err)
@@ -96,7 +96,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 		{"chat_conversations.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
 		{"chat_conversations.updated_at", `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
 		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1::uuid`, conversation.ID},
-		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID},
+		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::uuid`, folder.ID},
 	}
 	for _, stamp := range stamps {
 		name := stamp.name
@@ -123,7 +123,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 // value it wrote is read back.
 type naiveWriterCase struct {
 	name  string
-	write func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64)
+	write func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID)
 	read  string // one naive timestamp; $1 is the seeded message group id
 }
 
@@ -143,7 +143,7 @@ type naiveWriterCase struct {
 // writer the suite drives. A writer that no test drives is the remaining gap.
 func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	conversation, err := NewConversationsRepo(pool).Create(ctx, chatFoldersCorpusProject,
@@ -151,20 +151,20 @@ func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, TRUE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1
 RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		t.Fatalf("seed message group: %v", err)
 	}
-	const mentionRecipient int64 = 9301
+	var mentionRecipient = objectids.UserIDFromTestNumber(9301)
 
 	cases := []naiveWriterCase{
 		{
 			name: "agent_skills.go persistCurrentAgentTraceInvokedSkills -> chat_message_group.updated_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
 					return persistCurrentAgentTraceInvokedSkills(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
 						json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"naive-utc-skill"}]`))
@@ -174,7 +174,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		},
 		{
 			name: "agent_stream_text.go appendCurrentAgentProvisionalText -> chat_message_items.created_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
 					return appendCurrentAgentProvisionalText(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
 						"execution-naive-utc", 1, "streamed")
@@ -184,16 +184,16 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		},
 		{
 			name: "chat_mention_notification.go WriteChatMentionNotifications -> notifications.created_at and updated_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ objectids.MessageID) {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
 					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,
-					MessageID: "naive-utc", SenderUserID: 1,
+					MessageID: "naive-utc", SenderUserID: objectids.UserIDFromTestNumber(1),
 				}}); err != nil {
 					t.Fatalf("write mention: %v", err)
 				}
 			},
-			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = 9301 AND $1::bigint > 0`,
+			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000009301' AND $1::uuid IS NOT NULL`,
 		},
 	}
 	for _, testCase := range cases {
@@ -280,7 +280,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 			// Back-date the seeded stamp so a writer that left it alone fails too.
 			if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group SET updated_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
-WHERE uuid::text = $1`, execution.responseID); err != nil {
+WHERE id::text = $1`, execution.responseID); err != nil {
 				t.Fatal(err)
 			}
 
@@ -288,7 +288,7 @@ WHERE uuid::text = $1`, execution.responseID); err != nil {
 			testCase.write(t, ctx, pool, execution)
 			after := time.Now().UTC()
 			var stored *time.Time
-			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`,
+			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id::text = $1`,
 				execution.responseID).Scan(&stored); err != nil {
 				t.Fatalf("read back: %v", err)
 			}
@@ -348,7 +348,7 @@ func TestPostgresNaiveClockProbeRefusesASessionLocalStamp(t *testing.T) {
 	insert := func(name, value string) error {
 		_, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 1, 'elitea', `+value+`)`, name)
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000001', 'elitea', `+value+`)`, name)
 		return err
 	}
 	if err := insert("bare now", "now()"); err == nil || !strings.Contains(err.Error(), "session-local clock") {

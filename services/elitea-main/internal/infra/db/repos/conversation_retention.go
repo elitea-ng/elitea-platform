@@ -42,7 +42,7 @@ var conversationHeldSQL = `EXISTS (
 	SELECT 1 FROM elitea_runtime.legal_holds h
 	 WHERE h.released_at IS NULL
 	   AND (   (h.scope = 'project' AND ` + holdOnProject("h", "$1::uuid::text") + `)
-	        OR (h.scope = 'user' AND h.user_id = c.author_id)
+	        OR (h.scope = 'user' AND h.user_guid = c.author_id)
 	        OR (h.scope = 'agent' AND EXISTS (
 	               SELECT 1 FROM %[1]s.chat_participant_mapping m
 	                 JOIN %[1]s.chat_participants p ON p.id = m.participant_id

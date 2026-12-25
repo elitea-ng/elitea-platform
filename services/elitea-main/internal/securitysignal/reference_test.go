@@ -240,9 +240,9 @@ func TestReferenceLookupsRefuseNoID(t *testing.T) {
 		if ref, ok, err := ReferenceOfSignal(t.Context(), nil, id); ok || err != nil || ref != "" {
 			t.Errorf("ReferenceOfSignal(%d) = %q, %v, %v", id, ref, ok, err)
 		}
-		if ref, ok, err := ReferenceOfWindow(t.Context(), nil, id); ok || err != nil || ref != "" {
-			t.Errorf("ReferenceOfWindow(%d) = %q, %v, %v", id, ref, ok, err)
-		}
+	}
+	if ref, ok, err := ReferenceOfWindow(t.Context(), nil, objectids.ObjectID{}); ok || err != nil || ref != "" {
+		t.Errorf("ReferenceOfWindow(zero) = %q, %v, %v", ref, ok, err)
 	}
 	if _, _, err := ResolveReference(t.Context(), nil, uuid.NewString()); err == nil {
 		t.Error("ResolveReference took an event id's form")

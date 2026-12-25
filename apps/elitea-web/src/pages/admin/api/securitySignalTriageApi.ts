@@ -199,7 +199,7 @@ export interface ReidentifyInput {
   readonly role: ReidentifyRole;
   readonly reasonCode: AccessReasonCode;
   /** The hold a `legal_hold` reason names; undefined for any other reason. */
-  readonly holdId: number | undefined;
+  readonly holdId: string | undefined;
 }
 
 /**

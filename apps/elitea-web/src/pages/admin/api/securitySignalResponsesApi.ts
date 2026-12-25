@@ -53,10 +53,10 @@ export function useSecuritySignalResponses(): UseQueryResult<readonly SecuritySi
 }
 
 /** `POST .../{response_id}:end`: the response ends now. */
-export function useEndSecuritySignalResponse(): UseMutationResult<void, Error, number> {
+export function useEndSecuritySignalResponse(): UseMutationResult<void, Error, string> {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async (id: number): Promise<void> => {
+    mutationFn: async (id: string): Promise<void> => {
       await endSecuritySignalResponse(id);
     },
     onSuccess: refresh,

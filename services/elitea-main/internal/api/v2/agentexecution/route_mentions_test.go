@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -18,24 +19,24 @@ func TestParseMentionedUserIDs(t *testing.T) {
 
 	cases := map[string]struct {
 		snake, camel string
-		want         []int64
+		want         []objectids.UserID
 		ok           bool
 	}{
-		"absent on both is an ordinary message": {"", "", []int64{}, true},
-		"snake_case alone":                      {`[11,12]`, "", []int64{11, 12}, true},
+		"absent on both is an ordinary message": {"", "", []objectids.UserID{}, true},
+		"snake_case alone":                      {`["00000000-0000-0000-0000-000000000011","00000000-0000-0000-0000-000000000012"]`, "", []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12)}, true},
 		// The spelling the composer actually sends. Before #977 this field was
 		// not bound at all, so a real mention was silently dropped.
-		"camelCase alone":               {"", `[11,12]`, []int64{11, 12}, true},
-		"both, merged and deduplicated": {`[11]`, `[11,12]`, []int64{11, 12}, true},
-		"explicit null is absent":       {`null`, `null`, []int64{}, true},
-		"an empty array names nobody":   {`[]`, "", []int64{}, true},
+		"camelCase alone":               {"", `["00000000-0000-0000-0000-000000000011","00000000-0000-0000-0000-000000000012"]`, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12)}, true},
+		"both, merged and deduplicated": {`["00000000-0000-0000-0000-000000000011"]`, `["00000000-0000-0000-0000-000000000011","00000000-0000-0000-0000-000000000012"]`, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12)}, true},
+		"explicit null is absent":       {`null`, `null`, []objectids.UserID{}, true},
+		"an empty array names nobody":   {`[]`, "", []objectids.UserID{}, true},
 		// A client that thinks it tagged somebody and did not is worth a 400:
 		// the alternative is an admitted turn whose sender believes a colleague
 		// was told.
-		"a non-array is refused":       {`{"a":1}`, "", nil, false},
-		"a non-positive id is refused": {`[0]`, "", nil, false},
-		"a negative id is refused":     {`[-3]`, "", nil, false},
-		"a non-numeric id is refused":  {`["11"]`, "", nil, false},
+		"a non-array is refused":           {`{"a":1}`, "", nil, false},
+		"an old number is refused":         {`[11]`, "", nil, false},
+		"the empty id is refused":          {`["00000000-0000-0000-0000-000000000000"]`, "", nil, false},
+		"an old number as text is refused": {`["11"]`, "", nil, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -66,7 +67,7 @@ func TestParseMentionedUserIDsRefusesAnUnboundedAudience(t *testing.T) {
 
 	ids := make([]string, 0, maxMentionedUsers+1)
 	for i := 1; i <= maxMentionedUsers+1; i++ {
-		ids = append(ids, strconv.Itoa(i))
+		ids = append(ids, strconv.Quote(objectids.UserIDFromTestNumber(uint64(i)).String()))
 	}
 	if _, ok := parseMentionedUserIDs(json.RawMessage("["+strings.Join(ids, ",")+"]"), nil); ok {
 		t.Fatalf("a mention list past %d entries must be refused", maxMentionedUsers)
@@ -80,7 +81,7 @@ func TestCurrentAdhocStartRoutePostsAPeopleOnlyMessageWithoutATurn(t *testing.T)
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`,
-		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12,13,12],"is_mentioning_everyone":true,`, 1)
+		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":["00000000-0000-0000-0000-000000000012","00000000-0000-0000-0000-000000000013","00000000-0000-0000-0000-000000000012"],"is_mentioning_everyone":true,`, 1)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentAdhocStartRequest(body))
@@ -88,7 +89,7 @@ func TestCurrentAdhocStartRoutePostsAPeopleOnlyMessageWithoutATurn(t *testing.T)
 	if response.Code != http.StatusCreated || useCase.postedCalls != 1 || useCase.adhocCalls != 0 || useCase.calls != 0 {
 		t.Fatalf("status=%d posted=%d adhoc=%d app=%d body=%s", response.Code, useCase.postedCalls, useCase.adhocCalls, useCase.calls, response.Body.String())
 	}
-	if got := useCase.postedRequest.MentionedUserIDs; !reflect.DeepEqual(got, []int64{12, 13}) {
+	if got := useCase.postedRequest.MentionedUserIDs; !reflect.DeepEqual(got, []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}) {
 		t.Fatalf("mentions = %v, want the deduplicated [12 13]", got)
 	}
 	if !useCase.postedRequest.MentionsEveryone {
@@ -117,10 +118,10 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 		wantPosted bool
 		wantTurn   bool
 	}{
-		{name: "people only, with a sticky participant", extra: `"user_ids":[12],`, wantPosted: true},
-		{name: "camelCase mention list", extra: `"userIds":[12],`, wantPosted: true},
+		{name: "people only, with a sticky participant", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
+		{name: "camelCase mention list", extra: `"userIds":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
 		{name: "everyone", extra: `"is_mentioning_everyone":true,`, wantPosted: true},
-		{name: "people and an addressed agent", extra: `"user_ids":[12],"addressed_to":[21],`, wantTurn: true},
+		{name: "people and an addressed agent", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],"addressed_to":["00000000-0000-0000-0000-000000000021"],`, wantTurn: true},
 		{name: "no mention", extra: ``, wantTurn: true},
 		{name: "an empty mention list", extra: `"user_ids":[],`, wantTurn: true},
 	} {
@@ -141,7 +142,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 				if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "events_url") {
 					t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 				}
-				if strings.Contains(tc.extra, "addressed_to") && !reflect.DeepEqual(useCase.request.MentionedUserIDs, []int64{12}) {
+				if strings.Contains(tc.extra, "addressed_to") && !reflect.DeepEqual(useCase.request.MentionedUserIDs, []objectids.UserID{objectids.UserIDFromTestNumber(12)}) {
 					t.Fatalf("a mixed message still notifies its people: %v", useCase.request.MentionedUserIDs)
 				}
 			}
@@ -152,7 +153,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 func TestCurrentApplicationStartRouteRefusesAPeopleOnlyMessageTheServiceCannotStore(t *testing.T) {
 	useCase := &currentStartUseCaseStub{err: agentexecutionapp.ErrPeopleMessagesUnavailable}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],`, 1)
+	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":["00000000-0000-0000-0000-000000000012"],`, 1)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(body))
@@ -169,7 +170,7 @@ func TestCurrentApplicationStartRouteTreatsAMessageToNoRealPeopleAsOrdinary(t *t
 		ExecutionID: "execution-1", CommandID: "command-1", ResponseMessageID: "response-1", Created: true,
 	}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[11],`, 1)
+	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":["00000000-0000-0000-0000-000000000011"],`, 1)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(body))
 	if response.Code != http.StatusOK || useCase.calls != 1 || useCase.postedCalls != 0 {
@@ -179,7 +180,7 @@ func TestCurrentApplicationStartRouteTreatsAMessageToNoRealPeopleAsOrdinary(t *t
 	// A client that named no participant and no model has nobody to run it: stored, not refused.
 	useCase = &currentStartUseCaseStub{noRealAudience: true}
 	route = newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	bare := strings.Replace(body, `"participant_id":21,`, ``, 1)
+	bare := strings.Replace(body, `"participant_id":"00000000-0000-0000-0000-000000000021",`, ``, 1)
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(bare))
 	if response.Code != http.StatusCreated || useCase.postedCalls != 1 || useCase.calls != 0 {
@@ -192,7 +193,7 @@ func TestPeopleOnlyAnswerNamesTheIgnoredRunInputs(t *testing.T) {
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`,
-		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],"unattended":{"sensitive_tools":[]},`, 1)
+		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":["00000000-0000-0000-0000-000000000012"],"unattended":{"sensitive_tools":[]},`, 1)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentAdhocStartRequest(body))
 	var answer struct {
@@ -208,7 +209,7 @@ func TestPeopleOnlyAnswerNamesTheIgnoredRunInputs(t *testing.T) {
 	plain := &currentStartUseCaseStub{}
 	route = newCurrentStartRoute(t, plain, allowCurrentStartPermission())
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentStartRequest(strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],`, 1)))
+	route.ServeHTTP(response, currentStartRequest(strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":["00000000-0000-0000-0000-000000000012"],`, 1)))
 	if strings.Contains(response.Body.String(), "ignored") {
 		t.Fatalf("nothing was ignored: %s", response.Body.String())
 	}

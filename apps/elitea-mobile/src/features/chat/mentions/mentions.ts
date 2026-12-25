@@ -1,3 +1,5 @@
+import type { ObjectId } from '@/api/ids';
+
 /**
  * Composer mentions, pure (no React): the trigger under the caret, the text
  * edit a pick makes, the mentions a finished message carries, and the spans a
@@ -84,7 +86,7 @@ export function replaceRange(text: string, start: number, end: number, insert: s
 /** A person a message can mention. */
 export interface MentionCandidate {
   /** USER id (`entity_meta.id`), never a participant row id. */
-  userId: number;
+  userId: ObjectId;
   name: string;
 }
 
@@ -92,7 +94,7 @@ export interface MentionCandidate {
 export const EVERYONE = 'Everyone';
 
 export interface DerivedMentions {
-  userIds: number[];
+  userIds: ObjectId[];
   everyone: boolean;
 }
 
@@ -164,7 +166,7 @@ export function deriveMentions(
   candidates: readonly MentionCandidate[],
   options: { everyone?: boolean } = {},
 ): DerivedMentions {
-  const userIds: number[] = [];
+  const userIds: ObjectId[] = [];
   let everyone = false;
   for (const span of findMentions(text, candidates, options)) {
     if (span.match.candidate === null) everyone = true;
@@ -191,7 +193,7 @@ export function highlightSpans(
   names: { people?: readonly string[]; agents?: readonly string[] } = {},
 ): TextSpan[] {
   const marks: { start: number; end: number; kind: SpanKind }[] = [];
-  const people = (names.people ?? []).map((name, i) => ({ userId: i + 1, name }));
+  const people = (names.people ?? []).map((name, i) => ({ userId: `person-${i}`, name }));
   for (const span of findMentions(text, people)) marks.push({ start: span.start, end: span.end, kind: 'mention' });
 
   const agents = [...(names.agents ?? [])].filter((n) => n.trim() !== '').sort((a, b) => b.length - a.length);

@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -15,13 +16,13 @@ const countAccessHistoryAccessReviews = `-- name: CountAccessHistoryAccessReview
 SELECT count(*)
 FROM centry.audit_events AS event
 WHERE event.entity_type = 'access_review'
-  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND ($1::uuid IS NULL OR event.user_guid = $1::uuid)
   AND event.timestamp >= $2::timestamptz
   AND event.timestamp < $3::timestamptz
 `
 
 type CountAccessHistoryAccessReviewsParams struct {
-	UserID   *int64             `db:"user_id" json:"user_id"`
+	UserID   pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime   pgtype.Timestamptz `db:"to_time" json:"to_time"`
 }
@@ -37,13 +38,13 @@ const countAccessHistoryCentralOverrides = `-- name: CountAccessHistoryCentralOv
 SELECT count(*)
 FROM centry.audit_events AS event
 WHERE event.central_override IS TRUE
-  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND ($1::uuid IS NULL OR event.user_guid = $1::uuid)
   AND event.timestamp >= $2::timestamptz
   AND event.timestamp < $3::timestamptz
 `
 
 type CountAccessHistoryCentralOverridesParams struct {
-	UserID   *int64             `db:"user_id" json:"user_id"`
+	UserID   pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime   pgtype.Timestamptz `db:"to_time" json:"to_time"`
 }
@@ -58,13 +59,13 @@ func (q *Queries) CountAccessHistoryCentralOverrides(ctx context.Context, arg Co
 const countAccessHistoryElevations = `-- name: CountAccessHistoryElevations :one
 SELECT count(*)
 FROM elitea_auth.admin_elevations AS elevation
-WHERE ($1::bigint IS NULL OR elevation.user_id = $1::bigint)
+WHERE ($1::uuid IS NULL OR elevation.user_id = $1::uuid)
   AND elevation.requested_at >= $2::timestamptz
   AND elevation.requested_at < $3::timestamptz
 `
 
 type CountAccessHistoryElevationsParams struct {
-	UserID   *int64             `db:"user_id" json:"user_id"`
+	UserID   pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime   pgtype.Timestamptz `db:"to_time" json:"to_time"`
 }
@@ -79,14 +80,14 @@ func (q *Queries) CountAccessHistoryElevations(ctx context.Context, arg CountAcc
 const countAccessHistoryRoleGrants = `-- name: CountAccessHistoryRoleGrants :one
 SELECT count(*)
 FROM elitea_auth.admin_role_grants AS grant_row
-WHERE ($1::bigint IS NULL OR grant_row.user_id = $1::bigint)
+WHERE ($1::uuid IS NULL OR grant_row.user_id = $1::uuid)
   AND ($2::text IS NULL OR grant_row.role_name = $2::text)
   AND grant_row.occurred_at >= $3::timestamptz
   AND grant_row.occurred_at < $4::timestamptz
 `
 
 type CountAccessHistoryRoleGrantsParams struct {
-	UserID   *int64             `db:"user_id" json:"user_id"`
+	UserID   pgtype.UUID        `db:"user_id" json:"user_id"`
 	RoleName *string            `db:"role_name" json:"role_name"`
 	FromTime pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime   pgtype.Timestamptz `db:"to_time" json:"to_time"`
@@ -107,7 +108,7 @@ func (q *Queries) CountAccessHistoryRoleGrants(ctx context.Context, arg CountAcc
 const listAccessHistoryAccessReviews = `-- name: ListAccessHistoryAccessReviews :many
 SELECT event.id,
        event.timestamp,
-       event.user_id,
+       event.user_guid AS user_id,
        actor.name AS actor_name,
        actor.email AS actor_email,
        event.actor_label,
@@ -115,9 +116,9 @@ SELECT event.id,
        event.action,
        event.acting_roles
 FROM centry.audit_events AS event
-LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_id
+LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_guid
 WHERE event.entity_type = 'access_review'
-  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND ($1::uuid IS NULL OR event.user_guid = $1::uuid)
   AND event.timestamp >= $2::timestamptz
   AND event.timestamp < $3::timestamptz
   AND (event.timestamp, event.id) < ($4::timestamptz, $5::bigint)
@@ -126,7 +127,7 @@ LIMIT $6::integer
 `
 
 type ListAccessHistoryAccessReviewsParams struct {
-	UserID     *int64             `db:"user_id" json:"user_id"`
+	UserID     pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
 	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
@@ -137,7 +138,7 @@ type ListAccessHistoryAccessReviewsParams struct {
 type ListAccessHistoryAccessReviewsRow struct {
 	ID             int64              `db:"id" json:"id"`
 	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID         *int32             `db:"user_id" json:"user_id"`
+	UserID         *objectids.UserID  `db:"user_id" json:"user_id"`
 	ActorName      *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
 	ActorLabel     *string            `db:"actor_label" json:"actor_label"`
@@ -190,7 +191,7 @@ func (q *Queries) ListAccessHistoryAccessReviews(ctx context.Context, arg ListAc
 const listAccessHistoryCentralOverrides = `-- name: ListAccessHistoryCentralOverrides :many
 SELECT event.id,
        event.timestamp,
-       event.user_id,
+       event.user_guid AS user_id,
        actor.name AS actor_name,
        actor.email AS actor_email,
        event.user_email,
@@ -204,9 +205,9 @@ SELECT event.id,
        event.elevation_id,
        event.reason_code
 FROM centry.audit_events AS event
-LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_id
+LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_guid
 WHERE event.central_override IS TRUE
-  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND ($1::uuid IS NULL OR event.user_guid = $1::uuid)
   AND event.timestamp >= $2::timestamptz
   AND event.timestamp < $3::timestamptz
   AND (event.timestamp, event.id) < ($4::timestamptz, $5::bigint)
@@ -215,7 +216,7 @@ LIMIT $6::integer
 `
 
 type ListAccessHistoryCentralOverridesParams struct {
-	UserID     *int64             `db:"user_id" json:"user_id"`
+	UserID     pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
 	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
@@ -226,7 +227,7 @@ type ListAccessHistoryCentralOverridesParams struct {
 type ListAccessHistoryCentralOverridesRow struct {
 	ID             int64              `db:"id" json:"id"`
 	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID         *int32             `db:"user_id" json:"user_id"`
+	UserID         *objectids.UserID  `db:"user_id" json:"user_id"`
 	ActorName      *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
 	UserEmail      *string            `db:"user_email" json:"user_email"`
@@ -316,7 +317,7 @@ FROM elitea_auth.admin_elevations AS elevation
 LEFT JOIN public.auth_core__user AS account ON account.id = elevation.user_id
 LEFT JOIN public.auth_core__user AS requester ON requester.id = elevation.requester_user_id
 LEFT JOIN public.auth_core__user AS approver ON approver.id = elevation.approver_user_id
-WHERE ($1::bigint IS NULL OR elevation.user_id = $1::bigint)
+WHERE ($1::uuid IS NULL OR elevation.user_id = $1::uuid)
   AND elevation.requested_at >= $2::timestamptz
   AND elevation.requested_at < $3::timestamptz
   AND (elevation.requested_at, elevation.id) < ($4::timestamptz, $5::uuid)
@@ -325,7 +326,7 @@ LIMIT $6::integer
 `
 
 type ListAccessHistoryElevationsParams struct {
-	UserID     *int64             `db:"user_id" json:"user_id"`
+	UserID     pgtype.UUID        `db:"user_id" json:"user_id"`
 	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
 	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
@@ -335,13 +336,13 @@ type ListAccessHistoryElevationsParams struct {
 
 type ListAccessHistoryElevationsRow struct {
 	ID              pgtype.UUID        `db:"id" json:"id"`
-	UserID          int64              `db:"user_id" json:"user_id"`
+	UserID          objectids.UserID   `db:"user_id" json:"user_id"`
 	UserName        *string            `db:"user_name" json:"user_name"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
-	RequesterUserID int64              `db:"requester_user_id" json:"requester_user_id"`
+	RequesterUserID objectids.UserID   `db:"requester_user_id" json:"requester_user_id"`
 	RequesterName   *string            `db:"requester_name" json:"requester_name"`
 	RequesterEmail  *string            `db:"requester_email" json:"requester_email"`
-	ApproverUserID  *int64             `db:"approver_user_id" json:"approver_user_id"`
+	ApproverUserID  *objectids.UserID  `db:"approver_user_id" json:"approver_user_id"`
 	ApproverName    *string            `db:"approver_name" json:"approver_name"`
 	ApproverEmail   *string            `db:"approver_email" json:"approver_email"`
 	Level           *string            `db:"level" json:"level"`
@@ -428,34 +429,38 @@ SELECT grant_row.id,
 FROM elitea_auth.admin_role_grants AS grant_row
 LEFT JOIN public.auth_core__user AS account ON account.id = grant_row.user_id
 LEFT JOIN public.auth_core__user AS actor ON actor.id = grant_row.actor_user_id
-WHERE ($1::bigint IS NULL OR grant_row.user_id = $1::bigint)
+WHERE ($1::uuid IS NULL OR grant_row.user_id = $1::uuid)
   AND ($2::text IS NULL OR grant_row.role_name = $2::text)
   AND grant_row.occurred_at >= $3::timestamptz
   AND grant_row.occurred_at < $4::timestamptz
-  AND (grant_row.occurred_at, grant_row.id) < ($5::timestamptz, $6::bigint)
-ORDER BY grant_row.occurred_at DESC, grant_row.id DESC
+  AND (grant_row.occurred_at < $5::timestamptz
+       OR (grant_row.occurred_at = $5::timestamptz
+           AND ($6::uuid IS NULL
+                OR grant_row.seq < (SELECT position.seq FROM elitea_auth.admin_role_grants AS position
+                                    WHERE position.id = $6::uuid))))
+ORDER BY grant_row.occurred_at DESC, grant_row.seq DESC
 LIMIT $7::integer
 `
 
 type ListAccessHistoryRoleGrantsParams struct {
-	UserID     *int64             `db:"user_id" json:"user_id"`
+	UserID     pgtype.UUID        `db:"user_id" json:"user_id"`
 	RoleName   *string            `db:"role_name" json:"role_name"`
 	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
 	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
-	BeforeID   int64              `db:"before_id" json:"before_id"`
+	BeforeID   pgtype.UUID        `db:"before_id" json:"before_id"`
 	RowLimit   int32              `db:"row_limit" json:"row_limit"`
 }
 
 type ListAccessHistoryRoleGrantsRow struct {
-	ID          int64              `db:"id" json:"id"`
-	UserID      int32              `db:"user_id" json:"user_id"`
+	ID          objectids.ObjectID `db:"id" json:"id"`
+	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
 	UserName    *string            `db:"user_name" json:"user_name"`
 	UserEmail   *string            `db:"user_email" json:"user_email"`
 	RoleName    string             `db:"role_name" json:"role_name"`
 	RoleMode    string             `db:"role_mode" json:"role_mode"`
 	Action      string             `db:"action" json:"action"`
-	ActorUserID *int32             `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID *objectids.UserID  `db:"actor_user_id" json:"actor_user_id"`
 	ActorName   *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail  *string            `db:"actor_email" json:"actor_email"`
 	OccurredAt  pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
@@ -473,6 +478,8 @@ type ListAccessHistoryRoleGrantsRow struct {
 // handler passes 'infinity' for the first page), and `from_time`/`to_time`
 // bound the period (from inclusive, to exclusive; -infinity and infinity when
 // open). Each count takes the same filters without the position.
+// A role grant has a GUID; the rows of one instant are in the order they were
+// written (seq). No before_id takes every row of the instant.
 func (q *Queries) ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error) {
 	rows, err := q.db.Query(ctx, listAccessHistoryRoleGrants,
 		arg.UserID,

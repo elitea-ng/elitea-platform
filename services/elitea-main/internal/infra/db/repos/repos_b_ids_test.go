@@ -2,12 +2,12 @@ package repos
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -54,7 +54,7 @@ SELECT event_type, event FROM elitea_runtime.security_audit_outbox WHERE event_i
 		}
 		wantPrincipal := "system:elitea-main"
 		if row.ActorUserID != nil {
-			wantPrincipal = fmt.Sprintf("user:%d", *row.ActorUserID)
+			wantPrincipal = userref.Ref(*row.ActorUserID)
 		}
 		if event.Data.PrincipalRef != wantPrincipal {
 			t.Fatalf("principal = %q, want %q", event.Data.PrincipalRef, wantPrincipal)

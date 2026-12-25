@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/stretchr/testify/require"
@@ -47,19 +48,19 @@ func TestExternalLiveSchemaUsesSavedInstanceIdentityAndPropagatesCancellation(t 
 			calls := 0
 			h := &Handler{toolkitDiscovery: externalDiscoveryFunc(func(ctx context.Context, r discovery.Request) (discovery.Result, error) {
 				calls++
-				require.Equal(t, discovery.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 41, ToolkitID: objectids.ToolkitIDFromTestNumber(19)}, r)
+				require.Equal(t, discovery.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(41), ToolkitID: objectids.ToolkitIDFromTestNumber(19)}, r)
 				return discovery.Result{}, ctx.Err()
 			})}
 			source := postgresToolSource{handler: h}
-			_, _, live, err := source.toolkitInstanceSchemas(context.Background(), `"p_00000000000000000000000000000007"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, live, err := source.toolkitInstanceSchemas(context.Background(), `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), objectids.ToolkitIDFromTestNumber(19), family)
 			require.NoError(t, err)
 			require.True(t, live)
 			require.Equal(t, 1, calls)
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
-			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), objectids.ToolkitIDFromTestNumber(19), family)
 			require.ErrorIs(t, err, context.Canceled)
-			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007";SELECT`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007";SELECT`, objectids.UserIDFromTestNumber(41), objectids.ToolkitIDFromTestNumber(19), family)
 			require.True(t, errors.Is(err, errExternalCatalogIdentity))
 		})
 	}

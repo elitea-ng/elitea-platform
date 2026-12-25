@@ -56,8 +56,8 @@ export const AgentRegistryRecord = zod
     project_id: zod.uuid(),
     application_id: zod.uuid(),
     application_name: zod.string(),
-    business_owner_id: zod.int().nullable(),
-    technical_owner_id: zod.int().nullable(),
+    business_owner_id: zod.uuid().nullable(),
+    technical_owner_id: zod.uuid().nullable(),
     risk_tier: AgentRiskTier,
     intended_use: zod.string().max(agentRegistryRecordIntendedUseMax),
     out_of_scope_use: zod.string().max(agentRegistryRecordOutOfScopeUseMax),
@@ -65,7 +65,7 @@ export const AgentRegistryRecord = zod
       .array(zod.string())
       .max(agentRegistryRecordDataClassesMax),
     certification_state: AgentCertificationState,
-    certified_release_id: zod.int().nullable(),
+    certified_release_id: zod.uuid().nullable(),
     certified_at: zod.iso.datetime({ offset: true }).nullable(),
     recertify_by: zod.iso.datetime({ offset: true }).nullable(),
     state_reason: zod
@@ -75,7 +75,7 @@ export const AgentRegistryRecord = zod
       ),
     state_changed_at: zod.iso.datetime({ offset: true }),
     suspension_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The active agent suspension (kill switch), of any source."),
     circuit_breaker: AgentBreakerOverride,

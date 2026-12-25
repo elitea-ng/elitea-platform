@@ -33,6 +33,7 @@ import { expect, test, type APIRequestContext, type TestInfo } from '@playwright
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SEEDED } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** The folder inside the source bucket. Two files, one of them nested. */
 const FOLDER = 'handbook';
@@ -210,7 +211,7 @@ test.describe('DeepWiki folder source', () => {
       'generate_wiki',
       { query: 'Document something' },
       {
-        code_toolkit: 9010,
+        code_toolkit: testGuid(9010),
         artifact_configuration: { bucket: sourceBucket(info), prefix: FOLDER },
         llm_model: 'gpt-4o-mini',
       },

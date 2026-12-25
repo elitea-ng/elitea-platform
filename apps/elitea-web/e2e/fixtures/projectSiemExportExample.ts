@@ -41,8 +41,8 @@ export const PROJECT_SIEM_SINK_EXAMPLE = {
   last_success_at: '2026-12-13T09:10:00Z',
   dead_letters: 0,
   version: 1,
-  created_by: 41,
-  updated_by: 41,
+  created_by: '00000000-0000-4000-8000-001000000041',
+  updated_by: '00000000-0000-4000-8000-001000000041',
   created_at: '2026-12-13T09:00:00Z',
   updated_at: '2026-12-13T09:00:00Z',
 } as const;

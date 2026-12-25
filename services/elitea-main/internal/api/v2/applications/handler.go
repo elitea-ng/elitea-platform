@@ -301,7 +301,7 @@ func (h *Handler) getVersions(ctx context.Context, projectID, applicationID stri
 		var name, status, agentType, instructions, rowDefaultVersionID string
 		var metaJSON []byte
 		var createdAt any
-		var authorID *int
+		var authorID *objectids.UserID
 		var authorEmail, authorName string
 		if err := rows.Scan(&id, &name, &status, &agentType, &createdAt,
 			&instructions, &metaJSON, &rowDefaultVersionID,
@@ -340,7 +340,7 @@ func (h *Handler) getVersions(ctx context.Context, projectID, applicationID stri
 		// resolve" (empty name/email, id still present) stay distinguishable.
 		if authorID != nil {
 			row["author"] = map[string]any{
-				"id": strconv.Itoa(*authorID), "email": authorEmail, "name": authorName,
+				"id": authorID.String(), "email": authorEmail, "name": authorName,
 			}
 		}
 		versions = append(versions, row)
@@ -379,7 +379,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	var instructions, welcomeMsg *string
 	var llmSettingsJSON, metaJSON, startersJSON, pipelineSettingsJSON []byte
 	var createdAt interface{}
-	var authorID *int
+	var authorID *objectids.UserID
 	var authorEmail, authorName string
 	var soulJSON, avatarPackJSON *string
 
@@ -429,7 +429,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -437,12 +437,11 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -454,7 +453,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 				_ = json.Unmarshal(tConfig, &config)
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -474,7 +473,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	legacyTools, err := legacyApplicationTools(ctx, h.pool, s, versionID, map[string]any{"author_id": authorIDStr})
@@ -554,14 +553,14 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 // is what made every application in the prototype owned by user 1 regardless
 // of who created it. Token principals resolve to their owning user;
 // auth.User.OwningUserID never accepts a token id as an author.
-func principal(r *http.Request) (auth.User, int64, bool) {
+func principal(r *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	ownerID, ok := user.OwningUserID()
 	if !ok {
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, ownerID, true
 }
@@ -577,7 +576,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -590,13 +589,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	authorID, err := ownership.NewUserID(ownerID)
+	if err != nil {
+		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
+		return
+	}
 	req := applications.CreateRequest{
 		ProjectID:   projectID,
 		Name:        strVal(body, "name"),
 		Description: strVal(body, "description"),
 		Type:        strVal(body, "type"),
 		Icon:        strVal(body, "icon"),
-		AuthorID:    ownership.UserID(ownerID),
+		AuthorID:    authorID,
 	}
 
 	// The legacy runtime creates the first version alongside the application,
@@ -760,7 +764,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // the version row — the legacy runtime carries it inside meta alongside
 // step_limit — so it is folded into meta here, matching what the prototype's
 // raw SQL did.
-func versionFromBody(vBody map[string]any, authorID int64) *applications.Version {
+func versionFromBody(vBody map[string]any, authorID objectids.UserID) *applications.Version {
 	name, _ := vBody["name"].(string)
 	agentType, _ := vBody["agent_type"].(string)
 	instructions, _ := vBody["instructions"].(string)
@@ -981,7 +985,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 	if refuseMalformedIDs(w, applicationID, "") {
 		return
 	}
@@ -1216,9 +1220,9 @@ func (h *Handler) recordMarketplaceDismissal(ctx context.Context, projectID, app
 	if !projectOK || !applicationOK {
 		return
 	}
-	var by int64
+	var by objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
-		by, _ = strconv.ParseInt(user.ID, 10, 64)
+		by, _ = objectids.ParseUserID(user.ID)
 	}
 	if err := marketplace.MarkDismissed(ctx, h.pool, project, marketplace.KindAgent, objectids.ObjectID(application), by); err != nil {
 		slog.WarnContext(ctx, "marketplace: could not record the dismissal of a deleted agent",
@@ -1385,7 +1389,7 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
 		return
 	}
-	userID := strconv.FormatInt(ownerID, 10)
+	userID := ownerID.String()
 
 	if value, _ := body["agent_type"].(string); value != "" {
 		if _, accepted := agenttype.Normalize(value); accepted {
@@ -1739,7 +1743,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// list the caller sent: a duplicate name collapses to one row and a
 	// blank name is dropped, so echoing the request would over-report.
 	s, _ := tenantSchema(projectID)
-	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, strconv.FormatInt(ownerID, 10), h.versionTagsOrEmpty(r.Context(), s, versionID)))
+	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, ownerID.String(), h.versionTagsOrEmpty(r.Context(), s, versionID)))
 }
 
 // versionTagsOrEmpty reads the version's tags in the shape the legacy
@@ -1771,7 +1775,7 @@ func (h *Handler) versionTagsOrEmpty(ctx context.Context, schema, versionID stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int
+		var id objectids.ObjectID
 		var name, dataText string
 		if err := rows.Scan(&id, &name, &dataText); err != nil {
 			slog.ErrorContext(ctx, "could not scan a tag of a version",
@@ -1863,7 +1867,7 @@ func (h *Handler) replaceVersionTags(ctx context.Context, projectID, versionID s
 			}
 			dataJSON = encoded
 		}
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -2356,7 +2360,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	var instructions, welcomeMsg *string
 	var llmSettingsJSON, metaJSON, startersJSON, pipelineSettingsJSON []byte
 	var createdAt interface{}
-	var authorID *int
+	var authorID *objectids.UserID
 
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT v.id, v.application_id, v.name, v.status, v.created_at,
@@ -2409,7 +2413,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	// Fetch tools from entity_tool_mapping
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2417,12 +2421,11 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -2441,7 +2444,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 			expandedSettings := h.expandToolSettings(ctx, s, projectID, config, secretsHandler)
 
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -2460,7 +2463,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	// The legacy runtime's sub-agent rows, on a legacy-migrated tenant only
@@ -2544,7 +2547,7 @@ func isForkedFromMeta(meta map[string]any) bool {
 // ApplicationVariableDetailedModel types `value` as a non-optional str.
 func (h *Handler) versionVariables(ctx context.Context, schema, versionID string) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, name, COALESCE(value, '')
+		SELECT name, COALESCE(value, '')
 		FROM %s.application_variables
 		WHERE application_version_id = $1
 		ORDER BY id`, schema), versionID)
@@ -2555,13 +2558,11 @@ func (h *Handler) versionVariables(ctx context.Context, schema, versionID string
 
 	variables := make([]map[string]any, 0)
 	for rows.Next() {
-		var variableID int
 		var variableName, variableValue string
-		if err := rows.Scan(&variableID, &variableName, &variableValue); err != nil {
+		if err := rows.Scan(&variableName, &variableValue); err != nil {
 			return nil, apierr.Internal("could not read the version variables")
 		}
 		variables = append(variables, map[string]any{
-			"id":    variableID,
 			"name":  variableName,
 			"value": variableValue,
 		})
@@ -2663,17 +2664,17 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		private, _ := ref["private"].(bool)
 
 		// Look up configuration by elitea_title
-		var configID int
-		var configUUID, configType, configProjectID string
+		var configID objectids.ConfigurationID
+		var configType, configProjectID string
 		var configData []byte
 		var configShared bool
 
 		err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-			SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+			SELECT id, type, project_id, data, shared
 			FROM %s.configuration
 			WHERE elitea_title = $1
 			LIMIT 1`, schema), title).Scan(
-			&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+			&configID, &configType, &configProjectID, &configData, &configShared,
 		)
 		if err != nil {
 			// Try shared configs if private lookup fails
@@ -2681,11 +2682,11 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 				continue
 			}
 			err = h.pool.QueryRow(ctx, fmt.Sprintf(`
-				SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+				SELECT id, type, project_id, data, shared
 				FROM %s.configuration
 				WHERE elitea_title = $1 AND shared = true
 				LIMIT 1`, schema), title).Scan(
-				&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+				&configID, &configType, &configProjectID, &configData, &configShared,
 			)
 			if err != nil {
 				continue
@@ -2717,7 +2718,7 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		expandedConfig := make(map[string]any)
 		expandedConfig["private"] = private
 		expandedConfig["elitea_title"] = title
-		expandedConfig["configuration_uuid"] = configUUID
+		expandedConfig["configuration_uuid"] = configID.String()
 		expandedConfig["configuration_project_id"] = configProjectID
 		expandedConfig["configuration_type"] = configType
 		for dk, dv := range data {

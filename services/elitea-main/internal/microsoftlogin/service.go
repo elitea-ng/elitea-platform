@@ -173,7 +173,7 @@ func (s *Service) token(n int) (string, error) {
 
 // StartRequest is one sign-in start. UserID is the authenticated caller.
 type StartRequest struct {
-	UserID       int64
+	UserID       objectids.UserID
 	ProjectID    objectids.ProjectID
 	CredentialID string
 	ClientKind   string
@@ -235,7 +235,7 @@ func validateClient(r StartRequest) (clientShape, error) {
 // Start checks the credential, picks the client, stores the state server side and
 // answers the Entra authorization URL.
 func (s *Service) Start(ctx context.Context, r StartRequest) (StartResult, error) {
-	if r.UserID <= 0 || !r.ProjectID.Valid() {
+	if !r.UserID.Valid() || !r.ProjectID.Valid() {
 		return StartResult{}, refuse(CodeCredentialNotFound, "No such credential.")
 	}
 	credentialID := strings.ToLower(strings.TrimSpace(r.CredentialID))
@@ -297,7 +297,7 @@ func (s *Service) Start(ctx context.Context, r StartRequest) (StartResult, error
 
 // RedeemRequest is a handoff redemption. UserID is the authenticated caller.
 type RedeemRequest struct {
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	Handoff   string
 	State     string
@@ -322,7 +322,7 @@ type Redeemed struct {
 // Redeem hands the starter the access token of a finished sign-in. A handoff is
 // single use: the redemption deletes it. Every refusal is the same error.
 func (s *Service) Redeem(ctx context.Context, r RedeemRequest) (Redeemed, error) {
-	if r.UserID <= 0 || !r.ProjectID.Valid() || r.Handoff == "" || len(r.Handoff) > 128 || r.State == "" || len(r.State) > 128 ||
+	if !r.UserID.Valid() || !r.ProjectID.Valid() || r.Handoff == "" || len(r.Handoff) > 128 || r.State == "" || len(r.State) > 128 ||
 		len(r.ClientVerifier) > 128 {
 		return Redeemed{}, ErrHandoffInvalid
 	}

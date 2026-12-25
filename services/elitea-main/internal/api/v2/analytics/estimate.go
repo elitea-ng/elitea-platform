@@ -186,7 +186,7 @@ type estimateModelRow struct {
 
 // estimateUserRow is one caller in the window.
 type estimateUserRow struct {
-	UserID int64 `json:"user_id"`
+	UserID objectids.UserID `json:"user_id"`
 	// Email and Name are empty when the identity corpus is not on this
 	// database. The row still carries its figures: a display name is a nicety,
 	// and losing it must not lose the usage.
@@ -559,7 +559,7 @@ LIMIT $4`
 	defer rows.Close()
 
 	out := make([]estimateUserRow, 0, estimateUserRows)
-	ids := make([]int64, 0, estimateUserRows)
+	ids := make([]objectids.UserID, 0, estimateUserRows)
 	for rows.Next() {
 		var row estimateUserRow
 		var inCost, outCost, totalCost string
@@ -592,7 +592,7 @@ LIMIT $4`
 // It is a SEPARATE statement behind its own guard because public.auth_core__user
 // belongs to another corpus and a Go-bootstrapped database has none. Its
 // absence must cost the rows their display names and never their figures.
-func attachIdentities(ctx context.Context, tx pgx.Tx, rows []estimateUserRow, ids []int64) error {
+func attachIdentities(ctx context.Context, tx pgx.Tx, rows []estimateUserRow, ids []objectids.UserID) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -611,9 +611,9 @@ FROM public.auth_core__user AS u WHERE u.id = ANY($1)`
 	}
 	defer identities.Close()
 
-	byID := make(map[int64][2]string, len(ids))
+	byID := make(map[objectids.UserID][2]string, len(ids))
 	for identities.Next() {
-		var id int64
+		var id objectids.UserID
 		var email, name string
 		if err := identities.Scan(&id, &email, &name); err != nil {
 			return err
@@ -835,7 +835,7 @@ WITH calls AS (
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT DISTINCT execution_id FROM calls)
       AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    ORDER BY g.task_id, g.id
+    ORDER BY g.task_id, g.seq
 )
 SELECT agent.application_id,
        ` + nameSelect + `,

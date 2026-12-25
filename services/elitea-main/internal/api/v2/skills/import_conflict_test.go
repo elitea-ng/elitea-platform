@@ -37,7 +37,7 @@ func (c *conflictRepo) CheckNames(_ context.Context, _ string, names []string, c
 	return c.checkResult, nil
 }
 
-func (c *conflictRepo) ImportWithChoice(_ context.Context, _ string, _ int64, in handler.ImportChoice) (handler.ImportChoiceResult, error) {
+func (c *conflictRepo) ImportWithChoice(_ context.Context, _ string, _ objectids.UserID, in handler.ImportChoice) (handler.ImportChoiceResult, error) {
 	c.imports = append(c.imports, in)
 	return c.importResult, c.importErr
 }
@@ -60,7 +60,7 @@ func newConflictHarnessListing(t *testing.T, canUpdate, canList bool) *conflictH
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+			ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 			h.slot = slot
 			next.ServeHTTP(w, req.WithContext(ctx))
 		})

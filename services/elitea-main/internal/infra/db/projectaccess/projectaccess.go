@@ -32,7 +32,7 @@ import (
 
 // Membership returns a boolean SQL expression that is true when the user bound
 // at placeholder userParam may act inside the project bound at projectParam.
-// Both placeholders are integers. The expression reads only shared tables (the
+// The project placeholder is a GUID and so is the user one. The expression reads only shared tables (the
 // auth tables and centry.project); it never names a tenant schema, so it is
 // safe to evaluate for a project whose schema does not exist.
 //

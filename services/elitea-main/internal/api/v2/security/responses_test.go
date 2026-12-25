@@ -15,13 +15,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 )
 
 type fakeResponses struct {
 	views      []response.View
 	activeOnly []bool
-	ended      []int64
+	ended      []string
 	endErr     error
 }
 
@@ -30,13 +31,13 @@ func (f *fakeResponses) List(_ context.Context, activeOnly bool) ([]response.Vie
 	return f.views, nil
 }
 
-func (f *fakeResponses) End(_ context.Context, id, operatorID int64) (response.Response, error) {
+func (f *fakeResponses) End(_ context.Context, id objectids.ObjectID, operatorID objectids.UserID) (response.Response, error) {
 	if f.endErr != nil {
 		return response.Response{}, f.endErr
 	}
-	f.ended = append(f.ended, id, operatorID)
+	f.ended = append(f.ended, id.String(), operatorID.String())
 	at := time.Date(2026, 12, 10, 9, 45, 0, 0, time.UTC)
-	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: 9,
+	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: objectids.UserIDFromTestNumber(9),
 		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e"}, nil
 }
 
@@ -49,10 +50,10 @@ func responsesRouter(store ResponseStore) http.Handler {
 func TestResponsesListNamesThePersonBySurrogate(t *testing.T) {
 	started := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	store := &fakeResponses{views: []response.View{{
-		ID: 41, Kind: response.KindThrottleUser, Cause: response.CauseRule, RuleID: "derived.authz_probe",
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](41), Kind: response.KindThrottleUser, Cause: response.CauseRule, RuleID: "derived.authz_probe",
 		CauseSignalID: reviewedEventID, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e", RequestsPerMin: 5,
 		StartedAt: started, ExpiresAt: started.Add(time.Hour),
-	}, {ID: 40, Kind: response.KindRequireApproval, Cause: response.CauseManual, StartedAt: started,
+	}, {ID: objectids.V4FromTestNumber[objectids.ObjectID](40), Kind: response.KindRequireApproval, Cause: response.CauseManual, StartedAt: started,
 		ExpiresAt: started.Add(time.Hour), EndedAt: &started, EndedBy: response.EndedByErasure}}}
 	h := responsesRouter(store)
 	if rec, _ := serveRule(t, h, ruleCall{method: http.MethodGet, path: AdminResponsesPath, user: reviewerUser,
@@ -89,10 +90,10 @@ func TestResponsesListNamesThePersonBySurrogate(t *testing.T) {
 func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 	store := &fakeResponses{}
 	h := responsesRouter(store)
-	path := "/security_signal_responses/41:end"
+	path := "/security_signal_responses/" + objectids.V4FromTestNumber[objectids.ObjectID](41).String() + ":end"
 	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: path, user: reviewerUser,
 		permissions: []string{PermissionReview}})
-	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != 41 || store.ended[1] != 42 {
+	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != objectids.V4FromTestNumber[objectids.ObjectID](41).String() || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
 		t.Fatalf("status %d (%s), ended %v", rec.Code, rec.Body, store.ended)
 	}
 	var view ResponseView
@@ -100,7 +101,7 @@ func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 		*view.Subject != "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e" || view.State != ResponseEnded {
 		t.Fatalf("ended view %s (%v): the person must stay named until erased", rec.Body, err)
 	}
-	if annotation.Action != "security_signal_response.ended" || annotation.EntityID == nil || *annotation.EntityID != 41 ||
+	if annotation.Action != "security_signal_response.ended" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != objectids.V4FromTestNumber[objectids.ObjectID](41).String() ||
 		!strings.Contains(annotation.EntityName, "ended_by:operator") {
 		t.Fatalf("annotation %+v", annotation)
 	}

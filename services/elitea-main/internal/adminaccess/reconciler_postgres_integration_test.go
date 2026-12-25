@@ -6,7 +6,6 @@ package adminaccess_test
 
 import (
 	"context"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -44,7 +44,7 @@ func reconcile(t *testing.T, reconciler *adminaccess.ElevationReconciler) admina
 
 // seedLiveSession creates a browser session of the person live from an hour
 // before at to a day after.
-func seedLiveSession(t *testing.T, pool *pgxpool.Pool, userID int64, at time.Time) int64 {
+func seedLiveSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, at time.Time) int64 {
 	t.Helper()
 	var ref int64
 	id := sessionID()
@@ -85,8 +85,8 @@ RETURNING id`, person, seedLiveSession(t, pool, person, requestedAt), requestedA
 	return id
 }
 
-func sessionPrincipal(userID, ref int64) auth.User {
-	id := strconv.FormatInt(userID, 10)
+func sessionPrincipal(userID objectids.UserID, ref int64) auth.User {
+	id := userID.String()
 	return auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: ref}
 }

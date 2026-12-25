@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -102,8 +101,8 @@ func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID objectids
 // it. A failed resolution is an error, which the runner reads as no.
 type evidencePermission struct{ permissions auth.PermissionResolver }
 
-func (p evidencePermission) MayReadRunEvidence(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
-	id := strconv.FormatInt(userID, 10)
+func (p evidencePermission) MayReadRunEvidence(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
+	id := userID.String()
 	resolution, err := p.permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
 		auth.PermissionModeDefault, projectID.String())
 	if err != nil {

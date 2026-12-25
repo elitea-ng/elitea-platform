@@ -48,7 +48,7 @@
 //! Schema (`PRAGMA user_version` = [`SCHEMA_VERSION`], WAL journal):
 //!
 //! ```sql
-//! turns  (turn_id TEXT PRIMARY KEY, origin TEXT, user_id INTEGER,
+//! turns  (turn_id TEXT PRIMARY KEY, origin TEXT, user_id TEXT,
 //!         workspace_id TEXT, conversation_id TEXT, conversation_uuid TEXT NULL,
 //!         prompt TEXT, mentions TEXT /* JSON string[] */,
 //!         started_at INTEGER /* Unix ms */, finished_at INTEGER NULL,
@@ -59,7 +59,7 @@
 //! events (turn_id TEXT REFERENCES turns ON DELETE CASCADE, seq INTEGER,
 //!         kind TEXT, payload TEXT /* JSON */, PRIMARY KEY (turn_id, seq))
 //! resume_turns (workspace_id TEXT PRIMARY KEY, turn_id TEXT, origin TEXT,
-//!         user_id INTEGER, conversation_id TEXT /* JSON */,
+//!         user_id TEXT, conversation_id TEXT /* JSON */,
 //!         conversation_uuid TEXT NULL, project_id, application_id,
 //!         version_id TEXT /* GUIDs */, mode TEXT /* build | plan | bypass | full_auto */,
 //!         grant_json TEXT NULL, chain_root_execution_id TEXT NULL,
@@ -69,15 +69,15 @@
 //!         started_at, updated_at, deadline_at INTEGER /* Unix ms */,
 //!         transcript TEXT NULL /* the goal check's turns, ≤ 32 KiB */)
 //! take_back_threads (conversation_uuid TEXT PRIMARY KEY, origin TEXT,
-//!         user_id INTEGER, workspace_id TEXT, project_id TEXT /* GUID */,
+//!         user_id TEXT, workspace_id TEXT, project_id TEXT /* GUID */,
 //!         title TEXT NULL, created_at INTEGER /* Unix ms */,
 //!         noticed TEXT NULL /* the last notice shown for it */,
 //!         phase TEXT NULL /* reclaim_pending | reclaimed: the take-back began */)
-//! thread_skill_pins (origin TEXT, user_id INTEGER, workspace_id TEXT,
+//! thread_skill_pins (origin TEXT, user_id TEXT, workspace_id TEXT,
 //!         conversation_id TEXT, project_id TEXT, skill_id TEXT /* GUIDs */,
 //!         pinned_at INTEGER /* Unix ms */,
 //!         PRIMARY KEY (origin, user_id, workspace_id, conversation_id, project_id, skill_id))
-//! thread_settings (origin TEXT, user_id INTEGER, workspace_id TEXT,
+//! thread_settings (origin TEXT, user_id TEXT, workspace_id TEXT,
 //!         conversation_id TEXT, respect_agents_md INTEGER /* 0|1 */,
 //!         updated_at INTEGER /* Unix ms */,
 //!         PRIMARY KEY (origin, user_id, workspace_id, conversation_id))
@@ -106,7 +106,7 @@
 //! restart. A send writes it; the take-back (or the thread coming back any
 //! other way) deletes it. Its writes are rare and synchronous.
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, UserId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -126,7 +126,7 @@ use crate::error::HostError;
 
 pub const FILE_NAME: &str = "threads.sqlite";
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 /// A string inside one event's payload is cut to this many bytes.
 pub const MAX_EVENT_STRING: usize = 16 * 1024;
 /// One turn's stored events, in payload bytes.
@@ -161,7 +161,7 @@ const SCHEMA: &str = "
 CREATE TABLE turns (
     turn_id TEXT PRIMARY KEY NOT NULL,
     origin TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     conversation_id TEXT NOT NULL,
     conversation_uuid TEXT,
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS resume_turns (
     workspace_id TEXT PRIMARY KEY NOT NULL,
     turn_id TEXT NOT NULL,
     origin TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     conversation_id TEXT NOT NULL,
     conversation_uuid TEXT,
     project_id TEXT NOT NULL,
@@ -223,7 +223,7 @@ const TAKE_BACK_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS take_back_threads (
     conversation_uuid TEXT PRIMARY KEY NOT NULL,
     origin TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
     title TEXT,
@@ -239,7 +239,7 @@ CREATE TABLE IF NOT EXISTS take_back_threads (
 const THREAD_SKILL_PINS_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_skill_pins (
     origin TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     conversation_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS thread_skill_pins (
 const THREAD_SETTINGS_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_settings (
     origin TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     conversation_id TEXT NOT NULL,
     respect_agents_md INTEGER NOT NULL DEFAULT 1,
@@ -310,7 +310,7 @@ fn take_back_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TakeBackRecord> {
         conversation_uuid: row.get(0)?,
         owner: Owner {
             origin: row.get(1)?,
-            user_id: row.get(2)?,
+            user_id: id_at(row, 2)?,
         },
         workspace_id: row.get(3)?,
         project_id: id_at(row, 4)?,
@@ -457,7 +457,7 @@ enum ResumeWrite {
 pub struct Owner {
     /// The deployment origin, no trailing slash.
     pub origin: String,
-    pub user_id: i64,
+    pub user_id: UserId,
 }
 
 /// An image a turn carried (#1229), as the history keeps it: never the
@@ -1154,7 +1154,7 @@ impl HistoryStore {
                     .query_map(
                         params![
                             owner.origin,
-                            owner.user_id,
+                            owner.user_id.to_string(),
                             workspace_id,
                             conversation,
                             uuid
@@ -1208,7 +1208,11 @@ impl HistoryStore {
             )?;
             for turn in &mut turns {
                 turn.resumable = turn.state == "interrupted"
-                    && statement.exists(params![turn.turn_id, owner.origin, owner.user_id])?;
+                    && statement.exists(params![
+                        turn.turn_id,
+                        owner.origin,
+                        owner.user_id.to_string()
+                    ])?;
             }
             Ok(turns)
         })
@@ -1243,7 +1247,7 @@ impl HistoryStore {
                     params![
                         turn.turn_id,
                         owner.origin,
-                        owner.user_id,
+                        owner.user_id.to_string(),
                         workspace_id,
                         conversation_uuid,
                         cut(&turn.prompt, MAX_EVENT_STRING).unwrap_or_else(|| turn.prompt.clone()),
@@ -1320,7 +1324,7 @@ impl HistoryStore {
                 .query_map(
                     params![
                         owner.origin,
-                        owner.user_id,
+                        owner.user_id.to_string(),
                         workspace_id,
                         conversation,
                         uuid
@@ -1344,7 +1348,7 @@ impl HistoryStore {
     pub fn workspace_threads(
         &self,
         workspace_id: &str,
-    ) -> Result<Vec<(String, i64, String)>, HostError> {
+    ) -> Result<Vec<(String, UserId, String)>, HostError> {
         self.flush();
         self.with("could not read the workspace's history", |conn| {
             let mut statement = conn.prepare(
@@ -1353,7 +1357,7 @@ impl HistoryStore {
             )?;
             statement
                 .query_map(params![workspace_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    Ok((row.get(0)?, id_at(row, 1)?, row.get(2)?))
                 })?
                 .collect()
         })
@@ -1378,7 +1382,7 @@ impl HistoryStore {
                 &format!("DELETE FROM turns WHERE {THREAD}"),
                 params![
                     owner.origin,
-                    owner.user_id,
+                    owner.user_id.to_string(),
                     workspace_id,
                     conversation,
                     uuid
@@ -1474,7 +1478,7 @@ impl HistoryStore {
                 &format!("SELECT count(*) FROM turns WHERE {THREAD}"),
                 params![
                     owner.origin,
-                    owner.user_id,
+                    owner.user_id.to_string(),
                     workspace_id,
                     target_uuid,
                     target_known
@@ -1492,7 +1496,7 @@ impl HistoryStore {
                     .query_map(
                         params![
                             owner.origin,
-                            owner.user_id,
+                            owner.user_id.to_string(),
                             workspace_id,
                             source,
                             source_uuid
@@ -1544,7 +1548,7 @@ impl HistoryStore {
                          AND conversation_id = ?4 AND project_id = ?5 AND skill_id = ?6)",
                     params![
                         owner.origin,
-                        owner.user_id,
+                        owner.user_id.to_string(),
                         workspace_id,
                         target_id,
                         held.project_id.to_string(),
@@ -1651,7 +1655,7 @@ impl HistoryStore {
                         turn_id: row.get(1)?,
                         owner: Owner {
                             origin: row.get(2)?,
-                            user_id: row.get(3)?,
+                            user_id: id_at(row, 3)?,
                         },
                         conversation_id: serde_json::from_str(&conversation)
                             .unwrap_or(Value::String(conversation)),
@@ -1713,7 +1717,7 @@ impl HistoryStore {
                 params![
                     record.conversation_uuid,
                     record.owner.origin,
-                    record.owner.user_id,
+                    record.owner.user_id.to_string(),
                     record.workspace_id,
                     record.project_id.to_string(),
                     record.title,
@@ -1737,7 +1741,10 @@ impl HistoryStore {
                 "{TAKE_BACK_SELECT} WHERE origin = ?1 AND user_id = ?2 ORDER BY created_at"
             ))?;
             statement
-                .query_map(params![owner.origin, owner.user_id], take_back_row)?
+                .query_map(
+                    params![owner.origin, owner.user_id.to_string()],
+                    take_back_row,
+                )?
                 .collect()
         })
     }
@@ -1868,7 +1875,7 @@ impl HistoryStore {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     owner.origin,
-                    owner.user_id,
+                    owner.user_id.to_string(),
                     workspace_id,
                     conversation,
                     pin.project_id.to_string(),
@@ -1904,7 +1911,7 @@ impl HistoryStore {
                      AND workspace_id = ?3 AND conversation_id = ?4 AND skill_id = ?5",
                     params![
                         owner.origin,
-                        owner.user_id,
+                        owner.user_id.to_string(),
                         workspace_id,
                         spelling,
                         skill_id.to_string()
@@ -2383,7 +2390,7 @@ fn apply_resume(conn: &Connection, write: ResumeWrite) -> rusqlite::Result<()> {
                     record.workspace_id,
                     record.turn_id,
                     record.owner.origin,
-                    record.owner.user_id,
+                    record.owner.user_id.to_string(),
                     record.conversation_id.to_string(),
                     record.conversation_uuid,
                     record.project_id.to_string(),
@@ -2458,7 +2465,7 @@ fn apply(conn: &Connection, op: Op) -> rusqlite::Result<()> {
                 params![
                     turn.turn_id,
                     turn.owner.origin,
-                    turn.owner.user_id,
+                    turn.owner.user_id.to_string(),
                     turn.workspace_id,
                     turn.conversation_id,
                     turn.conversation_uuid,
@@ -2544,7 +2551,7 @@ fn spellings(
     let rows = statement.query_map(
         params![
             owner.origin,
-            owner.user_id,
+            owner.user_id.to_string(),
             workspace_id,
             conversation,
             uuid
@@ -2576,7 +2583,12 @@ fn read_pins(
     let mut pins: Vec<ThreadSkillPin> = Vec::new();
     for spelling in spellings {
         let rows = statement.query_map(
-            params![owner.origin, owner.user_id, workspace_id, spelling],
+            params![
+                owner.origin,
+                owner.user_id.to_string(),
+                workspace_id,
+                spelling
+            ],
             |row| {
                 Ok(ThreadSkillPin {
                     project_id: id_at(row, 0)?,
@@ -2609,12 +2621,22 @@ fn delete_pins(
         conn.execute(
             "DELETE FROM thread_skill_pins WHERE origin = ?1 AND user_id = ?2
              AND workspace_id = ?3 AND conversation_id = ?4",
-            params![owner.origin, owner.user_id, workspace_id, spelling],
+            params![
+                owner.origin,
+                owner.user_id.to_string(),
+                workspace_id,
+                spelling
+            ],
         )?;
         conn.execute(
             "DELETE FROM thread_settings WHERE origin = ?1 AND user_id = ?2
              AND workspace_id = ?3 AND conversation_id = ?4",
-            params![owner.origin, owner.user_id, workspace_id, spelling],
+            params![
+                owner.origin,
+                owner.user_id.to_string(),
+                workspace_id,
+                spelling
+            ],
         )?;
     }
     Ok(())
@@ -2638,7 +2660,7 @@ fn write_respect_agents_md(
                        updated_at = excluded.updated_at",
         params![
             owner.origin,
-            owner.user_id,
+            owner.user_id.to_string(),
             workspace_id,
             conversation,
             i64::from(respect),
@@ -2665,7 +2687,12 @@ fn read_respect_agents_md(
     for spelling in spellings {
         let row: Option<(bool, i64)> = statement
             .query_row(
-                params![owner.origin, owner.user_id, workspace_id, spelling],
+                params![
+                    owner.origin,
+                    owner.user_id.to_string(),
+                    workspace_id,
+                    spelling
+                ],
                 |row| Ok((row.get::<_, i64>(0)? != 0, row.get(1)?)),
             )
             .optional()?;
@@ -2693,7 +2720,12 @@ fn thread_uuid(
              WHERE origin = ?1 AND user_id = ?2 AND workspace_id = ?3
                AND conversation_id = ?4 AND conversation_uuid IS NOT NULL
              ORDER BY started_at DESC LIMIT 1",
-            params![owner.origin, owner.user_id, workspace_id, conversation],
+            params![
+                owner.origin,
+                owner.user_id.to_string(),
+                workspace_id,
+                conversation
+            ],
             |row| row.get(0),
         )
         .optional()?;
@@ -2727,7 +2759,7 @@ fn prune_thread(
             .query_map(
                 params![
                     owner.origin,
-                    owner.user_id,
+                    owner.user_id.to_string(),
                     workspace_id,
                     conversation_id,
                     uuid
@@ -2788,14 +2820,14 @@ fn migrate(conn: &Connection) -> Result<(), HostError> {
                  {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not create the thread history", &e)),
-        // 8 (ADR-0068, contract 2.0): the ids of projects, agents, versions, skills and chats
-        // are GUIDs. Every table of an older store is keyed by or holds an old number, and
+        // 8 and 9 (ADR-0068, contract 2.0): the ids of projects, agents, versions, skills and
+        // chats (8) and of users (9) are GUIDs. Every table of an older store is keyed by or holds an old number, and
         // none can be read again, so the tables are dropped and made new in one step: the
         // first start with this version clears the local thread history (the stored turns and
         // their events, the resume and take-back records, the skills pinned to a thread and a
         // thread's own settings). The threads themselves are on the server, which holds
         // their messages. Nothing outside this file is touched.
-        1..=7 => conn
+        1..=8 => conn
             .execute_batch(&format!(
                 "BEGIN; {DROP_ALL} {SCHEMA} {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} \
                  {THREAD_SKILL_PINS_SCHEMA} {THREAD_SETTINGS_SCHEMA} \
@@ -3059,10 +3091,10 @@ mod tests {
     use rusqlite::OptionalExtension as _;
     use serde_json::json;
 
-    fn owner(user_id: i64) -> Owner {
+    fn owner(user: u128) -> Owner {
         Owner {
             origin: "https://elitea.example".into(),
-            user_id,
+            user_id: guid(user),
         }
     }
 
@@ -3265,8 +3297,8 @@ mod tests {
             let insert = |turn: &str, thread: &str, finished: Option<i64>| {
                 conn.execute(
                     "INSERT INTO turns (turn_id, origin, user_id, workspace_id, conversation_id, conversation_uuid, prompt, mentions, started_at, finished_at, events_bytes)
-                     VALUES (?1, 'https://a.example', 1, 'w1', ?2, ?3, '', '[]', 0, ?4, 0)",
-                    rusqlite::params![turn, format!("t-{thread}"), format!("uuid-{thread}"), finished],
+                     VALUES (?1, 'https://a.example', ?5, 'w1', ?2, ?3, '', '[]', 0, ?4, 0)",
+                    rusqlite::params![turn, format!("t-{thread}"), format!("uuid-{thread}"), finished, guid_text(1)],
                 )
                 .unwrap();
             };
@@ -3660,7 +3692,7 @@ mod tests {
         assert!(store.thread(&owner(2), "w1", "42").unwrap().is_empty());
         let elsewhere = Owner {
             origin: "https://other.example".into(),
-            user_id: 1,
+            user_id: guid(1),
         };
         assert!(store.thread(&elsewhere, "w1", "42").unwrap().is_empty());
         assert!(store.thread(&owner(1), "w2", "42").unwrap().is_empty());

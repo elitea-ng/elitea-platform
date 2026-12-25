@@ -324,7 +324,7 @@ func (h *ReferenceHandler) serve(w http.ResponseWriter, r *http.Request, ref sec
 	route := chi.RouteContext(r.Context()).RoutePattern()
 	if err := h.store.RecordReferenceRead(r.Context(), repos.ReferenceRead{
 		UserID: userID, ProjectID: signal.ProjectID, RunID: ref.RunID, StepID: record.StepID, Side: side,
-		Route: route, SignalID: signal.ID, ReasonCode: reason, Central: central,
+		Route: route, SignalEventID: signal.EventID, ReasonCode: reason, Central: central,
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "evidence reference: read not audited, refusing it", "error", err)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the read could not be recorded in the audit trail")

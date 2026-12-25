@@ -151,19 +151,12 @@ export interface AuditSpanPageView extends AuditPage<AuditSpanRow> {
 }
 
 /**
- * The id filters are typed text fields. The server ignores a value that is not
- * an integer (`optionalInt` in audit_query.go), so a value that is not one is
- * left off the wire here too: the same answer, without a malformed parameter.
+ * The id filters are typed text fields. A text that is no GUID is sent as it is: the server refuses it.
+ * Leaving it out would show the rows of everyone under a filter that names one person.
  */
-function numberFilter(raw: string | undefined): number | undefined {
-  if (raw === undefined || raw.trim() === '') return undefined;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) ? value : undefined;
-}
-
-/** The project filter: a GUID goes as typed; anything else is left off. */
-function projectFilter(raw: string | undefined): string | undefined {
-  return parseObjectId(raw?.trim()) ?? undefined;
+export function idFilter(raw: string | undefined): string | undefined {
+  const text = raw?.trim();
+  return parseObjectId(text) ?? (text || undefined);
 }
 
 /** The filter set as the operations' query parameters; unset keys stay off the wire. */
@@ -175,8 +168,8 @@ function wireFilters(filters: AuditQueryFilters): GetAuditSpanHeatmapParams {
     // Only ever sent as `true`: the server reads it as "errors only", so sending
     // `false` would have to mean "successes only", which it does not.
     is_error: filters.onlyErrors ? 'true' : undefined,
-    user_id: numberFilter(filters.userId),
-    project_id: projectFilter(filters.projectId),
+    user_id: idFilter(filters.userId),
+    project_id: idFilter(filters.projectId),
     trace_id: filters.traceId || undefined,
     via: filters.via,
     date_from: filters.dateFrom || undefined,
@@ -365,7 +358,7 @@ function isFinal(error: unknown): boolean {
  * days that hold the drawer's window. A window wider than the server answers
  * is not sent; the strip says so.
  */
-export function useUserActivitySummary(userId: number, dateFrom: Date, dateTo: Date): UserActivitySummaryResult {
+export function useUserActivitySummary(userId: string, dateFrom: Date, dateTo: Date): UserActivitySummaryResult {
   const tooWide = dateTo.getTime() - dateFrom.getTime() > USER_ACTIVITY_SUMMARY_MAX_MS;
   const window = utcDayWindow(dateFrom, dateTo);
   const query = useGetUserActivitySummary(

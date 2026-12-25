@@ -14,17 +14,17 @@ import (
 // content (ADR-0040 A1.7).
 type RunReadEvent struct {
 	ProjectID objectids.ProjectID
-	RunID     int64
-	Actor     int64
-	ConsentID int64
+	RunID     objectids.ObjectID
+	Actor     objectids.UserID
+	ConsentID objectids.ObjectID
 	Mode      string
 }
 
 // TurnViewEvent is what the audit of a person opening a cited turn names.
 type TurnViewEvent struct {
 	ProjectID        objectids.ProjectID
-	RunID            int64
-	Viewer           int64
+	RunID            objectids.ObjectID
+	Viewer           objectids.UserID
 	ConversationUUID string
 }
 
@@ -44,7 +44,7 @@ type EvidenceStore interface {
 	// keepConsentID (0 keeps none), and returns how many rows it erased. A
 	// result of an older consent is chat-derived text that the project took
 	// back: a consent granted again does not bring it back.
-	EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error)
+	EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID objectids.ObjectID) (int, error)
 	// DeleteOlderThan deletes the results created before the cutoff that no
 	// legal hold covers, and returns how many rows it deleted.
 	DeleteOlderThan(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int, error)
@@ -146,7 +146,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 			// the text of runs made under an earlier consent still goes: a
 			// consent withdrawn and granted again between two passes took that
 			// text back, and nothing else would ever erase it.
-			keep := int64(0)
+			var keep objectids.ObjectID
 			if consent.Allows() == nil {
 				keep = consent.ID
 			}

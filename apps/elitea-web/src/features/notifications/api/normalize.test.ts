@@ -4,16 +4,16 @@ import { normalizeNotification, normalizeNotificationList } from './normalize';
 import type { NotificationWire } from './notifications';
 
 const baseWire: NotificationWire = {
-  id: 42,
+  id: '00000042-0000-4000-8001-000000000000',
   event_type: 'chat_user_added',
   created_at: '2026-01-01T00:00:00Z',
   is_seen: false,
 };
 
 describe('normalizeNotification', () => {
-  it('coerces numeric id/project_id to string', () => {
+  it('keeps the id and the project id as text', () => {
     const result = normalizeNotification({ ...baseWire, project_id: '00000007-0000-4000-8001-000000000000' });
-    expect(result.id).toBe('42');
+    expect(result.id).toBe('00000042-0000-4000-8001-000000000000');
     expect(result.projectId).toBe('00000007-0000-4000-8001-000000000000');
   });
 
@@ -112,8 +112,8 @@ describe('normalizeNotification', () => {
 
 describe('normalizeNotificationList', () => {
   it('maps every row', () => {
-    const result = normalizeNotificationList([baseWire, { ...baseWire, id: 43 }]);
-    expect(result.map((n) => n.id)).toEqual(['42', '43']);
+    const result = normalizeNotificationList([baseWire, { ...baseWire, id: '00000043-0000-4000-8001-000000000000' }]);
+    expect(result.map((n) => n.id)).toEqual(['00000042-0000-4000-8001-000000000000', '00000043-0000-4000-8001-000000000000']);
   });
 
   it('returns an empty array for an empty input', () => {

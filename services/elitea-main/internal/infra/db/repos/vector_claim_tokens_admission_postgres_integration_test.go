@@ -76,7 +76,7 @@ func admitAndClaimAgentRun(t *testing.T, pool *pgxpool.Pool, suffix, capability 
 	service.WithHiddenMemoryToolkits(egressSources)
 	outcome, err := service.Submit(ctx, agentexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "42",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000042",
 		},
 		IdempotencyKey:  "m4-" + suffix,
 		CapabilityID:    capability,
@@ -229,7 +229,7 @@ func TestPostgresAgentAdmissionIncludesSubAgentMemoryToolkits(t *testing.T) {
 		var id objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, owner_id, type, name, description, settings, author_id, meta, created_at)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, $2, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, kind, name).Scan(&id); err != nil {
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, $2, '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, kind, name).Scan(&id); err != nil {
 			t.Fatalf("seed toolkit %s: %v", name, err)
 		}
 		if kind == "memory" {
@@ -283,7 +283,7 @@ func TestPostgresHiddenNestedMemoryToolkitExcludedFromVectorToken(t *testing.T) 
 	} {
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, owner_id, type, name, description, settings, author_id, meta, created_at)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'memory', $1, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, spec.name).Scan(spec.dst); err != nil {
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'memory', $1, '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, spec.name).Scan(spec.dst); err != nil {
 			t.Fatalf("seed toolkit %s: %v", spec.name, err)
 		}
 		if _, err := pool.Exec(ctx, `
@@ -295,9 +295,9 @@ VALUES ($1, '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (folder_id INTEGER NOT NULL, entity TEXT NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level TEXT NOT NULL);
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id) VALUES (77) ON CONFLICT DO NOTHING;
-INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (folder_id, user_id, access_level) VALUES (77, 42, 'no_access');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (folder_id, user_id, access_level) VALUES (77, '00000000-0000-0000-0000-000000000042', 'no_access');`); err != nil {
 		t.Fatalf("seed folder tables: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `

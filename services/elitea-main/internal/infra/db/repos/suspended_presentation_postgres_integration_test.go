@@ -65,7 +65,7 @@ SET desired_state = 'CANCELLED', cancel_reason = 'cap_reached' WHERE execution_i
 	const planted = "planted-reason-6c0d"
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(41)},
-		Reason: planted, ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: planted, ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
 		t.Fatal(err)

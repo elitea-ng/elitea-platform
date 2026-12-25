@@ -12,7 +12,6 @@ import (
 	"os"
 	osexec "os/exec"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +42,7 @@ func runtimeDatabases(t *testing.T) (main, agent *pgxpool.Pool, mainName, agentN
 	for _, id := range []int64{1, 2} {
 		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
+	exec(t, main, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	exec(t, main, realRows)
 	// One run that is open (exec-1, from realRows), one that is paused, one that has ended.
 	exec(t, main, `
@@ -343,12 +343,7 @@ func TestRuntimeStepsAreKilledInTheMiddleAndContinue(t *testing.T) {
 			// The same command goes on with the finished units skipped.
 			resumed := map[string]bool{}
 			o := runtimeOptions(pool, agent)
-			var mu sync.Mutex // units of one step run at the same time
-			o.BeforeCommit = func(step, unit string) {
-				mu.Lock()
-				defer mu.Unlock()
-				resumed[step+" "+unit] = true
-			}
+			o.BeforeCommit = func(step, unit string) { resumed[step+" "+unit] = true }
 			require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 			for key := range recorded {
 				require.False(t, resumed[key], "%s ran again", key)

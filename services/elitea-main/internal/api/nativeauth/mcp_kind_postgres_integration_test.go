@@ -9,13 +9,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,7 +60,7 @@ func agentStack(t *testing.T, admit *error) *stack {
 }
 
 // approve stores an approved authorization of a client and returns its code.
-func (s *stack) approve(userID int64, clientID, redirect, resource string, scopes ...string) string {
+func (s *stack) approve(userID objectids.UserID, clientID, redirect, resource string, scopes ...string) string {
 	s.t.Helper()
 	ctx := context.Background()
 	handle, _, err := s.store.CreateAuthorizationBounded(ctx, domain.AuthorizationRequest{
@@ -389,24 +391,24 @@ func TestTheKindOfAClientIsFixed(t *testing.T) {
 	s := agentStack(t, nil)
 	ctx := t.Context()
 	agent := agentClient()
-	if _, err := s.store.UpsertClient(ctx, agent, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, agent, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("save an agent client: %v", err)
 	}
 	asApp := domain.Client{ClientID: agentClientID, DisplayName: "x", Enabled: true, RedirectURIs: []string{"http://127.0.0.1/cb"}}
-	if _, err := s.store.UpsertClient(ctx, asApp, 0); !errors.Is(err, domain.ErrClientKindFixed) {
+	if _, err := s.store.UpsertClient(ctx, asApp, objectids.UserIDFromTestNumber(0)); !errors.Is(err, domain.ErrClientKindFixed) {
 		t.Fatalf("mcp to app: %v", err)
 	}
 	app := fileClient()
-	if _, err := s.store.UpsertClient(ctx, app, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, app, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("save an app: %v", err)
 	}
 	app.Kind, app.RedirectURIs = domain.KindMCP, []string{"http://127.0.0.1/cb"}
-	if _, err := s.store.UpsertClient(ctx, app, 0); !errors.Is(err, domain.ErrClientKindFixed) {
+	if _, err := s.store.UpsertClient(ctx, app, objectids.UserIDFromTestNumber(0)); !errors.Is(err, domain.ErrClientKindFixed) {
 		t.Fatalf("app to mcp: %v", err)
 	}
 	var invalid *domain.ClientValidationError
 	if _, err := s.store.UpsertClient(ctx, domain.Client{ClientID: "dev.a.new", DisplayName: "x", Kind: "agent",
-		RedirectURIs: []string{"http://127.0.0.1/cb"}}, 0); !errors.As(err, &invalid) {
+		RedirectURIs: []string{"http://127.0.0.1/cb"}}, objectids.UserIDFromTestNumber(0)); !errors.As(err, &invalid) {
 		t.Fatalf("an unknown kind: %v", err)
 	}
 
@@ -445,7 +447,7 @@ func TestADisabledOrRemovedAgentClientIsRefusedOnTheNextCall(t *testing.T) {
 	_, grant := s.agentExchange(s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope))
 	disabled := agentClient()
 	disabled.Enabled = false
-	if _, err := s.store.UpsertClient(ctx, disabled, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := validator.Authenticate(ctx, grant.AccessToken); !errors.Is(err, auth.ErrCredentialRejected) {
@@ -529,12 +531,12 @@ func TestAgentSecretsAreStoredAsHashes(t *testing.T) {
 
 // modelProject is a project the person belongs to, made when a test first needs
 // one for a sign-in to the model endpoint.
-func (s *stack) modelProject(userID int64) int64 {
+func (s *stack) modelProject(userID objectids.UserID) int64 {
 	s.t.Helper()
-	id := 2000 + userID
+	id := 2000 + int64(userID[15]) + int64(userID[14])<<8
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'model_project_' || ($2::bigint)::text, 1, '{}', true) ON CONFLICT DO NOTHING`, gid(id), id); err != nil {
+		VALUES ($1::uuid, 'model_project_' || $2::text, $3::uuid, '{}', true) ON CONFLICT DO NOTHING`, gid(id), fmt.Sprint(id), objectids.UserIDFromTestNumber(1)); err != nil {
 		s.t.Fatalf("seed the model project: %v", err)
 	}
 	s.role(id, userID, "editor")

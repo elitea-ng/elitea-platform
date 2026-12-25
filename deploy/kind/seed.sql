@@ -13,15 +13,15 @@
 --
 -- Seeded objects keep their old numbers as the number of their test GUID:
 -- toolkit 9002 is pg_temp.e2e_guid(9002), and kind-stack.sh reads the same
--- formula (test_guid). The repository credential is a configuration, and a
--- configuration keeps its integer id.
+-- formula (test_guid). The repository credential is configuration
+-- pg_temp.e2e_guid(9010).
 
 SELECT 'p_' || replace(:'default_project', '-', '') AS default_schema,
        'project-' || :'default_project' AS vault_id \gset
 
 -- ── The public project ───────────────────────────────────────────────────────
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-VALUES (pg_temp.e2e_guid(99), 'kind-public', 1, '{}', true, false)
+VALUES (pg_temp.e2e_guid(99), 'kind-public', :'first_user'::uuid, '{}', true, false)
 ON CONFLICT (id) DO NOTHING;
 SELECT create_tenant_schema('p_' || replace(pg_temp.e2e_guid(99)::text, '-', ''))
 WHERE NOT EXISTS (SELECT 1 FROM information_schema.schemata
@@ -56,9 +56,9 @@ VALUES (
     'wikis',
     'Seeded by deploy/kind/kind-stack.sh for the DeepWiki generation check',
     :'default_project'::uuid,
-    1,
+    :'first_user'::uuid,
     '{"repository": "acme/e2e-generated", "branch": "main",
-      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+      "llm_model": "gpt-4o-mini", "code_toolkit": "00000000-0000-4000-8000-000000009010"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -69,7 +69,7 @@ ON CONFLICT (id) DO UPDATE
 INSERT INTO :"default_schema".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9010, :'default_project'::uuid, 'kind-github', 'github', 'toolkits',
+    (pg_temp.e2e_guid(9010), :'default_project'::uuid, 'kind-github', 'github', 'toolkits',
      '{"base_url":"https://api.github.com","access_token":"kind-not-a-real-token"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -107,7 +107,7 @@ INSERT INTO auth_core__project_role (project_id, name) VALUES
 ON CONFLICT (project_id, name) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT :'default_project'::uuid, 1, r.id
+SELECT :'default_project'::uuid, :'first_user'::uuid, r.id
 FROM auth_core__project_role r
 WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
@@ -115,13 +115,13 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- ── The credential `verify` authenticates with ───────────────────────────────
 -- A personal access token for the dev user 001_initial.sql seeds. The row is
 -- the credential, in the v2 format (issue 3523): the bearer is
--- `elitea_pat_<id>_<secret>` and the row stores only the SHA-256 of the 32
+-- `elitea_pat_<lookup_no>_<secret>` and the row stores only the SHA-256 of the 32
 -- secret bytes, which authsvc.LocalValidator looks up and compares. The secret
 -- is the fixed 32-byte fixture below, which kind-stack.sh `verify` rebuilds;
 -- this throwaway cluster is the only place it authenticates. `expires` NULL
 -- means no expiry, which the validator's query accepts.
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
-SELECT '4b1d0000-0000-4000-8000-00000000d0c5', NULL, 1, 'kind-verify',
+INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name, secret_hash)
+SELECT '4b1d0000-0000-4000-8000-00000000d0c5', '4b1d0000-0000-4000-8000-00000000d0c5', NULL, :'first_user'::uuid, 'kind-verify',
        sha256('kind-verify-fixture-secret-00001'::bytea)
 WHERE NOT EXISTS (
     SELECT 1 FROM public.auth_core__token

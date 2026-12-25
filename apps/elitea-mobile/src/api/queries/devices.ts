@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
-import { OBJECT_ID_PATTERN, objectIdSchema } from '@/api/ids';
+import { OBJECT_ID_PATTERN, objectIdSchema, shortId } from '@/api/ids';
 
 /**
  * The caller's signed-in devices (listNativeDevices, revokeNativeDevice; ADR-0025 decision 4):
@@ -94,7 +94,7 @@ export function devicesOf(data: unknown): NativeDevice[] {
       billing: row.data.default_project_name
         ? `Bills ${row.data.default_project_name}`
         : row.data.default_project_id
-          ? `Bills project ${row.data.default_project_id}`
+          ? `Bills project ${shortId(row.data.default_project_id)}`
           : null,
     });
   }

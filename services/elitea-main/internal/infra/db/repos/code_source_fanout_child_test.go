@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -33,11 +34,11 @@ func newFanoutSourceFixture(t *testing.T) fanoutSourceFixture {
 	t.Helper()
 	base := newOriginalCodeFixture(t)
 	version, _ := json.Marshal(map[string]any{"instructions": fanoutInstructions, "agent_type": "pipeline"})
-	wire, err := scope.NewSourceWire(g7Project(7), 11, g7App(17), g7Version(19), version)
+	wire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(11), g7App(17), g7Version(19), version)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := scope.DecodeSourceWire(wire.CanonicalBytes(), version, wire.Reference(), g7Project(7), 11)
+	source, err := scope.DecodeSourceWire(wire.CanonicalBytes(), version, wire.Reference(), g7Project(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}

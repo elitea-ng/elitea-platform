@@ -41,6 +41,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -108,9 +109,9 @@ INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, crea
 SELECT $1, '`+ReviewItemReviewer+`', account.id, $3
 FROM public.auth_core__user account
 WHERE account.suspended = false
-  AND account.id <> ALL($2::bigint[])
+  AND account.id <> ALL($2::uuid[])
   AND `+standingHolder("$4")+`
-ORDER BY account.id`, e.ID, involved(e), at.UTC(), AccessBreakglassReview); err != nil {
+ORDER BY account.seq`, e.ID, involved(e), at.UTC(), AccessBreakglassReview); err != nil {
 		return fmt.Errorf("record the reviewers: %w", err)
 	}
 	return nil
@@ -118,10 +119,10 @@ ORDER BY account.id`, e.ID, involved(e), at.UTC(), AccessBreakglassReview); err 
 
 // involved are the people of the elevation who never review it: the holder,
 // the requester and the approver.
-func involved(e ElevationRecord) []int64 {
-	out := []int64{e.UserID}
-	for _, id := range []int64{e.RequesterUserID, e.ApproverUserID} {
-		if id > 0 {
+func involved(e ElevationRecord) []objectids.UserID {
+	out := []objectids.UserID{e.UserID}
+	for _, id := range []objectids.UserID{e.RequesterUserID, e.ApproverUserID} {
+		if id.Valid() {
 			out = append(out, id)
 		}
 	}
@@ -130,7 +131,7 @@ func involved(e ElevationRecord) []int64 {
 
 // InvolvedIn reports whether userID is the holder, the requester or the
 // approver of the elevation.
-func InvolvedIn(e ElevationRecord, userID int64) bool {
+func InvolvedIn(e ElevationRecord, userID objectids.UserID) bool {
 	for _, id := range involved(e) {
 		if id == userID {
 			return true
@@ -140,14 +141,14 @@ func InvolvedIn(e ElevationRecord, userID int64) bool {
 }
 
 // ElevationReviewerIDs answers the reviewers recorded for the elevation.
-func ElevationReviewerIDs(ctx context.Context, q Querier, id uuid.UUID) ([]int64, error) {
+func ElevationReviewerIDs(ctx context.Context, q Querier, id uuid.UUID) ([]objectids.UserID, error) {
 	rows, err := q.Query(ctx, `
 SELECT user_id FROM elitea_auth.admin_elevation_items
-WHERE elevation_id = $1 AND kind = '`+ReviewItemReviewer+`' ORDER BY user_id`, id)
+WHERE elevation_id = $1 AND kind = '`+ReviewItemReviewer+`' ORDER BY created_at, user_id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("read the reviewers: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
 		return nil, fmt.Errorf("read the reviewers: %w", err)
 	}
@@ -157,7 +158,7 @@ WHERE elevation_id = $1 AND kind = '`+ReviewItemReviewer+`' ORDER BY user_id`, i
 // ElevationReview is one attestation.
 type ElevationReview struct {
 	ID             uuid.UUID
-	ReviewerUserID int64
+	ReviewerUserID objectids.UserID
 	// Outcome is ReviewOutcomeJustified or ReviewOutcomeUnauthorized.
 	Outcome string
 	// Note is the free text; it lives in the items table only.
@@ -198,7 +199,7 @@ func ReviewElevation(ctx context.Context, tx pgx.Tx, appender securityaudit.Appe
 		return ReviewResult{}, fmt.Errorf("%w: the note is longer than %d characters", ErrElevationInvalid, MaxReviewNoteLength)
 	case review.At.IsZero():
 		return ReviewResult{}, ErrElevationNoTimestamp
-	case review.ReviewerUserID <= 0:
+	case !review.ReviewerUserID.Valid():
 		return ReviewResult{}, ErrReviewerNotEligible
 	case review.Source != "" && !knownElevationSource(review.Source):
 		return ReviewResult{}, fmt.Errorf("%w: unknown event source %q", ErrElevationInvalid, review.Source)
@@ -331,8 +332,8 @@ ORDER BY row.timestamp, row.id`, id, at)
 // standing super_admin permission is refused, and a super_admin's change is
 // listed in each such review. A role removal calls it only when the roles
 // taken grant access.breakglass.review (RolesGrant).
-func GuardPendingReviewer(ctx context.Context, tx ExecQuerier, caller Caller, targetID int64, change string, at time.Time) (*Refusal, error) {
-	if tx == nil || targetID <= 0 {
+func GuardPendingReviewer(ctx context.Context, tx ExecQuerier, caller Caller, targetID objectids.UserID, change string, at time.Time) (*Refusal, error) {
+	if tx == nil || !targetID.Valid() {
 		return nil, nil
 	}
 	present, err := relationPresent(ctx, tx, "elitea_auth.admin_elevation_items")
@@ -397,7 +398,7 @@ func RolesGrant(ctx context.Context, q Querier, mode string, roles []string, per
 // `taken` from userID in mode and gives `given` leaves the person without
 // permission: a taken role grants it, and neither a given role nor another
 // role the person keeps does.
-func RolesTakePermission(ctx context.Context, q Querier, mode string, userID int64,
+func RolesTakePermission(ctx context.Context, q Querier, mode string, userID objectids.UserID,
 	taken, given []string, permission string,
 ) (bool, error) {
 	takes, err := RolesGrant(ctx, q, mode, taken, permission)
@@ -431,8 +432,8 @@ type ReviewItem struct {
 	ID                uuid.UUID
 	ElevationID       uuid.UUID
 	Kind              string
-	UserID            int64
-	ActorUserID       int64
+	UserID            objectids.UserID
+	ActorUserID       objectids.UserID
 	Action            string
 	Outcome           string
 	Note              string
@@ -440,12 +441,12 @@ type ReviewItem struct {
 	AuditEventID      int64
 	CreatedAt         time.Time
 	HandledAt         time.Time
-	HandledBy         int64
+	HandledBy         objectids.UserID
 }
 
-const reviewItemColumns = `item.id, item.elevation_id, item.kind, COALESCE(item.user_id, 0), COALESCE(item.actor_user_id, 0),
+const reviewItemColumns = `item.id, item.elevation_id, item.kind, COALESCE(item.user_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(item.actor_user_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(item.action, ''), COALESCE(item.outcome, ''), COALESCE(item.note, ''), item.replacement_issued,
-       COALESCE(item.audit_event_id, 0), item.created_at, item.handled_at, COALESCE(item.handled_by, 0)`
+       COALESCE(item.audit_event_id, 0), item.created_at, item.handled_at, COALESCE(item.handled_by, '00000000-0000-0000-0000-000000000000'::uuid)`
 
 func scanReviewItem(row pgx.CollectableRow) (ReviewItem, error) {
 	var item ReviewItem
@@ -482,14 +483,14 @@ WHERE item.elevation_id = $1 ORDER BY item.created_at, item.kind, item.id`, id)
 type ElevationAuditRow struct {
 	ID         int64
 	At         time.Time
-	UserID     int64
+	UserID     objectids.UserID
 	Action     string
 	Method     string
 	Route      string
 	Status     int
 	EntityType string
-	// EntityID is the GUID of the entity of the row, or its number as text for a
-	// kind that keeps its number. Empty when the row names none.
+	// EntityID is the GUID of the entity of the row, or the number as text on a
+	// row from before the upgrade to GUIDs. Empty when the row names none.
 	EntityID   string
 	EntityName string
 	Flagged    bool
@@ -503,7 +504,7 @@ func ElevationAuditRows(ctx context.Context, q Querier, id uuid.UUID, limit, off
 		return []ElevationAuditRow{}, 0, err
 	}
 	rows, err := q.Query(ctx, `
-SELECT id, timestamp, COALESCE(user_id, 0), action, COALESCE(http_method, ''), COALESCE(http_route, ''),
+SELECT id, timestamp, COALESCE(user_guid, '00000000-0000-0000-0000-000000000000'::uuid), action, COALESCE(http_method, ''), COALESCE(http_route, ''),
        COALESCE(status_code, 0), COALESCE(entity_type, ''), COALESCE(entity_guid::text, entity_id::text, ''), COALESCE(entity_name, ''),
        COALESCE(elevation_flagged, false), count(*) OVER ()
 FROM centry.audit_events
@@ -517,10 +518,9 @@ LIMIT $2 OFFSET $3`, id, limit, offset)
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ElevationAuditRow, error) {
 		var r ElevationAuditRow
 		var status int16
-		var userID int32
-		err := row.Scan(&r.ID, &r.At, &userID, &r.Action, &r.Method, &r.Route, &status, &r.EntityType, &r.EntityID,
+		err := row.Scan(&r.ID, &r.At, &r.UserID, &r.Action, &r.Method, &r.Route, &status, &r.EntityType, &r.EntityID,
 			&r.EntityName, &r.Flagged, &total)
-		r.At, r.Status, r.UserID = r.At.UTC(), int(status), int64(userID)
+		r.At, r.Status = r.At.UTC(), int(status)
 		return r, err
 	})
 	if err != nil {
@@ -540,7 +540,7 @@ type RevertEntry struct {
 	ReviewItem
 	Change ElevationAuditRow
 	// HolderUserID is the person whose elevation made the change.
-	HolderUserID int64
+	HolderUserID objectids.UserID
 }
 
 // RevertList answers a page of the revert list, unhandled entries first, then
@@ -553,7 +553,7 @@ func RevertList(ctx context.Context, q Querier, open bool, limit, offset int) ([
 	}
 	rows, err := q.Query(ctx, `
 SELECT `+reviewItemColumns+`, elevation.user_id,
-       COALESCE(change.timestamp, item.created_at), COALESCE(change.user_id, 0), COALESCE(change.http_method, ''),
+       COALESCE(change.timestamp, item.created_at), COALESCE(change.user_guid, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(change.http_method, ''),
        COALESCE(change.http_route, ''), COALESCE(change.status_code, 0), COALESCE(change.entity_type, ''),
        COALESCE(change.entity_guid::text, change.entity_id::text, ''), COALESCE(change.entity_name, ''), count(*) OVER ()
 FROM elitea_auth.admin_elevation_items item
@@ -570,17 +570,16 @@ LIMIT $2 OFFSET $3`, open, limit, offset)
 		var e RevertEntry
 		var handled *time.Time
 		var status int16
-		var userID int32
 		err := row.Scan(&e.ID, &e.ElevationID, &e.Kind, &e.UserID, &e.ActorUserID, &e.Action, &e.Outcome, &e.Note,
 			&e.ReplacementIssued, &e.AuditEventID, &e.CreatedAt, &handled, &e.HandledBy, &e.HolderUserID,
-			&e.Change.At, &userID, &e.Change.Method, &e.Change.Route, &status, &e.Change.EntityType, &e.Change.EntityID,
+			&e.Change.At, &e.Change.UserID, &e.Change.Method, &e.Change.Route, &status, &e.Change.EntityType, &e.Change.EntityID,
 			&e.Change.EntityName, &total)
 		e.CreatedAt, e.Change.At = e.CreatedAt.UTC(), e.Change.At.UTC()
 		if handled != nil {
 			e.HandledAt = handled.UTC()
 		}
 		e.Change.ID, e.Change.Action, e.Change.Flagged = e.AuditEventID, e.Action, true
-		e.Change.Status, e.Change.UserID = int(status), int64(userID)
+		e.Change.Status = int(status)
 		return e, err
 	})
 	if err != nil {
@@ -592,8 +591,8 @@ LIMIT $2 OFFSET $3`, open, limit, offset)
 // MarkRevertHandled marks the revert entry handled by `by` at `at`, once. It
 // reports whether it changed anything: an entry already handled keeps its
 // first mark.
-func MarkRevertHandled(ctx context.Context, tx pgx.Tx, id uuid.UUID, by int64, at time.Time) (bool, error) {
-	if by <= 0 || at.IsZero() {
+func MarkRevertHandled(ctx context.Context, tx pgx.Tx, id uuid.UUID, by objectids.UserID, at time.Time) (bool, error) {
+	if !by.Valid() || at.IsZero() {
 		return false, fmt.Errorf("%w: a revert entry is marked handled by a person, at a time", ErrElevationInvalid)
 	}
 	var handled *time.Time

@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -87,10 +86,10 @@ func (r *DBPersonalProjectResolver) ensure(ctx context.Context, userID string) {
 		return
 	}
 	owning, ok := user.OwningUserID()
-	if !ok || owning <= 0 {
+	if !ok || !owning.Valid() {
 		return
 	}
-	if strconv.FormatInt(owning, 10) != strings.TrimSpace(userID) {
+	if owning.String() != strings.TrimSpace(userID) {
 		return
 	}
 	r.ensurer.EnsureAsync(owning)
@@ -109,7 +108,11 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 	// a `project_user_` literal repeated here: writer and readers have to
 	// agree, and a rename that updated one of them would make resolution answer
 	// "" for every account with no test failing.
-	projectName := personalproject.NamePrefix + userID
+	person, parsed := objectids.Param[objectids.UserID](strings.TrimSpace(userID))
+	if !parsed {
+		return objectids.ProjectID{}, nil
+	}
+	projectName := personalproject.Name(person)
 
 	var projectID objectids.ProjectID
 	err := r.pool.QueryRow(ctx,
@@ -120,7 +123,7 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 	case err == nil:
 		// The named personal project exists; confirm the caller is a member of
 		// it before trusting it (mirrors admin_check_user_in_project).
-		member, mErr := r.userInProject(ctx, projectID, userID)
+		member, mErr := r.userInProject(ctx, projectID, person)
 		if mErr != nil {
 			return objectids.ProjectID{}, mErr
 		}
@@ -129,9 +132,9 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 		}
 		// Named project exists but the user is not a member: fall through to the
 		// email-pattern fallback below.
-		return r.resolveWithoutNamedProject(ctx, userID)
+		return r.resolveWithoutNamedProject(ctx, person)
 	case errors.Is(err, pgx.ErrNoRows):
-		return r.resolveWithoutNamedProject(ctx, userID)
+		return r.resolveWithoutNamedProject(ctx, person)
 	default:
 		return objectids.ProjectID{}, err
 	}
@@ -144,28 +147,24 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 // through it already has a project and must not be given a second one, which is
 // the same exclusion the ensurer applies by email.
 func (r *DBPersonalProjectResolver) resolveWithoutNamedProject(
-	ctx context.Context, userID string,
+	ctx context.Context, userID objectids.UserID,
 ) (objectids.ProjectID, error) {
 	projectID, err := r.projectIDFromSystemEmail(ctx, userID)
 	if err != nil || projectID.Valid() {
 		return projectID, err
 	}
-	r.ensure(ctx, userID)
+	r.ensure(ctx, userID.String())
 	return objectids.ProjectID{}, nil
 }
 
 // userInProject reports whether userID has any role in projectID.
-func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID objectids.ProjectID, userID string) (bool, error) {
-	uid, err := strconv.Atoi(userID)
-	if err != nil {
-		return false, nil
-	}
+func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	var exists bool
-	err = r.pool.QueryRow(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM auth_core__project_user_role
 			WHERE project_id = $1 AND user_id = $2
-		)`, projectID, uid).Scan(&exists)
+		)`, projectID, userID).Scan(&exists)
 	if err != nil {
 		return false, err
 	}
@@ -175,14 +174,10 @@ func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID
 // projectIDFromSystemEmail implements the legacy fallback: when there is no
 // named personal project, a system user whose email matches
 // 'system_user_<GUID>@centry.user' resolves to the project with that GUID.
-func (r *DBPersonalProjectResolver) projectIDFromSystemEmail(ctx context.Context, userID string) (objectids.ProjectID, error) {
-	uid, err := strconv.Atoi(userID)
-	if err != nil {
-		return objectids.ProjectID{}, nil
-	}
+func (r *DBPersonalProjectResolver) projectIDFromSystemEmail(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 	var email string
-	err = r.pool.QueryRow(ctx,
-		`SELECT COALESCE(email, '') FROM auth_core__user WHERE id = $1`, uid,
+	err := r.pool.QueryRow(ctx,
+		`SELECT COALESCE(email, '') FROM auth_core__user WHERE id = $1`, userID,
 	).Scan(&email)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

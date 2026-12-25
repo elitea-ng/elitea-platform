@@ -45,6 +45,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
@@ -58,7 +59,7 @@ const MainSourceService = "elitea-main"
 // EgressRefusalInput is the ingest input of one refusal of Main's egress
 // guard, and false for a refusal with no reason (a verdict outside the
 // shared table) or no surface.
-func EgressRefusalInput(r egress.Refusal, userID int64, at time.Time) (Input, bool) {
+func EgressRefusalInput(r egress.Refusal, userID objectids.UserID, at time.Time) (Input, bool) {
 	reason := r.Reason()
 	if reason == "" || !r.Surface.Valid() {
 		return Input{}, false
@@ -77,7 +78,7 @@ func EgressRefusalInput(r egress.Refusal, userID int64, at time.Time) (Input, bo
 		SourceService: MainSourceService,
 		Actor:         InputActor{Type: "system", ID: MainSourceService, Role: "subject"},
 	}
-	if userID > 0 {
+	if userID.Valid() {
 		in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
 	}
 	if host := egressRefusalHost(r.Host, r.Port); host != "" {
@@ -119,7 +120,7 @@ func (s EgressRefusalSignals) Observe(ctx context.Context, r egress.Refusal) {
 	if s.Now != nil {
 		now = s.Now
 	}
-	var userID int64
+	var userID objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
 		userID, _ = user.OwningUserID()
 	}

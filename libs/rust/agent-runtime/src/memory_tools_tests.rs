@@ -25,7 +25,7 @@ impl MemoryStore for FakeStore {
         self.saves.lock().unwrap().push(content.to_owned());
         let mut entries = self.entries.lock().unwrap();
         let entry = MemoryEntry {
-            id: entries.len() as u64 + 1,
+            id: MemoryId::from_test_number(entries.len() as u128 + 1),
             content: content.to_owned(),
         };
         entries.push(entry.clone());
@@ -44,7 +44,7 @@ impl MemoryStore for FakeStore {
             .collect())
     }
 
-    async fn get(&self, id: u64) -> Result<Option<MemoryEntry>, HostError> {
+    async fn get(&self, id: MemoryId) -> Result<Option<MemoryEntry>, HostError> {
         Ok(self
             .entries
             .lock()
@@ -54,7 +54,7 @@ impl MemoryStore for FakeStore {
             .cloned())
     }
 
-    async fn delete(&self, id: u64) -> Result<(), HostError> {
+    async fn delete(&self, id: MemoryId) -> Result<(), HostError> {
         let mut entries = self.entries.lock().unwrap();
         let before = entries.len();
         entries.retain(|entry| entry.id != id);
@@ -158,7 +158,7 @@ async fn the_schemas_are_the_issues() {
     );
     assert_eq!(
         schema(DELETE_MEMORY),
-        json!({"type": "object", "properties": {"id": {"type": "integer", "minimum": 1}},
+        json!({"type": "object", "properties": {"id": {"type": "string", "minLength": 36, "maxLength": 36}},
             "required": ["id"], "additionalProperties": false})
     );
     let save = tools
@@ -212,7 +212,10 @@ async fn save_refuses_content_that_looks_like_a_secret() {
         assert!(!looks_like_secret(fact), "{fact}");
     }
     let answer = call(&tools, SAVE_MEMORY, json!({"content": " uses pnpm "})).await;
-    assert_eq!(answer, json!({"status": "ok", "id": 1}));
+    assert_eq!(
+        answer,
+        json!({"status": "ok", "id": "00000000-0000-0000-0000-000000000001"})
+    );
     assert_eq!(*store.saves.lock().unwrap(), ["uses pnpm"]);
 }
 
@@ -226,7 +229,7 @@ async fn search_answers_data_bounded_by_its_limit() {
     let answer = call(&tools, SEARCH_MEMORY, json!({"query": "FACT", "limit": 2})).await;
     assert_eq!(
         answer,
-        json!({"status": "ok", "memories": [{"id": 1, "content": "fact 0"}, {"id": 2, "content": "fact 1"}],
+        json!({"status": "ok", "memories": [{"id": "00000000-0000-0000-0000-000000000001", "content": "fact 0"}, {"id": "00000000-0000-0000-0000-000000000002", "content": "fact 1"}],
             "note": DATA_NOTE})
     );
     let answer = call(&tools, SEARCH_MEMORY, json!({"query": "x", "limit": 51})).await;
@@ -237,14 +240,34 @@ async fn search_answers_data_bounded_by_its_limit() {
 async fn delete_maps_not_found() {
     let store = Arc::new(FakeStore::default());
     let tools = offered(&writable(&store)).await;
-    let answer = call(&tools, DELETE_MEMORY, json!({"id": 7})).await;
+    let answer = call(
+        &tools,
+        DELETE_MEMORY,
+        json!({"id": "00000000-0000-0000-0000-000000000007"}),
+    )
+    .await;
     assert_eq!(answer["status"], "error");
     assert_eq!(answer["code"], "not_found");
     call(&tools, SAVE_MEMORY, json!({"content": "fact"})).await;
-    let answer = call(&tools, DELETE_MEMORY, json!({"id": 1})).await;
-    assert_eq!(answer, json!({"status": "ok", "id": 1}));
-    let answer = call(&tools, DELETE_MEMORY, json!({"id": 0})).await;
-    assert_eq!(answer["code"], "invalid_argument");
+    let answer = call(
+        &tools,
+        DELETE_MEMORY,
+        json!({"id": "00000000-0000-0000-0000-000000000001"}),
+    )
+    .await;
+    assert_eq!(
+        answer,
+        json!({"status": "ok", "id": "00000000-0000-0000-0000-000000000001"})
+    );
+    // A number is no memory id, and neither is the nil GUID.
+    for id in [
+        json!(1),
+        json!("1"),
+        json!("00000000-0000-0000-0000-000000000000"),
+    ] {
+        let answer = call(&tools, DELETE_MEMORY, json!({"id": id})).await;
+        assert_eq!(answer["code"], "invalid_argument", "{id}");
+    }
 }
 
 #[tokio::test]
@@ -265,14 +288,24 @@ async fn every_call_is_asked_first_and_a_rejection_writes_nothing() {
     );
     assert!(store.saves.lock().unwrap().is_empty());
     // A delete of an id the person has none of is answered without asking.
-    let answer = call(&tools, DELETE_MEMORY, json!({"id": 3})).await;
+    let answer = call(
+        &tools,
+        DELETE_MEMORY,
+        json!({"id": "00000000-0000-0000-0000-000000000003"}),
+    )
+    .await;
     assert_eq!(answer["code"], "not_found");
     assert_eq!(channel.asked.lock().unwrap().len(), 1);
     store.entries.lock().unwrap().push(MemoryEntry {
-        id: 3,
+        id: MemoryId::from_test_number(3),
         content: "uses pnpm".to_owned(),
     });
-    let answer = call(&tools, DELETE_MEMORY, json!({"id": 3})).await;
+    let answer = call(
+        &tools,
+        DELETE_MEMORY,
+        json!({"id": "00000000-0000-0000-0000-000000000003"}),
+    )
+    .await;
     assert_eq!(answer["code"], "rejected");
     assert_eq!(
         store.entries.lock().unwrap().len(),
@@ -287,7 +320,7 @@ async fn every_call_is_asked_first_and_a_rejection_writes_nothing() {
     // The approval shows what would be deleted.
     assert_eq!(
         asked[1].payload,
-        json!({APPROVAL_PAYLOAD_KEY: {"tool": DELETE_MEMORY, "id": 3, "content": "uses pnpm"}})
+        json!({APPROVAL_PAYLOAD_KEY: {"tool": DELETE_MEMORY, "id": "00000000-0000-0000-0000-000000000003", "content": "uses pnpm"}})
     );
 }
 

@@ -157,8 +157,8 @@ func TestCurrentIndexActivityMissingCurrentSchemaIsSafeNoop(t *testing.T) {
 func TestCurrentIndexActivityUsesOneStatementPerEventAfterPositiveSchemaCapability(t *testing.T) {
 	executor := &scriptedExecutor{rowResults: []scriptedRow{
 		{values: []any{true}},
-		{values: []any{int64(31)}},
-		{values: []any{int64(31)}},
+		{values: []any{objectids.ObjectIDFromTestNumber(31)}},
+		{values: []any{objectids.ObjectIDFromTestNumber(31)}},
 	}}
 	projector := &postgresCurrentIndexActivityProjector{}
 	frame := currentActivityTestFrame()
@@ -188,8 +188,8 @@ func TestCurrentIndexActivityUsesOneStatementPerEventAfterPositiveSchemaCapabili
 func TestCurrentIndexActivityUsesOneStatementPerTerminalAfterPositiveSchemaCapability(t *testing.T) {
 	executor := &scriptedExecutor{rowResults: []scriptedRow{
 		{values: []any{true}},
-		{values: []any{int64(41)}},
-		{values: []any{int64(41)}},
+		{values: []any{objectids.ObjectIDFromTestNumber(41)}},
+		{values: []any{objectids.ObjectIDFromTestNumber(41)}},
 	}}
 	projector := &postgresCurrentIndexActivityProjector{}
 	terminal := currentIndexActivityTerminal{

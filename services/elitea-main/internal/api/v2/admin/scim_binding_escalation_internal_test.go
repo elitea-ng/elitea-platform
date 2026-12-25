@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -22,14 +23,14 @@ import (
 type fixedResolver []string
 
 func (f fixedResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: f}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: f}, nil
 }
 
 func saveBindingAs(t *testing.T, handler *Handler, principal *auth.User) *httptest.ResponseRecorder {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Put("/bindings/{id}", handler.SCIMGroupBindingSave)
-	request := httptest.NewRequest(http.MethodPut, "/bindings/7",
+	request := httptest.NewRequest(http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007",
 		strings.NewReader(`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"admin"}`))
 	if principal != nil {
 		request = request.WithContext(auth.ContextWithUser(request.Context(), *principal))
@@ -41,7 +42,7 @@ func saveBindingAs(t *testing.T, handler *Handler, principal *auth.User) *httpte
 
 func TestABindingEditFailsClosedWhenTheCallerCannotBeRead(t *testing.T) {
 	store := &stubBindingStore{}
-	principal := &auth.User{ID: "5", UserID: "5"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}
 
 	// No resolver, and no principal: refused, never "allowed".
 	recorder := saveBindingAs(t, NewHandler(nil, WithSCIMGroupBindings(store)), principal)
@@ -70,11 +71,11 @@ func TestEveryBindingWriteFailsClosedForACallerWhoIsNotASuperAdmin(t *testing.T)
 	const body = `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"admin"}`
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodPost, "/bindings", body},
-		{http.MethodPut, "/bindings/7", body},
-		{http.MethodDelete, "/bindings/7", ""},
+		{http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007", body},
+		{http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", ""},
 	} {
 		request := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		require.Equal(t, http.StatusForbidden, recorder.Code, "%s %s: %s", call.method, call.target, recorder.Body.String())
@@ -87,6 +88,6 @@ func TestEveryBindingWriteFailsClosedForACallerWhoIsNotASuperAdmin(t *testing.T)
 func TestASuperAdminEditsABindingAsBefore(t *testing.T) {
 	store := &stubBindingStore{}
 	recorder := saveBindingAs(t, NewHandler(nil, WithSCIMGroupBindings(store),
-		WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission})), &auth.User{ID: "5", UserID: "5"})
+		WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission})), &auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 }

@@ -31,7 +31,7 @@ const (
 // Hands is *localturn.Hands.
 type Hands interface {
 	Hand(context.Context, localturn.HandRequest) (localturn.HandResult, error)
-	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
+	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) ([]string, error)
 }
 
 var _ Hands = (*localturn.Hands)(nil)
@@ -46,11 +46,11 @@ func (route *Route) WithHands(hands Hands) *Route {
 }
 
 type handBody struct {
-	ParticipantIDs []int64 `json:"participant_ids"`
-	Message        string  `json:"message"`
+	ParticipantIDs []objectids.ParticipantID `json:"participant_ids"`
+	Message        string                    `json:"message"`
 	Consults       []struct {
-		From int64 `json:"from"`
-		To   int64 `json:"to"`
+		From objectids.ParticipantID `json:"from"`
+		To   objectids.ParticipantID `json:"to"`
 	} `json:"consults"`
 }
 

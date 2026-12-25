@@ -116,7 +116,7 @@ type Querier interface {
 // chat_conversation_reads (tenant/0153). A
 // reader without a marker has read everything before the tenant's
 // chat_conversation_read_baseline().
-func Load(ctx context.Context, q Querier, s string, reader int64, ids []objectids.ConversationID) (map[objectids.ConversationID]Activity, error) {
+func Load(ctx context.Context, q Querier, s string, reader objectids.UserID, ids []objectids.ConversationID) (map[objectids.ConversationID]Activity, error) {
 	out := make(map[objectids.ConversationID]Activity, len(ids))
 	if len(ids) == 0 {
 		return out, nil
@@ -128,13 +128,13 @@ func Load(ctx context.Context, q Querier, s string, reader int64, ids []objectid
 		       latest.at,
 		       COALESCE(last_write.at, c.created_at),
 		       COALESCE(answer.at > COALESCE(r.read_at, %[1]s.chat_conversation_read_baseline()), false)
-		         AND $2::bigint > 0
+		         AND $2::uuid <> '00000000-0000-0000-0000-000000000000'::uuid
 		FROM %[1]s.chat_conversations c
 		LEFT JOIN LATERAL (
 		    SELECT g.is_streaming, %[2]s AS paused, COALESCE(g.updated_at, g.created_at) AS at
 		    FROM %[1]s.chat_message_group g
 		    WHERE g.conversation_id = c.id
-		    ORDER BY g.created_at DESC, g.id DESC
+		    ORDER BY g.created_at DESC, g.seq DESC
 		    LIMIT 1) latest ON TRUE
 		LEFT JOIN LATERAL (
 		    SELECT COALESCE(g.updated_at, g.created_at) AS at
@@ -150,7 +150,7 @@ func Load(ctx context.Context, q Querier, s string, reader int64, ids []objectid
 		                      WHERE p.id = g.author_participant_id AND p.entity_name = 'user')
 		    ORDER BY COALESCE(g.updated_at, g.created_at) DESC
 		    LIMIT 1) answer ON TRUE
-		LEFT JOIN %[1]s.chat_conversation_reads r ON r.conversation_id = c.id AND r.user_id = $2::bigint
+		LEFT JOIN %[1]s.chat_conversation_reads r ON r.conversation_id = c.id AND r.user_id = $2::uuid
 		WHERE c.id = ANY($1::uuid[])`, s, PausedPredicate()), ids, reader)
 	if err != nil {
 		return nil, fmt.Errorf("chat activity: %w", err)
@@ -190,7 +190,7 @@ func pausedQuery(s string) string {
 		  AND NOT EXISTS (
 		      SELECT 1 FROM %[1]s.chat_message_group newer
 		      WHERE newer.conversation_id = g.conversation_id
-		        AND (newer.created_at, newer.id) > (g.created_at, g.id))`, s, predicate)
+		        AND (newer.created_at, newer.seq) > (g.created_at, g.seq))`, s, predicate)
 	}
 	return arm(pausedIndexedArm) + "\n\t\tUNION" + arm(parkedIndexedArm)
 }

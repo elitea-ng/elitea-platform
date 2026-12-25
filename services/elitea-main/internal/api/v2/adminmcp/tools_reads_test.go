@@ -63,7 +63,7 @@ func scopesFor(permission string, extra ...string) []string {
 
 func userWith(scopes []string) auth.User {
 	user := person(scopes...)
-	user.UserID, user.ID = "7", "7"
+	user.UserID, user.ID = "00000000-0000-0000-0000-000000000007", "7"
 	return user
 }
 
@@ -120,7 +120,7 @@ func TestAReadRunsTheRealRouteAsThePersonAndAnswersAProjection(t *testing.T) {
 	if len(r.getter.routes) != 1 || r.getter.routes[0] != "/api/v2/admin/access/role-definitions" {
 		t.Fatalf("routes = %v", r.getter.routes)
 	}
-	if r.getter.users[0].CredentialKind != auth.CredentialKindMCP || r.getter.users[0].ID != "7" {
+	if r.getter.users[0].CredentialKind != auth.CredentialKindMCP || r.getter.users[0].ID != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("the route ran as %+v", r.getter.users[0])
 	}
 	raw, _ := json.Marshal(out)

@@ -210,7 +210,7 @@ async function createArtifactAgent(page: Page, label: string): Promise<ArtifactA
           entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
-        { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+        { entity_name: 'user', entity_meta: { id: caller.id } },
       ],
     },
   );
@@ -572,7 +572,7 @@ test('a pipeline run reads an image from a bucket', async ({ page }) => {
             entity_meta: { id: pipelineId, project_id: projectId, name: pipelineName },
             entity_settings: { version_id: versionId },
           },
-          { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+          { entity_name: 'user', entity_meta: { id: caller.id } },
         ],
       },
     );

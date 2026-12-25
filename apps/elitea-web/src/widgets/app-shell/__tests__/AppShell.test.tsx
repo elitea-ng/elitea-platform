@@ -35,11 +35,11 @@ function authorHandler(personalProjectId = '00000099-0000-4000-8001-000000000000
 }
 
 /** One `ProjectWithGroups` row: the eight keys `internal/api/v2/projects/handler.go` marshals. */
-function projectRow(id: number, name: string) {
+function projectRow(id: string, name: string) {
   return {
-    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
+    id,
     name,
-    owner_id: 1,
+    owner_id: '00000001-0000-4000-8001-000000000000',
     plugins: [],
     keycloak_groups: {},
     create_success: true,
@@ -58,7 +58,7 @@ function projectRow(id: number, name: string) {
  * about the substitution has to serve the name the substitution exists for.
  */
 function reservedNamePersonalProjectHandler() {
-  return getListProjectsMockHandler([projectRow(11, 'Public'), projectRow(2, 'project_user_3')]);
+  return getListProjectsMockHandler([projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000')]);
 }
 
 /**
@@ -87,7 +87,7 @@ function warmQueryClient(): QueryClient {
     headers: new Headers(),
   });
   client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
-    data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_3')],
+    data: [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme'), projectRow('00000099-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000')],
     status: 200,
     headers: new Headers(),
   });
@@ -111,7 +111,7 @@ beforeEach(() => {
       {
         id: '00000011-0000-4000-8001-000000000000',
         name: 'Public',
-        owner_id: 1,
+        owner_id: '00000001-0000-4000-8001-000000000000',
         plugins: [],
         keycloak_groups: {},
         create_success: true,
@@ -121,7 +121,7 @@ beforeEach(() => {
       {
         id: '00000002-0000-4000-8001-000000000000',
         name: 'Acme',
-        owner_id: 1,
+        owner_id: '00000001-0000-4000-8001-000000000000',
         plugins: [],
         keycloak_groups: {},
         create_success: true,
@@ -258,7 +258,7 @@ describe('AppShell', () => {
   it('replaces a persisted internal project name with the user-facing name', async () => {
     server.use(reservedNamePersonalProjectHandler(), authorHandler('00000002-0000-4000-8001-000000000000'));
     window.localStorage.setItem('el.project.id', '00000002-0000-4000-8001-000000000000');
-    window.localStorage.setItem('el.project.name', 'project_user_3');
+    window.localStorage.setItem('el.project.name', 'project_user_00000003-0000-4000-8001-000000000000');
     await renderWithNavigation(
       <AppShell>
         <div>page content</div>
@@ -498,7 +498,7 @@ describe('AppShell', () => {
     server.use(
       http.get('*/projects/project/default/:publicProjectId', () => {
         projectCalls += 1;
-        return HttpResponse.json(projectCalls === 1 ? [] : [projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+        return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),
       http.get('*/auth/permissions/prompt_lib/:projectId', () => {
         permissionCalls += 1;
@@ -576,7 +576,7 @@ describe('AppShell', () => {
         }),
         http.get('*/projects/project/default/:publicProjectId', () => {
           projectCalls += 1;
-          return HttpResponse.json(projectCalls === 1 ? [] : [projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+          return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
         }),
         http.get('*/auth/permissions/prompt_lib/:projectId', () => {
           permissionCalls += 1;
@@ -625,7 +625,7 @@ describe('AppShell', () => {
     server.use(
       http.get('*/projects/project/default/:publicProjectId', () => {
         projectCalls += 1;
-        return HttpResponse.json([projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+        return HttpResponse.json([projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),
       getPermissionListMockHandler([{ name: 'models.chat.folders.get', enabled: true }]),
       authorHandler('00000002-0000-4000-8001-000000000000'),

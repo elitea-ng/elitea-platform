@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -72,20 +71,20 @@ func NewService(
 	}, nil
 }
 
-func validRequest(request indexmetaapp.Request) (projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID, ok bool) {
+func validRequest(request indexmetaapp.Request) (projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID, ok bool) {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
+		!request.ActorUserID.Valid() ||
 		!request.ToolkitID.Valid() {
-		return objectids.ProjectID{}, 0, objectids.ToolkitID{}, false
+		return objectids.ProjectID{}, objectids.UserID{}, objectids.ToolkitID{}, false
 	}
-	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
+	return request.ProjectID, request.ActorUserID, request.ToolkitID, true
 }
 
 // requireToolkit is the visibility check the retired pgvector path's
 // ResolveCurrentTarget made before it looked for a pgvector reference. The
 // registry needs no reference, but a toolkit the actor cannot see must still
 // answer exactly as it did.
-func (s *Service) requireToolkit(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) error {
+func (s *Service) requireToolkit(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) error {
 	toolkit, found, err := s.toolkits.GetCurrentToolkit(ctx, projectID, actorID, toolkitID)
 	if err != nil {
 		return dependencyError(ctx, indexmetaapp.ErrCurrentIndexMetaUnavailable, err)
@@ -210,14 +209,14 @@ func (s *Service) find(ctx context.Context, projectID objectids.ProjectID, toolk
 func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest) error {
 	if s == nil || ctx == nil || !validText(request.IndexMetaID, indexmetaapp.MaxCurrentIndexMetaIDBytes) ||
 		!request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
+		!request.ActorUserID.Valid() ||
 		!request.ToolkitID.Valid() {
 		return indexmetaapp.ErrInvalidCurrentIndexMetaRequest
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	projectID, actorID, toolkitID := request.ProjectID, int32(request.ActorUserID), request.ToolkitID
+	projectID, actorID, toolkitID := request.ProjectID, request.ActorUserID, request.ToolkitID
 	if err := s.requireToolkit(ctx, projectID, actorID, toolkitID); err != nil {
 		return err
 	}
@@ -277,7 +276,7 @@ func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest
 func (s *Service) SaveConfiguration(ctx context.Context, request indexmetaapp.ConfigurationRequest) error {
 	if s == nil || ctx == nil || !validText(request.IndexName, indexmetaapp.MaxCurrentIndexMetaCollectionBytes) ||
 		!request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
+		!request.ActorUserID.Valid() ||
 		!request.ToolkitID.Valid() {
 		return indexmetaapp.ErrInvalidCurrentIndexMetaRequest
 	}
@@ -287,7 +286,7 @@ func (s *Service) SaveConfiguration(ctx context.Context, request indexmetaapp.Co
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	projectID, actorID, toolkitID := request.ProjectID, int32(request.ActorUserID), request.ToolkitID
+	projectID, actorID, toolkitID := request.ProjectID, request.ActorUserID, request.ToolkitID
 	if err := s.requireToolkit(ctx, projectID, actorID, toolkitID); err != nil {
 		return err
 	}

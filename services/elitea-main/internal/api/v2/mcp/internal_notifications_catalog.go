@@ -50,7 +50,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 		operation:   internalGetNotification,
 		schema: objectSchema(map[string]any{
 			"project_id":      guidProperty("Current project ID. The server verifies this value."),
-			"notification_id": intProperty("Notification ID."),
+			"notification_id": guidProperty("Notification ID."),
 		}, "project_id", "notification_id"),
 	},
 	{
@@ -60,7 +60,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 		operation:   internalMarkNotification,
 		schema: objectSchema(map[string]any{
 			"project_id":      guidProperty("Current project ID. The server verifies this value."),
-			"notification_id": intProperty("Notification ID."),
+			"notification_id": guidProperty("Notification ID."),
 		}, "project_id", "notification_id"),
 	},
 }

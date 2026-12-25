@@ -17,7 +17,7 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
 LEFT JOIN centry.project AS bound_project
        ON bound_project.id = binding.project_id
-WHERE token.id = sqlc.arg(token_id)::integer
+WHERE token.id = sqlc.arg(token_id)
   AND owner.suspended = false
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'));
 
@@ -26,5 +26,5 @@ SELECT
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email
 FROM public.auth_core__user AS owner
-WHERE owner.id = sqlc.arg(user_id)::integer
+WHERE owner.id = sqlc.arg(user_id)
   AND owner.suspended = false;

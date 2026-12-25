@@ -1,7 +1,7 @@
 # Inventory provider descriptor revisions
 
 Four revisions live here. All are kept, and they answer different questions.
-The host serves `legacy-v4`.
+The host serves `legacy-v5`.
 
 ## `legacy-v0` — what the legacy plugin declared
 
@@ -65,7 +65,7 @@ is declared and has never been implemented on any platform.
 Python service (`services/elitea-inventory-engine/tests/fixtures/PROVENANCE.md`
 names the commit). It is frozen now.
 
-`legacy-v2` is generated from `legacy-v1`, and `legacy-v3` from `legacy-v2`, and `legacy-v4` from `legacy-v3`.
+`legacy-v2` is generated from `legacy-v1`, and `legacy-v3` from `legacy-v2`, `legacy-v4` from `legacy-v3`, and `legacy-v5` from `legacy-v4`.
 The v4 generator writes both its fixture and the host's embedded copy; the v2
 and v3 generators write their fixtures only:
 
@@ -126,12 +126,11 @@ tools as for `investigate` (a caller's copy never crosses) and mints no
 bearer; the engine reads the files with each source's own credential, within
 Ask's limits and the document ACL, and stores nothing.
 
-## `legacy-v4` — the index status (what the host serves)
+## `legacy-v4` — the index status
 
 `legacy-v3` plus one tool on the `inventory_search` family, right after
-`get_entity_content`, and nothing else. The Go host's embedded
-`internal/apps/inventory/descriptor.json` is a byte-for-byte copy, pinned by
-`internal/spi/conformance_inventory_test.go`, which also diffs v3 against v4.
+`get_entity_content`, and nothing else.
+`internal/spi/conformance_inventory_test.go` diffs v3 against v4.
 
 | tool | what it does |
 |---|---|
@@ -139,3 +138,11 @@ Ask's limits and the document ACL, and stores nothing.
 
 It reads the stored status only: no model call, no source read, no
 credential. A run under the enterprise credential profile may call it.
+
+## `legacy-v5` — ids are GUIDs (what the host serves)
+
+`legacy-v4` with the type `UUID` instead of `Integer` for the fields that name
+a saved toolkit: `toolkit_id` (three tools of the `inventory` family) and
+`inventory_toolkit` (the configuration of `inventory_search`). Nothing else
+changes. The Go host's embedded `internal/apps/inventory/descriptor.json` is a
+byte-for-byte copy, pinned by `internal/spi/conformance_inventory_test.go`.

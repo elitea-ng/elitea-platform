@@ -53,7 +53,7 @@ func TestDelegatedTokenExchangeBindsAuthoritativeSavedResource(t *testing.T) {
 			handler.MCPOAuthProxy(res, req)
 			require.Equal(t, 200, res.Code, res.Body.String())
 			require.Equal(t, 1, store.calls)
-			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
+			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
 			require.Equal(t, "fixture-access", store.token.AccessToken)
 			require.Equal(t, "fixture-session", store.token.SessionID)
 			require.WithinDuration(t, time.Now().Add(time.Hour), store.expires, 2*time.Second)
@@ -156,7 +156,7 @@ func TestOpenAPIReferenceUsesSavedResourceWithoutOAuthIndicator(t *testing.T) {
 				require.Zero(t, store.calls)
 				return
 			}
-			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
+			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
 			var result map[string]any
 			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &result))
 			require.Equal(t, resource, result["authorization_resource"])

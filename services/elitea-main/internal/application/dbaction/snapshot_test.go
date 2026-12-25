@@ -16,7 +16,7 @@ type stubRuleLoader struct {
 	err   error
 }
 
-func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _ objectids.ProjectID, _ int64, ruleName string) (FrozenRule, error) {
+func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, ruleName string) (FrozenRule, error) {
 	if s.err != nil {
 		return FrozenRule{}, s.err
 	}
@@ -59,12 +59,12 @@ func TestFreezeSnapshotSortsDeduplicatesAndVerifies(t *testing.T) {
 	}}
 
 	// Empty rule list returns nil snapshot.
-	empty, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), nil, loader)
+	empty, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), nil, loader)
 	if err != nil || empty != nil {
 		t.Fatalf("empty snapshot = %+v, %v", empty, err)
 	}
 
-	snap, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name, r2.Name, r1.Name}, loader)
+	snap, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name, r2.Name, r1.Name}, loader)
 	if err != nil {
 		t.Fatalf("FreezeSnapshot: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestFreezeSnapshotRefusesOverLimitAndMismatchedPolicyDigest(t *testing.T) {
 	for i := range names {
 		names[i] = fmt.Sprintf("rule_%03d", i)
 	}
-	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), names, stubRuleLoader{}); !errors.Is(err, ErrInvalid) {
+	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), names, stubRuleLoader{}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("over-limit snapshot err = %v, want ErrInvalid", err)
 	}
 
@@ -133,7 +133,7 @@ func TestFreezeSnapshotRefusesOverLimitAndMismatchedPolicyDigest(t *testing.T) {
 			PolicyDigest:     r1.PolicyDigest(),
 		},
 	}}
-	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name}, badLoader); !errors.Is(err, ErrPolicyDenied) {
+	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name}, badLoader); !errors.Is(err, ErrPolicyDenied) {
 		t.Fatalf("mismatched PolicyDigest at FreezeSnapshot err = %v, want ErrPolicyDenied", err)
 	}
 }
@@ -215,7 +215,7 @@ func TestRuleDigestsCarryGUIDText(t *testing.T) {
 	if got := string(rule.PolicyWire()); !strings.Contains(got, `"project_id":"00000000-0000-0000-0000-000000000001"`) {
 		t.Fatalf("policy wire = %s", got)
 	}
-	const wantPolicy = "6af7d0f70c3e5c6bc2eb595061cac5da42302dedcd5fae576736c38aa899c3d6"
+	const wantPolicy = "be9b2512da57a72e0152c53fb71126556e2b6bbd55d1ae1dd4122556df636530"
 	if got := rule.PolicyDigest(); got != wantPolicy {
 		t.Fatalf("policy digest = %s, want %s", got, wantPolicy)
 	}
@@ -225,7 +225,7 @@ func TestRuleDigestsCarryGUIDText(t *testing.T) {
 		VersionID:     objectids.ApplicationVersionIDFromTestNumber(41).String(),
 	}
 	frozen := FrozenRule{Name: rule.Name, RuleID: rule.ID, Revision: rule.Revision, ConfigurationID: rule.ConfigurationID, PolicyDigest: wantPolicy}
-	const wantBinding = "50dc2a2d70dddc3bb8bb5e9a9b9531e09e59569d687af59fb6555b489f3f40a4"
+	const wantBinding = "7ff312507a07f2445e3d3c0012b1157b62a1f4d42c7c0ab9312fba4b05e03a73"
 	if got := FrozenRuleBindingDigest(snapshot, frozen); got != wantBinding {
 		t.Fatalf("binding digest = %s, want %s", got, wantBinding)
 	}

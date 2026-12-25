@@ -20,7 +20,7 @@ const (
 
 // PermissionChecker answers whether a person holds a project permission.
 type PermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // EditorLister names the people to ask about one agent: its registry owners,
@@ -48,7 +48,7 @@ type Service struct {
 // reviewKey is one viewer in one project.
 type reviewKey struct {
 	projectID objectids.ProjectID
-	userID    int64
+	userID    objectids.UserID
 }
 
 type memoed struct {
@@ -69,7 +69,7 @@ func NewService(permissions PermissionChecker, editors EditorLister) *Service {
 
 // allowed is the project's edit permission of one viewer, remembered briefly:
 // it is the same for every calling agent of a page.
-func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	key := reviewKey{projectID: projectID, userID: userID}
 	s.mu.Lock()
 	hit, ok := s.memo[key]
@@ -94,7 +94,7 @@ func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, us
 // ad hoc root) has no grant to review. A viewer who may edit agents may
 // review; a viewer who may not is told who to ask. Looking the names up is
 // best effort: a failed lookup shows the notice without them.
-func (s *Service) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error) {
+func (s *Service) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, callerID objectids.ApplicationID) (Review, error) {
 	if !callerID.Valid() {
 		return Review{}, nil
 	}
@@ -146,7 +146,7 @@ func Cached(inner Reviewer) Reviewer {
 	return &cached{inner: inner, now: time.Now, seen: map[objectids.ApplicationID]cachedReview{}}
 }
 
-func (c *cached) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error) {
+func (c *cached) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, callerID objectids.ApplicationID) (Review, error) {
 	c.mu.Lock()
 	hit, ok := c.seen[callerID]
 	c.mu.Unlock()

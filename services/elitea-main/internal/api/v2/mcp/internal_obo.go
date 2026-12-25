@@ -93,7 +93,7 @@ func InternalOBOClaimsFromContext(ctx context.Context) (InternalOBOClaims, bool)
 type InternalOBOClaims struct {
 	Version           int                   `json:"v"`
 	Ctx               string                `json:"ctx"`
-	ActorUserID       int64                 `json:"uid"`
+	ActorUserID       objectids.UserID      `json:"uid"`
 	ProjectID         objectids.ProjectID   `json:"prj"`
 	TargetProjects    []objectids.ProjectID `json:"tgt,omitempty"`
 	AllowedOperations []string              `json:"ops"`
@@ -126,7 +126,7 @@ func (c InternalOBOClaims) validShape() bool {
 	if c.Ctx == "" || len(c.Ctx) > 256 {
 		return false
 	}
-	if c.ActorUserID <= 0 || !c.ProjectID.Valid() || c.Epoch < 0 {
+	if !c.ActorUserID.Valid() || !c.ProjectID.Valid() || c.Epoch < 0 {
 		return false
 	}
 	if len(c.TargetProjects) > MaxInternalOBOTargetProjects {
@@ -161,7 +161,7 @@ func HasInternalOBOTokenPrefix(token string) bool {
 // InternalOBOMintRequest holds the parameters to mint a signed eio1. token.
 type InternalOBOMintRequest struct {
 	Ctx               string
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ProjectID         objectids.ProjectID
 	TargetProjects    []objectids.ProjectID
 	AllowedOperations []string
@@ -255,7 +255,7 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 // mint claim-bound eio1. internal OBO tokens for worker turns.
 // Every token operation still intersects with live actor RBAC, endpoint
 // operation rules (endpointOperations), and Material:true secret-value blocks.
-func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID objectids.UserID, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	return s.Mint(InternalOBOMintRequest{
 		Ctx:               executionID,
 		ActorUserID:       actorUserID,
@@ -405,7 +405,7 @@ func NewCachedContextChecker(next ContextChecker, verdictTTL time.Duration) *Cac
 
 func oboCacheKey(claims InternalOBOClaims) string {
 	return claims.Ctx + "\x00" +
-		strconv.FormatInt(claims.ActorUserID, 10) + "\x00" +
+		claims.ActorUserID.String() + "\x00" +
 		claims.ProjectID.String() + "\x00" +
 		strconv.FormatInt(claims.Epoch, 10)
 }
@@ -494,7 +494,7 @@ WHERE c.execution_id = $1
   AND c.lease_expires_at > clock_timestamp()
 ORDER BY j.generation DESC
 LIMIT 1`,
-		claims.Ctx, claims.ProjectID, strconv.FormatInt(claims.ActorUserID, 10),
+		claims.Ctx, claims.ProjectID, claims.ActorUserID.String(),
 	).Scan(&epoch, &leaseExp)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -564,7 +564,7 @@ func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, tar
 	if err != nil {
 		return auth.User{}, ctx, err
 	}
-	userID := strconv.FormatInt(claims.ActorUserID, 10)
+	userID := claims.ActorUserID.String()
 	user := auth.User{
 		ID:             userID,
 		UserID:         userID,

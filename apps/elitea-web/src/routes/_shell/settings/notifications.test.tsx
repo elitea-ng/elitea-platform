@@ -119,7 +119,7 @@ describe('finding 2 — pagination, page size, sort and search are all reachable
       http.get(LIST_PATH, ({ request }) => {
         capturedUrls.push(request.url);
         return HttpResponse.json({
-          rows: [{ id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true }],
           // Three pages at the default 50 a page, so "Next page" is live. At
           // the old default of 20 a page, 40 rows was two pages; at 50 it is
           // one, and the arrow this test clicks would be correctly disabled.
@@ -232,8 +232,8 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
       http.get(LIST_PATH, () =>
         HttpResponse.json({
           rows: [
-            { id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
-            { id: 2, event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
+            { id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
+            { id: '00000002-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
           ],
           total: 2,
         }),
@@ -252,7 +252,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     await user.click(markButton);
 
     await waitFor(() => expect(capturedBodies).toHaveLength(1));
-    expect(capturedBodies[0]).toMatchObject({ is_seen: true, ids: [1, 2] });
+    expect(capturedBodies[0]).toMatchObject({ is_seen: true, ids: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] });
   });
 
   it('sends isSeen:false when every selected row is already read, and labels the button "Mark selected as unread"', async () => {
@@ -261,8 +261,8 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
       http.get(LIST_PATH, () =>
         HttpResponse.json({
           rows: [
-            { id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true },
-            { id: 2, event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
+            { id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true },
+            { id: '00000002-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
           ],
           total: 2,
         }),
@@ -281,7 +281,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     await user.click(markButton);
 
     await waitFor(() => expect(capturedBodies).toHaveLength(1));
-    expect(capturedBodies[0]).toMatchObject({ is_seen: false, ids: [1, 2] });
+    expect(capturedBodies[0]).toMatchObject({ is_seen: false, ids: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] });
   });
 
   /**
@@ -296,7 +296,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     server.use(
       http.get(LIST_PATH, () =>
         HttpResponse.json({
-          rows: [{ id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
           total: 1,
         }),
       ),
@@ -326,7 +326,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     server.use(
       http.get(LIST_PATH, () =>
         HttpResponse.json({
-          rows: [{ id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
           total: 1,
         }),
       ),
@@ -344,7 +344,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     await user.click(await screen.findByRole('button', { name: /^Delete$/ }));
 
     await waitFor(() => expect(deleteBodies).toHaveLength(1));
-    expect(deleteBodies[0]).toMatchObject({ ids: [1] });
+    expect(deleteBodies[0]).toMatchObject({ ids: ['00000001-0000-4000-8001-000000000000'] });
     expect(await screen.findByText('The selected notifications have been successfully deleted.')).toBeInTheDocument();
   });
 
@@ -356,7 +356,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     server.use(
       http.get(LIST_PATH, () =>
         HttpResponse.json({
-          rows: [{ id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
           total: 1,
         }),
       ),
@@ -378,8 +378,8 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
       http.get(LIST_PATH, () =>
         HttpResponse.json({
           rows: [
-            { id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
-            { id: 2, event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
+            { id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
+            { id: '00000002-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
           ],
           total: 2,
         }),
@@ -389,7 +389,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     expect(await screen.findByTestId('notification-table-body')).toBeInTheDocument();
-    expect(screen.getByTestId('notification-checkbox-2')).toBeInTheDocument();
+    expect(screen.getByTestId('notification-checkbox-00000002-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(screen.getAllByTestId('notification-message-text')).toHaveLength(2);
   });
 
@@ -409,7 +409,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     server.use(
       http.get(LIST_PATH, () =>
         HttpResponse.json({
-          rows: [{ id: 1, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
           total: 1,
         }),
       ),
@@ -442,8 +442,8 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
       http.get(LIST_PATH, () =>
         HttpResponse.json({
           rows: [
-            { id: 11, event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: false },
-            { id: 10, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
+            { id: '00000011-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: false },
+            { id: '00000010-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
           ],
           total: 2,
         }),
@@ -453,7 +453,7 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
 
   it('marks the row that is on the loaded page', async () => {
     serveRows();
-    mountAt(authWith('personal-1', 'other'), '?notification=10');
+    mountAt(authWith('personal-1', 'other'), '?notification=00000010-0000-4000-8001-000000000000');
 
     const rows = await screen.findAllByTestId('notifications-table-row');
     expect(rows[1]).toHaveAttribute('data-highlighted', 'true');

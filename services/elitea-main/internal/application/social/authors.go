@@ -13,7 +13,7 @@ var ErrInvalidCurrentAuthorsRequest = errors.New("invalid current authors reques
 // CurrentAuthor is the current public.auth_core__user shape enriched with the
 // optional avatar from centry.social_users.
 type CurrentAuthor struct {
-	ID        int32
+	ID        objectids.UserID
 	Email     *string
 	Name      *string
 	LastLogin *time.Time

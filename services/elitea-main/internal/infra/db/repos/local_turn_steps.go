@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -23,6 +22,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // LocalTurnStepRecordKey is the tool step key the desktop host writes a
@@ -188,7 +188,7 @@ func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToo
 			StepID:           uuid.NewSHA1(localTurnStepNamespace, []byte(record.executionID+"\x00"+call.key)).String(),
 			Generation:       1,
 			Kind:             runevidence.KindToolCall,
-			Actor:            "user:" + strconv.FormatInt(record.actorUserID, 10),
+			Actor:            userref.Ref(record.actorUserID),
 			ActorUserID:      &record.actorUserID,
 			ConversationUUID: record.conversationUUID,
 			NodeID:           truncateEvidence(call.key, runevidence.MaxNodeIDBytes),
@@ -260,7 +260,7 @@ func localTurnStepScalar(value any) (any, bool) {
 type localTurnStepScope struct {
 	executionID      string
 	projectID        objectids.ProjectID
-	actorUserID      int64
+	actorUserID      objectids.UserID
 	conversationUUID string
 	messageID        string
 }
@@ -284,7 +284,7 @@ func appendLocalTurnSteps(ctx context.Context, tx pgx.Tx, scope localTurnStepSco
 	}
 	_, err := appendRunSteps(ctx, tx, runevidence.RunContext{
 		RunID: scope.executionID, Generation: 1, ProjectID: scope.projectID,
-		Actor:       "user:" + strconv.FormatInt(scope.actorUserID, 10),
+		Actor:       userref.Ref(scope.actorUserID),
 		ActorUserID: &scope.actorUserID, ConversationUUID: scope.conversationUUID, MessageID: scope.messageID,
 	}, records)
 	return err

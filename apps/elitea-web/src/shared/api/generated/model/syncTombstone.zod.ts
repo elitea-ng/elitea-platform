@@ -45,9 +45,9 @@ import * as zod from "zod";
 export const SyncTombstone = zod
   .object({
     id: zod
-      .union([zod.uuid(), zod.int()])
+      .uuid()
       .describe(
-        "The GUID of a removed conversation; the number of a removed message (its message group) or notification.",
+        "The id of the removed conversation, message (its message group) or notification.",
       ),
     uuid: zod
       .string()

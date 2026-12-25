@@ -31,13 +31,13 @@ function hook(over: Record<string, unknown> = {}): Record<string, unknown> {
     version_id: VERSION,
     target_kind: 'agent',
     state: 'active',
-    owner_id: 41,
+    owner_id: '00000041-0000-4000-8001-000000000000',
     address: ADDRESS,
     auth_mode: 'token',
     provider: 'custom',
     allow_variable_overrides: false,
     on_approval_required: 'notify_and_wait',
-    created_by: 41,
+    created_by: '00000041-0000-4000-8001-000000000000',
     created_at: '2026-12-23T09:00:00Z',
     last_used_at: '2026-12-24T10:30:00Z',
     ...over,
@@ -227,7 +227,7 @@ describe('create', () => {
           body: {
             error: 'connections refused',
             code: 'webhook_connections_refused',
-            connections: [{ tool_id: 5, toolkit_type: 'github', reason: 'sign_in_needed', message: 'x' }],
+            connections: [{ tool_id: '00000005-0000-4000-8001-000000000000', toolkit_type: 'github', reason: 'sign_in_needed', message: 'x' }],
           },
         },
       },
@@ -237,7 +237,7 @@ describe('create', () => {
     const dialog = await screen.findByTestId('inbound-webhook-create-dialog');
     await userEvent.type(within(dialog).getByTestId('inbound-webhook-name'), 'Alerts');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create webhook' }));
-    expect(await within(dialog).findByTestId('inbound-webhook-connections')).toHaveTextContent('github (tool 5): A person must sign in to use it');
+    expect(await within(dialog).findByTestId('inbound-webhook-connections')).toHaveTextContent('github (tool 00000005…): A person must sign in to use it');
     expect(screen.queryByTestId('inbound-webhook-secret-dialog')).not.toBeInTheDocument();
   });
 

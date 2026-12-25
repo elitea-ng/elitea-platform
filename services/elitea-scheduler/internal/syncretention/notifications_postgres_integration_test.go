@@ -9,7 +9,6 @@ package syncretention
 import (
 	"context"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -31,7 +30,7 @@ func newNotificationPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	// (newSyncPool retyped the project ids already; the holds table comes now.)
-	for _, migration := range []string{"0195_retention_policy.sql", "0432_audit_guid_chains.sql", "0325_notification_retention_and_erasure.sql", "0434_notification_held_guid.sql"} {
+	for _, migration := range []string{"0195_retention_policy.sql", "0432_audit_guid_chains.sql", "0325_notification_retention_and_erasure.sql", "0434_notification_held_guid.sql", "0436_user_guid_evidence.sql"} {
 		sql, err := os.ReadFile("../../../elitea-main/migrations/shared/" + migration)
 		if err != nil {
 			t.Fatal(err)
@@ -52,7 +51,7 @@ var projectNine = objectids.ProjectIDFromTestNumber(9)
 
 type seeded struct {
 	project any
-	user    int
+	user    any
 	seen    bool
 	age     time.Duration
 	meta    string
@@ -94,11 +93,11 @@ func remaining(t *testing.T, pool *pgxpool.Pool, ids ...int) map[int]bool {
 	return left
 }
 
-func person(t *testing.T, pool *pgxpool.Pool, email string) int {
+func person(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
-		`INSERT INTO public.auth_core__user (email) VALUES ($1) RETURNING id`, email).Scan(&id); err != nil {
+		`INSERT INTO public.auth_core__user (id, email) VALUES (gen_random_uuid(), $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -121,11 +120,11 @@ func TestNotificationSweepDeletesOldSeenNotificationsOnly(t *testing.T) {
 	)
 	// One statement per Exec: pgx prepares a statement that carries arguments.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', 1)`, projectNine); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', '00000000-0000-0000-0000-000000000001')`, projectNine); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldUser); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case', '00000000-0000-0000-0000-000000000001')`, heldUser); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,15 +174,15 @@ func TestNotificationSweepFinishesADeferredErasure(t *testing.T) {
 	pool := newNotificationPool(t)
 	ctx := context.Background()
 	live := person(t, pool, "live@example.test")
-	const gone = 424242 // no account row: deleted while a hold named them
+	gone := objectids.UserIDFromTestNumber(424242) // no account row: deleted while a hold named them
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
 		seeded{project: projectOne, user: gone, seen: false},
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 424242, "sender": {"id": 424242}, "conversation_id": "c"}`},
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "not-a-number"}`},
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "` + gone.String() + `", "sender": {"id": "` + gone.String() + `"}, "conversation_id": "c"}`},
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "not-a-guid"}`},
 	)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, gone); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case', '00000000-0000-0000-0000-000000000001')`, gone); err != nil {
 		t.Fatal(err)
 	}
 	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{}, nil)
@@ -194,7 +193,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatalf("held: %+v, %v; want nothing changed", stats, err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'closed' WHERE user_id = $1`, gone); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE user_guid = $1`, gone); err != nil {
 		t.Fatal(err)
 	}
 	syncedAt := func(id int) (at time.Time) {
@@ -215,7 +214,7 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 	}
 	var naming int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications
- WHERE user_id = $1 OR meta->>'sender_user_id' = '424242' OR meta #>> '{sender,id}' = '424242'`, gone).Scan(&naming); err != nil || naming != 0 {
+ WHERE user_id = $1::uuid OR meta->>'sender_user_id' = $1::text OR meta #>> '{sender,id}' = $1::text`, gone.String()).Scan(&naming); err != nil || naming != 0 {
 		t.Fatalf("%d row(s) still name the gone person (%v)", naming, err)
 	}
 	// Clients sync on sync_at, which 0144's trigger stamps on every UPDATE:
@@ -225,8 +224,8 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 	}
 }
 
-// A row addressed to no real person (user_id 0, NULL on a legacy schema
-// whose column is nullable, or a negative id) is not an orphan, project or
+// A row addressed to no real person (the nil GUID, or NULL on a
+// schema whose column is nullable) is not an orphan, project or
 // platform scope alike; a platform row of a gone person is.
 func TestNotificationSweepNeverTreatsANonPersonAsDeleted(t *testing.T) {
 	pool := newNotificationPool(t)
@@ -236,15 +235,15 @@ func TestNotificationSweepNeverTreatsANonPersonAsDeleted(t *testing.T) {
 	}
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: projectOne, user: 0},
-		seeded{project: nil, user: 0},
-		seeded{project: projectTwo, user: -3},
-		seeded{project: nil, user: 515151}, // platform row of a gone person: deleted
+		seeded{project: projectOne, user: objectids.UserID{}},
+		seeded{project: nil, user: objectids.UserID{}},
+		seeded{project: projectTwo, user: nil},
+		seeded{project: nil, user: objectids.UserIDFromTestNumber(515151)}, // platform row of a gone person: deleted
 	)
 	var nullUser int
 	if err := pool.QueryRow(ctx, `
 INSERT INTO centry.notifications (project_id, user_id, is_seen, meta, event_type, created_at, updated_at)
-VALUES (NULL, NULL, false, '{"sender_user_id": 0}', 'run_finished', now(), now()) RETURNING id`).Scan(&nullUser); err != nil {
+VALUES (NULL, NULL, false, '{"sender_user_id": "00000000-0000-0000-0000-000000000000"}', 'run_finished', now(), now()) RETURNING id`).Scan(&nullUser); err != nil {
 		t.Fatal(err)
 	}
 	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{}, nil)
@@ -284,28 +283,27 @@ func TestNotificationSweepWaitsForTheMigration(t *testing.T) {
 
 // The orphan and sender jobs step through the distinct addressee and sender
 // values rather than reading every row: every gone person is found whatever
-// sits between them in index order (live people, a non-numeric sender, "10"
-// sorting before "9" as text), batch after batch, and a held sender is
+// sits between them in index order (live people, a sender that is no GUID), batch after batch, and a held sender is
 // stepped over without stopping the walk.
 func TestNotificationSweepFindsEveryGonePersonAcrossBatches(t *testing.T) {
 	pool := newNotificationPool(t)
 	ctx := context.Background()
 	live := person(t, pool, "live@example.test")
-	const goneA, goneB, heldGone = 9, 10, 11 // ids no account row has (live is 1)
+	goneA, goneB, heldGone := objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(10), objectids.UserIDFromTestNumber(11) // no account row has them
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: projectOne, user: goneA},                                                        // 0: deleted
-		seeded{project: projectOne, user: live},                                                         // 1: kept
-		seeded{project: nil, user: goneB},                                                               // 2: deleted
-		seeded{project: projectOne, user: goneB},                                                        // 3: deleted
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 10}`},                         // 4: unnamed
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "abc"}`},                      // 5: kept as is
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 11}`},                         // 6: held sender: kept
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "9"}`},                        // 7: unnamed
-		seeded{project: projectOne, user: live, meta: `{"sender_user_id": ` + strconv.Itoa(live) + `}`}, // 8: live sender: kept
+		seeded{project: projectOne, user: goneA},                                                         // 0: deleted
+		seeded{project: projectOne, user: live},                                                          // 1: kept
+		seeded{project: nil, user: goneB},                                                                // 2: deleted
+		seeded{project: projectOne, user: goneB},                                                         // 3: deleted
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "` + goneB.String() + `"}`},    // 4: unnamed
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "abc"}`},                       // 5: kept as is
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "` + heldGone.String() + `"}`}, // 6: held sender: kept
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "` + goneA.String() + `"}`},    // 7: unnamed
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "` + live.String() + `"}`},     // 8: live sender: kept
 	)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldGone); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case', '00000000-0000-0000-0000-000000000001')`, heldGone); err != nil {
 		t.Fatal(err)
 	}
 	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false },

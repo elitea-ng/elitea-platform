@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -43,7 +42,7 @@ type MandateAttachment struct {
 	// MandateID is the attached mandate (Attach only).
 	MandateID string
 	// ActorID is the user who attaches or detaches.
-	ActorID int64
+	ActorID objectids.UserID
 }
 
 // UnattendedRunMandates is the PostgreSQL store of the attachments and the
@@ -80,7 +79,7 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 		return runmandate.Target{}, ErrAttachmentTargetNotFound
 	}
 	target := runmandate.Target{Origin: a.Origin, TenantProjectID: a.ProjectID, ApplicationVersionID: a.VersionID}
-	var id int64
+	var id objectids.ObjectID
 	var toolkit objectids.ToolkitID
 	switch a.Origin {
 	case runmandate.OriginPipelineSchedule:
@@ -120,7 +119,7 @@ WHERE id = $1 AND jsonb_typeof(meta::jsonb -> 'indexes_meta' -> $2::text) = 'obj
 		return runmandate.Target{}, fmt.Errorf("read the unattended run target: %w", err)
 	}
 	if target.ResourceID == "" {
-		target.ResourceID = strconv.FormatInt(id, 10)
+		target.ResourceID = id.String()
 	}
 	return target, nil
 }
@@ -199,7 +198,7 @@ ON CONFLICT (toolkit_id, index_name) DO UPDATE SET
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      []string{"origin." + string(a.Origin)},
-		PrincipalRef: auditUserRef(strconv.FormatInt(a.ActorID, 10)),
+		PrincipalRef: auditUserRef(a.ActorID.String()),
 		MandateRef:   mandateID,
 		ResourceType: string(a.Origin),
 		ResourceID:   target.ResourceID,

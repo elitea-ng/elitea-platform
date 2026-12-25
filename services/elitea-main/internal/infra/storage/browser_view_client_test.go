@@ -37,7 +37,7 @@ func testBrowserViewSession() browsersession.Session {
 	name := browsersession.NameFor("0123456789abcdef0123456789abcdef")
 	return browsersession.Session{
 		SessionID: name, ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 4, TenantID: "1", ProjectID: objectids.ProjectIDFromTestNumber(5),
-		OwnerActorID: "7", SupervisorAudience: "dns:browser", State: browsersession.StateLive,
+		OwnerActorID: "00000000-0000-0000-0000-000000000007", SupervisorAudience: "dns:browser", State: browsersession.StateLive,
 		Spec: browsersession.Spec{Revision: 1, Name: name, Engine: 1, CPUMillis: 1000, MemoryBytes: 1 << 30, WallSeconds: 600, MaxPages: 3},
 	}
 }

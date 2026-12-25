@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const StoredConnectionCheckRow = zod.object({
   id: zod
-    .union([zod.string(), zod.int()])
+    .uuid()
     .describe(
-      "The id as it was requested, echoed back unchanged and in the type it arrived as, so a client can match a row to its request.\n",
+      "The id as it was requested, so a client can match a row to its request.\n",
     ),
   success: zod.boolean(),
   message: zod.string().optional(),

@@ -20,7 +20,7 @@ import (
 type TransferGrantRow struct {
 	ID          string
 	ProjectID   objectids.ProjectID
-	BucketID    int64
+	BucketID    objectids.BucketID
 	Key         string
 	Method      string
 	ContentType string
@@ -38,7 +38,7 @@ type TransferGrantRow struct {
 type NewTransferGrantInput struct {
 	ID          string
 	ProjectID   objectids.ProjectID
-	BucketID    int64
+	BucketID    objectids.BucketID
 	Key         string
 	Method      string
 	ContentType string
@@ -54,7 +54,7 @@ type NewTransferGrantInput struct {
 type ExpiredTransferGrantRow struct {
 	ID        string
 	ProjectID objectids.ProjectID
-	BucketID  int64
+	BucketID  objectids.BucketID
 	Key       string
 	Method    string
 	UploadID  *string
@@ -88,7 +88,7 @@ func IsGrantStagingKey(id, key string) bool {
 type GrantStagingRow struct {
 	ID        string
 	ProjectID objectids.ProjectID
-	BucketID  int64
+	BucketID  objectids.BucketID
 	Key       string
 }
 

@@ -52,8 +52,8 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type requestRow struct {
-	ID               int64                `json:"id"`
-	UserID           int64                `json:"user_id"`
+	ID               objectids.ObjectID   `json:"id"`
+	UserID           objectids.UserID     `json:"user_id"`
 	UserEmail        string               `json:"user_email"`
 	ProjectID        objectids.ProjectID  `json:"project_id"`
 	IssueType        string               `json:"issue_type"`
@@ -150,12 +150,12 @@ func entityURL(projectID int, entityID string) string {
 // requestSQL bypasses the read handlers entirely. A re-read through GET proves
 // the product agrees with itself; this proves the ROW changed, so a read that
 // synthesised the expected value could not pass both.
-func requestSQL(t *testing.T, pool *pgxpool.Pool, id int64) (status string, comment *string, meta *string) {
+func requestSQL(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) (status string, comment *string, meta *string) {
 	t.Helper()
 	if err := pool.QueryRow(context.Background(),
 		`SELECT status, rejection_comment, meta::text FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&status, &comment, &meta); err != nil {
-		t.Fatalf("read moderation row %d: %v", id, err)
+		t.Fatalf("read moderation row %s: %v", id, err)
 	}
 	return status, comment, meta
 }
@@ -176,15 +176,15 @@ func countRequests(t *testing.T, pool *pgxpool.Pool) int {
 // until a real address is expected.
 const usersFixture = `
 INSERT INTO auth_core__user (id, email, name) VALUES
-    (4001, 'ada@example.com',  'Ada Lovelace'),
-    (4002, 'grace@example.com','Grace Hopper')
+    ('00000000-0000-0000-0000-000000004001', 'ada@example.com',  'Ada Lovelace'),
+    ('00000000-0000-0000-0000-000000004002', 'grace@example.com','Grace Hopper')
 ON CONFLICT (id) DO NOTHING;
 SELECT setval(pg_get_serial_sequence('auth_core__user','id'), 5000, true);
 `
 
 var (
-	ada   = auth.User{ID: "4001", UserID: "4001", Email: "ada@example.com"}
-	grace = auth.User{ID: "4002", UserID: "4002", Email: "grace@example.com"}
+	ada   = auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
+	grace = auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String(), Email: "grace@example.com"}
 )
 
 // requestsFixture seeds the queue directly, for the read-shaped tests. The
@@ -193,9 +193,9 @@ var (
 const requestsFixture = `
 INSERT INTO centry.moderation_state
     (user_id, project_id, issue_type, entity_id, description, status, rejection_comment, created_at, updated_at) VALUES
-    (4001, '00000000-0000-0000-0000-000000000001', 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4001, '00000000-0000-0000-0000-000000000001', 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4002, '00000000-0000-0000-0000-000000000002', 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
+    ('00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001', 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001', 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000004002', '00000000-0000-0000-0000-000000000002', 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
 `
 
 func prepareFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -266,8 +266,8 @@ func TestARequestFiledByTheProductAppearsInTheAdminQueue(t *testing.T) {
 		t.Errorf("project_id = %s, want 1", row.ProjectID)
 	}
 	// Authorship comes from the principal, never from the body.
-	if row.UserID != 4001 {
-		t.Errorf("user_id = %d, want 4001 (the authenticated caller)", row.UserID)
+	if row.UserID != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("user_id = %s, want 4001 (the authenticated caller)", row.UserID)
 	}
 	// The column the queue's "Requesting User" cell renders. Resolved by join,
 	// not carried on the row.
@@ -370,13 +370,13 @@ func TestQueuePagesWithoutRepeatingOrDroppingRows(t *testing.T) {
 	prepareUsers(t, pool)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-SELECT 4001, '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
+SELECT '00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
 FROM generate_series(1, 10) AS n;`); err != nil {
 		t.Fatalf("seed burst: %v", err)
 	}
 	router := moderationRouter(moderation.NewHandler(pool), ada)
 
-	seen := map[int64]bool{}
+	seen := map[objectids.ObjectID]bool{}
 	for offset := 0; offset < 10; offset += 4 {
 		listing := readQueue(t, router, fmt.Sprintf("limit=4&offset=%d&sort_by=created_at", offset))
 		if listing.Total != 10 {
@@ -384,7 +384,7 @@ FROM generate_series(1, 10) AS n;`); err != nil {
 		}
 		for _, row := range listing.Rows {
 			if seen[row.ID] {
-				t.Fatalf("row %d appeared on two pages", row.ID)
+				t.Fatalf("row %s appeared on two pages", row.ID)
 			}
 			seen[row.ID] = true
 		}
@@ -474,17 +474,17 @@ func TestApprovalIsRecordedAndTellsTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
-SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DESC LIMIT 1`).
+SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY seq DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &meta); err != nil {
 		t.Fatalf("no notification was written for the decision: %v", err)
 	}
 	if eventType != "moderation_approved" {
 		t.Errorf("event_type = %q, want moderation_approved", eventType)
 	}
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the REQUESTER 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the REQUESTER 4001", notifiedUser)
 	}
 	// The renderers in both frontends have no branch for this event type, so the
 	// sentence has to travel with the row.
@@ -514,7 +514,7 @@ func TestDecisionNotificationIsStampedWithTheUTCWallClock(t *testing.T) {
 	var created, updated *time.Time
 	if err := pool.QueryRow(context.Background(), `
 SELECT current_setting('TimeZone'), created_at, updated_at
-FROM centry.notifications WHERE event_type = 'moderation_approved' ORDER BY id DESC LIMIT 1`).
+FROM centry.notifications WHERE event_type = 'moderation_approved' ORDER BY seq DESC LIMIT 1`).
 		Scan(&zone, &created, &updated); err != nil {
 		t.Fatalf("read the decision notification: %v", err)
 	}
@@ -599,14 +599,14 @@ func disableNaiveClockProbe(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func moderationRowClock(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, id int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, id objectids.ObjectID,
 ) (created, updated *time.Time) {
 	t.Helper()
 	var zone string
 	if err := pool.QueryRow(ctx, `
 SELECT current_setting('TimeZone'), created_at, updated_at FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&zone, &created, &updated); err != nil {
-		t.Fatalf("read moderation row %d: %v", id, err)
+		t.Fatalf("read moderation row %s: %v", id, err)
 	}
 	if zone != testpg.TimeZone() {
 		t.Fatalf("session TimeZone = %q, want %q", zone, testpg.TimeZone())
@@ -701,7 +701,7 @@ func TestDecisionRefusesToRewriteWhatWasRequested(t *testing.T) {
 		t.Fatalf("a refused decision wrote meta = %q", *meta)
 	}
 	row := rowByDescription(t, readQueue(t, router, ""), "onboarding docs")
-	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != 4001 {
+	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != objectids.UserIDFromTestNumber(4001) {
 		t.Fatalf("a refused decision rewrote the request: %+v", row)
 	}
 }
@@ -747,7 +747,7 @@ func TestDecisionOnAMissingRequestIsNotFound(t *testing.T) {
 	router := moderationRouter(moderation.NewHandler(pool), grace)
 
 	recorder := moderationDo(t, router, http.MethodPut, decisionURL,
-		map[string]any{"id": 999999, "status": "approved"})
+		map[string]any{"id": objectids.V4FromTestNumber[objectids.ObjectID](999999), "status": "approved"})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("decision on a missing id status = %d, want 404", recorder.Code)
 	}
@@ -864,7 +864,7 @@ func TestATokenPrincipalCannotFileARequest(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareUsers(t, pool)
 	router := moderationRouter(moderation.NewHandler(pool),
-		auth.User{ID: "4001", TokenID: "77", AuthType: "token"})
+		auth.User{ID: objectids.TokenIDFromTestNumber(4001).String(), TokenID: objectids.TokenIDFromTestNumber(77).String(), AuthType: "token"})
 
 	recorder := moderationDo(t, router, http.MethodPost, entityURL(1, "wikis_Wikis"), map[string]any{
 		"issue_type": "Wikis", "description": "from a script",
@@ -1078,12 +1078,12 @@ func TestApprovingAModelConnectionRequestNotifiesTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	var notifiedProject objectids.ProjectID
 	var isSeen bool
 	if err := pool.QueryRow(context.Background(), `
 SELECT event_type, user_id, project_id, is_seen, meta::text
-FROM centry.notifications ORDER BY id DESC LIMIT 1`).
+FROM centry.notifications ORDER BY seq DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &notifiedProject, &isSeen, &meta); err != nil {
 		t.Fatalf("no notification was written for the model-connection decision: %v", err)
 	}
@@ -1092,8 +1092,8 @@ FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 	}
 	// Ada filed it, Grace decided it. The notification is delivered to the
 	// AUTHOR, never to the person who answered.
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the requester 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the requester 4001", notifiedUser)
 	}
 	if notifiedProject != objectids.ProjectIDFromTestNumber(1) {
 		t.Errorf("notification project_id = %s, want 1", notifiedProject)
@@ -1274,7 +1274,7 @@ func (f permissionResolverFunc) ResolvePermissions(
 
 func grantingResolver(permissions ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 	}
 }
 
@@ -1285,7 +1285,7 @@ func TestDecisionIsRefusedWithoutTheEditPermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4002", UserID: "4002"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String()}
 	pending := rowByDescription(t,
 		readQueue(t, moderationRouter(handler, principal), "status=pending"), "onboarding docs")
 
@@ -1319,7 +1319,7 @@ func TestQueueIsRefusedWithoutTheViewPermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4002", UserID: "4002"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String()}
 
 	gated := gatedModerationRouter(handler, grantingResolver("admin.moderation.edit"), principal)
 	if recorder := moderationDo(t, gated, http.MethodGet, queueURL, nil); recorder.Code != http.StatusForbidden {

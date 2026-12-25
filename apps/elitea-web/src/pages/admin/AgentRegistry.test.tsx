@@ -26,14 +26,14 @@ const ROW: AgentRegistryRecord = {
   project_id: '00000012-0000-4000-8001-000000000000',
   application_id: '00000031-0000-4000-8001-000000000000',
   application_name: 'Refund assistant',
-  business_owner_id: 4,
-  technical_owner_id: 7,
+  business_owner_id: '00000004-0000-4000-8001-000000000000',
+  technical_owner_id: '00000007-0000-4000-8001-000000000000',
   risk_tier: 'high',
   intended_use: '',
   out_of_scope_use: '',
   data_classes: ['customer_pii'],
   certification_state: 'certified',
-  certified_release_id: 9,
+  certified_release_id: '00000009-0000-4000-8001-000000000000',
   certified_at: '2026-10-29T09:00:00Z',
   recertify_by: '2027-04-27T09:00:00Z',
   state_reason: '',
@@ -89,13 +89,13 @@ describe('AdminAgentRegistry', () => {
     expect(row).toHaveTextContent('customer_pii');
   });
 
-  it('sends the filters, and a project id that is not a positive integer is left out', async () => {
+  it('sends the filters, and a project id that is no GUID is left out', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAgentRegistry />);
     await screen.findByTestId('agent-registry-row-00000012-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000');
-    await user.type(screen.getByTestId('agent-registry-filter-owner'), '4');
+    await user.type(screen.getByTestId('agent-registry-filter-owner'), '00000004-0000-4000-8001-000000000000');
     await user.type(screen.getByTestId('agent-registry-filter-project'), 'x');
-    await waitFor(() => expect(queries.at(-1)?.get('owner_id')).toBe('4'));
+    await waitFor(() => expect(queries.at(-1)?.get('owner_id')).toBe('00000004-0000-4000-8001-000000000000'));
     expect(queries.at(-1)?.has('project_id')).toBe(false);
   });
 

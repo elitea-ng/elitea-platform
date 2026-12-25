@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -57,10 +58,10 @@ func TestClientVersionMatrix(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	native := &auth.User{UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.ios"}
-	pat := &auth.User{UserID: "7", TokenID: "71", AuthType: "token"}
-	cookie := &auth.User{UserID: "7", AuthType: "session"}
-	broken := &auth.User{UserID: "7", TokenID: "72", AuthType: "token", NativeClientID: "broken"}
+	native := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(70).String(), AuthType: "token", NativeClientID: "ai.elitea.ios"}
+	pat := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(71).String(), AuthType: "token"}
+	cookie := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"}
+	broken := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(72).String(), AuthType: "token", NativeClientID: "broken"}
 
 	cases := []struct {
 		name   string
@@ -102,7 +103,7 @@ func TestClientVersion426Body(t *testing.T) {
 		MinimumFor: func(context.Context, string) (string, error) { return "3.1.0", nil },
 	})
 	handler := gate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("must not be reached") }))
-	user := &auth.User{UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.ios"}
+	user := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(70).String(), AuthType: "token", NativeClientID: "ai.elitea.ios"}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, clientVersionRequest("/api/v2/projects", "3.0.9", user, ""))
 	if rec.Code != http.StatusUpgradeRequired {
@@ -127,7 +128,7 @@ func TestClientVersionWithoutMinimumSourceIsPassThrough(t *testing.T) {
 	handler := apimw.ClientVersion(apimw.ClientVersionConfig{})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	user := &auth.User{UserID: "7", NativeClientID: "ai.elitea.ios"}
+	user := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), NativeClientID: "ai.elitea.ios"}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, clientVersionRequest("/api/v2/projects", "junk", user, ""))
 	if rec.Code != http.StatusNoContent {
@@ -136,7 +137,7 @@ func TestClientVersionWithoutMinimumSourceIsPassThrough(t *testing.T) {
 }
 
 func TestNativeClientIDIsNeverSerialised(t *testing.T) {
-	body, err := json.Marshal(auth.User{ID: "1", NativeClientID: "ai.elitea.ios"})
+	body, err := json.Marshal(auth.User{ID: objectids.UserIDFromTestNumber(1).String(), NativeClientID: "ai.elitea.ios"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,8 +180,8 @@ func TestAnAppBeforeContract2GetsThe426Answer(t *testing.T) {
 			}, fakeNativeClients{{ClientID: "ai.elitea.app", Enabled: true, MinClientVersion: "1.0.0"}})
 			handler := apimw.ClientVersion(apimw.ClientVersionConfig{MinimumFor: policy.MinimumFor})(
 				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-			app := &auth.User{UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.app"}
-			pat := &auth.User{UserID: "7", TokenID: "71", AuthType: "token"}
+			app := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(70).String(), AuthType: "token", NativeClientID: "ai.elitea.app"}
+			pat := &auth.User{UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(71).String(), AuthType: "token"}
 
 			for _, version := range []string{"0.1.0", "1.9.9", "1.150.0", "2.0.0-rc.1"} {
 				rec := httptest.NewRecorder()

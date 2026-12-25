@@ -89,11 +89,11 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_subagent_la
 		t.Fatalf("rows = %d, want one per started child", rowCount)
 	}
 
-	lanesByGroup, err := subAgentLanesByGroup(t.Context(), pool, "p_00000000000000000000000000000001", []int{int(groupID)})
+	lanesByGroup, err := subAgentLanesByGroup(t.Context(), pool, "p_00000000000000000000000000000001", []objectids.MessageID{groupID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	lanes := lanesByGroup[int(groupID)]
+	lanes := lanesByGroup[groupID]
 	if len(lanes) != 1 {
 		t.Fatalf("top-level lanes = %+v, want the grandchild nested under its parent", lanes)
 	}

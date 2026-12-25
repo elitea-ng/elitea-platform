@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use super::{DelegationPolicyError, GrantKind, GrantSet, ToolSelection, ToolkitGrant};
 use crate::toolkits::target_scope;
-use elitea_object_ids::ApplicationId;
+use elitea_object_ids::{ApplicationId, DelegationGrantId};
 
 /// The most grants one policy carries (Main's bound).
 pub const MAX_GRANT_EDGES: usize = 256;
@@ -70,7 +70,7 @@ pub struct EdgeKey {
 /// An approved delegation grant, pinned to its digest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DelegationGrant {
-    id: u64,
+    id: DelegationGrantId,
     digest: String,
     set: GrantSet,
 }
@@ -83,15 +83,19 @@ impl DelegationGrant {
     /// [`DelegationPolicyError::MalformedGrant`] when the set does not hash to
     /// the digest Main sent: a grant is read as approved only if it is the
     /// one that was approved.
-    pub fn new(id: u64, digest: String, set: GrantSet) -> Result<Self, DelegationPolicyError> {
-        if id == 0 || set.digest() != digest {
+    pub fn new(
+        id: DelegationGrantId,
+        digest: String,
+        set: GrantSet,
+    ) -> Result<Self, DelegationPolicyError> {
+        if !id.is_valid() || set.digest() != digest {
             return Err(DelegationPolicyError::MalformedGrant);
         }
         Ok(Self { id, digest, set })
     }
 
     #[must_use]
-    pub const fn id(&self) -> u64 {
+    pub const fn id(&self) -> DelegationGrantId {
         self.id
     }
 
@@ -113,7 +117,7 @@ pub type Grants = BTreeMap<EdgeKey, DelegationGrant>;
 /// the callee held that `E(Y) ∪ G` did not cover.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GrantEvidence {
-    pub grant_id: u64,
+    pub grant_id: DelegationGrantId,
     pub grant_digest: String,
     /// What was narrowed out of the callee for this run, empty when the grant
     /// and the caller cover everything it holds.

@@ -34,8 +34,8 @@ func TestPostgresMemoriesRepoCRUDIsScopedToOwner(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const owner = "4301"
-	const stranger = "4302"
+	const owner = "00000000-0000-0000-0000-000000004301"
+	const stranger = "00000000-0000-0000-0000-000000004302"
 
 	created, err := repo.Create(ctx, memoriesIntegrationProject, owner, memories.MemoryEntry{
 		Content: "Prefers TypeScript over Python for new services.",
@@ -161,8 +161,8 @@ func TestPostgresMemoriesRepoClearAllIsScopedToOwner(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const owner = "4311"
-	const other = "4312"
+	const owner = "00000000-0000-0000-0000-000000004311"
+	const other = "00000000-0000-0000-0000-000000004312"
 
 	for i := 0; i < 3; i++ {
 		if _, err := repo.Create(ctx, memoriesIntegrationProject, owner, memories.MemoryEntry{
@@ -216,7 +216,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const user = "4321"
+	const user = "00000000-0000-0000-0000-000000004321"
 	projectID := objectids.ProjectIDFromTestNumber(1)
 
 	seed := func(content string, enabled bool) {
@@ -235,7 +235,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	seed("Is allergic to shellfish — never suggest seafood restaurants.", true)
 	seed("DISABLED memory that must never be recalled.", false)
 
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "What restaurant should I book for dinner?")
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, user), "What restaurant should I book for dinner?")
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	// No keyword overlap at all: recall must still answer something (falls
 	// back to recency), never an error and never empty when enabled
 	// memories exist.
-	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "")
+	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, user), "")
 	if err != nil {
 		t.Fatalf("resolve recall (no keywords): %v", err)
 	}
@@ -262,7 +262,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 
 	// A user with no memories at all recalls nothing, and that is not an
 	// error — most turns in most projects have no memories yet.
-	empty, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, "4399"), "anything")
+	empty, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, "00000000-0000-0000-0000-000000004399"), "anything")
 	if err != nil {
 		t.Fatalf("resolve recall (no memories): %v", err)
 	}
@@ -284,20 +284,20 @@ func TestPostgresMemoriesRepoRecordCurrentMemoryUsage(t *testing.T) {
 	var conversationID string
 	if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'memory usage', 1, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'memory usage', '00000000-0000-0000-0000-000000000001', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`)).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application', '{}'::jsonb, '{}'::jsonb)
 RETURNING id`)).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	responseUUID := "b3f6e6b0-0000-4000-8000-000000000870"
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME ZONE 'UTC')`),
 		responseUUID, participantID, conversationID); err != nil {
 		t.Fatalf("seed response message group: %v", err)
@@ -308,7 +308,7 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 
 	var meta []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&meta); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), responseUUID).Scan(&meta); err != nil {
 		t.Fatalf("read back meta: %v", err)
 	}
 	metaText := string(meta)
@@ -325,7 +325,7 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 		t.Fatalf("record memory usage (zero): %v", err)
 	}
 	var metaAfterZero []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
 		t.Fatalf("read back meta after zero: %v", err)
 	}
 	if string(metaAfterZero) != metaText {
@@ -333,11 +333,11 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 }
 
-func mustParseInt64(t *testing.T, s string) int64 {
+func mustParseUserID(t *testing.T, s string) objectids.UserID {
 	t.Helper()
-	value, err := strconv.ParseInt(s, 10, 64)
+	value, err := objectids.ParseUserID(s)
 	if err != nil {
-		t.Fatalf("parse %q as int64: %v", s, err)
+		t.Fatalf("parse %q as a user id: %v", s, err)
 	}
 	return value
 }

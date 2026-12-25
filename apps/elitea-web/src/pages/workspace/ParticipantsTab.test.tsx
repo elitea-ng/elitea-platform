@@ -24,10 +24,10 @@ const BASE = '/api/v2';
 const DETAILS = `${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`;
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const coder = { id: 11, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
-const reviewer = { id: 12, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud', llm_settings: { model: 'm' } } };
-const toolkit = { id: 13, entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } };
-const META = { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: 11 } };
+const coder = { id: '00000011-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
+const reviewer = { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud', llm_settings: { model: 'm' } } };
+const toolkit = { id: '00000013-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } };
+const META = { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: '00000011-0000-4000-8001-000000000000' } };
 
 interface Calls { meta: unknown[]; settings: { id: string; body: unknown }[]; deleted: string[]; order: string[] }
 
@@ -35,7 +35,7 @@ function serve(participants: readonly unknown[], meta: Record<string, unknown> =
   const calls: Calls = { meta: [], settings: [], deleted: [], order: [] };
   server.use(
     http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Agent', versions: [] })),
     http.get(`${BASE}/elitea_core/tool/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Jira', type: 'jira', settings: {} })),
     http.get(DETAILS, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix the build', source: 'local_work', meta, participants })),
@@ -81,7 +81,7 @@ function mount(onAddress = vi.fn(), models?: AgentModels): void {
   );
 }
 
-async function openMenu(participantId: number): Promise<void> {
+async function openMenu(participantId: string): Promise<void> {
   const row = await waitFor(() => {
     const found = screen.getAllByTestId('participant-lead').find((node) => node.getAttribute('data-participant-id') === String(participantId));
     expect(found).toBeDefined();
@@ -131,18 +131,18 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     const media = (sha: string, ext: string) => `/api/v2/agent_media/00000042-0000-4000-8001-000000000000/${sha.repeat(32)}.${ext}`;
     const packed = { ...coder, persona: { display_name: 'Coder', avatar_pack_v1: { schema: 'elitea.avatar_pack/v1', slots: { still: { url: media('ab', 'png') }, working: { url: media('cd', 'mp4'), poster_url: media('ab', 'png') } } } } };
     const logo = { ...reviewer, entity_settings: { ...reviewer.entity_settings, icon_meta: { url: '/icons/00000042-0000-4000-8001-000000000000/reviewer.png' } } };
-    const plain = { id: 14, entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' }, entity_settings: { version_id: '00000011-0000-4000-8001-000000000000' } };
+    const plain = { id: '00000014-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' }, entity_settings: { version_id: '00000011-0000-4000-8001-000000000000' } };
     serve([packed, logo, plain]);
     mount();
     const tab = await screen.findByTestId('side-panel-tab-team');
     await waitFor(() => expect(within(tab).getAllByTestId('participant-avatar')).toHaveLength(3));
-    const avatarOf = (id: number) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
+    const avatarOf = (id: string) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
     // On the deployment's origin (#3132): the page is served from another one here.
-    expect(avatarOf(11)?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
-    expect(avatarOf(12)?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
+    expect(avatarOf('00000011-0000-4000-8001-000000000000')?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
+    expect(avatarOf('00000012-0000-4000-8001-000000000000')?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
     // The agent with neither has the shared avatar too (its brand mark), so its live state animates (#3145).
-    expect(avatarOf(14)?.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();
-    expect(avatarOf(14)?.querySelector('img')).toBeNull();
+    expect(avatarOf('00000014-0000-4000-8001-000000000000')?.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();
+    expect(avatarOf('00000014-0000-4000-8001-000000000000')?.querySelector('img')).toBeNull();
     expect(within(tab).queryByText('D')).toBeNull();
     // The right side keeps the chips and the menu, with no second avatar.
     for (const controls of within(tab).getAllByTestId('participant-lead')) {
@@ -155,7 +155,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     serve([coder], { local_work: { folder_name: 'repo' } });
     mount();
     const tab = await screen.findByTestId('side-panel-tab-participants');
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('participant-lead-make')).toBeNull();
     expect(screen.getByTestId('participant-address')).toBeInTheDocument();
     expect(screen.queryByTestId('side-panel-tab-team')).toBeNull();
@@ -165,13 +165,13 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
   it('makes another agent the lead keeping the other meta keys, and clears it', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-lead-make'));
     await waitFor(() => expect(calls.meta).toHaveLength(1));
-    expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: 12 } } });
+    expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } } });
 
     // The lead is Reviewer now: its menu clears it.
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-lead-clear'));
     await waitFor(() => expect(calls.meta).toHaveLength(2));
     expect(calls.meta[1]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25 } });
@@ -180,17 +180,17 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
   it('runs an agent in the cloud with its whole entity_settings', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-run-cloud'));
-    await waitFor(() => expect(calls.settings).toEqual([{ id: '11', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
+    await waitFor(() => expect(calls.settings).toEqual([{ id: '00000011-0000-4000-8001-000000000000', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
   });
 
   it('clears the lead before it removes the lead from the thread', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-remove'));
-    await waitFor(() => expect(calls.deleted).toEqual(['11']));
+    await waitFor(() => expect(calls.deleted).toEqual(['00000011-0000-4000-8001-000000000000']));
     expect(calls.order).toEqual(['meta', 'delete']);
     expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25 } });
   });
@@ -199,7 +199,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     serve([coder, reviewer]);
     const onAddress = vi.fn();
     mount(onAddress);
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-address'));
     expect(onAddress).toHaveBeenCalledWith('Reviewer');
   });
@@ -231,11 +231,11 @@ describe('each agent\'s model in the thread (#3145)', () => {
     await waitFor(() => expect(screen.getAllByTestId('participant-model-badge')).toHaveLength(1));
     expect(screen.getByTestId('participant-model-badge')).toHaveTextContent('gpt-5');
     expect(screen.getByTestId('participant-model-badge')).toHaveAccessibleName('Model in this thread: gpt-5');
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-model'));
     expect(edit).toHaveBeenCalledWith('00000005-0000-4000-8001-000000000000');
     // Reviewer runs in the cloud, on its own version's model.
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('participant-model')).toBeNull();
     // Thread settings has its place in the tab, above the project instructions.
     expect(screen.getByRole('heading', { name: 'Thread settings', hidden: true })).toBeInTheDocument();

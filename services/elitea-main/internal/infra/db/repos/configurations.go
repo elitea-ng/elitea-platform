@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -32,7 +33,7 @@ type currentConfigurationQueries interface {
 	GetCurrentConfiguration(context.Context, sqlcgen.GetCurrentConfigurationParams) (sqlcgen.GetCurrentConfigurationRow, error)
 	InsertCurrentConfiguration(context.Context, sqlcgen.InsertCurrentConfigurationParams) (sqlcgen.InsertCurrentConfigurationRow, error)
 	ReplaceCurrentConfiguration(context.Context, sqlcgen.ReplaceCurrentConfigurationParams) (sqlcgen.ReplaceCurrentConfigurationRow, error)
-	DeleteCurrentConfiguration(context.Context, sqlcgen.DeleteCurrentConfigurationParams) (int32, error)
+	DeleteCurrentConfiguration(context.Context, sqlcgen.DeleteCurrentConfigurationParams) (objectids.ConfigurationID, error)
 }
 
 // FindCurrentEmbeddingConfiguration resolves the exact saved Configurations
@@ -82,7 +83,7 @@ func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 			return errors.New("current embedding configuration escaped its authorized scope")
 		}
 		configuration = indexingapp.CurrentEmbeddingConfiguration{
-			UUID:      row.ConfigurationUuid,
+			UUID:      row.ID.String(),
 			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Section:   row.Section,
@@ -147,7 +148,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 			return err
 		}
 		configuration = configurationapp.CurrentExpansionConfiguration{
-			UUID:      row.ConfigurationUuid,
+			UUID:      row.ID.String(),
 			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Data:      data,
@@ -206,7 +207,7 @@ func (r *CurrentConfigurationsRepository) FindByType(
 			return err
 		}
 		configuration = configurationapp.CurrentExpansionConfiguration{
-			UUID:      row.ConfigurationUuid,
+			UUID:      row.ID.String(),
 			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Data:      data,
@@ -307,14 +308,14 @@ func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter conf
 		}
 		if filter.SharedOnly {
 			total, err = queries.CountCurrentSharedConfigurations(ctx, sqlcgen.CountCurrentSharedConfigurationsParams{
-				Ids:       append([]int32(nil), filter.IDs...),
+				Ids:       currentConfigurationIDs(filter.IDs),
 				ProjectID: filter.ProjectID,
 				Types:     append([]string(nil), filter.Types...),
 				Sections:  append([]string(nil), filter.Sections...),
 			})
 		} else {
 			total, err = queries.CountCurrentConfigurations(ctx, sqlcgen.CountCurrentConfigurationsParams{
-				Ids:        append([]int32(nil), filter.IDs...),
+				Ids:        currentConfigurationIDs(filter.IDs),
 				ProjectID:  filter.ProjectID,
 				Types:      append([]string(nil), filter.Types...),
 				Sections:   append([]string(nil), filter.Sections...),
@@ -351,7 +352,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 
 		if filter.SharedOnly {
 			rows, err := queries.ListCurrentSharedConfigurations(ctx, sqlcgen.ListCurrentSharedConfigurationsParams{
-				Ids:        append([]int32(nil), filter.IDs...),
+				Ids:        currentConfigurationIDs(filter.IDs),
 				ProjectID:  filter.ProjectID,
 				Types:      append([]string(nil), filter.Types...),
 				Sections:   append([]string(nil), filter.Sections...),
@@ -375,7 +376,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 		}
 
 		rows, err := queries.ListCurrentConfigurations(ctx, sqlcgen.ListCurrentConfigurationsParams{
-			Ids:        append([]int32(nil), filter.IDs...),
+			Ids:        currentConfigurationIDs(filter.IDs),
 			ProjectID:  &filter.ProjectID,
 			Types:      append([]string(nil), filter.Types...),
 			Sections:   append([]string(nil), filter.Sections...),
@@ -405,11 +406,11 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 	return items, nil
 }
 
-func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	if err := validateCurrentConfigurationRepositoryContext(ctx, projectID); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
-	if configurationID <= 0 {
+	if !configurationID.Valid() {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 
@@ -454,7 +455,7 @@ func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input conf
 			return err
 		}
 		row, err := queries.InsertCurrentConfiguration(ctx, sqlcgen.InsertCurrentConfigurationParams{
-			ConfigurationUuid: input.UUID,
+			ConfigurationID:   input.ID,
 			ProjectID:         input.ProjectID,
 			Label:             input.Label,
 			EliteaTitle:       input.EliteaTitle,
@@ -484,7 +485,7 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 	if err := validateCurrentConfigurationRepositoryContext(ctx, input.ProjectID); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
-	if input.ConfigurationID <= 0 {
+	if !input.ConfigurationID.Valid() {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	data, meta, err := encodeCurrentConfigurationJSON(input.Data, input.Meta)
@@ -521,11 +522,11 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 	return configuration, nil
 }
 
-func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
+func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) error {
 	if err := validateCurrentConfigurationRepositoryContext(ctx, projectID); err != nil {
 		return err
 	}
-	if configurationID <= 0 {
+	if !configurationID.Valid() {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	return r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
@@ -616,7 +617,6 @@ func mapCurrentConfiguration(row sqlcgen.GetCurrentConfigurationRow) (configurat
 	}
 	return configurationapp.CurrentConfiguration{
 		ID:          row.ID,
-		UUID:        row.ConfigurationUuid,
 		ProjectID:   row.ProjectID,
 		Label:       row.Label,
 		EliteaTitle: row.EliteaTitle,
@@ -677,16 +677,24 @@ var _ configurationapp.CurrentConfigurationTypesRepository = (*CurrentConfigurat
 // currentConfigurationViewerID is the one place the "no viewer" sentinel is
 // spelled.
 //
-// The queries take a plain integer because a NULL parameter would make every
-// comparison in the visibility predicate NULL, which reads as false and would
-// hide the whole project page rather than widen it. 0 is not a user id (the
-// column is a positive identity), so it is unambiguous, and a NEGATIVE or
-// out-of-range value cannot reach here: the filter's ViewerID is written from
-// an authenticated principal's own id. A viewer id of 0 leaves the page
-// unrestricted, which is what an absent viewer means (#922).
-func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) int32 {
-	if filter.ViewerID == nil || *filter.ViewerID <= 0 {
-		return 0
+// The queries read the nil GUID as "no viewer": a NULL parameter would make
+// every comparison in the visibility predicate NULL, which reads as false and
+// would hide the whole project page rather than widen it. The nil GUID is no
+// user, and the filter's ViewerID is written from an authenticated principal's
+// own id. No viewer leaves the page unrestricted (#922).
+func currentConfigurationViewerID(filter configurationapp.CurrentConfigurationListFilter) pgtype.UUID {
+	if filter.ViewerID == nil {
+		return pgtype.UUID{Valid: true}
 	}
-	return *filter.ViewerID
+	return pgtype.UUID{Bytes: *filter.ViewerID, Valid: true}
+}
+
+// currentConfigurationIDs gives the ids of a filter to the generated queries,
+// whose uuid[] parameter has no column that would name the type.
+func currentConfigurationIDs(ids []objectids.ConfigurationID) []pgtype.UUID {
+	values := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		values = append(values, pgtype.UUID{Bytes: id, Valid: true})
+	}
+	return values
 }

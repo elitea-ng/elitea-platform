@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
@@ -62,103 +63,103 @@ func TestCurrentIndexTypesHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		{
 			name:       "project admin",
 			projectID:  testProject(1),
-			userID:     "17",
+			userID:     "00000000-0000-0000-0000-000000000017",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "project viewer",
 			projectID:  testProject(1),
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "project editor",
 			projectID:  testProject(1),
-			userID:     "16",
+			userID:     "00000000-0000-0000-0000-000000000016",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "other project viewer",
 			projectID:  testProject(2),
-			userID:     "12",
+			userID:     "00000000-0000-0000-0000-000000000012",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "cross-project membership",
 			projectID:  testProject(2),
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project role without permission",
 			projectID:  testProject(1),
-			userID:     "13",
+			userID:     "00000000-0000-0000-0000-000000000013",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "custom role with exact permission",
 			projectID:  testProject(1),
-			userID:     "18",
+			userID:     "00000000-0000-0000-0000-000000000018",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "nonmember",
 			projectID:  testProject(1),
-			userID:     "19",
+			userID:     "00000000-0000-0000-0000-000000000019",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "dual-project member in project one",
 			projectID:  testProject(1),
-			userID:     "20",
+			userID:     "00000000-0000-0000-0000-000000000020",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "dual-project member in project two",
 			projectID:  testProject(2),
-			userID:     "20",
+			userID:     "00000000-0000-0000-0000-000000000020",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "suspended principal",
 			projectID:  testProject(1),
-			userID:     "14",
+			userID:     "00000000-0000-0000-0000-000000000014",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "platform admin does not inherit project access",
 			projectID:  testProject(1),
-			userID:     "15",
+			userID:     "00000000-0000-0000-0000-000000000015",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "a project number answers like an unknown GUID",
 			projectID:  "1",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "upper case answers like an unknown GUID",
 			projectID:  strings.ToUpper("0000000a-0000-4000-8000-00000000000a"),
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "the nil GUID answers like an unknown GUID",
 			projectID:  "00000000-0000-0000-0000-000000000000",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "an unknown GUID",
 			projectID:  testProject(9),
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
 			projectID:  testProject(3),
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 	}
@@ -330,89 +331,89 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('@P3@', TRUE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO public.auth_core__user (id, email, suspended) VALUES
-    (11, 'viewer-one@example.test', FALSE),
-    (12, 'viewer-two@example.test', FALSE),
-    (13, 'wrong-permission@example.test', FALSE),
-    (14, 'suspended@example.test', TRUE),
-    (15, 'platform-admin@example.test', FALSE),
-    (16, 'editor-one@example.test', FALSE),
-    (17, 'admin-one@example.test', FALSE),
-    (18, 'custom-index-types@example.test', FALSE),
-    (19, 'nonmember@example.test', FALSE),
-    (20, 'dual-project@example.test', FALSE);
+    ('00000000-0000-0000-0000-000000000011', 'viewer-one@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000012', 'viewer-two@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000013', 'wrong-permission@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000014', 'suspended@example.test', TRUE),
+    ('00000000-0000-0000-0000-000000000015', 'platform-admin@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000016', 'editor-one@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000017', 'admin-one@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000018', 'custom-index-types@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000019', 'nonmember@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000020', 'dual-project@example.test', FALSE);
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__user_role (
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (1, 'super_admin', 'administration');
+    ('00000000-0000-0000-0000-000000000001', 'super_admin', 'administration');
 INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
-    (1, 'models.applications.index_types.details');
-INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (15, 1);
+    ('00000000-0000-0000-0000-000000000001', 'models.applications.index_types.details');
+INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000001');
 
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     project_id UUID NOT NULL,
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, '@P1@', 'viewer'),
-    (102, '@P1@', 'editor'),
-    (103, '@P1@', 'restricted'),
-    (104, '@P1@', 'admin'),
-    (105, '@P1@', 'custom_index_types_reader'),
-    (201, '@P2@', 'viewer'),
-    (202, '@P2@', 'editor'),
-    (301, '@P3@', 'viewer');
+    ('00000000-0000-0000-0000-000000000101', '@P1@', 'viewer'),
+    ('00000000-0000-0000-0000-000000000102', '@P1@', 'editor'),
+    ('00000000-0000-0000-0000-000000000103', '@P1@', 'restricted'),
+    ('00000000-0000-0000-0000-000000000104', '@P1@', 'admin'),
+    ('00000000-0000-0000-0000-000000000105', '@P1@', 'custom_index_types_reader'),
+    ('00000000-0000-0000-0000-000000000201', '@P2@', 'viewer'),
+    ('00000000-0000-0000-0000-000000000202', '@P2@', 'editor'),
+    ('00000000-0000-0000-0000-000000000301', '@P3@', 'viewer');
 INSERT INTO public.auth_core__project_role_permission (
     project_id, role_id, permission
 ) VALUES
-    ('@P1@', 101, 'models.applications.index_types.details'),
-    ('@P1@', 102, 'models.applications.index_types.details'),
-    ('@P1@', 103, 'models.applications.details'),
-    ('@P1@', 104, 'models.applications.index_types.details'),
-    ('@P1@', 105, 'models.applications.index_types.details'),
-    ('@P2@', 201, 'models.applications.index_types.details'),
-    ('@P2@', 202, 'models.applications.index_types.details'),
-    ('@P3@', 301, 'models.applications.index_types.details');
+    ('@P1@', '00000000-0000-0000-0000-000000000101', 'models.applications.index_types.details'),
+    ('@P1@', '00000000-0000-0000-0000-000000000102', 'models.applications.index_types.details'),
+    ('@P1@', '00000000-0000-0000-0000-000000000103', 'models.applications.details'),
+    ('@P1@', '00000000-0000-0000-0000-000000000104', 'models.applications.index_types.details'),
+    ('@P1@', '00000000-0000-0000-0000-000000000105', 'models.applications.index_types.details'),
+    ('@P2@', '00000000-0000-0000-0000-000000000201', 'models.applications.index_types.details'),
+    ('@P2@', '00000000-0000-0000-0000-000000000202', 'models.applications.index_types.details'),
+    ('@P3@', '00000000-0000-0000-0000-000000000301', 'models.applications.index_types.details');
 INSERT INTO public.auth_core__project_user_role (
     project_id, user_id, role_id
 ) VALUES
-    ('@P1@', 11, 101),
-    ('@P1@', 13, 103),
-    ('@P1@', 14, 101),
-    ('@P1@', 16, 102),
-    ('@P1@', 17, 104),
-    ('@P1@', 18, 105),
-    ('@P1@', 20, 102),
-    ('@P2@', 12, 201),
-    ('@P2@', 20, 202),
-    ('@P3@', 11, 301);
+    ('@P1@', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000101'),
+    ('@P1@', '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000103'),
+    ('@P1@', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000101'),
+    ('@P1@', '00000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000102'),
+    ('@P1@', '00000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000104'),
+    ('@P1@', '00000000-0000-0000-0000-000000000018', '00000000-0000-0000-0000-000000000105'),
+    ('@P1@', '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000102'),
+    ('@P2@', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000201'),
+    ('@P2@', '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000202'),
+    ('@P3@', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000301');
 
 CREATE SCHEMA @S1@;
 CREATE SCHEMA @S2@;

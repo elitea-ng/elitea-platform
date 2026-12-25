@@ -59,7 +59,7 @@ export const LocalTurnFloorStarted = zod
         "This turn's index in `targets`; 0 for the message's first turn.",
       ),
     targets: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .describe(
         "The agent participants that answer the message, in order; the first answers this turn.",
       ),

@@ -27,7 +27,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -48,10 +47,10 @@ const (
 // RouteService is what the routes API needs (notify.RouteManager).
 type RouteService interface {
 	List(ctx context.Context) ([]notify.Route, error)
-	Get(ctx context.Context, id int64) (notify.Route, error)
-	Create(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Update(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Delete(ctx context.Context, id, authorID int64) error
+	Get(ctx context.Context, id objectids.ObjectID) (notify.Route, error)
+	Create(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Update(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Delete(ctx context.Context, id objectids.ObjectID, authorID objectids.UserID) error
 }
 
 // RoutesHandler serves the routes API.
@@ -93,7 +92,7 @@ func readView(route notify.Route, showIDs bool) RouteView {
 	n := len(v.Recipients.UserIDs)
 	v.Recipients.UserCount = &n
 	if !showIDs {
-		v.Recipients.UserIDs = []int64{}
+		v.Recipients.UserIDs = []objectids.UserID{}
 	}
 	return v
 }
@@ -113,10 +112,10 @@ func (h *RoutesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler)
 // users are user ids; the editor shows their names through the user lookup
 // and never stores them.
 type RouteRecipients struct {
-	Kind       string   `json:"kind"`
-	Permission *string  `json:"permission"`
-	Roles      []string `json:"roles"`
-	UserIDs    []int64  `json:"user_ids"`
+	Kind       string             `json:"kind"`
+	Permission *string            `json:"permission"`
+	Roles      []string           `json:"roles"`
+	UserIDs    []objectids.UserID `json:"user_ids"`
 	// UserCount is how many named users the route reaches. A read sets it;
 	// a write ignores it. A caller without security.signals.manage gets the
 	// count and an empty user_ids: who receives security alerts is not shown
@@ -126,7 +125,7 @@ type RouteRecipients struct {
 
 // RouteView is one route (v2.yaml SecuritySignalRoute).
 type RouteView struct {
-	ID                int64                 `json:"id"`
+	ID                objectids.ObjectID    `json:"id"`
 	Name              string                `json:"name"`
 	Enabled           bool                  `json:"enabled"`
 	IsDefault         bool                  `json:"is_default"`
@@ -367,13 +366,12 @@ func (h *RoutesHandler) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-func routeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "route_id"), 10, 64)
-	if err != nil || id <= 0 {
+func routeID(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	id, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "route_id"))
+	if !ok {
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal notification route not found")
-		return 0, false
 	}
-	return id, true
+	return id, ok
 }
 
 func decodeRoute(w http.ResponseWriter, r *http.Request) (notify.Route, bool) {
@@ -408,8 +406,8 @@ func writeRouteError(ctx context.Context, w http.ResponseWriter, err error) {
 
 // annotateRoute names the route and the change in the admin audit row of
 // the request; never a recipient.
-func annotateRoute(ctx context.Context, action string, id int64, change string) {
+func annotateRoute(ctx context.Context, action string, id objectids.ObjectID, change string) {
 	audit.Annotate(ctx, audit.Annotation{
-		Action: action, EntityType: notify.RouteResource, EntityID: &id, EntityName: change,
+		Action: action, EntityType: notify.RouteResource, EntityGUID: audit.GUID(id), EntityName: change,
 	})
 }

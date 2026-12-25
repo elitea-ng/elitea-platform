@@ -81,11 +81,11 @@ const TABLE_DOCUMENT = '| Metric | Value |\n| --- | --- |\n| alpha | 1 |\n';
 /** One canvas item, in the shape the repository projects it. */
 function canvasItem(options: { uuid: string; name: string; type: string; language: string; content: string }): Record<string, unknown> {
   return {
-    id: 9102,
+    id: '00009102-0000-4000-8001-000000000000',
     item_type: 'canvas_message',
     order_index: 1,
     item_details: {
-      id: 9102,
+      id: '00009102-0000-4000-8001-000000000000',
       uuid: options.uuid,
       item_type: 'canvas_message',
       name: options.name,
@@ -93,7 +93,7 @@ function canvasItem(options: { uuid: string; name: string; type: string; languag
       canvas_content: options.content,
       code_language: options.language,
       editors: [],
-      latest_version: { id: 5, canvas_content: options.content, code_language: options.language, created_at: '2026-09-08T10:00:06Z' },
+      latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: options.content, code_language: options.language, created_at: '2026-09-08T10:00:06Z' },
     },
   };
 }
@@ -140,7 +140,7 @@ let startBodies: Record<string, unknown>[] = [];
 function messagesBody(): Record<string, unknown> {
   return {
     items: [
-      { id: 900, uid: 'group-user-1', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
+      { id: '00000900-0000-4000-8001-000000000000', uid: 'group-user-1', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
       {
         id: GROUP_ID,
         uid: GROUP_UUID,
@@ -203,7 +203,7 @@ function chatHandlers() {
       // where the words were. Nothing is spliced client-side; the next read is
       // what the block comes from.
       answerItems = [canvasItem({ uuid: CODE_CANVAS_UUID, name: 'Edit code', type: 'code', language: 'markdown', content: SELECTED })];
-      return HttpResponse.json({ uuid: CODE_CANVAS_UUID, id: 9102, canvas_content: SELECTED });
+      return HttpResponse.json({ uuid: CODE_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', canvas_content: SELECTED });
     }),
     http.post(`${BASE}/elitea_core/canvas/prompt_lib/:projectId/:canvasId/presence`, () =>
       HttpResponse.json({
@@ -580,7 +580,7 @@ describe('the chat route: "Open as document" opens an editor with a way out, and
         // The route's real shape: the uuid at the top, the content nested
         // under `latest_version` — so the opener must not depend on a
         // top-level `canvas_content`.
-        return HttpResponse.json({ uuid: DOCUMENT_CANVAS_UUID, id: 9102, latest_version: { canvas_content: ANSWER_TEXT } });
+        return HttpResponse.json({ uuid: DOCUMENT_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', latest_version: { canvas_content: ANSWER_TEXT } });
       }),
     );
     const eventSources = installTestEventSource();

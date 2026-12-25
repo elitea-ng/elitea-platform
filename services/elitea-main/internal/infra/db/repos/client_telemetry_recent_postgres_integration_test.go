@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func clientTelemetryEntry(userID int64) ClientTelemetryRecentEntry {
+func clientTelemetryEntry(userID objectids.UserID) ClientTelemetryRecentEntry {
 	return ClientTelemetryRecentEntry{
 		ReceivedAt: time.Now(), ClientKind: "web", AppVersion: "1.2.3", Platform: "web",
 		ErrorClass: "TypeError", Message: "x is undefined", Route: "/agents/:id",
@@ -42,7 +44,7 @@ INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
 SELECT now() - ($2::double precision * interval '1 second') - ((($1 - g)) * interval '1 second'),
        'web', '1.0.0', 'web', 'Error', 'seeded', $3
-  FROM generate_series(1, $1) AS g`, n, age.Seconds(), userID); err != nil {
+  FROM generate_series(1, $1) AS g`, n, age.Seconds(), objectids.UserIDFromTestNumber(uint64(userID))); err != nil {
 		t.Fatalf("seed the window: %v", err)
 	}
 }
@@ -61,7 +63,7 @@ func TestClientTelemetryRecentNeverExceedsFiveThousandRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	trimmed, err := store.Insert(ctx, clientTelemetryEntry(8))
+	trimmed, err := store.Insert(ctx, clientTelemetryEntry(objectids.UserIDFromTestNumber(8)))
 	if err != nil {
 		t.Fatalf("insert: %v", err)
 	}
@@ -74,12 +76,12 @@ func TestClientTelemetryRecentNeverExceedsFiveThousandRows(t *testing.T) {
 	if got := clientTelemetryCount(t, pool, "id = $1", oldestBefore); got != 0 {
 		t.Fatal("the oldest row survived: the trim must delete the oldest first")
 	}
-	if got := clientTelemetryCount(t, pool, "user_id = 8"); got != 1 {
+	if got := clientTelemetryCount(t, pool, "user_id = '00000000-0000-0000-0000-000000000008'"); got != 1 {
 		t.Fatalf("the new row is not in the window (%d)", got)
 	}
 	var route, reference string
 	if err := pool.QueryRow(ctx, `SELECT route_template, support_reference
-		FROM elitea_runtime.client_telemetry_recent WHERE user_id = 8`).Scan(&route, &reference); err != nil {
+		FROM elitea_runtime.client_telemetry_recent WHERE user_id = '00000000-0000-0000-0000-000000000008'`).Scan(&route, &reference); err != nil {
 		t.Fatal(err)
 	}
 	if route != "/agents/:id" || reference != strings.Repeat("ab", 16) {
@@ -99,12 +101,12 @@ func TestClientTelemetryRecentConcurrentInsertsKeepTheCap(t *testing.T) {
 	errs := make(chan error, writers)
 	for i := range writers {
 		wg.Add(1)
-		go func(user int64) {
+		go func(user objectids.UserID) {
 			defer wg.Done()
 			if _, err := store.Insert(ctx, clientTelemetryEntry(user)); err != nil {
 				errs <- err
 			}
-		}(int64(100 + i))
+		}(objectids.UserIDFromTestNumber(uint64(100 + i)))
 	}
 	wg.Wait()
 	close(errs)
@@ -125,7 +127,7 @@ func TestClientTelemetryRecentDropsRowsOlderThanSevenDays(t *testing.T) {
 	seedClientTelemetryRows(t, pool, 3, ClientTelemetryRecentMaxAge+time.Hour, 7)
 	seedClientTelemetryRows(t, pool, 2, ClientTelemetryRecentMaxAge-time.Hour, 9)
 
-	trimmed, err := store.Insert(ctx, clientTelemetryEntry(8))
+	trimmed, err := store.Insert(ctx, clientTelemetryEntry(objectids.UserIDFromTestNumber(8)))
 	if err != nil {
 		t.Fatalf("insert: %v", err)
 	}
@@ -145,7 +147,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	store := NewClientTelemetryRecent(pool)
-	for _, user := range []int64{1, 2, 3} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.UserIDFromTestNumber(3)} {
 		for range 2 {
 			if _, err := store.Insert(ctx, clientTelemetryEntry(user)); err != nil {
 				t.Fatalf("insert: %v", err)
@@ -158,24 +160,24 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if err := store.ClearUsers(ctx, tx, []int64{1, 3, 0, -4}); err != nil {
+	if err := store.ClearUsers(ctx, tx, []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(3), {}, {}}); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("clear: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := clientTelemetryCount(t, pool, "user_id IN (1, 3)"); got != 0 {
+	if got := clientTelemetryCount(t, pool, "user_id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003')"); got != 0 {
 		t.Fatalf("%d entries of the cleared users remain", got)
 	}
-	if got := clientTelemetryCount(t, pool, "user_id = 2"); got != 2 {
+	if got := clientTelemetryCount(t, pool, "user_id = '00000000-0000-0000-0000-000000000002'"); got != 2 {
 		t.Fatalf("the other user's entries = %d, want 2", got)
 	}
 
-	if err := store.ClearUsers(ctx, nil, []int64{2}); err == nil {
+	if err := store.ClearUsers(ctx, nil, []objectids.UserID{objectids.UserIDFromTestNumber(2)}); err == nil {
 		t.Fatal("ClearUsers without a transaction must fail")
 	}
-	if _, err := store.Insert(ctx, clientTelemetryEntry(0)); err == nil {
+	if _, err := store.Insert(ctx, clientTelemetryEntry(objectids.UserID{})); err == nil {
 		t.Fatal("an entry with no user must be refused")
 	}
 }

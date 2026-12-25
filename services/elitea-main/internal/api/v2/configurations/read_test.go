@@ -19,7 +19,7 @@ import (
 
 type currentConfigurationReaderStub struct {
 	list  func(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	get   func(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
+	get   func(context.Context, objectids.ProjectID, objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error)
 	calls int
 }
 
@@ -37,7 +37,7 @@ func (stub *currentConfigurationReaderStub) List(
 func (stub *currentConfigurationReaderStub) Get(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 ) (configurationapp.CurrentConfiguration, error) {
 	stub.calls++
 	if stub.get == nil {
@@ -123,7 +123,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {
 			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
-				len(request.IDs) != 2 || request.IDs[0] != 9 || request.IDs[1] != 8 ||
+				len(request.IDs) != 2 || request.IDs[0] != objectids.ConfigurationIDFromTestNumber(9) || request.IDs[1] != objectids.ConfigurationIDFromTestNumber(8) ||
 				request.Offset != 0 || request.Limit != 25 ||
 				!request.IncludeShared || request.SharedOffset != -3 || request.SharedLimit != 0 ||
 				request.Query != "docs" || request.SortBy != "label" || request.SortOrder != "asc" {
@@ -137,7 +137,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 				CurrentConfigurationPage: configurationapp.CurrentConfigurationPage{
 					Total: 1, Offset: 0, Limit: 25,
 					Items: []configurationapp.CurrentConfiguration{{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 						Data: map[string]any{"url": "https://example.invalid"}, Meta: map[string]any{},
 						Source: "user", CreatedAt: createdAt, Options: &options,
@@ -150,16 +150,16 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
 	request := currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?ids=9,8,9&type=github&type=confluence&section=integration&section=toolkit&offset=not-an-int&limit=25&include_shared=TrUe&shared_offset=-3&shared_limit=bad&query=docs&sort_by=label&sort_order=asc",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?ids=00000000-0000-0000-0000-000000000009,00000000-0000-0000-0000-000000000008,00000000-0000-0000-0000-000000000009&type=github&type=confluence&section=integration&section=toolkit&offset=not-an-int&limit=25&include_shared=TrUe&shared_offset=-3&shared_limit=bad&query=docs&sort_by=label&sort_order=asc",
 		"10.0.0.8:43120",
 	)
 	response := httptest.NewRecorder()
@@ -186,18 +186,18 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC)
 	options := map[string]any{"embedding_model": []any{}}
 	reader := &currentConfigurationReaderStub{
-		get: func(_ context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+		get: func(_ context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 			if projectID != objectids.ProjectIDFromTestNumber(7) {
-				t.Fatalf("project id = %d, want 7", projectID)
+				t.Fatalf("project id = %s, want 7", projectID)
 			}
-			if configurationID == 404 {
+			if configurationID == objectids.ConfigurationIDFromTestNumber(404) {
 				return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 			}
-			if configurationID != 9 {
+			if configurationID != objectids.ConfigurationIDFromTestNumber(9) {
 				t.Fatalf("configuration id = %d, want 9", configurationID)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 				Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				CreatedAt: createdAt, Options: &options,
@@ -208,14 +208,14 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission mode=%q project=%q", mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationGetPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationGetPermission}}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 		"10.0.0.8:43120",
 	))
 	if response.Code != http.StatusOK ||
@@ -227,7 +227,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	notFound := httptest.NewRecorder()
 	route.ServeHTTP(notFound, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/404",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000404",
 		"10.0.0.8:43120",
 	))
 	if notFound.Code != http.StatusNotFound || notFound.Body.String() != "{\"error\":\"Configuration not found\"}\n" {
@@ -238,7 +238,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *testing.T) {
 	reader := &currentConfigurationReaderStub{}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
@@ -271,7 +271,7 @@ func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *tes
 			request := currentReadRequest(test.method, test.path, test.remoteAddr)
 			if test.forged {
 				request.Header.Del("Cookie")
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			route.ServeHTTP(response, request)
 			if response.Code != test.wantStatus {
@@ -291,7 +291,7 @@ func newCurrentConfigurationReadRoute(
 ) *handler.CurrentConfigurationReadRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil
@@ -311,7 +311,7 @@ func newCurrentConfigurationReadRoute(
 
 func currentReadRequest(method, path, remoteAddress string) *http.Request {
 	request := httptest.NewRequest(method, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = remoteAddress
 	return request
 }
@@ -322,30 +322,29 @@ func currentReadRequest(method, path, remoteAddress string) *http.Request {
 // route must not serve it by id either.
 //
 // The two halves are asserted together on purpose. Filtering only the list
-// would leave the id as the whole access control, and these ids are small
-// consecutive integers.
+// would leave the id as the whole access control.
 func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *testing.T) {
-	const viewer = int32(11)
-	other := int32(12)
+	var viewer = objectids.UserIDFromTestNumber(11)
+	other := objectids.UserIDFromTestNumber(12)
 	own := viewer
 
-	var listViewer *int32
-	rows := map[int32]configurationapp.CurrentConfiguration{
+	var listViewer *objectids.UserID
+	rows := map[objectids.ConfigurationID]configurationapp.CurrentConfiguration{
 		// Another member's private row.
-		9: {ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
+		objectids.ConfigurationIDFromTestNumber(9): {ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
 		// Another member's SHARED row: a project credential, visible to all.
-		10: {ID: 10, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
+		objectids.ConfigurationIDFromTestNumber(10): {ID: objectids.ConfigurationIDFromTestNumber(10), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
 		// The viewer's own private row.
-		11: {ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
+		objectids.ConfigurationIDFromTestNumber(11): {ID: objectids.ConfigurationIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
 		// A row nobody authored — the shape the seeds write.
-		12: {ID: 12, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
+		objectids.ConfigurationIDFromTestNumber(12): {ID: objectids.ConfigurationIDFromTestNumber(12), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
 	}
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {
 			listViewer = request.ViewerID
 			return configurationapp.CurrentConfigurationListResult{}, nil
 		},
-		get: func(_ context.Context, _ objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+		get: func(_ context.Context, _ objectids.ProjectID, configurationID objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 			row, ok := rows[configurationID]
 			if !ok {
 				return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
@@ -356,7 +355,7 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 		},
 	}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 			handler.CurrentConfigurationListPermission,
 			handler.CurrentConfigurationGetPermission,
 		}}, nil
@@ -370,23 +369,23 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 		t.Fatalf("list status=%d body=%s", listResponse.Code, listResponse.Body.String())
 	}
 	if listViewer == nil || *listViewer != viewer {
-		t.Fatalf("list request carried viewer %v, want %d", listViewer, viewer)
+		t.Fatalf("list request carried viewer %v, want %s", listViewer, viewer)
 	}
 
 	for name, test := range map[string]struct {
-		configurationID string
+		configurationID objectids.ConfigurationID
 		wantStatus      int
 	}{
-		"another member's private row is not served": {configurationID: "9", wantStatus: http.StatusNotFound},
-		"a shared row is served":                     {configurationID: "10", wantStatus: http.StatusOK},
-		"the viewer's own private row is served":     {configurationID: "11", wantStatus: http.StatusOK},
-		"an unauthored row is served":                {configurationID: "12", wantStatus: http.StatusOK},
+		"another member's private row is not served": {configurationID: objectids.ConfigurationIDFromTestNumber(9), wantStatus: http.StatusNotFound},
+		"a shared row is served":                     {configurationID: objectids.ConfigurationIDFromTestNumber(10), wantStatus: http.StatusOK},
+		"the viewer's own private row is served":     {configurationID: objectids.ConfigurationIDFromTestNumber(11), wantStatus: http.StatusOK},
+		"an unauthored row is served":                {configurationID: objectids.ConfigurationIDFromTestNumber(12), wantStatus: http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentReadRequest(
 				http.MethodGet,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/"+test.configurationID,
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/"+test.configurationID.String(),
 				"10.0.0.8:43120",
 			))
 			if response.Code != test.wantStatus {

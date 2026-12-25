@@ -32,7 +32,7 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 				t.Fatalf("repository input context=%v project=%s", ctx, projectID)
 			}
 			return []CurrentAuthor{{
-				ID:        41,
+				ID:        objectids.UserIDFromTestNumber(41),
 				Email:     &email,
 				LastLogin: &lastLogin,
 				Suspended: true,
@@ -45,7 +45,7 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 	}
 
 	authors, err := service.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
-	if err != nil || len(authors) != 1 || authors[0].ID != 41 ||
+	if err != nil || len(authors) != 1 || authors[0].ID != objectids.UserIDFromTestNumber(41) ||
 		authors[0].Email == nil || *authors[0].Email != email ||
 		authors[0].LastLogin == nil || !authors[0].LastLogin.Equal(lastLogin) ||
 		!authors[0].Suspended {

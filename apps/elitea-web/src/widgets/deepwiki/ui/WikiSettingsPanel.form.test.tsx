@@ -25,7 +25,7 @@ installCodeMirrorTestPolyfills();
 
 const BASE = 'http://elitea.test/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const TOOLKIT = { id: 42, name: 'Wikis', type: 'wikis' };
+const TOOLKIT = { id: '00000042-0000-4000-8001-000000000000', name: 'Wikis', type: 'wikis' };
 
 function show(settings: Record<string, unknown>, modelPicker?: SettingsModelPicker) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -144,7 +144,7 @@ describe('WikiSettingsPanel form', () => {
     await user.type(screen.getByTestId('wiki-settings-branch'), 'main');
     await user.click(screen.getByTestId('wiki-settings-save'));
     expect(await screen.findByTestId('wiki-settings-saved')).toBeInTheDocument();
-    expect(body).toMatchObject({ id: 42, settings: { repository: 'acme/svc', branch: 'main' } });
+    expect(body).toMatchObject({ id: '00000042-0000-4000-8001-000000000000', settings: { repository: 'acme/svc', branch: 'main' } });
   });
 
   it('applies a field change to the JSON the editor holds NOW, not the debounced copy', () => {

@@ -15,28 +15,28 @@ type currentProjectContextStub struct {
 	source    CurrentAgentProjectContext
 	err       error
 	projectID objectids.ProjectID
-	actorID   int32
+	actorID   objectids.UserID
 	calls     int
 }
 
-func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.Context, projectID objectids.ProjectID, actorID int32) (CurrentAgentProjectContext, error) {
+func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID) (CurrentAgentProjectContext, error) {
 	s.projectID, s.actorID = projectID, actorID
 	s.calls++
 	return s.source, s.err
 }
 func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: " Keep exact whitespace \n", ActivationDescription: " apply when coding "}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: " Keep exact whitespace \n", ActivationDescription: " apply when coding "}}
 	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
-	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Build","instructions":"Use tests"}]}`)})
+	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Build","instructions":"Use tests"}]}`)})
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), reader.projectID)
-	require.Equal(t, int32(11), reader.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), reader.actorID)
 	version, err := decodeCurrentApplicationVersion(frozen)
 	require.NoError(t, err)
 	snapshot, err := currentFrozenProjectContext(version)
 	require.NoError(t, err)
-	require.Equal(t, "project-context:00000000-0000-0000-0000-000000000007:9", snapshot.Id)
+	require.Equal(t, "project-context:00000000-0000-0000-0000-000000000007:00000000-0000-0000-0000-000000000009", snapshot.Id)
 	require.Equal(t, "project:00000000-0000-0000-0000-000000000007", snapshot.Scope)
 	require.Equal(t, reader.source.Content, snapshot.Content)
 	require.Equal(t, currentInstructionRevision(snapshot.Content), snapshot.Revision)
@@ -63,9 +63,9 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 		want    bool
 		calls   int
 	}{
-		{name: "eager", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Enabled: true, Content: "eager"}, want: true, calls: 1},
-		{name: "disabled", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Content: "disabled"}, calls: 1},
-		{name: "empty", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Enabled: true}, calls: 1},
+		{name: "eager", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true, Content: "eager"}, want: true, calls: 1},
+		{name: "disabled", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Content: "disabled"}, calls: 1},
+		{name: "empty", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true}, calls: 1},
 		{name: "pipeline", version: `{"agent_type":"pipeline"}`},
 		{name: "ignore", version: `{"meta":{"ignore_project_context":true}}`},
 		{name: "read fails", version: `{}`, err: errors.New("database unavailable"), calls: 1},
@@ -76,7 +76,7 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 			version, err := decodeCurrentApplicationVersion([]byte(tc.version))
 			require.NoError(t, err)
 			version["project_context"] = map[string]any{"content": "forged"}
-			err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version)
+			err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, version)
 			if tc.err != nil {
 				require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 			} else {
@@ -93,13 +93,13 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 // delegated freeze (a nested saved agent, a desktop agent's cloud child)
 // neither reads the project's context nor keeps a supplied one.
 func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 1, Enabled: true, Content: "Project rules"}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true, Content: "Project rules"}}
 	service := &CurrentApplicationToolSnapshotService{projectContext: reader}
 	version, err := decodeCurrentApplicationVersion([]byte(`{}`))
 	require.NoError(t, err)
 	version["project_context"] = map[string]any{"content": "forged"}
 	err = service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Delegated: true}, version)
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Delegated: true}, version)
 	require.NoError(t, err)
 	require.NotContains(t, version, "project_context")
 	require.Zero(t, reader.calls)
@@ -107,15 +107,15 @@ func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *t
 	root, err := decodeCurrentApplicationVersion([]byte(`{}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, root))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, root))
 	require.NotNil(t, root["project_context"], "the agent the person talks to keeps it")
 }
 
 func TestCurrentInstructionSnapshotReachesApplicationAndAdhocBundles(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Project rules"}}
 	freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
-	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[]}`)})
+	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[]}`)})
 	require.NoError(t, err)
 	app, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: frozen, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "must not bypass activation")
 	require.NoError(t, err)
@@ -179,7 +179,7 @@ func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 		{"skill_id":"00000000-0000-0000-0000-000000000015","skill_version_id":null,"name":"Unpinned","instructions":"","trust":"trusted"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, version))
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), resolver.projectID)
 	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(4), objectids.SkillVersionIDFromTestNumber(6), objectids.SkillVersionIDFromTestNumber(8), objectids.SkillVersionIDFromTestNumber(10), objectids.SkillVersionIDFromTestNumber(12), objectids.SkillVersionIDFromTestNumber(14)}, resolver.asked)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
@@ -249,7 +249,7 @@ func TestCurrentInstructionSnapshotJudgesSkillsPublishedWithTheAgentInThePublish
 		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Local","instructions":"Local steps"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, version))
 	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(6)}, resolver.asked[objectids.ProjectIDFromTestNumber(7)], "this project is asked about its own skill only")
 	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(4), objectids.SkillVersionIDFromTestNumber(14), objectids.SkillVersionIDFromTestNumber(16)}, resolver.asked[objectids.ProjectIDFromTestNumber(9)], "the publisher's project is asked about the published ones")
 	skills, ok := currentAttachedSkillObjects(version["skills"])

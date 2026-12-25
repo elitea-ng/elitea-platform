@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -12,12 +13,12 @@ import (
 // were reserved, or by hand) is refused, never written to.
 func TestAttachmentsLandOnlyInASystemBucket(t *testing.T) {
 	t.Parallel()
-	id, err := systemAttachmentBucket(dbrepos.BucketRow{ID: 4, BucketType: "system"})
-	if err != nil || id != 4 {
+	id, err := systemAttachmentBucket(dbrepos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](4), BucketType: "system"})
+	if err != nil || id != objectids.V4FromTestNumber[objectids.BucketID](4) {
 		t.Fatalf("system bucket = %d, %v", id, err)
 	}
 	for _, kind := range []string{"local", "", "s3"} {
-		if _, err := systemAttachmentBucket(dbrepos.BucketRow{ID: 5, BucketType: kind}); !errors.Is(err, errAttachmentBucketNotSystem) {
+		if _, err := systemAttachmentBucket(dbrepos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](5), BucketType: kind}); !errors.Is(err, errAttachmentBucketNotSystem) {
 			t.Fatalf("%q bucket was accepted: %v", kind, err)
 		}
 	}

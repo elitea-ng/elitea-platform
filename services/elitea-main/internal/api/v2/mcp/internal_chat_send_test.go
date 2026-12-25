@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,16 +30,16 @@ func (p *chatStartProbe) StartCurrentAdhoc(_ context.Context, r agentapp.Current
 }
 func chatSendFixture(p *chatStartProbe) *internalChatSendRuntime {
 	return &internalChatSendRuntime{start: p, conversationGet: func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"uuid":"11111111-1111-4111-8111-111111111111","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))
+		_, _ = w.Write([]byte(`{"uuid":"11111111-1111-4111-8111-111111111111","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000007","entity_name":"application"},{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`))
 	}, read: func(context.Context, string, string) (turnState, error) {
 		return turnState{settled: true, text: "answer"}, nil
 	}}
 }
 func chatSendArguments() map[string]any {
-	return map[string]any{"project_id": guidText(2), "conversation_uuid": "11111111-1111-4111-8111-111111111111", "question_id": "22222222-2222-4222-8222-222222222222", "user_input": "hello", "participant_id": 7}
+	return map[string]any{"project_id": guidText(2), "conversation_uuid": "11111111-1111-4111-8111-111111111111", "question_id": "22222222-2222-4222-8222-222222222222", "user_input": "hello", "participant_id": guidText(7)}
 }
 func chatSendContext() context.Context {
-	return auth.ContextWithUser(context.Background(), auth.User{ID: "token", UserID: "3"})
+	return auth.ContextWithUser(context.Background(), auth.User{ID: "token", UserID: "00000000-0000-0000-0000-000000000003"})
 }
 
 func TestInternalChatSendUsesOneSharedAdmissionAndBoundResponse(t *testing.T) {
@@ -58,16 +59,16 @@ func TestInternalChatSendUsesOneSharedAdmissionAndBoundResponse(t *testing.T) {
 			}
 			return turnState{settled: true, text: "answer"}, nil
 		}
-		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(3), args)
 		if err != nil || result.status != 200 || reads != 1 {
 			t.Fatalf("%+v %v", result, err)
 		}
 		if ordinary {
-			if p.adhoc == nil || p.app != nil || p.adhoc.TargetParticipantID != 8 {
+			if p.adhoc == nil || p.app != nil || p.adhoc.TargetParticipantID != objectids.ParticipantIDFromTestNumber(8) {
 				t.Fatal("wrong ordinary admission")
 			}
 		} else {
-			if p.app == nil || p.adhoc != nil || p.app.TargetParticipantID != 7 {
+			if p.app == nil || p.adhoc != nil || p.app.TargetParticipantID != objectids.ParticipantIDFromTestNumber(7) {
 				t.Fatal("wrong application admission")
 			}
 		}
@@ -91,7 +92,7 @@ func TestInternalChatSendStampsTheAPITriggerOrigin(t *testing.T) {
 			delete(args, "participant_id")
 			args["llm_settings"] = map[string]any{"model_name": "chosen"}
 		}
-		if _, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args); err != nil {
+		if _, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(3), args); err != nil {
 			t.Fatal(err)
 		}
 		if ordinary {
@@ -116,7 +117,7 @@ func TestInternalChatSendPauseIsNotSuccessAndAsyncDoesNotObserve(t *testing.T) {
 			}
 			return turnState{settled: true, hitlPause: true, authorizationPause: true, text: "partial"}, nil
 		}
-		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(3), args)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,7 +133,7 @@ func TestInternalChatSendPauseIsNotSuccessAndAsyncDoesNotObserve(t *testing.T) {
 func TestInternalChatSendFailureNeverTriesAnotherAdmission(t *testing.T) {
 	p := &chatStartProbe{err: errors.New("uncertain")}
 	runtime := chatSendFixture(p)
-	result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, chatSendArguments())
+	result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(3), chatSendArguments())
 	if err != nil || result.status != 400 || p.app == nil || p.adhoc != nil {
 		t.Fatalf("%+v %v", result, err)
 	}
@@ -143,7 +144,7 @@ func TestInternalChatSendRejectsDecisionAndAuthorityArguments(t *testing.T) {
 		runtime := chatSendFixture(p)
 		args := chatSendArguments()
 		args[field] = "forged"
-		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(3), args)
 		if err != nil || result.status != 400 || p.app != nil || p.adhoc != nil {
 			t.Fatalf("accepted %s", field)
 		}

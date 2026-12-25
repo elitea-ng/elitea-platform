@@ -16,8 +16,8 @@ describe('toolkitTypeLabel (issue 3956)', () => {
 describe('toTypeTagList', () => {
   it('keeps the raw type as what the filter sends and the display word as the label', () => {
     expect(toTypeTagList(['mcp', 'github', 'mcp'])).toEqual([
-      { id: 1, name: 'github', label: 'github' },
-      { id: 2, name: 'mcp', label: 'Remote' },
+      { id: 'github', name: 'github', label: 'github' },
+      { id: 'mcp', name: 'mcp', label: 'Remote' },
     ]);
   });
 });

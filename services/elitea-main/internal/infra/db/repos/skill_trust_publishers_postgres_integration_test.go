@@ -20,7 +20,7 @@ import (
 func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	applySkillTrustMigration(t, pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	seedListedSkill(t, pool, 1200, "From the library", "Library steps", `{"parent_project_id": 2}`)
 	seedListedSkill(t, pool, 1201, "From a stranger", "Stranger steps", `{"parent_project_id": 3}`)
@@ -79,7 +79,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	}
 
 	// A skill the project also trusted by revision names the same provenance in the route and in the list.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ('00000000-0000-0000-0000-000000001200', $1, '00000000-0000-0000-0000-000000000002', 7, 'user')`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ('00000000-0000-0000-0000-000000001200', $1, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', 'user')`,
 		skilltrust.Revision("Library steps")); err != nil {
 		t.Fatal(err)
 	}

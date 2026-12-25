@@ -49,7 +49,7 @@ func TestAdmitRefusesBeforeTheCredentialIsDecrypted(t *testing.T) {
 			settings := &modeRecorder{host: tc.host}
 			expander := material.Expander{Settings: settings, Egress: material.ParseGitEgress(tc.policy, "ELITEA_INVENTORY_GIT_ALLOWLIST"),
 				Kinds: githubKinds(), Allowed: tc.allowed, AllowlistEnv: "ELITEA_INVENTORY_SOURCE_TYPES"}
-			err := expander.Admit(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ToolkitIDFromTestNumber(3), repos.CurrentToolkit{Type: "github", Settings: map[string]any{}})
+			err := expander.Admit(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.ToolkitIDFromTestNumber(3), repos.CurrentToolkit{Type: "github", Settings: map[string]any{}})
 			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
 				t.Fatalf("Admit = %v, want %v", err, tc.want)
 			}

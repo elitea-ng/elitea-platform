@@ -52,7 +52,7 @@ func TestDefaultModelCompleter(t *testing.T) {
 				t.Fatal(err)
 			}
 			temp := 0.0
-			req := CompletionRequest{ProjectID: tc.project, UserID: "3", Model: tc.explicit, Messages: []Message{{Role: "user", Content: "draft only"}}, Temperature: &temp}
+			req := CompletionRequest{ProjectID: tc.project, UserID: "00000000-0000-0000-0000-000000000003", Model: tc.explicit, Messages: []Message{{Role: "user", Content: "draft only"}}, Temperature: &temp}
 			result, err := completer.Complete(context.Background(), req)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) || next.calls != 0 {

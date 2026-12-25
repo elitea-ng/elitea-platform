@@ -22,6 +22,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
@@ -1138,7 +1139,7 @@ func (h *OIDCHandler) provisionUser(
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit: %w", err)
 	}
-	return strconv.Itoa(userID), nil
+	return userID.String(), nil
 }
 
 // WithFirstLoginPolicy applies the deployment's initial-administrator list to
@@ -1166,7 +1167,7 @@ func resolveProvisionedUser(
 	providerRef, email, name string,
 	emailVerified *bool,
 	requireVerifiedEmail bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	return resolveProvisionedUserFor(ctx, tx, binding, providerRef, email, name, emailVerified, requireVerifiedEmail, false)
 }
 
@@ -1184,9 +1185,9 @@ func resolveProvisionedUserFor(
 	emailVerified *bool,
 	requireVerifiedEmail bool,
 	adoptSCIMUsers bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	if !binding.Valid() {
-		return 0, identityrepo.ErrInvalidBinding
+		return objectids.UserID{}, identityrepo.ErrInvalidBinding
 	}
 	// Applied here as well as at each handler, so no caller of the resolution
 	// can compare an address in a spelling the directory does not store.
@@ -1195,7 +1196,7 @@ func resolveProvisionedUserFor(
 	// (ADR-0059 R2.6b): an assertion of its address joins nothing, and a
 	// subject linked to it resolves nothing (below).
 	if adminaccess.IsReservedBreakGlassEmail(email) {
-		return 0, errReservedAccount
+		return objectids.UserID{}, errReservedAccount
 	}
 
 	// Serializes two concurrent first logins for the same subject, so only one
@@ -1203,12 +1204,12 @@ func resolveProvisionedUserFor(
 	if _, err := tx.Exec(ctx,
 		`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, providerRef,
 	); err != nil {
-		return 0, fmt.Errorf("lock provider identity: %w", err)
+		return objectids.UserID{}, fmt.Errorf("lock provider identity: %w", err)
 	}
 
 	userID, linked, err := reuseLinkedAccount(ctx, tx, binding, providerRef, email, name)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	if linked {
 		return userID, nil
@@ -1242,7 +1243,7 @@ func reuseLinkedAccount(
 	tx pgx.Tx,
 	binding identityrepo.ProviderBinding,
 	providerRef, email, name string,
-) (userID int, linked bool, err error) {
+) (userID objectids.UserID, linked bool, err error) {
 	var suspended, bound, boundAnywhere bool
 	// A subject linked to the reserved break-glass account (ADR-0059 R2.6b)
 	// reads as suspended: nothing this plane does links it, and a link written
@@ -1263,16 +1264,16 @@ func reuseLinkedAccount(
 		providerRef, binding.Key, binding.Issuer,
 	).Scan(&userID, &suspended, &bound, &boundAnywhere)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("read provider identity: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("read provider identity: %w", err)
 	}
 	switch {
 	case bound:
 	case !boundAnywhere && binding.Environment():
 		if err := identityrepo.BindLink(ctx, tx, binding, userID, providerRef); err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 	case !boundAnywhere:
 		// A link written by a replica of the previous release during the
@@ -1280,16 +1281,16 @@ func reuseLinkedAccount(
 		// since 0258, so never to one repointed after it.
 		adopted, err := identityrepo.BindUnboundLinkToUnchangedProvider(ctx, tx, binding, userID, providerRef)
 		if err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 		if !adopted {
-			return 0, false, newIdentityConflict(conflictProviderNotBound)
+			return objectids.UserID{}, false, newIdentityConflict(conflictProviderNotBound)
 		}
 	default:
-		return 0, false, newIdentityConflict(conflictProviderNotBound)
+		return objectids.UserID{}, false, newIdentityConflict(conflictProviderNotBound)
 	}
 	if suspended {
-		return 0, false, &suspendedError{userID: int64(userID)}
+		return objectids.UserID{}, false, &suspendedError{userID: userID}
 	}
 
 	// A change of CASE only is not a change of address. The stored spelling is
@@ -1307,10 +1308,10 @@ func reuseLinkedAccount(
 	if errors.As(err, &conflict) && conflict.Code == "23505" {
 		// A DIFFERENT account already holds this address. Writing it here would
 		// need the two accounts merged, which only an operator can decide.
-		return 0, false, newIdentityConflict(conflictEmailTaken)
+		return objectids.UserID{}, false, newIdentityConflict(conflictEmailTaken)
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("touch provider identity: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("touch provider identity: %w", err)
 	}
 	return userID, true, nil
 }
@@ -1378,9 +1379,9 @@ func joinAccountByEmail(
 	emailVerified *bool,
 	requireVerifiedEmail bool,
 	adoptSCIMUsers bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	if requireVerifiedEmail && (emailVerified == nil || !*emailVerified) {
-		return 0, errEmailNotVerified
+		return objectids.UserID{}, errEmailNotVerified
 	}
 
 	// The address is matched WITHOUT regard to case. SCIM stores a lower-case
@@ -1389,29 +1390,29 @@ func joinAccountByEmail(
 	// CTE picks the stored spelling of an existing account, an exact match
 	// first, so the upsert below conflicts with that row instead of inserting a
 	// second account for the same person.
-	var userID int
+	var userID objectids.UserID
 	err := tx.QueryRow(ctx,
 		`WITH existing AS (
 		     SELECT email FROM auth_core__user
 		     WHERE lower(email) = lower($1::text)
-		     ORDER BY (email = $1::text) DESC, id
+		     ORDER BY (email = $1::text) DESC, seq
 		     LIMIT 1
 		 )
-		 INSERT INTO auth_core__user (email, name, last_login)
-		 SELECT COALESCE((SELECT email FROM existing), $1::text), $2, now() AT TIME ZONE 'UTC'
+		 INSERT INTO auth_core__user (id, email, name, last_login)
+		 SELECT $5::uuid, COALESCE((SELECT email FROM existing), $1::text), $2, now() AT TIME ZONE 'UTC'
 		 ON CONFLICT (email) DO UPDATE SET last_login = (now() AT TIME ZONE 'UTC')
 		 WHERE auth_core__user.suspended = false
 		   AND `+identityrepo.AdoptionGuard("auth_core__user.id", 3, 4)+`
 		 RETURNING id`,
-		email, name, federatedRefPatterns(), adoptSCIMUsers,
+		email, name, federatedRefPatterns(), adoptSCIMUsers, objectids.New[objectids.UserID](),
 	).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The address matched a row the conflict clause refused. Read which
 		// reason it was, so the caller reports the right one.
-		return 0, refusedEmailReason(ctx, tx, email, adoptSCIMUsers)
+		return objectids.UserID{}, refusedEmailReason(ctx, tx, email, adoptSCIMUsers)
 	}
 	if err != nil {
-		return 0, fmt.Errorf("upsert user: %w", err)
+		return objectids.UserID{}, fmt.Errorf("upsert user: %w", err)
 	}
 
 	// TARGETED on provider_ref. The untargeted form also masks the
@@ -1423,26 +1424,26 @@ func joinAccountByEmail(
 		 ON CONFLICT (provider_ref) DO NOTHING`,
 		userID, providerRef,
 	); err != nil {
-		return 0, fmt.Errorf("link provider: %w", err)
+		return objectids.UserID{}, fmt.Errorf("link provider: %w", err)
 	}
 
 	// The insert above may have written nothing. Read the owner back and refuse
 	// when it is not the account just resolved. With the lookup and the advisory
 	// lock in front this is a race backstop, not the primary guard.
-	var ownerID int
+	var ownerID objectids.UserID
 	if err := tx.QueryRow(ctx,
 		`SELECT user_id FROM auth_core__user_provider WHERE provider_ref = $1`,
 		providerRef,
 	).Scan(&ownerID); err != nil {
-		return 0, fmt.Errorf("read linked provider: %w", err)
+		return objectids.UserID{}, fmt.Errorf("read linked provider: %w", err)
 	}
 	if ownerID != userID {
-		return 0, newIdentityConflict(conflictConcurrentChange)
+		return objectids.UserID{}, newIdentityConflict(conflictConcurrentChange)
 	}
 	// The new link is bound to the provider that asserted it, so only that
 	// provider, under this issuer, resolves it again (reuseLinkedAccount).
 	if err := identityrepo.BindLink(ctx, tx, binding, userID, providerRef); err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, nil
 }
@@ -1458,7 +1459,7 @@ func joinAccountByEmail(
 // those describe any more, was changed concurrently. No answer names the
 // other account.
 func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMUsers bool) error {
-	var accountID int64
+	var accountID objectids.UserID
 	var suspended, oidcHeld, samlHeld, scim bool
 	err := tx.QueryRow(ctx,
 		`SELECT account.id, account.suspended,
@@ -1469,7 +1470,7 @@ func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMU
 		        EXISTS (SELECT 1 FROM elitea_auth.scim_users AS scim WHERE scim.user_id = account.id)
 		 FROM auth_core__user AS account
 		 WHERE lower(account.email) = lower($1::text)
-		 ORDER BY (account.email = $1::text) DESC, account.id
+		 ORDER BY (account.email = $1::text) DESC, account.seq
 		 LIMIT 1`,
 		email, OIDCProviderRefPrefix+"%", SAMLProviderRefPrefix+"%",
 	).Scan(&accountID, &suspended, &oidcHeld, &samlHeld, &scim)

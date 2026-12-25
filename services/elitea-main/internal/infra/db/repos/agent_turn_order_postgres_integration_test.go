@@ -45,10 +45,10 @@ WITH response_group AS (
     UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = meta || jsonb_build_object('is_error', FALSE, 'error', '')
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
@@ -63,7 +63,7 @@ FROM response_item`, first); err != nil {
 	var history []map[string]any
 	if err := withPostgresCurrentProjectTx(t, pool, func(tx pgx.Tx) error {
 		resolved, err := sqlcgen.New(tx).ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
 			ConversationID: objectids.ConversationID(conversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		})

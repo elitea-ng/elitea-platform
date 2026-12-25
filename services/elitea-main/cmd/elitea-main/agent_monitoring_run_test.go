@@ -28,12 +28,12 @@ func (c *captureCompleter) Complete(_ context.Context, req predictapi.Completion
 func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 	completer := &captureCompleter{}
 	judge := monitoringJudge{completer: completer}
-	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: 7})
+	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: objectids.UserIDFromTestNumber(7)})
 	if _, err := judge.Complete(ctx, "score this"); err != nil {
 		t.Fatal(err)
 	}
 	got := completer.requests[0]
-	if got.ProjectID != objectids.ProjectIDFromTestNumber(12).String() || got.UserID != "7" || got.Messages[0].Content != "score this" || got.Model != "" {
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(12).String() || got.UserID != "00000000-0000-0000-0000-000000000007" || got.Messages[0].Content != "score this" || got.Model != "" {
 		t.Fatalf("request = %+v", got)
 	}
 	// The gateway's request log keeps the attribution id and no content: the id
@@ -53,7 +53,7 @@ func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 // A budget refusal ends the run's judging and a guardrail block skips the turn;
 // both are told apart from any other failure.
 func TestTheJudgeMapsABudgetRefusalAndAGuardrailBlock(t *testing.T) {
-	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: 7})
+	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: objectids.UserIDFromTestNumber(7)})
 	cases := []struct {
 		name string
 		err  error
@@ -77,10 +77,10 @@ func TestTheJudgeMapsABudgetRefusalAndAGuardrailBlock(t *testing.T) {
 
 func TestOnlyScorableDimensionsAreUsedAndTargetsAreMovedOntoTheJudgesScale(t *testing.T) {
 	target := 4.0
-	dimension := v2evaluation.Dimension{ID: "7", Name: "Helpful", Description: "r", AllowedEngines: []string{v2evaluation.EngineAI},
+	dimension := v2evaluation.Dimension{ID: objectids.ObjectIDFromTestNumber(7).String(), Name: "Helpful", Description: "r", AllowedEngines: []string{v2evaluation.EngineAI},
 		Polarity: v2evaluation.PolarityHigherBetter, ScaleMin: 1, ScaleMax: 5}
 	run, ok := monitoringDimension(dimension, normalizedTarget(dimension, target))
-	if !ok || run.ID != 7 || run.Target != 75 || run.Rubric != "r" {
+	if !ok || run.ID != objectids.ObjectIDFromTestNumber(7) || run.Target != 75 || run.Rubric != "r" {
 		t.Fatalf("run = %+v ok = %v", run, ok)
 	}
 	for name, mutate := range map[string]func(*v2evaluation.Dimension){

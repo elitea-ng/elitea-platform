@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -69,10 +70,10 @@ func (a fixedAddress) Resolve(*http.Request) (string, bool) { return string(a), 
 
 // The callers.
 var (
-	webUser = auth.User{ID: "7", UserID: "7", Email: "u@example.test", CredentialKind: auth.CredentialKindSession}
-	macUser = auth.User{ID: "7", UserID: "7", TokenID: "70", Email: "u@example.test", CredentialKind: auth.CredentialKindNative,
+	webUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.test", CredentialKind: auth.CredentialKindSession}
+	macUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", Email: "u@example.test", CredentialKind: auth.CredentialKindNative,
 		NativeClientID: "ai.elitea.desktop", NativePlatform: "macos"}
-	patUser = auth.User{ID: "7", UserID: "7", TokenID: "71", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	patUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 )
 
 func openPolicy() platformconfig.ClientTelemetryPolicy {
@@ -250,7 +251,7 @@ func TestForbiddenPolicyRefusesTheReport(t *testing.T) {
 			if recorder := h.post(&macUser, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 				t.Fatalf("%s = %d %s", policy, recorder.Code, recorder.Body.String())
 			}
-			if got := h.sink.all(); len(got) != 1 || got[0].Kind != clienttelemetry.KindDesktop || got[0].UserID != 7 {
+			if got := h.sink.all(); len(got) != 1 || got[0].Kind != clienttelemetry.KindDesktop || got[0].UserID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("%s: sink = %+v", policy, got)
 			}
 		}
@@ -333,7 +334,7 @@ func TestBodyBoundsCredentialAndShape(t *testing.T) {
 	if recorder := h.post(nil, mustJSON(t, baseReport())); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d", recorder.Code)
 	}
-	other := auth.User{ID: "7", UserID: "7", TokenID: "72", CredentialKind: auth.CredentialKindNative,
+	other := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000072", CredentialKind: auth.CredentialKindNative,
 		NativeClientID: "x.y.z", NativePlatform: "other"}
 	if recorder := h.post(&other, mustJSON(t, baseReport())); recorder.Code != http.StatusForbidden {
 		t.Fatalf("a native session of no kind = %d", recorder.Code)
@@ -401,7 +402,7 @@ func TestRateLimitAnswers429WithRetryAfter(t *testing.T) {
 		}
 		// Another user is not limited by this one.
 		other := webUser
-		other.ID, other.UserID = "8", "8"
+		other.ID, other.UserID = "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000008"
 		if recorder := h.post(&other, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 			t.Fatalf("another user = %d", recorder.Code)
 		}
@@ -420,8 +421,8 @@ func TestRateLimitAnswers429WithRetryAfter(t *testing.T) {
 			cfg.Addresses = fixedAddress("203.0.113.7")
 		})
 		users := []auth.User{webUser, webUser, webUser}
-		users[1].ID, users[1].UserID = "8", "8"
-		users[2].ID, users[2].UserID = "9", "9"
+		users[1].ID, users[1].UserID = "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000008"
+		users[2].ID, users[2].UserID = "00000000-0000-0000-0000-000000000009", "00000000-0000-0000-0000-000000000009"
 		for i := range 2 {
 			if recorder := h.post(&users[i], mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 				t.Fatalf("report %d = %d", i+1, recorder.Code)

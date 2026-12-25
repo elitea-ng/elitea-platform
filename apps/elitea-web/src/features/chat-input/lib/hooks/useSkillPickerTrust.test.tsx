@@ -4,20 +4,21 @@ import type { ConversationSkillPin } from '@/entities/conversation-skill';
 
 import type { ProjectSkillEntry } from './useProjectSkillList';
 import { untrustedSkillIds } from './useSkillPickerTrust';
+import { guid } from '@/test/guid';
 
 const sid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
 function pin(skillNumber: number, state: 'trusted' | 'untrusted'): ConversationSkillPin {
   const skillId = sid(skillNumber);
   return {
-    id: skillNumber,
+    id: guid(skillNumber),
     kind: 'project',
     skill_id: skillId,
     name: `skill ${String(skillId)}`,
     description: '',
     trust: { state },
     available: true,
-    pinned_by: 1,
+    pinned_by: '00000001-0000-4000-8001-000000000000',
     pinned_at: '2026-11-18T00:00:00Z',
   };
 }

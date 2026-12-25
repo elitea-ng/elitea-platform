@@ -98,7 +98,7 @@ func TestInternalTypedConfigurationTypesPreserveSectionSemantics(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := &typedConfigurationFixture{}
-			result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListStoredConfigurationTypes, test.args)
+			result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListStoredConfigurationTypes, test.args)
 			if err != nil || result.status != 200 || string(result.body) != `{"rows":["openapi","sharepoint"],"total":2}` {
 				t.Fatalf("result: %s, %v", result.body, err)
 			}
@@ -112,7 +112,7 @@ func TestInternalTypedConfigurationTypesPreserveSectionSemantics(t *testing.T) {
 func TestInternalTypedConfigurationModelsUsePublicScopeAndDefaults(t *testing.T) {
 	for _, shared := range []bool{false, true} {
 		f := &typedConfigurationFixture{}
-		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListConfigurationModels, map[string]any{"section": "EMBEDDING", "include_shared": shared, "public_project_id": guidText(999)})
+		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListConfigurationModels, map[string]any{"section": "EMBEDDING", "include_shared": shared, "public_project_id": guidText(999)})
 		if err != nil || result.status != 200 {
 			t.Fatalf("result: %s, %v", result.body, err)
 		}
@@ -125,11 +125,11 @@ func TestInternalTypedConfigurationModelsUsePublicScopeAndDefaults(t *testing.T)
 		}
 	}
 	f := &typedConfigurationFixture{}
-	result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListConfigurationModels, map[string]any{"section": "not-a-section"})
+	result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListConfigurationModels, map[string]any{"section": "not-a-section"})
 	if err != nil || result.status != 200 || len(f.models) != 0 || !strings.Contains(string(result.body), `"items":[]`) {
 		t.Fatalf("unknown section: %s, %v", result.body, err)
 	}
-	result, err = typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListConfigurationModels, map[string]any{})
+	result, err = typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListConfigurationModels, map[string]any{})
 	if err != nil || result.status != 200 || len(f.models) != 1 || f.models[0].Section != configapp.CurrentModelSectionLLM || f.models[0].IncludeShared {
 		t.Fatalf("defaults: %#v, %v", f.models, err)
 	}
@@ -148,7 +148,7 @@ func TestInternalTypedConfigurationDefaultWritesOnlyEndpointProject(t *testing.T
 		test.args["target_project_id"] = guidText(1)
 		test.args["project_id"] = guidText(999)
 		test.args["author_id"] = 999
-		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalSetDefaultConfigurationModel, test.args)
+		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalSetDefaultConfigurationModel, test.args)
 		if err != nil || result.status != 200 || string(result.body) != `{"result":"success"}` {
 			t.Fatalf("result: %s, %v", result.body, err)
 		}
@@ -163,18 +163,18 @@ func TestInternalTypedConfigurationFailuresAreBoundedAndRedacted(t *testing.T) {
 	for _, operation := range []internalConfigurationOperation{internalListStoredConfigurationTypes, internalListConfigurationModels, internalSetDefaultConfigurationModel} {
 		f := &typedConfigurationFixture{err: errors.New("credential-secret-canary")}
 		args := map[string]any{"name": "model", "target_project_id": guidText(1)}
-		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, operation, args)
+		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), operation, args)
 		if err != nil || result.status < 400 || strings.Contains(string(result.body), "canary") {
 			t.Fatalf("failure: %s, %v", result.body, err)
 		}
 		f = &typedConfigurationFixture{}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		_, err = typedConfigurationExecutor(f).Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, operation, args)
+		_, err = typedConfigurationExecutor(f).Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), operation, args)
 		if !errors.Is(err, context.Canceled) || len(f.types)+len(f.models)+len(f.writes) != 0 {
 			t.Fatalf("cancellation: %v", err)
 		}
-		result, err = newHandlerInternalConfigurationExecutor(configapi.NewHandler(nil), nil).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, operation, args)
+		result, err = newHandlerInternalConfigurationExecutor(configapi.NewHandler(nil), nil).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), operation, args)
 		if err != nil || result.status != 503 {
 			t.Fatalf("unavailable: %s, %v", result.body, err)
 		}
@@ -193,7 +193,7 @@ func TestInternalTypedConfigurationFailuresAreBoundedAndRedacted(t *testing.T) {
 		{internalSetDefaultConfigurationModel, map[string]any{"name": strings.Repeat("x", 1025), "target_project_id": guidText(1)}},
 	} {
 		f := &typedConfigurationFixture{}
-		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.op, test.args)
+		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.op, test.args)
 		if err != nil || result.status != 400 || len(f.types)+len(f.models)+len(f.writes) != 0 {
 			t.Fatalf("invalid input: %s, %v", result.body, err)
 		}
@@ -205,7 +205,7 @@ func TestInternalTypedConfigurationMCPEnforcesEachPermissionAndProject(t *testin
 		for _, scenario := range []string{"allowed", "denied", "foreign-project"} {
 			t.Run(tool.Name+"/"+scenario, func(t *testing.T) {
 				f := &typedConfigurationFixture{}
-				permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
+				permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{tool.permission}}}
 				if scenario == "denied" {
 					permissions.resolution.Permissions = nil
 				}
@@ -238,7 +238,7 @@ func FuzzInternalTypedConfigurationSection(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, section string) {
 		fixture := &typedConfigurationFixture{}
-		result, err := typedConfigurationExecutor(fixture).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListStoredConfigurationTypes, map[string]any{"section": section})
+		result, err := typedConfigurationExecutor(fixture).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListStoredConfigurationTypes, map[string]any{"section": section})
 		if err != nil {
 			t.Fatal(err)
 		}

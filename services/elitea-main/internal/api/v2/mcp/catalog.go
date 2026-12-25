@@ -232,7 +232,7 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 }
 
 type externalCatalogAccess struct {
-	actorID            int64
+	actorID            objectids.UserID
 	folderRestrictions bool
 }
 
@@ -491,14 +491,14 @@ type toolkitCatalogRow struct {
 type toolkitSchemaResolver func(
 	ctx context.Context,
 	schema string,
-	actorID int64, toolkitID objectids.ToolkitID,
+	actorID objectids.UserID, toolkitID objectids.ToolkitID,
 	toolkitType string,
 ) (map[string]map[string]any, map[string]bool, bool, error)
 
 func assembleToolkitTools(
 	ctx context.Context,
 	schema string,
-	actorID int64,
+	actorID objectids.UserID,
 	instances []toolkitCatalogRow,
 	resolve toolkitSchemaResolver,
 ) ([]Tool, error) {

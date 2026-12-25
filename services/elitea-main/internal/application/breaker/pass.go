@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 )
@@ -69,7 +70,7 @@ type Store interface {
 	// what the window says now.
 	ObserveWindow(ctx context.Context, key AgentKey, window int) (Observation, error)
 	// Resume lifts a breaker suspension the pass itself found unjustified.
-	Resume(ctx context.Context, suspensionID int64, reason string) error
+	Resume(ctx context.Context, suspensionID objectids.ObjectID, reason string) error
 }
 
 // BlockedReader is a Store that reads each window run's guardrail block
@@ -84,7 +85,7 @@ type BlockedReader interface {
 // HeldAgent is an agent a breaker error_rate suspension holds.
 type HeldAgent struct {
 	Key          AgentKey
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	// Rule is the rule of the suspension's detail. The recovery lifts only
 	// an error_rate suspension: any other rule (a guardrail_block_rate trip
 	// is a platform refusal by design, and its cause a person's decision)
@@ -130,7 +131,7 @@ type Pass struct {
 	Settings func(context.Context) (Settings, error)
 	// Notify is told every suspension a pass wrote (the kill switch gate's
 	// invalidation, local and over NATS).
-	Notify  func(suspensionID int64)
+	Notify  func(suspensionID objectids.ObjectID)
 	Metrics *Metrics
 	Logger  *slog.Logger
 }

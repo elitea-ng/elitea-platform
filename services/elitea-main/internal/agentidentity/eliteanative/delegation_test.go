@@ -37,7 +37,7 @@ func delegationSigner(t *testing.T, now *time.Time) (*eliteanative.DelegationSig
 func delegationRequest() eliteanative.DelegationRequest {
 	return eliteanative.DelegationRequest{
 		Audience: delegationAudience, Agent: "binding:" + bindingID, TenantProjectID: tenantProject,
-		ExecutionID: executionID, Generation: 2, UserID: "42", MandateID: "mandate-1",
+		ExecutionID: executionID, Generation: 2, UserID: "00000000-0000-0000-0000-000000000042", MandateID: "mandate-1",
 		Scope: eliteanative.DelegationScope{Digest: "sha256:" + strings.Repeat("ab", 32), Toolkits: []string{"github", "mcp"}},
 	}
 }
@@ -78,7 +78,7 @@ func TestDelegationAssertionVerifiesAgainstTheJWKS(t *testing.T) {
 		t.Fatalf("lifetime = %v", registered.Expiry.Time().Sub(registered.IssuedAt.Time()))
 	}
 	if custom.Subject != "agent:binding:"+bindingID || custom.Run != executionID || custom.AgentInstanceID != executionID+":2" ||
-		custom.Purpose != eliteanative.DelegationPurpose || custom.User == nil || custom.User.Subject != "user:42" ||
+		custom.Purpose != eliteanative.DelegationPurpose || custom.User == nil || custom.User.Subject != "user:00000000-0000-0000-0000-000000000042" ||
 		custom.Mandate != "mandate-1" || custom.Project != tenantProject.String() || len(custom.Scope.Toolkits) != 2 || custom.ID == "" {
 		t.Fatalf("claims = %+v", custom)
 	}

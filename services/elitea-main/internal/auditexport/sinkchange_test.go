@@ -78,7 +78,7 @@ func TestRaiseSinkChangeRaisesOneSignalPerKind(t *testing.T) {
 				t.Fatalf("ClassifyChange = %v, want %v", got, c.want)
 			}
 			app := &captureAppender{}
-			if _, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, c.before, c.after, true); err != nil {
+			if _, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, c.before, c.after, true); err != nil {
 				t.Fatal(err)
 			}
 			if len(app.events) != 1 {
@@ -105,7 +105,7 @@ func TestRaiseSinkChangeMixedAndNone(t *testing.T) {
 	after.Filter.MinSeverity = "low"             // widens
 	after.Filter.Categories = []string{"access"} // narrows
 	app := &captureAppender{}
-	changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, &before, &after, false)
+	changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, &before, &after, false)
 	if err != nil || len(changes) != 2 {
 		t.Fatalf("changes %v, err %v", changes, err)
 	}
@@ -119,7 +119,7 @@ func TestRaiseSinkChangeMixedAndNone(t *testing.T) {
 	}
 	same := baseSink()
 	app = &captureAppender{}
-	if changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, &before, &same, false); err != nil || len(changes) != 0 || len(app.events) != 0 {
+	if changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, &before, &same, false); err != nil || len(changes) != 0 || len(app.events) != 0 {
 		t.Fatalf("an unchanged write: %v %v %d events", changes, err, len(app.events))
 	}
 }

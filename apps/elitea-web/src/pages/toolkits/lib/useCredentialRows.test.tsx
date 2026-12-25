@@ -36,7 +36,7 @@ import { useCredentialRows } from './useCredentialRows';
 import type { UseCredentialRowsParams, UseCredentialRowsResult } from './useCredentialRows';
 
 interface WireRow {
-  readonly id?: number;
+  readonly id?: string;
   readonly type: string;
   readonly elitea_title?: string;
   readonly label?: string;
@@ -124,15 +124,15 @@ describe('useCredentialRows', () => {
     servePages({
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
-        items: [{ id: 1, type: 'github', elitea_title: 'Project token', project_id: '00000001-0000-4000-8001-000000000000' }],
+        items: [{ id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'Project token', project_id: '00000001-0000-4000-8001-000000000000' }],
         shared: {
-          items: [{ id: 2, type: 'jira', elitea_title: 'Shared jira', project_id: '00000009-0000-4000-8001-000000000000' }],
+          items: [{ id: '00000002-0000-4000-8001-000000000000', type: 'jira', elitea_title: 'Shared jira', project_id: '00000009-0000-4000-8001-000000000000' }],
           total: 1,
         },
       },
       '00000042-0000-4000-8001-000000000000': {
         ...EMPTY,
-        items: [{ id: 3, type: 'github', elitea_title: 'My token', project_id: '00000042-0000-4000-8001-000000000000' }],
+        items: [{ id: '00000003-0000-4000-8001-000000000000', type: 'github', elitea_title: 'My token', project_id: '00000042-0000-4000-8001-000000000000' }],
       },
     });
 
@@ -161,7 +161,7 @@ describe('useCredentialRows', () => {
   it('skips the personal query when the personal project IS the selected one', async () => {
     // Otherwise every row would be listed twice, once as shared and once as
     // private — the duplicate the baseline's own branch exists to avoid.
-    servePages({ '00000042-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'Mine' }] } });
+    servePages({ '00000042-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'Mine' }] } });
     const state = renderCredentialRows(params({ projectId: '00000042-0000-4000-8001-000000000000' }), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
     expect(requestedProjects).toEqual(['00000042-0000-4000-8001-000000000000']);
@@ -180,8 +180,8 @@ describe('useCredentialRows', () => {
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
-          { id: 1, type: 'github', elitea_title: 'gh' },
-          { id: 2, type: 'jira', elitea_title: 'jira' },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'gh' },
+          { id: '00000002-0000-4000-8001-000000000000', type: 'jira', elitea_title: 'jira' },
         ],
       },
     });
@@ -198,11 +198,11 @@ describe('useCredentialRows', () => {
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
-          { id: 1, type: 'github' },
-          { id: 2, type: 'github', elitea_title: '   ' },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'github' },
+          { id: '00000002-0000-4000-8001-000000000000', type: 'github', elitea_title: '   ' },
           // A title carried in `data` instead of at the top level. The
           // baseline reads both, in this order.
-          { id: 3, type: 'github', data: { title: 'from data' } },
+          { id: '00000003-0000-4000-8001-000000000000', type: 'github', data: { title: 'from data' } },
         ],
       },
     });
@@ -216,8 +216,8 @@ describe('useCredentialRows', () => {
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
-          { id: 1, type: 'github', elitea_title: 'title', label: 'Displayed' },
-          { id: 2, type: 'github', elitea_title: 'title-2', label: '  ' },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'title', label: 'Displayed' },
+          { id: '00000002-0000-4000-8001-000000000000', type: 'github', elitea_title: 'title-2', label: '  ' },
         ],
       },
     });
@@ -241,11 +241,11 @@ describe('useCredentialRows', () => {
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
-          { id: 1, type: 'github', elitea_title: 'has-base-url', project_id: '00000001-0000-4000-8001-000000000000', data: { base_url: 'https://github.example/api' } },
-          { id: 2, type: 'jira', elitea_title: 'has-url', project_id: '00000001-0000-4000-8001-000000000000', data: { url: 'https://jira.example' } },
-          { id: 3, type: 'github', elitea_title: 'has-neither', project_id: '00000001-0000-4000-8001-000000000000', data: { access_token: '{{secret.x}}' } },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'has-base-url', project_id: '00000001-0000-4000-8001-000000000000', data: { base_url: 'https://github.example/api' } },
+          { id: '00000002-0000-4000-8001-000000000000', type: 'jira', elitea_title: 'has-url', project_id: '00000001-0000-4000-8001-000000000000', data: { url: 'https://jira.example' } },
+          { id: '00000003-0000-4000-8001-000000000000', type: 'github', elitea_title: 'has-neither', project_id: '00000001-0000-4000-8001-000000000000', data: { access_token: '{{secret.x}}' } },
         ],
-        shared: { ...EMPTY, items: [{ id: 4, type: 'github', elitea_title: 'from-elsewhere', project_id: '00000009-0000-4000-8001-000000000000', data: { base_url: 'https://x' } }] },
+        shared: { ...EMPTY, items: [{ id: '00000004-0000-4000-8001-000000000000', type: 'github', elitea_title: 'from-elsewhere', project_id: '00000009-0000-4000-8001-000000000000', data: { base_url: 'https://x' } }] },
       },
     });
 
@@ -253,19 +253,19 @@ describe('useCredentialRows', () => {
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
     const hrefs = state.current?.rows.map((row) => row.credentialUrl);
-    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/1', '/credentials/all/2', '/credentials/all/3']);
+    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/00000001-0000-4000-8001-000000000000', '/credentials/all/00000002-0000-4000-8001-000000000000', '/credentials/all/00000003-0000-4000-8001-000000000000']);
     expect(hrefs?.join(' ')).not.toContain('github.example');
     // Another project's row cannot be opened from this project's editor.
     expect(hrefs?.[3]).toBeUndefined();
   });
 
   it('issue 3389: the open-in-new-tab address carries the router base path of a deployed build', async () => {
-    servePages({ '00000001-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'mine', project_id: '00000001-0000-4000-8001-000000000000', data: {} }] } });
+    servePages({ '00000001-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: '00000001-0000-4000-8001-000000000000', type: 'github', elitea_title: 'mine', project_id: '00000001-0000-4000-8001-000000000000', data: {} }] } });
 
     const state = renderCredentialRows(params({ onlyPublic: true }), undefined, '/app');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
-    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/1');
+    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/00000001-0000-4000-8001-000000000000');
   });
 
   it('reports no data at all, and issues no request, without a project', async () => {

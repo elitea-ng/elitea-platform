@@ -18,25 +18,24 @@ const currentConfigurationLifecycleSchemaVersion = 1
 type currentConfigurationLifecycleEnvelope struct {
 	SchemaVersion int                                    `json:"schema_version"`
 	Operation     CurrentConfigurationLifecycleOperation `json:"operation"`
-	ActorID       int32                                  `json:"actor_id"`
+	ActorID       objectids.UserID                       `json:"actor_id"`
 	Before        *currentConfigurationLifecycleSnapshot `json:"before,omitempty"`
 	After         *currentConfigurationLifecycleSnapshot `json:"after,omitempty"`
 }
 
 type currentConfigurationLifecycleSnapshot struct {
-	ID            int32               `json:"id"`
-	UUID          string              `json:"uuid"`
-	ProjectID     objectids.ProjectID `json:"project_id"`
-	EliteaTitle   string              `json:"elitea_title"`
-	Type          string              `json:"type"`
-	Section       string              `json:"section"`
-	Label         *string             `json:"label"`
-	Shared        bool                `json:"shared"`
-	StatusOK      bool                `json:"status_ok"`
-	Source        string              `json:"source"`
-	AuthorID      *int32              `json:"author_id"`
-	DataAvailable bool                `json:"data_available"`
-	Data          map[string]any      `json:"data"`
+	ID            objectids.ConfigurationID `json:"id"`
+	ProjectID     objectids.ProjectID       `json:"project_id"`
+	EliteaTitle   string                    `json:"elitea_title"`
+	Type          string                    `json:"type"`
+	Section       string                    `json:"section"`
+	Label         *string                   `json:"label"`
+	Shared        bool                      `json:"shared"`
+	StatusOK      bool                      `json:"status_ok"`
+	Source        string                    `json:"source"`
+	AuthorID      *objectids.UserID         `json:"author_id"`
+	DataAvailable bool                      `json:"data_available"`
+	Data          map[string]any            `json:"data"`
 }
 
 // EncodeCurrentConfigurationLifecycleIntent emits the exact bounded outbox
@@ -113,7 +112,6 @@ func encodeCurrentConfigurationLifecycleSnapshot(
 	}
 	return &currentConfigurationLifecycleSnapshot{
 		ID:            snapshot.ID,
-		UUID:          snapshot.UUID,
 		ProjectID:     snapshot.ProjectID,
 		EliteaTitle:   snapshot.EliteaTitle,
 		Type:          snapshot.Type,
@@ -139,7 +137,6 @@ func decodeCurrentConfigurationLifecycleSnapshot(
 	}
 	return &CurrentConfigurationLifecycleSnapshot{
 		ID:          snapshot.ID,
-		UUID:        snapshot.UUID,
 		ProjectID:   snapshot.ProjectID,
 		EliteaTitle: snapshot.EliteaTitle,
 		Type:        snapshot.Type,

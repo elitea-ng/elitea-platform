@@ -50,24 +50,24 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 		Stale:    false,
 	}}}
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID:      11,
+			UserID:      objectids.UserIDFromTestNumber(11),
 			Permissions: []string{handler.CurrentIndexMetaListPermission},
 		}, nil
 	})
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK || reader.calls != 1 ||
-		reader.request != (indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9)}) {
+		reader.request != (indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s", response.Code, reader.calls, reader.request, response.Body.String())
 	}
 	var body []indexmetaapp.Item
@@ -79,12 +79,12 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 func TestCurrentIndexMetaRouteAuthorizesBeforeReading(t *testing.T) {
 	reader := &currentIndexMetaReaderStub{}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -97,12 +97,12 @@ func TestCurrentIndexMetaRouteAuthorizesBeforeReading(t *testing.T) {
 func TestCurrentIndexMetaRouteMapsCurrentValidationFailures(t *testing.T) {
 	reader := &currentIndexMetaReaderStub{err: indexmetaapp.ErrCurrentIndexMetaTargetMissing}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentIndexMetaListPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexMetaListPermission}}, nil
 	})
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -122,7 +122,7 @@ func newCurrentIndexMetaRoute(
 		reader,
 		apimw.AuthConfig{
 			PrincipalValidator: principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-				if user.ID != "11" {
+				if user.ID != "00000000-0000-0000-0000-000000000011" {
 					return auth.User{}, errors.New("unexpected user")
 				}
 				return user, nil

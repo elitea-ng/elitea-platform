@@ -34,7 +34,7 @@ import { getReplaceParticipantSettingsQueryOptions } from '@/shared/api/generate
 import type { ParticipantSettingsRequest } from '@/shared/api/generated/model';
 
 import { pipelineErrorMessage } from './pipelineErrorMessage';
-import { type ChatId, type VersionId } from '@elitea/client-core/ids';
+import { type ChatId, type ParticipantId, type VersionId } from '@elitea/client-core/ids';
 
 interface ParticipantSettingsRequestWire extends ParticipantSettingsRequest {
   readonly variables?: readonly unknown[];
@@ -43,8 +43,10 @@ interface ParticipantSettingsRequestWire extends ParticipantSettingsRequest {
 
 export interface PipelineChatSwitchVersionInput {
   readonly projectId: string;
-  readonly conversationId: ChatId;
-  readonly participantId: number;
+  /** `null` when there is no conversation yet: nothing is sent. */
+  readonly conversationId: ChatId | null;
+  /** `null` when no participant is chosen, or its id is not a GUID: nothing is sent. */
+  readonly participantId: ParticipantId | null;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
   readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;
@@ -79,6 +81,7 @@ export function usePipelineChatSwitchVersion(): UsePipelineChatSwitchVersionResu
 
   const updateParticipantWithNewVersionId = useCallback(
     async (input: PipelineChatSwitchVersionInput): Promise<Readonly<Record<string, unknown>> | undefined> => {
+      if (input.conversationId === null || input.participantId === null) return undefined;
       setIsUpdating(true);
       setError(undefined);
       try {

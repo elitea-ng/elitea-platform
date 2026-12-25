@@ -5,9 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -219,10 +219,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type createRequest struct {
-	Expiry          string  `json:"expiry"`
-	Scope           string  `json:"scope"`
-	Password        string  `json:"password"`
-	MessageGroupIDs []int64 `json:"message_group_ids"`
+	Expiry          string                `json:"expiry"`
+	Scope           string                `json:"scope"`
+	Password        string                `json:"password"`
+	MessageGroupIDs []objectids.MessageID `json:"message_group_ids"`
 }
 
 // CreateResult is the ONLY response that ever carries a token.
@@ -337,16 +337,16 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	// Not a GUID: a chat nobody has, which the store answers as it does for any
 	// unknown chat.
 	conversationID := pathproject.Conversation(chi.URLParam(r, "conversationID"))
-	linkID, err := strconv.ParseInt(chi.URLParam(r, "linkID"), 10, 64)
-	if err != nil || linkID <= 0 {
-		apierr.Write(w, apierr.BadRequest("link id must be a positive integer"))
+	linkID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "linkID"))
+	if !ok {
+		apierr.Write(w, apierr.BadRequest("link id must be a GUID"))
 		return
 	}
 	// Scoped by project AND conversation, not by id alone: the caller's
 	// authorisation was resolved against {projectID}/{conversationID}, so the
 	// row the statement is allowed to touch has to be constrained by the same
 	// pair. A `WHERE id = $1` would let a member of one conversation revoke a
-	// link on another by guessing a serial.
+	// link on another.
 	if err := h.store.Revoke(r.Context(), projectID, conversationID, linkID); err != nil {
 		if errors.Is(err, ErrNoLink) {
 			apierr.Write(w, apierr.NotFound("share link not found"))

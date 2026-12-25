@@ -25,7 +25,7 @@ func clientKeyOf(t *testing.T, pool *pgxpool.Pool, eventID string) *string {
 	return key
 }
 
-func addressedInput(signalType string, userID int64, clientKey string) Input {
+func addressedInput(signalType string, userID objectids.UserID, clientKey string) Input {
 	in := validInput()
 	in.Type, in.ClientKey, in.ProjectID = signalType, clientKey, objectids.ProjectIDFromTestNumber(uint64(0))
 	in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
@@ -37,12 +37,12 @@ func TestTheClearClientKeyIsKeptForAccessSignalsOnly(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ing := newTestIngester()
 
-	person := addressedInput(TypeAuthzDenied, 3101, "203.0.113.7")
+	person := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3101), "203.0.113.7")
 	ingestOne(t, pool, ing, person)
 	if key := clientKeyOf(t, pool, person.EventID); key == nil || *key != "203.0.113.7" {
 		t.Fatalf("an access.* signal with a person kept %v, want the clear key", key)
 	}
-	ipv6 := addressedInput(TypeEscalationRefused, 3101, "2001:db8:1:2::/64")
+	ipv6 := addressedInput(TypeEscalationRefused, objectids.UserIDFromTestNumber(3101), "2001:db8:1:2::/64")
 	ipv6.AttributeValue = "role_permission_not_held"
 	ingestOne(t, pool, ing, ipv6)
 	if key := clientKeyOf(t, pool, ipv6.EventID); key == nil || *key != "2001:db8:1:2::/64" {
@@ -66,18 +66,18 @@ func TestErasureNullsThePersonsClientKeysOnly(t *testing.T) {
 	ing := newTestIngester()
 	ctx := context.Background()
 
-	erased := addressedInput(TypeAuthzDenied, 3201, "198.51.100.1")
+	erased := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3201), "198.51.100.1")
 	erasedRow, _ := ingestOne(t, pool, ing, erased)
-	erasedAgain := addressedInput(TypeEscalationRefused, 3201, "198.51.100.1")
+	erasedAgain := addressedInput(TypeEscalationRefused, objectids.UserIDFromTestNumber(3201), "198.51.100.1")
 	erasedAgain.AttributeValue = "role_self_escalation"
 	ingestOne(t, pool, ing, erasedAgain)
-	kept := addressedInput(TypeAuthzDenied, 3202, "198.51.100.2")
+	kept := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3202), "198.51.100.2")
 	ingestOne(t, pool, ing, kept)
-	anonymous := addressedInput(TypeAuthzDenied, 0, "198.51.100.3")
+	anonymous := addressedInput(TypeAuthzDenied, objectids.UserID{}, "198.51.100.3")
 	anonymous.Actor = InputActor{Type: "unknown", Role: "subject"}
 	ingestOne(t, pool, ing, anonymous)
 
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 3201) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(3201)) }); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	for _, id := range []string{erased.EventID, erasedAgain.EventID} {

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
 	"strings"
 )
 
@@ -16,7 +14,7 @@ var (
 
 type DeleteRequest struct {
 	ProjectID    objectids.ProjectID
-	ActorUserID  int64
+	ActorUserID  objectids.UserID
 	ToolkitID    objectids.ToolkitID
 	IndexMetaID  string
 	TargetUserID *string
@@ -54,7 +52,7 @@ func (service *DeleteService) Delete(
 ) (DeleteResult, error) {
 	if service == nil || service.store == nil || ctx == nil ||
 		!request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
+		!request.ActorUserID.Valid() ||
 		!request.ToolkitID.Valid() ||
 		!validIndexMetaID(request.IndexMetaID) ||
 		(request.TargetUserID != nil &&
@@ -67,7 +65,7 @@ func (service *DeleteService) Delete(
 	}
 	target := ""
 	if request.TargetUserID == nil {
-		target = strconv.FormatInt(request.ActorUserID, 10)
+		target = request.ActorUserID.String()
 	} else {
 		target = *request.TargetUserID
 		if target == "" {

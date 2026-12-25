@@ -22,29 +22,30 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
 // seedAttachmentTranscript writes one conversation holding a single message
-// group, and returns the conversation UUID plus the group's numeric id.
+// group, and returns the conversation UUID plus the group's id.
 //
 // Items are seeded by the caller afterwards rather than here, because the
 // point of most of these tests is WHICH items a group holds and in what order.
-func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversationUUID string, groupID int) {
+func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversationUUID string, groupID objectids.MessageID) {
 	t.Helper()
 	ctx := context.Background()
 
 	if err := repo.pool.QueryRow(ctx, `
 WITH conversation AS (
     INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-    VALUES (gen_random_uuid(), 'attachment transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
+    VALUES (gen_random_uuid(), 'attachment transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ), participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), participant.id, conversation.id, now() AT TIME ZONE 'UTC' FROM conversation, participant
 RETURNING id, (SELECT id::text FROM conversation)`).Scan(&groupID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation and message group: %v", err)
@@ -52,11 +53,11 @@ RETURNING id, (SELECT id::text FROM conversation)`).Scan(&groupID, &conversation
 	return conversationUUID, groupID
 }
 
-func seedAttachmentTextItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, content string) {
+func seedAttachmentTextItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, content string) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -70,16 +71,16 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 // chat_messages_attachment payload. `content` is passed as the raw JSON text
 // the `json` column stores; the empty string writes SQL NULL, which is the
 // "attachment with no content chunks" case.
-func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, bucket, attachmentType, content string) int {
+func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, name, bucket, attachmentType, content string) objectids.ObjectID {
 	t.Helper()
-	var itemID int
+	var itemID objectids.ObjectID
 	var contentArg any
 	if content != "" {
 		contentArg = content
 	}
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'attachment_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -411,9 +412,9 @@ func TestListMessagesKeepsEachGroupsAttachmentOnItsOwnRow(t *testing.T) {
 	seedAttachmentPayloadItem(t, repo, firstGroup, 1, conversationUUID+"/first.txt", "chat-attachments", "document", "")
 
 	// A second group in the SAME conversation, carrying no file at all.
-	var secondGroup int
+	var secondGroup objectids.MessageID
 	if err := repo.pool.QueryRow(context.Background(), `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), mg.author_participant_id, mg.conversation_id, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_message_group mg WHERE mg.id = $1
 RETURNING id`, firstGroup).Scan(&secondGroup); err != nil {

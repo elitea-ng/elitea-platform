@@ -12,13 +12,14 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 func guardrailConfigChange(changes ...string) securityaudit.SecurityEvent {
 	e := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeConfigChanged, Action: "config.guardrail.updated", Effect: securityaudit.EffectAllow,
-		PrincipalRef: "user:7", ResourceType: "guardrail", ResourceID: uuid.NewString(),
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ResourceType: "guardrail", ResourceID: uuid.NewString(),
 		Reasons: []string{"field:enabled", "type:guardrail"},
 	}
 	securityaudit.MarkControlDisabled(&e, changes...)
@@ -63,7 +64,7 @@ func TestControlDisabledNeverCoalesces(t *testing.T) {
 	appendEvent(t, pool, guardrailConfigChange(ChangeGuardrailRowDisabled))
 	clock.Set(breakGlassDay.Add(9*time.Hour + 20*time.Second))
 	appendAccessChange(t, pool, securityaudit.AdminAccessChanged{
-		ActorUserID: 7, SubjectType: "configuration_section", SubjectID: "break_glass",
+		ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: "configuration_section", SubjectID: "break_glass",
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessBreakGlassApproval, Fields: []string{"approval_required"},
 			Before: []string{"approval_required"}, ReasonCode: ReasonApprovalOffRequested,

@@ -104,7 +104,7 @@ describe('toPipelineVersionSaveBody', () => {
     welcome_message: 'stored hello',
     variables: [{ name: 'x', value: '1' }],
     tools: [{ id: 't1' }],
-    tags: [{ id: 4, name: 'sales' }],
+    tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales' }],
     meta: { step_limit: 40, internal_tools: ['internal_mcp'] },
   } as unknown as ApplicationVersionDetail;
 
@@ -112,7 +112,7 @@ describe('toPipelineVersionSaveBody', () => {
     const body = toPipelineVersionSaveBody(
       storedVersion,
       ['Hi there'],
-      edits({ welcomeMessage: 'live hello', variables: [{ name: 'x', value: '2' }], stepLimit: 12, internalTools: ['attachments'], tags: [{ id: 4, name: 'sales', data: null }] }),
+      edits({ welcomeMessage: 'live hello', variables: [{ name: 'x', value: '2' }], stepLimit: 12, internalTools: ['attachments'], tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }] }),
     );
 
     expect(body).toEqual({
@@ -123,7 +123,7 @@ describe('toPipelineVersionSaveBody', () => {
       conversation_starters: ['Hi there'],
       variables: [{ name: 'x', value: '2' }],
       meta: { step_limit: 12, internal_tools: ['attachments'], notes: '' },
-      tags: [{ id: 4, name: 'sales' }],
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales' }],
       notes: '',
     });
     // `tools` is accepted by the schema and read by no branch of the handler.
@@ -146,7 +146,7 @@ describe('toPipelineVersionSaveBody', () => {
    * rendered from the server response and dropped on save.
    */
   it('always sends tags, and strips the placeholder id a just-typed tag carries', () => {
-    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 0, name: 'new-tag', data: null }] }));
+    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 'new-tag', name: 'new-tag', data: null }] }));
     expect(body.tags).toEqual([{ name: 'new-tag' }]);
 
     // Removing the LAST tag has to reach the wire: `UpdateVersion` reads the

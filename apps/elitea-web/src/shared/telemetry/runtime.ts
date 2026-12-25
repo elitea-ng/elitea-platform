@@ -8,9 +8,7 @@
  * in Settings) and answers `telemetry_level`; every scrubbed report is also
  * handed to the host (`telemetry_webview_error`), which keeps the latest one
  * beside its crash dumps. Until a level is known it is `off`: nothing is
- * sent before the policy has answered. An error of the first moments waits
- * in memory for that answer: it is sent when the level allows it, and
- * forgotten when it does not.
+ * sent before the policy has answered.
  */
 import {
   resolveTelemetryLevel,
@@ -33,19 +31,6 @@ let reporter: Reporter | undefined;
 /** The level source of the current session; `undefined` while paused. */
 let refresh: (() => void) | undefined;
 let focusListening = false;
-
-type WaitingReport = readonly [error: unknown, context: ReportContext];
-/** The errors caught while the first level of this session is being read; `undefined` once it is known. */
-let waiting: WaitingReport[] | undefined;
-/** An error screen that comes back again and again must not fill the memory. */
-const MAX_WAITING = 5;
-
-/** The level is known: what waited is reported under it, or forgotten when it is `off`. */
-function settleWaiting(): void {
-  const reports = waiting ?? [];
-  waiting = undefined;
-  for (const [error, context] of reports) reporter?.report(error, context);
-}
 
 function statusOf(error: unknown): number | undefined {
   const failure = (error as { failure?: { status?: unknown } } | null)?.failure;
@@ -105,7 +90,6 @@ interface ClientTelemetryOptions {
 export function configureClientTelemetry(options: ClientTelemetryOptions = {}): void {
   const { invoke } = options;
   level = 'off';
-  waiting = [];
   reporter ??= createReporter({
     level: () => level,
     send,
@@ -118,14 +102,10 @@ export function configureClientTelemetry(options: ClientTelemetryOptions = {}): 
   const read = (): void => {
     void (invoke === undefined ? webLevel() : desktopLevel(invoke))
       .then((resolved) => {
-        if (refresh !== read) return;
-        level = resolved;
-        settleWaiting();
+        if (refresh === read) level = resolved;
       })
       .catch(() => {
-        if (refresh !== read) return;
-        level = 'off';
-        waiting = undefined;
+        if (refresh === read) level = 'off';
       });
   };
   refresh = read;
@@ -144,21 +124,16 @@ export function configureClientTelemetry(options: ClientTelemetryOptions = {}): 
  * nothing before `configureClientTelemetry`: no session, nothing to send.
  */
 export function applyClientTelemetryLevel(next: EffectiveTelemetryLevel): void {
-  if (reporter === undefined) return;
-  level = next;
-  settleWaiting();
+  if (reporter !== undefined) level = next;
 }
 
 /** The session ended: send nothing until a new session has read its level. */
 export function pauseClientTelemetry(): void {
   refresh = undefined;
   level = 'off';
-  waiting = undefined;
 }
 
 /** Report one caught error. Does nothing before `configureClientTelemetry`, and never throws. */
 export function reportClientError(error: unknown, context: Omit<ReportContext, 'route'>): void {
-  const full = { ...context, route: currentRouteTemplate() };
-  if (waiting === undefined) reporter?.report(error, full);
-  else if (waiting.length < MAX_WAITING) waiting.push([error, full]);
+  reporter?.report(error, { ...context, route: currentRouteTemplate() });
 }

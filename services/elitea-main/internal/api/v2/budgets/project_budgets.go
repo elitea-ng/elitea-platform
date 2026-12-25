@@ -243,8 +243,8 @@ const projectLimitJoin = `LEFT JOIN (
 // keyed by. Nothing publishes it today (see budgetScopeUser); the shape is
 // project-qualified because a user id alone would collide across projects, and
 // the accumulator's unique key is (scope, scope_id, period_start).
-func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
-	return projectID.String() + ":" + strconv.FormatInt(userID, 10)
+func userBudgetScopeID(projectID objectids.ProjectID, userID objectids.UserID) string {
+	return projectID.String() + ":" + userID.String()
 }
 
 /* ── GET the project's own budget ──────────────────────────────────────── */

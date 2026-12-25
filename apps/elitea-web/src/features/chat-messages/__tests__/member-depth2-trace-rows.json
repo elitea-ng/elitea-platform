@@ -1,7 +1,7 @@
 [
   {
-    "id": 1294,
-    "message_group_id": 298,
+    "id": "00001294-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,
@@ -12,8 +12,8 @@
     "attrs": {}
   },
   {
-    "id": 1295,
-    "message_group_id": 298,
+    "id": "00001295-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "tool_call",
     "tool_name": "FP child direct",
     "parent_agent_name": null,
@@ -45,8 +45,8 @@
     }
   },
   {
-    "id": 1296,
-    "message_group_id": 298,
+    "id": "00001296-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,
@@ -57,8 +57,8 @@
     "attrs": {}
   },
   {
-    "id": 1297,
-    "message_group_id": 298,
+    "id": "00001297-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": "FP child direct",
@@ -92,8 +92,8 @@
     }
   },
   {
-    "id": 1298,
-    "message_group_id": 298,
+    "id": "00001298-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "tool_call",
     "tool_name": "FP direct reverse",
     "parent_agent_name": "FP child direct",
@@ -141,8 +141,8 @@
     }
   },
   {
-    "id": 1299,
-    "message_group_id": 298,
+    "id": "00001299-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": "FP child direct",
@@ -176,8 +176,8 @@
     }
   },
   {
-    "id": 1300,
-    "message_group_id": 298,
+    "id": "00001300-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "tool_call",
     "tool_name": "FP direct reverse",
     "parent_agent_name": "FP child direct",
@@ -225,8 +225,8 @@
     }
   },
   {
-    "id": 1301,
-    "message_group_id": 298,
+    "id": "00001301-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,
@@ -237,8 +237,8 @@
     "attrs": {}
   },
   {
-    "id": 1302,
-    "message_group_id": 298,
+    "id": "00001302-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,
@@ -249,8 +249,8 @@
     "attrs": {}
   },
   {
-    "id": 1303,
-    "message_group_id": 298,
+    "id": "00001303-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "tool_call",
     "tool_name": "FP child direct",
     "parent_agent_name": null,
@@ -282,8 +282,8 @@
     }
   },
   {
-    "id": 1304,
-    "message_group_id": 298,
+    "id": "00001304-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,
@@ -294,8 +294,8 @@
     "attrs": {}
   },
   {
-    "id": 1305,
-    "message_group_id": 298,
+    "id": "00001305-0000-4000-8001-000000000000",
+    "message_group_id": "00000298-0000-4000-8001-000000000000",
     "kind": "thinking_step",
     "tool_name": null,
     "parent_agent_name": null,

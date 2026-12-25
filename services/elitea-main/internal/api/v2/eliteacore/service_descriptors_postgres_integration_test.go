@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	adminapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -126,7 +127,7 @@ func descriptorReason(t *testing.T, recorder *httptest.ResponseRecorder) string 
 // grantDescriptorPermissions gives user 1 the administration-mode `admin` role
 // that 001_initial.sql seeds with both permissions. The migration is the source
 // of truth for the grant; this only attaches the caller to it.
-func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
         INSERT INTO auth_core__user (id, email, name) VALUES ($1, 'descriptor-operator@autotest.local', 'Operator')
@@ -204,8 +205,8 @@ func newPreAdmissionPool(t *testing.T) *pgxpool.Pool {
 // hardcoded rows cannot pass, and neither can a bare 501.
 func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: "descriptor-operator@autotest.local"})
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "descriptor-operator@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -243,8 +244,8 @@ func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 // platform had three healthy providers registered.
 func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := descriptorDo(t, router, http.MethodGet, descriptorListingPath, nil)
 
@@ -273,8 +274,8 @@ func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 // half-implementation.
 func TestServiceDescriptorWritesLeaveTheDatabaseUntouched(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := tableCatalogue(t, pool)
 	rowsBefore := totalRowsIn(t, pool, before)
@@ -317,11 +318,11 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 	pool := newAuditPool(t)
 	// User 9 exists and holds NO administration role.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO auth_core__user (id, email, name) VALUES (9, 'nobody@autotest.local', 'Nobody')
+		`INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000009', 'nobody@autotest.local', 'Nobody')
          ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed unprivileged user: %v", err)
 	}
-	router := descriptorRouter(t, pool, auth.User{ID: "9", UserID: "9", Email: "nobody@autotest.local"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Email: "nobody@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -349,8 +350,8 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 // which answered its three invented rows to any mode a caller cared to name.
 func TestServiceDescriptorListingHasNoOtherMode(t *testing.T) {
 	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	for _, mode := range []string{"prompt_lib", "default", "developer"} {
 		recorder := descriptorDo(t, router, http.MethodGet, "/api/v2/elitea_core/admin/"+mode, nil)
@@ -384,12 +385,12 @@ type descriptorSectionReader struct{}
 func (descriptorSectionReader) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
 }
 
 func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 	pool := newAuditPool(t)
-	principal := auth.User{ID: "1", UserID: "1"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	// The schema list names only the sections the caller can open (ADR-0059
 	// R0.5); this caller holds the section's permission.
 	handler := adminapi.NewHandler(pool, adminapi.WithPermissionResolver(descriptorSectionReader{}))

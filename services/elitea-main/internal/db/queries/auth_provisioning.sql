@@ -29,7 +29,7 @@ RETURNING id, email, name, last_login, suspended;
 
 -- name: LinkAuthProviderIfMissing :execrows
 INSERT INTO public.auth_core__user_provider (user_id, provider_ref)
-VALUES (sqlc.arg(user_id)::integer, sqlc.arg(provider_ref)::text)
+VALUES (sqlc.arg(user_id), sqlc.arg(provider_ref)::text)
 ON CONFLICT (provider_ref) DO NOTHING;
 
 -- name: TouchProvisionedAuthUser :one
@@ -40,7 +40,7 @@ SET
         WHEN name IS NULL OR name = '' THEN sqlc.arg(name)::text
         ELSE name
     END
-WHERE id = sqlc.arg(user_id)::integer
+WHERE id = sqlc.arg(user_id)
   AND suspended = false
 RETURNING id, email, name, last_login, suspended;
 
@@ -48,7 +48,7 @@ RETURNING id, email, name, last_login, suspended;
 SELECT count(*)
 FROM public.auth_core__user_role AS user_role
 JOIN public.auth_core__role AS role ON role.id = user_role.role_id
-WHERE user_role.user_id = sqlc.arg(user_id)::integer
+WHERE user_role.user_id = sqlc.arg(user_id)
   AND role.mode = sqlc.arg(mode)::varchar(64);
 
 -- name: HasAuthAdministrationAdminRole :one
@@ -56,7 +56,7 @@ SELECT EXISTS (
     SELECT 1
     FROM public.auth_core__user_role AS user_role
     JOIN public.auth_core__role AS role ON role.id = user_role.role_id
-    WHERE user_role.user_id = sqlc.arg(user_id)::integer
+    WHERE user_role.user_id = sqlc.arg(user_id)
       AND role.mode = 'administration'
       AND role.name IN ('admin', 'super_admin')
 )::boolean;
@@ -65,7 +65,7 @@ SELECT EXISTS (
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT
     role.project_id,
-    sqlc.arg(user_id)::integer,
+    sqlc.arg(user_id)::uuid,
     role.id
 FROM public.auth_core__project_role AS role
 WHERE role.project_id = sqlc.arg(project_id)

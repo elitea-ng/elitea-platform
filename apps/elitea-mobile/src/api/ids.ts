@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 /**
- * The id of a project, chat, agent, agent version, toolkit, skill, skill version or team: a GUID in
- * lower case (ADR-0068). It is an opaque value: compare it with `===`, put it in a path or a key,
- * store it. Never count with it, sort by it or turn it into a number. Ids of users, messages,
- * message items, notifications and participants are not these ids and stay numbers.
+ * The id of any object the platform keeps (a project, chat, agent, user, message, participant,
+ * notification and so on): a GUID in lower case (ADR-0068). It is an opaque value: compare it with
+ * `===`, put it in a path or a key, store it. Never count with it, sort by it or turn it into a
+ * number. "None" is null, never 0.
  */
 export type ObjectId = string;
 
@@ -23,6 +23,11 @@ export function isObjectId(value: unknown): value is ObjectId {
  */
 export function parseObjectId(value: unknown): ObjectId | null {
   return isObjectId(value) ? value.toLowerCase() : null;
+}
+
+/** The first 8 characters of an id, for a label of an object that has no name. */
+export function shortId(id: ObjectId): string {
+  return `${id.slice(0, 8)}…`;
 }
 
 /** Schema for an id read from the wire or from saved state: a GUID string, kept in lower case. */

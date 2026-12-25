@@ -213,7 +213,7 @@ async function chatWithOpenAgent(
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation to attach to').not.toBe('');
   // Reported at once, so a failure after the send still lets the caller settle the turn.

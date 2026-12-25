@@ -42,12 +42,10 @@
  */
 import * as zod from "zod";
 
-export const editorTestContextActorIdRegExp = new RegExp("^[1-9][0-9]*$");
-
 export const EditorTestContext = zod
   .object({
     revision: zod.literal(1),
-    actor_id: zod.string().regex(editorTestContextActorIdRegExp),
+    actor_id: zod.uuid(),
     project_id: zod.uuid(),
     application_id: zod.uuid(),
     application_version_id: zod.uuid(),

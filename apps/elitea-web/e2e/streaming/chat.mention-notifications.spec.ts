@@ -178,7 +178,7 @@ test('a chat message carrying a mention is accepted by the start route', async (
     replay['interaction_uuid'] = randomUUID();
     (replay['payload'] as Record<string, unknown>)['user_input'] =
       `Hey @${caller.email}, can you check this? Also @${caller.email}, confirm when done.`;
-    replay['user_ids'] = [Number(caller.id)];
+    replay['user_ids'] = [caller.id];
 
     const sent = await page.request.post(startUrl, { data: replay });
     expect(
@@ -300,11 +300,9 @@ test('a mention typed into the composer reaches the start route', async ({ page 
       sent['is_mentioning_everyone'],
       `the composed @everyone must reach the route: ${sentBody.slice(0, 400)}`,
     ).toBe(true);
-    // And whatever ids ride along are NUMBERS: `parseMentionedUserIDs`
-    // unmarshals into []int64 and answers 400 for the composer's own strings,
-    // so a mention forwarded verbatim would have cost the whole turn.
+    // And whatever ids ride along are user GUIDs: the route answers 400 for anything else.
     for (const id of (sent['user_ids'] as readonly unknown[] | undefined) ?? []) {
-      expect(typeof id, `user_ids must be numeric: ${sentBody.slice(0, 400)}`).toBe('number');
+      expect(String(id), `user_ids must be GUIDs: ${sentBody.slice(0, 400)}`).toMatch(/^[0-9a-f-]{36}$/);
     }
   } finally {
     if (conversationId !== '') await deleteConversation(page.request, conversationId, projectId).catch(() => undefined);

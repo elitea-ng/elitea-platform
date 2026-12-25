@@ -107,15 +107,15 @@ type handler struct {
 }
 
 type startBody struct {
-	QuestionID    string `json:"question_id"`
-	UserInput     string `json:"user_input"`
-	ParticipantID int64  `json:"participant_id"`
+	QuestionID    string                  `json:"question_id"`
+	UserInput     string                  `json:"user_input"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
 	// Unattended is the turn's grant (ADR-0045, client contract 1.30).
 	Unattended *unattendedBody `json:"unattended"`
 	// AddressedTo are the agents the person addressed, and FloorTurn a
 	// later turn of a routed message (ADR-0050 decision 7f, contract 1.47).
-	AddressedTo []int64        `json:"addressed_to"`
-	FloorTurn   *floorTurnBody `json:"floor_turn"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
+	FloorTurn   *floorTurnBody            `json:"floor_turn"`
 }
 
 type floorTurnBody struct {
@@ -205,21 +205,21 @@ type commitBody struct {
 // caller is the token principal both operations require. A local turn is a
 // desktop (native token) or programmatic (PAT) operation; a browser session
 // has no local machine to run it on.
-func caller(writer http.ResponseWriter, request *http.Request) (auth.User, int64, bool) {
+func caller(writer http.ResponseWriter, request *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if user.TokenID == "" || !strings.EqualFold(user.AuthType, "token") {
 		desktopwire.WriteError(writer, http.StatusForbidden, "local_turn_requires_token",
 			"Local turns need a native app token or a personal access token.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }

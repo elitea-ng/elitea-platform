@@ -1,5 +1,5 @@
 {
-  "why": "ADR-0068: every project, agent, version, toolkit and skill id becomes a GUID text, and every part of a deployment switches together. A field that carried a number is dropped and its number is reserved; the GUID travels in a new field number. These are the exact findings of that one change, as `buf breaking` reports them against the commit before it. Anything else, or a dropped field whose number is not reserved, still fails (scripts/ci/check-proto-breaking.mjs). Do not add entries for later changes.",
+  "why": "ADR-0068: every project, agent, version, toolkit, skill and user id becomes a GUID text, and every part of a deployment switches together. A field that carried a number is dropped and its number is reserved; the GUID travels in a new field number. These are the exact findings of that one change, as `buf breaking` reports them against the commit before it. Anything else, or a dropped field whose number is not reserved, still fails (scripts/ci/check-proto-breaking.mjs). Do not add entries for later changes.",
   "allowed": [
     {
       "path": "elitea/gateway/v1/credential_resolver.proto",
@@ -440,6 +440,26 @@
       "path": "elitea/vector/v1/vector.proto",
       "type": "FIELD_NO_DELETE",
       "message": "Previously present field \"2\" with name \"toolkit_id\" on message \"DeleteMemoryToolkitRequest\" was deleted."
+    },
+    {
+      "path": "elitea/security/v1/security_signal.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"6\" with name \"actor_user_id\" on message \"ReportedSignalV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"owner_user_id\" on message \"UnattendedGrantV1\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"user_id\" on message \"DeleteMemoryUserRequest\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"participant_id\" on message \"AgentFloorPeerV1\" was deleted."
     }
   ]
 }

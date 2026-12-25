@@ -53,7 +53,7 @@ package admin
 //
 //  4. PERSONAL PROJECTS ARE REFUSED. The legacy runtime has no such guard: its
 //     "add all users" form would happily write every account into
-//     `project_user_9`. A personal project is one user's own tenant space — the
+//     `project_user_<user GUID>`. A personal project is one user's own tenant space — the
 //     platform provisions exactly one per account and every resolver treats it
 //     as that account's — so a bulk form may not put a stranger in it. The pair
 //     is refused and says so, rather than being skipped in silence.
@@ -73,13 +73,13 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // The permissions the legacy runtime declares on the two forms this route
@@ -115,7 +115,7 @@ const maxBulkInvitePairs = 2000
 // bulkInviteRequest is the console's submission: which accounts, which
 // projects, which role.
 type bulkInviteRequest struct {
-	Users    []int64               `json:"users"`
+	Users    []objectids.UserID    `json:"users"`
 	Projects []objectids.ProjectID `json:"projects"`
 	Role     string                `json:"role"`
 }
@@ -126,7 +126,7 @@ type bulkInviteRequest struct {
 // result without holding both source lists — the same reason the legacy `logs`
 // spelled the names out.
 type bulkInviteResult struct {
-	UserID      int64               `json:"user_id"`
+	UserID      objectids.UserID    `json:"user_id"`
 	UserEmail   string              `json:"user_email"`
 	ProjectID   objectids.ProjectID `json:"project_id"`
 	ProjectName string              `json:"project_name"`
@@ -161,12 +161,12 @@ type projectTarget struct {
 	id         objectids.ProjectID
 	name       string
 	isPersonal bool
-	roleID     *int
+	roleID     *objectids.RoleID
 }
 
 // userTarget is one resolved account.
 type userTarget struct {
-	id       int64
+	id       objectids.UserID
 	email    string
 	name     string
 	isSystem bool
@@ -278,7 +278,7 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 
 // bulkInvitePair applies one (user, project) pair and describes what happened.
 func (h *Handler) bulkInvitePair(
-	r *http.Request, user *userTarget, userID int64, project *projectTarget, projectID objectids.ProjectID, role string,
+	r *http.Request, user *userTarget, userID objectids.UserID, project *projectTarget, projectID objectids.ProjectID, role string,
 	provisional *adminaccess.Caller,
 ) bulkInviteResult {
 	result := bulkInviteResult{UserID: userID, ProjectID: projectID}
@@ -297,7 +297,7 @@ func (h *Handler) bulkInvitePair(
 	}
 	switch {
 	case user == nil:
-		return refuse(bulkInviteOutcomeUnknownUser, fmt.Sprintf("no platform user with id %d", userID))
+		return refuse(bulkInviteOutcomeUnknownUser, fmt.Sprintf("no platform user with id %s", userID))
 	case user.isSystem:
 		return refuse(bulkInviteOutcomeSystemUser,
 			fmt.Sprintf("%s is a service account and is not invited", user.label()))
@@ -351,7 +351,7 @@ func (h *Handler) bulkInvitePair(
 // newMember says the user held no role in the project before this grant,
 // and the grant is not provisional: they just joined it.
 func (h *Handler) addProjectMembership(
-	r *http.Request, projectID objectids.ProjectID, userID int64, roleID int, provisional *adminaccess.Caller,
+	r *http.Request, projectID objectids.ProjectID, userID objectids.UserID, roleID objectids.RoleID, provisional *adminaccess.Caller,
 ) (added, newMember bool, err error) {
 	ctx := r.Context()
 	tx, err := h.pool.Begin(ctx)
@@ -372,11 +372,11 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 			return false, false, nil
 		}
 		// The event first: it reads the standing set the gift adds to.
-		if err := h.appendProvisionalMembership(ctx, tx, r, *provisional, projectID, userID, []int{roleID}, true); err != nil {
+		if err := h.appendProvisionalMembership(ctx, tx, r, *provisional, projectID, userID, []objectids.RoleID{roleID}, true); err != nil {
 			return false, false, err
 		}
 		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, userID,
-			[]int{roleID}, time.Now()); err != nil {
+			[]objectids.RoleID{roleID}, time.Now()); err != nil {
 			return false, false, err
 		}
 		return true, false, tx.Commit(ctx)
@@ -416,20 +416,20 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 // `%@centry.user` address the rest of the admin surface filters on
 // (internal/api/v2/admin/projects.go:79's systemProjectMemberPredicate), and
 // both are service accounts nobody invites.
-func (h *Handler) resolveBulkInviteUsers(ctx context.Context, ids []int64) (map[int64]*userTarget, error) {
+func (h *Handler) resolveBulkInviteUsers(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]*userTarget, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT id,
        COALESCE(email, ''),
        COALESCE(name, ''),
        (COALESCE(name, '') LIKE ':system:project:%' OR COALESCE(email, '') LIKE '%@centry.user') AS is_system
 FROM public.auth_core__user
-WHERE id = ANY($1::bigint[])`, ids)
+WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	resolved := make(map[int64]*userTarget, len(ids))
+	resolved := make(map[objectids.UserID]*userTarget, len(ids))
 	for rows.Next() {
 		target := &userTarget{}
 		if err := rows.Scan(&target.id, &target.email, &target.name, &target.isSystem); err != nil {
@@ -457,14 +457,14 @@ WHERE id = ANY($1::bigint[])`, ids)
 // seeds on purpose. Mislabelling a row in a listing is cosmetic; REFUSING a
 // membership write on the same mistake leaves an operator with a team project
 // they cannot fill and no way around it. Personal projects are provisioned as
-// `project_user_<user id>` and nothing else
+// `project_user_<user GUID>` and nothing else
 // (internal/db/queries/auth_projects.sql:9 builds the name by concatenation),
-// so the anchored digits match every one of them and nothing else.
+// so the anchored GUID matches every one of them and nothing else.
 func (h *Handler) resolveBulkInviteProjects(
 	ctx context.Context, ids []objectids.ProjectID, role string,
 ) (map[objectids.ProjectID]*projectTarget, error) {
 	rows, err := h.pool.Query(ctx, `
-SELECT p.id, p.name, (p.name ~ '^project_user_[0-9]+$') AS is_personal, role.id
+SELECT p.id, p.name, (p.name ~ '`+userref.PersonalProjectNamePattern+`') AS is_personal, role.id
 FROM centry.project p
 LEFT JOIN public.auth_core__project_role role
        ON role.project_id = p.id AND role.name = $2
@@ -495,19 +495,20 @@ func (u *userTarget) label() string {
 	if u.name != "" {
 		return u.name
 	}
-	return fmt.Sprintf("user %d", u.id)
+	return fmt.Sprintf("user %s", u.id)
 }
 
-// dedupeIDs drops duplicates and non-positive ids, and sorts what is left.
+// dedupeIDs drops duplicates and the zero id, and sorts what is left. The order
+// is only for locks, never for people.
 //
 // Sorting is not cosmetic: it fixes the order the result array reports and the
 // order rows are written in, so two operators submitting the same pair set take
 // row locks in the same order and cannot deadlock each other.
-func dedupeIDs(ids []int64) []int64 {
-	seen := make(map[int64]struct{}, len(ids))
-	unique := make([]int64, 0, len(ids))
+func dedupeIDs(ids []objectids.UserID) []objectids.UserID {
+	seen := make(map[objectids.UserID]struct{}, len(ids))
+	unique := make([]objectids.UserID, 0, len(ids))
 	for _, id := range ids {
-		if id <= 0 {
+		if !id.Valid() {
 			continue
 		}
 		if _, duplicate := seen[id]; duplicate {
@@ -516,7 +517,7 @@ func dedupeIDs(ids []int64) []int64 {
 		seen[id] = struct{}{}
 		unique = append(unique, id)
 	}
-	sort.Slice(unique, func(i, j int) bool { return unique[i] < unique[j] })
+	slices.SortFunc(unique, objectids.UserID.Compare)
 	return unique
 }
 
@@ -553,7 +554,7 @@ func dedupeProjectIDs(ids []objectids.ProjectID) []objectids.ProjectID {
 // A batch that passes and names a project the caller is not a member of marks
 // its audit record central_override (ADR-0059 R0.6a).
 func (h *Handler) checkBulkInviteSelf(
-	r *http.Request, q adminaccess.Querier, users []int64, projects map[objectids.ProjectID]*projectTarget,
+	r *http.Request, q adminaccess.Querier, users []objectids.UserID, projects map[objectids.ProjectID]*projectTarget,
 ) (adminaccess.Caller, *adminaccess.Refusal) {
 	caller, refusal := adminaccess.ResolveCaller(r, h.resolver)
 	if refusal != nil {
@@ -587,7 +588,7 @@ func (h *Handler) checkBulkInviteSelf(
 // sorted project ids.
 func bulkInviteSelfRefusal(
 	r *http.Request, q adminaccess.Querier, caller adminaccess.Caller,
-	users []int64, ids []objectids.ProjectID, projects map[objectids.ProjectID]*projectTarget,
+	users []objectids.UserID, ids []objectids.ProjectID, projects map[objectids.ProjectID]*projectTarget,
 ) *adminaccess.Refusal {
 	if caller.SuperAdmin || !slices.Contains(users, caller.UserID) {
 		return nil
@@ -598,7 +599,7 @@ func bulkInviteSelfRefusal(
 		if project == nil || project.roleID == nil || project.isPersonal {
 			continue
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, id, []int{*project.roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, id, []objectids.RoleID{*project.roleID})
 		if err != nil {
 			return adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 		}

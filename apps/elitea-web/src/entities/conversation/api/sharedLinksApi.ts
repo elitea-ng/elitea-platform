@@ -33,7 +33,7 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
  * here by construction, which is the point.
  */
 export interface SharedChatLink {
-  readonly id: number;
+  readonly id: string;
   readonly scope: string;
   readonly has_password: boolean;
   readonly created_by?: string;
@@ -114,7 +114,7 @@ export interface CreateShareLinkParams {
   readonly expiry: ShareLinkExpiry;
   readonly scope?: 'all' | 'partial';
   readonly password?: string;
-  readonly message_group_ids?: readonly number[];
+  readonly message_group_ids?: readonly string[];
 }
 
 async function createShareLink(params: CreateShareLinkParams): Promise<SharedChatLinkCreated> {
@@ -133,7 +133,7 @@ export function useCreateShareLinkMutation(): UseMutationResult<SharedChatLinkCr
 export interface RevokeShareLinkParams {
   readonly projectId: ProjectId;
   readonly conversationId: ChatId;
-  readonly linkId: number;
+  readonly linkId: string;
 }
 
 /**

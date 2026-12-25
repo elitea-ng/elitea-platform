@@ -49,6 +49,14 @@ func DefaultRules() Rules {
 			Key:      key,
 		}
 	}
+	// The participants of a run are those of its chat, and the chat is in the
+	// projection project: the project where the run is shown.
+	chatOfRun := ScopeVia{
+		Name:     "execution_projection_project",
+		Table:    "elitea_runtime.execution_jobs",
+		Snapshot: `SELECT execution_id || '/' || generation::text, projection_project_id FROM elitea_runtime.execution_jobs`,
+		Key:      executionKey,
+	}
 	// One agent of a project: the project of the row is the one project that the
 	// same section names.
 	platform := func(name, key string) ScopeVia {
@@ -112,24 +120,47 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
  WHEN 'toolkit' THEN 'toolkit' WHEN 'mcp' THEN 'toolkit' WHEN 'skill' THEN 'skill' WHEN 'conversation' THEN 'chat' END`
 	}
-	// A pin also names a configuration. The configuration keeps its number as the
-	// id of its table, and its uuid column is what a pin holds after the switch.
+	// A pin also names a configuration.
 	pinObject := func(column string) string {
 		return `CASE ` + column + ` WHEN 'configuration' THEN 'configuration' ELSE (` + object(column) + `) END`
+	}
+	// A participant of a chat names an agent, a skill, a toolkit, a configuration or
+	// a person (entity_name = 'user').
+	participantObject := func(column string) string {
+		return `CASE ` + column + ` WHEN 'user' THEN 'user' ELSE (` + object(column) + `) END`
 	}
 	version := func(column string) string {
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent_version' WHEN 'agent' THEN 'agent_version' WHEN 'pipeline' THEN 'agent_version'
  WHEN 'skill' THEN 'skill_version' END`
 	}
+	// The settings of a DeepWiki or Inventory toolkit name a configuration or
+	// other toolkits. Another type can use the same key for text of its own, and an
+	// old row can hold a name where the number belongs: only a number moves.
+	settingOf := func(types, key, kind string) string {
+		return `CASE WHEN type IN (` + types + `) AND settings ->> '` + key + `' ~ '^[0-9]{1,18}$' THEN '` + kind + `' END`
+	}
+	const (
+		wikis          = `'wikis_Wikis', 'deepwiki_Deepwiki', 'wikis', 'deepwiki'`
+		wikiSearch     = `'wikis_query', 'deepwiki_query', 'DeepwikiQuery', 'deepwiki-query'`
+		inventoryFinds = `'inventory_search'`
+	)
+	inventorySources := `CASE WHEN type = 'inventory' THEN 'toolkit' END`
 	// A composed key: the numbers in it are rewritten by a rewriter, so the
 	// column has no kind of its own for a plain number.
 	noKind := `NULL::text`
+	// The key of a personal token is the number of its token. The other kinds of
+	// credential hold composed keys, which the rewriter reads.
+	patToken := `CASE kind WHEN 'pat' THEN 'token' END`
 	noScope := `NULL::bigint`
 
 	rules := Rules{
 		Via: map[string]ScopeVia{
 			"shared elitea_lifecycle.release_gate_runs.application_version_id": gate,
+			"shared elitea_lifecycle.release_gate_runs.dataset_id":             gate,
+			"shared elitea_lifecycle.release_gate_runs.eval_run_id":            gate,
 			"shared elitea_runtime.agent_execution_jobs.application_id":        execution(executionKey),
+			"shared elitea_runtime.agent_execution_jobs.participant_id":        chatOfRun,
+			"shared elitea_runtime.agent_execution_jobs.addressed_to":          chatOfRun,
 			"shared elitea_runtime.index_ingest_jobs.toolkit_id":               execution(executionKey),
 			"shared elitea_runtime.code_platform_toolkit_children.toolkit_id":  execution(`child_execution_id || '/' || child_generation::text`),
 			"shared public.pipeline_runs.application_id":                       pipelineRun,
@@ -168,22 +199,36 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"project project_folder_items.entity_id":     object("entity_kind"),
 			"project builder_changesets.entity_id":       object("entity_type"),
 			"project builder_changesets.version_id":      version("entity_type"),
-			"project chat_participants.entity_meta $.id": object("entity_name"),
+			"project chat_participants.entity_meta $.id": participantObject("entity_name"),
 			// The participant that a chat was started for: its kind is in the same document.
-			"project chat_conversations.meta $.single_participant.entity_meta.id": object(`meta #>> '{single_participant,entity_name}'`),
+			"project chat_conversations.meta $.single_participant.entity_meta.id":     participantObject(`meta #>> '{single_participant,entity_name}'`),
+			"project elitea_tools.settings $.code_toolkit":                            settingOf(wikis, "code_toolkit", KindConfiguration),
+			"project elitea_tools.settings $.code_repository":                         settingOf(wikis, "code_repository", KindConfiguration),
+			"project elitea_tools.settings $.toolkit_configuration_code_toolkit":      settingOf(wikis, "toolkit_configuration_code_toolkit", KindConfiguration),
+			"project elitea_tools.settings $.toolkit_configuration_code_repository":   settingOf(wikis, "toolkit_configuration_code_repository", KindConfiguration),
+			"project elitea_tools.settings $.wikis_toolkit":                           settingOf(wikiSearch, "wikis_toolkit", KindToolkit),
+			"project elitea_tools.settings $.deepwiki_toolkit":                        settingOf(wikiSearch, "deepwiki_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_wikis_toolkit":     settingOf(wikiSearch, "toolkit_configuration_wikis_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_deepwiki_toolkit":  settingOf(wikiSearch, "toolkit_configuration_deepwiki_toolkit", KindToolkit),
+			"project elitea_tools.settings $.inventory_toolkit":                       settingOf(inventoryFinds, "inventory_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_inventory_toolkit": settingOf(inventoryFinds, "toolkit_configuration_inventory_toolkit", KindToolkit),
+			"project elitea_tools.settings $.sources[*]":                              inventorySources,
+			"project elitea_tools.settings $.toolkit_configuration_sources[*]":        inventorySources,
+			"project elitea_tools.settings $.source_configs.~":                        inventorySources,
+			"project elitea_tools.settings $.toolkit_configuration_source_configs.~":  inventorySources,
 			// What a chat template adds to a new chat. The entity is in the project of
 			// its row (entity_project_id), which is the only project column.
 			"shared elitea_chat.chat_template_participants.entity_id": object("kind"),
-			"shared elitea_lifecycle.attestations.subject_id":         `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' END`,
+			"shared elitea_lifecycle.attestations.subject_id":         `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' WHEN 'release' THEN 'release' WHEN 'connector' THEN 'connector_request' END`,
 			"shared elitea_runtime.execution_suspensions.scope_key":   `CASE scope WHEN 'project' THEN 'project' WHEN 'agent' THEN 'agent' END`,
 			"shared elitea_runtime.schema_migrations.target_id":       `CASE target_kind WHEN 'tenant' THEN 'project' END`,
 
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noKind,
 			"shared elitea_runtime.external_condition_targets.credential_key":      noKind,
-			// The key of a credential: a plain number is a personal token, which keeps
-			// its id, so only the rewriter reads the key.
-			"shared elitea_identity.credential_last_use.credential_id":     noKind,
-			"shared elitea_identity.credential_review_state.credential_id": noKind,
+			// The key of a credential: a plain number is a personal token (kind pat);
+			// the other keys are composed and only the rewriter reads them.
+			"shared elitea_identity.credential_last_use.credential_id":     patToken,
+			"shared elitea_identity.credential_review_state.credential_id": patToken,
 		},
 		TextScoped: map[string]ScopedTextRewriter{
 			"shared elitea_identity.credential_last_use.credential_id":     rewriteCredentialUseKey,
@@ -210,6 +255,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		},
 	}
 	rules = rules.Merge(marketplaceRules())
+	rules = rules.Merge(proposalRules())
 	rules = rules.Merge(chatSyncRules())
 	rules = rules.Merge(otherProjectRules())
 	return rules

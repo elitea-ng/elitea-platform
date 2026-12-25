@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -17,7 +17,7 @@ func (s SuiteConfig) Validate() error {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: %s", ErrInvalidConfig, fmt.Sprintf(format, args...))
 	}
-	if !s.ApplicationID.Valid() || s.DatasetID <= 0 {
+	if !s.ApplicationID.Valid() || !s.DatasetID.Valid() {
 		return invalid("the agent and the dataset are required")
 	}
 	if len(s.Criteria) == 0 {
@@ -32,8 +32,8 @@ func (s SuiteConfig) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, criterion := range s.Criteria {
-		if id, err := strconv.Atoi(criterion.DimensionID); err != nil || id <= 0 {
-			return invalid("dimension_id must be a positive integer")
+		if _, ok := objectids.Param[objectids.ObjectID](criterion.DimensionID); !ok {
+			return invalid("dimension_id must be an id (a GUID)")
 		}
 		if seen[criterion.DimensionID] {
 			return invalid("dimension %s has more than one criterion", criterion.DimensionID)
@@ -61,7 +61,7 @@ func inRange(value float64) bool {
 
 // RunEvidence is one terminal evaluation run as the evaluation reads it.
 type RunEvidence struct {
-	EvalRunID int64
+	EvalRunID objectids.ObjectID
 	// Missing is true when the run row no longer exists.
 	Missing bool
 	Status  string
@@ -200,7 +200,7 @@ func evaluateSuite(evidence SuiteEvidence) (SuiteOutcome, []GateFailure) {
 }
 
 // runFailure answers the failure of a run that did not finish.
-func runFailure(datasetID int64, role string, run *RunEvidence) (GateFailure, bool) {
+func runFailure(datasetID objectids.ObjectID, role string, run *RunEvidence) (GateFailure, bool) {
 	failure := GateFailure{DatasetID: datasetID, Role: role}
 	switch {
 	case run == nil || run.Missing:
@@ -267,7 +267,7 @@ func summarise(results []evaluation.RunResult) map[string]dimensionSummary {
 }
 
 func evaluateCriterion(
-	datasetID int64,
+	datasetID objectids.ObjectID,
 	criterion Criterion,
 	candidate, baseline map[string]dimensionSummary,
 	evidence SuiteEvidence,
@@ -404,7 +404,10 @@ func regressedCases(suite SuiteConfig, evidence SuiteEvidence) []RegressedCase {
 			CaseID: caseID, Name: evidence.CaseNames[caseID], DimensionIDs: dimensions, DimensionNames: labels,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return lessID(out[i].CaseID, out[j].CaseID) })
+	// The cases stand in the order the runs scored them, never in the order of
+	// their ids.
+	place := casePlaces(evidence.Baseline.Results, evidence.Candidate.Results)
+	sort.Slice(out, func(i, j int) bool { return place[out[i].CaseID] < place[out[j].CaseID] })
 	return out
 }
 
@@ -417,14 +420,17 @@ func candidateRanCase(results []evaluation.RunResult, caseID string) bool {
 	return false
 }
 
-// lessID orders numeric ids numerically and other strings lexically.
-func lessID(a, b string) bool {
-	left, leftErr := strconv.Atoi(a)
-	right, rightErr := strconv.Atoi(b)
-	if leftErr == nil && rightErr == nil {
-		return left < right
+// casePlaces numbers the cases of the results in the order they first appear.
+func casePlaces(runs ...[]evaluation.RunResult) map[string]int {
+	place := map[string]int{}
+	for _, results := range runs {
+		for _, result := range results {
+			if _, seen := place[result.DatasetCaseID]; !seen {
+				place[result.DatasetCaseID] = len(place)
+			}
+		}
 	}
-	return a < b
+	return place
 }
 
 // CaseName is the name a regression listing gives a case: the start of

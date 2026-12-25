@@ -32,12 +32,12 @@ var ErrProposalNotOpen = errors.New("marketplace: the proposal is not open")
 // PublishReportInput is the decision on one drafted report.
 type PublishReportInput struct {
 	ProjectID  objectids.ProjectID
-	ProposalID int64
+	ProposalID objectids.ObjectID
 	// ListingID, when not zero, must be the listing the proposal reports on.
-	ListingID int64
+	ListingID objectids.ListingID
 	// ApprovedBy is the person who approves the report, or, under the
 	// auto_feedback policy, the person who turned the policy on (Policy true).
-	ApprovedBy int64
+	ApprovedBy objectids.UserID
 	Policy     bool
 	// Text, when not nil, replaces the agent's draft: the person edited it.
 	Text *string
@@ -49,14 +49,14 @@ type PublishReportInput struct {
 // hold: the drafting agent is still a workforce manager of the project, the
 // project hired the listing and did not publish it, and there is one report
 // per hired agent and stage. It answers the id of the feedback item.
-func PublishReportProposal(ctx context.Context, db TxDB, in PublishReportInput) (int64, error) {
-	if !in.ProjectID.Valid() || in.ProposalID <= 0 || in.ApprovedBy <= 0 {
-		return 0, ErrInvalidRequest
+func PublishReportProposal(ctx context.Context, db TxDB, in PublishReportInput) (objectids.ObjectID, error) {
+	if !in.ProjectID.Valid() || !in.ProposalID.Valid() || !in.ApprovedBy.Valid() {
+		return objectids.ObjectID{}, ErrInvalidRequest
 	}
-	var feedbackID int64
+	var feedbackID objectids.ObjectID
 	err := inTx(ctx, db, func(tx pgx.Tx) error {
 		var (
-			listingID       int64
+			listingID       objectids.ListingID
 			hired, proposer *objectids.ApplicationID
 			stage, text     string
 			status          string
@@ -76,7 +76,7 @@ WHERE project_id = $1 AND id = $2 AND kind = 'feedback_report' FOR UPDATE`, in.P
 		if status != "proposed" && status != "asked_owner" {
 			return ErrProposalNotOpen
 		}
-		if proposer == nil || !proposer.Valid() || hired == nil || !hired.Valid() || (in.ListingID > 0 && in.ListingID != listingID) {
+		if proposer == nil || !proposer.Valid() || hired == nil || !hired.Valid() || (in.ListingID.Valid() && in.ListingID != listingID) {
 			return ErrInvalidRequest
 		}
 		var draft struct {
@@ -119,12 +119,12 @@ WHERE project_id = $1 AND id = $2`, in.ProjectID, in.ProposalID, in.ApprovedBy, 
 // the one the agent named (no versionID); the policy's hire passes the
 // proposal's own version, because the conditions it checked were that version's.
 // applied records the agent that was hired.
-func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID int64, versionID objectids.ObjectID, decidedBy int64, applied map[string]any) error {
-	if !projectID.Valid() || proposalID <= 0 || decidedBy <= 0 {
+func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID objectids.ObjectID, listingID objectids.ListingID, versionID objectids.ObjectID, decidedBy objectids.UserID, applied map[string]any) error {
+	if !projectID.Valid() || !proposalID.Valid() || !decidedBy.Valid() {
 		return ErrInvalidRequest
 	}
 	var (
-		listing int64
+		listing objectids.ListingID
 		version *objectids.ObjectID
 		status  string
 	)
@@ -159,7 +159,7 @@ WHERE project_id = $1 AND id = $2`, projectID, proposalID, decidedBy, string(enc
 
 // VersionReviewStats answers the number and the average rating of the visible
 // reviews of one listing version: what the auto_hire rule reads.
-func VersionReviewStats(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (int, float64, error) {
+func VersionReviewStats(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) (int, float64, error) {
 	var (
 		count int
 		avg   *float64

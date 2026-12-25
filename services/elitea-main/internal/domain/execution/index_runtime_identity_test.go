@@ -122,7 +122,7 @@ func indexRuntimeIdentityTestJob() Job {
 		ID:                "execution-1",
 		TenantID:          "tenant-1",
 		ResourceProjectID: "42",
-		ActorID:           "7",
+		ActorID:           "00000000-0000-0000-0000-000000000007",
 		CapabilityID:      IndexIngestCapability,
 		Generation:        3,
 	}

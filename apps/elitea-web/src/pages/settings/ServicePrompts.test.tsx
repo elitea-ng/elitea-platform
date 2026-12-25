@@ -30,7 +30,7 @@ const BASE = '/api/v2';
 
 /** The one prompt row every case below serves, for the project it asks about. */
 const PROMPT_ROW = {
-  id: 7,
+  id: '00000007-0000-4000-8001-000000000000',
   elitea_title: 'mermaid_quick_fix',
   label: 'Mermaid Quick Fix',
   type: 'service_prompt',

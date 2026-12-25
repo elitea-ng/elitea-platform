@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -91,8 +90,8 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 			// separate 400 for it, and no branch here that a caller could tell
 			// the two apart by (ADR-0068, decision 5).
 			projectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
-			userID, err := strconv.Atoi(user.ID)
-			if err != nil || userID <= 0 {
+			userID, parsed := objectids.Param[objectids.UserID](user.ID)
+			if !parsed {
 				apierr.WriteStatus(w, http.StatusForbidden, "forbidden")
 				return
 			}
@@ -143,7 +142,7 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				return
 			}
 			var allowed, projectExists bool
-			err = pool.QueryRow(r.Context(),
+			err := pool.QueryRow(r.Context(),
 				"SELECT "+projectaccess.Membership(1, 2)+", "+projectaccess.ProjectExists(1),
 				projectID, userID).Scan(&allowed, &projectExists)
 			if err != nil {
@@ -158,7 +157,7 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 					// A stranger reached an existing project: the signal
 					// goes to that project (E2.6b). An unknown project has
 					// no partition to hold one.
-					emitCrossTenant(r, int64(userID), projectID, accesssignal.CheckNone, CrossTenantReasonNonMember)
+					emitCrossTenant(r, userID, projectID, accesssignal.CheckNone, CrossTenantReasonNonMember)
 				}
 				return
 			}
@@ -179,7 +178,7 @@ type projectVerifiedKey struct{}
 // projectVerified is the pair the membership query admitted.
 type projectVerified struct {
 	project objectids.ProjectID
-	user    int
+	user    objectids.UserID
 }
 
 // carryProjectVerified copies the admission from the context a membership gate

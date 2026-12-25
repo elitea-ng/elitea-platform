@@ -22,7 +22,7 @@ function team(extra: Partial<AgentTeam>): AgentTeam {
       { application_id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', name: 'Coder' },
       { application_id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', version_id: '00000010-0000-4000-8001-000000000000', name: 'Reviewer' },
     ],
-    created_by: 3,
+    created_by: '00000003-0000-4000-8001-000000000000',
     created_at: '2026-11-20T08:00:00Z',
     updated_at: '2026-11-20T08:00:00Z',
     ...extra,

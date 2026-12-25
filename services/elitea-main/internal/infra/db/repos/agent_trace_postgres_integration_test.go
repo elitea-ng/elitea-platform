@@ -63,13 +63,13 @@ func TestPostgresCurrentAgentTraceUsesExistingTenantAccumulatorAndStableRows(t *
 	)
 	projectCurrentAgentFrame(t, store, projector, start)
 
-	var firstID int64
+	var firstID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT trace.id
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND trace.kind = 'tool_call'
   AND trace.run_id = 'tool-run'`), responseID).Scan(&firstID); err != nil {
 		t.Fatal(err)
@@ -94,12 +94,13 @@ WHERE message_group.uuid::text = $1
 	)
 	projectCurrentAgentFrame(t, store, projector, completed)
 
-	var toolID, rowCount int64
+	var toolID objectids.ObjectID
+	var rowCount int64
 	var output, parentName, parentCallID, thinking, modelName string
 	var attrs string
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT
-    max(trace.id) FILTER (WHERE trace.kind = 'tool_call'),
+    (array_agg(trace.id) FILTER (WHERE trace.kind = 'tool_call'))[1],
     count(*),
     max(trace.tool_output) FILTER (WHERE trace.kind = 'tool_call'),
     max(trace.parent_agent_name) FILTER (WHERE trace.kind = 'thinking_step'),
@@ -110,7 +111,7 @@ SELECT
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1`), responseID).Scan(
+WHERE message_group.id::text = $1`), responseID).Scan(
 		&toolID,
 		&rowCount,
 		&output,
@@ -126,7 +127,7 @@ WHERE message_group.uuid::text = $1`), responseID).Scan(
 		parentName != "child-agent" || parentCallID != "outer-call" ||
 		thinking != "private reasoning" || modelName != "model-1" ||
 		!containsAll(string(attrs), "parent_agent_path", "child-call") {
-		t.Fatalf("current agent trace projection changed: first=%d tool=%d rows=%d output=%q parent=%q call=%q thinking=%q model=%q attrs=%s",
+		t.Fatalf("current agent trace projection changed: first=%s tool=%s rows=%d output=%q parent=%q call=%q thinking=%q model=%q attrs=%s",
 			firstID, toolID, rowCount, output, parentName, parentCallID,
 			thinking, modelName, attrs)
 	}
@@ -134,7 +135,7 @@ WHERE message_group.uuid::text = $1`), responseID).Scan(
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT message_group.meta -> 'invoked_skills'
 FROM p_00000000000000000000000000000001.chat_message_group AS message_group
-WHERE message_group.uuid::text = $1`), responseID).Scan(&invokedSkills); err != nil {
+WHERE message_group.id::text = $1`), responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
 	if invokedSkills != `[{"name": "Repository review", "skill_id": "00000000-0000-0000-0000-000000000051", "icon_meta": {"name": "search"}}]` {
@@ -269,7 +270,7 @@ func admitPostgresAgentExecutionIn(
 	request := agentexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: "tenant-agent", ResourceProjectID: "00000000-0000-0000-0000-000000000001",
-			ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7",
+			ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey:  responseID,
 		CapabilityID:    executiondomain.AgentApplicationCapability,
@@ -300,17 +301,17 @@ func seedCurrentAgentResponseGroup(
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH conversation AS (
     INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-    VALUES ($1::uuid, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
+    VALUES ($1::uuid, 'trace', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
             '{"id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (
-    uuid, author_participant_id, conversation_id, meta, is_streaming, task_id
+    id, author_participant_id, conversation_id, meta, is_streaming, task_id
 , created_at)
 SELECT $2, participant.id, conversation.id,
        jsonb_build_object('execution_generation', $3::text), TRUE, $4, now() AT TIME ZONE 'UTC'

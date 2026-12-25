@@ -74,12 +74,12 @@ func TestGuardrailAuditEventNamesFieldsNotValues(t *testing.T) {
 	before := guardrailRow(true, "", "block")
 	after := guardrailRow(false, "", "flag")
 	after.Data["guardrail"].(map[string]any)["timeout_ms"] = 900.0
-	e, ok := guardrailAuditEvent(before, after, "user:7")
+	e, ok := guardrailAuditEvent(before, after, "user:00000000-0000-0000-0000-000000000007")
 	if !ok {
 		t.Fatal("no event")
 	}
 	if e.Type != securityaudit.TypeConfigChanged || e.Action != ActionGuardrailUpdated || e.ResourceType != "guardrail" ||
-		e.ResourceID != before.ID || e.PrincipalRef != "user:7" {
+		e.ResourceID != before.ID || e.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("event = %+v", e)
 	}
 	for _, want := range []string{"field:enabled", "field:data.guardrail.detectors", "field:data.guardrail.timeout_ms",
@@ -145,8 +145,8 @@ func TestGovernancePrincipal(t *testing.T) {
 		user *auth.User
 		want string
 	}{
-		{&auth.User{ID: "7", UserID: "7"}, "user:7"},
-		{&auth.User{ID: "x", UserID: "", TokenID: "41"}, "token:41"},
+		{&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}, "user:00000000-0000-0000-0000-000000000007"},
+		{&auth.User{ID: "x", UserID: "", TokenID: "00000000-0000-0000-0000-000000000041"}, "token:00000000-0000-0000-0000-000000000041"},
 		{&auth.User{ID: "svc"}, "unknown"},
 		{nil, "unknown"},
 	}

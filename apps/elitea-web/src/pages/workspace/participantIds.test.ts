@@ -11,7 +11,7 @@ const V2 = '00000002-0000-4000-8001-000000000000';
 // The conversation the server stores keeps its agents by GUID; the ids go out as the text they are.
 describe('the agent participants of a new conversation', () => {
   it('writes the agent, its project and its version as GUIDs', () => {
-    const [, agent] = agentParticipants(3, { projectId: P, applicationId: A5, applicationName: 'Coder', versionId: V9, agentType: 'openai' });
+    const [, agent] = agentParticipants('00000003-0000-4000-8001-000000000000', { projectId: P, applicationId: A5, applicationName: 'Coder', versionId: V9, agentType: 'openai' });
     expect(agent).toMatchObject({ entity_meta: { id: A5, project_id: P }, entity_settings: { version_id: V9 } });
   });
 

@@ -30,7 +30,7 @@ function createWrapper(client: TestSocketClient) {
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
     createConversation: vi.fn().mockResolvedValue({
-      data: { id: 99, uuid: 'uuid-99', participants: [{ id: '2', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
+      data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
     }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
@@ -135,7 +135,7 @@ describe('useApplicationChat', () => {
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
 
     act(() => {
-      result.current.onChangeParticipantSettings('2', { entity_settings: { llm_settings: { temperature: 0.9, model_name: 'gpt-4' } } });
+      result.current.onChangeParticipantSettings('00000002-0000-4000-8001-000000000000', { entity_settings: { llm_settings: { temperature: 0.9, model_name: 'gpt-4' } } });
     });
 
     expect(setFieldValue).toHaveBeenCalledWith('version_details.llm_settings.temperature', 0.9);
@@ -152,10 +152,10 @@ describe('useApplicationChat', () => {
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
 
     act(() => {
-      result.current.onChangeParticipantSettings('2', {});
+      result.current.onChangeParticipantSettings('00000002-0000-4000-8001-000000000000', {});
     });
     act(() => {
-      result.current.onChangeParticipantSettings('2', { entity_settings: {} });
+      result.current.onChangeParticipantSettings('00000002-0000-4000-8001-000000000000', { entity_settings: {} });
     });
 
     expect(setFieldValue).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe('useApplicationChat', () => {
       id: '00000099-0000-4000-8001-000000000000',
       uuid: 'uuid-99',
       chat_history: [],
-      participants: [{ id: '2', entityName: 'application' as const, entitySettings: { toolkitType: 'bar' } }],
+      participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application' as const, entitySettings: { toolkitType: 'bar' } }],
     };
     const { result, rerender } = renderHook((p: UseApplicationChatParams) => useApplicationChat(p), {
       wrapper: createWrapper(client),
@@ -243,7 +243,7 @@ describe('useApplicationChat', () => {
       id: '00000099-0000-4000-8001-000000000000',
       uuid: 'uuid-99',
       chat_history: [],
-      participants: [{ id: '2', entityName: 'application' as const, entitySettings: {} }],
+      participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application' as const, entitySettings: {} }],
     };
     const { result, rerender } = renderHook((p: UseApplicationChatParams) => useApplicationChat(p), {
       wrapper: createWrapper(client),

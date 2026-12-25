@@ -1173,9 +1173,9 @@
           "description": "The elevation. Present on every action except credential_issued, credential_revoked and local_admin_signin, and on credential_used when it started one."
         },
         "user_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The person elevated, or who signed in.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The person elevated, or who signed in, by GUID.",
           "x-personal": true
         },
         "level": {
@@ -1538,9 +1538,9 @@
           "description": "The agent or pipeline, when the run is one: its GUID, or the number of a step written before the switch."
         },
         "release_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The agent release the run executed (ADR-0040)."
+          "type": "string",
+          "format": "uuid",
+          "description": "The agent release the run executed (ADR-0040): its GUID."
         },
         "definition_digest": {
           "type": "string",

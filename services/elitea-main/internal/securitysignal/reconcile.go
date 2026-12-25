@@ -134,7 +134,7 @@ const (
 // ($3), with occurred_at in [$1, $2], with how many users and projects they
 // name and their time range.
 const reconcileRefusalGroupsSQL = `
-SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
+SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint,
        count(DISTINCT COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint, min(r.occurred_at), max(r.occurred_at)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
@@ -217,7 +217,7 @@ func applyRefusalGroups(rows []reconcileRow, groups map[string]refusalGroup) {
 	for n := range rows {
 		g := groups[rows[n].eventID]
 		if g.users > 1 {
-			rows[n].userID = 0
+			rows[n].userID = objectids.UserID{}
 		}
 		if g.projects > 1 {
 			rows[n].projectID = objectids.ProjectID{}
@@ -270,7 +270,7 @@ const (
 const (
 	reconcileVerdictQuery = `
 SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE 0 END,
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(v.execution_id, ''), v.route, v.stage, v.detector_type, v.outcome, v.labels
   FROM gateway.guardrail_verdicts v
  WHERE v.occurred_at >= $1 AND v.occurred_at < $2
@@ -284,7 +284,7 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0
  LIMIT $5`
 	reconcileRefusalQuery = `
 SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(r.execution_id, ''), r.route, r.error_code, COALESCE(r.duration_ms, 0)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
@@ -305,7 +305,7 @@ type reconcileRow struct {
 	at          time.Time
 	eventID     string
 	projectID   objectids.ProjectID
-	userID      int64
+	userID      objectids.UserID
 	executionID string
 	route       string
 	// A verdict row.
@@ -859,7 +859,7 @@ func baseWire(row reconcileRow) gatewayWire {
 	if row.projectID.Valid() {
 		w.ProjectID = row.projectID
 	}
-	if row.userID > 0 {
+	if row.userID.Valid() {
 		w.UserID = row.userID
 	}
 	return w

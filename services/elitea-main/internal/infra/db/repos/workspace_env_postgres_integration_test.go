@@ -74,7 +74,7 @@ func secretPresent(t *testing.T, reader *storage.PostgresSecretVaultLoader, name
 func TestPostgresWorkspaceEnvLifecycle(t *testing.T) {
 	h, _, reader := newEnvHarness(t)
 	ctx := context.Background()
-	const owner int64 = 5401
+	var owner = objectids.UserIDFromTestNumber(5401)
 	fixture := seedLocalWorkThread(t, h.pool, owner, "local_work")
 	thread := fixture.thread
 
@@ -187,7 +187,7 @@ WHERE conversation_uuid = $1::uuid`, thread.ConversationUUID); err != nil {
 func TestPostgresWorkspaceEnvErasedOnCancelAndEraseAndReplacedOrCleared(t *testing.T) {
 	h, _, reader := newEnvHarness(t)
 	ctx := context.Background()
-	const owner int64 = 5411
+	var owner = objectids.UserIDFromTestNumber(5411)
 	thread := seedLocalWorkThread(t, h.pool, owner, "local_work").thread
 	send := beginRequest(thread, owner)
 	send.Env = map[string]string{"DATABASE_URL": harvestedValue}
@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)
 		t.Fatal(err)
 	}
 	h, _, reader := newEnvHarnessOn(t, pool)
-	const owner int64 = 5421
+	var owner = objectids.UserIDFromTestNumber(5421)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	send := beginRequest(thread, owner)
 	send.Env = map[string]string{"DATABASE_URL": harvestedValue}

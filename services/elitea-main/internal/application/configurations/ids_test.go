@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestConfigurationIDsBoundsAndEmptySemantics(t *testing.T) {
@@ -13,19 +15,21 @@ func TestConfigurationIDsBoundsAndEmptySemantics(t *testing.T) {
 			t.Fatalf("empty %q: %v %v", raw, ids, err)
 		}
 	}
-	ids, err := ParseCurrentConfigurationIDs("2, 1,2,2147483647")
-	if err != nil || !reflect.DeepEqual(ids, []int32{2, 1, 2147483647}) {
+	one, two, three := objectids.ConfigurationIDFromTestNumber(1), objectids.ConfigurationIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(3)
+	ids, err := ParseCurrentConfigurationIDs(two.String() + ", " + one.String() + "," + two.String() + "," + three.String())
+	if err != nil || !reflect.DeepEqual(ids, []objectids.ConfigurationID{two, one, three}) {
 		t.Fatalf("IDs: %v %v", ids, err)
 	}
-	for _, raw := range []string{"0", "-1", "+1", "1.1", "1,", "1,no", "2147483648", strings.Repeat("1,", 100) + "1"} {
+	for _, raw := range []string{"0", "1", "-1", one.String() + ",", one.String() + ",7", strings.ToUpper("0000000a-0000-4000-8000-00000000000b"),
+		objectids.ConfigurationID{}.String(), strings.Repeat(one.String()+",", 100) + one.String()} {
 		if _, err := ParseCurrentConfigurationIDs(raw); err == nil {
 			t.Fatalf("accepted %q", raw)
 		}
 	}
-	if _, err := ParseCurrentConfigurationIDs(strings.Repeat("1,", 99) + "1"); err != nil {
+	if _, err := ParseCurrentConfigurationIDs(strings.Repeat(one.String()+",", 99) + one.String()); err != nil {
 		t.Fatal(err)
 	}
-	for _, ids := range [][]int32{{0}, {-1}, make([]int32, 101)} {
+	for _, ids := range [][]objectids.ConfigurationID{{{}}, {one, {}}, make([]objectids.ConfigurationID, 101)} {
 		if _, err := NormalizeCurrentConfigurationIDs(ids); err == nil {
 			t.Fatalf("accepted %v", ids)
 		}

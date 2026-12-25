@@ -89,14 +89,6 @@ export function objectIdText(text: string): string | undefined {
   return parseObjectId(text.trim()) ?? undefined;
 }
 
-/** A user id as typed: a positive whole number, or `undefined`. */
-export function positiveId(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  const value = Number(trimmed);
-  return Number.isSafeInteger(value) ? value : undefined;
-}
-
 /** Scopes typed one per line (spaces and commas separate too), without repeats. */
 export function scopeList(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).filter((entry) => entry !== ''))];

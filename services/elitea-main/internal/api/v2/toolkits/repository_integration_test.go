@@ -18,13 +18,14 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
@@ -39,7 +40,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		"description": "the repository lifecycle fixture",
 		"settings":    map[string]any{"selected_tools": []any{}},
 		"meta":        map[string]any{"origin": "test"},
-		"_author_id":  "7",
+		"_author_id":  "00000000-0000-0000-0000-000000000007",
 	})
 	if err != nil {
 		t.Fatalf("CreateToolkit: %v", err)
@@ -415,7 +416,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		stamp := instanceSeedCreatedAt(base, i)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, owner_id, author_id, meta, created_at)
-			VALUES ($6, $1, $2, NULLIF($3, ''), $7, 1, $4::jsonb, $5)`,
+			VALUES ($6, $1, $2, NULLIF($3, ''), $7, '00000000-0000-0000-0000-000000000001', $4::jsonb, $5)`,
 			seed.name, seed.typ, seed.desc, meta, stamp, id, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed %q: %v", seed.name, err)
 		}
@@ -573,7 +574,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		newID := objectids.ToolkitIDFromTestNumber(1000)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at)
-			VALUES ($2, 'zzzz-just-created', 'github', $3, 1, '{}'::jsonb, $1)`,
+			VALUES ($2, 'zzzz-just-created', 'github', $3, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, $1)`,
 			base.Add(time.Hour), newID, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed the new toolkit: %v", err)
 		}
@@ -611,7 +612,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		}
 		// The oldest MCP and an old plain toolkit: by age alone neither is first.
 		pinnedMCP, pinnedTool := idOf("Quartz-Cap"), idOf("plain-name")
-		const pinner, other = int64(7), int64(8)
+		pinner, other := objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.project_entity_pins (user_id, entity_kind, entity_id)
 			VALUES ($1, 'mcp', $2::uuid), ($1, 'toolkit', $3::uuid)`, pinner, pinnedMCP, pinnedTool); err != nil {

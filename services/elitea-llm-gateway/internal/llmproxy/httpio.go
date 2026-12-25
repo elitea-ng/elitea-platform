@@ -146,6 +146,13 @@ func setRefusalCode(w http.ResponseWriter, code string) {
 	}
 }
 
+// writeUserUnreadableRefusal answers a request whose identity verifies and
+// whose user id is not the GUID of a user. The body holds no header value.
+func writeUserUnreadableRefusal(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "permission_error", "the user id of this request cannot be read",
+		gatewaycodes.CodeUserIDUnreadable)
+}
+
 // writeIdentityRefusal answers a request whose identity signature did not
 // verify: 403 permission_error, the body unchanged, and the refusal counted
 // as identity_refused.

@@ -41,7 +41,7 @@ func TestNodeRecoveryActualMainRuntimeGeneratorPassesRequestStateAndOperatorServ
 		if err != nil {
 			t.Fatal(err)
 		}
-		selector := app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}
+		selector := app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "10000000-0000-4000-8000-000000000043"}
 		state, err := service.Read(t.Context(), selector)
 		if err != nil || state.ExecutionID != execution {
 			t.Fatal(state, err)

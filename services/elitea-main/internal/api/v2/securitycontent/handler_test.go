@@ -23,7 +23,7 @@ type fakeStore struct {
 	err     error
 	set     bool
 	enabled bool
-	actor   int64
+	actor   objectids.UserID
 	project objectids.ProjectID
 }
 
@@ -32,7 +32,7 @@ func (f *fakeStore) Read(_ context.Context, id objectids.ProjectID) (signalconfi
 	return signalconfig.ProjectContent{ExcerptEnabled: true, ExcerptAvailable: false}, f.err
 }
 
-func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor int64, enabled bool) (signalconfig.ProjectContent, error) {
+func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor objectids.UserID, enabled bool) (signalconfig.ProjectContent, error) {
 	f.project, f.actor, f.enabled, f.set = id, actor, enabled, true
 	return signalconfig.ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: true}, f.err
 }
@@ -51,7 +51,7 @@ func serveAs(h *Handler, user *auth.User, method, id, body string) *httptest.Res
 }
 
 func serve(h *Handler, method, id, body string) *httptest.ResponseRecorder {
-	return serveAs(h, &auth.User{ID: "41", UserID: "41"}, method, id, body)
+	return serveAs(h, &auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}, method, id, body)
 }
 
 func TestHandlerDecodesAndMapsErrors(t *testing.T) {
@@ -94,16 +94,16 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 // so a client does not take it for an expired session. Neither writes.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeStore{}
-	if got := serve(NewHandler(fake), http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != 41 || fake.project != p7 || !fake.enabled {
-		t.Fatalf("PUT = %d, actor %d project %s enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
+	if got := serve(NewHandler(fake), http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != objectids.UserIDFromTestNumber(41) || fake.project != p7 || !fake.enabled {
+		t.Fatalf("PUT = %d, actor %s project %s enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
 	}
 	for name, tc := range map[string]struct {
 		user *auth.User
 		want int
 	}{
-		"anonymous":       {nil, http.StatusUnauthorized},
-		"token":           {&auth.User{ID: "t", TokenID: "9", AuthType: "token"}, http.StatusForbidden},
-		"id out of int32": {&auth.User{ID: "4294967296", UserID: "4294967296"}, http.StatusForbidden},
+		"anonymous":     {nil, http.StatusUnauthorized},
+		"token":         {&auth.User{ID: "t", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"}, http.StatusForbidden},
+		"an old number": {&auth.User{ID: "41", UserID: "41"}, http.StatusForbidden},
 	} {
 		fake := &fakeStore{}
 		if got := serveAs(NewHandler(fake), tc.user, http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != tc.want || fake.set {

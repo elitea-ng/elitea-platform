@@ -53,7 +53,7 @@ func TestCurrentApplicationStartSendsTheTurnsAttachmentChunksConcatenatedInOrder
 
 func TestCurrentAdhocStartSendsTheTurnsAttachmentChunksConcatenatedInOrder(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved"}`),
 		Instructions:        "Project chat instructions",
 		Tools:               json.RawMessage(`[]`),

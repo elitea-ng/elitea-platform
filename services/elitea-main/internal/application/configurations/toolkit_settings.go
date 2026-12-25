@@ -97,7 +97,7 @@ type CurrentToolkitSchemaCatalog interface {
 	FindEffectiveToolkitSchema(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		string,
 	) (CurrentToolkitSchema, bool, error)
 }
@@ -109,7 +109,7 @@ type CurrentNestedToolkit struct {
 	ToolkitName string
 	Type        string
 	Settings    map[string]any
-	AuthorID    *int32
+	AuthorID    *objectids.UserID
 	CreatedAt   *string
 }
 
@@ -119,7 +119,7 @@ type CurrentNestedToolkitReader interface {
 	GetCurrentNestedToolkit(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		objectids.ToolkitID,
 	) (toolkit CurrentNestedToolkit, found bool, err error)
 }
@@ -140,7 +140,7 @@ type CurrentToolkitSettingsRequest struct {
 	ToolkitType string
 	Settings    map[string]any
 	ProjectID   objectids.ProjectID
-	UserID      int32
+	UserID      objectids.UserID
 	Mode        CurrentToolkitSettingsMode
 	// RefuseCredentialReference refuses a configuration reference that names
 	// a governed CredentialReference (the toolkit write path: only the
@@ -193,7 +193,7 @@ func (r *CurrentToolkitSettingsResolver) Resolve(
 	ctx context.Context,
 	request CurrentToolkitSettingsRequest,
 ) (map[string]any, error) {
-	if ctx == nil || !request.ProjectID.Valid() || request.UserID <= 0 ||
+	if ctx == nil || !request.ProjectID.Valid() || !request.UserID.Valid() ||
 		request.ToolkitType == "" || len(request.ToolkitType) > MaxCurrentToolkitSettingsIdentifier ||
 		strings.ContainsAny(request.ToolkitType, "\x00\r\n") || request.Settings == nil ||
 		(request.Mode != CurrentToolkitSettingsReferenceMode && request.Mode != CurrentToolkitSettingsClaimMode) {
@@ -1043,7 +1043,7 @@ func currentNestedToolkitValid(toolkit CurrentNestedToolkit, requestedID objecti
 		strings.ContainsAny(toolkit.ToolkitName, "\x00\r\n") {
 		return false
 	}
-	if toolkit.AuthorID != nil && *toolkit.AuthorID <= 0 {
+	if toolkit.AuthorID != nil && !toolkit.AuthorID.Valid() {
 		return false
 	}
 	return toolkit.CreatedAt == nil ||

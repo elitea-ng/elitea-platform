@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,12 +37,13 @@ type point struct {
 	ns      string
 	toolkit string // memory: the toolkit number of an old point
 	tkGUID  string // memory: the toolkit GUID of a copy
+	owner   string // memory: `project`, `user:<number>` before the move, `user:<guid>` in a copy
 	vector  []float32
 }
 
 // store follows the rules of the service (services/elitea-vector/src/guid_keys.rs
 // and service/guid_move.rs): a group is chosen by the project NUMBER, the source
-// and the old namespace; a toolkit index is stamped where it is; any other source
+// the old namespace and, for memory, the owner; a toolkit index is stamped where it is; any other source
 // is copied with its vector, and the old point stays.
 type store struct {
 	mu     sync.Mutex
@@ -103,38 +105,59 @@ func (s *store) ListOldKeyGroups(_ context.Context, in *vectorv1.ListOldKeyGroup
 	type key struct {
 		source vectorv1.Source
 		ns     string
+		owner  string
 	}
 	counts := map[key]uint64{}
 	for _, p := range s.points {
 		if p.number == in.GetProjectNumber() {
-			counts[key{p.source, p.ns}]++
+			counts[key{p.source, p.ns, p.owner}]++
 		}
 	}
 	var groups []*vectorv1.OldKeyGroup
 	for k, n := range counts {
-		groups = append(groups, &vectorv1.OldKeyGroup{Source: k.source, NamespaceId: k.ns, Points: n})
+		groups = append(groups, &vectorv1.OldKeyGroup{Source: k.source, NamespaceId: k.ns, Owner: k.owner, Points: n})
 	}
 	sort.Slice(groups, func(i, j int) bool {
-		return fmt.Sprint(groups[i].Source, groups[i].NamespaceId) < fmt.Sprint(groups[j].Source, groups[j].NamespaceId)
+		return fmt.Sprint(groups[i].Source, groups[i].NamespaceId, groups[i].Owner) < fmt.Sprint(groups[j].Source, groups[j].NamespaceId, groups[j].Owner)
 	})
 	return &vectorv1.ListOldKeyGroupsResponse{Groups: groups}, nil
 }
 
 func isOld(p *point, in *vectorv1.RewriteKeysRequest) bool {
 	g := in.GetGroup()
-	return p.number == in.GetProjectNumber() && p.source == g.GetSource() && p.ns == g.GetNamespaceId() &&
+	return p.number == in.GetProjectNumber() && p.source == g.GetSource() && p.ns == g.GetNamespaceId() && p.owner == g.GetOwner() &&
 		(in.GetToolkitNumber() == "" || p.toolkit == in.GetToolkitNumber())
+}
+
+// newOwner is the owner of the copies of a group, or an error like the service's
+// for an owner that was not mapped.
+func newOwner(in *vectorv1.RewriteKeysRequest) (string, error) {
+	owner, user := in.GetGroup().GetOwner(), in.GetUserGuid()
+	switch {
+	case in.GetGroup().GetSource() != sourceMemory && owner == "" && user == "":
+		return "", nil
+	case in.GetGroup().GetSource() == sourceMemory && owner == "project" && user == "":
+		return owner, nil
+	case in.GetGroup().GetSource() == sourceMemory && strings.HasPrefix(owner, "user:") && uuid.Validate(user) == nil:
+		return "user:" + user, nil
+	}
+	return "", status.Error(codes.InvalidArgument, "the owner was not mapped")
 }
 
 func isDone(p *point, in *vectorv1.RewriteKeysRequest) bool {
 	if in.GetNewNamespaceId() == "" { // a toolkit index, moved in place
 		return isOld(p, in) && p.guid == in.GetProjectGuid()
 	}
-	return p.guid == in.GetProjectGuid() && p.number == "" && p.source == in.GetGroup().GetSource() &&
+	owner, _ := newOwner(in)
+	return p.guid == in.GetProjectGuid() && p.number == "" && p.source == in.GetGroup().GetSource() && p.owner == owner &&
 		p.ns == in.GetNewNamespaceId() && (in.GetToolkitGuid() == "" || p.tkGUID == in.GetToolkitGuid())
 }
 
 func (s *store) RewriteKeys(_ context.Context, in *vectorv1.RewriteKeysRequest, _ ...grpc.CallOption) (*vectorv1.RewriteKeysResponse, error) {
+	owner, err := newOwner(in)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	if in.GetCheckOnly() {
 		s.checks++
@@ -188,7 +211,7 @@ func (s *store) RewriteKeys(_ context.Context, in *vectorv1.RewriteKeysRequest, 
 			continue
 		}
 		s.points = append(s.points, &point{id: copyID, guid: in.GetProjectGuid(), source: p.source,
-			ns: in.GetNewNamespaceId(), tkGUID: in.GetToolkitGuid(), vector: slices.Clone(p.vector)})
+			ns: in.GetNewNamespaceId(), tkGUID: in.GetToolkitGuid(), owner: owner, vector: slices.Clone(p.vector)})
 	}
 	if end < len(group) {
 		out.NextCursor = strconv.Itoa(end)
@@ -209,7 +232,7 @@ func (s *store) DropOldKeys(_ context.Context, in *vectorv1.DropOldKeysRequest, 
 	defer s.mu.Unlock()
 	g := in.GetGroup()
 	old := func(p *point) bool {
-		return p.number == in.GetProjectNumber() && p.source == g.GetSource() && p.ns == g.GetNamespaceId()
+		return p.number == in.GetProjectNumber() && p.source == g.GetSource() && p.ns == g.GetNamespaceId() && p.owner == g.GetOwner()
 	}
 	if g.GetSource() == vectorv1.Source_SOURCE_TOOLKIT_INDEX {
 		s.points = slices.DeleteFunc(s.points, func(p *point) bool { return old(p) && p.guid == "" })
@@ -259,6 +282,7 @@ func database(t *testing.T) *pgxpool.Pool {
 	_, err = pool.Exec(ctx, `CREATE SCHEMA centry; CREATE SCHEMA elitea_runtime;
 CREATE TABLE centry.project (id serial PRIMARY KEY, uuid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid());
 CREATE TABLE centry.project_deletions (project_id bigint PRIMARY KEY, completed_at timestamptz);
+CREATE TABLE public.auth_core__user (id integer PRIMARY KEY, uuid uuid NOT NULL UNIQUE);
 CREATE TABLE public.wikis (project_id integer NOT NULL, wiki_id text NOT NULL, PRIMARY KEY (project_id, wiki_id));`+string(migration))
 	require.NoError(t, err)
 	return pool
@@ -272,6 +296,8 @@ type world struct {
 	// the objects of project 7
 	toolkit11, toolkit12, agent21 string
 	index                         string
+	// the people with the numbers 5 and 6
+	user5, user6 string
 }
 
 // newWorld has projects 7 and 8. Project 7 has toolkits 11 (a memory toolkit with
@@ -283,7 +309,8 @@ func newWorld(t *testing.T) *world {
 	pool := database(t)
 	ctx := context.Background()
 	w := &world{pool: pool, guid: map[int64]string{}, store: &store{},
-		toolkit11: uuid.NewString(), toolkit12: uuid.NewString(), agent21: uuid.NewString(), index: uuid.NewString()}
+		toolkit11: uuid.NewString(), toolkit12: uuid.NewString(), agent21: uuid.NewString(), index: uuid.NewString(),
+		user5: uuid.NewString(), user6: uuid.NewString()}
 	for _, id := range []int64{7, 8} {
 		w.guid[id] = uuid.NewString()
 		_, err := pool.Exec(ctx, `INSERT INTO centry.project (id, uuid) VALUES ($1, $2)`, id, w.guid[id])
@@ -308,7 +335,9 @@ CREATE TABLE p_%d.applications (id integer PRIMARY KEY, uuid uuid NOT NULL);`, i
 		_, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.applications (id, uuid) VALUES (21, $1)`, row.project), row.uuid)
 		require.NoError(t, err)
 	}
-	_, err := pool.Exec(ctx, `INSERT INTO public.wikis (project_id, wiki_id) VALUES (7, 'octo-repo')`)
+	_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, uuid) VALUES (5, $1), (6, $2)`, w.user5, w.user6)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO public.wikis (project_id, wiki_id) VALUES (7, 'octo-repo')`)
 	require.NoError(t, err)
 	w.job = New(pool, w.store, slog.New(slog.DiscardHandler))
 	w.job.batch = 2 // several calls per group
@@ -331,8 +360,8 @@ func (w *world) seed(perGroup int) {
 		w.store.add(point{number: "7", source: sourceIndex, ns: w.index, vector: vector})
 		w.store.add(point{number: "7", source: sourceWiki, ns: legacyDeepWikiNamespace(7, "octo-repo"), vector: vector})
 		w.store.add(point{number: "7", source: sourceInventory, ns: legacyInventoryNamespace(7, 12), vector: vector})
-		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "team"), toolkit: "11", vector: vector})
-		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(12, "default"), toolkit: "12", vector: vector})
+		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "team"), toolkit: "11", owner: "user:5", vector: vector})
+		w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(12, "default"), toolkit: "12", owner: "project", vector: vector})
 		w.store.add(point{number: "7", source: sourceAgent, ns: legacyAgentMemoryNamespace(7, 21), vector: vector})
 		// Project 8 holds points of the same numbers: they repeat in every project.
 		w.store.add(point{number: "8", source: sourceInventory, ns: legacyInventoryNamespace(8, 12), vector: vector})
@@ -370,9 +399,10 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	status := w.status(t)
 	require.True(t, status.Equal, "%+v", status)
 	require.Zero(t, status.UnresolvedPoints)
-	// 8 groups, 5 points each: the toolkit index of project 7 is stamped in place,
-	// every other group is copied.
-	require.EqualValues(t, 40, status.Stamped)
+	// 6 groups, 5 points each: the toolkit index of project 7 is stamped in place,
+	// every other group is copied. The 2 groups of agent memory are not moved: the
+	// server embeds the entries again.
+	require.EqualValues(t, 30, status.Stamped)
 
 	after := w.store.snapshot()
 	for _, old := range before { // the old points are as they were, but the index
@@ -394,9 +424,7 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	for _, c := range copiesOf(after, p7, sourceInventory) {
 		require.Equal(t, inventoryNamespace(p7, w.toolkit12), c.ns)
 	}
-	for _, c := range copiesOf(after, p7, sourceAgent) {
-		require.Equal(t, agentMemoryNamespace(p7, w.agent21), c.ns)
-	}
+	require.Empty(t, copiesOf(after, p7, sourceAgent))
 	memory := copiesOf(after, p7, sourceMemory)
 	require.Len(t, memory, 10)
 	got := map[string]string{}
@@ -409,7 +437,7 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	}, got)
 	// Project 8's graph and agent memory moved under project 8, and to nothing of project 7.
 	require.Len(t, copiesOf(after, p8, sourceInventory), 5)
-	require.Len(t, copiesOf(after, p8, sourceAgent), 5)
+	require.Empty(t, copiesOf(after, p8, sourceAgent))
 	for _, c := range copiesOf(after, p8, sourceInventory) {
 		require.NotEqual(t, inventoryNamespace(p7, w.toolkit12), c.ns)
 	}
@@ -500,7 +528,7 @@ func TestAGroupOfAnObjectThatIsGoneIsNotMovedAndIsCounted(t *testing.T) {
 	w.seed(2)
 	w.store.add(point{number: "7", source: sourceInventory, ns: legacyInventoryNamespace(7, 99)})
 	w.store.add(point{number: "7", source: sourceWiki, ns: legacyDeepWikiNamespace(7, "deleted-wiki")})
-	w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "old-label"), toolkit: "11"})
+	w.store.add(point{number: "7", source: sourceMemory, ns: legacyMemoryNamespace(11, "old-label"), toolkit: "11", owner: "user:5"})
 	require.NoError(t, w.job.Pass(context.Background()))
 	status := w.status(t)
 	require.True(t, status.Equal)
@@ -552,7 +580,7 @@ func TestACutProjectListMovesEveryProject(t *testing.T) {
 	w.store.cut = true
 	require.NoError(t, w.job.Pass(context.Background()))
 	require.True(t, w.status(t).Equal)
-	require.NotEmpty(t, copiesOf(w.store.snapshot(), w.guid[8], sourceAgent))
+	require.NotEmpty(t, copiesOf(w.store.snapshot(), w.guid[8], sourceInventory))
 }
 
 func TestAProjectWithNoOldPointsCostsNoCall(t *testing.T) {
@@ -569,6 +597,80 @@ func TestCountPointsCountsTheOldPointsOfTheGivenProjects(t *testing.T) {
 	n, err := CountPoints(context.Background(), w.store, []int64{7, 8, 99})
 	require.NoError(t, err)
 	require.EqualValues(t, 6*3+2*3, n)
+}
+
+/* ── the owner of a memory ─────────────────────────────────────────────── */
+
+// memory adds one memory of toolkit 12 with the owner that the previous release
+// wrote.
+func (w *world) memory(id, owner string) {
+	w.store.add(point{id: id, number: "7", source: sourceMemory, ns: legacyMemoryNamespace(12, "default"), toolkit: "12", owner: owner})
+}
+
+// readBy is what a reader with this owner finds after the upgrade: the ids of the
+// old points whose copies it reads.
+func (w *world) readBy(owner string) []string {
+	namespace := memoryNamespaceNow(w.toolkit12, "default")
+	var ids []string
+	for _, c := range copiesOf(w.store.snapshot(), w.guid[7], sourceMemory) {
+		if c.ns == namespace && c.tkGUID == w.toolkit12 && c.owner == owner {
+			ids = append(ids, strings.TrimPrefix(c.id, "copy:"+namespace+":"))
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func TestAPersonFindsTheirPersonalMemoryAfterTheMoveAndNobodyElseDoes(t *testing.T) {
+	w := newWorld(t)
+	w.memory("a1", "user:5")
+	w.memory("a2", "user:5")
+	w.memory("b1", "user:6")
+	w.memory("shared", "project")
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.True(t, w.status(t).Equal)
+	require.Zero(t, w.status(t).UnresolvedPoints)
+	require.Equal(t, []string{"a1", "a2"}, w.readBy("user:"+w.user5))
+	require.Equal(t, []string{"b1"}, w.readBy("user:"+w.user6))
+	require.Equal(t, []string{"shared"}, w.readBy("project"))
+	require.Len(t, copiesOf(w.store.snapshot(), w.guid[7], sourceMemory), 4, "no copy has another owner")
+
+	// Running twice changes nothing.
+	writes, first := w.store.writes, w.store.snapshot()
+	require.NoError(t, w.job.PassWith(context.Background(), Options{Since: time.Now().Add(time.Hour)}))
+	require.Equal(t, writes, w.store.writes)
+	require.ElementsMatch(t, first, w.store.snapshot())
+
+	// The clean-up takes the old points of every owner and no copy.
+	w.mapTable(t)
+	require.NoError(t, NewCleaner(w.pool, w.store, nil).RemoveNumberKeys(context.Background()))
+	require.Len(t, w.store.snapshot(), 4)
+	require.Equal(t, []string{"a1", "a2"}, w.readBy("user:"+w.user5))
+}
+
+func TestAMemoryWhoseOwnerIsNobodyIsCountedAndNotMoved(t *testing.T) {
+	w := newWorld(t)
+	w.memory("a1", "user:5")
+	w.memory("gone", "user:404")
+	w.memory("none", "")
+	w.memory("unreadable", "user:five")
+	require.NoError(t, w.job.Pass(context.Background()))
+	status := w.status(t)
+	require.True(t, status.Equal)
+	require.EqualValues(t, 3, status.UnresolvedPoints)
+	copies := copiesOf(w.store.snapshot(), w.guid[7], sourceMemory)
+	require.Len(t, copies, 1)
+	require.Equal(t, "user:"+w.user5, copies[0].owner)
+}
+
+func TestPersonalMemoriesWithoutATableOfUsersAreAnError(t *testing.T) {
+	w := newWorld(t)
+	w.memory("a1", "user:5")
+	_, err := w.pool.Exec(context.Background(), `DROP TABLE public.auth_core__user`)
+	require.NoError(t, err)
+	require.ErrorIs(t, w.job.Pass(context.Background()), ErrNoUserTable)
+	require.Empty(t, copiesOf(w.store.snapshot(), w.guid[7], sourceMemory))
+	require.False(t, w.status(t).Equal)
 }
 
 /* ── the clean-up ──────────────────────────────────────────────────────── */
@@ -620,16 +722,18 @@ func TestTheCleanUpKeepsTheOldPointsOfASourceWithNoCopy(t *testing.T) {
 	w := newWorld(t)
 	w.seed(2)
 	w.mapTable(t)
-	// Nothing was moved: the old points are the only ones, and must stay.
+	// Nothing was moved: the old points are the only ones, and must stay. Only the
+	// memory of agents goes, because it is embedded again from its text.
 	err := NewCleaner(w.pool, w.store, nil).RemoveNumberKeys(context.Background())
 	require.ErrorIs(t, err, ErrKept)
 	old := 0
 	for _, p := range w.store.snapshot() {
+		require.NotEqual(t, sourceAgent, p.source)
 		if p.number != "" && p.source != sourceIndex {
 			old++
 		}
 	}
-	require.Equal(t, 14, old)
+	require.Equal(t, 10, old)
 }
 
 func TestTheCleanUpDeletesNothingWithoutTheMap(t *testing.T) {

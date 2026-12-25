@@ -31,7 +31,7 @@ func seedTaggedVersion(t *testing.T, pool *pgxpool.Pool, schema string, sibling 
 	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %[1]q.application_versions (id, application_id, name, status, author_id, agent_type, created_at)
-		SELECT gen_random_uuid(), application_id, $2, 'published', 7, agent_type, now() AT TIME ZONE 'UTC'
+		SELECT gen_random_uuid(), application_id, $2, 'published', '00000000-0000-0000-0000-000000000007', agent_type, now() AT TIME ZONE 'UTC'
 		FROM %[1]q.application_versions WHERE id = $1 RETURNING id`, schema), sibling, name).Scan(&versionID); err != nil {
 		t.Fatalf("seed version %s: %v", name, err)
 	}
@@ -221,7 +221,7 @@ func TestSuspendedOlderVersionIsRefusedAsTheNewestWouldBe(t *testing.T) {
 	if names := listToolNames(t, router, "/app/"+homeProject+"/mcp"); !contains(names, "Notes__latest") {
 		t.Fatalf("an unpublished tagged version is a tool as before: %v", names)
 	}
-	start := &fakeStart{err: fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: 6, Scope: safety.ScopeToolkitType, Key: "github"})}
+	start := &fakeStart{err: fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](6), Scope: safety.ScopeToolkitType, Key: "github"})}
 	for _, name := range []string{"Notes", "Notes__latest"} {
 		before := len(start.requests)
 		_, result := runOf(t, pool, "/app/"+homeProject+"/mcp", name, start)

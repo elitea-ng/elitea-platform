@@ -125,7 +125,7 @@ export interface CanvasEditorProps {
     readonly language: string;
     readonly isBlock: boolean;
     readonly canvasId?: string;
-    readonly messageItemId?: string | number;
+    readonly messageItemId?: string;
     readonly viewOnly?: boolean;
     readonly isCreatingCanvas?: boolean;
     readonly createCanvasError?: unknown;

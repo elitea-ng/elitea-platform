@@ -83,15 +83,15 @@ function serveTranscript(): void {
       // answer's question fell outside the page and must be dropped.
       message_groups: [
         {
-          id: 4,
-          reply_to_id: 3,
+          id: '00000004-0000-4000-8001-000000000000',
+          reply_to_id: '00000003-0000-4000-8001-000000000000',
           meta: { source: 'inventory', is_error: true },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The model refused.' } }],
         },
-        { id: 3, message_items: [{ item_type: 'text_message', item_details: { content: 'And approvals?' } }] },
+        { id: '00000003-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', item_details: { content: 'And approvals?' } }] },
         {
-          id: 2,
-          reply_to_id: 1,
+          id: '00000002-0000-4000-8001-000000000000',
+          reply_to_id: '00000001-0000-4000-8001-000000000000',
           meta: {
             source: 'inventory',
             result: {
@@ -107,7 +107,7 @@ function serveTranscript(): void {
           },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The refund service.' } }],
         },
-        { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
+        { id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
         {
           id: 0,
           reply_to_id: -1,
@@ -280,7 +280,7 @@ describe('useAskSessions', () => {
 
   it('does not adopt a stored conversation that has no key to continue it under', async () => {
     server.use(
-      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: 100, meta: {} }] })),
+      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: '00000100-0000-4000-8001-000000000000', meta: {} }] })),
     );
     serveTranscript();
     const { result } = render();

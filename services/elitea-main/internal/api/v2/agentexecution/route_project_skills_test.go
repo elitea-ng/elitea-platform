@@ -23,7 +23,7 @@ func withSkills(body, skills string) string {
 
 func permissionsOf(permissions ...string) auth.PermissionResolver {
 	return currentStartPermissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: permissions}, nil
 	})
 }
 

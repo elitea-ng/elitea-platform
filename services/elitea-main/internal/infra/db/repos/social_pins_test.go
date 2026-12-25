@@ -25,17 +25,17 @@ func TestSocialPinsValidateIdentityBeforeStorage(t *testing.T) {
 	}{
 		{"missing actor", auth.User{}, project, "conversation", entity, http.StatusForbidden},
 		{"invalid actor", auth.User{ID: "not-an-id"}, project, "conversation", entity, http.StatusForbidden},
-		{"actor overflow", auth.User{ID: "2147483648"}, project, "conversation", entity, http.StatusForbidden},
-		{"unowned token", auth.User{ID: "7", TokenID: "1"}, project, "conversation", entity, http.StatusForbidden},
+		{"number as actor", auth.User{ID: "7"}, project, "conversation", entity, http.StatusForbidden},
+		{"unowned token", auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000001"}, project, "conversation", entity, http.StatusForbidden},
 		// A project that is not a GUID answers as a project nobody is a member of.
-		{"number as project", auth.User{ID: "7"}, "1", "conversation", entity, http.StatusForbidden},
-		{"zero project", auth.User{ID: "7"}, "0", "conversation", entity, http.StatusForbidden},
-		{"nil GUID project", auth.User{ID: "7"}, "00000000-0000-0000-0000-000000000000", "conversation", entity, http.StatusForbidden},
-		{"upper case project", auth.User{ID: "7"}, strings.ToUpper("0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1501"), "conversation", entity, http.StatusForbidden},
-		{"unknown entity type", auth.User{ID: "7"}, project, "unknown", entity, http.StatusBadRequest},
+		{"number as project", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, "1", "conversation", entity, http.StatusForbidden},
+		{"zero project", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, "0", "conversation", entity, http.StatusForbidden},
+		{"nil GUID project", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, "00000000-0000-0000-0000-000000000000", "conversation", entity, http.StatusForbidden},
+		{"upper case project", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, strings.ToUpper("0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1501"), "conversation", entity, http.StatusForbidden},
+		{"unknown entity type", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, project, "unknown", entity, http.StatusBadRequest},
 		// An entity that is not a GUID passes validation like a GUID nobody has and meets the storage.
-		{"number as entity", auth.User{ID: "7"}, project, "conversation", "1", http.StatusServiceUnavailable},
-		{"valid unavailable storage", auth.User{ID: "7"}, project, "conversation", entity, http.StatusServiceUnavailable},
+		{"number as entity", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, project, "conversation", "1", http.StatusServiceUnavailable},
+		{"valid unavailable storage", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, project, "conversation", entity, http.StatusServiceUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := auth.ContextWithUser(context.Background(), test.user)
@@ -60,13 +60,13 @@ func TestSocialPinsValidateIdentityBeforeStorage(t *testing.T) {
 }
 
 func TestSocialPinUsesTokenOwnerAndCurrentEntityTypes(t *testing.T) {
-	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "8", TokenID: "1"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000008", TokenID: "00000000-0000-0000-0000-000000000001"})
 	wantProject := objectids.ProjectIDFromTestNumber(1)
 	wantEntity := objectids.FromTestNumber[objectids.ObjectID](2)
 	for _, entity := range []string{"prompt", "collection", "datasource", "application", "toolkit", "configuration", "conversation", "skill", "agent", "pipeline", "mcp"} {
 		project, id, actor, err := validateSocialPin(ctx, wantProject.String(), entity, wantEntity.String())
-		if err != nil || project != wantProject || id != wantEntity || actor != 8 {
-			t.Fatalf("entity %s: project=%s id=%s actor=%d error=%v", entity, project, id, actor, err)
+		if err != nil || project != wantProject || id != wantEntity || actor != objectids.UserIDFromTestNumber(8) {
+			t.Fatalf("entity %s: project=%s id=%s actor=%s error=%v", entity, project, id, actor, err)
 		}
 	}
 	// A text that is not a GUID reads as the zero id, which no row carries.

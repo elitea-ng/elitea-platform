@@ -182,7 +182,7 @@ test('an agent variable is substituted into the instructions the model receives'
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation to attach to').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });

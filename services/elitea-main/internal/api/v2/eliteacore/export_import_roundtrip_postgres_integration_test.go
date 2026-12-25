@@ -22,7 +22,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -492,7 +491,7 @@ VALUES ($1, $2, 'application', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`,
 	roundTripExec(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ($1, 'first', 'value', now() AT TIME ZONE 'UTC')`, seed.versionID)
-	var tagID int
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ('seeded tag', '{}'::jsonb) RETURNING id`).Scan(&tagID); err != nil {
 		t.Fatalf("seed tag: %v", err)
@@ -523,7 +522,7 @@ func exportRoundTrip(t *testing.T, handler *eliteacore.Handler, applicationID ob
 	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%s", applicationID)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: strconv.Itoa(importLinkPrincipal)}))
+		auth.User{ID: importLinkPrincipal.String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 

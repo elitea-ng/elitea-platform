@@ -85,7 +85,7 @@ func (s AgentExecutionTerminalState) Validate() error {
 // AgentExecutionAttachmentContent is ONE `chat_messages_attachment` row's
 // enriched content, as the worker reported it (#607).
 //
-// ItemID is the `chat_message_items.uuid` the admission scaffold stamped into
+// ItemID is the `chat_message_items.id` the admission scaffold stamped into
 // the chunk's `elitea_attachment` marker
 // (application/agentexecution/attachments.go, attachmentContentScaffold), NOT
 // the (bucket, name) pair. The proto records why: the same file attached twice

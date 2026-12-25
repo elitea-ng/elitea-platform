@@ -5,12 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -49,7 +50,7 @@ func TestGetProjectRequiresAuthenticatedOwningUser(t *testing.T) {
 	for name, user := range map[string]*auth.User{
 		"missing principal":         nil,
 		"non-numeric principal":     {ID: "not-a-user"},
-		"token without owning user": {ID: "17", TokenID: "17", AuthType: "token"},
+		"token without owning user": {ID: objectids.TokenIDFromTestNumber(17).String(), TokenID: objectids.TokenIDFromTestNumber(17).String(), AuthType: "token"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil)
@@ -71,7 +72,7 @@ func TestGetProjectReportsMissingRepositoryAsUnavailable(t *testing.T) {
 	router := setupProjectRouter(nil)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -83,13 +84,14 @@ func TestGetProjectReportsMissingRepositoryAsUnavailable(t *testing.T) {
 }
 
 func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
-	groupID := int32(8)
+	groupID := objectids.GroupIDFromTestNumber(8)
+	userID := objectids.UserIDFromTestNumber(7)
 	groupName := "delivery"
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
 		want := sqlcgen.ListCurrentUserProjectsParams{
 			CheckPublicRole: true,
 			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
-			UserID:          7,
+			UserID:          &userID,
 		}
 		if !reflect.DeepEqual(params, want) {
 			t.Fatalf("params = %+v, want %+v", params, want)
@@ -98,7 +100,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 				Name:           "promptlib_public",
-				OwnerID:        1,
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(1)),
 				Plugins:        []string{"configuration", "models"},
 				KeycloakGroups: []byte(`{"platform":"public"}`),
 				CreateSuccess:  true,
@@ -108,7 +110,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 				Name:           "promptlib_public",
-				OwnerID:        1,
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(1)),
 				Plugins:        []string{"configuration", "models"},
 				KeycloakGroups: []byte(`{"platform":"public"}`),
 				CreateSuccess:  true,
@@ -117,8 +119,8 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			},
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(2)),
-				Name:           "project_user_7",
-				OwnerID:        7,
+				Name:           "project_user_00000000-0000-0000-0000-000000000007",
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(7)),
 				Plugins:        nil,
 				KeycloakGroups: []byte(`{}`),
 				CreateSuccess:  true,
@@ -129,7 +131,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=true", nil),
-		auth.User{ID: "7", UserID: "7", AuthType: "user"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -141,7 +143,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); contentType != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", contentType)
 	}
-	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_7","owner_id":7,"plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
+	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
 	if got := strings.TrimSpace(recorder.Body.String()); got != want {
 		t.Fatalf("body = %s\nwant = %s", got, want)
 	}
@@ -154,7 +156,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 
 func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
-		if !params.CheckPublicRole || params.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || params.UserID != 7 ||
+		if !params.CheckPublicRole || params.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || params.UserID == nil || *params.UserID != objectids.UserIDFromTestNumber(7) ||
 			params.Search == nil || *params.Search != "Private" ||
 			params.Offset == nil || *params.Offset != 2 ||
 			params.Limit == nil || *params.Limit != 5 {
@@ -165,7 +167,7 @@ func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=false&search=Private&offset=2&limit=5", nil),
-		auth.User{ID: "19", UserID: "7", TokenID: "19", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(19).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(19).String(), AuthType: "token"},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -183,7 +185,7 @@ func TestGetProjectDoesNotFabricateFallbackOnQueryFailure(t *testing.T) {
 	router := setupProjectRouter(store)
 	request := withUser(
 		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -209,7 +211,7 @@ func TestGetProjectRejectsUnusableNumericParametersBeforeQuery(t *testing.T) {
 		"/projects/project/default/00000000-0000-0000-0000-000000000001?offset=2147483648",
 	} {
 		t.Run(path, func(t *testing.T) {
-			request := withUser(httptest.NewRequest(http.MethodGet, path, nil), auth.User{ID: "7", UserID: "7"})
+			request := withUser(httptest.NewRequest(http.MethodGet, path, nil), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 			recorder := httptest.NewRecorder()
 
 			router.ServeHTTP(recorder, request)
@@ -236,7 +238,7 @@ func TestGetProjectTreatsANonGUIDPublicProjectLikeAnUnknownOne(t *testing.T) {
 		objectids.ProjectIDFromTestNumber(404).String(),
 	} {
 		request := withUser(httptest.NewRequest(http.MethodGet, "/projects/project/default/"+value, nil),
-			auth.User{ID: "7", UserID: "7"})
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != `[]` {
@@ -300,7 +302,7 @@ func TestGroupWritesAreGated(t *testing.T) {
 		t.Run("no resolver "+write.method+" "+write.path, func(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(write.method, write.path, body()),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()
@@ -359,7 +361,7 @@ func TestQuotaRoutesAreGated(t *testing.T) {
 		t.Run("no resolver "+route.method+" "+route.path, func(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(route.method, route.path, body()),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()

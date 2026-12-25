@@ -174,8 +174,8 @@ describe('the action row sits under the latest answer only', () => {
     ...conversationDetail13,
     message_count: 4,
     message_groups: [
-      { ...answer, id: 8, reply_to_id: 7, content: 'A newer answer', uuid: '0661c34b-1930-5cfe-9dca-c204d0ed0048', created_at: '2026-10-06 21:00:02.000000', message_items: [{ ...answer.message_items[0], id: 9, item_details: { content: 'A newer answer' } }] },
-      { ...question, id: 7, content: 'And again', uuid: '36f70ef8-6009-411e-b4e3-ad99917eb648', created_at: '2026-10-06 21:00:01.000000', message_items: [{ ...question.message_items[0], id: 8, item_details: { content: 'And again' } }] },
+      { ...answer, id: gid(8), reply_to_id: gid(7), content: 'A newer answer', uuid: '0661c34b-1930-5cfe-9dca-c204d0ed0048', created_at: '2026-10-06 21:00:02.000000', message_items: [{ ...answer.message_items[0], id: gid(9), item_details: { content: 'A newer answer' } }] },
+      { ...question, id: gid(7), content: 'And again', uuid: '36f70ef8-6009-411e-b4e3-ad99917eb648', created_at: '2026-10-06 21:00:01.000000', message_items: [{ ...question.message_items[0], id: gid(8), item_details: { content: 'And again' } }] },
       answer,
       question,
     ],

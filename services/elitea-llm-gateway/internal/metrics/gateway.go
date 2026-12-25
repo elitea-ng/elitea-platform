@@ -58,6 +58,7 @@ var refusalByCode = map[string]string{
 	gatewaycodes.CodeLoopBreaker:       "loop_breaker",
 	gatewaycodes.CodeCircularRouting:   "loop_breaker",
 	RefusalCodeIdentitySignature:       "identity_refused",
+	gatewaycodes.CodeUserIDUnreadable:  "identity_refused",
 }
 
 // RefusalCodeIdentitySignature is the refusal code a handler names when the

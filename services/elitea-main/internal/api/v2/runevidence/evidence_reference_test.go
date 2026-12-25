@@ -140,7 +140,7 @@ func post(t *testing.T, pattern, target string, handler http.HandlerFunc, body s
 	router := chi.NewRouter()
 	router.Post(pattern, handler)
 	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "8", UserID: "8"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -182,7 +182,7 @@ func TestProjectReferenceResolvesAndAudits(t *testing.T) {
 	if got.SignalEventID != store.signals[41].EventID {
 		t.Fatalf("the answer names signal %q", got.SignalEventID)
 	}
-	if len(store.reads) != 1 || store.reads[0].Central || store.reads[0].SignalID != 41 || store.reads[0].UserID != 8 {
+	if len(store.reads) != 1 || store.reads[0].Central || store.reads[0].SignalEventID != "0193a000-0000-7000-8000-000000000041" || store.reads[0].UserID != (objectids.UserIDFromTestNumber(8)) {
 		t.Fatalf("audit %+v", store.reads)
 	}
 	if len(order) != 1 || order[0] != "audit" {

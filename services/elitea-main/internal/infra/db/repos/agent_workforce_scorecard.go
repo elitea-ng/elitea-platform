@@ -217,7 +217,7 @@ func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectid
 SELECT (participant.entity_meta ->> 'id')::uuid,
        count(*) FILTER (WHERE feedback.rating = 1), count(*) FILTER (WHERE feedback.rating = -1)
 FROM %[1]s.chat_message_feedback AS feedback
-JOIN %[1]s.chat_message_group AS message ON message.uuid = feedback.message_group_uuid
+JOIN %[1]s.chat_message_group AS message ON message.id = feedback.message_group_uuid
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = message.author_participant_id AND participant.entity_name = 'application'
 WHERE participant.entity_meta ->> 'id' = ANY($1::text[])

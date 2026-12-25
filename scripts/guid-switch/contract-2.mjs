@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Client contract 2.0 (ADR-0068, story #4473): every id of a project, chat,
-// agent, toolkit, skill, agent team or version in services/elitea-main/api/
-// openapi/v2.yaml becomes a string with format uuid.
+// Client contract 2.0 (ADR-0068, stories #4473 and #4684): every id of an object
+// in services/elitea-main/api/openapi/v2.yaml becomes a string with format uuid.
 //
-// The result is a function of the spec on main and of the rules in
-// contract-2.rules.json, so it can be redone when main changes v2.yaml:
+// The result is a function of the spec on main and of two sets of rules, so it
+// can be redone when main changes v2.yaml: contract-2.rules.json (projects,
+// chats, agents, toolkits, skills, teams and versions) and, laid over it,
+// contract-2.second.rules.json (users, messages and every other object):
 //
 //   node scripts/guid-switch/contract-2.mjs             rewrite v2.yaml
 //   node scripts/guid-switch/contract-2.mjs --check     fail if a rewrite would change it
@@ -23,6 +24,8 @@
 //   names     exact names (after camelCase to snake_case) and their plural;
 //   patterns  regular expressions on the name, first match wins;
 //   stay      names and patterns that keep their number;
+//   collect   names that do not end in `id` and hold ids in some places (`from`,
+//             `targets`); a context or a name rule says where;
 //   textFixes exact text of the result that a type rule cannot say (a field that
 //             holds a number or a GUID, a description, one example). `from` must
 //             occur once, or `to` must already be there; `{{guid:kind:n}}` in `to`
@@ -43,6 +46,9 @@ const { isMap, isScalar, isSeq } = YAML;
 
 export const SPEC_PATH = path.resolve(HERE, '../../services/elitea-main/api/openapi/v2.yaml');
 export const RULES_PATH = path.join(HERE, 'contract-2.rules.json');
+// The second set: users, roles, messages, participants, configurations, releases, listings,
+// notifications, folders and the long tail (epic #4672).
+export const SECOND_RULES_PATH = path.join(HERE, 'contract-2.second.rules.json');
 export const CONTRACT_VERSION = '2.0';
 
 // Keywords of a number or of a digit string: wrong for a uuid string.
@@ -52,9 +58,10 @@ const NUMERIC_KEYWORDS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMa
 // Names and rules
 // ---------------------------------------------------------------------------
 
-/** snake turns projectID, conversationUUID and app-id into project_id, ... */
+/** snake turns projectID, conversationUUID, app-id and id[] into project_id, ... and id */
 export function snake(name) {
   return name
+    .replace(/\[\]$/, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/[-\s]/g, '_')
@@ -68,13 +75,17 @@ export function isIdName(name) {
   return ID_LIKE.test(snake(name));
 }
 
+// The person who did something: created_by, approved_by. As a string it can be another thing
+// (sort_by), so only an integer, or a name with a rule, counts.
+const PERSON_LIKE = /_by$/;
+
 /** singular: project_ids -> project_id, ids -> id. */
 function singular(name) {
   return name.endsWith('_ids') ? name.slice(0, -1) : name === 'ids' ? 'id' : name;
 }
 
-export function loadRules(file = RULES_PATH) {
-  const rules = JSON.parse(readFileSync(file, 'utf8'));
+export function loadRules(file = RULES_PATH, { second = true } = {}) {
+  const rules = second ? mergeSecond(JSON.parse(readFileSync(file, 'utf8')), readSecond()) : JSON.parse(readFileSync(file, 'utf8'));
   return {
     contexts: (rules.contexts ?? []).map((rule) => ({ ...rule, regex: new RegExp(rule.pointer) })),
     ids: rules.ids ?? {},
@@ -82,7 +93,34 @@ export function loadRules(file = RULES_PATH) {
     patterns: (rules.patterns ?? []).map((rule) => ({ ...rule, regex: new RegExp(rule.match) })),
     stay: new Set(rules.stay?.names ?? []),
     stayPatterns: (rules.stay?.patterns ?? []).map((pattern) => new RegExp(pattern)),
+    collect: new Set(rules.collect ?? []),
     textFixes: rules.textFixes ?? [],
+  };
+}
+
+const readSecond = () => JSON.parse(readFileSync(SECOND_RULES_PATH, 'utf8'));
+
+/**
+ * mergeSecond lays the second rule set over the first. What it says wins: its contexts and
+ * patterns are read first, its names and ids replace the line of the first set, and what it lists
+ * under `unstay` is taken out of the names and patterns that keep a number. The first set is not
+ * changed.
+ */
+export function mergeSecond(first, second) {
+  const unstayNames = new Set(second.unstay?.names ?? []);
+  const unstayPatterns = new Set(second.unstay?.patterns ?? []);
+  return {
+    ...first,
+    contexts: [...(second.contexts ?? []), ...(first.contexts ?? [])],
+    ids: { ...(first.ids ?? {}), ...(second.ids ?? {}) },
+    names: { ...(first.names ?? {}), ...(second.names ?? {}) },
+    patterns: [...(second.patterns ?? []), ...(first.patterns ?? [])],
+    stay: {
+      names: [...(first.stay?.names ?? []).filter((name) => !unstayNames.has(name)), ...(second.stay?.names ?? [])],
+      patterns: [...(first.stay?.patterns ?? []).filter((pattern) => !unstayPatterns.has(pattern)), ...(second.stay?.patterns ?? [])],
+    },
+    collect: [...(first.collect ?? []), ...(second.collect ?? [])],
+    textFixes: [...(first.textFixes ?? []), ...(second.textFixes ?? [])],
   };
 }
 
@@ -120,8 +158,14 @@ export function classify(rules, { name, pointer }) {
 // The example values
 // ---------------------------------------------------------------------------
 
+// The kinds of the second set have readable example ids: the kind in the first three of the last
+// twelve digits, the number in the other nine (user 9 is 00000000-0000-4000-8000-001000000009).
+const EXAMPLE_KINDS = ['user', 'role', 'message', 'participant', 'configuration', 'release', 'listing', 'notification', 'folder', 'object'];
+
 /** guidFor maps (kind, number) to the same GUID every time. Version 4 in form. */
 export function guidFor(kind, value) {
+  const readable = EXAMPLE_KINDS.indexOf(kind) + 1;
+  if (readable > 0) return `00000000-0000-4000-8000-${String(readable).padStart(3, '0')}${String(value).padStart(9, '0')}`;
   const hex = createHash('sha256').update(`${kind}:${value}`).digest('hex').slice(0, 32).split('');
   hex[12] = '4';
   hex[16] = '89ab'[Number.parseInt(hex[16], 16) % 4];
@@ -150,7 +194,7 @@ function typeOf(schema) {
   const type = scalarOf(schema, 'type');
   if (type === 'array') {
     const items = getValue(schema, 'items');
-    return items && isMap(items) ? `array<${scalarOf(items, 'type') ?? (getPair(items, '$ref') ? 'ref' : '?')}>` : 'array<?>';
+    return items && isMap(items) ? `array<${typeOf(items)}>` : 'array<?>';
   }
   if (type) return type;
   const branches = getValue(schema, 'oneOf');
@@ -167,24 +211,26 @@ const elementOf = (schema) => (scalarOf(schema, 'type') === 'array' && isMap(get
 
 /**
  * collect finds every id candidate: a property or a parameter whose name says
- * it is an identifier. Returns [{ name, pointer, schema, parameter }].
+ * it is an identifier or a person, or is one of the `extra` names. Returns
+ * [{ name, pointer, schema, parameter }].
  */
-export function collect(document) {
+export function collect(document, extra = new Set()) {
   const found = [];
+  const wanted = (name) => isIdName(name) || PERSON_LIKE.test(snake(name)) || extra.has(snake(name));
   const walk = (node, trail) => {
     if (isMap(node)) {
       const name = scalarOf(node, 'name');
       const where = scalarOf(node, 'in');
       const schema = getValue(node, 'schema');
       if (typeof name === 'string' && typeof where === 'string' && isMap(schema) && !getPair(node, 'properties')) {
-        if (isIdName(name)) found.push({ name, pointer: pointerOf([...trail, 'schema']), schema, parameter: true, where });
+        if (wanted(name)) found.push({ name, pointer: pointerOf([...trail, 'schema']), schema, parameter: true, where });
       }
       for (const pair of node.items) {
         const key = pair.key?.value;
         if (key === 'properties' && isMap(pair.value)) {
           for (const property of pair.value.items) {
             const propertyName = String(property.key.value);
-            if (isMap(property.value) && isIdName(propertyName)) {
+            if (isMap(property.value) && wanted(propertyName)) {
               found.push({ name: propertyName, pointer: pointerOf([...trail, 'properties', propertyName]), schema: property.value, parameter: false });
             }
           }
@@ -281,8 +327,23 @@ function resolver(document) {
   };
 }
 
-/** propertiesOf merges `properties` over allOf, oneOf and anyOf. */
-function propertiesOf(schema, resolve, seen = new Set()) {
+/**
+ * fits: whether an example can be of this branch of a oneOf. A branch whose own `enum` (its `kind`,
+ * say) does not list the example's value is another kind of object.
+ */
+function fits(value, branch, resolve) {
+  const node = resolve(branch);
+  if (!isMap(value) || !isMap(node)) return true;
+  for (const [name, property] of propertiesOf(node, resolve)) {
+    const allowed = isMap(property) ? getValue(property, 'enum') : undefined;
+    const own = scalarOf(value, name);
+    if (own !== undefined && isSeq(allowed) && !allowed.items.some((item) => isScalar(item) && item.value === own)) return false;
+  }
+  return true;
+}
+
+/** propertiesOf merges `properties` over allOf, oneOf and anyOf; `value` leaves out the branches it is not of. */
+function propertiesOf(schema, resolve, seen = new Set(), value = undefined) {
   const out = new Map();
   const node = resolve(schema);
   if (!isMap(node) || seen.has(node)) return out;
@@ -293,7 +354,8 @@ function propertiesOf(schema, resolve, seen = new Set()) {
     const list = getValue(node, combinator);
     if (isSeq(list)) {
       for (const branch of list.items) {
-        for (const [key, value] of propertiesOf(branch, resolve, seen)) if (!out.has(key)) out.set(key, value);
+        if (value && combinator !== 'allOf' && !fits(value, branch, resolve)) continue;
+        for (const [key, property] of propertiesOf(branch, resolve, seen, value)) if (!out.has(key)) out.set(key, property);
       }
     }
   }
@@ -304,8 +366,14 @@ function followExample(value, schema, ctx, depth = 0) {
   if (!value || !schema || depth > 12) return;
   const resolved = ctx.resolve(schema);
   if (!isMap(resolved)) return;
+  const whole = depth === 0 ? ctx.converted.get(schema) : undefined;
+  if (whole) {
+    // The example of a parameter that is an id, or a list of ids.
+    convertValue(value, whole, ctx, ctx.where);
+    return;
+  }
   if (isMap(value)) {
-    const properties = propertiesOf(resolved, ctx.resolve);
+    const properties = propertiesOf(resolved, ctx.resolve, new Set(), value);
     const additional = getValue(resolved, 'additionalProperties');
     for (const pair of value.items) {
       const key = String(pair.key.value);
@@ -416,10 +484,11 @@ export function transform(source, rules) {
   const converted = new Map();
   const edits = [];
 
-  for (const candidate of collect(document)) {
+  for (const candidate of collect(document, rules.collect)) {
     const type = typeOf(candidate.schema);
     const verdict = classify(rules, candidate);
-    const integer = type === 'integer' || type === 'array<integer>' || type === 'integer-or-string';
+    const integer = !rules.collect?.has(snake(candidate.name))
+      && ['integer', 'array<integer>', 'integer-or-string', 'array<integer-or-string>'].includes(type);
     if (!verdict) {
       // A string or an object that no rule names is not an id of ours. Only
       // an integer, and the `id` of anything, must be said.
@@ -430,7 +499,7 @@ export function transform(source, rules) {
     }
     decisions.push({ ...candidate, type, ...verdict });
     if (verdict.decision !== 'guid') continue;
-    if (type === 'ref' || type === '?' || type === 'array<?>' || type === 'object') {
+    if (['ref', '?', 'object', 'array<?>', 'array<ref>'].includes(type)) {
       problems.push(`${candidate.pointer}  ${candidate.name}: type ${type} cannot become a uuid string`);
       continue;
     }
@@ -469,7 +538,7 @@ function main() {
   if (problems.length) {
     console.error(`contract 2.0: ${problems.length} id(s) the rules do not settle:`);
     for (const problem of problems) console.error(`  ${problem}`);
-    console.error('Add a line to scripts/guid-switch/contract-2.rules.json.');
+    console.error('Add a line to scripts/guid-switch/contract-2.second.rules.json.');
     return 1;
   }
   if (args.includes('--report')) {

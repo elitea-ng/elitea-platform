@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,7 +31,7 @@ import (
 // had no caller, so a suspended user's browser session stayed valid until
 // its own expiry (the principal re-check refused each request, but the
 // session row still read as live).
-func RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID int64, reason string, revokedBy *int64) (int64, error) {
+func RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID objectids.UserID, reason string, revokedBy *objectids.UserID) (int64, error) {
 	if tx == nil {
 		return 0, fmt.Errorf("nativeauth: revoke user sessions: no transaction")
 	}
@@ -85,7 +86,7 @@ const FormSessionsOfPerson = `ended_at IS NULL AND expires_at > now()
     AND (user_id = $1
          OR (user_id IS NULL
              AND substring(encode(record, 'escape')
-                           from '"user_id"\s*:\s*([1-9][0-9]{0,17})\s*\}\s*$') = $1::bigint::text))`
+                           from '"user_id"\s*:\s*"([0-9a-f-]{36})"\s*\}\s*$') = $1::uuid::text))`
 
 // RevokeFormSessionsSQL ends every live Form session of the person $1
 // (FormSessionsOfPerson) as a revocation: ended now with the reason

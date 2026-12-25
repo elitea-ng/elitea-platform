@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -91,12 +90,12 @@ func IdleCompactionMeta(sourceExecutionID string, sourceGeneration int64, reques
 // actor.
 type CurrentIdleCompactionTurn struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	ConversationUUID string
 	// ResponseMessageID is the source's answer (the binding's client
 	// message id): the idle job binds to it, writes nothing on it.
 	ResponseMessageID   string
-	ParticipantID       int64
+	ParticipantID       objectids.ParticipantID
 	SourceExecutionID   string
 	SourceGeneration    int64
 	ExecutionGeneration string
@@ -116,15 +115,15 @@ type CurrentIdleCompactionTurn struct {
 }
 
 func (turn CurrentIdleCompactionTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || !validStoredUUID(turn.ConversationUUID) ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || !validStoredUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) ||
-		turn.ParticipantID <= 0 || turn.ParticipantID > math.MaxInt32 ||
+		turn.ParticipantID.IsZero() ||
 		!validParkedExecutionID(turn.SourceExecutionID) || turn.SourceGeneration < 1 ||
 		turn.ExecutionGeneration == "" || len(turn.ExecutionGeneration) > 256 ||
 		strings.ContainsAny(turn.ExecutionGeneration, "\x00\r\n") ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') ||
 		(turn.ApplicationID.Valid()) != (turn.ApplicationVersionID.Valid()) ||
-		(turn.Release != nil && (turn.ApplicationID.IsZero() || turn.Release.ID <= 0 || !turn.Release.ApplicationVersionID.Valid())) {
+		(turn.Release != nil && (turn.ApplicationID.IsZero() || !turn.Release.ID.Valid() || !turn.Release.ApplicationVersionID.Valid())) {
 		return ErrInvalidCurrentAgentStart
 	}
 	return nil

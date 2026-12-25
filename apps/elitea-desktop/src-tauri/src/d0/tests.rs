@@ -171,7 +171,7 @@ fn platform(details: Value, withheld: &'static [&'static str]) -> impl Fn(&Req) 
     move |req: &Req| {
         let path = req.path.as_str();
         if path == "/api/v2/social/author" {
-            return Res::json(200, &json!({"id": 1, "name": "Me"}));
+            return Res::json(200, &json!({"id": guid_text(1), "name": "Me"}));
         }
         // The model catalogue: the agent's model has a 200k window.
         if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
@@ -188,8 +188,8 @@ fn platform(details: Value, withheld: &'static [&'static str]) -> impl Fn(&Req) 
             return Res::json(
                 200,
                 &json!({"id": CHAT, "message_count": 0, "uuid": "99999999-2222-4333-8444-555555555555", "participants": [
-                    {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                    {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                    {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                    {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                      "entity_settings": {"version_id": guid_text(9)}}
                 ]}),
             );
@@ -204,8 +204,8 @@ fn platform(details: Value, withheld: &'static [&'static str]) -> impl Fn(&Req) 
                 "question_id": body["question_id"],
                 "response_message_id": "11111111-2222-4333-8444-555555555555",
                 "conversation_uuid": "99999999-2222-4333-8444-555555555555",
-                "participant_id": 77, "expires_at": "2026-10-10T00:00:00Z", "created": true,
-                "memory_recall": {"text": "Memory: the user likes tea.", "count": 1, "memory_ids": ["3"]}
+                "participant_id": guid_text(77), "expires_at": "2026-10-10T00:00:00Z", "created": true,
+                "memory_recall": {"text": "Memory: the user likes tea.", "count": 1, "memory_ids": ["00000000-0000-0000-0000-000000000003"]}
             });
             // As the platform does with grants on: a start with a grant is
             // the root of a chain.
@@ -635,7 +635,7 @@ async fn one_local_turn_runs_end_to_end_and_commits() {
         "/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/99999999-2222-4333-8444-555555555555",
     )[0];
     let start_body: Value = serde_json::from_str(&start.body).unwrap();
-    assert_eq!(start_body["participant_id"], 77);
+    assert_eq!(start_body["participant_id"], guid_text(77));
     assert_eq!(start_body["user_input"], "Write notes and file a bug");
     assert_eq!(start.headers["authorization"], "Bearer elnat_test_token");
     assert_eq!(start.headers["x-client-version"], "0.1.0");
@@ -4064,7 +4064,7 @@ const CONVERSATION_UUID: &str = "99999999-2222-4333-8444-555555555555";
 pub(crate) struct Convo {
     pub(crate) groups: Vec<Value>,
     pub(crate) steps: Vec<Value>,
-    next_id: i64,
+    next_id: u128,
     executions: i64,
     /// Commits to refuse with a 500.
     refuse_commits: usize,
@@ -4076,7 +4076,7 @@ pub(crate) struct Convo {
 }
 
 impl Convo {
-    pub(crate) fn id(&mut self) -> i64 {
+    pub(crate) fn id(&mut self) -> u128 {
         self.next_id += 1;
         self.next_id
     }
@@ -4085,29 +4085,29 @@ impl Convo {
     pub(crate) fn group(
         &mut self,
         uuid: &str,
-        reply_to: Option<i64>,
+        reply_to: Option<u128>,
         text: &str,
         meta: &Value,
-    ) -> i64 {
+    ) -> u128 {
         let id = self.id();
         let mut group = json!({
-            "id": id, "uuid": uuid,
+            "id": guid_text(id), "uuid": uuid,
             "created_at": format!("2026-10-15 10:{:02}:00.000000", id % 60),
             "meta": meta,
             "message_items": [{"item_type": "text_message", "item_details": {"content": text}}],
         });
         if let Some(reply_to) = reply_to {
-            group["reply_to_id"] = json!(reply_to);
+            group["reply_to_id"] = json!(guid_text(reply_to));
         }
         self.groups.push(group);
         id
     }
 
     /// A trace step of an answer group.
-    pub(crate) fn step(&mut self, group: i64, name: &str, inputs: &Value, output: &str) {
+    pub(crate) fn step(&mut self, group: u128, name: &str, inputs: &Value, output: &str) {
         let id = self.id();
         self.steps.push(json!({
-            "id": id, "message_group_id": group, "kind": "tool_call", "tool_name": name,
+            "id": guid_text(id), "message_group_id": guid_text(group), "kind": "tool_call", "tool_name": name,
             "tool_inputs": inputs, "tool_output": output, "is_error": false,
         }));
     }
@@ -4152,8 +4152,8 @@ pub(crate) fn memory_platform_for(
             let mut detail = json!({
                 "id": CHAT, "uuid": uuid, "message_count": state.groups.len(),
                 "participants": [
-                    {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                    {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                    {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                    {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                      "entity_settings": {"version_id": guid_text(9)}}
                 ]
             });
@@ -4171,15 +4171,15 @@ pub(crate) fn memory_platform_for(
             if state.traces_fail {
                 return Res::json(500, &json!({"error": "internal", "message": "trace"}));
             }
-            let wanted: Vec<i64> = query_of(&req.path, "message_group_ids")
+            let wanted: Vec<String> = query_of(&req.path, "message_group_ids")
                 .unwrap_or_default()
                 .split(',')
-                .filter_map(|id| id.parse().ok())
+                .map(str::to_owned)
                 .collect();
             let rows: Vec<Value> = state
                 .steps
                 .iter()
-                .filter(|step| wanted.contains(&step["message_group_id"].as_i64().unwrap()))
+                .filter(|step| wanted.iter().any(|id| step["message_group_id"] == *id))
                 .map(|step| {
                     let mut light = step.clone();
                     light.as_object_mut().unwrap().remove("tool_inputs");
@@ -4212,10 +4212,7 @@ pub(crate) fn memory_platform_for(
         if let Some(step_id) = path.strip_prefix(
             "/api/v2/elitea_core/message_trace/prompt_lib/00000000-0000-0000-0000-000000000001/",
         ) {
-            let found = state
-                .steps
-                .iter()
-                .find(|step| step["id"].as_i64() == step_id.parse::<i64>().ok());
+            let found = state.steps.iter().find(|step| step["id"] == *step_id);
             return found.map_or_else(
                 || Res::json(404, &json!({"error": "not_found", "message": "step"})),
                 |step| Res::json(200, step),
@@ -4242,7 +4239,7 @@ pub(crate) fn memory_platform_for(
                 &json!({
                     "execution_id": execution, "question_id": body["question_id"],
                     "response_message_id": response, "conversation_uuid": uuid,
-                    "participant_id": 77, "expires_at": "2026-10-20T00:00:00Z", "created": true,
+                    "participant_id": guid_text(77), "expires_at": "2026-10-20T00:00:00Z", "created": true,
                     "memory_recall": {"text": "", "count": 0, "memory_ids": []}
                 }),
             );
@@ -5853,7 +5850,7 @@ struct Versioned {
     /// The version read answers this status instead (a revoked permission).
     refuse: Mutex<Option<u16>>,
     /// The conversation's agent participant, and starts for it refused.
-    participant: Mutex<i64>,
+    participant: Mutex<u128>,
     delay: Mutex<Duration>,
     /// How long a commit takes, and how many commits to refuse (503).
     commit_delay: Mutex<Duration>,
@@ -5945,8 +5942,8 @@ async fn versioned_platform(state: Arc<Versioned>) -> MockServer {
                 Res::json(
                     200,
                     &json!({"id": CHAT, "message_count": 0, "uuid": CONVERSATION_UUID, "participants": [
-                        {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                        {"id": participant, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                        {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                        {"id": guid_text(participant), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                          "entity_settings": {"version_id": guid_text(9)}}
                     ]}),
                 )
@@ -5961,7 +5958,7 @@ async fn versioned_platform(state: Arc<Versioned>) -> MockServer {
                 });
                 if reused_grant {
                     Res::json(422, &json!({"error": "unattended_grant_refused", "field": "grant_id", "reason": "invalid"}))
-                } else if body["participant_id"] != *state.participant.lock().unwrap() {
+                } else if body["participant_id"] != guid_text(*state.participant.lock().unwrap()) {
                     Res::json(422, &json!({"error": "local_turn_participant", "message": "not a participant"}))
                 } else {
                     inner(req)
@@ -6157,7 +6154,11 @@ async fn a_participant_that_changed_is_looked_up_and_started_again() {
     .iter()
     .map(|req| serde_json::from_str::<Value>(&req.body).unwrap()["participant_id"].clone())
     .collect();
-    assert_eq!(starts, [json!(77), json!(77), json!(78)], "{before:?}");
+    assert_eq!(
+        starts,
+        [guid_text(77), guid_text(77), guid_text(78)],
+        "{before:?}"
+    );
     // The cache holds the new one: the next turn starts on it at once.
     timed_turn(&h, &state).await;
     let starts = seen(
@@ -6166,7 +6167,7 @@ async fn a_participant_that_changed_is_looked_up_and_started_again() {
     );
     assert_eq!(
         serde_json::from_str::<Value>(&starts[3].body).unwrap()["participant_id"],
-        78
+        guid_text(78)
     );
     assert_eq!(starts.len(), 4);
 }
@@ -6201,7 +6202,7 @@ async fn a_retried_unattended_start_uses_a_new_grant_id() {
         .collect();
     assert_eq!(grants.len(), 2, "{starts:?}");
     assert_ne!(grants[0], grants[1], "the retry reused the grant id");
-    assert_eq!(starts.last().unwrap()["participant_id"], 78);
+    assert_eq!(starts.last().unwrap()["participant_id"], guid_text(78));
 }
 
 #[tokio::test]
@@ -9247,7 +9248,7 @@ fn memory_policy(memory_write: bool) -> Option<Value> {
 }
 
 /// The person's memories on the mock platform: `(id, content, enabled)`.
-type Memories = Arc<Mutex<Vec<(u64, String, bool)>>>;
+type Memories = Arc<Mutex<Vec<(String, String, bool)>>>;
 
 /// [`platform`] with the memory routes over `memories` and a model that
 /// makes `calls` one per step, then says "Done.".
@@ -9263,15 +9264,15 @@ async fn memories_platform(calls: Vec<(String, String, Value)>, memories: Memori
             };
         }
         let list = "/api/v2/elitea_core/memories/prompt_lib/00000000-0000-0000-0000-000000000001";
-        let item = |(id, content, enabled): &(u64, String, bool)| {
-            json!({"id": id.to_string(), "project_id": guid_text(1), "content": content, "tags": [],
+        let item = |(id, content, enabled): &(String, String, bool)| {
+            json!({"id": id, "project_id": guid_text(1), "content": content, "tags": [],
                 "enabled": enabled, "created_at": "2026-10-01T00:00:00Z",
                 "updated_at": "2026-10-01T00:00:00Z"})
         };
         if path == list && req.method == "POST" {
             let body: Value = serde_json::from_str(&req.body).unwrap();
             let mut memories = memories.lock().unwrap();
-            let id = memories.len() as u64 + 1;
+            let id = guid_text(memories.len() as u128 + 1);
             memories.push((id, body["content"].as_str().unwrap().to_owned(), true));
             return Res::json(201, &item(memories.last().unwrap()));
         }
@@ -9300,11 +9301,7 @@ async fn memories_platform(calls: Vec<(String, String, Value)>, memories: Memori
             "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/",
         ) && req.method == "DELETE"
         {
-            let id: u64 = id.parse().unwrap();
-            memories
-                .lock()
-                .unwrap()
-                .retain(|(known, _, _)| *known != id);
+            memories.lock().unwrap().retain(|(known, _, _)| known != id);
             return Res {
                 status: 204,
                 headers: Vec::new(),
@@ -9403,10 +9400,13 @@ async fn save_memory_posts_to_create_memory_with_the_turn_project() {
     assert_eq!(body, json!({"content": "This repo uses pnpm."}));
     assert_eq!(
         committed_output(&h.server, "call-save"),
-        json!({"status": "ok", "id": 1})
+        json!({"status": "ok", "id": guid_text(1)})
     );
     let commit = commit_bodies(&h.server).pop().unwrap();
-    assert_eq!(commit["local_work"]["memories_saved"], json!([1]));
+    assert_eq!(
+        commit["local_work"]["memories_saved"],
+        json!([guid_text(1)])
+    );
     assert!(commit["local_work"].get("memories_deleted").is_none());
     // The call is in the transcript with what it saved.
     assert_eq!(
@@ -9422,12 +9422,12 @@ async fn delete_memory_is_asked_by_default() {
         memories
             .lock()
             .unwrap()
-            .push((1, "uses npm".to_owned(), true));
+            .push((guid_text(1), "uses npm".to_owned(), true));
         let server = memories_platform(
             vec![memory_call(
                 "call-delete",
                 "delete_memory",
-                json!({"id": 1}),
+                json!({"id": guid_text(1)}),
             )],
             memories.clone(),
         )
@@ -9438,17 +9438,23 @@ async fn delete_memory_is_asked_by_default() {
         let asked = of_kind(&events, "approval_request");
         assert_eq!(asked.len(), 1, "{decision:?}");
         assert_eq!(asked[0]["tool"], "delete_memory");
-        assert_eq!(asked[0]["detail"], "memory 1: uses npm");
+        assert_eq!(
+            asked[0]["detail"],
+            format!("memory {}: uses npm", guid_text(1))
+        );
         assert_eq!(asked[0]["can_remember"], false);
         let deletes = seen(
             &h.server,
-            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/1",
+            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001",
         );
         assert_eq!(deletes.len(), usize::from(deleted), "{decision:?}");
         assert_eq!(memories.lock().unwrap().is_empty(), deleted);
         let commit = commit_bodies(&h.server).pop().unwrap();
         if deleted {
-            assert_eq!(commit["local_work"]["memories_deleted"], json!([1]));
+            assert_eq!(
+                commit["local_work"]["memories_deleted"],
+                json!([guid_text(1)])
+            );
         } else {
             assert_eq!(
                 committed_output(&h.server, "call-delete")["code"],
@@ -9465,12 +9471,12 @@ async fn delete_memory_of_an_unknown_id_is_not_asked() {
     memories
         .lock()
         .unwrap()
-        .push((1, "uses npm".to_owned(), true));
+        .push((guid_text(1), "uses npm".to_owned(), true));
     let server = memories_platform(
         vec![memory_call(
             "call-delete",
             "delete_memory",
-            json!({"id": 9}),
+            json!({"id": guid_text(9)}),
         )],
         memories.clone(),
     )
@@ -9486,7 +9492,7 @@ async fn delete_memory_of_an_unknown_id_is_not_asked() {
     assert!(
         seen(
             &h.server,
-            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/9"
+            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009"
         )
         .is_empty()
     );
@@ -10865,7 +10871,7 @@ fn chain_handler(
                     "question_id": body["question_id"],
                     "response_message_id": format!("11111111-2222-4333-8444-55555555555{n}"),
                     "conversation_uuid": "99999999-2222-4333-8444-555555555555",
-                    "participant_id": 77, "expires_at": "2026-10-10T00:00:00Z", "created": true,
+                    "participant_id": guid_text(77), "expires_at": "2026-10-10T00:00:00Z", "created": true,
                     "memory_recall": {"text": ""},
                     "unattended": {"grant_id": body["unattended"]["grant_id"],
                         "chain_root_execution_id": root, "continuation_index": n,
@@ -10960,7 +10966,7 @@ async fn a_turn_whose_grant_the_platform_did_not_admit_starts_no_continuation() 
                     "execution_id": EXECUTION, "question_id": body["question_id"],
                     "response_message_id": "11111111-2222-4333-8444-555555555550",
                     "conversation_uuid": "99999999-2222-4333-8444-555555555555",
-                    "participant_id": 77, "expires_at": "2026-10-10T00:00:00Z", "created": true,
+                    "participant_id": guid_text(77), "expires_at": "2026-10-10T00:00:00Z", "created": true,
                     "memory_recall": {"text": ""}
                 }),
             );

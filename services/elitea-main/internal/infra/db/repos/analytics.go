@@ -120,7 +120,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -529,7 +528,7 @@ func (r *AnalyticsRepo) GetAgentAnalytics(ctx context.Context, params analytics.
 	}
 	breakdown.Available = true
 
-	agents, truncated, err := agentUsage(ctx, tx, id, params, 0, "")
+	agents, truncated, err := agentUsage(ctx, tx, id, params, objectids.UserID{}, "")
 	if err != nil {
 		return analytics.AgentBreakdown{}, err
 	}
@@ -598,7 +597,7 @@ WHERE l.project_id = $1
 // actor, when not zero, keeps only the calls that person made (the Users tab's
 // detail); zero reads every caller, as the Agents tab does. human is
 // humanCallFilter's fragment for the detail, "" for the Agents tab.
-func agentUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
+func agentUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor objectids.UserID, human string) ([]analytics.AgentAnalytics, bool, error) {
 	schema := tenantschema.QuoteOrInvalid(id.String())
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
@@ -667,7 +666,7 @@ WITH attributed AS (
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT execution_id FROM attributed)
       AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    ORDER BY g.task_id, g.id
+    ORDER BY g.task_id, g.seq
 )
 SELECT agent.application_id,
        coalesce(app.name, ''),
@@ -798,7 +797,7 @@ func (r *AnalyticsRepo) GetToolAnalytics(ctx context.Context, params analytics.Q
 	}
 	breakdown.Available = true
 
-	tools, truncated, err := toolUsage(ctx, tx, id, params, 0)
+	tools, truncated, err := toolUsage(ctx, tx, id, params, objectids.UserID{})
 	if err != nil {
 		return analytics.ToolBreakdown{}, err
 	}
@@ -853,7 +852,7 @@ WHERE target_kind = 'shared' AND version = $1`, toolCallRecordsMigration).Scan(&
 //
 // actor, when not zero, keeps only the calls run for that person
 // (actor_user_id); zero reads every call, as the Tools tab does.
-func toolUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor int64) ([]analytics.ToolAnalytics, bool, error) {
+func toolUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor objectids.UserID) ([]analytics.ToolAnalytics, bool, error) {
 	rows, err := q.Query(ctx, `
 SELECT coalesce(r.toolkit_id::text, ''),
        coalesce(r.toolkit_name, ''),
@@ -1025,16 +1024,16 @@ LIMIT $4`
 	defer rows.Close()
 
 	users := make([]analytics.UserActivity, 0)
-	ids := make([]int64, 0)
+	ids := make([]objectids.UserID, 0)
 	for rows.Next() {
 		var (
 			user   analytics.UserActivity
-			userID int64
+			userID objectids.UserID
 		)
 		if err := rows.Scan(&userID, &user.RunCount, &user.TotalTokens, &user.LastActiveAt); err != nil {
 			return nil, fmt.Errorf("analytics: user activity scan: %w", err)
 		}
-		user.UserID = strconv.FormatInt(userID, 10)
+		user.UserID = userID.String()
 		users = append(users, user)
 		ids = append(ids, userID)
 	}
@@ -1092,7 +1091,8 @@ func sortUserActivity(users []analytics.UserActivity) {
 			}
 			return an < bn
 		}
-		return userIDOrder(a.UserID) < userIDOrder(b.UserID)
+		// The statement's own order stays: a GUID gives no order.
+		return false
 	})
 }
 
@@ -1101,16 +1101,6 @@ func userDisplayName(user analytics.UserActivity) string {
 		return strings.ToLower(user.Name)
 	}
 	return strings.ToLower(user.Email)
-}
-
-// userIDOrder compares ids numerically. The ids are decimal strings of int64
-// values, so a lexical comparison would put "10" before "9".
-func userIDOrder(id string) int64 {
-	value, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return math.MaxInt64
-	}
-	return value
 }
 
 type userIdentity struct {
@@ -1154,7 +1144,7 @@ type userIdentity struct {
 //
 // The error check below stays as the belt to this braces: the probe and the
 // query are two statements and a table could vanish between them.
-func userIdentities(ctx context.Context, q analyticsQuerier, ids []int64) (map[string]userIdentity, error) {
+func userIdentities(ctx context.Context, q analyticsQuerier, ids []objectids.UserID) (map[string]userIdentity, error) {
 	const query = `
 SELECT u.id, coalesce(u.email, ''), coalesce(u.name, '')
 FROM public.auth_core__user AS u
@@ -1180,13 +1170,13 @@ WHERE u.id = ANY($1)`
 	identities := make(map[string]userIdentity, len(ids))
 	for rows.Next() {
 		var (
-			id       int64
+			id       objectids.UserID
 			identity userIdentity
 		)
 		if err := rows.Scan(&id, &identity.email, &identity.name); err != nil {
 			return nil, fmt.Errorf("analytics: user identities scan: %w", err)
 		}
-		identities[strconv.FormatInt(id, 10)] = identity
+		identities[id.String()] = identity
 	}
 	return identities, rows.Err()
 }

@@ -209,17 +209,17 @@ func TestPostgresCurrentApplicationTurnRefusesACatalogueVersionCarryingTools(t *
 // an `application` participant; they differ only in the project and version
 // their `entity_meta` / `entity_settings` name, which is exactly the axis the
 // admission rule reads.
-const (
-	catalogueTurnPublishedParticipant int64 = 25
-	catalogueTurnDraftParticipant     int64 = 26
-	catalogueTurnStrangerParticipant  int64 = 27
-	catalogueTurnToolingParticipant   int64 = 28
+var (
+	catalogueTurnPublishedParticipant = objectids.ParticipantIDFromTestNumber(25)
+	catalogueTurnDraftParticipant     = objectids.ParticipantIDFromTestNumber(26)
+	catalogueTurnStrangerParticipant  = objectids.ParticipantIDFromTestNumber(27)
+	catalogueTurnToolingParticipant   = objectids.ParticipantIDFromTestNumber(28)
 )
 
-func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
+func catalogueTurnRequest(participantID objectids.ParticipantID) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
 		ProjectID:           catalogueTurnProject,
-		ActorUserID:         11,
+		ActorUserID:         objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    "10000000-0000-4000-8000-000000000031",
 		TargetParticipantID: participantID,
 		QuestionID:          "50000000-0000-4000-8000-000000000041",
@@ -246,7 +246,7 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 	// read the version out of the wrong schema would find this and look correct.
 	db.SeedAgent(t, catalogueTurnProject, dbtest.AgentSeed{
 		ID: catalogueTurnAgent, VersionID: catalogueTurnPublishedVersion, Name: "decoy", VersionName: "decoy",
-		Type: "agent", Status: "published", AuthorID: 11, Instructions: "the conversation project's own row",
+		Type: "agent", Status: "published", AuthorID: objectids.UserIDFromTestNumber(11), Instructions: "the conversation project's own row",
 		LLMSettings: json.RawMessage(`{"model_name":"decoy","model_project_id":"` + catalogueTurnProject.String() + `"}`),
 	})
 	schema := db.Schema(catalogueTurnProject)
@@ -254,17 +254,17 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (25, 'a0000000-0000-4000-8000-000000000041', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
-    (26, 'a0000000-0000-4000-8000-000000000042', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
-    (27, 'a0000000-0000-4000-8000-000000000043', 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text)),
-    (28, 'a0000000-0000-4000-8000-000000000044', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta) VALUES
+    ('00000000-0000-0000-0000-000000000025', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    ('00000000-0000-0000-0000-000000000026', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    ('00000000-0000-0000-0000-000000000027', 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text)),
+    ('00000000-0000-0000-0000-000000000028', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{catalogueTurnAgent.String(), catalogueTurnCatalogueProject.String(), catalogueTurnStrangerAgent.String(), catalogueTurnStrangerProject.String()}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 25, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 26, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 27, jsonb_build_object('version_id', $4::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 28, jsonb_build_object('version_id', $5::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000025', jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000026', jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000027', jsonb_build_object('version_id', $4::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000028', jsonb_build_object('version_id', $5::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationConversationID, catalogueTurnPublishedVersion.String(), catalogueTurnDraftVersion.String(),
 				catalogueTurnStrangerVersion.String(), catalogueTurnToolingVersion.String()}},
 	} {
@@ -278,7 +278,7 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 	}
 	db.SeedAgent(t, catalogueTurnCatalogueProject, dbtest.AgentSeed{
 		ID: catalogueTurnAgent, VersionID: catalogueTurnPublishedVersion, Name: "catalogue agent", VersionName: "rel-1",
-		Type: "agent", Status: "published", AuthorID: 11, Instructions: "catalogue instructions",
+		Type: "agent", Status: "published", AuthorID: objectids.UserIDFromTestNumber(11), Instructions: "catalogue instructions",
 		LLMSettings: shared(catalogueTurnCatalogueProject),
 	})
 	catalogueSchema := db.Schema(catalogueTurnCatalogueProject)
@@ -294,14 +294,14 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 INSERT INTO %s.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-) VALUES ($1, $2, $3, $4, 11, $5, $6, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
+) VALUES ($1, $2, $3, $4, '00000000-0000-0000-0000-000000000011', $5, $6, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
 			version.id, catalogueTurnAgent, version.name, version.status, shared(catalogueTurnCatalogueProject), version.instructions); err != nil {
 			t.Fatal(err)
 		}
 	}
 	toolkit := db.SeedToolkit(t, catalogueTurnCatalogueProject, dbtest.ToolkitSeed{
 		ID: catalogueTurnToolkit, Name: "product", Type: "aha", Description: "Aha product access",
-		Settings: json.RawMessage(`{"selected_tools":["list_products"]}`), AuthorID: 11,
+		Settings: json.RawMessage(`{"selected_tools":["list_products"]}`), AuthorID: objectids.UserIDFromTestNumber(11),
 	})
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ($1, $2, $3, 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
@@ -310,7 +310,7 @@ INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entit
 	}
 	db.SeedAgent(t, catalogueTurnStrangerProject, dbtest.AgentSeed{
 		ID: catalogueTurnStrangerAgent, VersionID: catalogueTurnStrangerVersion, Name: "stranger agent", VersionName: "rel-1",
-		Type: "agent", Status: "published", AuthorID: 11, Instructions: "a stranger's published agent",
+		Type: "agent", Status: "published", AuthorID: objectids.UserIDFromTestNumber(11), Instructions: "a stranger's published agent",
 		LLMSettings: shared(catalogueTurnStrangerProject),
 	})
 }
@@ -335,7 +335,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: objectids.UserIDFromTestNumber(11),
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       catalogueTurnAgent, ApplicationVersionID: catalogueTurnPublishedVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -362,7 +362,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	// which is the shape a caller could send if the two ids were taken on trust
 	// once the version join could no longer make the comparison.
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: objectids.UserIDFromTestNumber(11),
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       catalogueTurnAgent, ApplicationVersionID: catalogueTurnDraftVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -390,7 +390,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: objectids.UserIDFromTestNumber(11),
 		TargetParticipantID: catalogueTurnStrangerParticipant,
 		ApplicationID:       catalogueTurnStrangerAgent, ApplicationVersionID: catalogueTurnStrangerVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",

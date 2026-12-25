@@ -237,7 +237,7 @@ type importPlan struct {
 
 // ImportWithChoice writes an import under an on_conflict choice. See
 // skills.ImportConflictRepository.
-func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, authorID int64, in skills.ImportChoice) (skills.ImportChoiceResult, error) {
+func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, authorID objectids.UserID, in skills.ImportChoice) (skills.ImportChoiceResult, error) {
 	if len(in.Packages) == 0 {
 		return skills.ImportChoiceResult{}, apierr.BadRequest("no skills to import")
 	}
@@ -250,7 +250,7 @@ func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, aut
 		return skills.ImportChoiceResult{}, err
 	}
 	// The handler reads the author from the authenticated principal, so a missing one is a bug in the caller, not a refusal.
-	if authorID <= 0 {
+	if !authorID.Valid() {
 		return skills.ImportChoiceResult{}, errors.New("skills: import needs the id of the authenticated author")
 	}
 	var allFiles []skills.SkillPackageFileData
@@ -546,7 +546,7 @@ func replaceSkillBaseInTx(
 	skillID := target.idString()
 	var (
 		baseID      objectids.SkillVersionID
-		baseAuthor  int
+		baseAuthor  objectids.UserID
 		instruction string
 		manifest    string
 		baseMeta    map[string]any

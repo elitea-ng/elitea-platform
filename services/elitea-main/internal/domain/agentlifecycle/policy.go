@@ -3,6 +3,8 @@ package agentlifecycle
 import (
 	"slices"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Requirement is what one tier asks of a change request.
@@ -145,15 +147,15 @@ func (p Policy) TiersWithoutCadence() []string {
 
 // Approval is one approval already recorded on a change request.
 type Approval struct {
-	ApproverID int64
+	ApproverID objectids.UserID
 	Governance bool
 }
 
 // ApprovalRequest is one approval asked for.
 type ApprovalRequest struct {
 	Requirement Requirement
-	ProposerID  int64
-	ApproverID  int64
+	ProposerID  objectids.UserID
+	ApproverID  objectids.UserID
 	// ApproverGovernance is whether the approver holds the governance role
 	// in the change request's project.
 	ApproverGovernance bool
@@ -170,7 +172,7 @@ type ApprovalRequest struct {
 //     tier needs (ApproverRoleCode). A non-governance approval is never
 //     accepted only to leave the request impossible to complete.
 func EvaluateApproval(request ApprovalRequest) (complete bool, err error) {
-	if request.ApproverID <= 0 {
+	if !request.ApproverID.Valid() {
 		return false, Refuse(SelfApprovalCode, "The approval needs a signed-in user.")
 	}
 	if request.ApproverID == request.ProposerID {
@@ -209,9 +211,9 @@ func EvaluateApproval(request ApprovalRequest) (complete bool, err error) {
 }
 
 // CheckGate refuses an approval the gate does not allow: pending, or failed
-// without an override. gateID 0 (no gate suite) always allows.
-func CheckGate(gateID int64, result GateResult, overridden bool) error {
-	if gateID == 0 || overridden {
+// without an override. The zero gateID (no gate suite) always allows.
+func CheckGate(gateID objectids.ObjectID, result GateResult, overridden bool) error {
+	if !gateID.Valid() || overridden {
 		return nil
 	}
 	switch result.State {

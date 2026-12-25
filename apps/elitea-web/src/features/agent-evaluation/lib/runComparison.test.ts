@@ -8,7 +8,7 @@ import { dimensionAverages } from './runInsights';
 function result(caseId: string, dimensionId: string, normalized: number | null, evidence: Record<string, unknown> = {}): EvalRunResult {
   return {
     id: `${caseId}-${dimensionId}`,
-    run_id: '1',
+    run_id: '00000001-0000-4000-8001-000000000000',
     dataset_case_id: caseId,
     dimension_id: dimensionId,
     status: normalized === null ? 'error' : 'ok',
@@ -44,11 +44,11 @@ const figures = (tokens: number, cost: number | undefined, unpriced = 0) => ({
 
 function analytics(byCase: Record<string, { tokens: number; cost?: number; unpriced?: number }>, extra: Partial<AnalyticsEvaluationRun> = {}): AnalyticsEvaluationRun {
   return {
-    run_id: '1',
+    run_id: '00000001-0000-4000-8001-000000000000',
     application_id: '00000001-0000-4000-8001-000000000000',
     application_version_id: '00000001-0000-4000-8001-000000000000',
     status: 'finished',
-    created_by: 1,
+    created_by: '00000001-0000-4000-8001-000000000000',
     created_at: '2026-11-01T00:00:00Z',
     available: true,
     by_case: Object.entries(byCase).map(([caseId, entry]) => ({
@@ -63,7 +63,7 @@ function analytics(byCase: Record<string, { tokens: number; cost?: number; unpri
 /** Results for cases `ids`, each with its latency (ms) and optionally a timeout. */
 function results(latencies: Record<string, number>, timedOut: readonly string[] = []): EvalRunResult[] {
   return Object.entries(latencies).map(([id, latency]) =>
-    result(id, '1', 80, { agent_latency_ms: latency, ...(timedOut.includes(id) ? { agent_timed_out: true } : {}) }),
+    result(id, '00000001-0000-4000-8001-000000000000', 80, { agent_latency_ms: latency, ...(timedOut.includes(id) ? { agent_timed_out: true } : {}) }),
   );
 }
 
@@ -73,32 +73,32 @@ function rowOf(comparison: RunComparison, key: MetricKey) {
   return row;
 }
 
-const SIX = ['1', '2', '3', '4', '5', '6'];
+const SIX = ['00000001-0000-4000-8001-000000000000', '2', '3', '4', '5', '6'];
 const flat = (value: number, ids: readonly string[] = SIX): Record<string, number> => Object.fromEntries(ids.map((id) => [id, value]));
 
 describe('compareRuns: scores', () => {
   it('compares only the dimensions both runs scored', () => {
-    const now = [result('a', '1', 80), result('b', '1', 60), result('a', '2', 90)];
-    const before = [result('a', '1', 50), result('b', '1', 50), result('a', '3', 10)];
-    expect(dimensionAverages(now).get('1')).toBe(70);
+    const now = [result('a', '00000001-0000-4000-8001-000000000000', 80), result('b', '00000001-0000-4000-8001-000000000000', 60), result('a', '2', 90)];
+    const before = [result('a', '00000001-0000-4000-8001-000000000000', 50), result('b', '00000001-0000-4000-8001-000000000000', 50), result('a', '3', 10)];
+    expect(dimensionAverages(now).get('00000001-0000-4000-8001-000000000000')).toBe(70);
     const comparison = compareRuns(
       { run: run('2', { headline_score: 75 }), results: now, analytics: undefined },
-      { run: run('1', { headline_score: 50 }), results: before, analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', { headline_score: 50 }), results: before, analytics: undefined },
     );
     expect(comparison.headline).toBe(25);
-    expect(comparison.dimensions).toEqual([{ dimensionId: '1', current: 70, previous: 50, delta: 20 }]);
+    expect(comparison.dimensions).toEqual([{ dimensionId: '00000001-0000-4000-8001-000000000000', current: 70, previous: 50, delta: 20 }]);
   });
 
   it('gives no headline delta between runs made by different headline rules', () => {
     const weighted: Partial<EvalRun> = { snapshot: { headline_rule: 'weighted_per_case' } };
     const mixed = compareRuns(
       { run: run('2', { headline_score: 75, ...weighted }), results: [], analytics: undefined },
-      { run: run('1', { headline_score: 50 }), results: [], analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', { headline_score: 50 }), results: [], analytics: undefined },
     );
     expect(mixed.headline).toBeUndefined();
     const same = compareRuns(
       { run: run('2', { headline_score: 75, ...weighted }), results: [], analytics: undefined },
-      { run: run('1', { headline_score: 50, ...weighted }), results: [], analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', { headline_score: 50, ...weighted }), results: [], analytics: undefined },
     );
     expect(same.headline).toBe(25);
   });
@@ -109,14 +109,14 @@ describe('compareRuns: runs that scored with different weights or targets (issue
     headline_score: 70,
     snapshot: {
       headline_rule: 'weighted_per_case',
-      bindings: [{ dimension_id: '1', engine: 'ai', weight, target, target_operator: operator }],
+      bindings: [{ dimension_id: '00000001-0000-4000-8001-000000000000', engine: 'ai', weight, target, target_operator: operator }],
     },
   });
 
   it('gives no overall delta when a weight differs, and says so', () => {
     const comparison = compareRuns(
       { run: run('2', weighted(5)), results: [], analytics: undefined },
-      { run: run('1', weighted(1)), results: [], analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', weighted(1)), results: [], analytics: undefined },
     );
     expect(comparison.headline).toBeUndefined();
     expect(comparison.scoringDiffers).toBe(true);
@@ -126,7 +126,7 @@ describe('compareRuns: runs that scored with different weights or targets (issue
     expect(
       compareRuns(
         { run: run('2', weighted(1, 3)), results: [], analytics: undefined },
-        { run: run('1', weighted(1, 4)), results: [], analytics: undefined },
+        { run: run('00000001-0000-4000-8001-000000000000', weighted(1, 4)), results: [], analytics: undefined },
       ).scoringDiffers,
     ).toBe(true);
   });
@@ -134,7 +134,7 @@ describe('compareRuns: runs that scored with different weights or targets (issue
   it('compares the overall score when the weights and targets are the same', () => {
     const comparison = compareRuns(
       { run: run('2', { ...weighted(2), headline_score: 80 }), results: [], analytics: undefined },
-      { run: run('1', weighted(2)), results: [], analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', weighted(2)), results: [], analytics: undefined },
     );
     expect(comparison.scoringDiffers).toBe(false);
     expect(comparison.headline).toBe(10);
@@ -145,7 +145,7 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
   it('judges the p50 and p95 and flags the run Slower than reference', () => {
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(22_000)), analytics: undefined },
-      { run: run('1'), results: results(flat(14_000)), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(14_000)), analytics: undefined },
     );
     expect(comparison.matchedCases).toBe(6);
     expect(comparison.totalCases).toBe(6);
@@ -157,13 +157,13 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
   it('is not Slower when the change is noise or better', () => {
     const noise = compareRuns(
       { run: run('2'), results: results(flat(15_000)), analytics: undefined },
-      { run: run('1'), results: results(flat(14_000)), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(14_000)), analytics: undefined },
     );
     expect(rowOf(noise, 'p50').change.verdict).toBe('within_noise');
     expect(noise.slower).toBe(false);
     const faster = compareRuns(
       { run: run('2'), results: results(flat(5_000)), analytics: undefined },
-      { run: run('1'), results: results(flat(14_000)), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(14_000)), analytics: undefined },
     );
     expect(rowOf(faster, 'p50').change.verdict).toBe('better');
     expect(faster.slower).toBe(false);
@@ -173,7 +173,7 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
     // The reference also ran cases 7 and 8, very slowly: they must not move its p50.
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(10_000)), analytics: undefined },
-      { run: run('1'), results: results({ ...flat(10_000), '7': 90_000, '8': 90_000, '9': 90_000, '10': 90_000, '11': 90_000 }), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results({ ...flat(10_000), '7': 90_000, '8': 90_000, '9': 90_000, '10': 90_000, '11': 90_000 }), analytics: undefined },
     );
     expect(rowOf(comparison, 'p50').change.verdict).toBe('unchanged');
     expect(comparison.matchedCases).toBe(6);
@@ -181,10 +181,10 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
   });
 
   it('leaves a newly timed out case out of latency and names it', () => {
-    const ten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    const ten = ['00000001-0000-4000-8001-000000000000', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     const comparison = compareRuns(
       { run: run('2'), results: results({ ...flat(10_000, ten), '10': 600_000 }, ['10']), analytics: undefined },
-      { run: run('1'), results: results(flat(10_000, ten)), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(10_000, ten)), analytics: undefined },
     );
     expect(comparison.newlyTimedOut).toEqual(['10']);
     expect(rowOf(comparison, 'p95')).toMatchObject({ judged: 9, leftOut: 1 });
@@ -195,18 +195,18 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
 
   it('does not call a case that timed out in both runs newly timed out', () => {
     const comparison = compareRuns(
-      { run: run('2'), results: results(flat(10_000), ['1']), analytics: undefined },
-      { run: run('1'), results: results(flat(10_000), ['1']), analytics: undefined },
+      { run: run('2'), results: results(flat(10_000), ['00000001-0000-4000-8001-000000000000']), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(10_000), ['00000001-0000-4000-8001-000000000000']), analytics: undefined },
     );
     expect(comparison.newlyTimedOut).toEqual([]);
     expect(comparison.slower).toBe(false);
   });
 
   it('says Not comparable, with no verdict, when too few cases match', () => {
-    const ten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    const ten = ['00000001-0000-4000-8001-000000000000', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(30_000, ten)), analytics: undefined },
-      { run: run('1'), results: results(flat(1_000, ['1', '2', '3', '20', '21', '22'])), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1_000, ['00000001-0000-4000-8001-000000000000', '2', '3', '20', '21', '22'])), analytics: undefined },
     );
     expect(comparison.matchedCases).toBe(3);
     expect(comparison.tooFewMatched).toBe(true);
@@ -220,7 +220,7 @@ describe('compareRuns: latency verdicts over the matched cases', () => {
   it('is Not comparable when a side recorded no latency', () => {
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(5_000)), analytics: undefined },
-      { run: run('1'), results: SIX.map((id) => result(id, '1', 80)), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: SIX.map((id) => result(id, '00000001-0000-4000-8001-000000000000', 80)), analytics: undefined },
     );
     expect(rowOf(comparison, 'p50')).toMatchObject({ reason: 'no_values' });
     expect(rowOf(comparison, 'p50').change.verdict).toBe('not_comparable');
@@ -234,7 +234,7 @@ describe('compareRuns: agent tokens and cost', () => {
   it('sums the matched cases and judges the change', () => {
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(1)), analytics: analytics(perCase(2_000, 0.02)) },
-      { run: run('1'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
     );
     expect(rowOf(comparison, 'tokens').change).toMatchObject({ current: 12_000, previous: 6_000, verdict: 'worse' });
     expect(rowOf(comparison, 'cost').change.verdict).toBe('worse');
@@ -243,7 +243,7 @@ describe('compareRuns: agent tokens and cost', () => {
   it('makes cost Not comparable, not a verdict, when a call has no price', () => {
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(1)), analytics: analytics(perCase(2_000, 0.02, 1)) },
-      { run: run('1'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
     );
     expect(rowOf(comparison, 'cost')).toMatchObject({ reason: 'unknown_cost' });
     expect(rowOf(comparison, 'cost').change.verdict).toBe('not_comparable');
@@ -254,12 +254,12 @@ describe('compareRuns: agent tokens and cost', () => {
   it('is Not comparable without analytics or when the per-case list was cut', () => {
     const missing = compareRuns(
       { run: run('2'), results: results(flat(1)), analytics: undefined },
-      { run: run('1'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
     );
     expect(rowOf(missing, 'tokens')).toMatchObject({ reason: 'not_recorded' });
     const cut = compareRuns(
       { run: run('2'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01), { by_case_truncated: true }) },
-      { run: run('1'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1)), analytics: analytics(perCase(1_000, 0.01)) },
     );
     expect(rowOf(cut, 'cost').change.verdict).toBe('not_comparable');
   });
@@ -270,16 +270,16 @@ describe('compareRuns: tool calls', () => {
   const agentRun = (id: string) => run(id, { execution_mode: 'runtime_plane' });
 
   it('has a Tool calls row for agent runs only, summed over the matched cases', () => {
-    const now = SIX.map((id) => result(id, '1', 80, trajectory(4)));
-    const before = SIX.map((id) => result(id, '1', 80, trajectory(3)));
+    const now = SIX.map((id) => result(id, '00000001-0000-4000-8001-000000000000', 80, trajectory(4)));
+    const before = SIX.map((id) => result(id, '00000001-0000-4000-8001-000000000000', 80, trajectory(3)));
     const comparison = compareRuns(
       { run: agentRun('2'), results: now, analytics: undefined },
-      { run: agentRun('1'), results: before, analytics: undefined },
+      { run: agentRun('00000001-0000-4000-8001-000000000000'), results: before, analytics: undefined },
     );
     expect(rowOf(comparison, 'toolCalls').change).toMatchObject({ current: 24, previous: 18, verdict: 'worse' });
     const single = compareRuns(
       { run: run('2'), results: now, analytics: undefined },
-      { run: run('1'), results: before, analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: before, analytics: undefined },
     );
     expect(single.rows.some((row) => row.key === 'toolCalls')).toBe(false);
   });
@@ -288,32 +288,32 @@ describe('compareRuns: tool calls', () => {
 describe('compareRuns: review fixes', () => {
   it('compares dimension averages over the matched cases only and the headline only for the same cases', () => {
     // The reference also ran a hard case "h" (score 0) that this run excluded.
-    const now = [result('a', '1', 80), result('b', '1', 80)];
-    const before = [result('a', '1', 80), result('b', '1', 80), result('h', '1', 0)];
+    const now = [result('a', '00000001-0000-4000-8001-000000000000', 80), result('b', '00000001-0000-4000-8001-000000000000', 80)];
+    const before = [result('a', '00000001-0000-4000-8001-000000000000', 80), result('b', '00000001-0000-4000-8001-000000000000', 80), result('h', '00000001-0000-4000-8001-000000000000', 0)];
     const comparison = compareRuns(
       { run: run('2', { headline_score: 80 }), results: now, analytics: undefined },
-      { run: run('1', { headline_score: 53 }), results: before, analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000', { headline_score: 53 }), results: before, analytics: undefined },
     );
-    expect(comparison.dimensions).toEqual([{ dimensionId: '1', current: 80, previous: 80, delta: 0 }]);
+    expect(comparison.dimensions).toEqual([{ dimensionId: '00000001-0000-4000-8001-000000000000', current: 80, previous: 80, delta: 0 }]);
     expect(comparison.sameCases).toBe(false);
     expect(comparison.headline).toBeUndefined();
   });
 
   it('does not flag Slower when the run is not judged at all', () => {
-    const ten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    const ten = ['00000001-0000-4000-8001-000000000000', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     const comparison = compareRuns(
-      { run: run('2'), results: results({ ...flat(1_000, ten), '1': 600_000 }, ['1']), analytics: undefined },
-      { run: run('1'), results: results(flat(1_000, ['1', '2', '20', '21'])), analytics: undefined },
+      { run: run('2'), results: results({ ...flat(1_000, ten), '00000001-0000-4000-8001-000000000000': 600_000 }, ['00000001-0000-4000-8001-000000000000']), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1_000, ['00000001-0000-4000-8001-000000000000', '2', '20', '21'])), analytics: undefined },
     );
     expect(comparison.tooFewMatched).toBe(true);
-    expect(comparison.newlyTimedOut).toEqual(['1']);
+    expect(comparison.newlyTimedOut).toEqual(['00000001-0000-4000-8001-000000000000']);
     expect(comparison.slower).toBe(false);
   });
 
   it('leaves a case that timed out in the reference out of latency too', () => {
     const comparison = compareRuns(
       { run: run('2'), results: results(flat(4_000)), analytics: undefined },
-      { run: run('1'), results: results({ ...flat(4_000), '1': 120_000 }, ['1']), analytics: undefined },
+      { run: run('00000001-0000-4000-8001-000000000000'), results: results({ ...flat(4_000), '00000001-0000-4000-8001-000000000000': 120_000 }, ['00000001-0000-4000-8001-000000000000']), analytics: undefined },
     );
     expect(rowOf(comparison, 'p95')).toMatchObject({ judged: 5, leftOut: 1 });
     expect(rowOf(comparison, 'p95').change.verdict).toBe('unchanged');
@@ -324,14 +324,14 @@ describe('compareRuns: final-answer time (issue 4149)', () => {
   const agentRun = (id: string): EvalRun => run(id, { execution_mode: 'runtime_plane' });
   const answers = (value: number, timedOut: readonly string[] = [], missing: readonly string[] = []): EvalRunResult[] =>
     SIX.map((id) =>
-      result(id, '1', 80, {
+      result(id, '00000001-0000-4000-8001-000000000000', 80, {
         agent_latency_ms: 60_000,
         ...(missing.includes(id) ? {} : { final_answer_ms: value }),
         ...(timedOut.includes(id) ? { agent_timed_out: true } : {}),
       }),
     );
   const compare = (now: EvalRunResult[], before: EvalRunResult[]): RunComparison =>
-    compareRuns({ run: agentRun('2'), results: now, analytics: undefined }, { run: agentRun('1'), results: before, analytics: undefined });
+    compareRuns({ run: agentRun('2'), results: now, analytics: undefined }, { run: agentRun('00000001-0000-4000-8001-000000000000'), results: before, analytics: undefined });
 
   it('is judged by the latency rule and does not set the Slower badge', () => {
     const comparison = compare(answers(9_000), answers(4_000));
@@ -341,14 +341,14 @@ describe('compareRuns: final-answer time (issue 4149)', () => {
   });
 
   it('leaves out a case that timed out in either run and a case whose final step is unknown', () => {
-    expect(rowOf(compare(answers(4_000, ['1']), answers(4_000)), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
+    expect(rowOf(compare(answers(4_000, ['00000001-0000-4000-8001-000000000000']), answers(4_000)), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
     expect(rowOf(compare(answers(4_000), answers(4_000, ['2'])), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
     expect(rowOf(compare(answers(4_000), answers(4_000, [], ['3'])), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
   });
 
   it('is Not comparable against a run that did not record it, and absent for a run without steps', () => {
     expect(rowOf(compare(answers(4_000), answers(4_000, [], SIX)), 'finalAnswer')).toMatchObject({ reason: 'no_values', change: { verdict: 'not_comparable' } });
-    const plain = compareRuns({ run: run('2'), results: answers(1), analytics: undefined }, { run: run('1'), results: answers(1), analytics: undefined });
+    const plain = compareRuns({ run: run('2'), results: answers(1), analytics: undefined }, { run: run('00000001-0000-4000-8001-000000000000'), results: answers(1), analytics: undefined });
     expect(plain.rows.map((row) => row.key)).not.toContain('finalAnswer');
   });
 });
@@ -361,7 +361,7 @@ describe('compareRuns: billed cost (issue 4142)', () => {
     return { ...base, agent_settlement: settlement, by_case: base.by_case?.map((entry) => ({ ...entry, agent_settlement: settlement })) };
   };
   const cost = (now: AnalyticsEvaluationRun, before: AnalyticsEvaluationRun) =>
-    rowOf(compareRuns({ run: run('2'), results: results(flat(1)), analytics: now }, { run: run('1'), results: results(flat(1)), analytics: before }), 'cost');
+    rowOf(compareRuns({ run: run('2'), results: results(flat(1)), analytics: now }, { run: run('00000001-0000-4000-8001-000000000000'), results: results(flat(1)), analytics: before }), 'cost');
 
   it('compares what was billed, not the estimate', () => {
     // Both estimates are 1 USD per case; the billed cost doubled.

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -45,8 +45,8 @@ type HumanScore struct {
 	Note            string  `json:"note"`
 	// ReviewerID is the person who scored. Nil only for a score recorded with
 	// no authenticated user (the integration harness).
-	ReviewerID *int   `json:"reviewer_id"`
-	CreatedAt  string `json:"created_at"`
+	ReviewerID *objectids.UserID `json:"reviewer_id"`
+	CreatedAt  string            `json:"created_at"`
 }
 
 // HumanScoreInput is the POST body.
@@ -68,7 +68,7 @@ type HumanScoreWrite struct {
 	NormalizedScore float64
 	TargetMet       *bool
 	Note            string
-	ReviewerID      *int
+	ReviewerID      *objectids.UserID
 }
 
 // HumanScoreRecorded is the outcome of recording a score.
@@ -162,7 +162,7 @@ func (h *HumanScoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 // computes its normalisation and target decision. The snapshot, not the live
 // library row, decides: a dimension edited after the run must not re-scale it.
 func PrepareHumanScore(run Run, input HumanScoreInput) (HumanScoreWrite, error) {
-	if _, err := strconv.Atoi(input.DatasetCaseID); err != nil || input.DatasetCaseID == "" {
+	if !isObjectID(input.DatasetCaseID) {
 		return HumanScoreWrite{}, apierr.BadRequest("dataset_case_id must be a case id of this run")
 	}
 	var binding *SnapshotBinding

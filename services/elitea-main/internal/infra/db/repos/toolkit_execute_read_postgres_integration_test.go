@@ -57,7 +57,7 @@ func TestPostgresToolkitExecuteReadMigrationAdmitsInputAndOutput(t *testing.T) {
 
 	outcome, err := service.Submit(context.Background(), toolkitexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "7",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey: "toolkit-read-upgrade-proof",
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{

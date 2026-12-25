@@ -15,6 +15,7 @@ import type { EvalDataset } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { ShortIds, shortId } from '@/shared/ui/IdText';
 
 import { parseExcluded } from '../lib/suiteOverrides';
 import { useEvalDataset } from '../model/useEvalRuns';
@@ -83,16 +84,16 @@ export function SuiteCaseChoice({ projectId, datasets, excludedCases, disabled, 
             <BaseCheckbox
               checked={!excluded.has(entry.id)}
               disabled={disabled}
-              aria-label={t('features.agentEvaluation.suites.includeCase', 'Include case {{id}} in suite', { id: entry.id })}
+              aria-label={t('features.agentEvaluation.suites.includeCase', 'Include case {{id}} in suite', { id: shortId(entry.id) })}
               onChange={(event) => toggle(entry.id, event.target.checked)}
             />
           }
-          label={t('features.agentEvaluation.suites.caseRow', 'Case {{id}}: {{input}}', { id: entry.id, input: entry.input })}
+          label={<ShortIds text={t('features.agentEvaluation.suites.caseRow', 'Case {{id}}: {{input}}', { id: entry.id, input: entry.input })} />}
         />
       ))}
       {excluded.size > 0 && (
         <Typography variant="bodySmall" color="role.text" data-testid="suite-cases-left-out">
-          {t('features.agentEvaluation.suites.casesLeftOut', 'Left out: {{cases}}', { cases: [...excluded].join(', ') })}
+          <ShortIds text={t('features.agentEvaluation.suites.casesLeftOut', 'Left out: {{cases}}', { cases: [...excluded].join(', ') })} />
         </Typography>
       )}
     </Box>

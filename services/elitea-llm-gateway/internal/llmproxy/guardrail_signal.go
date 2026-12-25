@@ -35,7 +35,6 @@ package llmproxy
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -43,6 +42,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -128,7 +128,7 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	s.Detector = signalDetector(m.Detector, v.DetectorType)
 	s.Labels = signalLabels(v.Labels)
 	s.ProjectID = parseProjectID(src.identity.projectID)
-	s.UserID = positiveID(src.identity.userID)
+	s.UserID = signalUser(src.identity.userID)
 	if e, err := signalpub.ParseExecutionID(src.identity.executionID); err == nil {
 		s.ExecutionID = e
 	}
@@ -245,13 +245,16 @@ func signalLabels(labels []string) signalpub.Labels {
 	return out
 }
 
-// positiveID parses a signed numeric id; 0 when it is absent or not one.
-func positiveID(s string) int64 {
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n <= 0 {
-		return 0
+// signalUser is the user a security signal names: the zero id when the call
+// has no user. A request whose user id cannot be read is refused at the
+// identity check before any signal is built, and a signal only reports, so
+// text that is not a GUID names no one here.
+func signalUser(s string) objectids.UserID {
+	user, err := userFromText(s)
+	if err != nil {
+		return objectids.UserID{}
 	}
-	return n
+	return user
 }
 
 // refusingDisposition reports whether a verdict's disposition refused the

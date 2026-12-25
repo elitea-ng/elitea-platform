@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,7 +51,7 @@ func (j monitoringJudge) Complete(ctx context.Context, prompt string) (string, e
 	temperature, maxTokens := 0.0, monitoringJudgeMaxTokens
 	out, err := j.completer.Complete(ctx, predictapi.CompletionRequest{
 		ProjectID:     billing.ProjectID.String(),
-		UserID:        strconv.FormatInt(billing.Actor, 10),
+		UserID:        billing.Actor.String(),
 		Messages:      []predictapi.Message{{Role: "user", Content: prompt}},
 		Temperature:   &temperature,
 		MaxTokens:     &maxTokens,
@@ -146,8 +145,8 @@ func normalizedTarget(dimension v2evaluation.Dimension, target float64) float64 
 // turn is usable: a higher-is-better dimension of the AI engine on a numeric
 // scale.
 func monitoringDimension(dimension v2evaluation.Dimension, target float64) (agentmonitoring.RunDimension, bool) {
-	id, err := strconv.ParseInt(dimension.ID, 10, 64)
-	if err != nil || id <= 0 || dimension.Polarity != v2evaluation.PolarityHigherBetter || dimension.ScaleMax <= dimension.ScaleMin {
+	id, ok := objectids.Param[objectids.ObjectID](dimension.ID)
+	if !ok || dimension.Polarity != v2evaluation.PolarityHigherBetter || dimension.ScaleMax <= dimension.ScaleMin {
 		return agentmonitoring.RunDimension{}, false
 	}
 	ai := false
@@ -167,11 +166,11 @@ func monitoringDimension(dimension v2evaluation.Dimension, target float64) (agen
 // and manage monitoring in the project: a person who lost either neither
 // starts a run nor is billed for one (A1.8).
 func monitoringActorCheck(permissions auth.PermissionResolver) agentmonitoring.ActorCheck {
-	return func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
-		if userID <= 0 {
+	return func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
+		if !userID.Valid() {
 			return false, nil
 		}
-		id := strconv.FormatInt(userID, 10)
+		id := userID.String()
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
 			auth.PermissionModeDefault, projectID.String())
 		if errors.Is(err, auth.ErrPermissionDenied) {

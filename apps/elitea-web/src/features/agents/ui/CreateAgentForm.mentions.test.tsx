@@ -37,8 +37,8 @@ describe('CreateAgentForm — Instructions "/" mentions', () => {
         instructions={{
           versionId: '00000001-0000-4000-8001-000000000000',
           tools: [
-            { id: 11, tool_id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'Planner', config: { application_id: '00000003-0000-4000-8001-000000000000', application_version_id: '00000004-0000-4000-8001-000000000000' } },
-            { id: 12, tool_id: '00000006-0000-4000-8001-000000000000', type: 'application', name: 'Summarizer', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000008-0000-4000-8001-000000000000' } },
+            { id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'Planner', config: { application_id: '00000003-0000-4000-8001-000000000000', application_version_id: '00000004-0000-4000-8001-000000000000' } },
+            { id: '00000006-0000-4000-8001-000000000000', tool_id: '00000006-0000-4000-8001-000000000000', type: 'application', name: 'Summarizer', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000008-0000-4000-8001-000000000000' } },
           ],
         }}
       />,

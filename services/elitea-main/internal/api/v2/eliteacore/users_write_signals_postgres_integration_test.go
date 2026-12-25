@@ -21,10 +21,6 @@ import (
 func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
-	signaltest.ApplyLedger(t, pool)
-	// The heads of the signal chains take a project GUID and carry closed_to.
-	applyFile(t, pool, "shared/0433_ledger_guid_chains.sql")
-	applyTable(t, pool, "shared/0432_audit_guid_chains.sql", "CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_chain_closures")
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
@@ -43,7 +39,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 
 	// The actor leaves the project; its writes now reach in from outside.
 	if _, err := pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 1`, usersWriteProjectID); err != nil {
+		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000001'`, usersWriteProjectID); err != nil {
 		t.Fatal(err)
 	}
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,

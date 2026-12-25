@@ -91,7 +91,6 @@ func TestValidateRefusesValuesCastFromText(t *testing.T) {
 		"time":         func(s *Signal) { s.Time = time.Time{} },
 		"detector":     func(s *Signal) { s.Detector = &Detector{Component: "x", Name: "Bad Name", Type: "t"} },
 		"locator":      func(s *Signal) { s.Locator = &Locator{PartIndex: 0, Start: 5, End: 1} },
-		"negative id":  func(s *Signal) { s.UserID = -1 },
 		"actor role":   func(s *Signal) { s.ActorRole = "victim" },
 		"provenance kind": func(s *Signal) {
 			s.Provenance = &Provenance{Kind: "web page"}

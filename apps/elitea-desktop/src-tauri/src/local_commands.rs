@@ -7,7 +7,7 @@
 //! A failed command here rejects with [`IpcError`], `{code, message}`: the
 //! UI branches on the machine code and shows the message.
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ParticipantId, ProjectId, SkillId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -729,8 +729,8 @@ pub async fn agent_turn_start(
     images: Option<Vec<ImagePick>>,
     bypass_approvals: Option<bool>,
     unattended: Option<Value>,
-    addressed_to: Option<Vec<i64>>,
-    participant_id: Option<i64>,
+    addressed_to: Option<Vec<ParticipantId>>,
+    participant_id: Option<ParticipantId>,
     cloud_agent: Option<bool>,
     full_auto: Option<bool>,
     submit_id: Option<String>,
@@ -820,7 +820,7 @@ pub async fn agent_turn_start(
         addressed_to: addressed_to.unwrap_or_default(),
         // The participant the UI meant (#1927): the host answers on it
         // when it is one of this agent version.
-        participant_id: participant_id.filter(|id| *id > 0),
+        participant_id,
         floor_turn: None,
         // The agent's participant runs in the cloud: only the
         // conversation's text goes to it.
@@ -1083,7 +1083,7 @@ pub fn agent_exchange_stop(state: State<'_, LocalState>, turn_id: String) -> Res
 /// `agent_exchange_skip`'s answer: the agents still queued, in order.
 #[derive(Serialize)]
 pub struct ExchangeQueue {
-    pub remaining: Vec<i64>,
+    pub remaining: Vec<ParticipantId>,
 }
 
 /// Skip one agent still queued in the exchange of `turn_id`.
@@ -1091,7 +1091,7 @@ pub struct ExchangeQueue {
 pub fn agent_exchange_skip(
     state: State<'_, LocalState>,
     turn_id: String,
-    participant_id: i64,
+    participant_id: ParticipantId,
     hand_id: Option<String>,
 ) -> Result<ExchangeQueue, IpcError> {
     Ok(ExchangeQueue {

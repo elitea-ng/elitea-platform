@@ -223,18 +223,19 @@ mod merge_contract_tests {
             scan_message(&[0xc0, 0x01, 0x00], Schema::WorkerDelegationPolicy),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
-        // A grant: kind 3, id 4, digest 5, set 6, caller 11 and callee 12 (GUID
-        // text); 7 is reserved, and so are the old numeric caller 1 and callee 2.
+        // A grant: kind 3, digest 5, set 6, caller 11, callee 12 and id 13 (GUID
+        // text); 7 is reserved, and so are the old numeric caller 1, callee 2
+        // and id 4.
         assert!(
             scan_message(
                 &[
-                    0x5a, 0x00, 0x62, 0x00, 0x1a, 0x01, b'k', 0x20, 0x04, 0x2a, 0x00, 0x32, 0x00
+                    0x5a, 0x00, 0x62, 0x00, 0x1a, 0x01, b'k', 0x6a, 0x00, 0x2a, 0x00, 0x32, 0x00
                 ],
                 Schema::WorkerDelegationGrant
             )
             .is_ok()
         );
-        for old in [&[0x08, 0x01][..], &[0x10, 0x02][..]] {
+        for old in [&[0x08, 0x01][..], &[0x10, 0x02][..], &[0x20, 0x04][..]] {
             assert!(matches!(
                 scan_message(old, Schema::WorkerDelegationGrant),
                 Err(super::ProtocolError::IncompatibleVersion(_))
@@ -814,15 +815,13 @@ const fn delegation_policy_rule(field: u32) -> Option<FieldRule> {
     }
 }
 
-/// `WorkerDelegationGrantV1` (ADR-0044 amendment 1, #2166): the caller 1,
-/// callee 2 and grant id 4 (varints), the edge kind 3, the digest 5 and the
-/// grant set 6 (length-delimited). 7 to 10 are reserved.
+/// `WorkerDelegationGrantV1` (ADR-0044 amendment 1, #2166): the edge
+/// kind 3, the digest 5, the grant set 6, and the GUID texts of the caller 11,
+/// the callee 12 and the grant 13. The old numbers 1, 2 and 4, and 7 to 10, are
+/// reserved.
 const fn delegation_grant_rule(field: u32) -> Option<FieldRule> {
     match field {
-        4 => Some(varint()),
-        // The caller 11 and callee 12 are GUID text (the old numbers 1 and 2
-        // are reserved).
-        3 | 5 | 6 | 11 | 12 => Some(length()),
+        3 | 5 | 6 | 11 | 12 | 13 => Some(length()),
         _ => None,
     }
 }

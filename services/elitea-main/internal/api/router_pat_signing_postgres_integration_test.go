@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -39,11 +40,11 @@ func TestRouterTokenRouteSignsNothing(t *testing.T) {
 
 	legacyUUID := "6b1c6f2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b"
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, 'legacy-token')`, legacyUUID); err != nil {
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'legacy-token')`, legacyUUID); err != nil {
 		t.Fatalf("seed a legacy token: %v", err)
 	}
 	// A purpose token the runtime minted: never listed to its owner.
-	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), 1)
+	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), objectids.UserIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("mint a run token: %v", err)
 	}
@@ -126,7 +127,7 @@ type listedPAT struct {
 func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret string) map[string]listedPAT {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/token/", nil)
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -159,7 +160,7 @@ func createPATThroughRouter(t *testing.T, router http.Handler, sessionSecret, na
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/auth/token/", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -202,7 +203,7 @@ func newPATSigningPool(t *testing.T) *pgxpool.Pool {
 	// The token owner. authenticatedTestUser presents user 1.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (1, 'member@test.local', 'Member')
+VALUES ('00000000-0000-0000-0000-000000000001', 'member@test.local', 'Member')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the token owner: %v", err)
 	}

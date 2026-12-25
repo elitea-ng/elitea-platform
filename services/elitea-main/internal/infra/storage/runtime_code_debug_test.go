@@ -45,7 +45,7 @@ func TestCodeDebugExactSnapshotAndIntentShape(t *testing.T) {
 			t.Fatal("changed identity/content accepted")
 		}
 	}
-	for _, extra := range []string{`,"grant":"secret"`, `,"source":"duplicate"`, `,"actor_id":9`} {
+	for _, extra := range []string{`,"grant":"secret"`, `,"source":"duplicate"`, `,"actor_id":"00000000-0000-0000-0000-000000000009"`} {
 		changed := append(append([]byte{}, raw[:len(raw)-1]...), []byte(extra+"}")...)
 		b := a
 		b.ByteLength = int64(len(changed))
@@ -103,7 +103,7 @@ func (r *debugRepositoryStub) authorized(ctx context.Context, c ContentClaim, a 
 	if r.authority != nil {
 		return r.authority(ctx, c, a)
 	}
-	return CodeDebugAuthorization{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, Language: "python"}, nil
+	return CodeDebugAuthorization{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), Language: "python"}, nil
 }
 func (r *debugRepositoryStub) StageCodeDebug(ctx context.Context, c ContentClaim, a CodeDebugAdmission) error {
 	if _, err := r.authorized(ctx, c, a); err != nil {
@@ -138,7 +138,7 @@ func TestCodeDebugRefusedAuthorityProducesNoArtifactAndCommitRechecks(t *testing
 		if revoked {
 			return CodeDebugAuthorization{}, ErrContentUnauthorized
 		}
-		return CodeDebugAuthorization{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, Language: "python"}, nil
+		return CodeDebugAuthorization{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), Language: "python"}, nil
 	}
 	service, err := NewRuntimeCodeDebugArtifactService(repo)
 	if err != nil {
@@ -237,7 +237,7 @@ func TestSavedCodePolicyPreservesCatalogRecoveryAndRejectsExtraDocuments(t *test
 func TestCodeDebugOriginalVisitBindsLogicalActivationAndExactSnapshot(t *testing.T) {
 	a, _ := debugFixture(t)
 	digest := sha256CodeConfiguration(a.ConfigurationJSON)
-	v := OriginalCodeVisit{TenantID: "7", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, CurrentClaimAttempt: 1, LeaseEpoch: 2, Reference: a.OriginalVisit, ExecutionID: "execution-1", OriginalGeneration: 7, ActivationID: a.ActivationID, NodeID: a.NodeID, GraphThread: a.GraphThreadID, Step: 2, Attempt: 1, NodeDigest: hex.EncodeToString(digest[:]), OwningYAMLSHA256: a.YAMLSHA256, PreWorkspacePreparedSHA256: a.RequestSHA256, SourceSHA256: a.SourceSHA256, InputSHA256: a.InputSHA256, Language: "python", Declaration: SavedCodeDeclaration{ConfigurationDigest: digest, Language: "python", Debug: true}}
+	v := OriginalCodeVisit{TenantID: "7", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), CurrentClaimAttempt: 1, LeaseEpoch: 2, Reference: a.OriginalVisit, ExecutionID: "execution-1", OriginalGeneration: 7, ActivationID: a.ActivationID, NodeID: a.NodeID, GraphThread: a.GraphThreadID, Step: 2, Attempt: 1, NodeDigest: hex.EncodeToString(digest[:]), OwningYAMLSHA256: a.YAMLSHA256, PreWorkspacePreparedSHA256: a.RequestSHA256, SourceSHA256: a.SourceSHA256, InputSHA256: a.InputSHA256, Language: "python", Declaration: SavedCodeDeclaration{ConfigurationDigest: digest, Language: "python", Debug: true}}
 	v.OwningSourceDefinition = scope.SourceReference{SchemaVersion: scope.SourceSchema, SourceID: strings.Repeat("1", 64), Revision: 1, DigestSHA256: strings.Repeat("2", 64), SourceDefinitionSHA256: strings.Repeat("3", 64), YAMLSHA256: a.YAMLSHA256, ApplicationID: objectids.ApplicationIDFromTestNumber(7), VersionID: objectids.ApplicationVersionIDFromTestNumber(11), Kind: "saved_application"}
 	claim := ContentClaim{ExecutionID: "execution-1", Generation: 7}
 	if err := ValidateCodeDebugOriginalVisit(claim, a, v); err != nil {

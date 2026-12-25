@@ -697,22 +697,19 @@ func (s *Store) pruneBatches(ctx context.Context, statement string, olderThan ti
 	return removed, nil
 }
 
-// nullableID turns the user header string into an integer or NULL. The user
-// id stays a number.
+// nullableUserID turns the user header string into a GUID or NULL.
 //
-// A value that is not an integer becomes NULL rather than failing the write:
-// the identity headers are validated on the request path, so a malformed one
-// here means a request that was already refused, and losing the whole batch
-// over it would discard the log of the refusal too.
-func nullableID(raw string) any {
-	if raw == "" {
+// A value that is not the canonical GUID of a user becomes NULL rather than
+// failing the write: the identity headers are validated on the request path,
+// so a malformed one here means a request that was already refused (the row
+// says so in its error code), and losing the whole batch over it would
+// discard the log of the refusal too. The row never names another user.
+func nullableUserID(raw string) any {
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
-	parsed, err := strconv.ParseInt(raw, 10, 32)
-	if err != nil {
-		return nil
-	}
-	return parsed
+	return id.String()
 }
 
 // nullableProjectID turns the project header string into a GUID or NULL, on
@@ -778,7 +775,7 @@ func recordArgs(record Record, shape columnShape) []any {
 	args = append(args,
 		record.OccurredAt,
 		nullableProjectID(record.ProjectID),
-		nullableID(record.UserID),
+		nullableUserID(record.UserID),
 		truncate(record.Route, 128),
 		truncate(record.Method, 8),
 		record.Status,

@@ -1,5 +1,5 @@
 // Package vectorguids moves the points of the vector store to the GUID keys of
-// ADR-0068, with their vectors. Nothing is embedded again.
+// ADR-0068, with their vectors. Only the memory of agents is embedded again.
 //
 // # What changes in a point
 //
@@ -14,8 +14,16 @@
 //	               registry's index id, which holds no number)
 //	deepwiki       copied under UUIDv5("<project guid>/<wiki id>")
 //	inventory      copied under UUIDv5("<project guid>/<toolkit guid>")
-//	agent_memory   copied under UUIDv5("<project guid>/<agent guid>")
+//	agent_memory   not moved: the id of the entry is part of its key and becomes a
+//	               GUID, so the conversion queues the entries to be embedded again
 //	memory         copied under the v5 hash of the toolkit GUID and its label
+//
+// A point of personal memory also holds its person's number, in the owner
+// (`user:<number>`), and the owner is part of the point id. Its copy gets the
+// owner `user:<GUID>`, with the GUID that public.auth_core__user holds for that
+// number. A person who no longer exists, or an owner that cannot be read, has no
+// new owner: those points are not copied, and they are counted and logged. The
+// owner `project` of shared memory stays.
 //
 // A copy keeps the dense vector and the text. The service makes the sparse (BM25)
 // vector again from the text on its own, which is not a call to a model. The old
@@ -33,6 +41,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -42,6 +52,13 @@ import (
 
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+)
+
+const (
+	// projectOwner is the owner of a memory that everyone in the project shares.
+	projectOwner = "project"
+	// personPrefix starts the owner of a personal memory; the person follows.
+	personPrefix = "user:"
 )
 
 // defaultLabel is the label of a memory toolkit that sets none
@@ -72,6 +89,9 @@ type Project struct {
 	Agents   []Agent
 	// Wikis are the wiki ids of the project.
 	Wikis []string
+	// Users is the GUID of each person that owns a personal memory here, by
+	// number. A person who no longer exists is not in it.
+	Users map[int64]string
 }
 
 // Target is where one group of old points goes.
@@ -81,12 +101,15 @@ type Target struct {
 	// ToolkitNumber and ToolkitGUID name the toolkit of a memory group.
 	ToolkitNumber string
 	ToolkitGUID   string
+	// UserGUID is the person of a group of personal memory; empty for any other.
+	UserGUID string
 }
 
-// Target resolves one group by its source and old namespace. ok is false when
-// the group belongs to an object that no longer exists (or to a label that the
-// toolkit no longer has): its points are not copied.
-func (p *Project) Target(source vectorv1.Source, oldNamespace string) (target Target, ok bool) {
+// Target resolves one group by its source, its old namespace and, for memory, its
+// old owner. ok is false when the group belongs to an object that no longer exists
+// (or to a label that the toolkit no longer has), or when its owner is no person
+// that exists: its points are not copied.
+func (p *Project) Target(source vectorv1.Source, oldNamespace, oldOwner string) (target Target, ok bool) {
 	switch source {
 	case vectorv1.Source_SOURCE_TOOLKIT_INDEX:
 		return Target{}, true
@@ -109,6 +132,10 @@ func (p *Project) Target(source vectorv1.Source, oldNamespace string) (target Ta
 			}
 		}
 	case vectorv1.Source_SOURCE_MEMORY:
+		user, ok := p.owner(oldOwner)
+		if !ok {
+			return Target{}, false
+		}
 		for _, toolkit := range p.Toolkits {
 			for _, label := range toolkit.Labels {
 				if legacyMemoryNamespace(toolkit.Number, label) == oldNamespace {
@@ -116,12 +143,41 @@ func (p *Project) Target(source vectorv1.Source, oldNamespace string) (target Ta
 						Namespace:     memoryNamespaceNow(toolkit.GUID, label),
 						ToolkitNumber: fmt.Sprint(toolkit.Number),
 						ToolkitGUID:   toolkit.GUID,
+						UserGUID:      user,
 					}, true
 				}
 			}
 		}
 	}
 	return Target{}, false
+}
+
+// owner finds the person of a memory group: the GUID, or "" for shared memory. ok
+// is false for an owner that names no person that exists.
+func (p *Project) owner(old string) (userGUID string, ok bool) {
+	if old == projectOwner {
+		return "", true
+	}
+	number, ok := personNumber(old)
+	if !ok {
+		return "", false
+	}
+	userGUID, ok = p.Users[number]
+	return userGUID, ok
+}
+
+// personNumber reads the number of the person from an old owner. ok is false for
+// text that the previous release did not write.
+func personNumber(owner string) (number int64, ok bool) {
+	digits, ok := strings.CutPrefix(owner, personPrefix)
+	if !ok {
+		return 0, false
+	}
+	number, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || number <= 0 || strconv.FormatInt(number, 10) != digits {
+		return 0, false
+	}
+	return number, true
 }
 
 // Resolver reads the objects of a project from the platform database.
@@ -172,6 +228,49 @@ func (r *Resolver) Project(ctx context.Context, number int64) (p *Project, ok bo
 		return nil, false, err
 	}
 	return p, true, nil
+}
+
+// ErrNoUserTable says that there are personal memories and no table of users to
+// find their people in.
+var ErrNoUserTable = errors.New("vector guids: there are personal memories, but the database has no table public.auth_core__user")
+
+// Users reads the GUIDs of the people that own a personal memory in groups. A
+// missing table is an error: without it every personal memory would look like the
+// memory of a person who is gone.
+func (r *Resolver) Users(ctx context.Context, groups []*vectorv1.OldKeyGroup) (map[int64]string, error) {
+	var numbers []int64
+	for _, group := range groups {
+		if group.GetSource() != vectorv1.Source_SOURCE_MEMORY {
+			continue
+		}
+		if number, ok := personNumber(group.GetOwner()); ok && !slices.Contains(numbers, number) {
+			numbers = append(numbers, number)
+		}
+	}
+	users := make(map[int64]string, len(numbers))
+	if len(numbers) == 0 {
+		return users, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id::bigint, uuid::text FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, numbers)
+	if err != nil {
+		if isMissing(err) {
+			return nil, ErrNoUserTable
+		}
+		return nil, fmt.Errorf("vector guids: read the users: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var number int64
+		var guid string
+		if err := rows.Scan(&number, &guid); err != nil {
+			return nil, fmt.Errorf("vector guids: read the users: %w", err)
+		}
+		users[number] = guid
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("vector guids: read the users: %w", err)
+	}
+	return users, nil
 }
 
 // toolkits reads the number, the GUID and the memory label of every toolkit. A

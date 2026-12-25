@@ -32,9 +32,9 @@ func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	// converted catalog names its project and agent by GUID, so the number alone
 	// holds nothing of it (it holds the old audit rows, which are numbered). The
 	// switch puts the GUIDs beside the numbers, and then the hold finds the run.
-	var holdID int64
+	var holdID uuid.UUID
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&holdID))
 	require.False(t, held("exec-hold-a"), "a hold of numbers only names no evidence of the converted catalog")
 	project, agent := uuid.MustParse(g7Project(3).String()), uuid.MustParse(g7App(32).String())
 	_, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET project_guid = $1, agent_guid = $2 WHERE id = $3`, project, agent, holdID)
@@ -44,11 +44,11 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 
 	// A hold made after the switch has no number. Evidence that a converted table
 	// names by the GUID is held; a run that carries a number is not mistaken for it.
-	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'x' WHERE id = $1`, holdID)
+	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'x' WHERE id = $1`, holdID)
 	require.NoError(t, err)
 	require.False(t, held("exec-hold-a"))
 	other := uuid.New()
-	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'new hold', 1)`, other)
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'new hold', '00000000-0000-0000-0000-000000000001')`, other)
 	require.NoError(t, err)
 	require.False(t, held("exec-hold-a"), "a hold of another project's GUID does not hold a run of project 3")
 	var byGUID bool
@@ -65,7 +65,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 	require.False(t, projectHeld)
 	require.Empty(t, agents)
 	agent2 := uuid.New()
-	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'agent by guid', 1)`, project, agent2)
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'agent by guid', '00000000-0000-0000-0000-000000000001')`, project, agent2)
 	require.NoError(t, err)
 	_, agents, err = legalHolds(ctx, pool, g7Project(3))
 	require.NoError(t, err)

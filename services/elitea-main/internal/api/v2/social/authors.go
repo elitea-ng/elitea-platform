@@ -70,12 +70,12 @@ type currentAuthorsHandler struct {
 }
 
 type currentAuthorResponse struct {
-	ID        int32   `json:"id"`
-	Email     *string `json:"email"`
-	Name      *string `json:"name"`
-	LastLogin *string `json:"last_login"`
-	Suspended bool    `json:"suspended"`
-	Avatar    *string `json:"avatar"`
+	ID        objectids.UserID `json:"id"`
+	Email     *string          `json:"email"`
+	Name      *string          `json:"name"`
+	LastLogin *string          `json:"last_login"`
+	Suspended bool             `json:"suspended"`
+	Avatar    *string          `json:"avatar"`
 }
 
 func (handler *currentAuthorsHandler) get(writer http.ResponseWriter, request *http.Request) {

@@ -34,14 +34,7 @@ type currentAgentPrebuiltMCPResolverStub struct {
 	calls    int
 }
 
-func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(
-	_ context.Context,
-	_ objectids.ProjectID,
-	_ int32,
-	toolType string,
-	settings map[string]any,
-	_ func(map[string]any) (map[string]any, error),
-) (map[string]any, bool, error) {
+func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, toolType string, settings map[string]any, _ func(map[string]any) (map[string]any, error)) (map[string]any, bool, error) {
 	stub.calls++
 	stub.toolType = toolType
 	stub.settings = settings
@@ -92,7 +85,7 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 	source := []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"confluence","toolkit_name":"wiki","settings":{"confluence_configuration":{"elitea_title":"wiki-credential","private":false,"url":"https://wiki.example","token":"{{secret.CONFLUENCE_TOKEN}}","configuration_uuid":"configuration-confluence","configuration_project_id":"00000000-0000-0000-0000-000000000001","configuration_type":"confluence","__elitea_frozen_configuration_v1":true,"vector":{"elitea_title":"personal-vectorstore","private":true,"connection_string":"{{secret.PGVECTOR_CONN}}","configuration_uuid":"configuration-pgvector","configuration_project_id":"00000000-0000-0000-0000-000000000700","configuration_type":"pgvector","__elitea_frozen_configuration_v1":true}},"note":"{{secret.PROJECT_NOTE}}","integer_id":9007199254740993}}`)
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolkitConfigurationRole,
 	}, source, 256*1024)
@@ -166,7 +159,7 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentApplicationCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -243,7 +236,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -293,7 +286,7 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "11",
+		ActorID:           "00000000-0000-0000-0000-000000000011",
 		CapabilityID:      executiondomain.ToolkitExecuteReadCapability,
 		SemanticRole:      executiondomain.ToolkitExecuteReadRequestRole,
 	}, source, executiondomain.MaxToolkitExecuteReadInputBytes)
@@ -360,7 +353,7 @@ func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -400,7 +393,7 @@ func TestCurrentAgentMaterializerRejectsUnresolvedPrebuiltMCP(t *testing.T) {
 	}
 	authorization := ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}
@@ -441,7 +434,7 @@ func TestCurrentConfigurationsMaterializerRejectsIncompleteFrozenConfigurationMe
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	authorization := ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolkitConfigurationRole,
 	}
@@ -472,7 +465,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsProjectInvocationObjects(t *t
 
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolParametersRole,
 	}, []byte(`{"index_name":"docs","query":"{{secret.QUERY}}"}`), 1024)
@@ -503,7 +496,7 @@ func TestCurrentConfigurationsMaterializerFailsClosedAndClassifiesDependencies(t
 	materializer := newCurrentConfigurationsMaterializerForTest(t, dependency)
 	base := ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolParametersRole,
 	}
@@ -548,7 +541,7 @@ func TestCurrentConfigurationsMaterializerValidatesConstructionAndModelShape(t *
 	materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 	authorization := ContentAuthorization{
 		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
-		ActorID:           "42",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexLLMModelRole,
 	}

@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const wikiHistoryUser int64 = 4242
+var wikiHistoryUser = objectids.UserIDFromTestNumber(4242)
 
 // wikiSchema is the tenant schema of the default test project.
 var wikiSchema = g7Schema(uint64(postgresIntegrationTenant))
@@ -73,7 +73,7 @@ JOIN %s.chat_participants p ON p.id = mg.author_participant_id
 JOIN %s.chat_message_items mi ON mi.message_group_id = mg.id
 JOIN %s.chat_messages_text mt ON mt.id = mi.id
 WHERE c.meta->>'wiki_chat_key' = $1
-ORDER BY mg.id`,
+ORDER BY mg.seq`,
 		wikiSchema, wikiSchema, wikiSchema,
 		wikiSchema, wikiSchema), chatKey)
 	if err != nil {
@@ -303,7 +303,7 @@ func TestAnAnswerIsNotWrittenIntoAnotherCallersConversation(t *testing.T) {
 	}
 
 	stranger := wikiAnswer("inv-1", "not yours", false)
-	stranger.UserID = wikiHistoryUser + 1
+	stranger.UserID = objectids.UserIDFromTestNumber(987651)
 	written, err := repo.RecordAnswer(ctx, stranger)
 	if err != nil {
 		t.Fatalf("record answer: %v", err)

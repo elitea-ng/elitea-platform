@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
@@ -77,7 +77,7 @@ func (r *PostgresRepository) Provision(
 		return identity.ProvisionResult{}, err
 	}
 	if user.Suspended {
-		return identity.ProvisionResult{UserID: int64(user.ID), Suspended: true}, nil
+		return identity.ProvisionResult{UserID: user.ID, Suspended: true}, nil
 	}
 
 	// The legacy runtime also added every new user to root group 1
@@ -88,13 +88,14 @@ func (r *PostgresRepository) Provision(
 	// back every first login there. See admin/user_invite.go for the same
 	// decision on the invite path.
 
-	user, err = queries.TouchProvisionedAuthUser(ctx, sqlcgen.TouchProvisionedAuthUserParams{
+	touched, err := queries.TouchProvisionedAuthUser(ctx, sqlcgen.TouchProvisionedAuthUserParams{
 		Name:   command.Name,
 		UserID: user.ID,
 	})
 	if err != nil {
 		return identity.ProvisionResult{}, fmt.Errorf("identityrepo: update provisioned user: %w", err)
 	}
+	user = provUser(touched)
 
 	if err := reconcileProjectEnrollment(ctx, queries, user.ID, command.ProjectEnrollment); err != nil {
 		return identity.ProvisionResult{}, err
@@ -110,26 +111,30 @@ func (r *PostgresRepository) Provision(
 	if err := tx.Commit(ctx); err != nil {
 		return identity.ProvisionResult{}, fmt.Errorf("identityrepo: commit provisioning: %w", err)
 	}
-	return identity.ProvisionResult{UserID: int64(user.ID)}, nil
+	return identity.ProvisionResult{UserID: user.ID}, nil
 }
+
+// provUser is the part of a user row that provisioning reads: every query it
+// uses answers these columns.
+type provUser = sqlcgen.GetAuthUserByProviderForProvisioningRow
 
 func resolveProvisioningUser(
 	ctx context.Context,
 	tx pgx.Tx,
 	queries *sqlcgen.Queries,
 	command identity.ProvisionCommand,
-) (sqlcgen.AuthCoreUser, bool, error) {
-	user, err := queries.GetAuthUserByProviderForProvisioning(ctx, command.ProviderReference)
+) (provUser, bool, error) {
+	row, err := queries.GetAuthUserByProviderForProvisioning(ctx, command.ProviderReference)
 	if err == nil {
-		return user, false, nil
+		return provUser(row), false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: resolve provider identity: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: resolve provider identity: %w", err)
 	}
 
 	user, created, err := resolveProvisioningUserByEmail(ctx, queries, command.Email, command.Name)
 	if err != nil {
-		return sqlcgen.AuthCoreUser{}, false, err
+		return provUser{}, false, err
 	}
 	if user.Suspended {
 		return user, created, nil
@@ -141,10 +146,10 @@ func resolveProvisioningUser(
 	if !created {
 		adoptable, err := accountAdoptable(ctx, tx, user.ID, command.AdoptSCIMUsers)
 		if err != nil {
-			return sqlcgen.AuthCoreUser{}, false, err
+			return provUser{}, false, err
 		}
 		if !adoptable {
-			return sqlcgen.AuthCoreUser{}, false, identity.ErrIdentityConflict
+			return provUser{}, false, identity.ErrIdentityConflict
 		}
 	}
 
@@ -152,14 +157,15 @@ func resolveProvisioningUser(
 		UserID:      user.ID,
 		ProviderRef: command.ProviderReference,
 	}); err != nil {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: link provider identity: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: link provider identity: %w", err)
 	}
-	linkedUser, err := queries.GetAuthUserByProviderForProvisioning(ctx, command.ProviderReference)
+	linkedRow, err := queries.GetAuthUserByProviderForProvisioning(ctx, command.ProviderReference)
 	if err != nil {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: reselect provider identity: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: reselect provider identity: %w", err)
 	}
+	linkedUser := provUser(linkedRow)
 	if linkedUser.ID != user.ID {
-		return sqlcgen.AuthCoreUser{}, false, errors.New("identityrepo: provider identity changed during provisioning")
+		return provUser{}, false, errors.New("identityrepo: provider identity changed during provisioning")
 	}
 	return linkedUser, created, nil
 }
@@ -169,39 +175,39 @@ func resolveProvisioningUserByEmail(
 	queries *sqlcgen.Queries,
 	email string,
 	name string,
-) (sqlcgen.AuthCoreUser, bool, error) {
-	user, err := queries.GetAuthUserByEmailForProvisioning(ctx, email)
+) (provUser, bool, error) {
+	row, err := queries.GetAuthUserByEmailForProvisioning(ctx, email)
 	if err == nil {
-		return user, false, nil
+		return provUser(row), false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: resolve user email: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: resolve user email: %w", err)
 	}
 
-	user, err = queries.CreateAuthUserByEmailIfMissing(ctx, sqlcgen.CreateAuthUserByEmailIfMissingParams{
+	created, err := queries.CreateAuthUserByEmailIfMissing(ctx, sqlcgen.CreateAuthUserByEmailIfMissingParams{
 		Email: email,
 		Name:  name,
 	})
 	if err == nil {
-		return user, true, nil
+		return provUser(created), true, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: create user: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: create user: %w", err)
 	}
 
 	// A different provider reference can race for the same globally unique
 	// email. The unique constraint chooses the owner; reselect it under lock.
-	user, err = queries.GetAuthUserByEmailForProvisioning(ctx, email)
+	row, err = queries.GetAuthUserByEmailForProvisioning(ctx, email)
 	if err != nil {
-		return sqlcgen.AuthCoreUser{}, false, fmt.Errorf("identityrepo: reselect user email: %w", err)
+		return provUser{}, false, fmt.Errorf("identityrepo: reselect user email: %w", err)
 	}
-	return user, false, nil
+	return provUser(row), false, nil
 }
 
 func applyInitialAdministrationRole(
 	ctx context.Context,
 	db sqlcgen.DBTX,
-	userID int32,
+	userID objectids.UserID,
 	command identity.ProvisionCommand,
 ) error {
 	// This plane matches by provider reference only (identity.IsInitialGlobalAdmin
@@ -251,7 +257,7 @@ func applyInitialAdministrationRole(
 func ApplyInitialAdministrationRole(
 	ctx context.Context,
 	db sqlcgen.DBTX,
-	userID int32,
+	userID objectids.UserID,
 	mode string,
 	role string,
 	entryShape string,
@@ -277,11 +283,11 @@ func ApplyInitialAdministrationRole(
 	// first sign-in of the same account committed it (and its history row)
 	// first. The user then holds the role, which is what this grant is for, so
 	// that is not an error.
-	before, err := adminaccess.UserCentralRoles(ctx, db, int(userID), mode)
+	before, err := adminaccess.UserCentralRoles(ctx, db, userID, mode)
 	if err != nil {
 		return fmt.Errorf("identityrepo: %w", err)
 	}
-	granted, err := rolegrants.Grant(ctx, db, int64(userID), mode, role,
+	granted, err := rolegrants.Grant(ctx, db, userID, mode, role,
 		rolegrants.Origin{Source: rolegrants.SourceBootstrap})
 	if errors.Is(err, rolegrants.ErrRoleNotFound) {
 		return errors.New("identityrepo: initial administration role is unavailable")
@@ -304,12 +310,12 @@ const bootstrapEventSource = "elitea-main/identity"
 // and no actor, in the sign-in's transaction, so a failed append fails the
 // sign-in and no administrator is made without its evidence. The DBTX of
 // both provisioning planes is a transaction; anything else is refused.
-func appendBootstrapRoleAssignment(ctx context.Context, db sqlcgen.DBTX, userID int32, mode string, before []string) error {
+func appendBootstrapRoleAssignment(ctx context.Context, db sqlcgen.DBTX, userID objectids.UserID, mode string, before []string) error {
 	tx, ok := db.(pgx.Tx)
 	if !ok {
 		return errors.New("identityrepo: the initial administration role is granted inside a transaction only")
 	}
-	after, err := adminaccess.UserCentralRoles(ctx, tx, int(userID), mode)
+	after, err := adminaccess.UserCentralRoles(ctx, tx, userID, mode)
 	if err != nil {
 		return fmt.Errorf("identityrepo: %w", err)
 	}
@@ -319,7 +325,7 @@ func appendBootstrapRoleAssignment(ctx context.Context, db sqlcgen.DBTX, userID 
 	}
 	change, err := adminaccess.WithLockedRoles(ctx, tx, securityaudit.AdminAccessChanged{
 		SubjectType: "user",
-		SubjectID:   strconv.Itoa(int(userID)),
+		SubjectID:   userID.String(),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: mode, Source: rolegrants.SourceBootstrap,
 			Before: sortedRoles(before), After: sortedRoles(after),
@@ -343,7 +349,7 @@ func sortedRoles(roles []string) []string {
 func reconcileProjectEnrollment(
 	ctx context.Context,
 	queries *sqlcgen.Queries,
-	userID int32,
+	userID objectids.UserID,
 	decision identity.ProjectEnrollmentDecision,
 ) error {
 	if !decision.Eligible || decision.ProjectID.IsZero() {
@@ -362,7 +368,7 @@ func reconcileProjectEnrollment(
 	}
 	if _, err := queries.AssignExistingProjectRoles(ctx, sqlcgen.AssignExistingProjectRolesParams{
 		ProjectID: decision.ProjectID,
-		UserID:    userID,
+		UserID:    objectids.PG(userID),
 		RoleNames: roles,
 	}); err != nil {
 		return fmt.Errorf("identityrepo: reconcile project roles: %w", err)

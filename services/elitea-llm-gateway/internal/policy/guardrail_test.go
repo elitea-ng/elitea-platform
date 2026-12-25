@@ -49,7 +49,7 @@ func TestGuardrailRowsAllApplyFromWidestToNarrowest(t *testing.T) {
 
 func TestGuardrailRowRejections(t *testing.T) {
 	snap := Compile([]Row{
-		guardrailRow("users", map[string]any{"user_ids": []any{1.0}}, "output"),
+		guardrailRow("users", map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000001"}}, "output"),
 		guardrailRow("agents-two-projects", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}}, "output"),
 		{ID: "bad", Type: TypeGuardrail, Name: "bad", Data: map[string]any{"guardrail": map[string]any{"stage": "middle"}}, Enabled: true},
 	}, time.Now())

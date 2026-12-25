@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -44,7 +43,7 @@ func exportWithQuery(t *testing.T, handler *eliteacore.Handler, applicationID ob
 	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%s%s", applicationID, query)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: strconv.Itoa(importLinkPrincipal)}))
+		auth.User{ID: importLinkPrincipal.String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

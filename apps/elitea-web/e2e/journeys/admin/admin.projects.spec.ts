@@ -35,7 +35,7 @@ const SEEDED_TEAM_ACTIVE = 'e2e-team-active';
 /** Its GUID: the seed gives the project that was number 90001 `testGuid(90001)`. */
 const TEAM_ACTIVE_ID = testGuid(90001);
 const SEEDED_TEAM_SUSPENDED = 'e2e-team-suspended';
-const SEEDED_PERSONAL = 'project_user_90001';
+const SEEDED_PERSONAL = `project_user_${testGuid(90001)}`;
 const SEEDED_OWNER_NAME = 'E2E Project Owner';
 const SEEDED_PROJECT_ADMIN = 'E2E Project Admin';
 

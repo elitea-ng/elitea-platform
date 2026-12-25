@@ -108,7 +108,7 @@ func toolsOf(t *testing.T, version json.RawMessage) []frozenTool {
 }
 
 func grantFor(set dg.GrantSet, kind dg.EdgeKind) dg.Grant {
-	return dg.Grant{ID: 9, Edge: dg.Edge{CallerEntityID: callerID, CalleeEntityID: calleeID, Kind: kind}, GrantSet: set, State: dg.StateStale}
+	return dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](9), Edge: dg.Edge{CallerEntityID: callerID, CalleeEntityID: calleeID, Kind: kind}, GrantSet: set, State: dg.StateStale}
 }
 
 func TestANilEvaluatorChangesNothing(t *testing.T) {
@@ -150,7 +150,7 @@ func TestAGrantNarrowsTheChildToWhatItCoversAndShowsIt(t *testing.T) {
 	if tools[2].Type != "artifact" || tools[3].Type != "application" {
 		t.Fatalf("a built-in or a nested application was touched: %+v", tools)
 	}
-	if outcome.Notice == nil || outcome.Notice.Kind != "narrowed" || outcome.Notice.Reason != "stale" || outcome.Notice.GrantID != 9 {
+	if outcome.Notice == nil || outcome.Notice.Kind != "narrowed" || outcome.Notice.Reason != "stale" || outcome.Notice.GrantID != objectids.V4FromTestNumber[objectids.ObjectID](9) {
 		t.Fatalf("notice = %+v", outcome.Notice)
 	}
 	if outcome.Notice.Edge.CalleeName != "Reader" || outcome.Notice.Edge.CallerName != "Supervisor" || outcome.Notice.Edge.Kind != "agent_tool" ||

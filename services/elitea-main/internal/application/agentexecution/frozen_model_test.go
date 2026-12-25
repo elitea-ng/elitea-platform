@@ -21,7 +21,7 @@ func TestOneFreezeReadsTheCatalogueOnceAndSharesTheModelShape(t *testing.T) {
 	service := subagentFreezer(t)
 	stub := service.models.(*currentAgentModelCatalogStub)
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(subagentVersion),
 		InternalTools: json.RawMessage(`["subagents"]`), SummaryLLMSettings: map[string]any{"model_name": "small"},
 	})
 	if err != nil {
@@ -68,7 +68,7 @@ func TestAFreezeWithoutLLMSettingsReadsNoCatalogue(t *testing.T) {
 	service := subagentFreezer(t)
 	stub := service.models.(*currentAgentModelCatalogStub)
 	_, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","tools":[]}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","tools":[]}`),
 	})
 	if err == nil || !strings.Contains(err.Error(), "llm_settings") || len(stub.queries) != 0 {
 		t.Fatalf("err = %v, catalogue reads = %d", err, len(stub.queries))

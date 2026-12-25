@@ -24,7 +24,7 @@ func NewEvalSuitesRepo(pool *pgxpool.Pool) *EvalSuitesRepo { return &EvalSuitesR
 
 const evalSuiteColumns = `
 	id::text,
-	COALESCE(uuid::text, ''),
+	id::text,
 	name,
 	COALESCE(description, ''),
 	token_limit_per_case::bigint,
@@ -75,7 +75,7 @@ func (r *EvalSuitesRepo) ListSuites(ctx context.Context, projectID string) ([]ev
 		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(
-		`SELECT `+evalSuiteColumns+` FROM %s.eval_suites ORDER BY lower(name), id`, schema))
+		`SELECT `+evalSuiteColumns+` FROM %s.eval_suites ORDER BY lower(name)`, schema))
 	if err != nil {
 		return nil, fmt.Errorf("eval suites: list: %w", err)
 	}

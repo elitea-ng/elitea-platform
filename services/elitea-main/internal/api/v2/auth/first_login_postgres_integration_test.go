@@ -27,12 +27,12 @@ import (
 	"context"
 	"io/fs"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
@@ -204,7 +204,7 @@ func TestAnAccountThatAlreadyHasAPATIsLeftAlone(t *testing.T) {
 	_, err := pool.Exec(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice')`)
 	require.NoError(t, err)
-	var existingID int
+	var existingID objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT id FROM auth_core__user WHERE email = 'alice@corp.com'`).Scan(&existingID))
 	_, err = pool.Exec(ctx,
@@ -243,7 +243,7 @@ func TestTheHandlersApplyTheProvidersSCIMAdoptionSetting(t *testing.T) {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func signInWithOIDC(t *testing.T, handler *OIDCHandler, sub, email string) int {
+func signInWithOIDC(t *testing.T, handler *OIDCHandler, sub, email string) objectids.UserID {
 	t.Helper()
 	id, err := handler.provisionUser(context.Background(), testBinding, sub, email, "Alice", nil, false, false)
 	require.NoError(t, err)
@@ -255,7 +255,7 @@ func signInWithOIDC(t *testing.T, handler *OIDCHandler, sub, email string) int {
 // of `initial_global_admins`.
 func signInWithVerifiedOIDC(
 	t *testing.T, handler *OIDCHandler, sub, email string, emailVerified bool,
-) int {
+) objectids.UserID {
 	t.Helper()
 	id, err := handler.provisionUser(
 		context.Background(), testBinding, sub, email, "Alice", &emailVerified, false, false)
@@ -263,23 +263,22 @@ func signInWithVerifiedOIDC(
 	return atoiUserID(t, id)
 }
 
-func signInWithSAML(t *testing.T, handler *SAMLHandler, nameID, email string) int {
+func signInWithSAML(t *testing.T, handler *SAMLHandler, nameID, email string) objectids.UserID {
 	t.Helper()
 	id, err := handler.provisionUser(context.Background(), testBinding, nameID, email, "Alice", false)
 	require.NoError(t, err)
 	return atoiUserID(t, id)
 }
 
-func atoiUserID(t *testing.T, id string) int {
+func atoiUserID(t *testing.T, id string) objectids.UserID {
 	t.Helper()
-	userID, err := strconv.Atoi(id)
-	require.NoError(t, err)
-	require.Positive(t, userID)
+	userID, ok := objectids.Param[objectids.UserID](id)
+	require.True(t, ok, "the account id %q is a GUID", id)
 	return userID
 }
 
 // administrationRoles is what the administration mode says this account is.
-func administrationRoles(t *testing.T, pool *pgxpool.Pool, userID int) []string {
+func administrationRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT role.name
@@ -307,11 +306,11 @@ type ownedToken struct {
 	expires bool
 }
 
-func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID int) []ownedToken {
+func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []ownedToken {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL
-		 FROM auth_core__token WHERE user_id = $1 ORDER BY id`, userID)
+		 FROM auth_core__token WHERE user_id = $1 ORDER BY lookup_no`, userID)
 	require.NoError(t, err)
 	defer rows.Close()
 
@@ -383,7 +382,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 	require.Len(t, events, 1, "the first sign-in of an initial administrator appended %d events", len(events))
 	require.Equal(t, event{
 		partition: securityaudit.PlatformPartitionGUID,
-		subject:   "user/" + strconv.Itoa(userID),
+		subject:   "user/" + userID.String(),
 		action:    "admin.access.role_assignment",
 		principal: "",
 		source:    "bootstrap",

@@ -69,7 +69,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -820,7 +819,7 @@ func (h *SAMLHandler) provisionUser(
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
-	return strconv.Itoa(userID), nil
+	return userID.String(), nil
 }
 
 // WithFirstLoginPolicy applies the deployment's initial-administrator list to

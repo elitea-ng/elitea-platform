@@ -77,7 +77,7 @@ type webhookRow struct {
 	VersionID     objectids.ApplicationVersionID
 	TargetKind    string
 	Target        threadTarget
-	OwnerID       int64
+	OwnerID       objectids.UserID
 	State         string
 	AuthMode      string
 	Provider      string
@@ -91,7 +91,7 @@ type webhookRow struct {
 	AllowVariableOverrides bool
 	MandateID              *string
 	OnApprovalRequired     *string
-	CreatedBy              int64
+	CreatedBy              objectids.UserID
 	CreatedAt              time.Time
 	RotatedAt              *time.Time
 	RevokedAt              *time.Time
@@ -227,8 +227,8 @@ type webhookInput struct {
 	TargetKind    string
 	Target        threadTarget
 	// OwnerID is the member whose authority a run uses; CreatedBy made the row.
-	OwnerID   int64
-	CreatedBy int64
+	OwnerID   objectids.UserID
+	CreatedBy objectids.UserID
 	Mode      triggerAuthMode
 	// Secret is the secret the sender made. Empty means the platform makes one.
 	Secret string
@@ -397,7 +397,7 @@ func notifyWebhookSuspended(
 		return err
 	}
 	if _, err := savepoint.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, $1::uuid, recipient.user_id, $2::jsonb, $3, now(), now()
   FROM (
         SELECT project.owner_id AS user_id FROM centry.project AS project WHERE project.id = $1::uuid
@@ -452,7 +452,7 @@ DELETE FROM %[1]s.inbound_webhook_deliveries
  WHERE webhook_id = $1::uuid
    AND (received_at < now() - make_interval(secs => $2)
         OR id NOT IN (SELECT id FROM %[1]s.inbound_webhook_deliveries
-                       WHERE webhook_id = $1::uuid ORDER BY received_at DESC, id DESC LIMIT $3))`, schema),
+                       WHERE webhook_id = $1::uuid ORDER BY received_at DESC, seq DESC LIMIT $3))`, schema),
 			id.String(), webhookDeliveriesRetention.Seconds(), webhookDeliveriesKept)
 		return err
 	})

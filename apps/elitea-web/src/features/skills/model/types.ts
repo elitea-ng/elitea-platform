@@ -1,7 +1,7 @@
 import type { Skill as GeneratedSkill } from '@/shared/api/generated/model';
 
 export interface SkillPackageFile {
-  readonly id?: number;
+  readonly id?: string;
   readonly path: string;
   readonly path_lower?: string;
   readonly size: number;

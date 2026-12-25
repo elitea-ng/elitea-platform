@@ -24,6 +24,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // probeStub is an analyticsQuerier whose QueryRow always fails, standing in for
@@ -64,7 +66,7 @@ func TestUserIdentitiesPropagatesAProbeFailure(t *testing.T) {
 	t.Parallel()
 
 	dropped := errors.New("connection reset by peer")
-	identities, err := userIdentities(context.Background(), probeStub{err: dropped}, []int64{7})
+	identities, err := userIdentities(context.Background(), probeStub{err: dropped}, []objectids.UserID{objectids.UserIDFromTestNumber(7)})
 
 	if err == nil {
 		t.Fatalf("userIdentities swallowed a probe failure and returned %v — every row would "+

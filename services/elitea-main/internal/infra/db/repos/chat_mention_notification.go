@@ -50,43 +50,43 @@ type chatMentionMeta struct {
 	ConversationID string              `json:"conversation_id"`
 	MessageID      string              `json:"message_id,omitempty"`
 	ProjectID      objectids.ProjectID `json:"project_id"`
-	SenderUserID   int64               `json:"sender_user_id"`
+	SenderUserID   objectids.UserID    `json:"sender_user_id"`
 	Sender         chatMentionSender   `json:"sender"`
 }
 
 type chatMentionSender struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.UserID `json:"id"`
+	Name string           `json:"name"`
 }
 
 // senderNames resolves the display names of the senders, best effort: the
 // notification is worth writing without one (`name` is then empty), and a
 // database where `public.auth_core__user` is not readable must not cost the
 // mention — the same rule the whole producer follows.
-func (repo *ChatMentionNotificationRepo) senderNames(ctx context.Context, rows []agentexecutionapp.MentionNotification) map[int64]string {
-	ids := make([]int64, 0, 1)
-	seen := map[int64]bool{}
+func (repo *ChatMentionNotificationRepo) senderNames(ctx context.Context, rows []agentexecutionapp.MentionNotification) map[objectids.UserID]string {
+	ids := make([]objectids.UserID, 0, 1)
+	seen := map[objectids.UserID]bool{}
 	for _, row := range rows {
-		if row.SenderUserID > 0 && !seen[row.SenderUserID] {
+		if row.SenderUserID.Valid() && !seen[row.SenderUserID] {
 			seen[row.SenderUserID] = true
 			ids = append(ids, row.SenderUserID)
 		}
 	}
-	names := make(map[int64]string, len(ids))
+	names := make(map[objectids.UserID]string, len(ids))
 	if len(ids) == 0 {
 		return names
 	}
 	result, err := repo.pool.Query(ctx, `
 SELECT account.id, coalesce(nullif(account.name, ''), account.email, '')
 FROM public.auth_core__user AS account
-WHERE account.id = ANY($1::bigint[])`, ids)
+WHERE account.id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		slog.Warn("chat mention notification: sender name lookup failed; writing without names", "err", err)
 		return names
 	}
 	defer result.Close()
 	for result.Next() {
-		var id int64
+		var id objectids.UserID
 		var name string
 		if err := result.Scan(&id, &name); err != nil {
 			slog.Warn("chat mention notification: scan sender name", "err", err)
@@ -111,7 +111,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 
 	names := repo.senderNames(ctx, rows)
 	projectIDs := make([]objectids.ProjectID, 0, len(rows))
-	userIDs := make([]int64, 0, len(rows))
+	userIDs := make([]objectids.UserID, 0, len(rows))
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		encoded, err := json.Marshal(chatMentionMeta{
@@ -129,22 +129,22 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 		metas = append(metas, string(encoded))
 	}
 
-	// THE UUID IS SUPPLIED, NOT ASSUMED. `centry.notifications.uuid` is
+	// THE ID IS SUPPLIED, NOT ASSUMED. `centry.notifications.id` is
 	// `NOT NULL`, and only the shape `internal/infra/db/migrations/001_initial.sql`
 	// creates carries `DEFAULT gen_random_uuid()`. On a database where the
 	// table came from the legacy runtime instead — which is every migrated
 	// deployment, and the integration harness's fresh Postgres — the column has
 	// no default and an INSERT that omits it dies with
 	//
-	//     null value in column "uuid" of relation "notifications"
+	//     null value in column "id" of relation "notifications"
 	//
 	// The index-ingest producer (`queries/runtime_index_ingest.sql`) already
 	// supplies its own for exactly this reason; the PAT-expiry sweep's omission
 	// is a latent instance of the same defect, not a pattern to copy.
 	if _, err := repo.pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
-FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)`,
+FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS source(project_id, user_id, meta)`,
 		projectIDs, userIDs, metas, string(agentexecutionapp.ChatMentionNotificationEventType),
 	); err != nil {
 		return fmt.Errorf("insert %d mention notifications: %w", len(rows), err)
@@ -162,7 +162,7 @@ FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id,
 func (repo *ChatMentionNotificationRepo) ProjectMemberUserIDs(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-) ([]int64, error) {
+) ([]objectids.UserID, error) {
 	if repo == nil || repo.pool == nil {
 		return nil, nil
 	}
@@ -177,9 +177,9 @@ WHERE pur.project_id = $1
 	}
 	defer rows.Close()
 
-	members := make([]int64, 0, 8)
+	members := make([]objectids.UserID, 0, 8)
 	for rows.Next() {
-		var userID int64
+		var userID objectids.UserID
 		if err := rows.Scan(&userID); err != nil {
 			return nil, fmt.Errorf("scan project %s member: %w", projectID, err)
 		}

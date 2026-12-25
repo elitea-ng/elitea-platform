@@ -65,13 +65,13 @@ SET client_stream_id = $2, client_execution_generation = $3 WHERE execution_id =
 func (h *terminalHarness) bindAnswer(execution, generation string) {
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = $2,
 meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('execution_generation', $3::text)
-WHERE uuid = $1::uuid`, h.response, execution, generation)
+WHERE id = $1::uuid`, h.response, execution, generation)
 }
 
 // loseAnswer removes the answer without the run being told: what a Main
 // before #4124 did on a delete.
 func (h *terminalHarness) loseAnswer() {
-	h.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response)
+	h.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, h.response)
 }
 
 func (h *terminalHarness) settlement(sequence uint64, outcome executionapp.SettlementOutcome, wire runtimev1.ExecutionOutcomeV1, payload runtimedomain.Digest) (executionapp.SettlementProposal, []byte) {
@@ -222,7 +222,7 @@ func (h *terminalHarness) inbox(want int64) {
 func (h *terminalHarness) noAnswer() {
 	h.t.Helper()
 	assertPostgresCount(h.t, h.t.Context(), h.pool, 0,
-		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response)
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, h.response)
 }
 
 // answerDeletes are the four ways an answer is deleted.
@@ -235,7 +235,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 		return h.conversations.DeleteMessages(h.t.Context(), projectOneText, h.conversation)
 	},
 	"one message": func(h *terminalHarness) error {
-		_, err := h.conversations.DeleteMessage(h.t.Context(), projectOneText, h.response, "7")
+		_, err := h.conversations.DeleteMessage(h.t.Context(), projectOneText, h.response, "00000000-0000-0000-0000-000000000007")
 		return err
 	},
 	"retention sweep": func(h *terminalHarness) error {
@@ -292,11 +292,11 @@ WHERE execution_id = $1`, execution).Scan(&state); err != nil {
 	other := h.newResponse()
 	otherRun := h.executions[other]
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET created_at = created_at - interval '1 hour'
-WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`, h.response)
+WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid)`, h.response)
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group AS answer SET task_id = binding.execution_id,
 meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
-FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
-	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "7"); err != nil {
+FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.id = $1::uuid AND binding.execution_id = $2`, other, otherRun)
+	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	if got := desired(h.execution); got != "CANCELLED" {
@@ -451,7 +451,7 @@ func TestTerminalForAnAnswerOfAnotherConversationIsRefused(t *testing.T) {
 func (h *terminalHarness) answer() (snapshot string) {
 	h.t.Helper()
 	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta::text || is_streaming::text || task_id
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&snapshot); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), h.response).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot

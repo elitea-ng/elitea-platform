@@ -46,7 +46,7 @@ const (
 
 // triggerRow is one `pipeline_triggers` row.
 type triggerRow struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	TokenID       string
@@ -72,7 +72,7 @@ type triggerRow struct {
 	// LastExecutionID is the execution the last admitted call started
 	// (0159).
 	LastExecutionID *string
-	CreatedBy       int64
+	CreatedBy       objectids.UserID
 	CreatedAt       time.Time
 	RotatedAt       *time.Time
 	RevokedAt       *time.Time
@@ -81,7 +81,7 @@ type triggerRow struct {
 	// The four fields below are set only for an inbound webhook that the hooks
 	// route read from inbound_webhooks (webhook_store.go), which presents
 	// itself to the shared admission path as a trigger row: its owner is
-	// CreatedBy, its id is TokenID (the key of the replay set) and ID is 0.
+	// CreatedBy, its id is TokenID (the key of the replay set) and ID is empty.
 	//
 	// WebhookID is the id of the webhook; empty for a legacy trigger.
 	WebhookID string
@@ -103,7 +103,7 @@ type triggerRow struct {
 
 // scheduleRow is one `pipeline_schedules` row.
 type scheduleRow struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Cron          string
@@ -111,7 +111,7 @@ type scheduleRow struct {
 	Timezone        *string
 	Active          bool
 	UserInput       string
-	AuthorID        int64
+	AuthorID        objectids.UserID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	LastRun         *time.Time
@@ -296,7 +296,7 @@ func undefinedSchemaOrTable(err error) bool {
 // when the body names none (triggers.go), so a rotation keeps the thread,
 // the prompt and the grant, and a kind change clears them.
 func upsertTrigger(
-	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, actorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, actorID objectids.UserID,
 	tokenID string, hash []byte, secretName string, mode triggerAuthMode, controls triggerControls,
 	target threadTarget,
 ) (triggerRow, error) {
@@ -334,7 +334,7 @@ RETURNING %s`, schema, triggerColumns),
 // revokeTrigger stamps the row rather than deleting it. It is idempotent: a
 // second revoke of an already revoked trigger keeps the FIRST timestamp, which
 // is the one that answers "when did this stop working".
-func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, actorID int64) (triggerRow, error) {
+func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, actorID objectids.UserID) (triggerRow, error) {
 	return scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.pipeline_triggers
    SET revoked_at = COALESCE(revoked_at, now()),
@@ -343,7 +343,7 @@ UPDATE %s.pipeline_triggers
 RETURNING %s`, schema, triggerColumns), versionID, actorID))
 }
 
-func (h *Handler) stampTriggerUse(ctx context.Context, schema string, triggerID int64, executionID string) {
+func (h *Handler) stampTriggerUse(ctx context.Context, schema string, triggerID objectids.ObjectID, executionID string) {
 	// The stamp belongs to the row, not to the request: a caller that hangs up
 	// the moment the run is admitted must still leave the evidence that the
 	// trigger was used. last_execution_id (0159) links the call to the run
@@ -400,7 +400,7 @@ func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionI
 // `workspace_thread` the thread, the prompt and the grant. A pipeline
 // target writes NULL into all three.
 func upsertSchedule(
-	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, authorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, authorID objectids.UserID,
 	cron string, timezone *string, active bool, userInput string, kind string, target threadTarget,
 ) (scheduleRow, error) {
 	return scanSchedule(db.QueryRow(ctx, fmt.Sprintf(`
@@ -440,7 +440,7 @@ func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID o
 // activeSchedules is the scheduler scan for one tenant.
 func (h *Handler) activeSchedules(ctx context.Context, schema string) ([]scheduleRow, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(
-		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY id`, scheduleColumns, schema))
+		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY created_at, seq`, scheduleColumns, schema))
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +472,7 @@ func (h *Handler) activeSchedules(ctx context.Context, schema string) ([]schedul
 // and a thread that becomes idle again does not get a turn off the
 // schedule's cadence. `last_execution_id` keeps the last turn that started.
 func (h *Handler) recordScheduleOutcome(
-	ctx context.Context, schema string, scheduleID int64,
+	ctx context.Context, schema string, scheduleID objectids.ObjectID,
 	result, detail, executionID string, ranAt time.Time,
 ) error {
 	ctx = context.WithoutCancel(ctx)

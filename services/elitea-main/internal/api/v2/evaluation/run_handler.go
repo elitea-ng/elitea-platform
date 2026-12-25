@@ -78,10 +78,6 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 		filter.DatasetID = &raw
 	}
 	if raw := r.URL.Query().Get("before_run_id"); raw != "" {
-		if _, err := strconv.Atoi(raw); err != nil {
-			apierr.Write(w, apierr.BadRequest("before_run_id must be an integer"))
-			return
-		}
 		filter.BeforeID = &raw
 	}
 	filter.ScoredOnly = r.URL.Query().Get("scored_only") == "true"
@@ -455,7 +451,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// callerUserID reads the authenticated principal's numeric user id, or nil.
+// callerUserID reads the authenticated principal's user id, or nil.
 //
 // It is stored on the run because the run's model calls happen minutes after
 // this request is over: the orchestrator has no request context, so an actor it
@@ -466,7 +462,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 // nil is not an error. The route is mounted under the auth composition root in
 // production, but the integration harness mounts it bare, and a run started
 // there is still a legitimate run — it just carries no person.
-func callerUserID(r *http.Request) *int {
+func callerUserID(r *http.Request) *objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		return nil
@@ -479,8 +475,8 @@ func callerUserID(r *http.Request) *int {
 	if raw == "" {
 		raw = user.ID
 	}
-	parsed, err := strconv.Atoi(raw)
-	if err != nil || parsed <= 0 {
+	parsed, err := objectids.ParseUserID(raw)
+	if err != nil || !parsed.Valid() {
 		return nil
 	}
 	return &parsed

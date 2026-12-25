@@ -16,7 +16,7 @@ import (
 
 type recordingInternalConfigurationExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalConfigurationOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalConfigurationExecutor struct {
 func (executor *recordingInternalConfigurationExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalConfigurationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -52,7 +52,7 @@ func internalConfigurationRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			principal := auth.User{ID: "41", UserID: "41"}
+			principal := auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}
 			ctx := auth.ContextWithUser(request.Context(), principal)
 			next.ServeHTTP(writer, request.WithContext(ctx))
 		})
@@ -132,7 +132,7 @@ func TestInternalConfigurationCallUsesExactPermissionAndEndpointProject(t *testi
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"items":[],"total":0}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalListConfigurations, permission), executor, permissions,
@@ -140,8 +140,8 @@ func TestInternalConfigurationCallUsesExactPermissionAndEndpointProject(t *testi
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/configurations",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_configuration_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("executor = calls:%d project:%s actor:%s", executor.calls, executor.projectID, executor.actorID)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
@@ -158,7 +158,7 @@ func TestInternalConfigurationCallRefusesForeignProjectBeforeAuthorization(t *te
 	const permission = "configurations.configuration.update"
 	executor := &recordingInternalConfigurationExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalUpdateConfiguration, permission), executor, permissions,
@@ -175,7 +175,7 @@ func TestInternalConfigurationInfrastructureFailureIsRedacted(t *testing.T) {
 	const permission = "configurations.configuration.details"
 	executor := &recordingInternalConfigurationExecutor{err: errors.New("vault password=do-not-leak")}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalGetConfiguration, permission), executor, permissions,

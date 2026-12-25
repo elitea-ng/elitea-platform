@@ -145,7 +145,7 @@ func seedLoadGateThreads(t *testing.T, pool *pgxpool.Pool, store *workspacestore
 	rows, err := pool.Query(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs
     (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id, has_upstream)
-SELECT lpad((1 + (n % $2))::text, 32, '0')::uuid, gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, 100000 + n, false
+SELECT lpad((1 + (n % $2))::text, 32, '0')::uuid, gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, lpad((100000 + n)::text, 32, '0')::uuid, false
 FROM generate_series(0, $1 - 1) AS n
 RETURNING project_id, conversation_uuid::text, owner_user_id`, count, projects)
 	if err != nil {

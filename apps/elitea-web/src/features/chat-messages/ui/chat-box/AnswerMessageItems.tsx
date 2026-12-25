@@ -46,6 +46,7 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { Canvas } from '../canvas/Canvas';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
@@ -63,7 +64,7 @@ type CanvasKind = (typeof CANVAS_TYPES)[number];
 
 /** One rendered entry of an answer: a paragraph of text, or a canvas document. */
 export type AnswerItem =
-  | { readonly kind: 'text'; readonly key: string; readonly content: string; readonly messageItemId: number | undefined }
+  | { readonly kind: 'text'; readonly key: string; readonly content: string; readonly messageItemId: string | undefined }
   | {
       readonly kind: 'canvas';
       readonly key: string;
@@ -72,7 +73,7 @@ export type AnswerItem =
       readonly language: string;
       readonly canvasType: CanvasKind;
       readonly canvasId: string | undefined;
-      readonly messageItemId: number | undefined;
+      readonly messageItemId: string | undefined;
     };
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -102,7 +103,7 @@ function readCanvasItem(raw: Record<string, unknown>, index: number): AnswerItem
   const content = asString(version?.['canvas_content']) ?? asString(details['canvas_content']) ?? '';
   const language = asString(version?.['code_language']) ?? asString(details['code_language']) ?? 'markdown';
   const canvasId = asString(details['uuid']) ?? asString(raw['uuid']);
-  const itemId = typeof raw['id'] === 'number' ? raw['id'] : undefined;
+  const itemId = idOrNone(raw['id']);
   return {
     kind: 'canvas',
     key: canvasId ?? `canvas-item-${String(index)}`,
@@ -130,7 +131,7 @@ export function readAnswerItems(messageItems: ChatMessage['messageItems']): read
         // on the paginated messages route, which collapses a group's text into
         // `content` and serves no text item at all — so the create resolves
         // the item itself when this is `undefined` rather than inventing one.
-        messageItemId: typeof item['id'] === 'number' ? item['id'] : undefined,
+        messageItemId: idOrNone(item['id']),
       });
       return;
     }

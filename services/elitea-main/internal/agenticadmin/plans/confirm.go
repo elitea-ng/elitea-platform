@@ -206,7 +206,7 @@ func (s *Service) checkName(ctx context.Context, plan Plan, typed string) error 
 		return nil
 	}
 	s.cfg.Signal(ctx, accesssignal.Refusal{
-		Kind: accesssignal.KindAgentAdminRefused, Reason: ReasonNameMismatch, UserID: plan.PersonID,
+		Kind: accesssignal.KindAgentAdminRefused, Reason: ReasonNameMismatch, UserGUID: plan.PersonID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: plan.ClientID,
 	})
 	return ErrNameMismatch
@@ -233,7 +233,7 @@ func (s *Service) Decline(ctx context.Context, person steprunner.Person, id stri
 // SignalDeclined raises access.agent_admin_confirmation_declined for a plan.
 func (s *Service) SignalDeclined(ctx context.Context, plan Plan) {
 	s.cfg.Signal(ctx, accesssignal.Refusal{
-		Kind: accesssignal.KindAgentAdminConfirmationDeclined, UserID: plan.PersonID,
+		Kind: accesssignal.KindAgentAdminConfirmationDeclined, UserGUID: plan.PersonID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: plan.ClientID,
 	})
 }

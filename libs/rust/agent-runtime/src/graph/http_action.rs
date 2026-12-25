@@ -14,7 +14,7 @@ use std::fmt;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ConfigurationId};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1167,7 +1167,9 @@ pub struct HttpActionRuleV1 {
     pub path_template: String,
     pub method: String,
     pub query_names: Vec<String>,
-    pub configuration_id: i32,
+    /// `None` (null) is a rule without a credential. The field must be there.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub configuration_id: Option<ConfigurationId>,
     pub toolkit: String,
     pub tool: String,
     #[serde(default)]
@@ -1287,11 +1289,11 @@ pub fn render_request(
     let mut wire = Map::new();
     wire.insert("method".to_owned(), Value::String(rule.method.clone()));
     wire.insert("url".to_owned(), Value::String(url.clone()));
-    if rule.configuration_id > 0 {
+    if let Some(configuration_id) = rule.configuration_id {
         let mut cred = Map::new();
         cred.insert(
             "configuration_id".to_owned(),
-            Value::Number(rule.configuration_id.into()),
+            Value::String(configuration_id.to_string()),
         );
         wire.insert("credential".to_owned(), Value::Object(cred));
     }
@@ -2060,7 +2062,6 @@ fn validate_rule(rule: &HttpActionRuleV1) -> bool {
             "GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE"
         )
         || rule.query_names.len() > MAX_HTTP_QUERY_NAMES
-        || rule.configuration_id < 0
         || !valid_graph_id(&rule.toolkit)
         || !valid_graph_id(&rule.tool)
     {

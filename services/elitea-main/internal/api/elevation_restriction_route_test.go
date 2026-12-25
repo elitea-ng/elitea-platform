@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
@@ -52,10 +53,11 @@ type elevationScenario struct {
 }
 
 const (
-	elevationTestUserID     = 31
 	elevationTestSessionRef = int64(9)
 	elevationTestFormCookie = "elitea_form_elevation_test"
 )
+
+var elevationTestUserID = objectids.UserIDFromTestNumber(31)
 
 // elevationResolver answers the scenario of the request (the context key the
 // test sets) for every resolution, in every mode.
@@ -121,7 +123,7 @@ func (elevationFormSessions) AuthenticateFormSession(r *http.Request) (auth.User
 	if at, ok := r.Context().Value(signedInKey{}).(time.Time); ok {
 		signedIn = at
 	}
-	return auth.User{ID: "31", UserID: "31", Email: "elevated@test.local", AuthType: "session",
+	return auth.User{ID: "00000000-0000-0000-0000-000000000031", UserID: "00000000-0000-0000-0000-000000000031", Email: "elevated@test.local", AuthType: "session",
 		BrowserSessionRef: elevationTestSessionRef, BrowserSessionProvider: browsersession.ProviderForm,
 		BrowserSessionAuthenticatedAt: signedIn, BrowserSessionAuthenticationProven: true}, nil
 }
@@ -168,7 +170,7 @@ func (f *flagRecorder) last() (audit.Event, bool) {
 // write's check sees the move from 90 to the body's maximum.
 type shorteningStore struct{ v2retention.Store }
 
-func (shorteningStore) SetPlatformPolicy(_ context.Context, p retention.Policy, _ int64, check retention.WriteCheck) (retention.Policy, error) {
+func (shorteningStore) SetPlatformPolicy(_ context.Context, p retention.Policy, _ objectids.UserID, check retention.WriteCheck) (retention.Policy, error) {
 	ninety := 90
 	if err := check.Run(retention.Bounds{MaxAgeDays: &ninety}, retention.Bounds{MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays}); err != nil {
 		return retention.Policy{}, err

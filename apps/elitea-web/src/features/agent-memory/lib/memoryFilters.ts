@@ -7,6 +7,7 @@
  * and "to" the start of the day after, both in the browser's time zone, so a
  * range of one day covers that whole day where the reader is.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { AgentMemoryKind, AgentMemoryStatus, ListAgentMemoryParams } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 
@@ -20,7 +21,7 @@ export interface MemoryFilters {
   readonly query: string;
   readonly kind: AgentMemoryKind | '';
   readonly status: AgentMemoryStatus | '';
-  /** The subject's user id as a string, or '' for anyone. */
+  /** The subject's user id, or '' for anyone. */
   readonly personId: string;
   readonly source: MemorySource | '';
   /** `YYYY-MM-DD` from a date input, or ''. */
@@ -43,7 +44,7 @@ export function dayStart(day: string, addDays = 0): string | undefined {
 /** The list route's query for one page of the filtered list. */
 export function filtersToParams(filters: MemoryFilters, offset: number, limit: number = MEMORY_PAGE_SIZE): ListAgentMemoryParams {
   const query = filters.query.trim().slice(0, 256);
-  const person = /^[1-9]\d{0,9}$/.test(filters.personId) ? Number(filters.personId) : undefined;
+  const person = parseObjectId(filters.personId) ?? undefined;
   const after = dayStart(filters.from);
   const before = dayStart(filters.to, 1);
   return {

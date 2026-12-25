@@ -221,14 +221,14 @@ type currentApplicationStartBody struct {
 		// is never accepted from the client; the server reads it by id.
 		Skills json.RawMessage `json:"skills"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	InteractionUUID  string              `json:"interaction_uuid"`
-	AttachmentsInfo  json.RawMessage     `json:"attachments_info"`
-	LLMSettings      json.RawMessage     `json:"llm_settings"`
-	MCPTokens        json.RawMessage     `json:"mcp_tokens"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	QuestionID       string                  `json:"question_id"`
+	InteractionUUID  string                  `json:"interaction_uuid"`
+	AttachmentsInfo  json.RawMessage         `json:"attachments_info"`
+	LLMSettings      json.RawMessage         `json:"llm_settings"`
+	MCPTokens        json.RawMessage         `json:"mcp_tokens"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -253,14 +253,14 @@ type currentApplicationStartBody struct {
 	// ReleaseID runs one agent release of the participant's application
 	// (ADR-0040 decision 2), published or withdrawn. Absent or zero runs
 	// the participant's version.
-	ReleaseID int64 `json:"release_id"`
+	ReleaseID objectids.ReleaseID `json:"release_id"`
 	// Unattended is the person's unattended grant (ADR-0045, client
 	// contract 1.30); absent for an attended run.
 	Unattended *startUnattendedBody `json:"unattended"`
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty or absent: the
 	// conversation's floor decides.
-	AddressedTo []int64 `json:"addressed_to"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
 	// Orchestrator controls whether an unpinned turn runs in autonomous
 	// Orchestrator mode or plain ad-hoc model mode.
 	Orchestrator *startOrchestratorBody `json:"orchestrator"`
@@ -278,14 +278,14 @@ type currentRegenerationBody struct {
 		MCPTokens       json.RawMessage `json:"mcp_tokens"`
 		UserIDs         json.RawMessage `json:"user_ids"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	MessageID        string              `json:"message_id"`
-	StreamID         string              `json:"stream_id"`
-	RegenerationID   string              `json:"regeneration_id"`
-	UpdatedItems     json.RawMessage     `json:"updated_items"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	QuestionID       string                  `json:"question_id"`
+	MessageID        string                  `json:"message_id"`
+	StreamID         string                  `json:"stream_id"`
+	RegenerationID   string                  `json:"regeneration_id"`
+	UpdatedItems     json.RawMessage         `json:"updated_items"`
 }
 
 type currentContinuationBody struct {
@@ -429,7 +429,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// sender) is an ordinary message. A client that sent it as people-only names
 	// no participant and no model, though, so there is nobody to run it: it is
 	// stored rather than refused (422), and notifies nobody.
-	noAnswerer := body.ParticipantID <= 0 && absentJSON(body.LLMSettings)
+	noAnswerer := body.ParticipantID.IsZero() && absentJSON(body.LLMSettings)
 	if handler.useCase.IsPeopleOnly(request.Context(), peopleRequest) ||
 		(noAnswerer && agentexecutionapp.HumanOrigin(origin) &&
 			agentexecutionapp.PeopleOnly(mentioned, body.SendingToEveryone, body.AddressedTo)) {
@@ -460,7 +460,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	var outcome agentexecutionapp.CurrentApplicationStartOutcome
 	switch contract {
 	case CurrentApplicationStartContract:
-		if body.ParticipantID <= 0 || !absentJSON(body.LLMSettings) {
+		if body.ParticipantID.IsZero() || !absentJSON(body.LLMSettings) {
 			writeUnsupportedBecause(writer, []string{"the message names no agent of this conversation to answer it"})
 			return
 		}
@@ -489,7 +489,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
 		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
 		// orchestrator turns only apply when addressed_to is empty.
-		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
+		if !currentJSONObject(body.LLMSettings) || body.ReleaseID.Valid() ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
@@ -600,7 +600,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		writeUnsupported(writer)
 		return
 	}
-	if body.ProjectID != projectID || body.ParticipantID < 0 ||
+	if body.ProjectID != projectID ||
 		body.MessageID != responseMessageID || body.StreamID != responseMessageID ||
 		body.Payload.UserInput == "" ||
 		!emptyJSONArray(body.Payload.AttachmentsInfo) ||
@@ -1039,7 +1039,7 @@ func writePipelineLimit(writer http.ResponseWriter, refusal error) {
 
 // ignoredRunInputs names the run inputs of a people-only message that no turn
 // reads (ChatMessagePosted.ignored), in a fixed order.
-func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID int64) []string {
+func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID objectids.ReleaseID) []string {
 	var ignored []string
 	if !absentJSON(llmSettings) {
 		ignored = append(ignored, "llm_settings")
@@ -1053,7 +1053,7 @@ func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids
 	if unattended {
 		ignored = append(ignored, "unattended")
 	}
-	if releaseID != 0 {
+	if releaseID.Valid() {
 		ignored = append(ignored, "release_id")
 	}
 	return ignored
@@ -1084,26 +1084,28 @@ func writeUnsupportedBecause(writer http.ResponseWriter, reasons []string) {
 // deduplicated, bounded slice.
 //
 // ABSENT on both is an ordinary message with no mentions, not an error. A
-// present value must be a JSON array of positive integers: anything else is a
+// present value must be a JSON array of user ids (canonical GUID text): anything
+// else, an old number included, is a
 // client that thinks it tagged somebody and did not, which is worth a 400
 // rather than a quietly empty audience.
 //
 // `maxMentionedUsers` bounds it because the list is attacker-influenced (it is
 // whatever the composer put on the wire) and every entry becomes a row: an
 // unbounded one turns a single message into an unbounded write.
-func parseMentionedUserIDs(snake, camel json.RawMessage) ([]int64, bool) {
-	ids := make([]int64, 0, 4)
-	seen := make(map[int64]struct{}, 4)
+func parseMentionedUserIDs(snake, camel json.RawMessage) ([]objectids.UserID, bool) {
+	ids := make([]objectids.UserID, 0, 4)
+	seen := make(map[objectids.UserID]struct{}, 4)
 	for _, raw := range []json.RawMessage{snake, camel} {
 		if absentJSON(raw) {
 			continue
 		}
-		var parsed []int64
+		var parsed []string
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return nil, false
 		}
-		for _, id := range parsed {
-			if id <= 0 {
+		for _, text := range parsed {
+			id, ok := objectids.Param[objectids.UserID](text)
+			if !ok {
 				return nil, false
 			}
 			if _, duplicate := seen[id]; duplicate {
@@ -1434,14 +1436,14 @@ func callerMayReadProjectSkills(request *http.Request, projectID string) bool {
 }
 
 // validStartAddressedTo is the addressed_to rule (ADR-0050 decision 7c): at
-// most 16 positive, unique participant ids.
-func validStartAddressedTo(ids []int64) bool {
+// most 16 unique participant ids.
+func validStartAddressedTo(ids []objectids.ParticipantID) bool {
 	if len(ids) > 16 {
 		return false
 	}
-	seen := make(map[int64]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || seen[id] {
+		if id.IsZero() || seen[id] {
 			return false
 		}
 		seen[id] = true

@@ -16,10 +16,8 @@ package repos
 //
 // Both sides are compared as text. A number and a GUID never have the same
 // text, so a match is never a mistake, and the comparison does not depend on
-// the type of the column on the evidence side, which is a number before the
-// switch and a GUID after it. The expression that gives the evidence side is the
-// caller's: today `$1::bigint::text` or `h.project_id::text`, and in the story
-// that types the ids (#4475) `$1::uuid::text`. The call sites are
+// the type of the column on the evidence side. The expression that gives the
+// evidence side is the caller's: `$1::uuid::text` or `h.project_id::text`. The call sites are
 // run_steps.go (runHeldSQL), conversation_retention.go (conversationHeldSQL),
 // agent_memory.go (the purge of restored agents), agent_workforce_policy.go
 // (legalHolds) and agent_workforce.go (legalHold).

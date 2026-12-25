@@ -65,7 +65,7 @@ func TestTheLevelOfTheApproverIsTheLevelOfTheElevation(t *testing.T) {
 	send := func(scenario elevationScenario) int {
 		request := httptest.NewRequestWithContext(
 			auth.ContextWithUser(context.WithValue(context.Background(), scenarioKey{}, scenario), auth.User{
-				ID: "31", UserID: "31", AuthType: "session", BrowserSessionRef: elevationTestSessionRef,
+				ID: "00000000-0000-0000-0000-000000000031", UserID: "00000000-0000-0000-0000-000000000031", AuthType: "session", BrowserSessionRef: elevationTestSessionRef,
 			}), http.MethodGet, "/needs-super-admin", nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, request)

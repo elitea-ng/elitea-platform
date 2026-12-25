@@ -25,6 +25,7 @@ import Typography from '@mui/material/Typography';
 import { useListAdministrationAccessTokens } from '@/shared/api/generated/admin/admin';
 import type { AdministrationAccessToken } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AccessReadState } from './accessRead';
 import { AdminPager } from './AdminPager';
@@ -60,7 +61,7 @@ function TokenRow({ token }: { readonly token: AdministrationAccessToken }): Rea
           {token.name ?? t('pages.admin.access.tokens.unnamed', 'Unnamed token')}
         </Typography>
         <Typography variant="bodySmall" component="div" color="role.text">
-          {t('pages.admin.access.tokens.id', 'Token {{id}}', { id: token.id })}
+          <ShortIds text={t('pages.admin.access.tokens.id', 'Token {{id}}', { id: token.id })} />
         </Typography>
       </TableCell>
       <TableCell>

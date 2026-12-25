@@ -58,7 +58,7 @@ import type {
 } from "../model";
 
 export const getGetCurrentAuthorResponseMock = (): SocialAuthorProfile => ({
-  id: "42",
+  id: "00000000-0000-4000-8000-001000000042",
   name: "Example User",
   email: "example.user@example.test",
   avatar: "",
@@ -115,7 +115,7 @@ export const getListSocialAuthorsResponseMock = (): SocialAuthorSummary[] =>
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     avatar: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -148,7 +148,7 @@ export const getGetSocialTrendingAuthorsResponseMock =
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       avatar: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -187,8 +187,8 @@ export const getListFeedbacksResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    user_id: faker.number.int(),
+    id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     referrer: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -207,7 +207,7 @@ export const getListFeedbacksResponseMock = (
 
 export const getCreateFeedbackResponseMock = (
   overrideResponse: Partial<Extract<CreateFeedbackResponse, object>> = {},
-): CreateFeedbackResponse => ({ id: faker.number.int(), ...overrideResponse });
+): CreateFeedbackResponse => ({ id: faker.string.uuid(), ...overrideResponse });
 
 export const getGetCurrentAuthorMockHandler = (
   overrideResponse?:

@@ -21,14 +21,14 @@ const EXECUTION_ID = 'e2e0teampresence000000000000001';
 
 /** Mira (participant 2, a cloud agent in a Local work thread) and CI Doctor (participant 3, this computer's). */
 const AGENTS = [
-  { id: 2, entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990041), name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
-  { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990042), name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
+  { id: testGuid(2), entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990041), name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
+  { id: testGuid(3), entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990042), name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
 ];
 
 /** Mira runs a tool for the answer on the page; CI Doctor waits on Mira in its own answer. */
 const AGENT_STATES = [
-  { message_id: ANSWER_ID, participant_id: 2, state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'toolkit' } },
-  { message_id: PEER_ANSWER_ID, participant_id: 3, state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 2 } },
+  { message_id: ANSWER_ID, participant_id: testGuid(2), state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'toolkit' } },
+  { message_id: PEER_ANSWER_ID, participant_id: testGuid(3), state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: testGuid(2) } },
 ];
 
 interface TeamPresenceOptions {
@@ -46,15 +46,15 @@ function transcript(conversationId: string, live: boolean) {
   const created = Date.now() - 3 * 24 * 60 * 60_000;
   return {
     items: [
-      { id: '9301', uid: USER_ID, role: 'user', content: 'Is the 1.68 release ready?', conversation_id: conversationId, created_at: new Date(created).toISOString() },
+      { id: USER_ID, uid: USER_ID, role: 'user', content: 'Is the 1.68 release ready?', conversation_id: conversationId, created_at: new Date(created).toISOString() },
       {
-        id: '9302',
+        id: ANSWER_ID,
         uid: ANSWER_ID,
         role: 'assistant',
         content: live ? '' : 'Checking the release ticket with CI Doctor.',
         conversation_id: conversationId,
         created_at: new Date(created + 60_000).toISOString(),
-        author_participant_id: 2,
+        author_participant_id: testGuid(2),
         author_kind: 'agent',
         ...(live ? { is_streaming: true, task_id: EXECUTION_ID } : {}),
       },
@@ -109,16 +109,16 @@ export async function serveTeamPresence(page: Page, conversationId: string, opti
   const chat =
     options.servedName === undefined
       ? await chatIds(page.request, conversationId)
-      : { number: conversationId, guid: conversationId };
+      : { guid: conversationId };
   const id = (resource: string) => chatPath(chat, resource);
   await page.route(id('conversation'), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const real: Record<string, unknown> =
       options.servedName === undefined
         ? ((await (await route.fetch()).json()) as Record<string, unknown>)
-        : { id: conversationId, uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: 1, entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } }], meta: {} };
+        : { id: conversationId, uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: testGuid(1), entity_name: 'user', kind: 'human', entity_meta: { id: testGuid(1) }, meta: { user_name: 'Visual Reader' } }], meta: {} };
     const participants = [...((real['participants'] as unknown[] | undefined) ?? []), ...AGENTS];
-    const meta = { ...(real['meta'] as Record<string, unknown> | undefined), floor: { policy: 'lead', lead_participant_id: 2 }, ...(options.localWork === true ? { local_work: { folder_name: 'elitea-platform' } } : {}) };
+    const meta = { ...(real['meta'] as Record<string, unknown> | undefined), floor: { policy: 'lead', lead_participant_id: testGuid(2) }, ...(options.localWork === true ? { local_work: { folder_name: 'elitea-platform' } } : {}) };
     return json(route, { ...real, participants, meta, ...(options.localWork === true ? { source: 'local_work' } : {}) });
   });
   await page.route(id('messages'), (route) => (route.request().method() === 'GET' ? json(route, transcript(conversationId, live)) : route.fallback()));

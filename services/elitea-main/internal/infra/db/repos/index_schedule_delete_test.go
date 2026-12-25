@@ -16,7 +16,7 @@ import (
 func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	queries := &currentIndexScheduleDeleteQueriesStub{
 		meta: []byte(
-			`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"-1":{"enabled":true},"11":{"enabled":false}}},"wiki":{"schedules":{"11":{"enabled":true}}}}}`,
+			`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"-1":{"enabled":true},"00000000-0000-0000-0000-000000000011":{"enabled":false}}},"wiki":{"schedules":{"00000000-0000-0000-0000-000000000011":{"enabled":true}}}}}`,
 		),
 		updated: 1,
 	}
@@ -68,12 +68,12 @@ func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	schedules := docs["schedules"].(map[string]any)
 	if _, exists := schedules["-1"]; exists ||
 		!reflect.DeepEqual(
-			schedules["11"],
+			schedules["00000000-0000-0000-0000-000000000011"],
 			map[string]any{"enabled": false},
 		) ||
 		!reflect.DeepEqual(indexes["wiki"], map[string]any{
 			"schedules": map[string]any{
-				"11": map[string]any{"enabled": true},
+				"00000000-0000-0000-0000-000000000011": map[string]any{"enabled": true},
 			},
 		}) ||
 		!reflect.DeepEqual(result.IndexesMeta, indexes) {
@@ -126,7 +126,7 @@ func TestCurrentIndexScheduleDeleteRepositoryDistinguishesNotFound(t *testing.T)
 				context.Background(),
 				indexscheduleapp.DeleteMutation{
 					ProjectID: g7Project(7), ToolkitID: g7Toolkit(19),
-					IndexMetaID: "docs", TargetKey: "11",
+					IndexMetaID: "docs", TargetKey: "00000000-0000-0000-0000-000000000011",
 				},
 			)
 			if !errors.Is(err, test.want) {

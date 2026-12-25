@@ -126,7 +126,7 @@ ORDER BY m.id DESC LIMIT 1`, schema), versionID, nested.ToolName).Scan(&appText,
 // approved a version that can no longer be hired.
 func ActivateHireTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
 	var (
-		listingID        int64
+		listingID        objectids.ListingID
 		listingVersionID objectids.ObjectID
 		bindingsRaw      []byte
 		enabled          bool

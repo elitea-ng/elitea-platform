@@ -69,7 +69,7 @@ export function AgentRegistryFiltersBar({
         label={t('pages.admin.agentRegistry.filter.owner', 'Owner (user id)')}
         value={filters.ownerId}
         onChange={(event) => onChange({ ...filters, ownerId: event.target.value })}
-        slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'agent-registry-filter-owner' } }}
+        slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'agent-registry-filter-owner' } }}
         sx={idSx}
       />
       <TextField
@@ -77,7 +77,7 @@ export function AgentRegistryFiltersBar({
         label={t('pages.admin.agentRegistry.filter.project', 'Project id')}
         value={filters.projectId}
         onChange={(event) => onChange({ ...filters, projectId: event.target.value })}
-        slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'agent-registry-filter-project' } }}
+        slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'agent-registry-filter-project' } }}
         sx={idSx}
       />
       <Box sx={{ flex: 1 }} />

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -271,7 +272,7 @@ func TestSealedCredentialRowsAreNeverDeleted(t *testing.T) {
 		"the level":        `UPDATE elitea_auth.sealed_credentials SET level = 'super_admin' WHERE id = $1`,
 		"the digest":       `UPDATE elitea_auth.sealed_credentials SET verifier_digest = verifier_digest || 'A' WHERE id = $1`,
 		"the expiry":       `UPDATE elitea_auth.sealed_credentials SET expires_at = expires_at - interval '1 day' WHERE id = $1`,
-		"the bound person": `UPDATE elitea_auth.sealed_credentials SET user_id = user_id + 1 WHERE id = $1`,
+		"the bound person": `UPDATE elitea_auth.sealed_credentials SET user_id = gen_random_uuid() WHERE id = $1`,
 	} {
 		if _, err := pool.Exec(ctx, statement, issued.ID); err == nil || !strings.Contains(err.Error(), "keeps its history") {
 			t.Errorf("%s was not refused by the trigger: %v", name, err)
@@ -290,7 +291,7 @@ func TestSealedCredentialRowsAreNeverDeleted(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)
-VALUES ($1, '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA', 'admin', 1, $2, $2::timestamptz + interval '366 days')`,
+VALUES ($1, '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA', 'admin', '00000000-0000-0000-0000-000000000001', $2, $2::timestamptz + interval '366 days')`,
 		strings.Repeat("b", 24), sealedClock); err == nil {
 		t.Error("a lifetime of 366 days was accepted by the table")
 	}
@@ -307,11 +308,11 @@ func TestSealedIssueWritesNothingWhenRefused(t *testing.T) {
 	active := seedPerson(t, pool)
 	for name, tc := range map[string]struct {
 		appender securityaudit.Appender
-		user     int64
+		user     objectids.UserID
 		want     error
 	}{
 		"a suspended person":   {auditAppender(t), suspended, adminaccess.ErrSealedCredentialPerson},
-		"an unknown person":    {auditAppender(t), 987654321, adminaccess.ErrSealedCredentialPerson},
+		"an unknown person":    {auditAppender(t), objectids.UserIDFromTestNumber(987654321), adminaccess.ErrSealedCredentialPerson},
 		"the append fails":     {securityaudit.FailingAppender{}, active, securityaudit.ErrAppendFailed},
 		"a lifetime too long":  {auditAppender(t), active, adminaccess.ErrSealedCredentialInvalid},
 		"an unknown level":     {auditAppender(t), active, adminaccess.ErrSealedCredentialInvalid},
@@ -454,7 +455,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'admin' AND mode = 'admin
 // the runbook says. Review finding on PR 3036.
 func TestUnboundIssueReusesAMixedCaseReservedAccount(t *testing.T) {
 	pool := newElevationDatabase(t)
-	var lookalike int64
+	var lookalike objectids.UserID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO public.auth_core__user (email, name)
 VALUES ('Break-Glass@Centry.User', 'look-alike') RETURNING id`).Scan(&lookalike); err != nil {
 		t.Fatal(err)
@@ -478,7 +479,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'admin' AND mode = 'admin
 	}
 	issued := issueSealed(t, pool, unbound)
 	if issued.UserID != lookalike || issued.ReservedAccountCreated {
-		t.Fatalf("issued to %d (created %v), want the existing account %d", issued.UserID, issued.ReservedAccountCreated, lookalike)
+		t.Fatalf("issued to %s (created %v), want the existing account %s", issued.UserID, issued.ReservedAccountCreated, lookalike)
 	}
 	var accounts int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__user WHERE lower(email) = $1`,

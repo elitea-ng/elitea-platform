@@ -30,8 +30,8 @@ const BASE = '/api/v2';
 const CONVERSATION = '00000000-0000-4000-8000-000000001625';
 const RESPONSE = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
-const AGENT_A = { id: 901, entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
-const AGENT_B = { id: 902, entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
+const AGENT_A = { id: '00000901-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
+const AGENT_B = { id: '00000902-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
 const ACCEPTED = { task_id: 'exec-1625', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1625/events', response_message_id: RESPONSE, execution_generation: GENERATION };
 
 let registry: TestEventSourceRegistry;
@@ -91,23 +91,23 @@ function agentStart(): void {
 it('attributes the answer to the agent a message addressed, not to the composer target', async () => {
   mount();
   await act(async () => {
-    await live.send?.startStreamedExecution({ conversationUuid: CONVERSATION, payload: { question: '@A go', question_id: 'q-1', addressedTo: [901] } });
+    await live.send?.startStreamedExecution({ conversationUuid: CONVERSATION, payload: { question: '@A go', question_id: 'q-1', addressedTo: ['00000901-0000-4000-8001-000000000000'] } });
   });
-  expect(bodies[0]).toMatchObject({ participant_id: 901 });
+  expect(bodies[0]).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000' });
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   agentStart();
-  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('901'));
+  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('00000901-0000-4000-8001-000000000000'));
 });
 
 it('regenerates with the agent the question went to, and attributes the new answer to it', async () => {
   mount();
   await act(async () => {
-    await live.send?.regenerateStreamedExecution({ messageId: RESPONSE, questionId: 'q-1', question: 'hi A', participantId: '901' });
+    await live.send?.regenerateStreamedExecution({ messageId: RESPONSE, questionId: 'q-1', question: 'hi A', participantId: '00000901-0000-4000-8001-000000000000' });
   });
-  expect(bodies[0]).toMatchObject({ participant_id: 901 });
+  expect(bodies[0]).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000' });
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   agentStart();
-  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('901'));
+  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('00000901-0000-4000-8001-000000000000'));
 });
 
 it('regenerates with the composer target when the question names no participant', async () => {
@@ -115,5 +115,5 @@ it('regenerates with the composer target when the question names no participant'
   await act(async () => {
     await live.send?.regenerateStreamedExecution({ messageId: RESPONSE, questionId: 'q-1', question: 'hi' });
   });
-  expect(bodies[0]).toMatchObject({ participant_id: 902 });
+  expect(bodies[0]).toMatchObject({ participant_id: '00000902-0000-4000-8001-000000000000' });
 });

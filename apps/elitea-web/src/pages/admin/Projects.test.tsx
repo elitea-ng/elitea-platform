@@ -44,7 +44,7 @@ const PROJECTS_BODY = {
     {
       id: '00000041-0000-4000-8001-000000000000',
       name: 'atlas',
-      owner_id: 7,
+      owner_id: '00000007-0000-4000-8001-000000000000',
       owner_name: 'Ada Owner',
       admin_names: ['Bo Admin', 'Cy Admin'],
       status: 'active',
@@ -56,7 +56,7 @@ const PROJECTS_BODY = {
     {
       id: '00000042-0000-4000-8001-000000000000',
       name: 'borealis',
-      owner_id: 8,
+      owner_id: '00000008-0000-4000-8001-000000000000',
       owner_name: 'Bea Owner',
       admin_names: [],
       status: 'suspended',
@@ -68,7 +68,7 @@ const PROJECTS_BODY = {
     {
       id: '00000043-0000-4000-8001-000000000000',
       name: 'cirrus',
-      owner_id: 9,
+      owner_id: '00000009-0000-4000-8001-000000000000',
       owner_name: '',
       admin_names: [],
       status: 'failed',
@@ -136,7 +136,7 @@ function useAdminProjectHandlers(): void {
     http.post('*/projects/project/administration', async ({ request }) => {
       recorded.push({ method: 'POST-create', url: request.url, body: await request.json() });
       return HttpResponse.json(
-        { id: 99, steps: [{ step: 'project_model', initialized: true, ok: true, msg: '' }], rollback_steps: [] },
+        { id: '00000099-0000-4000-8001-000000000000', steps: [{ step: 'project_model', initialized: true, ok: true, msg: '' }], rollback_steps: [] },
         { status: 201 },
       );
     }),
@@ -425,9 +425,9 @@ describe('Admin › Projects', () => {
             rows: [
               ...PROJECTS_BODY.rows,
               {
-                id: 99,
+                id: '00000099-0000-4000-8001-000000000000',
                 name: 'cygnus',
-                owner_id: 7,
+                owner_id: '00000007-0000-4000-8001-000000000000',
                 owner_name: 'Ada Owner',
                 admin_names: ['Bo Admin'],
                 status: 'active',

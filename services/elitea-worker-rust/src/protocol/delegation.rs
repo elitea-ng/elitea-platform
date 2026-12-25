@@ -12,7 +12,7 @@ use elitea_agent_runtime::delegation::{
     DEFAULT_MAX_DEPTH, DelegationGrant, DelegationPolicy, DelegationPolicyError, EdgeKey, EdgeKind,
     GrantSet, NarrowingMode, PrincipalBound, PrincipalToolkit,
 };
-use elitea_object_ids::{ApplicationId, ToolkitId};
+use elitea_object_ids::{ApplicationId, DelegationGrantId, ToolkitId};
 
 use super::ProtocolError;
 use super::elitea::runtime::v1::{WorkerCommandV1, WorkerDelegationModeV1, WorkerPrincipalBoundV1};
@@ -71,8 +71,9 @@ pub fn policy_from_command(command: &WorkerCommandV1) -> Result<DelegationPolicy
         let set = GrantSet::from_canonical(&document).map_err(|_| {
             ProtocolError::InvalidInput("the worker delegation grant set is malformed")
         })?;
-        let approved = DelegationGrant::new(grant.grant_id, grant.digest.clone(), set)
-            .map_err(policy_error)?;
+        let approved =
+            DelegationGrant::new(grant_guid(&grant.grant_id)?, grant.digest.clone(), set)
+                .map_err(policy_error)?;
         edges.push((
             EdgeKey {
                 caller: application_guid(&grant.caller_application_id)?,
@@ -96,6 +97,14 @@ const NOT_A_GUID: &str = "the worker delegation policy holds an id that is not a
 /// An application id of the command: canonical GUID text, never the all-zero GUID.
 fn application_guid(text: &str) -> Result<ApplicationId, ProtocolError> {
     text.parse::<ApplicationId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or(ProtocolError::InvalidInput(NOT_A_GUID))
+}
+
+/// A grant id of the command: canonical GUID text, never the all-zero GUID.
+fn grant_guid(text: &str) -> Result<DelegationGrantId, ProtocolError> {
+    text.parse::<DelegationGrantId>()
         .ok()
         .filter(|id| id.is_valid())
         .ok_or(ProtocolError::InvalidInput(NOT_A_GUID))
@@ -331,7 +340,7 @@ mod tests {
             caller_application_id: application_text(5),
             callee_application_id: application_text(6),
             edge_kind: "agent_tool".to_owned(),
-            grant_id: 9,
+            grant_id: DelegationGrantId::from_test_number(9).to_string(),
             digest: digest.to_owned(),
             grant_set: set.to_owned(),
         }
@@ -372,7 +381,10 @@ mod tests {
             callee: ApplicationId::from_test_number(6),
             kind: EdgeKind::AgentTool,
         };
-        assert_eq!(on.grant(&edge).map(DelegationGrant::id), Some(9));
+        assert_eq!(
+            on.grant(&edge).map(DelegationGrant::id),
+            Some(DelegationGrantId::from_test_number(9))
+        );
     }
 
     #[test]
@@ -410,7 +422,15 @@ mod tests {
             grant_message("{", &empty_digest()),
             grant_message(r#"{"schema":"other"}"#, &empty_digest()),
             WorkerDelegationGrantV1 {
-                grant_id: 0,
+                grant_id: String::new(),
+                ..grant_message(EMPTY_SET, &empty_digest())
+            },
+            WorkerDelegationGrantV1 {
+                grant_id: "9".to_owned(),
+                ..grant_message(EMPTY_SET, &empty_digest())
+            },
+            WorkerDelegationGrantV1 {
+                grant_id: DelegationGrantId::default().to_string(),
                 ..grant_message(EMPTY_SET, &empty_digest())
             },
         ] {

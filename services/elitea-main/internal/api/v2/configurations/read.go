@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,7 +31,7 @@ var ErrInvalidCurrentConfigurationReadRoute = errors.New("invalid current config
 // lifecycle, side effects, and events, not only tenant-row persistence.
 type CurrentConfigurationReader interface {
 	List(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	Get(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error)
 }
 
 var _ CurrentConfigurationReader = (*configurationapp.CurrentCRUDService)(nil)
@@ -133,7 +132,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 		// The viewer, so the project page can withhold another member's
 		// UNSHARED rows (#922). An unauthenticated request never reaches this
 		// handler — Auth runs in front of it — but a principal that carries no
-		// numeric user id (a service token) reads the page unrestricted, which
+		// user id (a service token) reads the page unrestricted, which
 		// is the behaviour every non-browser caller had before.
 		ViewerID: currentConfigurationViewerID(r.Context()),
 	})
@@ -147,8 +146,13 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Request) {
 	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
-	if !projectOK || !configurationOK {
+	if !projectOK {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid configuration")
+		return
+	}
+	if !configurationOK {
+		// The same answer as for a GUID that nobody has.
+		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
 
@@ -160,7 +164,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 	if !currentConfigurationVisibleToViewer(configuration, currentConfigurationViewerID(r.Context())) {
 		// The same answer an absent row gets. Withholding the row from the
 		// list (#922) while serving it by id would leave the id itself as the
-		// whole access control, and ids here are small consecutive integers.
+		// whole access control.
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
@@ -183,7 +187,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 // does: the operator manages the project's settings, and the same operator
 // may update or delete any of those rows (the gate reads the stored type
 // unfiltered), so withholding one from the read would hide what it can change.
-func currentConfigurationViewerID(ctx context.Context) *int32 {
+func currentConfigurationViewerID(ctx context.Context) *objectids.UserID {
 	if admittedCentrally(ctx) {
 		return nil
 	}
@@ -192,10 +196,10 @@ func currentConfigurationViewerID(ctx context.Context) *int32 {
 		return nil
 	}
 	viewerID, ok := principal.OwningUserID()
-	if !ok || viewerID <= 0 || viewerID > math.MaxInt32 {
+	if !ok || !viewerID.Valid() {
 		return nil
 	}
-	value := int32(viewerID)
+	value := viewerID
 	return &value
 }
 
@@ -204,7 +208,7 @@ func currentConfigurationViewerID(ctx context.Context) *int32 {
 // spells (internal/db/queries/configurations.sql): shared, unauthored, or the
 // viewer's own. A nil viewer is a caller with no user identity, which reads
 // everything, as it did before #922.
-func currentConfigurationVisibleToViewer(configuration configurationapp.CurrentConfiguration, viewerID *int32) bool {
+func currentConfigurationVisibleToViewer(configuration configurationapp.CurrentConfiguration, viewerID *objectids.UserID) bool {
 	switch {
 	case viewerID == nil, configuration.Shared, configuration.AuthorID == nil:
 		return true
@@ -271,17 +275,9 @@ func currentProjectID(value string) (objectids.ProjectID, bool) {
 	return objectids.Param[objectids.ProjectID](value)
 }
 
-func currentConfigurationID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0
+// currentConfigurationID reads a configuration id from a path, by the same rule.
+func currentConfigurationID(value string) (objectids.ConfigurationID, bool) {
+	return objectids.Param[objectids.ConfigurationID](value)
 }
 
 // Flask's request.args.get(..., type=int) falls back to its default when the

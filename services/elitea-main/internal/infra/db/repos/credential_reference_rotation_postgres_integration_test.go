@@ -24,36 +24,36 @@ func TestCredentialReferenceRotationIsTwoPerson(t *testing.T) {
 	id := staged.Record.ID
 
 	// A staged reference is not rotatable.
-	_, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_new", Generation: 1, DecisionID: newRefTestID(), StagedBy: "300"})
+	_, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_new", Generation: 1, DecisionID: newRefTestID(), StagedBy: "00000000-0000-0000-0000-000000000300"})
 	require.ErrorIs(t, err, ErrCredentialReferenceNotRotatable)
-	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "200")
+	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "00000000-0000-0000-0000-000000000200")
 	require.NoError(t, err)
 	notifier.changes = nil
 
-	first, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_first", Generation: 1, DecisionID: newRefTestID(), StagedBy: "300"})
+	first, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_first", Generation: 1, DecisionID: newRefTestID(), StagedBy: "00000000-0000-0000-0000-000000000300"})
 	require.NoError(t, err)
 	require.NotNil(t, first.Rotation)
 	require.Equal(t, staged.Record.Locator, first.Locator, "the broker still reads the current secret")
 	require.Equal(t, "governed_first", first.Rotation.Locator)
 
 	// One rotation at a time: a second stage is refused and changes nothing.
-	_, err = store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_other", Generation: 1, DecisionID: newRefTestID(), StagedBy: "300"})
+	_, err = store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_other", Generation: 1, DecisionID: newRefTestID(), StagedBy: "00000000-0000-0000-0000-000000000300"})
 	require.ErrorIs(t, err, ErrCredentialReferenceRotationPending)
 
 	// :cancel_rotation clears it and answers the cancelled version.
-	cancelled, err := store.Transition(ctx, id, CredentialReferenceCancelRotation, "300")
+	cancelled, err := store.Transition(ctx, id, CredentialReferenceCancelRotation, "00000000-0000-0000-0000-000000000300")
 	require.NoError(t, err)
 	require.Nil(t, cancelled.Rotation)
 	require.Equal(t, credentialgrant.ReferenceActive, cancelled.State)
 	require.Equal(t, &SupersededSecret{Locator: "governed_first", Generation: 1, Reason: "rotation_cancelled"}, cancelled.Superseded)
-	_, err = store.Transition(ctx, id, CredentialReferenceCancelRotation, "300")
+	_, err = store.Transition(ctx, id, CredentialReferenceCancelRotation, "00000000-0000-0000-0000-000000000300")
 	require.ErrorIs(t, err, ErrCredentialReferenceNoRotation)
 
 	decision := newRefTestID()
-	second, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_second", Generation: 1, DecisionID: decision, StagedBy: "300"})
+	second, err := store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_second", Generation: 1, DecisionID: decision, StagedBy: "00000000-0000-0000-0000-000000000300"})
 	require.NoError(t, err)
 	require.Equal(t, "governed_second", second.Rotation.Locator)
-	require.Equal(t, "300", second.Rotation.StagedBy)
+	require.Equal(t, "00000000-0000-0000-0000-000000000300", second.Rotation.StagedBy)
 	require.Empty(t, notifier.changes, "a staged rotation changes nothing the broker reads")
 
 	// A half-written pending rotation is refused by the database.
@@ -63,10 +63,10 @@ func TestCredentialReferenceRotationIsTwoPerson(t *testing.T) {
 	require.Equal(t, "credential_references_rotation_complete", pgErr.ConstraintName)
 
 	// The operator who rotated cannot activate it.
-	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "300")
+	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "00000000-0000-0000-0000-000000000300")
 	require.ErrorIs(t, err, ErrCredentialReferenceSelfRotation)
 
-	rotated, err := store.Transition(ctx, id, CredentialReferenceActivate, "200")
+	rotated, err := store.Transition(ctx, id, CredentialReferenceActivate, "00000000-0000-0000-0000-000000000200")
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.ReferenceActive, rotated.State)
 	require.Equal(t, "governed_second", rotated.Locator)
@@ -78,11 +78,11 @@ func TestCredentialReferenceRotationIsTwoPerson(t *testing.T) {
 	require.Equal(t, epoch.KindCredentialRef, notifier.changes[0].Epoch.Kind)
 
 	// Nothing is pending now: :activate on an active reference is refused.
-	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "400")
+	_, err = store.Transition(ctx, id, CredentialReferenceActivate, "00000000-0000-0000-0000-000000000400")
 	require.ErrorIs(t, err, ErrCredentialReferenceTransition)
 
 	require.NoError(t, store.RecordSecretRetire(ctx, rotated, SecretRetire{Secret: *rotated.Superseded, Outcome: SecretRetireDone,
-		DecisionID: newRefTestID(), Actor: "200"}))
+		DecisionID: newRefTestID(), Actor: "00000000-0000-0000-0000-000000000200"}))
 
 	for action, want := range map[string]int{"credential_reference.rotation_stage": 2, "credential_reference.rotate": 1,
 		"credential_reference.rotation_cancel": 1, "credential_reference.secret_retire": 1} {
@@ -111,12 +111,12 @@ func TestCredentialReferenceRetireCancelsThePendingRotation(t *testing.T) {
 	store := NewCredentialReferences(pool, agentIdentityAudit(t))
 	staged := stageRefTest(t, store, "configuration:66666666-6666-4666-8666-666666666666:pgvault")
 	id := staged.Record.ID
-	_, err := store.Transition(ctx, id, CredentialReferenceActivate, "200")
+	_, err := store.Transition(ctx, id, CredentialReferenceActivate, "00000000-0000-0000-0000-000000000200")
 	require.NoError(t, err)
-	_, err = store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_pending", Generation: 1, DecisionID: newRefTestID(), StagedBy: "300"})
+	_, err = store.StageRotation(ctx, RotationStage{ReferenceID: id, Locator: "governed_pending", Generation: 1, DecisionID: newRefTestID(), StagedBy: "00000000-0000-0000-0000-000000000300"})
 	require.NoError(t, err)
 
-	retired, err := store.Transition(ctx, id, CredentialReferenceRetire, "300")
+	retired, err := store.Transition(ctx, id, CredentialReferenceRetire, "00000000-0000-0000-0000-000000000300")
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.ReferenceRetired, retired.State)
 	require.Nil(t, retired.Rotation)
@@ -133,7 +133,7 @@ WHERE id = $1::uuid AND rotation_locator IS NOT NULL`, id).Scan(&pending))
 
 	// A retire with nothing pending supersedes nothing.
 	other := stageRefTest(t, store, "configuration:77777777-7777-4777-8777-777777777777:pgvault")
-	plain, err := store.Transition(ctx, other.Record.ID, CredentialReferenceRetire, "300")
+	plain, err := store.Transition(ctx, other.Record.ID, CredentialReferenceRetire, "00000000-0000-0000-0000-000000000300")
 	require.NoError(t, err)
 	require.Nil(t, plain.Superseded)
 }

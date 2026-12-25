@@ -36,39 +36,39 @@ func finishedRunWithMisses(t *testing.T) *fakeRunRepo {
 	target := 4.0
 	run.Snapshot.Bindings[0].Target = &target
 	run.Snapshot.Bindings[0].TargetOperator = ">="
-	run.Snapshot.Dimensions["3"] = SnapshotDimension{
+	run.Snapshot.Dimensions[oid(3)] = SnapshotDimension{
 		Name: "Helpfulness", Description: "Does it help?", ScaleType: ScaleOrdinal,
 		ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter,
 	}
 	repo.seedRun(run)
 	save := func(caseID string, score, normalized float64, met bool, reason string) {
 		_ = repo.SaveResult(context.Background(), "1", RunResult{
-			RunID: "1", DatasetCaseID: caseID, DimensionID: "3", Status: ResultStatusOK,
+			RunID: oid(1), DatasetCaseID: caseID, DimensionID: oid(3), Status: ResultStatusOK,
 			NativeScore: &score, NormalizedScore: &normalized, TargetMet: boolPtr(met),
 			Verdict:  map[string]any{"score": score, "reason": reason},
 			Evidence: map[string]any{"input": "q", "output": "the agent said " + caseID},
 		})
 	}
-	save("11", 2, 25, false, "too vague")
-	save("12", 5, 100, true, "fine")
+	save(oid(11), 2, 25, false, "too vague")
+	save(oid(12), 5, 100, true, "fine")
 	return repo
 }
 
 const goodAnswer = `{"summary":"The agent is vague.",
 "instruction_patch":{"rationale":"be concrete","instructions":"be helpful and concrete"},
 "dimension_changes":[
- {"dimension_id":"3","description":"Does it give a concrete answer?","default_target":3,"default_target_operator":">=","rationale":"rubric was loose"},
- {"dimension_id":"99","description":"x","rationale":"unknown dimension"}],
+ {"dimension_id":"00000000-0000-0000-0000-000000000003","description":"Does it give a concrete answer?","default_target":3,"default_target_operator":">=","rationale":"rubric was loose"},
+ {"dimension_id":"00000000-0000-0000-0000-000000000099","description":"x","rationale":"unknown dimension"}],
 "dataset_changes":[
- {"case_id":"11","expected_output":"Go is a compiled language","rationale":"too narrow"},
- {"case_id":"12","expected_output":"met its target, not in the evidence","rationale":"x"}]}`
+ {"case_id":"00000000-0000-0000-0000-000000000011","expected_output":"Go is a compiled language","rationale":"too narrow"},
+ {"case_id":"00000000-0000-0000-0000-000000000012","expected_output":"met its target, not in the evidence","rationale":"x"}]}`
 
 func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 	t.Parallel()
 
 	repo := finishedRunWithMisses(t)
 	completer := &stubCompleter{answer: "<think>{\"summary\": <text>}</think>\n" + goodAnswer}
-	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
+	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -80,13 +80,13 @@ func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 		t.Errorf("patch = %+v", proposal.InstructionPatch)
 	}
 	// A dimension outside the evidence is dropped, not repaired.
-	if len(proposal.DimensionChanges) != 1 || proposal.DimensionChanges[0].DimensionID != "3" ||
+	if len(proposal.DimensionChanges) != 1 || proposal.DimensionChanges[0].DimensionID != oid(3) ||
 		proposal.DimensionChanges[0].DefaultTarget == nil || *proposal.DimensionChanges[0].DefaultTarget != 3 {
 		t.Errorf("dimension changes = %+v", proposal.DimensionChanges)
 	}
 	// Case 12 met its target: a change to it is not supported by the evidence.
-	if len(proposal.DatasetChanges) != 1 || proposal.DatasetChanges[0].CaseID != "11" ||
-		proposal.DatasetChanges[0].DatasetID != "5" ||
+	if len(proposal.DatasetChanges) != 1 || proposal.DatasetChanges[0].CaseID != oid(11) ||
+		proposal.DatasetChanges[0].DatasetID != oid(5) ||
 		proposal.DatasetChanges[0].CurrentExpectedOutput == nil {
 		t.Errorf("dataset changes = %+v", proposal.DatasetChanges)
 	}
@@ -101,12 +101,12 @@ func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 	}
 	request := completer.requests[0]
 	prompt := request.Messages[1].Content
-	for _, want := range []string{"be helpful", "too vague", "the agent said 11", "Go is a language", "Does it help?"} {
+	for _, want := range []string{"be helpful", "too vague", "the agent said " + oid(11), "Go is a language", "Does it help?"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not carry %q:\n%s", want, prompt)
 		}
 	}
-	if strings.Contains(prompt, "the agent said 12") {
+	if strings.Contains(prompt, "the agent said "+oid(12)) {
 		t.Error("a case that met its target was sent as a miss")
 	}
 	// The reviewer has to see which cases a fix is for (issue 4158), and the
@@ -123,11 +123,11 @@ func TestEnhanceReadsTheFrozenAgentNotTheVersionRow(t *testing.T) {
 	t.Parallel()
 
 	repo := finishedRunWithMisses(t)
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	run.Snapshot.Agent = &SnapshotAgent{Instructions: "frozen at gate start", ModelName: "frozen-model"}
 	repo.seedRun(run)
 	completer := &stubCompleter{answer: goodAnswer}
-	if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusOK {
+	if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", r.Code, r.Body.String())
 	}
 	if !strings.Contains(completer.requests[0].Messages[1].Content, "frozen at gate start") || completer.requests[0].Model != "frozen-model" {
@@ -141,10 +141,10 @@ func TestEnhanceRefusals(t *testing.T) {
 	t.Run("run not finished", func(t *testing.T) {
 		t.Parallel()
 		repo := finishedRunWithMisses(t)
-		run := repo.run("1")
+		run := repo.run(oid(1))
 		run.Status = RunStatusRunning
 		repo.seedRun(run)
-		if r := call(t, enhanceRouter(repo, &stubCompleter{answer: goodAnswer}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusConflict {
+		if r := call(t, enhanceRouter(repo, &stubCompleter{answer: goodAnswer}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusConflict {
 			t.Errorf("code = %d, want 409", r.Code)
 		}
 	})
@@ -154,7 +154,7 @@ func TestEnhanceRefusals(t *testing.T) {
 		run.Status = RunStatusFinished
 		repo.seedRun(run)
 		completer := &stubCompleter{answer: goodAnswer}
-		if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusUnprocessableEntity {
+		if r := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusUnprocessableEntity {
 			t.Errorf("code = %d, want 422", r.Code)
 		}
 		if len(completer.requests) != 0 {
@@ -163,19 +163,19 @@ func TestEnhanceRefusals(t *testing.T) {
 	})
 	t.Run("no gateway", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), nil), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusServiceUnavailable {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), nil), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusServiceUnavailable {
 			t.Errorf("code = %d, want 503", r.Code)
 		}
 	})
 	t.Run("gateway failure", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{err: errors.New("boom")}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusBadGateway {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{err: errors.New("boom")}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusBadGateway {
 			t.Errorf("code = %d, want 502", r.Code)
 		}
 	})
 	t.Run("unusable answer", func(t *testing.T) {
 		t.Parallel()
-		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{answer: "I would change the prompt."}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", ""); r.Code != http.StatusUnprocessableEntity {
+		if r := call(t, enhanceRouter(finishedRunWithMisses(t), &stubCompleter{answer: "I would change the prompt."}), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); r.Code != http.StatusUnprocessableEntity {
 			t.Errorf("code = %d, want 422", r.Code)
 		}
 	})
@@ -185,12 +185,12 @@ func TestValidateProposalDropsNoOpsAndBadOperators(t *testing.T) {
 	t.Parallel()
 
 	repo := finishedRunWithMisses(t)
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	rows := missedRows(run, repo.storedResults(), repo.cases)
 	same := "be helpful"
 	raw, ok := parseEnhanceAnswer(`{"summary":"s","instruction_patch":{"rationale":"r","instructions":"` + same + `"},
-	"dimension_changes":[{"dimension_id":"3","default_target":9,"default_target_operator":"~=","rationale":"bad operator, no rubric"}],
-	"dataset_changes":[{"case_id":"11","expected_output":"Go is a language","rationale":"same as stored"}]}`)
+	"dimension_changes":[{"dimension_id":"00000000-0000-0000-0000-000000000003","default_target":9,"default_target_operator":"~=","rationale":"bad operator, no rubric"}],
+	"dataset_changes":[{"case_id":"00000000-0000-0000-0000-000000000011","expected_output":"Go is a language","rationale":"same as stored"}]}`)
 	if !ok {
 		t.Fatal("did not parse")
 	}
@@ -204,14 +204,14 @@ func TestEnhanceCapsTheEvidenceAndKeepsTheWorstScores(t *testing.T) {
 	t.Parallel()
 
 	repo := finishedRunWithMisses(t)
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	var results []RunResult
 	var cases []DatasetCase
 	for index := 0; index < MaxEnhanceMissedRows+5; index++ {
 		id := string(rune('a'+index%26)) + string(rune('a'+index/26))
 		cases = append(cases, DatasetCase{ID: id, Input: "q"})
 		score := float64(index)
-		results = append(results, RunResult{DatasetCaseID: id, DimensionID: "3", Status: ResultStatusOK,
+		results = append(results, RunResult{DatasetCaseID: id, DimensionID: oid(3), Status: ResultStatusOK,
 			NormalizedScore: &score, TargetMet: boolPtr(false)})
 	}
 	rows := missedRows(run, results, cases)
@@ -226,7 +226,7 @@ func TestEnhanceDoesNotRequestOrAcceptAPatchForOversizeInstructions(t *testing.T
 	repo := finishedRunWithMisses(t)
 	repo.version.Instructions = strings.Repeat("x", MaxEnhanceInstructionRunes+1)
 	completer := &stubCompleter{answer: goodAnswer}
-	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
+	response := call(t, enhanceRouter(repo, completer), http.MethodPost, "/eval_run_enhance/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -251,10 +251,10 @@ func TestEnhanceTargetMustLieOnTheScaleAndNamesTheRunTarget(t *testing.T) {
 	t.Parallel()
 
 	repo := finishedRunWithMisses(t)
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	rows := missedRows(run, repo.storedResults(), repo.cases)
 	raw, _ := parseEnhanceAnswer(`{"summary":"s","dimension_changes":[
-	 {"dimension_id":"3","default_target":9,"default_target_operator":">=","description":"new rubric","rationale":"off the 1..5 scale"}]}`)
+	 {"dimension_id":"00000000-0000-0000-0000-000000000003","default_target":9,"default_target_operator":">=","description":"new rubric","rationale":"off the 1..5 scale"}]}`)
 	proposal := validateProposal(raw, "be helpful", run, rows)
 	if len(proposal.DimensionChanges) != 1 {
 		t.Fatalf("changes = %+v", proposal.DimensionChanges)
@@ -275,7 +275,7 @@ func TestOrchestratorRecordsAgentLatencyAndTimeouts(t *testing.T) {
 	repo, _ := twoCaseRun()
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 5}, {Score: 3}}}
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "a"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 	for _, result := range repo.storedResults() {
 		if _, ok := result.Evidence["agent_latency_ms"].(int64); !ok {
 			t.Errorf("case %s: no agent_latency_ms in %v", result.DatasetCaseID, result.Evidence)

@@ -144,7 +144,7 @@ type Agent struct {
 	DefinitionDigest     [32]byte
 	ExternalIdentityID   string
 	BindingID            string
-	SubjectUserID        int64
+	SubjectUserID        objectids.UserID
 	DelegationID         string
 	MandateID            string
 	Toolkits             []Toolkit
@@ -264,7 +264,7 @@ func plan(d Dimensions) []Agent {
 					DefinitionDigest:     digestOf("definition", index),
 					ExternalIdentityID:   newID(),
 					BindingID:            newID(),
-					SubjectUserID:        int64(firstUserID + index),
+					SubjectUserID:        objectids.UserIDFromTestNumber(uint64(firstUserID + index)),
 					MandateID:            newID(),
 				}
 				for g := range d.GrantsPerAgent {
@@ -325,8 +325,8 @@ func seedProjects(ctx context.Context, pool *pgxpool.Pool, teams int) error {
 	}
 	_, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
-SELECT t.id, 'scale-team-' || t.n, 1, true FROM unnest($1::uuid[], $2::int[]) AS t(id, n)
-ON CONFLICT (id) DO NOTHING`, ids, numbers)
+SELECT t.id, 'scale-team-' || t.n, $3, true FROM unnest($1::uuid[], $2::int[]) AS t(id, n)
+ON CONFLICT (id) DO NOTHING`, ids, numbers, objectids.UserIDFromTestNumber(1))
 	if err != nil {
 		return fmt.Errorf("scale: seed projects: %w", err)
 	}

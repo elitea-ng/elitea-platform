@@ -499,15 +499,17 @@ func TestReturnEndsACopyThatIsStillBeingMade(t *testing.T) {
 		_, err := admin.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s OWNER %s", pgx.Identifier{w.main + "_guid_new"}.Sanitize(), pgx.Identifier{w.main}.Sanitize(), w.owner))
 		created <- err
 	}()
+	// Other test packages make databases on the same server.
+	const ownCreates = `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%' AND strpos(query, $1) > 0`
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&n))
+		require.NoError(t, blocker.QueryRow(ctx, ownCreates, w.main+"_guid_new").Scan(&n))
 		return n == 1
 	}, 5*time.Second, 20*time.Millisecond, "the CREATE DATABASE is running")
 
 	require.NoError(t, c.Allow(ctx, env()))
 	var running int
-	require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&running))
+	require.NoError(t, blocker.QueryRow(ctx, ownCreates, w.main+"_guid_new").Scan(&running))
 	require.Zero(t, running, "the statement was ended before the original was opened")
 	select {
 	case err := <-created:
