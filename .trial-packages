@@ -1,0 +1,8 @@
+./internal/api/v2/adminmcp
+./internal/scimdirectory
+./internal/releasegate
+./internal/api/v2/releasegates
+./internal/api/v2/mcp
+./internal/infra/natsbus
+./internal/authzcompose
+./internal/api/scim/...
