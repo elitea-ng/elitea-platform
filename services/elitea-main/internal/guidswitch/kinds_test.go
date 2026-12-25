@@ -45,12 +45,13 @@ func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
 	settings := []string{KindTag, KindAgentMemoryEntry, KindPersonalMemoryEntry, KindProjectFolder, KindPipelineTrigger, KindPipelineSchedule,
 		KindWebhookDelivery, KindConversationSkill, KindSkillTrust, KindSkillVersionFile, KindIndexMeta, KindProjectPin, KindProjectFeedback,
 		KindSocialLike, KindSocialPin, KindSocialFeedback, KindHTTPActionRule, KindDBActionRule, KindRunCapOverride}
+	evaluation := []string{KindEvalDataset, KindEvalDatasetCase, KindEvalDimension, KindEvalSuite, KindEvalRun, KindEvalCaseRun, KindEvalResult, KindEvalHumanScore, KindMonitoringRun, KindMonitoringTurn}
 	var got []string
 	for _, k := range activeKinds() {
 		got = append(got, k.Name)
 		require.True(t, k.InMap)
 	}
-	require.Equal(t, append(append(append([]string(nil), first...), identity...), settings...), got, "the first nine come first and behave as before; the kinds of the later stories follow")
+	require.Equal(t, append(append(append([]string(nil), first...), identity...), append(settings, evaluation...)...), got, "the first nine come first and behave as before; the kinds of the later stories follow")
 	require.True(t, isSelfScopedObject(KindProject))
 	require.False(t, isSelfScopedObject(KindAgent))
 	for _, name := range identity {

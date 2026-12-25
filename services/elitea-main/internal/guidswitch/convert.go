@@ -103,6 +103,10 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 // expect the number types of the old schema, and a rewrite of a JSON key in a
 // message group would fire them against a chat table that is a uuid by then. The
 // clients read all chats again after the switch, so nothing is lost by it.
+//
+// Two guards are off for the same time: one refuses a change of a release gate, and
+// one a change of a human score. The switch only writes the same ids in their new
+// form, in the transaction that turns the guard on again.
 func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
 	qualified := t.Qualified(schema)
 	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
@@ -110,7 +114,8 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 	}
 	rows, err := tx.Query(ctx, `
 SELECT tgname FROM pg_trigger
- WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname LIKE 'chat\_sync\_%'`, qualified)
+ WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O'
+   AND (tgname LIKE 'chat\_sync\_%' OR tgname IN ('release_gates_guard', 'eval_human_scores_no_update'))`, qualified)
 	if err != nil {
 		return nil, err
 	}

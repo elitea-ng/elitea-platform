@@ -47,6 +47,16 @@ const (
 	KindHTTPActionRule      = "http_action_rule"
 	KindDBActionRule        = "db_action_rule"
 	KindRunCapOverride      = "run_cap_override"
+	KindEvalDataset         = "eval_dataset"
+	KindEvalDatasetCase     = "eval_dataset_case"
+	KindEvalDimension       = "eval_dimension"
+	KindEvalSuite           = "eval_suite"
+	KindEvalRun             = "eval_run"
+	KindEvalCaseRun         = "eval_case_run"
+	KindEvalResult          = "eval_result"
+	KindEvalHumanScore      = "eval_human_score"
+	KindMonitoringRun       = "monitoring_run"
+	KindMonitoringTurn      = "monitoring_turn"
 )
 
 // KindSpec says what the engine needs to know about one kind of object. The
@@ -166,6 +176,19 @@ var kindTable = []KindSpec{
 	{Name: KindHTTPActionRule, Global: true, Table: "elitea_runtime.http_action_rules", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindDBActionRule, Global: true, Table: "elitea_runtime.db_action_rules", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindRunCapOverride, Global: true, Table: "elitea_runtime.run_cap_overrides", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+
+	// Story #4680. The runs, their cases and their scores are read in the order they
+	// were made ("the latest run", "the score in force").
+	{Name: KindEvalDataset, Table: "eval_datasets", InMap: true, Optional: true},
+	{Name: KindEvalDatasetCase, Table: "eval_dataset_cases", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindEvalDimension, Table: "eval_dimensions", InMap: true, Optional: true},
+	{Name: KindEvalSuite, Table: "eval_suites", InMap: true, Optional: true},
+	{Name: KindEvalRun, Table: "eval_runs", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindEvalCaseRun, Table: "eval_case_runs", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindEvalResult, Table: "eval_results", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindEvalHumanScore, Table: "eval_human_scores", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMonitoringRun, Table: "monitoring_runs", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMonitoringTurn, Table: "monitoring_turn_results", InMap: true, KeepSeq: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

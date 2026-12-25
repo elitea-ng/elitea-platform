@@ -165,6 +165,9 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 	if deleted > 0 {
 		detail["deleted chats"] = deleted
 	}
+	if err := mapDeletedEvaluationObjects(ctx, tx, schema, n, detail); err != nil {
+		return nil, err
+	}
 	return detail, nil
 }
 

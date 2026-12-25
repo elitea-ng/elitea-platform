@@ -309,6 +309,20 @@ var idFormsByRule = []string{
 	"project elitea_tools.settings $.inventory_toolkit",
 	"project elitea_tools.settings $.sources[*]",
 	"project elitea_tools.settings $.source_configs.~",
+	"project eval_runs.snapshot $.cases[*].id",
+	"project eval_runs.snapshot $.dimensions.~",
+	"project eval_runs.snapshot $.bindings[*].dimension_id",
+	"project eval_runs.snapshot $.suite_id",
+	"project eval_runs.snapshot $.suite_overrides.dimensions[*]",
+	"project eval_runs.snapshot $.suite_overrides.excluded_cases[*]",
+	"project eval_suites.dimension_overrides $.~",
+	"project eval_suites.excluded_case_ids $[*]",
+	"project monitoring_turn_results.dimension_scores $.~",
+	"shared elitea_lifecycle.release_gate_suites.criteria $[*].dimension_id",
+	"shared elitea_lifecycle.release_gates.suites $[*].dataset_id",
+	"shared elitea_lifecycle.release_gates.outcome $[*].regressed_cases[*].case_id",
+	"shared elitea_lifecycle.release_gates.failures $[*].eval_run_id",
+	"shared elitea_lifecycle.scheduled_evaluations.suite_scores $.~",
 }
 
 // waitingObjects are the objects of the kinds that wait for epic #4672, with the
@@ -320,14 +334,11 @@ var waitingObjects = map[string]string{
 	"canvas_version": "#4679", "change_request": "#4682", "change_request_approval": "#4682",
 	"chat_folder": "#4679", "connector_request": "#4683", "context_frame": "#4679",
 	"delegation_grant": "#4674",
-	"eval_case_run":    "#4680", "eval_dataset": "#4680", "eval_dataset_case": "#4680", "eval_dimension": "#4680",
-	"eval_human_score": "#4680", "eval_result": "#4680", "eval_run": "#4680", "eval_suite": "#4680",
-
-	"listing": "#4682", "listing_feedback": "#4682", "mcp_prebuilt_server": "#4683",
+	"listing":          "#4682", "listing_feedback": "#4682", "mcp_prebuilt_server": "#4683",
 	"mcp_server": "#4683", "mcp_tool": "#4683", "message_feedback": "#4679",
 	"message_group": "#4679", "message_item": "#4679", "moderation_state": "#4683",
-	"monitoring_consent": "#4682", "monitoring_run": "#4680", "monitoring_turn": "#4680",
-	"notification": "#4683", "participant": "#4679",
+	"monitoring_consent": "#4682",
+	"notification":       "#4683", "participant": "#4679",
 
 	"project_quota": "#4683", "release": "#4682", "release_gate": "#4682",
 	"retention_policy": "#4683", "run_step": "#4683",
