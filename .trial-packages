@@ -1,0 +1,11 @@
+./internal/api/middleware
+./internal/api/nativeauth
+./internal/api/browserauth
+./internal/api/scim
+./internal/api/gateway
+./internal/api/oapiserver
+./internal/api/clientcontract
+./internal/api/health
+./internal/api/adminui
+./internal/api/webhook
+./internal/api/webedge
