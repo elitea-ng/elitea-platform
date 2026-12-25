@@ -121,6 +121,7 @@ import type {
   IconUploadResponse,
   ImportWizardResponse,
   InboundWebhook,
+  InboundWebhookDeliveryList,
   InboundWebhookList,
   ListAgentAutomaticActions200,
   ListAgentScorecards200,
@@ -18692,6 +18693,61 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
   ...overrideResponse,
 });
 
+export const getListInboundWebhookDeliveriesResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhookDeliveryList, object>> = {},
+): InboundWebhookDeliveryList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    received_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    outcome: faker.helpers.arrayElement([
+      "accepted",
+      "duplicate",
+      "ignored",
+      "refused",
+      "refused_owner_access",
+      "too_many_runs",
+      "start_failed",
+    ] as const),
+    http_status: faker.number.int(),
+    event: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    sender_delivery_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    body_bytes: faker.number.int({ min: 0 }),
+    execution_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    signature_result: faker.helpers.arrayElement([
+      "verified",
+      "not_signed",
+    ] as const),
+    version_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    release_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  })),
+  ...overrideResponse,
+});
+
+export const getRunInboundWebhookWithSampleResponseMock = (
+  overrideResponse: Partial<
+    Extract<PipelineInboundTriggerRunAccepted, object>
+  > = {},
+): PipelineInboundTriggerRunAccepted => ({
+  execution_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  conversation_id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
+  version_id: faker.string.uuid(),
+  release_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
+
 export const getReceiveInboundWebhookResponseMock = (
   overrideResponse: Partial<
     Extract<PipelineInboundTriggerRunAccepted, object>
@@ -23643,6 +23699,60 @@ export const getRegenerateInboundWebhookSecretMockHandler = (
   );
 };
 
+export const getListInboundWebhookDeliveriesMockHandler = (
+  overrideResponse?:
+    | InboundWebhookDeliveryList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<InboundWebhookDeliveryList> | InboundWebhookDeliveryList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/inbound_webhooks/:webhookId/deliveries",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListInboundWebhookDeliveriesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRunInboundWebhookWithSampleMockHandler = (
+  overrideResponse?:
+    | PipelineInboundTriggerRunAccepted
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<PipelineInboundTriggerRunAccepted>
+        | PipelineInboundTriggerRunAccepted),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:run_with_sample",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRunInboundWebhookWithSampleResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
 export const getReceiveInboundWebhookMockHandler = (
   overrideResponse?:
     | PipelineInboundTriggerRunAccepted
@@ -23926,6 +24036,8 @@ export const getApplicationsMock = () => [
   getMoveInboundWebhookToVersionMockHandler(),
   getRotateInboundWebhookSecretMockHandler(),
   getRegenerateInboundWebhookSecretMockHandler(),
+  getListInboundWebhookDeliveriesMockHandler(),
+  getRunInboundWebhookWithSampleMockHandler(),
   getReceiveInboundWebhookMockHandler(),
   getReceiveInboundWebhookForProviderMockHandler(),
   getRunPipelineInboundTriggerForProviderMockHandler(),

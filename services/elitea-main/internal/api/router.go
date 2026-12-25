@@ -7220,6 +7220,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/projects/{projectID}/inbound_webhooks/{id}:rotate", pipelineTriggers.RotateWebhook)
 				r.With(requirePipelineWrite).
 					Post("/projects/{projectID}/inbound_webhooks/{id}:regenerate", pipelineTriggers.RegenerateWebhook)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/deliveries", pipelineTriggers.ListWebhookDeliveries)
+				// A person tries a webhook with a typed body, as themselves. The
+				// handler checks the right to run the agent.
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:run_with_sample", pipelineTriggers.RunWebhookWithSample)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)

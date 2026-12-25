@@ -415,7 +415,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 				return runOutcome{}, err
 			}
 		}
-	} else if request.Origin == OriginWebhook {
+	} else if isWebhookOrigin(request.Origin) {
 		var fromPayload bool
 		request.Input, fromPayload = pipelineWebhookInput(request.Input, request.Payload, request.PayloadSource)
 		if fromPayload {

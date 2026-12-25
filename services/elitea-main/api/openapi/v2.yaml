@@ -32883,6 +32883,49 @@ components:
           description: While a rotation runs, when the previous secret stops working.
         secret: { type: string, description: "The secret, shown once." }
         secret_url: { type: string, description: "The address with the secret as `token`, for a bearer webhook. Shown once." }
+    InboundWebhookDeliveryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhookDelivery' }
+    InboundWebhookDelivery:
+      type: object
+      description: >
+        Client contract 1.154. One delivery that showed the right secret: what
+        came of it, and nothing of its content.
+      required: [received_at, outcome, http_status, body_bytes, signature_result]
+      properties:
+        received_at: { type: string, format: date-time }
+        outcome:
+          type: string
+          enum: [accepted, duplicate, ignored, refused, refused_owner_access, too_many_runs, start_failed]
+        http_status: { type: integer }
+        event: { type: string, description: "The event name the sender gave, when it gave one." }
+        sender_delivery_id: { type: string, description: "The id the sender gave the delivery. A label, never a key." }
+        body_bytes: { type: integer, minimum: 0 }
+        execution_id: { type: string, description: The run the delivery started. }
+        signature_result: { type: string, enum: [verified, not_signed] }
+        version_id: { type: string, format: uuid, description: The version the run executed. }
+        release_id: { type: string, format: uuid, description: "The release the run executed, when it executed one." }
+    InboundWebhookSampleRequest:
+      type: object
+      description: >
+        Client contract 1.154. The body of a sample run: `body` is what a
+        sender would post, `event` the event name a provider would send in its
+        header, for a webhook that filters on events.
+      required: [body]
+      additionalProperties: false
+      properties:
+        event: { type: string, maxLength: 128 }
+        body:
+          description: The body a sender would post, as JSON. At most 512 KB for the whole request.
+          x-elitea-passthrough: >-
+            NOTE(W2): internal/api/v2/pipelinetriggers/webhook_sample.go:48 — the
+            body is held as json.RawMessage, the sender's own payload, so no fixed property
+            list exists; the run reads `input` and `variables` from it as it
+            does from a delivery.
     InboundWebhookList:
       type: object
       required: [items, truncated]
@@ -71465,6 +71508,108 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The webhook is revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    get:
+      operationId: listInboundWebhookDeliveries
+      summary: List the recent deliveries of an inbound webhook
+      description: |
+        Client contract 1.154 (ADR-0069). The last 100 deliveries of the last
+        30 days, newest first. A row holds metadata only: no body and no
+        header is kept. Only a delivery that showed the right secret is listed,
+        so a wrong secret leaves no row.
+
+        Gated on `models.applications.version.details`. The caller sees the
+        deliveries of their own webhooks.
+      tags: [applications]
+      responses:
+        '200':
+          description: The deliveries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookDeliveryList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:run_with_sample:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: runInboundWebhookWithSample
+      summary: Run an inbound webhook once with a body the caller typed
+      description: |
+        Client contract 1.154 (ADR-0069 decision 9). The run goes through the
+        same admission as a delivery, with the same limits, and is labelled
+        "Webhook (sample)". It runs as the caller, who must hold the right to
+        run the agent. It never uses the identity of the owner and never uses
+        a grant. It is not a delivery: it needs no secret, writes no row of the
+        delivery list and does not touch the replay set. The body may hold at
+        most 512 KB.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InboundWebhookSampleRequest' }
+      responses:
+        '202':
+          description: The run was admitted; follow it on the events URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunAccepted' }
+        '400':
+          description: The body is not a JSON object with a `body`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked or waits for its new owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: The sample is larger than 512 KB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The event is not one the webhook admits, or the input is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: The webhook has reached a limit; retry after the `Retry-After` seconds
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -194,7 +194,7 @@ An inbound webhook is a named address that runs one agent version when a sender 
 - **States.** A webhook is active, paused, suspended or revoked (a fifth state, pending acceptance, is reserved for a later change of owner and is not used yet). You see only your own webhooks, in the project list and in the version list. Delete is a revoke: the record stays, the address stops working at once, and the name is free again. The platform then removes the secrets from its credential store; if that store cannot be reached at that moment, it keeps trying until the secrets are gone. Each list shows at most 500 webhooks, newest first. When there are more, the answer has `truncated: true`; revoke webhooks you no longer use, or list one version.
 - **Unknown addresses.** The hook route answers every unknown address in the same way. A revoked, paused or suspended webhook, a wrong secret, a wrong provider suffix and an id that never existed all get the one answer.
 
-Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate` and `:regenerate`.
+Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate`, `:regenerate` and `:run_with_sample`. `GET inbound_webhooks/{id}/deliveries` is the delivery list.
 
 ### Limits on the runs of a webhook
 
@@ -220,6 +220,33 @@ A pipeline webhook had no limit before. A sender that called a pipeline webhook 
 ### The version and the release of a run
 
 The `202` answer of a call names the `version_id` the run executes. When the run executes a release, it also has a `release_id`. The same two values are in the delivery record of the call.
+
+### The delivery list
+
+`GET inbound_webhooks/{id}/deliveries` lists the last 100 deliveries of the last 30 days, newest first. A row holds metadata only:
+
+| Field | Meaning |
+| --- | --- |
+| `received_at`, `http_status` | When the call came and what it was answered |
+| `outcome` | `accepted`, `duplicate`, `ignored`, `refused`, `refused_owner_access`, `too_many_runs` or `start_failed` |
+| `event`, `sender_delivery_id` | The event name and the id the sender gave the delivery. They are labels for a person; the platform never uses them as a key |
+| `body_bytes` | The size of the body. The body itself is not kept |
+| `execution_id`, `version_id`, `release_id` | The run, the version it executed and the release, when it executed one |
+| `signature_result` | `verified` for a signed delivery, `not_signed` for a bearer one |
+
+Only a delivery that showed the right secret is listed. A call with a wrong secret, or to an unknown address, leaves no row, so a flood of those cannot push real deliveries out of the list.
+
+The run keeps the body of a delivery in its transcript as it arrived, inside a block that tells the agent to treat it as data from an outside system. The content controls of the platform (the AI disclosure marker, the platform preamble and the read-untrusted-then-act approval rule) do not remove anything from that body. Do not send a secret in the body of a delivery.
+
+### The replay set
+
+A signed delivery that was admitted is remembered for 72 hours, and a copy of it is answered with the first run and starts no second run. The set is kept under the id of the webhook and not under its secret, so a rotation or a regeneration does not empty it: the same signed body is still a repeat after the secret changes.
+
+### Run with a sample
+
+`POST inbound_webhooks/{id}:run_with_sample` runs the webhook once with a body you type, so you can try it without the sender. The request has a `body` (what the sender would post) and, for a webhook with an event filter, an `event`. The whole request may hold at most 512 KB.
+
+The run goes through the same admission as a delivery, with the same limits and the same approval action, and it is labelled "Webhook (sample)". It runs as you, and you must be able to run the agent. It never uses the identity of the owner, and it never uses a grant. It is not a delivery: it needs no secret, it writes no row of the delivery list, and it does not touch the replay set.
 
 ### Before a webhook is made
 

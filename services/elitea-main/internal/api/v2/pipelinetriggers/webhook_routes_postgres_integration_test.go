@@ -45,6 +45,8 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:move_to_version", handler.MoveWebhookToVersion)
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:rotate", handler.RotateWebhook)
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:regenerate", handler.RegenerateWebhook)
+	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/deliveries", handler.ListWebhookDeliveries)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:run_with_sample", handler.RunWebhookWithSample)
 }
 
 func versionHooksPath(versionID objectids.ApplicationVersionID) string {
