@@ -68,3 +68,104 @@ func TestAFreshInstallWithASettingThatIsNoGUIDWritesNothing(t *testing.T) {
 	require.False(t, h.w.Called("Converter.Migrate:inplace"), "nothing was migrated")
 	require.False(t, h.w.Called("Converter.Convert:inplace"))
 }
+
+// markedMode is the mode detector of a database that keeps a fresh-install
+// marker, as the real one does: once the migrations ran, a database with no
+// marker is an old one, and a database with the marker is still a fresh one.
+type markedMode struct {
+	upgradetest.FakeMode
+	// useMarker is false for a detector that has no marker (the old behaviour).
+	useMarker bool
+	marked    bool
+	migrated  bool
+	converted bool
+}
+
+func (m *markedMode) Detect(ctx context.Context) (upgrade.Mode, error) {
+	if _, err := m.FakeMode.Detect(ctx); err != nil {
+		return "", err
+	}
+	switch {
+	case m.converted:
+		return upgrade.ModeConverted, nil
+	case m.marked || !m.migrated:
+		return upgrade.ModeFresh, nil
+	}
+	return upgrade.ModeLegacy, nil
+}
+
+func (m *markedMode) MarkFresh(context.Context) error {
+	if m.useMarker {
+		m.marked = true
+	}
+	return nil
+}
+
+func (m *markedMode) ConversionStarted(context.Context) (bool, error) { return false, nil }
+
+// A fresh installation that is stopped after the migrations and before the
+// conversion is taken for a fresh installation again. Without the marker (the
+// old behaviour) the same stop makes the next start an upgrade of an old database.
+func TestAFreshInstallStoppedBetweenTheMigrationsAndTheConversionIsStillFresh(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		useMarker bool
+		wantMode  upgrade.Mode
+	}{
+		{"with the marker", true, upgrade.ModeFresh},
+		{"without the marker, as before", false, upgrade.ModeLegacy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			mode := &markedMode{FakeMode: upgradetest.FakeMode{W: h.w}, useMarker: tc.useMarker}
+			h.mutate = func(d *upgrade.Deps) { d.Mode = mode }
+			h.store.NoAdmin = true
+			h.w.OnCall = func(call string) {
+				switch call {
+				case "Converter.Migrate:inplace":
+					mode.migrated = true
+				case "Converter.Convert:inplace":
+					// The process stops here, after the migrations, before the conversion.
+					panic(killed{call})
+				}
+			}
+			wasKilled, err := h.try(func(o *upgrade.Orchestrator) error { return o.Upgrade(ctxT(t)) })
+			require.True(t, wasKilled, "the first start stops between the migrations and the conversion: %v", err)
+			require.True(t, mode.migrated)
+			require.Equal(t, tc.useMarker, mode.marked, "the marker is written before the first migration")
+
+			got, err := mode.Detect(ctxT(t))
+			require.NoError(t, err)
+			require.Equal(t, tc.wantMode, got)
+			if !tc.useMarker {
+				return
+			}
+			// The second start finishes the installation without a window.
+			h.w.OnCall = func(call string) {
+				if call == "Converter.Convert:inplace" {
+					mode.converted = true
+				}
+			}
+			require.NoError(t, h.upgrade())
+			require.Equal(t, 1, h.w.Count("Converter.Convert:inplace"), "the first call was stopped before it was noted")
+			require.False(t, h.w.Called("DB.Copy"), "no copy and no window for a fresh installation")
+		})
+	}
+}
+
+// The marker is written before the first migration, and after the check that
+// can refuse.
+func TestTheFreshMarkerIsWrittenBeforeTheFirstMigration(t *testing.T) {
+	h := newHarness(t)
+	mode := &markedMode{FakeMode: upgradetest.FakeMode{W: h.w}, useMarker: true}
+	h.mutate = func(d *upgrade.Deps) { d.Mode = mode }
+	h.store.NoAdmin = true
+	markedBeforeMigrate := false
+	h.w.OnCall = func(call string) {
+		if call == "Converter.Migrate:inplace" {
+			markedBeforeMigrate = mode.marked
+		}
+	}
+	require.NoError(t, h.upgrade())
+	require.True(t, markedBeforeMigrate)
+}

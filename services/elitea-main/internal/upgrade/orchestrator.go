@@ -193,12 +193,32 @@ func (o *Orchestrator) fresh(ctx context.Context) error {
 			return exit(ExitCode(err), fmt.Errorf("fresh install, settings: %w", err))
 		}
 	}
-	if err := o.d.Converter.Migrate(ctx, env, InPlace); err != nil {
-		return exit(ExitCode(err), fmt.Errorf("fresh install, migrate: %w", err))
+	// The marker comes before the first migration. A start that is stopped after
+	// the migrations and before the end of the conversion is then still a fresh
+	// installation on the next start, not an old database (issue 4692).
+	marker, _ := o.d.Mode.(FreshMarker)
+	resume := false
+	if marker != nil {
+		if err := marker.MarkFresh(ctx); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, mark the database: %w", err))
+		}
+		var err error
+		if resume, err = marker.ConversionStarted(ctx); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, read the conversion record: %w", err))
+		}
 	}
-	if named != nil {
-		if err := named.NameFirstProject(ctx, env); err != nil {
-			return exit(ExitCode(err), fmt.Errorf("fresh install, name the first project: %w", err))
+	if resume {
+		// The conversion only starts after the migrations and the naming of the
+		// first project finished, so a resumed one does not repeat them.
+		o.d.Log.InfoContext(ctx, "fresh install: the conversion was started before; it goes on")
+	} else {
+		if err := o.d.Converter.Migrate(ctx, env, InPlace); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, migrate: %w", err))
+		}
+		if named != nil {
+			if err := named.NameFirstProject(ctx, env); err != nil {
+				return exit(ExitCode(err), fmt.Errorf("fresh install, name the first project: %w", err))
+			}
 		}
 	}
 	if err := o.d.Converter.Convert(ctx, env, InPlace); err != nil {
