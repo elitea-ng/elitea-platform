@@ -118,7 +118,7 @@ func TestCurrentIndexTypesRoutePreservesUnchangedUIContract(t *testing.T) {
 			http.MethodGet,
 			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		),
 	)
 	if response.Code != http.StatusOK ||
@@ -269,7 +269,7 @@ func TestCurrentIndexTypesRouteAuthenticatesAndAuthorizesBeforeSnapshotRead(
 					test.method,
 					test.path,
 					test.authenticated,
-					"11",
+					"00000000-0000-0000-0000-000000000011",
 				),
 			)
 			if response.Code != test.wantStatus || reader.calls != 0 {
@@ -320,7 +320,7 @@ func TestCurrentIndexTypesRoutePreservesEmptyCategoriesAndSafeFailure(
 			http.MethodGet,
 			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		),
 	)
 	// Empty categories still answer all three, and the published half still
@@ -358,7 +358,7 @@ func TestCurrentIndexTypesRoutePreservesEmptyCategoriesAndSafeFailure(
 			http.MethodGet,
 			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			true,
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		),
 	)
 	if response.Code != http.StatusInternalServerError ||

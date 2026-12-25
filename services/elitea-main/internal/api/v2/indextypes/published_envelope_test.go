@@ -62,7 +62,7 @@ func TestCurrentIndexTypesRouteAnswersPublishedEnvelopeBesideLegacyKeys(
 			http.MethodGet,
 			"/api/v2/elitea_core/index_types/prompt_lib/"+testProject(7),
 			true,
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		),
 	)
 	if response.Code != http.StatusOK {
