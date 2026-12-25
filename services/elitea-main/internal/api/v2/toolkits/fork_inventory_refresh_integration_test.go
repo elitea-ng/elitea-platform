@@ -7,9 +7,10 @@ package toolkits
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 )

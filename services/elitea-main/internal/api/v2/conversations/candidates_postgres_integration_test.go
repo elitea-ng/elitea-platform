@@ -47,7 +47,7 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, sus
 `); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000002'),($2,'00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000003')`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000010', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($1, '00000000-0000-0000-0000-000000000011', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($1, '00000000-0000-0000-0000-000000000012', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($2, '00000000-0000-0000-0000-000000000013', (SELECT id FROM public.auth_core__project_role WHERE project_id = $2 AND name = 'admin'))`,
 		dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}

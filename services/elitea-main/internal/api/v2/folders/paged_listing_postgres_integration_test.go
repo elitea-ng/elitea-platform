@@ -394,7 +394,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 // three items were disabled even for the folder's own creator.
 func TestGroupedListingNamesEachFoldersOwner(t *testing.T) {
 	pool := newPinnedListingPool(t)
-	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_owned_folder", OwnerID: "7"}}
+	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_owned_folder", OwnerID: "00000000-0000-0000-0000-000000000007"}}
 
 	var listing struct {
 		Folders []struct {

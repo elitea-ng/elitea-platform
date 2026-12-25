@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	likeMember    = "11" // a member of the public project
-	likeStranger  = "12" // signed in, a member of project 7 only
-	likeSuspended = "13" // a stranger whose account is suspended
+	likeMember    = "00000000-0000-0000-0000-000000000011" // a member of the public project
+	likeStranger  = "00000000-0000-0000-0000-000000000012" // signed in, a member of project 7 only
+	likeSuspended = "00000000-0000-0000-0000-000000000013" // a stranger whose account is suspended
 )
 
 // Project 1 is the public project, 7 an ordinary one. The public project holds
@@ -198,7 +198,7 @@ func TestMarketplaceUnlikeOfADelistedListing(t *testing.T) {
 	prepareMarketplaceLikeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, 12, now() AT TIME ZONE 'utc')`,
+		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, '00000000-0000-0000-0000-000000000012', now() AT TIME ZONE 'utc')`,
 		objectids.ObjectIDFromTestNumber(602)); err != nil {
 		t.Fatal(err)
 	}

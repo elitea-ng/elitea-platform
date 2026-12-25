@@ -34,7 +34,7 @@ const databaseSecret = `dial tcp 10.0.7.3:5432: connect: connection refused (use
 func toolkitWriteRouter(repo toolkits.Repository) *chi.Mux {
 	router := chi.NewRouter()
 	handler := toolkits.NewHandlerWithRepo(repo)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	router.Delete("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Delete)
 	router.Post("/fork_toolkit/prompt_lib/{projectID}", handler.ForkToolkit)

@@ -124,7 +124,7 @@ func TestTheDefaultListingStillExcludesHiddenConversations(t *testing.T) {
 	pool := newListFiltersPool(t)
 	seedTheListingCorpus(t, pool)
 
-	got := listNames(t, pool, "", "7")
+	got := listNames(t, pool, "", "00000000-0000-0000-0000-000000000007")
 	if fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("the default listing returned %v, want the ordinary chat alone", got)
 	}
@@ -187,7 +187,7 @@ func TestAnUnknownHiddenValueTakesTheDefault(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	for _, value := range []string{"true", "1", "yes", "include", ""} {
-		got := listNames(t, pool, "hidden="+value, "7")
+		got := listNames(t, pool, "hidden="+value, "00000000-0000-0000-0000-000000000007")
 		if fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 			t.Fatalf("hidden=%q returned %v, want the ordinary chat alone", value, got)
 		}
@@ -202,13 +202,13 @@ func TestTheDefaultListingLeavesOutLocalWorkThreads(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 	seedConversation(t, pool, "a local work thread", LocalWorkSource, objectids.UserIDFromTestNumber(7), map[string]any{})
 
-	if got := listNames(t, pool, "", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
+	if got := listNames(t, pool, "", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("the default listing returned %v, want the ordinary chat alone", got)
 	}
-	if got := listNames(t, pool, "source=local_work", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"a local work thread"}) {
+	if got := listNames(t, pool, "source=local_work", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"a local work thread"}) {
 		t.Fatalf("source=local_work returned %v, want the local work thread alone", got)
 	}
-	if got := listNames(t, pool, "source=elitea", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
+	if got := listNames(t, pool, "source=elitea", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("source=elitea returned %v", got)
 	}
 }

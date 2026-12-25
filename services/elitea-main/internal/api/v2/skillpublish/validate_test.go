@@ -9,10 +9,11 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
@@ -227,7 +228,7 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 	}
 	if fresh := after.issueValidationToken("00000000-0000-0000-0000-000000000011", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
 		!strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
-		!after.verifyValidationToken(fresh, "11", hash) {
+		!after.verifyValidationToken(fresh, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a new token does not name and verify under the active kid")
 	}
 	clock = now.Add(13 * time.Hour)

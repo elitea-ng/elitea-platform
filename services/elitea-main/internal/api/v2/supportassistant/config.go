@@ -18,8 +18,9 @@ package supportassistant
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -39,12 +40,12 @@ type ConfigResponse struct {
 	// every route resolves the project itself and ignores what a client sends.
 	SupportProjectID objectids.ProjectID `json:"support_project_id,omitzero"`
 	// User is the CALLER's own identity, for the avatar beside their messages.
-	User ConfigUser `json:"user"`
+	User ConfigUser `json:"user,omitzero"`
 }
 
 // ConfigUser is the caller's identity as the widget renders it.
 type ConfigUser struct {
-	ID     objectids.UserID `json:"id"`
+	ID     objectids.UserID `json:"id,omitzero"`
 	Name   string           `json:"name"`
 	Avatar string           `json:"avatar"`
 }

@@ -35,7 +35,7 @@ func legacyBuiltToolkitRouter(pool *pgxpool.Pool) chi.Router {
 	router := chi.NewRouter()
 	router.Get("/toolkit_export/prompt_lib/{projectID}/{toolkitID}", handler.ExportToolkit)
 	router.Get("/index_meta/prompt_lib/{projectID}/{toolkitID}", handler.IndexMeta)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Post("/fork_toolkit/prompt_lib/{projectID}", handler.ForkToolkit)
 	return router
 }

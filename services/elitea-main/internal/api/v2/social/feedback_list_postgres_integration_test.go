@@ -179,13 +179,13 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 	}
 
 	// The alias path writes too.
-	if r := feedbackDo(router, http.MethodPost, "43", "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
+	if r := feedbackDo(router, http.MethodPost, "00000000-0000-0000-0000-000000000043", "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
 		`{"description":"via alias","rating":0}`); r.Code != http.StatusCreated {
 		t.Fatalf("alias create: %d %s", r.Code, r.Body)
 	}
 
 	for _, target := range []string{"/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007"} {
-		body := feedbackList(t, router, "41", target)
+		body := feedbackList(t, router, "00000000-0000-0000-0000-000000000041", target)
 		if body.Total != 2 || len(body.Rows) != 2 {
 			t.Fatalf("%s: %+v", target, body)
 		}
@@ -221,11 +221,11 @@ func TestFeedbackAuthorizationMatrix(t *testing.T) {
 			wantList   int
 			wantCreate int
 		}{
-			{"owner admin", "41", http.StatusOK, http.StatusCreated},
-			{"member viewer", "43", http.StatusOK, http.StatusCreated},
-			{"foreign project actor", "48", http.StatusForbidden, http.StatusForbidden},
-			{"user with no project", "51", http.StatusForbidden, http.StatusForbidden},
-			{"member without the permission", "44", http.StatusForbidden, http.StatusForbidden},
+			{"owner admin", "00000000-0000-0000-0000-000000000041", http.StatusOK, http.StatusCreated},
+			{"member viewer", "00000000-0000-0000-0000-000000000043", http.StatusOK, http.StatusCreated},
+			{"foreign project actor", "00000000-0000-0000-0000-000000000048", http.StatusForbidden, http.StatusForbidden},
+			{"user with no project", "00000000-0000-0000-0000-000000000051", http.StatusForbidden, http.StatusForbidden},
+			{"member without the permission", "00000000-0000-0000-0000-000000000044", http.StatusForbidden, http.StatusForbidden},
 			{"unauthenticated", "", http.StatusUnauthorized, http.StatusUnauthorized},
 		} {
 			t.Run(test.name+" "+path, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestFeedbackAuthorizationMatrix(t *testing.T) {
 		}
 	}
 	// Refused GETs on a path that is not a canonical project id.
-	if r := feedbackDo(router, http.MethodGet, "41", "/api/v2/social/feedbacks/default/007", ""); r.Code != http.StatusForbidden && r.Code != http.StatusBadRequest {
+	if r := feedbackDo(router, http.MethodGet, "00000000-0000-0000-0000-000000000041", "/api/v2/social/feedbacks/default/007", ""); r.Code != http.StatusForbidden && r.Code != http.StatusBadRequest {
 		t.Fatalf("non-canonical project id: %d", r.Code)
 	}
 }
@@ -281,7 +281,7 @@ func TestFeedbackPlatformAdministratorPassesTheSQLButNotTheDefaultModeGate(t *te
 
 	production := feedbackRealRBACRouter(pool)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		if r := feedbackDo(production, method, "50", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
+		if r := feedbackDo(production, method, "00000000-0000-0000-0000-000000000050", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			`{"description":"by admin","rating":1}`); r.Code != http.StatusForbidden {
 			t.Fatalf("real RBAC %s for an administrator without a project role: %d %s", method, r.Code, r.Body)
 		}
@@ -289,17 +289,17 @@ func TestFeedbackPlatformAdministratorPassesTheSQLButNotTheDefaultModeGate(t *te
 
 	router := feedbackRouter(pool, handler.WithPermissionResolver(feedbackGrantAll{}))
 
-	body := feedbackList(t, router, "50", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007")
+	body := feedbackList(t, router, "00000000-0000-0000-0000-000000000050", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007")
 	if body.Total != 1 || feedbackDescriptions(body) != "seven" {
 		t.Fatalf("administrator listing: %+v", body)
 	}
 	// An administrator is a member of every id, but a project that does not
 	// exist cannot receive a row.
-	if r := feedbackDo(router, http.MethodPost, "50", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000999999",
+	if r := feedbackDo(router, http.MethodPost, "00000000-0000-0000-0000-000000000050", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000999999",
 		`{"description":"ghost","rating":1}`); r.Code != http.StatusNotFound {
 		t.Fatalf("absent project: %d %s", r.Code, r.Body)
 	}
-	if r := feedbackDo(router, http.MethodPost, "50", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
+	if r := feedbackDo(router, http.MethodPost, "00000000-0000-0000-0000-000000000050", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 		`{"description":"by admin","rating":1}`); r.Code != http.StatusCreated {
 		t.Fatalf("administrator create: %d %s", r.Code, r.Body)
 	}
@@ -368,11 +368,11 @@ func TestFeedbackIsolationAndLegacyRows(t *testing.T) {
 		total               int64
 	}{
 		// A project's rows plus the caller's own legacy rows, nothing else.
-		{"41", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41,legacy-41", 3},
-		{"42", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41,legacy-42", 3},
-		{"43", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41", 2},
-		{"48", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008", "eight-by-48,legacy-48", 2},
-		{"53", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008", "eight-by-48", 1},
+		{"00000000-0000-0000-0000-000000000041", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41,legacy-41", 3},
+		{"00000000-0000-0000-0000-000000000042", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41,legacy-42", 3},
+		{"00000000-0000-0000-0000-000000000043", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "seven-by-42,seven-by-41", 2},
+		{"00000000-0000-0000-0000-000000000048", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008", "eight-by-48,legacy-48", 2},
+		{"00000000-0000-0000-0000-000000000053", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008", "eight-by-48", 1},
 	} {
 		body := feedbackList(t, router, test.actor, test.target)
 		if got := feedbackDescriptions(body); got != test.want || body.Total != test.total {
@@ -391,8 +391,8 @@ func TestFeedbackPublicProjectListsOnlyTheCallersOwnRows(t *testing.T) {
 	router := feedbackRealRBACRouter(pool)
 
 	for actor, want := range map[string]string{
-		"48": "public-by-48",
-		"53": "public-by-53,legacy-53",
+		"00000000-0000-0000-0000-000000000048": "public-by-48",
+		"00000000-0000-0000-0000-000000000053": "public-by-53,legacy-53",
 	} {
 		body := feedbackList(t, router, actor, "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008")
 		if got := feedbackDescriptions(body); got != want {
@@ -406,7 +406,7 @@ func TestFeedbackEmptyProjectListsNothing(t *testing.T) {
 	prepareFeedbackListDatabase(t, pool)
 	router := feedbackRealRBACRouter(pool)
 
-	recorder := feedbackDo(router, http.MethodGet, "41", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "")
+	recorder := feedbackDo(router, http.MethodGet, "00000000-0000-0000-0000-000000000041", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "")
 	if recorder.Code != http.StatusOK || recorder.Body.String() != "{\"total\":0,\"rows\":[]}\n" ||
 		recorder.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("status %d body %q", recorder.Code, recorder.Body)
@@ -436,7 +436,7 @@ func TestFeedbackPaginationSortAndBounds(t *testing.T) {
 		{"?sort_by=created_at&sort_order=desc&limit=2", "row-4,row-5"},
 		{"?limit=200&offset=100000", ""},
 	} {
-		body := feedbackList(t, router, "41", base+test.query)
+		body := feedbackList(t, router, "00000000-0000-0000-0000-000000000041", base+test.query)
 		if got := feedbackDescriptions(body); got != test.want || body.Total != 5 {
 			t.Fatalf("%q: got %q total %d, want %q total 5", test.query, got, body.Total, test.want)
 		}
@@ -446,7 +446,7 @@ func TestFeedbackPaginationSortAndBounds(t *testing.T) {
 		"?limit=0", "?limit=201", "?limit=abc", "?offset=-1", "?offset=100001",
 		"?sort_by=user_id", "?sort_by=id;drop", "?sort_order=up", "?unknown=1", "?limit=1&limit=2",
 	} {
-		recorder := feedbackDo(router, http.MethodGet, "41", base+query, "")
+		recorder := feedbackDo(router, http.MethodGet, "00000000-0000-0000-0000-000000000041", base+query, "")
 		if recorder.Code != http.StatusBadRequest || recorder.Body.String() != "{\"error\":\"invalid request\"}\n" {
 			t.Fatalf("%q: status %d body %q", query, recorder.Code, recorder.Body)
 		}
@@ -459,7 +459,7 @@ func TestFeedbackRoutesFailClosedWithoutAResolver(t *testing.T) {
 	router := feedbackRouter(pool)
 
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		recorder := feedbackDo(router, method, "41", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
+		recorder := feedbackDo(router, method, "00000000-0000-0000-0000-000000000041", "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			`{"description":"x","rating":1}`)
 		if recorder.Code != http.StatusServiceUnavailable ||
 			recorder.Body.String() != "{\"error\":\"feedback authorization unavailable\"}\n" {

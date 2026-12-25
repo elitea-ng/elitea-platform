@@ -74,7 +74,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 
 	t.Run("upload lands the object in storage and fetch round-trips it", func(t *testing.T) {
 		body, contentType := currentAvatarMultipartBody(t, "me.png", []byte("fake-png-bytes"))
-		uploadRequest := currentAvatarIntegrationRequest(http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "11", "10.0.0.8:43120", body)
+		uploadRequest := currentAvatarIntegrationRequest(http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "10.0.0.8:43120", body)
 		uploadRequest.Header.Set("Content-Type", contentType)
 		uploadResponse := httptest.NewRecorder()
 		router.ServeHTTP(uploadResponse, uploadRequest)
@@ -106,7 +106,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		}
 
 		// Fetch round-trips the exact URL upload returned.
-		fetchRequest := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "11", "10.0.0.8:43120", nil)
+		fetchRequest := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "10.0.0.8:43120", nil)
 		fetchResponse := httptest.NewRecorder()
 		router.ServeHTTP(fetchResponse, fetchRequest)
 		want := fmt.Sprintf(`{"avatar":%q}`+"\n", url)
@@ -128,7 +128,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 	})
 
 	t.Run("fetch for a user with no avatar returns null, not an error", func(t *testing.T) {
-		request := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "12", "10.0.0.8:43120", nil)
+		request := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000012", "10.0.0.8:43120", nil)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		const want = `{"avatar":null}` + "\n"
@@ -164,7 +164,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 
 		body, contentType := currentAvatarMultipartBody(t, "second.png", []byte("second-user-bytes"))
 		request := currentAvatarIntegrationRequest(
-			http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007?user_id=00000000-0000-0000-0000-000000000011", "14", "10.0.0.8:43120", body)
+			http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007?user_id=00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000014", "10.0.0.8:43120", body)
 		request.Header.Set("Content-Type", contentType)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -194,7 +194,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		for _, expectation := range []struct {
 			userID string
 			want   string
-		}{{"11", before}, {"14", *uploaded.Avatar}} {
+		}{{"00000000-0000-0000-0000-000000000011", before}, {"00000000-0000-0000-0000-000000000014", *uploaded.Avatar}} {
 			fetch := currentAvatarIntegrationRequest(
 				http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", expectation.userID, "10.0.0.8:43120", nil)
 			recorder := httptest.NewRecorder()

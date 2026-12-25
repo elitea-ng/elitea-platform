@@ -74,7 +74,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, currentAuthorsIntegrationRequest(
 			"/api/v2/social/authors/00000000-0000-0000-0000-000000000008",
-			"18",
+			"00000000-0000-0000-0000-000000000018",
 			"10.0.0.8:43120",
 		))
 		const want = `[{"id":18,"email":"tenant-eight-canary@elitea.example","name":"Tenant Eight","last_login":null,"suspended":false,"avatar":"tenant-eight-avatar"}]` + "\n"
@@ -190,7 +190,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, currentAuthorsIntegrationRequest(
 			"/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
-			"14",
+			"00000000-0000-0000-0000-000000000014",
 			"10.0.0.8:43120",
 		))
 		if response.Code != http.StatusForbidden {

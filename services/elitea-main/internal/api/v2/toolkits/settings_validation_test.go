@@ -103,7 +103,7 @@ func newSettingsValidationRouter(repo Repository, validator ToolkitSettingsValid
 				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})))
 		})
 	})
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	return router
 }

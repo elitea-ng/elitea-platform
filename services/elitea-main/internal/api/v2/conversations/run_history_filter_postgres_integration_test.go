@@ -41,7 +41,7 @@ func seedApplicationRun(t *testing.T, pool *pgxpool.Pool, conversation objectids
 // seedRunConversation is a run of pipeline `application`, the caller's own.
 func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, meta map[string]any) objectids.ConversationID {
 	t.Helper()
-	id := seedChat(t, pool, name, true, objectids.UserIDFromTestNumber(7), 7)
+	id := seedChat(t, pool, name, true, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(7))
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func listRunHistory(t *testing.T, pool *pgxpool.Pool, query string) runHistoryAn
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, body := listRaw(t, pool, values, "7")
+	code, body := listRaw(t, pool, values, "00000000-0000-0000-0000-000000000007")
 	answer := runHistoryAnswer{status: code}
 	if code != http.StatusOK {
 		return answer
@@ -200,11 +200,11 @@ func TestRunHistoryFiltersAreOnTheDeltaListIdentity(t *testing.T) {
 	if len(page.Rows) != 2 {
 		t.Fatalf("the full sync of trigger=schedule has %d rows, want 2", len(page.Rows))
 	}
-	code, _ := listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"webhook"}}, "7")
+	code, _ := listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"webhook"}}, "00000000-0000-0000-0000-000000000007")
 	if code != http.StatusBadRequest {
 		t.Errorf("a cursor of trigger=schedule used for trigger=webhook answered %d, want 400", code)
 	}
-	code, _ = listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"schedule"}}, "7")
+	code, _ = listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"schedule"}}, "00000000-0000-0000-0000-000000000007")
 	if code != http.StatusOK {
 		t.Errorf("a cursor used for its own list answered %d, want 200", code)
 	}

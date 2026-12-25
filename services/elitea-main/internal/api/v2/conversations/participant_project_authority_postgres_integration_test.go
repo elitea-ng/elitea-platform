@@ -65,7 +65,7 @@ SELECT '00000000-0000-0000-0000-000000000009', id FROM public.auth_core__role WH
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(50), VersionID: version(50), Name: "Catalogue agent", Type: "agent", Status: "published"})
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(51), VersionID: version(51), Name: "Catalogue draft", Type: "agent"})
 	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(two)+`.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '', now() AT TIME ZONE 'utc')`, version(52), app(50)); err != nil {
+VALUES ($1, $2, 'draft', 'draft', '00000000-0000-0000-0000-000000000001', 'agent', '', now() AT TIME ZONE 'utc')`, version(52), app(50)); err != nil {
 		t.Fatal(err)
 	}
 	three := objectids.ProjectIDFromTestNumber(3)

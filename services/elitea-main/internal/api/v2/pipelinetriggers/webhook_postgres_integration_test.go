@@ -613,7 +613,7 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
-		`UPDATE centry.project SET owner_id = 52 WHERE id = $1`,
+		`UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000052' WHERE id = $1`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
 		   ('00000000-0000-0000-0000-000000000051', 'admin@example.test', 'Admin'), ('00000000-0000-0000-0000-000000000052', 'owner@example.test', 'Owner'),
 		   ('00000000-0000-0000-0000-000000000053', 'member@example.test', 'Member'), ('00000000-0000-0000-0000-000000000054', 'system@centry.user', 'System')
@@ -622,7 +622,7 @@ func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 		 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND name = role.name)`,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 		 SELECT $1, member.user_id, role.id
-		   FROM (VALUES (51, 'admin'), (53, 'viewer'), (54, 'admin')) AS member (user_id, role_name)
+		   FROM (VALUES ('00000000-0000-0000-0000-000000000051'::uuid, 'admin'), ('00000000-0000-0000-0000-000000000053'::uuid, 'viewer'), ('00000000-0000-0000-0000-000000000054'::uuid, 'admin')) AS member (user_id, role_name)
 		   JOIN public.auth_core__project_role AS role ON role.project_id = $1 AND role.name = member.role_name
 		 ON CONFLICT DO NOTHING`,
 	} {

@@ -44,9 +44,9 @@ func newChatAuthorityPool(t *testing.T) *pgxpool.Pool {
 		{`INSERT INTO public.auth_core__user (id, email, name) VALUES
   ('00000000-0000-0000-0000-000000000007', 'u7@example.test', 'U7'), ('00000000-0000-0000-0000-000000000008', 'u8@example.test', 'U8'), ('00000000-0000-0000-0000-000000000009', 'u9@example.test', 'U9')
 ON CONFLICT (id) DO NOTHING`, nil},
-		{`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'admin'), ('00000000-0000-0000-0000-000000000002', $1, 'viewer'), ('00000000-0000-0000-0000-000000000003', $2, 'admin')
+		{`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'admin'), ($1, 'viewer'), ($2, 'admin')
 ON CONFLICT DO NOTHING`, []any{dbtest.DefaultProject, two}},
-		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001'), ($1, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000002'), ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000002'), ($2, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000003')
+		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000009', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'admin')), ($1, '00000000-0000-0000-0000-000000000007', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')), ($1, '00000000-0000-0000-0000-000000000008', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')), ($2, '00000000-0000-0000-0000-000000000008', (SELECT id FROM public.auth_core__project_role WHERE project_id = $2 AND name = 'admin'))
 ON CONFLICT DO NOTHING`, []any{dbtest.DefaultProject, two}},
 	} {
 		if _, err := db.Pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -240,25 +240,25 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 		return auth.User{ID: id, Permissions: []string{"models.chat.conversation.update"}}
 	}
 	// Project membership and an update grant do not grant creator authority.
-	call(granted("8"), `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008","created_by":"00000000-0000-0000-0000-000000000008"}`, 400)
-	call(granted("9"), `{"is_private":true}`, 400)
-	call(granted("10"), `{"is_private":true}`, 403)
+	call(granted("00000000-0000-0000-0000-000000000008"), `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008","created_by":"00000000-0000-0000-0000-000000000008"}`, 400)
+	call(granted("00000000-0000-0000-0000-000000000009"), `{"is_private":true}`, 400)
+	call(granted("00000000-0000-0000-0000-000000000010"), `{"is_private":true}`, 403)
 	call(auth.User{ID: "00000000-0000-0000-0000-000000000007"}, `{"is_private":true}`, 403)
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id=$1 AND user_id='00000000-0000-0000-0000-000000000007'`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
-	call(granted("7"), `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,'00000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000002')`, dbtest.DefaultProject); err != nil {
+	call(granted("00000000-0000-0000-0000-000000000007"), `{"is_private":true}`, 403)
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000007', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'))`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	// A token row ID cannot stand in for its verified owning user.
-	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 403)
-	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000008", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true}`, 400)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("00000000-0000-0000-0000-000000000007").Permissions}, `{"is_private":true}`, 403)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000008", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", Permissions: granted("00000000-0000-0000-0000-000000000007").Permissions}, `{"is_private":true}`, 400)
 	var before int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1`, created.ID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000088", AuthType: "token", Permissions: granted("7").Permissions}, `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008"}`, 200)
+	call(auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000088", AuthType: "token", Permissions: granted("00000000-0000-0000-0000-000000000007").Permissions}, `{"is_private":true,"author_id":"00000000-0000-0000-0000-000000000008"}`, 200)
 	var private bool
 	var author objectids.UserID
 	var after int
@@ -269,15 +269,15 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 		t.Fatalf("restriction changed identity or participants: private=%v author=%s participants=%d before=%d", private, author, after, before)
 	}
 	readRouter := chatAuthorityRouter(pool)
-	callChatAuthority(t, readRouter, "7", "GET", path, "", 200)
-	callChatAuthority(t, readRouter, "8", "GET", path, "", 404)
+	callChatAuthority(t, readRouter, "00000000-0000-0000-0000-000000000007", "GET", path, "", 200)
+	callChatAuthority(t, readRouter, "00000000-0000-0000-0000-000000000008", "GET", path, "", 404)
 	if err := repo.AddParticipant(ctx, testProject, created.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000008"}}); err != nil {
 		t.Fatal(err)
 	}
-	callChatAuthority(t, readRouter, "8", "GET", path, "", 200)
+	callChatAuthority(t, readRouter, "00000000-0000-0000-0000-000000000008", "GET", path, "", 200)
 	// The public-project prohibition still applies to an authorized creator.
 	t.Setenv("ELITEA_AI_PROJECT_ID", testProject)
-	call(granted("7"), `{"is_private":false}`, 400)
+	call(granted("00000000-0000-0000-0000-000000000007"), `{"is_private":false}`, 400)
 }
 
 func TestChatAuthorityAdminExceptionsAndFailures(t *testing.T) {
@@ -493,7 +493,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 	r.Get("/{projectID}/conversations/{conversationID}/participants/{participantID}", h.GetParticipant)
 	r.Delete("/{projectID}/conversations/{conversationID}/participants/{participantID}", h.RemoveParticipant)
 	r.Put("/{projectID}/conversations/{conversationID}/participants/{participantID}", h.UpdateEntitySettings)
-	w := callChatAuthority(t, r, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"With defaults","participants":[{"entity_name":"application","entity_meta":{"id":"00000000-0000-0000-0000-000000000041"},"entity_settings":{"version_id":"00000000-0000-0000-0000-000000000003"}}]}`, 201)
+	w := callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"With defaults","participants":[{"entity_name":"application","entity_meta":{"id":"00000000-0000-0000-0000-000000000041"},"entity_settings":{"version_id":"00000000-0000-0000-0000-000000000003"}}]}`, 201)
 	var created conversations.Conversation
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
@@ -515,30 +515,30 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 		}
 	}
 	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%d", created.ID, userID)
-	callChatAuthority(t, r, "8", "GET", path, "", 404)
-	callChatAuthority(t, r, "7", "GET", path, "", 200)
-	callChatAuthority(t, r, "7", "DELETE", path, "", 400)
-	callChatAuthority(t, r, "7", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"instructions":""}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000008", "GET", path, "", 404)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "GET", path, "", 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", path, "", 400)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"instructions":""}`, 200)
 	persisted, err := repo.Get(chatActor("00000000-0000-0000-0000-000000000007"), testProject, created.ID)
 	if err != nil || persisted.Instructions != "" {
 		t.Fatalf("clear instructions failed: %+v %v", persisted, err)
 	}
-	callChatAuthority(t, r, "7", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":false}`, 200)
-	callChatAuthority(t, r, "7", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":true}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":false}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+created.ID, `{"is_private":true}`, 200)
 	appPath := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants/%d", created.ID, appID)
-	callChatAuthority(t, r, "7", "PUT", appPath, `{"llm_settings":{}}`, 200)
-	callChatAuthority(t, r, "7", "PUT", appPath, `{"llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
-	callChatAuthority(t, r, "7", "PUT", appPath, `{"version_id":"00000000-0000-0000-0000-000000000003","llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
-	callChatAuthority(t, r, "7", "PUT", appPath, `{"version_id":"00000000-0000-0000-0000-000000000003","llm_settings":{"model_name":"model","reasoning_effort":"low"}}`, 200)
-	callChatAuthority(t, r, "7", "PUT", path, `{"llm_settings":{"model_name":"model","temperature":0.3,"reasoning_effort":"high"}}`, 400)
-	callChatAuthority(t, r, "7", "PUT", path, `{"llm_settings":{"model_name":"model","temperature":0.3}}`, 400)
-	callChatAuthority(t, r, "7", "PUT", path, `{"llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"llm_settings":{}}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"version_id":"00000000-0000-0000-0000-000000000003","llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 400)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", appPath, `{"version_id":"00000000-0000-0000-0000-000000000003","llm_settings":{"model_name":"model","reasoning_effort":"low"}}`, 200)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", path, `{"llm_settings":{"model_name":"model","temperature":0.3,"reasoning_effort":"high"}}`, 400)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", path, `{"llm_settings":{"model_name":"model","temperature":0.3}}`, 400)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "PUT", path, `{"llm_settings":{"model_name":"model","reasoning_effort":"high"}}`, 200)
 	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_participant_id=$1 WHERE id=$2`, appID, created.ID); err != nil {
 		t.Fatal(err)
 	}
-	callChatAuthority(t, r, "7", "DELETE", appPath, "", 204)
-	callChatAuthority(t, r, "7", "GET", appPath, "", 404)
-	callChatAuthority(t, r, "7", "DELETE", appPath, "", 404)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", appPath, "", 204)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "GET", appPath, "", 404)
+	callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "DELETE", appPath, "", 404)
 	var attachment *int
 	if err := pool.QueryRow(context.Background(), `SELECT attachment_participant_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id=$1`, created.ID).Scan(&attachment); err != nil || attachment != nil {
 		t.Fatalf("attachment participant not cleared: %v %v", attachment, err)
@@ -549,7 +549,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 		t.Fatal(err)
 	}
 	h.WithContextManagementGate(chatContextGate(false))
-	w = callChatAuthority(t, r, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"No default bleed"}`, 201)
+	w = callChatAuthority(t, r, "00000000-0000-0000-0000-000000000007", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"No default bleed"}`, 201)
 	var next conversations.Conversation
 	if err := json.Unmarshal(w.Body.Bytes(), &next); err != nil {
 		t.Fatal(err)

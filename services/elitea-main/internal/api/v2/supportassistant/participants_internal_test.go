@@ -172,7 +172,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 		t.Fatalf("entity_name = %v, want %q", body["entity_name"], userEntityName)
 	}
 	meta, _ := body["entity_meta"].(map[string]any)
-	if meta["id"] != int64(11) || meta["project_id"] != objectids.ProjectIDFromTestNumber(7) {
+	if meta["id"] != objectids.UserIDFromTestNumber(11) || meta["project_id"] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("entity_meta = %+v, want the caller and the support project", meta)
 	}
 }

@@ -38,7 +38,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -54,6 +53,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -1217,7 +1218,7 @@ func (s scopeBlindStore) Aggregate(ctx context.Context, q v2security.AggregateQu
 	return s.PostgresStore.Aggregate(ctx, q)
 }
 
-func (s scopeBlindStore) ResolveReference(ctx context.Context, reference string, _ *int64) (v2security.ResolvedReference, error) {
+func (s scopeBlindStore) ResolveReference(ctx context.Context, reference string, _ *objectids.ProjectID) (v2security.ResolvedReference, error) {
 	return s.PostgresStore.ResolveReference(ctx, reference, nil)
 }
 

@@ -157,8 +157,8 @@ func TestSocialGetAuthorIsAlwaysTheCallersOwnProfile(t *testing.T) {
 	router := projectScopeRouter(pool)
 
 	for actor, email := range map[string]string{
-		"1": "owner@seven.example",
-		"3": "foreign-canary@eight.example",
+		"00000000-0000-0000-0000-000000000001": "owner@seven.example",
+		"00000000-0000-0000-0000-000000000003": "foreign-canary@eight.example",
 	} {
 		recorder := projectScopeGet(router, actor, "/api/v2/social/author")
 		var body map[string]any
@@ -204,7 +204,7 @@ func TestSocialAuthorListingOfThePublicProjectShowsOnlyTheCallersEmail(t *testin
 	for _, author := range authors {
 		email, present := author["email"]
 		switch author["id"] {
-		case "3":
+		case "00000000-0000-0000-0000-000000000003":
 			if email != "foreign-canary@eight.example" {
 				t.Fatalf("the caller's own row lost its e-mail: %v", author)
 			}
