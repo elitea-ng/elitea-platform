@@ -13,3 +13,6 @@ string, not a number. The read tools of the administration MCP server take `user
 
 **What to do.** Run the normal upgrade. Change your own queries and SIEM rules from the number to the GUID. An id that is not a GUID is
 refused; it is never read as "no person" or "no limit".
+
+A database can hold two projects with the name of one person's personal project, because the name was free text. The person keeps the oldest one
+that they are a member of. The others keep their old name and are ordinary projects from then on.

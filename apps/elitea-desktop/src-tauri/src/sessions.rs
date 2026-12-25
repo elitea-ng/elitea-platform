@@ -105,7 +105,7 @@ use crate::history::{inspect_private, move_files_aside};
 
 pub const FILE_NAME: &str = "sessions.sqlite";
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 /// What one session may hold in all (event JSON bytes).
 pub const MAX_SESSION_BYTES: i64 = 32 * 1024 * 1024;
 /// How long a store may be idle before it folds its WAL into the database
@@ -443,7 +443,7 @@ fn migrate(conn: &Connection) -> Result<(), HostError> {
                 "BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not create the session store", &e)),
-        1 | 2 => conn
+        1..=3 => conn
             .execute_batch(&format!(
                 "{CLEAR_BEFORE_GUIDS} {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))

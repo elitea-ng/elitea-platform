@@ -27,6 +27,11 @@ const usersRows = `
 UPDATE centry.project SET name = 'project_user_1' WHERE id = 1;
 UPDATE centry.project SET name = 'project_user_2' WHERE id = 2;
 INSERT INTO public.auth_core__user (id, email, name) VALUES (3, 'three@example.test', 'three');
+-- Old names were free text: a second and a third project with the name of person 1,
+-- one for a person that is gone, and two typed names that are the same.
+INSERT INTO centry.project (id, name, owner_id, create_success) VALUES
+  (71, 'project_user_1', 2, true), (72, 'project_user_1', 3, true), (73, 'project_user_99', 2, true),
+  (74, 'project_user_test', 2, true), (75, 'project_user_test', 3, true);
 
 -- The text forms: "user:<n>", a bare number, a number of a user that is gone, and a name.
 INSERT INTO centry.platform_config (section, key, value, updated_by) VALUES
@@ -137,7 +142,9 @@ func TestTheUsersOfASeededDatabaseAreGUIDsAfterTheUpgrade(t *testing.T) {
 	// A personal project is found by the new name, and nobody has a second one.
 	require.Equal(t, "project_user_"+user1, guid(`SELECT name FROM centry.project WHERE id = $1::uuid`, project1))
 	require.Equal(t, "project_user_"+user2, guid(`SELECT name FROM centry.project WHERE id = $1::uuid`, project2))
-	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.project WHERE name ~ '^project_user_[0-9]+$'`))
+	require.Equal(t, []string{"project_user_1", "project_user_1", "project_user_99", "project_user_test", "project_user_test"},
+		column(t, pool, `SELECT name FROM centry.project WHERE name LIKE 'project\_user\_%' AND name !~ '-' ORDER BY name`),
+		"a second project with the name of a person keeps its name and is an ordinary project")
 
 	// The check of a finished database finds no number in these kinds.
 	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())

@@ -645,17 +645,13 @@ END
 $outer$;
 
 -- A person has one personal project: the name is the only link between them
--- (ADR-0068 Amendment 3). A database that already holds two with one name
--- keeps working here; the upgrade creates the index after it renames them.
+-- (ADR-0068 Amendment 3). Only a name with the GUID of the person counts, so old
+-- names with a number, and names that people typed, never stop this migration.
 DO $personal$
 BEGIN
     IF to_regclass('centry.project') IS NOT NULL THEN
-        BEGIN
-            CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq
-                ON centry.project (name) WHERE name LIKE 'project\_user\_%';
-        EXCEPTION WHEN unique_violation THEN
-            RAISE NOTICE 'two personal projects have one name; the upgrade decides';
-        END;
+        CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq
+            ON centry.project (name) WHERE name ~ '^project_user_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
     END IF;
 END
 $personal$;
@@ -681,7 +677,7 @@ BEGIN
     END IF;
     IF v_id ~ '^[0-9]{1,18}$' THEN
         NEW.lookup_no := v_id::bigint;
-        IF NEW.lookup_no > (SELECT last_value FROM public.auth_core__token_lookup_no_seq) THEN
+        IF NEW.lookup_no >= (SELECT last_value FROM public.auth_core__token_lookup_no_seq) THEN
             PERFORM setval('public.auth_core__token_lookup_no_seq', NEW.lookup_no, true);
         END IF;
     ELSE

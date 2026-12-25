@@ -110,13 +110,18 @@ func ParsePersonalProjectName(name string) (objectids.UserID, bool) {
 
 // personalNameIndex makes a second personal project of one user impossible: the
 // name is the only link, and the same name is the same person.
-const personalNameIndex = `CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq ON ` + sharedProjectTable + ` (name) WHERE name LIKE 'project\_user\_%'`
+const personalNameIndex = `CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq ON ` + sharedProjectTable + ` (name) WHERE name ~ '^project_user_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`
 
 // PersonalProjectsStep renames the personal project of every user, from its old
 // name to the new one. It runs after the conversion, while the map of numbers to
 // GUIDs exists. A name that holds the number of a user that is gone is left as
 // it is and counted, so is a name that already holds a GUID (a second run finds
 // nothing to do).
+//
+// Old data can hold two projects with the name of one person: the name was free
+// text and had no unique index. The person keeps the one the server answered with
+// (personalproject.Ensurer): the oldest they are a member of, else the oldest they
+// own, else the oldest. The others keep their old name and are ordinary projects.
 type PersonalProjectsStep struct{}
 
 // Name implements Step.
@@ -129,12 +134,23 @@ func (PersonalProjectsStep) Units(context.Context, *Env) ([]Unit, error) {
 			return map[string]any{"renamed": 0, "left": 0}, err
 		}
 		tag, err := tx.Exec(ctx, `
-UPDATE `+sharedProjectTable+` AS project
-   SET name = $1 || map.guid::text
-  FROM elitea_switch.guid_map AS map
- WHERE map.kind = 'user' AND map.project_id = 0
-   AND CASE WHEN project.name ~ '^project_user_[0-9]{1,18}$'
-            THEN substring(project.name FROM '^project_user_([0-9]{1,18})$')::bigint END = map.old_id`, PersonalProjectPrefix)
+WITH named AS (
+    SELECT project.id, person.guid AS person, number.old_id AS made,
+           EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS assignment
+                    WHERE assignment.project_id = project.id AND assignment.user_id = person.guid) AS member,
+           project.owner_id IS NOT DISTINCT FROM person.guid AS owned
+      FROM `+sharedProjectTable+` AS project
+      JOIN elitea_switch.guid_map AS person ON person.kind = 'user' AND person.project_id = 0
+       AND person.old_id = CASE WHEN project.name ~ '^project_user_[0-9]{1,18}$'
+                                THEN substring(project.name FROM '^project_user_([0-9]{1,18})$')::bigint END
+      LEFT JOIN elitea_switch.guid_map AS number ON number.kind = 'project' AND number.guid = project.id
+), kept AS (
+    SELECT DISTINCT ON (person) id, person FROM named
+     WHERE NOT EXISTS (SELECT 1 FROM `+sharedProjectTable+` AS taken WHERE taken.name = $1 || named.person::text)
+     ORDER BY person, member DESC, owned DESC, made NULLS LAST, id
+)
+UPDATE `+sharedProjectTable+` AS project SET name = $1 || kept.person::text
+  FROM kept WHERE kept.id = project.id`, PersonalProjectPrefix)
 		if err != nil {
 			return nil, fmt.Errorf("guidswitch: rename the personal projects: %w", err)
 		}
@@ -145,6 +161,6 @@ UPDATE `+sharedProjectTable+` AS project
 		if _, err := tx.Exec(ctx, personalNameIndex); err != nil {
 			return nil, fmt.Errorf("guidswitch: no two personal projects may have one name: %w", err)
 		}
-		return map[string]any{"renamed": tag.RowsAffected(), "left (the user is gone)": left}, nil
+		return map[string]any{"renamed": tag.RowsAffected(), "left (the user is gone, or has another personal project)": left}, nil
 	}}}, nil
 }

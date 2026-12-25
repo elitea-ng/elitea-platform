@@ -126,7 +126,7 @@ use crate::error::HostError;
 
 pub const FILE_NAME: &str = "threads.sqlite";
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 /// A string inside one event's payload is cut to this many bytes.
 pub const MAX_EVENT_STRING: usize = 16 * 1024;
 /// One turn's stored events, in payload bytes.
@@ -2820,14 +2820,14 @@ fn migrate(conn: &Connection) -> Result<(), HostError> {
                  {THREAD_SETTINGS_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not create the thread history", &e)),
-        // 8 (ADR-0068, contract 2.0): the ids of projects, agents, versions, skills and chats
-        // are GUIDs. Every table of an older store is keyed by or holds an old number, and
+        // 8 and 9 (ADR-0068, contract 2.0): the ids of projects, agents, versions, skills and
+        // chats (8) and of users (9) are GUIDs. Every table of an older store is keyed by or holds an old number, and
         // none can be read again, so the tables are dropped and made new in one step: the
         // first start with this version clears the local thread history (the stored turns and
         // their events, the resume and take-back records, the skills pinned to a thread and a
         // thread's own settings). The threads themselves are on the server, which holds
         // their messages. Nothing outside this file is touched.
-        1..=7 => conn
+        1..=8 => conn
             .execute_batch(&format!(
                 "BEGIN; {DROP_ALL} {SCHEMA} {RESUME_SCHEMA} {TAKE_BACK_SCHEMA} \
                  {THREAD_SKILL_PINS_SCHEMA} {THREAD_SETTINGS_SCHEMA} \

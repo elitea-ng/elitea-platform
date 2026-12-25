@@ -215,7 +215,7 @@ BEGIN
     v_id := to_jsonb(NEW) ->> 'id';
     IF v_id ~ '^[0-9]{1,18}$' THEN
         NEW.lookup_no := v_id::bigint;
-        IF NEW.lookup_no > (SELECT last_value FROM public.auth_core__token_lookup_no_seq) THEN
+        IF NEW.lookup_no >= (SELECT last_value FROM public.auth_core__token_lookup_no_seq) THEN
             PERFORM setval('public.auth_core__token_lookup_no_seq', NEW.lookup_no, true);
         END IF;
     ELSE
