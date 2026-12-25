@@ -31,7 +31,7 @@ export interface McpLogInLinkProps {
 const linkSx: SxProps<Theme> = {
   textDecoration: 'underline',
   cursor: 'pointer',
-  color: 'primary.main',
+  color: 'role.primary',
   border: 'none',
   background: 'none',
   padding: 0,

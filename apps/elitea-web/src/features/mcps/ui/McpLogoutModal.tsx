@@ -55,14 +55,14 @@ export function McpLogoutModal({ serverUrl, toolkitType, authorizationLabel, ope
           <Typography
             variant="bodyMedium"
             component="div"
-            sx={{ marginBottom: '1rem' }}
+            sx={{ marginBottom: 2 }}
           >
             {t('mcps.logoutModal.clearGrant', 'Remove the saved authorization from this browser and its other tabs. Other credentials stay authorized.')}
           </Typography>
           <Typography
             variant="headingSmall"
             component="div"
-            sx={{ color: 'text.secondary' }}
+            sx={{ color: 'role.text' }}
           >
             {authorizationLabel ? t('mcps.logoutModal.credentialLabel', 'Credential: ') : isPrebuildMcp ? t('mcps.logoutModal.toolkitLabel', 'Toolkit: ') : t('mcps.logoutModal.serverLabel', 'Server: ')}
             <Typography
@@ -85,7 +85,7 @@ export function McpLogoutModal({ serverUrl, toolkitType, authorizationLabel, ope
           <Typography
             variant="bodyMedium"
             component="div"
-            sx={{ marginTop: '1.5rem' }}
+            sx={{ marginTop: 3 }}
           >
             {t('mcps.logoutModal.confirmPrompt', 'Are you sure to log out?')}
           </Typography>
