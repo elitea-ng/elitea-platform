@@ -131,7 +131,7 @@ func (s *fakeStore) DueScheduled(context.Context, time.Time, int) ([]ScheduledDu
 func (s *fakeStore) ReferenceRuns(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ReleaseID) ([]GateRun, error) {
 	return nil, nil
 }
-func (s *fakeStore) ScheduledGatesSince(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, time.Time, int) ([]objectids.ObjectID, error) {
+func (s *fakeStore) ScheduledGatesSince(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ReleaseID, time.Time, int) ([]objectids.ObjectID, error) {
 	var ids []objectids.ObjectID
 	for n := s.nextID; n > 0; n-- {
 		id := objectids.V4FromTestNumber[objectids.ObjectID](uint64(n))

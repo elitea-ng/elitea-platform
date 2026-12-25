@@ -24,6 +24,24 @@ const (
 	KindLegalHold           = "legal_hold"
 )
 
+// The releases, the governance objects and the Marketplace, story #4682. A
+// delegation grant is in its project schema; every other kind is global.
+const (
+	KindRelease           = "release"
+	KindVersionRevision   = "version_revision"
+	KindReleaseGate       = "release_gate"
+	KindChangeRequest     = "change_request"
+	KindChangeApproval    = "change_request_approval"
+	KindAgentProposal     = "agent_proposal"
+	KindWorkforceProposal = "workforce_proposal"
+	KindAutomaticAction   = "automatic_action"
+	KindMonitoringConsent = "monitoring_consent"
+	KindListing           = "listing"
+	KindListingFeedback   = "listing_feedback"
+	KindAgentHeartbeat    = "agent_heartbeat"
+	KindDelegationGrant   = "delegation_grant"
+)
+
 // KindSpec says what the engine needs to know about one kind of object. The
 // table kindTable is the only place that lists kinds: the plan, the map, the
 // conversion, the check and the stable GUIDs all read it.
@@ -118,6 +136,23 @@ var kindTable = []KindSpec{
 	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
 	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
 	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
+
+	// Story #4682. The code reads these tables in the order of their numbers (the
+	// latest release, the current gate, the newest listing), so the numbers stay
+	// in seq.
+	{Name: KindRelease, Global: true, Table: releasesTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindVersionRevision, Global: true, Table: "elitea_lifecycle.version_revisions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindReleaseGate, Global: true, Table: "elitea_lifecycle.release_gates", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindChangeRequest, Global: true, Table: "elitea_lifecycle.change_requests", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindChangeApproval, Global: true, Table: "elitea_lifecycle.change_request_approvals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAgentProposal, Global: true, Table: "elitea_lifecycle.agent_proposals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindWorkforceProposal, Global: true, Table: "elitea_lifecycle.agent_workforce_proposals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAutomaticAction, Global: true, Table: "elitea_lifecycle.agent_automatic_actions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMonitoringConsent, Global: true, Table: "elitea_lifecycle.monitoring_consents", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindListing, Global: true, Table: listingsTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindListingFeedback, Global: true, Table: "elitea_marketplace.listing_feedback", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAgentHeartbeat, Global: true, Table: "elitea_runtime.agent_heartbeats", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindDelegationGrant, Table: "delegation_grants", InMap: true, KeepSeq: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

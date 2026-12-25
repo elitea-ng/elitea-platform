@@ -109,7 +109,41 @@ func marketplaceRules() Rules {
 			"shared elitea_lifecycle.agent_automatic_actions.evidence $.version_id":   `CASE WHEN kind = 'auto_hire' THEN ` + actionScope + ` ELSE project_id END`,
 		},
 	}
+	// The notice of a listing (an update, a yank) names the version of the listing.
+	noticeKind, noticeScope := forListing(jsonNumber(`meta`, `listing_id`), `project_id`)
+	rules.Kind["shared centry.notifications.meta $.version_id"] = noticeKind
+	rules.Scope["shared centry.notifications.meta $.version_id"] = noticeScope
+	// The catalogue twins that a retirement removed are rows of the public project.
+	for _, path := range []string{"applications[*].id", "versions[*].id", "versions[*].application_id"} {
+		rules.Scope["shared elitea_lifecycle.agent_registry.retire_snapshot $.public_twins."+path] = `elitea_switch.scope_via('` + publicSnapshot + `', 'project')`
+	}
 	return rules
+}
+
+// proposalRules says which kind of proposal an id names. An agent can be hired
+// from an agent proposal (a new agent) or from a workforce proposal (an agent of
+// the Marketplace), and both have written the same columns.
+func proposalRules() Rules {
+	const registry = "shared elitea_lifecycle.agent_registry.auto_hire_proposal_id"
+	const either = `CASE WHEN %s THEN '` + KindAgentProposal + `' ELSE '` + KindWorkforceProposal + `' END`
+	// The action of a hire from the Marketplace says so in its evidence.
+	const snapshot = "auto_hire_from_marketplace"
+	return Rules{
+		Kind: map[string]string{
+			"shared elitea_lifecycle.agent_automatic_actions.proposal_id": fmt.Sprintf(either, `kind = 'auto_hire'`),
+			registry: fmt.Sprintf(either, `elitea_switch.scope_via('`+snapshot+`', tenant_project_id::text || '/' || application_id::text) IS NULL`),
+		},
+		Via: map[string]ScopeVia{
+			registry: {
+				Name:  snapshot,
+				Table: "elitea_lifecycle.agent_automatic_actions",
+				Snapshot: `SELECT DISTINCT ON (project_id, application_id) project_id::text || '/' || application_id::text, project_id
+  FROM elitea_lifecycle.agent_automatic_actions
+ WHERE kind = 'auto_hire' AND evidence ->> 'source' = 'marketplace_listing'`,
+				Key: `tenant_project_id::text || '/' || application_id::text`,
+			},
+		},
+	}
 }
 
 // chatSyncRules settles the tombstones of the chat sync. The entity of a

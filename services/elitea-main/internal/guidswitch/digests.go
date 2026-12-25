@@ -301,10 +301,16 @@ func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[s
 	if exists, err := tableExists(ctx, tx, digestAuditTable); err != nil || !exists {
 		return nil, errors.Join(err, errors.New("guidswitch: the digest audit is missing; it is written before the first change"))
 	}
+	// The audit is from before the change: it names a release by its number, which
+	// is in seq now.
+	auditKey := `t.id::text`
+	if table == releasesTable {
+		auditKey = `t.seq::text`
+	}
 	rows, err := tx.Query(ctx, `
 SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, t.definition_digest, COALESCE(a.valid, false), a.relation IS NULL
   FROM `+table+` AS t
-  LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = t.id::text
+  LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = `+auditKey+`
  ORDER BY t.id::text FOR UPDATE OF t`, table)
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", table, err)

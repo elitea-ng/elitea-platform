@@ -397,8 +397,9 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		// A text or JSON path that holds a project is rewritten after the other
 		// columns of its table: they may read the number in it to find the project
 		// of the row (Rules.Scope), for instance the project that a participant
-		// names beside its agent number.
-		sort.SliceStable(t.Columns, func(i, j int) bool { return !isProjectLast(t.Columns[i]) && isProjectLast(t.Columns[j]) })
+		// names beside its agent number. The same is true for the listing that a
+		// document names beside a version of it.
+		sort.SliceStable(t.Columns, func(i, j int) bool { return !isScopeOfOthers(t.Columns[i]) && isScopeOfOthers(t.Columns[j]) })
 	}
 	sortTables := func(ts []*Table) {
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Schema+"."+ts[i].Name < ts[j].Schema+"."+ts[j].Name })
@@ -409,10 +410,10 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	return plan, report, nil
 }
 
-// isProjectLast says that a column or path holds a project that other paths of
-// the table may read as the project of their row.
-func isProjectLast(c *Column) bool {
-	return isTextProject(c) || (c.Class == ClassJSON && c.Object == KindProject)
+// isScopeOfOthers says that a column or path holds a project or a listing that
+// other paths of the table may read as the scope of their number.
+func isScopeOfOthers(c *Column) bool {
+	return isTextProject(c) || (c.Class == ClassJSON && (c.Object == KindProject || c.Object == KindListing))
 }
 
 // isTextProject says that the column holds the number of a project as text.
