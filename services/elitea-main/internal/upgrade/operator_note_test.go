@@ -143,7 +143,7 @@ func TestAnInstanceToldToStopDoesNotAskForAPerson(t *testing.T) {
 	}
 	require.ErrorIs(t, h.orch().Upgrade(ctx), upgrade.ErrInterrupted)
 	out := h.out.String()
-	require.Contains(t, out, "THE UPGRADE ITSELF IS NOT LOST")
+	require.Contains(t, out, "THE UPGRADE GOES ON")
 	require.Contains(t, out, "nothing to do now")
 	require.NotContains(t, out, "THE UPGRADE HAS STOPPED")
 	require.NotContains(t, out, "helm rollback")
@@ -153,7 +153,10 @@ func TestAnInstanceToldToStopDoesNotAskForAPerson(t *testing.T) {
 
 func TestAnInstanceThatFindsAnotherAtWorkDoesNotAskForAPerson(t *testing.T) {
 	h := newHarness(t)
-	h.mutate = func(d *upgrade.Deps) { d.Hints = helmHints() }
+	h.mutate = func(d *upgrade.Deps) {
+		d.Hints = helmHints()
+		d.Bounds.LockWait = 30 * time.Millisecond
+	}
 	stuckInTheWindow(t, h)
 	holder, err := h.store.Acquire(ctxT(t), 0)
 	require.NoError(t, err)
@@ -168,7 +171,7 @@ func TestTheNoteOfAnInstanceThatStoppedAfterTheSwapNamesNoWayBack(t *testing.T) 
 	run := upgrade.Run{State: upgrade.StateActive, Phase: upgrade.PhaseSwapped}
 	for _, hints := range []upgrade.Hints{helmHints(), {Compose: true}, {Native: true}, {}} {
 		note := upgrade.HandoverNote(run, hints)
-		require.Contains(t, note, "the next instance goes on")
+		require.Contains(t, note, "the next instance works on")
 		require.NotContains(t, note, "rollback")
 		require.NotContains(t, note, "old state")
 	}

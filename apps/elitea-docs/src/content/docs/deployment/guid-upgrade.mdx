@@ -252,7 +252,7 @@ The last lines are a plain note that starts with `THE UPGRADE HAS STOPPED` (or `
 | Inside the window, no instance holds it (the job was killed) | In maintenance, writers stopped. The watchdog CronJob returns it within about 15 minutes. | Run the same `helm upgrade` again. | `helm rollback <release> -n <namespace>` runs the return first. Argo CD runs it after a failed sync. |
 | After the swap (exit `7`) | In maintenance, on the converted database. | Run the same `helm upgrade` again; when the open step failed, run the open step (below). | None by name. Do not roll back. |
 
-A log that ends with `THIS INSTANCE OF THE UPGRADE HAS STOPPED` is not a failure. A pod was told to stop (a node restarts, or the upgrade was started again), or another pod already does the work. The next pod goes on from the same place. Do not roll back: wait, and act only when no pod of the job runs any more.
+A log that ends with `THIS INSTANCE HAS ENDED AND THE UPGRADE GOES ON` is not a failure. A pod was told to stop (a node restarts, or the upgrade was started again), or another pod already does the work. The next pod goes on from the same place. Do not roll back: wait, and act only when no pod of the job runs any more.
 
 The same note goes to the termination message of the pod, so `kubectl describe pod` and the pod page of Argo CD show it. A job that was killed in its last attempt writes nothing, so the **watchdog** (`elitea-main-upgrade-watchdog`, every five minutes) prints the note again each time it finds a run that nobody holds and whose heartbeat is older than ten minutes: read `kubectl -n <namespace> logs job/<name of its latest Job>`.
 

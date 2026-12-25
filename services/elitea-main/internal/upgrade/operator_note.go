@@ -163,7 +163,7 @@ func handedOver(stopped bool, err error) bool {
 // watchdog finds the run and says what to type (StopNote).
 func HandoverNote(run Run, h Hints) string {
 	var b strings.Builder
-	b.WriteString("THIS INSTANCE OF THE UPGRADE HAS STOPPED. THE UPGRADE ITSELF IS NOT LOST: the next instance goes on from here.\n")
+	b.WriteString("THIS INSTANCE HAS ENDED AND THE UPGRADE GOES ON: the next instance works on from here.\n")
 	if h.kubernetes() {
 		b.WriteString("There is nothing to do now: Kubernetes starts the next instance. Look at the pods of the upgrade job.\n")
 		b.WriteString("When no pod of the job runs any more: " + h.again() + ".\n")
