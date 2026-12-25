@@ -140,15 +140,15 @@ type ListCurrentUserProjectsParams struct {
 }
 
 type ListCurrentUserProjectsRow struct {
-	ID             pgtype.UUID `db:"id" json:"id"`
-	Name           string      `db:"name" json:"name"`
-	OwnerID        int32       `db:"owner_id" json:"owner_id"`
-	Plugins        []string    `db:"plugins" json:"plugins"`
-	KeycloakGroups []byte      `db:"keycloak_groups" json:"keycloak_groups"`
-	CreateSuccess  bool        `db:"create_success" json:"create_success"`
-	Suspended      bool        `db:"suspended" json:"suspended"`
-	GroupID        *int32      `db:"group_id" json:"group_id"`
-	GroupName      *string     `db:"group_name" json:"group_name"`
+	ID             pgtype.UUID        `db:"id" json:"id"`
+	Name           string             `db:"name" json:"name"`
+	OwnerID        pgtype.UUID        `db:"owner_id" json:"owner_id"`
+	Plugins        []string           `db:"plugins" json:"plugins"`
+	KeycloakGroups []byte             `db:"keycloak_groups" json:"keycloak_groups"`
+	CreateSuccess  bool               `db:"create_success" json:"create_success"`
+	Suspended      bool               `db:"suspended" json:"suspended"`
+	GroupID        objectids.ObjectID `db:"group_id" json:"group_id"`
+	GroupName      *string            `db:"group_name" json:"group_name"`
 }
 
 func (q *Queries) ListCurrentUserProjects(ctx context.Context, arg ListCurrentUserProjectsParams) ([]ListCurrentUserProjectsRow, error) {

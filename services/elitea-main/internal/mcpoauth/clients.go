@@ -27,7 +27,7 @@ var ErrClientUnavailable = errors.New("DCR client unavailable")
 // Actor and project come from authenticated Main request context.
 type Binding struct {
 	ProjectID     objectids.ProjectID
-	ActorID       int32
+	ActorID       objectids.UserID
 	ClientID      string
 	TokenEndpoint string
 	Resource      string
@@ -100,7 +100,7 @@ func clientsAAD(f []any, projectOf, actorOf vaultseal.IDField) ([]byte, error) {
 }
 
 func validBinding(binding Binding) bool {
-	if !binding.ProjectID.Valid() || binding.ActorID <= 0 {
+	if !binding.ProjectID.Valid() || !binding.ActorID.Valid() {
 		return false
 	}
 	for _, value := range []string{binding.ClientID, binding.TokenEndpoint} {

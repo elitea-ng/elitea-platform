@@ -193,9 +193,9 @@ SELECT owner_id FROM centry.project WHERE id = $1
 // notification recipient via centry.project.owner_id instead, the only
 // existing project->user mapping that needs no new schema. See
 // docs/plans/storage-migration-plan.md S14's note on this open question.
-func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error) {
+func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (objectids.UserID, error) {
 	row := q.db.QueryRow(ctx, getArtifactBucketOwningProjectUserID, id)
-	var owner_id int32
+	var owner_id objectids.UserID
 	err := row.Scan(&owner_id)
 	return owner_id, err
 }

@@ -29,7 +29,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	key := bytes.Repeat([]byte{7}, 32)
 	store, err := mcpoauth.NewClients(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
-	binding := mcpoauth.Binding{ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: 11, ClientID: "issued-client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}
+	binding := mcpoauth.Binding{ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: objectids.UserIDFromTestNumber(11), ClientID: "issued-client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}
 	reference, err := store.Save(ctx, binding, "fixture-client-secret", time.Time{})
 	require.NoError(t, err)
 	require.Len(t, reference, 43)
@@ -55,7 +55,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 
 	for name, change := range map[string]func(*mcpoauth.Binding){
 		"project":  func(b *mcpoauth.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(99) },
-		"actor":    func(b *mcpoauth.Binding) { b.ActorID++ },
+		"actor":    func(b *mcpoauth.Binding) { b.ActorID = objectids.UserIDFromTestNumber(12) },
 		"client":   func(b *mcpoauth.Binding) { b.ClientID += "-other" },
 		"endpoint": func(b *mcpoauth.Binding) { b.TokenEndpoint += "/other" },
 		"resource": func(b *mcpoauth.Binding) { b.Resource += "/other" },
