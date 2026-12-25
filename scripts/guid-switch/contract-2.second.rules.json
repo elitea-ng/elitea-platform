@@ -566,5 +566,14 @@
     "from",
     "to",
     "tags"
+  ],
+  "textFixes": [
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "Main resolves at call time; 0 means no credential.", "to": "Main resolves at call time; null means no credential."},
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "          items: { type: string }\n        configuration_id: { type: string, format: uuid }\n        toolkit: { type: string }", "to": "          items: { type: string }\n        configuration_id: { type: string, format: uuid, nullable: true }\n        toolkit: { type: string }"},
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "          items: { type: string, maxLength: 64 }\n        configuration_id: { type: string, format: uuid }\n        toolkit:", "to": "          items: { type: string, maxLength: 64 }\n        configuration_id: { type: string, format: uuid, nullable: true }\n        toolkit:"},
+    {"why": "the ids of memories are GUIDs", "from": "`local_work` (at most 200, with `memories_saved_total`) and\n            counted in the commit's audit entry.\n          items: { type: integer, format: int64, minimum: 1 }", "to": "`local_work` (at most 200, with `memories_saved_total`) and\n            counted in the commit's audit entry.\n          items: { type: string, format: uuid }"},
+    {"why": "the ids of memories are GUIDs", "from": "            Stored and audited as `memories_saved` is.\n          items: { type: integer, format: int64, minimum: 1 }", "to": "            Stored and audited as `memories_saved` is.\n          items: { type: string, format: uuid }"},
+    {"why": "the projects granted a toolkit type are project GUIDs", "from": "          description: The projects granted the toolkit type; empty for a platform-wide approval.\n          items: { type: integer, format: int64 }", "to": "          description: The projects granted the toolkit type; empty for a platform-wide approval.\n          items: { type: string, format: uuid }"},
+    {"why": "the users of a bulk invite are user GUIDs", "from": "          items: { type: integer, format: int64 }\n          description: Platform user ids, from the admin user listing.", "to": "          items: { type: string, format: uuid }\n          description: User GUIDs, from the admin user listing."}
   ]
 }
