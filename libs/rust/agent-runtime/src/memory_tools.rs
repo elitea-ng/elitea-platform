@@ -44,6 +44,7 @@ use std::sync::{Arc, LazyLock};
 
 use adk_core::{ReadonlyContext, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
+use elitea_object_ids::MemoryId;
 use regex::{Regex, RegexSet};
 use serde_json::{Value, json};
 
@@ -260,7 +261,7 @@ impl Tool for MemoryTool {
             Action::Delete => json!({
                 "type": "object",
                 "properties": {
-                    "id": {"type": "integer", "minimum": 1}
+                    "id": {"type": "string", "minLength": 36, "maxLength": 36}
                 },
                 "required": ["id"],
                 "additionalProperties": false
@@ -401,7 +402,7 @@ impl MemoryTool {
                 "deleting memories is turned off by policy",
             );
         }
-        let Some(id) = args.get("id").and_then(Value::as_u64).filter(|id| *id >= 1) else {
+        let Some(id) = MemoryId::from_field(args, "id") else {
             return failure("invalid_argument", "`id` is a memory id from search_memory");
         };
         // Look first: a wrong id is answered without asking, and the
@@ -413,7 +414,7 @@ impl MemoryTool {
         };
         let call = json!({ "tool": DELETE_MEMORY, "id": id, "content": entry.content });
         if let Some(refusal) = self
-            .ask(call_id, format!("delete saved memory {id}"), call)
+            .ask(call_id, "delete a saved memory".to_owned(), call)
             .await
         {
             return refusal;
