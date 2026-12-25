@@ -17,7 +17,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 	key := bytes.Repeat([]byte{7}, 32)
 	store, err := mcpoauth.NewTokens(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
-	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: "https://resource.example/mcp"}
+	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: "https://resource.example/mcp"}
 	token := mcpoauth.AccessToken{AccessToken: "fixture-access-token", TokenType: "Bearer", SessionID: "session-1"}
 	reference, err := store.Save(ctx, binding, token, time.Now().Add(time.Hour))
 	require.NoError(t, err)
@@ -37,7 +37,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 	require.Equal(t, token, loaded)
 	for name, change := range map[string]func(*mcpoauth.TokenBinding){
 		"project":  func(b *mcpoauth.TokenBinding) { b.ProjectID = objectids.ProjectIDFromTestNumber(99) },
-		"actor":    func(b *mcpoauth.TokenBinding) { b.ActorID++ },
+		"actor":    func(b *mcpoauth.TokenBinding) { b.ActorID = objectids.UserIDFromTestNumber(12) },
 		"toolkit":  func(b *mcpoauth.TokenBinding) { b.ToolkitID = objectids.ToolkitIDFromTestNumber(99) },
 		"resource": func(b *mcpoauth.TokenBinding) { b.Resource += "/foreign" },
 	} {
