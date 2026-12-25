@@ -546,7 +546,7 @@ RETURNING id, uuid::text`, schema), home.agentParticipant, home.id, home.ownerPa
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES (gen_random_uuid(), FALSE, $1, $2, $3::jsonb, $4, now(), now())`,
 			post.ProjectID, post.OwnerUserID, string(notification), string(HeartbeatNotificationEventType)); err != nil {
 			return fmt.Errorf("agent heartbeat: create the notification: %w", err)

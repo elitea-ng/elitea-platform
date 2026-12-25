@@ -37,7 +37,7 @@ type fakeRoutes struct {
 func newFakeRoutes() *fakeRoutes {
 	hour := notify.DefaultDigestHourUTC
 	return &fakeRoutes{next: 2, routes: []notify.Route{{
-		ID: 1, Name: "Default security route", Enabled: true, IsDefault: true,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Name: "Default security route", Enabled: true, IsDefault: true,
 		MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
 		Categories: []string{}, ProjectIDs: []objectids.ProjectID{}, IncludeFloorTypes: true, IncludeDerived: true,
 		Recipients: notify.Recipients{Kind: notify.RecipientPermission, Permission: "security.signals.view"},
@@ -45,7 +45,7 @@ func newFakeRoutes() *fakeRoutes {
 	}}}
 }
 
-func (f *fakeRoutes) find(id int64) (int, bool) {
+func (f *fakeRoutes) find(id objectids.ObjectID) (int, bool) {
 	for i, r := range f.routes {
 		if r.ID == id {
 			return i, true
@@ -56,7 +56,7 @@ func (f *fakeRoutes) find(id int64) (int, bool) {
 
 func (f *fakeRoutes) List(context.Context) ([]notify.Route, error) { return f.routes, nil }
 
-func (f *fakeRoutes) Get(_ context.Context, id int64) (notify.Route, error) {
+func (f *fakeRoutes) Get(_ context.Context, id objectids.ObjectID) (notify.Route, error) {
 	i, ok := f.find(id)
 	if !ok {
 		return notify.Route{}, notify.ErrRouteNotFound
@@ -92,7 +92,7 @@ func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author objectids.
 	return r, nil
 }
 
-func (f *fakeRoutes) Delete(_ context.Context, id int64, author objectids.UserID) error {
+func (f *fakeRoutes) Delete(_ context.Context, id objectids.ObjectID, author objectids.UserID) error {
 	i, ok := f.find(id)
 	if !ok {
 		return notify.ErrRouteNotFound
@@ -164,7 +164,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ID != 2 || created.IsDefault || created.MinSeverity != "medium" || created.MinConfidence != "high" ||
+	if created.ID != objectids.V4FromTestNumber[objectids.ObjectID](2) || created.IsDefault || created.MinSeverity != "medium" || created.MinConfidence != "high" ||
 		created.Recipients.Kind != "users" || len(created.Recipients.UserIDs) != 2 || created.RateCapPerHour != 5 ||
 		created.DigestHourUTC != 6 || strings.Join(created.Channels, ",") != "bell,email_digest" ||
 		strings.Join(created.Categories, ",") != "access" || len(created.ProjectIDs) != 1 || !created.IncludePlatform || created.IncludeFloorTypes {

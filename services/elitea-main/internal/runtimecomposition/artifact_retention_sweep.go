@@ -246,7 +246,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("get bucket %d for expired grant %s: %w", grant.BucketID, grant.ID, err)
+			return fmt.Errorf("get bucket %s for expired grant %s: %w", grant.BucketID, grant.ID, err)
 		}
 		bucketCache[grant.BucketID] = bucket
 	}
@@ -336,7 +336,7 @@ func (s *artifactRetentionSweep) reclaimGrantStaging(
 			return s.grants.ClearGrantStaging(ctx, grant.ID, grant.Key)
 		}
 		if err != nil {
-			return fmt.Errorf("get bucket %d for grant staging %s: %w", grant.BucketID, grant.ID, err)
+			return fmt.Errorf("get bucket %s for grant staging %s: %w", grant.BucketID, grant.ID, err)
 		}
 		bucketCache[grant.BucketID] = bucket
 	}
@@ -411,12 +411,12 @@ func (s *artifactRetentionSweep) deleteExpiredBatch(
 				// row. Delete the rows directly rather than failing the
 				// whole tick over a bucket that no longer exists.
 				if err := s.deleteObjectRowsOnly(ctx, objs); err != nil {
-					return fmt.Errorf("delete orphaned expired object rows for missing bucket %d: %w", bucketID, err)
+					return fmt.Errorf("delete orphaned expired object rows for missing bucket %s: %w", bucketID, err)
 				}
 				continue
 			}
 			if err != nil {
-				return fmt.Errorf("get bucket %d for expired objects: %w", bucketID, err)
+				return fmt.Errorf("get bucket %s for expired objects: %w", bucketID, err)
 			}
 			bucketCache[bucketID] = bucket
 		}
@@ -439,7 +439,7 @@ func (s *artifactRetentionSweep) deleteObjectRowsOnly(ctx context.Context, objs 
 func (s *artifactRetentionSweep) deleteExpiredBucketGroup(ctx context.Context, bucket repos.BucketRow, objs []repos.ObjectRow) error {
 	bucketRef, err := storage.NewBucketRef(bucket.ProjectID.String(), bucket.Name)
 	if err != nil {
-		return fmt.Errorf("build bucket ref for bucket %d: %w", bucket.ID, err)
+		return fmt.Errorf("build bucket ref for bucket %s: %w", bucket.ID, err)
 	}
 	refs := make([]storage.ObjectRef, 0, len(objs))
 	for _, obj := range objs {
@@ -463,15 +463,15 @@ func (s *artifactRetentionSweep) deleteExpiredBucketGroup(ctx context.Context, b
 			}
 		}
 		if err := s.objects.DeleteObjectRows(ctx, ids); err != nil {
-			return fmt.Errorf("delete expired object metadata rows for bucket %d: %w", bucket.ID, err)
+			return fmt.Errorf("delete expired object metadata rows for bucket %s: %w", bucket.ID, err)
 		}
 	}
 	if batchErr != nil {
-		return fmt.Errorf("delete batch for bucket %d: %w", bucket.ID, batchErr)
+		return fmt.Errorf("delete batch for bucket %s: %w", bucket.ID, batchErr)
 	}
 	if len(result.Failed) > 0 {
 		first := result.Failed[0]
-		return fmt.Errorf("delete batch for bucket %d: %d object(s) failed (first: %s: %v)", bucket.ID, len(result.Failed), first.Key, first.Err)
+		return fmt.Errorf("delete batch for bucket %s: %d object(s) failed (first: %s: %v)", bucket.ID, len(result.Failed), first.Key, first.Err)
 	}
 	return nil
 }
@@ -524,10 +524,10 @@ func (s *artifactRetentionSweep) notifyExpiringBuckets(ctx context.Context) erro
 			return fmt.Errorf("resolve owner for project %s: %w", bucket.ProjectID, err)
 		}
 		if err := s.notifier.NotifyBucketExpiring(ctx, bucket.ProjectID, ownerID, bucket.ID, *bucket.ExpiresAt); err != nil {
-			return fmt.Errorf("notify bucket %d expiring: %w", bucket.ID, err)
+			return fmt.Errorf("notify bucket %s expiring: %w", bucket.ID, err)
 		}
 		if err := s.buckets.MarkBucketNotified(ctx, bucket.ID); err != nil {
-			return fmt.Errorf("mark bucket %d notified: %w", bucket.ID, err)
+			return fmt.Errorf("mark bucket %s notified: %w", bucket.ID, err)
 		}
 	}
 	return nil

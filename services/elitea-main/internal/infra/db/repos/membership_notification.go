@@ -172,7 +172,7 @@ func (repo *MembershipNotificationRepo) insertMembershipRows(
 	ctx context.Context, eventType notifications.EventType, projectIDs []objectids.ProjectID, userIDs []objectids.UserID, metas []string,
 ) error {
 	if _, err := repo.pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
 FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS source(project_id, user_id, meta)
 JOIN public.auth_core__user AS account ON account.id = source.user_id

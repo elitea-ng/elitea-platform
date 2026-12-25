@@ -21,7 +21,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +50,7 @@ type RecertificationDeps struct {
 	Suspender CertificationSuspender
 	// Notify is told every suspension the pass wrote or resumed (the gate's
 	// cache invalidation).
-	Notify func(id int64)
+	Notify func(id objectids.ObjectID)
 }
 
 // DriftBatch bounds the releases one pass reconstructs.
@@ -311,11 +310,11 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND certification_state = '
 // suspension for it, so this is its only evidence.
 func (s *AgentLifecycle) auditCoveredSuspensions(ctx context.Context, tx pgx.Tx, keys []registryKey) error {
 	for _, key := range keys {
-		var id int64
+		var id objectids.ObjectID
 		err := tx.QueryRow(ctx, `
 SELECT id FROM elitea_runtime.execution_suspensions
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL
-ORDER BY id LIMIT 1`, key.projectID, agentRef(key.applicationID)).Scan(&id)
+ORDER BY seq LIMIT 1`, key.projectID, agentRef(key.applicationID)).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -324,7 +323,7 @@ ORDER BY id LIMIT 1`, key.projectID, agentRef(key.applicationID)).Scan(&id)
 		}
 		if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, objectids.UserID{},
 			"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseSuspend,
-			"suspension:"+strconv.FormatInt(id, 10))); err != nil {
+			"suspension:"+id.String())); err != nil {
 			return err
 		}
 	}
@@ -368,7 +367,7 @@ WHERE registry.certification_state = 'suspended'
 			}
 			return s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, objectids.UserID{},
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseSuspend,
-				"suspension:"+strconv.FormatInt(created.ID, 10)))
+				"suspension:"+created.ID.String()))
 		})
 		var already *safety.AlreadySuspendedError
 		if errors.As(err, &already) || isUniqueViolationErr(err) {
@@ -397,7 +396,7 @@ func isUniqueViolationErr(err error) bool {
 // warn: suspended rows become lapsed and their certification suspensions
 // are resumed. A manual suspension is not touched.
 func (s *AgentLifecycle) releaseSuspensions(ctx context.Context, deps RecertificationDeps) (int, error) {
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	var keys []registryKey
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
@@ -413,7 +412,7 @@ RETURNING tenant_project_id, application_id`, agentlifecycle.ReasonLapseWarn)
 			return err
 		}
 		for _, key := range keys {
-			var id int64
+			var id objectids.ObjectID
 			err := tx.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = '00000000-0000-0000-0000-000000000000', resume_reason = $3
@@ -427,10 +426,10 @@ RETURNING id`, key.projectID, agentRef(key.applicationID),
 				return fmt.Errorf("agent lifecycle: resume a certification suspension: %w", err)
 			}
 			resumed = append(resumed, id)
-			signalSuspensionEnds(ctx, tx, []int64{id}, objectids.UserID{})
+			signalSuspensionEnds(ctx, tx, []objectids.ObjectID{id}, objectids.UserID{})
 			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, objectids.UserID{},
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseWarn,
-				"suspension_resumed:"+strconv.FormatInt(id, 10))); err != nil {
+				"suspension_resumed:"+id.String())); err != nil {
 				return err
 			}
 		}

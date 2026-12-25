@@ -72,7 +72,7 @@ func TestARouteNarrowedOrDeletedRaisesItsKindAndWideningRaisesNone(t *testing.T)
 	pool, m := newRouteManager(t)
 	ctx := context.Background()
 	in := teamRoute()
-	in.ID = 0
+	in.ID = objectids.ObjectID{}
 	created, err := m.Create(ctx, in, routeAuthor)
 	if err != nil {
 		t.Fatal(err)

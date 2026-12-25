@@ -51,7 +51,7 @@ type closedWindow struct {
 	summaryID *int64
 }
 
-func windowClosure(t *testing.T, pool *pgxpool.Pool, id int64) closedWindow {
+func windowClosure(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) closedWindow {
 	t.Helper()
 	var w closedWindow
 	if err := pool.QueryRow(context.Background(), `
@@ -141,7 +141,7 @@ func TestSweeperHundredEqualSignalsGiveOneSummary(t *testing.T) {
 	// A late signal for the closed window (a replica whose clock lags) is
 	// its own ledger row.
 	clock.Set(floodStart.Add(time.Second))
-	if _, o := mustIngest(t, pool, ing, equalInput(500)); o.Coalesced || o.WindowID != 0 {
+	if _, o := mustIngest(t, pool, ing, equalInput(500)); o.Coalesced || o.WindowID.Valid() {
 		t.Fatalf("late signal: %+v, want a standalone row", o)
 	}
 }
@@ -231,7 +231,7 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 	clock := newTestClock(floodStart)
 	ing := coalescingIngester(t, clock, nil)
 	const windows = 12
-	ids := map[int64]bool{}
+	ids := map[objectids.ObjectID]bool{}
 	for w := range windows {
 		for k := range 3 {
 			in := equalInput(w*10 + k)

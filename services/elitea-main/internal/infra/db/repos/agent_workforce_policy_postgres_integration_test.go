@@ -345,11 +345,11 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		t.Fatalf("first pass: %+v %v", summary, err)
 	}
 	a, _ := store.Agent(ctx, wfProject, wfApp(tripping))
-	if a.SuspensionID == 0 || a.SuspensionSource != "dismissal" {
+	if a.SuspensionID == nil || a.SuspensionSource != "dismissal" {
 		t.Fatalf("suspended: %+v", a)
 	}
 	a, _ = store.Agent(ctx, wfProject, wfApp(failing))
-	if !a.UnderReview || a.SuspensionID != 0 {
+	if !a.UnderReview || a.SuspensionID != nil {
 		t.Fatalf("watched: %+v", a)
 	}
 	for _, app := range []int64{unused, objected} {
@@ -363,7 +363,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 	}
 	for _, app := range []int64{critical, held} {
 		a, _ = store.Agent(ctx, wfProject, wfApp(app))
-		if a.SuspensionID != 0 || a.State != agentworkforce.StateActive {
+		if a.SuspensionID != nil || a.State != agentworkforce.StateActive {
 			t.Fatalf("an exempt agent was touched: %+v", a)
 		}
 		if rows := actionsOf(t, store, ActionFilter{ApplicationID: wfApp(app)}); len(rows) != 0 {
@@ -552,7 +552,7 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 		t.Fatalf("watch after 30 days: %+v %v", summary, err)
 	}
 	a, _ = store.Agent(ctx, wfProject, wfApp(orphan))
-	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != 0 {
+	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != nil {
 		t.Fatalf("watched, not retired: %+v", a)
 	}
 	now = now.Add(365 * 24 * time.Hour)
@@ -620,7 +620,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("suspend under a suppressed retire: %+v %v", summary, err)
 	}
-	if a, _ := store.Agent(ctx, wfProject, wfApp(agent)); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
+	if a, _ := store.Agent(ctx, wfProject, wfApp(agent)); a.SuspensionID == nil || a.State != agentworkforce.StateActive {
 		t.Fatalf("suspended, not retired: %+v", a)
 	}
 }

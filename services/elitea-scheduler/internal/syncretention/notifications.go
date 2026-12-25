@@ -40,7 +40,7 @@ const DefaultNotificationRetentionDays = 90
 
 // notificationAgeSQL deletes at most $4 seen, unheld notifications created
 // before $1 and after the keyset cursor ($2, $3), the oldest first, and
-// returns how many it deleted and the last (created_at, id) it deleted. The
+// returns how many it deleted and the last (created_at, seq) it deleted. The
 // sweeper carries the cursor from batch to batch, so held rows the first
 // batch stepped over are not read again by every later batch of the pass.
 const notificationAgeSQL = `
@@ -48,21 +48,21 @@ const notificationAgeSQL = `
 	    SELECT n.id FROM centry.notifications AS n
 	     WHERE n.is_seen
 	       AND n.created_at < $1
-	       AND (n.created_at, n.id) > ($2::timestamptz, $3::bigint)
+	       AND (n.created_at, n.seq) > ($2::timestamptz, $3::bigint)
 	       AND NOT (centry.notification_held(n.project_id, NULL::bigint) OR EXISTS (
 	           SELECT 1 FROM elitea_runtime.legal_holds AS lh
 	            WHERE lh.scope = 'user' AND lh.user_guid = n.user_id AND lh.released_at IS NULL))
-	     ORDER BY n.created_at, n.id
+	     ORDER BY n.created_at, n.seq
 	     LIMIT $4
 	       FOR UPDATE SKIP LOCKED
 	), gone AS (
 	    DELETE FROM centry.notifications AS victim USING doomed
 	     WHERE victim.id = doomed.id
-	    RETURNING victim.created_at, victim.id
+	    RETURNING victim.created_at, victim.seq
 	)
 	SELECT count(*),
-	       (array_agg(created_at ORDER BY created_at DESC, id DESC))[1],
-	       (array_agg(id::bigint ORDER BY created_at DESC, id DESC))[1]
+	       (array_agg(created_at ORDER BY created_at DESC, seq DESC))[1],
+	       (array_agg(seq ORDER BY created_at DESC, seq DESC))[1]
 	  FROM gone`
 
 // notificationOrphanSQL deletes at most $1 unheld notifications of people
@@ -262,7 +262,7 @@ func (s *NotificationSweeper) batches(ctx context.Context, job, statement string
 // cursor from one batch to the next.
 func (s *NotificationSweeper) ageBatches(ctx context.Context, cutoff time.Time) (int64, bool, error) {
 	var total int64
-	afterAt, afterID := time.Time{}, int64(0)
+	afterAt, afterSeq := time.Time{}, int64(0)
 	for batch := 0; batch < s.cfg.MaxBatchesPerPass; batch++ {
 		if err := ctx.Err(); err != nil {
 			return total, false, err
@@ -270,17 +270,17 @@ func (s *NotificationSweeper) ageBatches(ctx context.Context, cutoff time.Time) 
 		var (
 			deleted int64
 			lastAt  *time.Time
-			lastID  *int64
+			lastSeq *int64
 		)
-		if err := s.store.QueryRow(ctx, notificationAgeSQL, cutoff, afterAt, afterID, s.cfg.BatchSize).
-			Scan(&deleted, &lastAt, &lastID); err != nil {
+		if err := s.store.QueryRow(ctx, notificationAgeSQL, cutoff, afterAt, afterSeq, s.cfg.BatchSize).
+			Scan(&deleted, &lastAt, &lastSeq); err != nil {
 			return total, false, errors.Join(errors.New("syncretention: notifications (age)"), err)
 		}
 		total += deleted
-		if deleted < int64(s.cfg.BatchSize) || lastAt == nil || lastID == nil {
+		if deleted < int64(s.cfg.BatchSize) || lastAt == nil || lastSeq == nil {
 			return total, true, nil
 		}
-		afterAt, afterID = *lastAt, *lastID
+		afterAt, afterSeq = *lastAt, *lastSeq
 	}
 	return total, false, nil
 }

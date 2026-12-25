@@ -24,7 +24,7 @@ func seedNotification(t *testing.T, pool *pgxpool.Pool, project any, user object
 	t.Helper()
 	var id int
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, 'chat_user_mentioned', now(), now()) RETURNING id`,
 		seen, project, user, meta).Scan(&id); err != nil {
 		t.Fatalf("seed notification: %v", err)

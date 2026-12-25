@@ -102,7 +102,7 @@ LIMIT 1`, projectID, versionID).Scan(&last, &snapshot)
 		if encodeErr != nil {
 			return fmt.Errorf("version revision: encode the baseline: %w", encodeErr)
 		}
-		var id int64
+		var id objectids.ObjectID
 		if err := q.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.version_revisions
 	(tenant_project_id, application_id, application_version_id, revision, kind, snapshot, diff)
@@ -134,7 +134,7 @@ RETURNING id`, projectID, applicationID, versionID, string(baseline)).Scan(&id);
 	if actorID.Valid() {
 		actor = actorID
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := q.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.version_revisions
 	(tenant_project_id, application_id, application_version_id, revision, kind, actor_id, snapshot, diff)

@@ -22,7 +22,7 @@ import (
 
 // applyStage applies one stage and answers what it did and the suspensions
 // it wrote (for the kill switch gate's invalidation after the commit).
-func (s *AgentWorkforce) applyStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, stage agentworkforce.Stage, proposal WorkforceProposal, decision Decision) (map[string]any, []int64, error) {
+func (s *AgentWorkforce) applyStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, stage agentworkforce.Stage, proposal WorkforceProposal, decision Decision) (map[string]any, []objectids.ObjectID, error) {
 	switch stage {
 	case agentworkforce.StageWatch:
 		return map[string]any{"under_review": true}, nil, setWatch(ctx, tx, agent)
@@ -34,7 +34,7 @@ func (s *AgentWorkforce) applyStage(ctx context.Context, tx pgx.Tx, agent Workfo
 		if err != nil {
 			return nil, nil, err
 		}
-		return map[string]any{"suspension_id": id}, []int64{id}, nil
+		return map[string]any{"suspension_id": id}, []objectids.ObjectID{id}, nil
 	case agentworkforce.StageRetire:
 		impact, err := impactOf(ctx, tx, agent.ProjectID, agent.ApplicationID)
 		if err != nil {
@@ -496,9 +496,9 @@ WHERE conversation.meta -> 'floor' ->> 'lead_participant_id' IN (
 
 /* ── suspend ───────────────────────────────────────────────────────────── */
 
-func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID objectids.ObjectID) (int64, error) {
-	if agent.SuspensionID > 0 {
-		return 0, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
+func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID objectids.ObjectID) (objectids.ObjectID, error) {
+	if agent.SuspensionID != nil {
+		return objectids.ObjectID{}, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
 	}
 	created, err := (&ExecutionSuspensionRepository{}).CreateSuspensionTx(ctx, tx, safety.NewSuspension{
 		Target:  safety.Target{Scope: safety.ScopeAgent, ProjectID: agent.ProjectID, ApplicationID: agent.ApplicationID},
@@ -508,10 +508,10 @@ func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, a
 	})
 	var already *safety.AlreadySuspendedError
 	if errors.As(err, &already) {
-		return 0, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
+		return objectids.ObjectID{}, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
 	}
 	if err != nil {
-		return 0, fmt.Errorf("agent workforce: suspend the agent: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("agent workforce: suspend the agent: %w", err)
 	}
 	return created.ID, nil
 }
@@ -519,7 +519,7 @@ func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, a
 // resumeDismissalSuspension resumes the agent's active dismissal
 // suspension. Another source's suspension stays (the breaker's, a
 // certification lapse, an administrator's).
-func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, reason string) ([]int64, error) {
+func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, reason string) ([]objectids.ObjectID, error) {
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $3, resume_reason = $4
@@ -529,9 +529,9 @@ RETURNING id`, agent.ProjectID, agent.ApplicationID.String(), actorID, reason)
 		return nil, fmt.Errorf("agent workforce: resume the dismissal suspension: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -548,7 +548,7 @@ RETURNING id`, agent.ProjectID, agent.ApplicationID.String(), actorID, reason)
 // resumeSuspensionByID resumes one active dismissal suspension of the
 // agent, the one a proposal made. Already resumed, or not a dismissal one:
 // nothing.
-func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, id int64, actorID objectids.UserID, reason string) ([]int64, error) {
+func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, id objectids.ObjectID, actorID objectids.UserID, reason string) ([]objectids.ObjectID, error) {
 	tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $4, resume_reason = $5
@@ -560,8 +560,8 @@ WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND res
 	if tag.RowsAffected() == 0 {
 		return nil, nil
 	}
-	signalSuspensionEnds(ctx, tx, []int64{id}, actorID)
-	return []int64{id}, nil
+	signalSuspensionEnds(ctx, tx, []objectids.ObjectID{id}, actorID)
+	return []objectids.ObjectID{id}, nil
 }
 
 /* ── retire ────────────────────────────────────────────────────────────── */
@@ -962,7 +962,7 @@ func (s *AgentWorkforce) Reinstate(ctx context.Context, projectID objectids.Proj
 	if _, err := agentworkforce.CheckNote(reason, agentworkforce.MaxNoteBytes); err != nil {
 		return WorkforceAgent{}, err
 	}
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		agent, err := readWorkforceAgent(ctx, tx, projectID, applicationID, true)
 		if err != nil {
@@ -981,7 +981,7 @@ func (s *AgentWorkforce) Reinstate(ctx context.Context, projectID objectids.Proj
 	return s.Agent(ctx, projectID, applicationID)
 }
 
-func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, via string) ([]int64, error) {
+func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, via string) ([]objectids.ObjectID, error) {
 	if agent.ReinstateUntil == nil || s.now().After(*agent.ReinstateUntil) {
 		return nil, agentworkforce.Refuse(agentworkforce.ReinstateClosedCode, "The 30-day reinstate window has closed.")
 	}
@@ -1241,8 +1241,8 @@ type ImpactNesting struct {
 
 // ImpactSuspended is the agent's active suspension.
 type ImpactSuspended struct {
-	ID     int64  `json:"id"`
-	Source string `json:"source"`
+	ID     objectids.ObjectID `json:"id"`
+	Source string             `json:"source"`
 }
 
 // Impact answers the impact preview of the agent.
@@ -1256,8 +1256,8 @@ func (s *AgentWorkforce) Impact(ctx context.Context, projectID objectids.Project
 		return WorkforceImpact{}, err
 	}
 	impact.LegalHold, impact.LifecycleState = agent.LegalHold, agent.State
-	if agent.SuspensionID > 0 {
-		impact.Suspension = &ImpactSuspended{ID: agent.SuspensionID, Source: agent.SuspensionSource}
+	if agent.SuspensionID != nil {
+		impact.Suspension = &ImpactSuspended{ID: *agent.SuspensionID, Source: agent.SuspensionSource}
 	}
 	return impact, nil
 }

@@ -272,7 +272,7 @@ WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application
 	if err != nil {
 		t.Fatal(err)
 	}
-	if registry.State != agentlifecycle.StateSuspended || registry.SuspensionID == 0 {
+	if registry.State != agentlifecycle.StateSuspended || !registry.SuspensionID.Valid() {
 		t.Fatalf("registry = %+v", registry)
 	}
 	gate.Invalidate()

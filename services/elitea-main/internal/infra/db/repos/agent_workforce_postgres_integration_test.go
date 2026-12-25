@@ -547,7 +547,7 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
 	agent, err := store.Agent(ctx, wfProject, wfApp(app))
-	if err != nil || agent.SuspensionID == 0 || agent.SuspensionSource != "dismissal" {
+	if err != nil || agent.SuspensionID == nil || agent.SuspensionSource != "dismissal" {
 		t.Fatalf("suspend: %+v %v", agent, err)
 	}
 
@@ -567,7 +567,7 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 		t.Fatalf("grant: %v", err)
 	}
 	agent, _ = store.Agent(ctx, wfProject, wfApp(app))
-	if agent.SuspensionID != 0 {
+	if agent.SuspensionID != nil {
 		t.Fatalf("the dismissal suspension is still active: %+v", agent)
 	}
 	if _, err := store.Appeal(ctx, wfProject, decided.ID, wfOwner, "again"); refusalCode(err) != agentworkforce.AppealClosedCode {
@@ -588,7 +588,7 @@ WHERE scope = 'agent' AND project_id = '00000000-0000-4000-8000-000000000001' AN
 	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: wfProject, ProposalID: first.ID, Actor: managerActor(wfManager2), Grant: true}); err != nil {
 		t.Fatal(err)
 	}
-	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == 0 || agent.SuspensionID != second.SuspensionID {
+	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == nil || agent.SuspensionID != second.SuspensionID {
 		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %d)", agent, second.SuspensionID)
 	}
 }
@@ -859,7 +859,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000
 	}
 	// Nothing applied until a person approves.
 	agent, _ := store.Agent(ctx, wfProject, wfApp(target))
-	if agent.SuspensionID != 0 {
+	if agent.SuspensionID != nil {
 		t.Fatal("a workforce manager's proposal suspended the agent")
 	}
 
@@ -869,7 +869,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000
 	if _, err := store.Approve(ctx, Decision{ProjectID: wfProject, ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
 		t.Fatalf("approving a stale workforce-manager proposal under legal hold: %v", err)
 	}
-	if agent, _ := store.Agent(ctx, wfProject, wfApp(target)); agent.SuspensionID != 0 {
+	if agent, _ := store.Agent(ctx, wfProject, wfApp(target)); agent.SuspensionID != nil {
 		t.Fatal("the stale workforce-manager proposal suspended a held agent")
 	}
 	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); err != nil {

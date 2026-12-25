@@ -245,7 +245,7 @@ func TestSecuritySignalThrottleEntryCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := GovernanceRow{Type: signalresponse.GovernanceType, Section: signalresponse.GovernanceSection,
-		Name: signalresponse.GovernanceName(7), Data: data, Enabled: true}
+		Name: signalresponse.GovernanceName(objectids.V4FromTestNumber[objectids.ObjectID](7)), Data: data, Enabled: true}
 	if err := validateGovernanceRow(row); err != nil {
 		t.Fatalf("the engine's entry is refused: %v", err)
 	}

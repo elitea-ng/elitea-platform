@@ -18,7 +18,7 @@ import (
 
 func teamRoute() notify.Route {
 	return notify.Route{
-		ID: 2, Name: "Security team", Enabled: true,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](2), Name: "Security team", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceMedium,
 		Categories: []string{"access", "content"}, ProjectIDs: []objectids.ProjectID{},
 		IncludeDerived: true,

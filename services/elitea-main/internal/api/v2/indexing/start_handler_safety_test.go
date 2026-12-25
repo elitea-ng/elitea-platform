@@ -22,7 +22,7 @@ func TestIndexStartMapsSafetyRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{fmt.Errorf("submit: %w", &safety.SuspendedError{SuspensionID: 4, Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7), Key: "7"}),
+		{fmt.Errorf("submit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](4), Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7), Key: "7"}),
 			http.StatusConflict, safety.ErrorCode},
 		{fmt.Errorf("submit: %w: db down", safety.ErrStateUnavailable),
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},

@@ -87,7 +87,7 @@ type gate struct{ calls, failAt int }
 func (g *gate) Check(context.Context, safety.Subject) error {
 	g.calls++
 	if g.failAt > 0 && g.calls >= g.failAt {
-		return &safety.SuspendedError{SuspensionID: 1}
+		return &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](1)}
 	}
 	return nil
 }

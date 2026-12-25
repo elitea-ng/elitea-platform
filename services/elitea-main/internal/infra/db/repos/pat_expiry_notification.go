@@ -6,7 +6,7 @@ package repos
 // # The shape, and why it is not the bucket producer's
 //
 // artifact_retention_notification.go is the sibling pattern: same
-// centry.notifications table, a deterministic UUID, `ON CONFLICT (uuid) DO
+// centry.notifications table, a deterministic UUID, `ON CONFLICT (id) DO
 // NOTHING`. That dedupe is idempotent for a RETRIED tick and nothing more. A
 // user who deletes the notification gets it back on the next sweep, and with a
 // 15-minute cadence across a 24-hour window that is the same notification up to

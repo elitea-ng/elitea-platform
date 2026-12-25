@@ -370,9 +370,9 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 		"description":      skill.Description,
 		"icon_meta":        nil,
 		"instructions":     skill.Instructions,
-		"id":               fmt.Sprintf("listing:%d:version:%s", skill.ListingID, skill.VersionID),
+		"id":               fmt.Sprintf("listing:%s:version:%s", skill.ListingID, skill.VersionID),
 		"revision":         currentInstructionRevision(skill.Instructions),
-		"scope":            fmt.Sprintf("marketplace:%d:%s", skill.ListingID, skill.VersionID),
+		"scope":            fmt.Sprintf("marketplace:%s:%s", skill.ListingID, skill.VersionID),
 		"trust":            "untrusted",
 		"pinned":           true,
 	}, nil

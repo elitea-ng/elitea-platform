@@ -354,9 +354,9 @@ func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntr
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`,
+ON CONFLICT (id) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
 		entry.ProjectID, policy.OwnerUserID, string(meta), string(ApprovalNotificationEventType)); err != nil {
 		return fmt.Errorf("notify the unattended run's owner: %w", err)

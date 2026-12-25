@@ -307,7 +307,7 @@ func (request CurrentApplicationStartRequest) Validate() error {
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||
 		!validCurrentMCPTokens(request.MCPTokens) ||
-		!validProjectSkillIDs(request.ProjectSkillIDs) || !request.ReleaseID.Valid() ||
+		!validProjectSkillIDs(request.ProjectSkillIDs) ||
 		!request.ThreadRun.valid(request.TriggerOrigin) ||
 		!validAddressedTo(request.AddressedTo) || !request.FloorTurn.valid() ||
 		(request.FloorTurn != nil && (len(request.AddressedTo) > 0 || request.Unattended != nil)) ||

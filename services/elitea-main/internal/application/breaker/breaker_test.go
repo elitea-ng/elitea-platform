@@ -201,7 +201,7 @@ func TestEvaluate(t *testing.T) {
 	if !ok || trip.Rule != RuleRunsPerHour || trip.WindowSeconds != 3600 {
 		t.Fatalf("runs trip = %+v ok=%v", trip, ok)
 	}
-	reasons := strings.Join(trip.AuditReasons(42), " ")
+	reasons := strings.Join(trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](42)), " ")
 	for _, want := range []string{"rule:runs_per_hour", "observed:101", "threshold:100", "suspension:42", "tier:high"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("audit reasons %q lack %q", reasons, want)
@@ -262,7 +262,7 @@ func (f *fakeStore) ObserveWindow(_ context.Context, key AgentKey, _ int) (Obser
 	o.Key = key
 	return o, nil
 }
-func (f *fakeStore) Resume(_ context.Context, id int64, _ string) error {
+func (f *fakeStore) Resume(_ context.Context, id objectids.ObjectID, _ string) error {
 	f.resumed = append(f.resumed, id)
 	return nil
 }
@@ -277,9 +277,9 @@ func TestPassTripsNotifiesAndCounts(t *testing.T) {
 		},
 	}
 	metrics := NewMetrics()
-	var notified []int64
+	var notified []objectids.ObjectID
 	pass := &Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil },
-		Notify: func(id int64) { notified = append(notified, id) }, Metrics: metrics}
+		Notify: func(id objectids.ObjectID) { notified = append(notified, id) }, Metrics: metrics}
 	summary, err := pass.Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -426,21 +426,21 @@ func TestPassSpendCandidates(t *testing.T) {
 func TestPassResumesAnAgentWhoseWindowNoLongerTrips(t *testing.T) {
 	cleared, stillBad := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(20)}, AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(21)}
 	store := &fakeStore{
-		held: []HeldAgent{{Key: cleared, SuspensionID: 7, Rule: RuleErrorRate}, {Key: stillBad, SuspensionID: 8, Rule: RuleErrorRate}},
+		held: []HeldAgent{{Key: cleared, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](7), Rule: RuleErrorRate}, {Key: stillBad, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](8), Rule: RuleErrorRate}},
 		observations: map[AgentKey]Observation{
 			// Two runs are left once the refusals are out: under the window.
 			cleared:  {Suspended: true, Outcomes: []string{StateFailed, StateSucceeded}},
 			stillBad: {Suspended: true, Outcomes: failedOutcomes(20)},
 		},
 	}
-	var notified []int64
+	var notified []objectids.ObjectID
 	pass := &Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil },
-		Notify: func(id int64) { notified = append(notified, id) }}
+		Notify: func(id objectids.ObjectID) { notified = append(notified, id) }}
 	summary, err := pass.Run(t.Context())
 	if err != nil || summary.Recovered != 1 {
 		t.Fatalf("summary = %s, %v", summary.String(), err)
 	}
-	if len(store.resumed) != 1 || store.resumed[0] != 7 || len(notified) != 1 || notified[0] != 7 {
+	if len(store.resumed) != 1 || store.resumed[0] != 7 || len(notified) != 1 || notified[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) {
 		t.Fatalf("resumed = %v, notified = %v, want only suspension 7", store.resumed, notified)
 	}
 }
@@ -506,7 +506,7 @@ func TestEvaluateGuardrailBlockRate(t *testing.T) {
 	if _, hasFailed := detail["failed_runs"]; hasFailed {
 		t.Errorf("a block-rate detail names failed runs: %v", detail)
 	}
-	reasons := strings.Join(trip.AuditReasons(5), " ")
+	reasons := strings.Join(trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](5)), " ")
 	for _, want := range []string{"rule:guardrail_block_rate", "observed:55", "threshold:50", "window_runs:20", "blocked_runs:11"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("audit reasons %q lack %q", reasons, want)
@@ -622,8 +622,8 @@ func TestRecoveryNeverResumesABlockRateSuspension(t *testing.T) {
 	states, flags := blockedRuns(20, 20)
 	store := &fakeStore{
 		held: []HeldAgent{
-			{Key: blockRate, SuspensionID: 30, Rule: RuleGuardrailBlockRate},
-			{Key: errorRateNowBlocked, SuspensionID: 31, Rule: RuleErrorRate},
+			{Key: blockRate, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](30), Rule: RuleGuardrailBlockRate},
+			{Key: errorRateNowBlocked, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](31), Rule: RuleErrorRate},
 		},
 		observations: map[AgentKey]Observation{
 			blockRate:           {Suspended: true, Outcomes: []string{StateSucceeded}},

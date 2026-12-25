@@ -56,11 +56,11 @@ SELECT count(*) FROM centry.push_subscriptions WHERE user_id = $1`, user).Scan(&
 }
 
 // seedPushNotification writes a notification row as a writer does.
-func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, eventType, meta string) int64 {
+func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, eventType, meta string) objectids.NotificationID {
 	t.Helper()
-	var id int64
+	var id objectids.NotificationID
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, eventType).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func webPushQueue(t *testing.T, pool *pgxpool.Pool) []int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.NotificationID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 	defer func() { _ = late.Rollback(ctx) }()
 	var lateID int64
 	if err := late.QueryRow(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(&lateID); err != nil {
 		t.Fatal(err)

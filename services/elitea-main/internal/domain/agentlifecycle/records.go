@@ -26,8 +26,8 @@ type Registry struct {
 	StateChangedAt time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
-	// SuspensionID is the active agent suspension (ADR-0041), 0 when none.
-	SuspensionID int64
+	// SuspensionID is the active agent suspension (ADR-0041), the zero id when none.
+	SuspensionID objectids.ObjectID
 	// CircuitBreaker is the agent's circuit breaker override (ADR-0041
 	// decision 2), a JSON object; {} for none. Package breaker parses and
 	// judges it.

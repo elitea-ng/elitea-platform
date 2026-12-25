@@ -92,7 +92,7 @@ type AgentLifecycle struct {
 	// suspensionResumed is told the id of every certification suspension
 	// an approval resumed, after the commit (the kill switch gate's
 	// invalidation).
-	suspensionResumed func(id int64)
+	suspensionResumed func(id objectids.ObjectID)
 }
 
 // AgentLifecycleOption configures the store.
@@ -140,7 +140,7 @@ func WithLifecyclePolicy(policy PolicySource) AgentLifecycleOption {
 
 // WithSuspensionResumed is told every certification suspension an
 // approval resumed.
-func WithSuspensionResumed(notify func(id int64)) AgentLifecycleOption {
+func WithSuspensionResumed(notify func(id objectids.ObjectID)) AgentLifecycleOption {
 	return func(s *AgentLifecycle) { s.suspensionResumed = notify }
 }
 
@@ -369,13 +369,13 @@ func (s *AgentLifecycle) decorate(ctx context.Context, rows []*agentlifecycle.Re
 		}
 		result.Close()
 	}
-	suspensions := map[agentKey]int64{}
+	suspensions := map[agentKey]objectids.ObjectID{}
 	if result, err := s.pool.Query(ctx, `
 SELECT id, project_id, scope_key::uuid FROM elitea_runtime.execution_suspensions
 WHERE scope = 'agent' AND resumed_at IS NULL AND project_id IS NOT NULL
   AND scope_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`); err == nil {
 		for result.Next() {
-			var id int64
+			var id objectids.ObjectID
 			var projectID objectids.ProjectID
 			var applicationID objectids.ApplicationID
 			if result.Scan(&id, &projectID, &applicationID) == nil {
@@ -423,7 +423,7 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 	}
 	var (
 		updated agentlifecycle.Registry
-		resumed []int64
+		resumed []objectids.ObjectID
 	)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		current, err := readRegistry(ctx, tx, projectID, applicationID, true)
@@ -524,7 +524,7 @@ RETURNING `+registryColumns,
 // certified with no deadline and its certification suspension is resumed,
 // each audited. Otherwise a lowered tier could leave an agent suspended
 // with no recertification to clear it. It answers the resumed suspensions.
-func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID objectids.UserID) ([]int64, error) {
+func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID objectids.UserID) ([]objectids.ObjectID, error) {
 	if registry.State == agentlifecycle.StateUncertified || registry.CertifiedAt == nil {
 		return nil, nil
 	}
@@ -570,9 +570,9 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: resume the certification suspension: %w", err)
 	}
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return nil, err
@@ -587,7 +587,7 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 	for _, id := range resumed {
 		if err := s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionCertificationCert, actorID,
 			"agent", agentRef(applicationID), agentlifecycle.ReasonTierWithoutCadence,
-			"suspension_resumed:"+strconv.FormatInt(id, 10))); err != nil {
+			"suspension_resumed:"+id.String())); err != nil {
 			return nil, err
 		}
 	}
@@ -1262,7 +1262,7 @@ func (s *AgentLifecycle) ApproveChangeRequest(ctx context.Context, approval Appr
 	}
 	var (
 		outcome ApprovalOutcome
-		resumed []int64
+		resumed []objectids.ObjectID
 	)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		registry, err := readRegistry(ctx, tx, approval.ProjectID, approval.ApplicationID, true)
@@ -1455,7 +1455,7 @@ WHERE tenant_project_id = $1 AND revoked_at IS NULL
 }
 
 // finalize publishes or certifies after the final approval, in tx.
-func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID objectids.UserID, outcome *ApprovalOutcome) ([]int64, error) {
+func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID objectids.UserID, outcome *ApprovalOutcome) ([]objectids.ObjectID, error) {
 	if change.Kind.IsMarketplace() {
 		// A hire enables the tools of the hired agent. It publishes nothing
 		// and certifies nothing (agent_lifecycle_marketplace.go).
@@ -1522,9 +1522,9 @@ RETURNING id`, change.ProjectID, agentRef(change.ApplicationID), approverID,
 		return nil, fmt.Errorf("agent lifecycle: resume the certification suspension: %w", err)
 	}
 	defer rows.Close()
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

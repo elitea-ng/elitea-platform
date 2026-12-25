@@ -155,7 +155,7 @@ func insertBell(ctx context.Context, tx pgx.Tx, user objectids.UserID, project *
 		return fmt.Errorf("encode the notification meta: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())`,
 		uuid.NewString(), project, user, body, string(notifications.EventTypeSecuritySignal)); err != nil {
 		return fmt.Errorf("write the bell notification: %w", err)

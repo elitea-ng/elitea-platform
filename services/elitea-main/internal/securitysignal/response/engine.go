@@ -509,7 +509,7 @@ func auditEvent(r Response, phase string, operatorID objectids.UserID, at time.T
 	if phase == securitysignal.RestrictionEnded {
 		action = AuditActionEnded
 	}
-	reasons := []string{"kind:" + r.Kind, "cause:" + r.Cause, "response:" + strconv.FormatInt(r.ID, 10)}
+	reasons := []string{"kind:" + r.Kind, "cause:" + r.Cause, "response:" + r.ID.String()}
 	if r.RuleID != "" {
 		reasons = append(reasons, "rule:"+r.RuleID)
 	}
@@ -526,7 +526,7 @@ func auditEvent(r Response, phase string, operatorID objectids.UserID, at time.T
 		principal = userref.Ref(operatorID)
 	}
 	e := securityaudit.SecurityEvent{
-		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
+		ID:   uuid.NewSHA1(auditNamespace, []byte(r.ID.String()+"\x00"+phase)).String(),
 		Type: securityaudit.TypeUserRestriction, Time: at.UTC(),
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: principal,
 		ResourceType: "user", ResourceID: r.TargetUserID.String(),
@@ -575,7 +575,7 @@ func (e *Engine) Sweep(ctx context.Context) (Result, error) {
 }
 
 type due struct {
-	id      int64
+	id      objectids.ObjectID
 	endedBy string
 }
 
@@ -588,7 +588,7 @@ SELECT r.id, CASE WHEN r.expires_at <= $1 THEN 'expiry' ELSE 'rule' END
  WHERE r.ended_at IS NULL
    AND (r.expires_at <= $1
         OR (r.cause = 'rule' AND (k.rule_id IS NULL OR NOT k.enabled OR NOT (k.responses ? r.kind))))
- ORDER BY r.expires_at, r.id
+ ORDER BY r.expires_at, r.seq
  LIMIT $2`
 
 const overdueSQL = `
@@ -651,7 +651,7 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 		return nil
 	})
 	if err != nil {
-		return false, false, fmt.Errorf("security signal response sweep: end response %d: %w", d.id, err)
+		return false, false, fmt.Errorf("security signal response sweep: end response %s: %w", d.id, err)
 	}
 	if ended {
 		e.metrics.endedOne(ctx, kind, d.endedBy)
@@ -659,7 +659,7 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 	return ended, skipped, nil
 }
 
-func (e *Engine) countFailure(ctx context.Context, id int64) {
+func (e *Engine) countFailure(ctx context.Context, id objectids.ObjectID) {
 	if err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, countEndFailureSQL, id)
 		return err
@@ -769,7 +769,7 @@ func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (obje
 // End ends an active response early (POST
 // /api/v2/admin/security_signal_responses/{id}:end). An early end happens
 // once: a second is ErrEnded.
-func (e *Engine) End(ctx context.Context, id int64, operatorID objectids.UserID) (Response, error) {
+func (e *Engine) End(ctx context.Context, id objectids.ObjectID, operatorID objectids.UserID) (Response, error) {
 	var r Response
 	err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var err error

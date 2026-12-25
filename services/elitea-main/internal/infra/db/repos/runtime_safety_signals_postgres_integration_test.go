@@ -434,7 +434,7 @@ func TestPostgresBreakerSignalFailureKeepsTheTrip(t *testing.T) {
 		Key: breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, Tier: agentlifecycle.TierLow, ResumeRequires: safety.ResumeAnyAdmin,
 		Rule: breaker.RuleRunsPerHour, Unit: breaker.UnitRuns, Observed: 301, Threshold: 300, WindowSeconds: 3600,
 	})
-	if err != nil || created.ID == 0 {
+	if err != nil || !created.ID.Valid() {
 		t.Fatalf("trip = %+v, %v", created, err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.execution_suspensions WHERE id = $1 AND resumed_at IS NULL`, created.ID); n != 1 {

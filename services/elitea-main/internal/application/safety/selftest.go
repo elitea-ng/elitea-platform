@@ -40,7 +40,7 @@ const (
 
 // SelfTestResult is one pass, as the audit trail records it.
 type SelfTestResult struct {
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	// Refused: admission refused the synthetic agent while it was suspended.
 	Refused bool
 	// Resumed: admission admitted it again after the resume.
@@ -217,7 +217,7 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 		result.Failure = SelfTestFailureNotRefused
 		return result
 	case refusal.SuspensionID != created.ID:
-		result.Err = fmt.Errorf("admission refused the synthetic agent for suspension %d, not %d", refusal.SuspensionID, created.ID)
+		result.Err = fmt.Errorf("admission refused the synthetic agent for suspension %s, not %s", refusal.SuspensionID, created.ID)
 		result.Failure = SelfTestFailureNotRefused
 		return result
 	case result.StopLatency > t.slo:

@@ -545,7 +545,7 @@ type Outcome struct {
 	Capped string
 	// WindowID is the window the signal opened (a first row) or was folded
 	// into; 0 for a summary signal and for a late signal of a closed window.
-	WindowID int64
+	WindowID objectids.ObjectID
 	// Dropped lists the values ingest dropped because they failed their
 	// grammar or matched no account (field and reason, never the value).
 	// Empty for a duplicate.

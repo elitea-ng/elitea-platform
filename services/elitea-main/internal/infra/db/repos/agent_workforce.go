@@ -38,7 +38,7 @@ type AgentWorkforce struct {
 	now   func() time.Time
 	// suspensionChanged is the kill switch gate's invalidation, told every
 	// suspension the ladder wrote or resumed.
-	suspensionChanged func(id int64)
+	suspensionChanged func(id objectids.ObjectID)
 	// hirer hires a Marketplace listing for the auto_hire policy (#1632).
 	hirer ListingHirer
 }
@@ -52,7 +52,7 @@ func NewAgentWorkforce(pool *pgxpool.Pool, audit securityaudit.Appender) (*Agent
 }
 
 // ComposeAgentWorkforce builds the store with the platform appender.
-func ComposeAgentWorkforce(pool *pgxpool.Pool, suspensionChanged func(id int64)) (*AgentWorkforce, error) {
+func ComposeAgentWorkforce(pool *pgxpool.Pool, suspensionChanged func(id objectids.ObjectID)) (*AgentWorkforce, error) {
 	appender, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return nil, err
@@ -73,12 +73,12 @@ func (s *AgentWorkforce) WithClock(now func() time.Time) *AgentWorkforce {
 	return s
 }
 
-func (s *AgentWorkforce) notify(ids ...int64) {
+func (s *AgentWorkforce) notify(ids ...objectids.ObjectID) {
 	if s.suspensionChanged == nil {
 		return
 	}
 	for _, id := range ids {
-		if id > 0 {
+		if id.Valid() {
 			s.suspensionChanged(id)
 		}
 	}
@@ -348,7 +348,7 @@ type WorkforceAgent struct {
 	RetiredBy          *objectids.UserID       `json:"retired_by"`
 	ReinstateUntil     *time.Time              `json:"reinstate_until"`
 	PurgeAfter         *time.Time              `json:"purge_after"`
-	SuspensionID       int64                   `json:"suspension_id"`
+	SuspensionID       *objectids.ObjectID     `json:"suspension_id"`
 	SuspensionSource   string                  `json:"suspension_source"`
 	LegalHold          bool                    `json:"legal_hold"`
 	IsWorkforceManager bool                    `json:"is_workforce_manager"`
@@ -634,7 +634,7 @@ func (s *AgentWorkforce) Approve(ctx context.Context, decision Decision) (Workfo
 	}
 	var (
 		decided  WorkforceProposal
-		affected []int64
+		affected []objectids.ObjectID
 	)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		proposal, err := readWorkforceProposal(ctx, tx, decision.ProjectID, decision.ProposalID, true)
@@ -892,7 +892,7 @@ func (s *AgentWorkforce) DecideAppeal(ctx context.Context, decision AppealDecisi
 	}
 	var (
 		updated WorkforceProposal
-		resumed []int64
+		resumed []objectids.ObjectID
 	)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		proposal, err := readWorkforceProposal(ctx, tx, decision.ProjectID, decision.ProposalID, true)
@@ -946,14 +946,14 @@ RETURNING `+workforceProposalColumns, decision.ProjectID, proposal.ID, state, de
 }
 
 // reverseStage undoes what a stage did, for a granted appeal.
-func (s *AgentWorkforce) reverseStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, proposal WorkforceProposal, actorID objectids.UserID) ([]int64, error) {
+func (s *AgentWorkforce) reverseStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, proposal WorkforceProposal, actorID objectids.UserID) ([]objectids.ObjectID, error) {
 	switch agentworkforce.Stage(proposal.Stage) {
 	case agentworkforce.StageWatch:
 		return nil, clearWatch(ctx, tx, agent)
 	case agentworkforce.StageSuspend:
 		// Only the suspension this proposal made: a later dismissal
 		// suspension (another proposal, never appealed) stays.
-		id, ok := appliedInt(proposal.Applied, "suspension_id")
+		id, ok := appliedID(proposal.Applied, "suspension_id")
 		if !ok {
 			return nil, nil
 		}
@@ -970,14 +970,10 @@ func (s *AgentWorkforce) reverseStage(ctx context.Context, tx pgx.Tx, agent Work
 	return nil, nil
 }
 
-// appliedInt reads a positive integer the applied record holds (JSON
-// numbers decode as float64).
-func appliedInt(applied map[string]any, key string) (int64, bool) {
-	value, ok := applied[key].(float64)
-	if !ok || value <= 0 || value != float64(int64(value)) {
-		return 0, false
-	}
-	return int64(value), true
+// appliedID reads an object id the applied record holds.
+func appliedID(applied map[string]any, key string) (objectids.ObjectID, bool) {
+	text, _ := applied[key].(string)
+	return objectids.Param[objectids.ObjectID](text)
 }
 
 // sameRetirement reports whether the registry's retired_at is the

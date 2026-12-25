@@ -265,7 +265,7 @@ func projectName(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) 
 }
 
 // claimEmail claims one e-mail delivery; false when an earlier pass did.
-func claimEmail(ctx context.Context, tx pgx.Tx, routeID int64, eventID string, user objectids.UserID, payload emailPayload) (bool, error) {
+func claimEmail(ctx context.Context, tx pgx.Tx, routeID objectids.ObjectID, eventID string, user objectids.UserID, payload emailPayload) (bool, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return false, fmt.Errorf("encode the e-mail: %w", err)
@@ -277,7 +277,7 @@ func claimEmail(ctx context.Context, tx pgx.Tx, routeID int64, eventID string, u
 	return tag.RowsAffected() == 1, nil
 }
 
-func suppressEmail(ctx context.Context, tx pgx.Tx, routeID int64, eventID string, user objectids.UserID, reason string) error {
+func suppressEmail(ctx context.Context, tx pgx.Tx, routeID objectids.ObjectID, eventID string, user objectids.UserID, reason string) error {
 	if _, err := tx.Exec(ctx, suppressEmailSQL, routeID, eventID, user, reason); err != nil {
 		return fmt.Errorf("suppress the e-mail delivery: %w", err)
 	}
@@ -286,7 +286,7 @@ func suppressEmail(ctx context.Context, tx pgx.Tx, routeID int64, eventID string
 
 // leased is one e-mail delivery a pass holds.
 type leased struct {
-	routeID  int64
+	routeID  objectids.ObjectID
 	eventID  string
 	user     objectids.UserID
 	attempts int

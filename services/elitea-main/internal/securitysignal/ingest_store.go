@@ -572,7 +572,7 @@ func (i *Ingester) referencedDuplicate(ctx context.Context, tx pgx.Tx, eventID, 
 		if ref, ok, err = ResolveReference(ctx, sp, reference); err != nil || !ok {
 			return err
 		}
-		if ref.WindowID != 0 {
+		if ref.WindowID.Valid() {
 			return sp.QueryRow(ctx, windowHoldsEventSQL, ref.WindowID, eventID).Scan(&held)
 		}
 		row, ok, err = lookupEventByID(ctx, sp, ref.SignalID)
@@ -583,7 +583,7 @@ func (i *Ingester) referencedDuplicate(ctx context.Context, tx pgx.Tx, eventID, 
 		return Row{}, Outcome{}, false, fmt.Errorf("%w: notice reference: %w", ErrAppendFailed, err)
 	case !ok:
 		return Row{}, Outcome{}, false, fmt.Errorf("%w: the stored notice reference or its signal is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
-	case ref.WindowID != 0:
+	case ref.WindowID.Valid():
 		return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: ref.WindowID}, held, nil
 	case row.EventID != eventID:
 		return Row{}, Outcome{}, false, nil
@@ -653,7 +653,7 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
-		if err := writeReference(ctx, sp, p.in.NoticeReference, row.ID, 0, at); err != nil {
+		if err := writeReference(ctx, sp, p.in.NoticeReference, row.ID, objectids.ObjectID{}, at); err != nil {
 			return Row{}, Outcome{}, err
 		}
 		err = i.queueContactMail(ctx, sp, p, row, e)
@@ -672,7 +672,7 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 	return Row{}, Outcome{}, err
 }
 
-func (i *Ingester) logWithheld(ctx context.Context, eventID, partition string, windowID int64) {
+func (i *Ingester) logWithheld(ctx context.Context, eventID, partition string, windowID objectids.ObjectID) {
 	// Ids only: the event, its partition and its window, never the person.
 	i.logger.DebugContext(ctx, "security signal recorded with its person withheld (pending erasure)",
 		"event_id", eventID, "partition", partition, "window_id", windowID)
@@ -793,7 +793,7 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 	rowOf := make([]Row, len(fresh))
 	for n, j := range appendOf {
 		rowOf[j] = appended[n]
-		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, appended[n].ID, 0, at); err != nil {
+		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, appended[n].ID, objectids.ObjectID{}, at); err != nil {
 			return fail(err)
 		}
 		if err := i.queueContactMail(ctx, sp, freshPrepared[j], appended[n], entries[j]); err != nil {

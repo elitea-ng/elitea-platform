@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ActiveLoader reads every active suspension: one indexed read of the
@@ -89,7 +91,7 @@ type Gate struct {
 
 	loadMu sync.Mutex
 
-	queue chan int64
+	queue chan objectids.ObjectID
 }
 
 // NewGate builds a gate over loader.
@@ -99,7 +101,7 @@ func NewGate(loader ActiveLoader, opts GateOptions) (*Gate, error) {
 	}
 	g := &Gate{
 		loader: loader, maxAge: opts.MaxAge, now: opts.Now, logger: opts.Logger,
-		origin: uuid.NewString(), queue: make(chan int64, gateQueueSize),
+		origin: uuid.NewString(), queue: make(chan objectids.ObjectID, gateQueueSize),
 	}
 	if g.maxAge <= 0 {
 		g.maxAge = DefaultMaxAge
@@ -209,7 +211,7 @@ func (g *Gate) Invalidate() {
 // Notify invalidates this replica at once and queues the change for the
 // other replicas. It never blocks: a full queue drops the remote copy, and
 // the other replicas see the change within MaxAge.
-func (g *Gate) Notify(suspensionID int64) {
+func (g *Gate) Notify(suspensionID objectids.ObjectID) {
 	if g == nil {
 		return
 	}
@@ -222,10 +224,10 @@ func (g *Gate) Notify(suspensionID int64) {
 }
 
 type gateMessage struct {
-	Version int    `json:"v"`
-	Origin  string `json:"origin"`
-	Kind    string `json:"kind"`
-	ID      int64  `json:"id"`
+	Version int                `json:"v"`
+	Origin  string             `json:"origin"`
+	Kind    string             `json:"kind"`
+	ID      objectids.ObjectID `json:"id"`
 }
 
 // Run subscribes through t (retrying with backoff until the first subscribe

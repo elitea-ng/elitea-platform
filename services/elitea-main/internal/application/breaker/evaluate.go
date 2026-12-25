@@ -226,7 +226,7 @@ func (t Trip) Detail() map[string]any {
 
 // AuditReasons are the security audit event's reason codes: references and
 // numbers only.
-func (t Trip) AuditReasons(suspensionID int64) []string {
+func (t Trip) AuditReasons(suspensionID objectids.ObjectID) []string {
 	reasons := []string{
 		"rule:" + string(t.Rule),
 		"observed:" + number(t.Observed),
@@ -234,7 +234,7 @@ func (t Trip) AuditReasons(suspensionID int64) []string {
 		"unit:" + t.Unit,
 		"tier:" + string(t.Tier),
 		"resume_requires:" + string(t.ResumeRequires),
-		"suspension:" + strconv.FormatInt(suspensionID, 10),
+		"suspension:" + suspensionID.String(),
 	}
 	if t.WindowRuns > 0 && t.Rule == RuleGuardrailBlockRate {
 		reasons = append(reasons, "window_runs:"+strconv.Itoa(t.WindowRuns), "blocked_runs:"+strconv.Itoa(t.BlockedRuns))

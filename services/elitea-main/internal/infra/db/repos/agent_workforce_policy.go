@@ -868,9 +868,9 @@ func (s *AgentWorkforce) rulePass(ctx context.Context, policy WorkforcePolicy, s
 func alreadyAt(agent WorkforceAgent, stage agentworkforce.Stage) bool {
 	switch stage {
 	case agentworkforce.StageWatch:
-		return agent.UnderReview || agent.SuspensionID > 0
+		return agent.UnderReview || agent.SuspensionID != nil
 	case agentworkforce.StageSuspend:
-		return agent.SuspensionID > 0
+		return agent.SuspensionID != nil
 	}
 	return agent.State != agentworkforce.StateActive
 }
@@ -888,7 +888,7 @@ SELECT registry.tenant_project_id, registry.application_id, registry.risk_tier,
        registry.under_review, registry.under_review_since, registry.lifecycle_state, registry.retired_at,
        registry.retired_by, registry.reinstate_until, registry.purge_after, registry.auto_hired_at,
        registry.probation_until, registry.probation_reviewed_at, registry.orphaned_since, registry.created_at,
-       COALESCE(suspension.id, 0), COALESCE(suspension.source, ''),
+       suspension.id, COALESCE(suspension.source, ''),
        EXISTS (SELECT 1 FROM elitea_lifecycle.agent_workforce_proposals AS proposal
                WHERE proposal.project_id = $1 AND proposal.application_id = registry.application_id
                  AND proposal.kind IN ('dismiss', 'demote')
@@ -897,7 +897,7 @@ FROM elitea_lifecycle.agent_registry AS registry
 LEFT JOIN LATERAL (
     SELECT id, source FROM elitea_runtime.execution_suspensions
     WHERE scope = 'agent' AND project_id = $1 AND scope_key = registry.application_id::text AND resumed_at IS NULL
-    ORDER BY id LIMIT 1) AS suspension ON true
+    ORDER BY seq LIMIT 1) AS suspension ON true
 WHERE registry.tenant_project_id = $1 AND registry.lifecycle_state = 'active'
 ORDER BY registry.created_at, registry.application_id`, projectID)
 	if err != nil {
@@ -1018,7 +1018,7 @@ func (s *AgentWorkforce) applyRule(ctx context.Context, policy WorkforcePolicy, 
 	}
 	var (
 		action   AutomaticAction
-		affected []int64
+		affected []objectids.ObjectID
 		notify   string
 	)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
@@ -1086,7 +1086,7 @@ func (s *AgentWorkforce) applyRule(ctx context.Context, policy WorkforcePolicy, 
 // applyPolicyStage applies a policy proposal's stage through the ladder and
 // records the approval: decided by nobody (the platform under the policy a
 // person set), audited as policy:<rule>.
-func (s *AgentWorkforce) applyPolicyStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, proposal WorkforceProposal, rule string) ([]int64, error) {
+func (s *AgentWorkforce) applyPolicyStage(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, proposal WorkforceProposal, rule string) ([]objectids.ObjectID, error) {
 	stage := agentworkforce.Stage(proposal.Stage)
 	if !agentworkforce.AutomaticStage(stage) {
 		return nil, agentworkforce.Refuse(agentworkforce.GuardCode, "The policy never demotes or deletes.")
@@ -1161,7 +1161,7 @@ WHERE project_id = $1 AND status IN ('pending', 'flagged', 'held') ORDER BY seq`
 
 func (s *AgentWorkforce) reconcileAction(ctx context.Context, policy WorkforcePolicy, actionID objectids.ObjectID, summary *PolicySummary) error {
 	var (
-		affected []int64
+		affected []objectids.ObjectID
 		notify   string
 		action   AutomaticAction
 	)

@@ -457,7 +457,7 @@ func TestAgentHeartbeat_QuietHoursSkipWithoutARow(t *testing.T) {
 
 func TestAgentHeartbeat_KillSwitchSkips(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
-	h.gate = heartbeatTestGate{err: &safety.SuspendedError{SuspensionID: 1}}
+	h.gate = heartbeatTestGate{err: &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](1)}}
 	h.scan()
 	if len(h.rows()) != 0 || len(h.completer.requests) != 0 {
 		t.Fatal("a suspended agent was triaged")

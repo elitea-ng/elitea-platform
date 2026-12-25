@@ -713,7 +713,7 @@ func stageInEffect(agent WorkforceAgent, stage string) bool {
 	case agentworkforce.StageWatch:
 		return agent.UnderReview
 	case agentworkforce.StageSuspend:
-		return agent.SuspensionID > 0
+		return agent.SuspensionID != nil
 	case agentworkforce.StageRetire, agentworkforce.StageDelete:
 		return agent.State != agentworkforce.StateActive
 	}

@@ -97,12 +97,12 @@ type RuleSettings struct {
 // RuleOverride is the stored override (v2.yaml SecuritySignalRuleOverride).
 // It names no author: the audit trail does.
 type RuleOverride struct {
-	Enabled       bool     `json:"enabled"`
-	Threshold     *int     `json:"threshold"`
-	WindowSeconds *int64   `json:"window_seconds"`
-	MinConfidence *string  `json:"min_confidence"`
-	Multiple      *float64 `json:"multiple"`
-	NotifyRouteID *int64   `json:"notify_route_id"`
+	Enabled       bool                `json:"enabled"`
+	Threshold     *int                `json:"threshold"`
+	WindowSeconds *int64              `json:"window_seconds"`
+	MinConfidence *string             `json:"min_confidence"`
+	Multiple      *float64            `json:"multiple"`
+	NotifyRouteID *objectids.ObjectID `json:"notify_route_id"`
 	// Responses are the bound responses (E5.14a #2416, E5.14b #2676); an
 	// empty object binds none.
 	Responses rules.Responses `json:"responses"`
@@ -184,12 +184,12 @@ func ruleView(st rules.RuleState) RuleView {
 // ruleUpdateBody is the update body (v2.yaml SecuritySignalRuleUpdate): the
 // whole override; an absent or null value keeps the code default.
 type ruleUpdateBody struct {
-	Enabled       *bool       `json:"enabled"`
-	Threshold     *int        `json:"threshold"`
-	WindowSeconds *int64      `json:"window_seconds"`
-	MinConfidence *string     `json:"min_confidence"`
-	Params        *ruleParams `json:"params"`
-	NotifyRouteID *int64      `json:"notify_route_id"`
+	Enabled       *bool               `json:"enabled"`
+	Threshold     *int                `json:"threshold"`
+	WindowSeconds *int64              `json:"window_seconds"`
+	MinConfidence *string             `json:"min_confidence"`
+	Params        *ruleParams         `json:"params"`
+	NotifyRouteID *objectids.ObjectID `json:"notify_route_id"`
 	// Responses binds the responses a firing starts; absent or null binds
 	// none (every response but the notification is off by default).
 	Responses rules.Responses `json:"responses"`

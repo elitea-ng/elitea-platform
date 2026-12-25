@@ -221,7 +221,7 @@ func TestSuspendedOlderVersionIsRefusedAsTheNewestWouldBe(t *testing.T) {
 	if names := listToolNames(t, router, "/app/"+homeProject+"/mcp"); !contains(names, "Notes__latest") {
 		t.Fatalf("an unpublished tagged version is a tool as before: %v", names)
 	}
-	start := &fakeStart{err: fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: 6, Scope: safety.ScopeToolkitType, Key: "github"})}
+	start := &fakeStart{err: fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](6), Scope: safety.ScopeToolkitType, Key: "github"})}
 	for _, name := range []string{"Notes", "Notes__latest"} {
 		before := len(start.requests)
 		_, result := runOf(t, pool, "/app/"+homeProject+"/mcp", name, start)

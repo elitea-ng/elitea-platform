@@ -672,7 +672,7 @@ type RouterConfig struct {
 	// (safety.Gate.Notify). Agent lifecycle governance calls it after a
 	// recertification resumed a certification suspension. Nil: the
 	// gate's snapshot age applies.
-	SuspensionChanged func(id int64)
+	SuspensionChanged func(id objectids.ObjectID)
 	// CatalogueGoverned is the process's credential governance profile
 	// (ADR-0039): when governed, the connector catalogue (ADR-0044 decision
 	// 1, #1501) is approved_only whatever the platform section says.

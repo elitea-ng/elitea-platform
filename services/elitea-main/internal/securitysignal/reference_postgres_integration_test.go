@@ -30,10 +30,10 @@ func TestReferenceResolvesToTheSignalOrItsWindow(t *testing.T) {
 	first := equalInput(1)
 	first.NoticeReference = NewReference()
 	firstRow, firstOut := mustIngest(t, pool, ing, first)
-	if firstOut.Coalesced || firstRow.ID == 0 || firstOut.WindowID == 0 {
+	if firstOut.Coalesced || firstRow.ID == 0 || !firstOut.WindowID.Valid() {
 		t.Fatalf("the first signal: %+v", firstOut)
 	}
-	if ref, ok, err := ResolveReference(ctx, pool, first.NoticeReference); err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID != 0 {
+	if ref, ok, err := ResolveReference(ctx, pool, first.NoticeReference); err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID.Valid() {
 		t.Fatalf("the first signal's reference resolves to %+v (%v, %v), want signal %d", ref, ok, err, firstRow.ID)
 	}
 	// As a person pastes it from a ticket: upper case, surrounding space.

@@ -122,7 +122,7 @@ type RegistryRecord struct {
 	RecertifyBy        *time.Time              `json:"recertify_by"`
 	StateReason        string                  `json:"state_reason"`
 	StateChangedAt     time.Time               `json:"state_changed_at"`
-	SuspensionID       *int64                  `json:"suspension_id"`
+	SuspensionID       *objectids.ObjectID     `json:"suspension_id"`
 	UpdatedAt          time.Time               `json:"updated_at"`
 	// CircuitBreaker is the agent's circuit breaker override (ADR-0041
 	// decision 2); {} for none.
@@ -220,13 +220,6 @@ func optional[T interface{ Valid() bool }](value T) *T {
 	return &value
 }
 
-func positive(value int64) *int64 {
-	if value <= 0 {
-		return nil
-	}
-	return &value
-}
-
 // ownerChange reads an owner of a registry edit: an absent field keeps the
 // owner (nil), null clears it (the zero id), and a GUID sets it.
 type ownerChange struct{ change *objectids.UserID }
@@ -252,7 +245,7 @@ func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 		RiskTier: string(r.Tier), IntendedUse: r.IntendedUse, OutOfScopeUse: r.OutOfScopeUse, DataClasses: classes,
 		CertificationState: string(r.State), CertifiedReleaseID: optional(r.CertifiedReleaseID),
 		CertifiedAt: r.CertifiedAt, RecertifyBy: r.RecertifyBy, StateReason: r.StateReason,
-		StateChangedAt: r.StateChangedAt, SuspensionID: positive(r.SuspensionID), UpdatedAt: r.UpdatedAt,
+		StateChangedAt: r.StateChangedAt, SuspensionID: optional(r.SuspensionID), UpdatedAt: r.UpdatedAt,
 		CircuitBreaker: breakerOverride(r.CircuitBreaker),
 	}
 }
@@ -486,11 +479,11 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 		}
 		return value.String()
 	}
-	id := func(value int64) string {
-		if value <= 0 {
+	id := func(value objectids.ObjectID) string {
+		if !value.Valid() {
 			return ""
 		}
-		return strconv.FormatInt(value, 10)
+		return value.String()
 	}
 	owner := func(value objectids.UserID) string {
 		if !value.Valid() {

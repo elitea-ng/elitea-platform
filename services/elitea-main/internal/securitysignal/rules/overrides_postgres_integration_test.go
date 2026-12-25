@@ -159,7 +159,7 @@ func TestTheMigrationCreatesTheRulesTableAndAnOverrideTunesTheEvaluator(t *testi
 	if _, err := f.manager.Update(context.Background(), "derived.not_registered", rules.OverrideInput{Enabled: true}, ruleAuthor); !errors.Is(err, rules.ErrUnknownRule) {
 		t.Fatalf("unknown rule: %v", err)
 	}
-	if _, err := f.manager.Update(context.Background(), fixtureRunBurst, rules.OverrideInput{Enabled: true, NotifyRouteID: ptrTo(int64(987654))}, ruleAuthor); !errors.Is(err, rules.ErrNotifyRoute) {
+	if _, err := f.manager.Update(context.Background(), fixtureRunBurst, rules.OverrideInput{Enabled: true, NotifyRouteID: ptrTo(objectids.V4FromTestNumber[objectids.ObjectID](987654))}, ruleAuthor); !errors.Is(err, rules.ErrNotifyRoute) {
 		t.Fatalf("a route that does not exist: %v", err)
 	}
 	if n := configChangedEvents(t, f.pool, rules.ActionRuleUpdated); n != 1 {

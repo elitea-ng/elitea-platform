@@ -144,7 +144,7 @@ func TestUpdateRouteKeepsTheDefaultRouteDelivering(t *testing.T) {
 		t.Fatalf("UpdateRoute of the cap = %+v (err %v)", updated, err)
 	}
 	missing := def
-	missing.ID, missing.Enabled = 999999, false
+	missing.ID, missing.Enabled = objectids.V4FromTestNumber[objectids.ObjectID](999999), false
 	if _, err := store.UpdateRoute(ctx, missing); !errors.Is(err, notify.ErrRouteNotFound) {
 		t.Fatalf("UpdateRoute of a missing route = %v, want ErrRouteNotFound", err)
 	}
@@ -430,7 +430,7 @@ func TestRemoveUsersLeavesNoRouteNamingThePerson(t *testing.T) {
 	store := notify.NewStore(pool)
 	gone := createUser(t, pool, "route-gone@autotest.local", false)
 	kept := createUser(t, pool, "route-kept@autotest.local", false)
-	var routeIDs []int64
+	var routeIDs []objectids.ObjectID
 	for i, users := range [][]objectids.UserID{{gone, kept}, {kept, gone}, {gone}} {
 		r, err := store.CreateRoute(ctx, notify.Route{
 			Name: fmt.Sprintf("named %d", i), Enabled: true,
@@ -473,7 +473,7 @@ VALUES ($1, $2, date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_routes WHERE $1 = ANY(recipient_user_ids)`, gone); n != 0 {
 		t.Fatalf("%d route(s) still name the deleted user", n)
 	}
-	want := map[int64][]objectids.UserID{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
+	want := map[objectids.ObjectID][]objectids.UserID{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
 	for id, users := range want {
 		r, err := store.GetRoute(ctx, id)
 		if err != nil {

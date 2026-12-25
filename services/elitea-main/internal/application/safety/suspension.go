@@ -183,7 +183,7 @@ func (t Target) Key() string {
 
 // Suspension is one row of elitea_runtime.execution_suspensions.
 type Suspension struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Target         Target
 	Reason         string
 	ActorID        objectids.UserID
@@ -254,7 +254,7 @@ var ErrStateUnavailable = errors.New("suspension state unavailable")
 // SuspendedError is the typed refusal of a covered run. It names the scope
 // and the key, never the reason text (an operator's note, not for callers).
 type SuspendedError struct {
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	Scope        Scope
 	ProjectID    objectids.ProjectID
 	Key          string

@@ -397,7 +397,7 @@ func notifyWebhookSuspended(
 		return err
 	}
 	if _, err := savepoint.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, $1::uuid, recipient.user_id, $2::jsonb, $3, now(), now()
   FROM (
         SELECT project.owner_id AS user_id FROM centry.project AS project WHERE project.id = $1::uuid

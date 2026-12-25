@@ -360,7 +360,7 @@ func TestADigestIsNotSentForAChangedRouteOrAFormerRecipient(t *testing.T) {
 		t.Fatalf("the kept recipient got %d digests, want 1 (the enabled route's)", n)
 	}
 	for _, tc := range []struct {
-		route  int64
+		route  objectids.ObjectID
 		user   objectids.UserID
 		reason string
 	}{{stays.ID, dropped, notify.SuppressedNotRecipient}, {goes.ID, kept, notify.SuppressedRouteChanged}} {

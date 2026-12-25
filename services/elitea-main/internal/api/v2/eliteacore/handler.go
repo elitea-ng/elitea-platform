@@ -1221,27 +1221,27 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.pool.Query(ctx, `
-		SELECT id, uuid, is_seen, meta, event_type, created_at
+		SELECT id, is_seen, meta, event_type, created_at
 		FROM centry.notifications
 		WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2
-		ORDER BY created_at DESC, id DESC
+		ORDER BY created_at DESC, seq DESC
 		LIMIT 50`, project, user.ID)
 
 	items := make([]map[string]any, 0)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var id int
-			var uuid, eventType string
+			var id objectids.NotificationID
+			var eventType string
 			var isSeen bool
 			var meta []byte
 			// timestamptz since shared 0316: written in UTC, as before.
 			var createdAt time.Time
-			if rows.Scan(&id, &uuid, &isSeen, &meta, &eventType, &createdAt) == nil {
+			if rows.Scan(&id, &isSeen, &meta, &eventType, &createdAt) == nil {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "uuid": uuid, "is_seen": isSeen,
+					"id": id, "uuid": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
@@ -5318,7 +5318,10 @@ func (h *Handler) ExportConverter(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	notificationID := chi.URLParam(r, "notificationID")
+	// An id that is not a GUID is the zero id: it matches no notification, like a
+	// GUID nobody has.
+	single := chi.URLParam(r, "notificationID") != ""
+	notificationID, _ := objectids.Param[objectids.NotificationID](chi.URLParam(r, "notificationID"))
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
@@ -5332,13 +5335,13 @@ func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	project, known := objectids.Param[objectids.ProjectID](projectID)
 	switch r.Method {
 	case http.MethodPut:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
 		}
 	case http.MethodDelete:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
