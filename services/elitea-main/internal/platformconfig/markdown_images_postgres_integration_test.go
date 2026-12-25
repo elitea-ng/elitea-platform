@@ -156,7 +156,7 @@ func TestMarkdownImagesDefaultIsWrittenOnAFreshInstallOnly(t *testing.T) {
 		{"a real user", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, nil},
 		{"an existing row", `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('markdown_images', 'mode', '"open"'::jsonb, now() AT TIME ZONE 'UTC')`,
 			[]string{`mode="open"`}},
-		{"the bootstrap account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = '00000000-0000-0000-0000-000000000001'`, nil},
+		{"the bootstrap account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE email = 'dev@elitea.ai'`, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

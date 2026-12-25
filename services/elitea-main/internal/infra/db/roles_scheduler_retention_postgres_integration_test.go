@@ -295,7 +295,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 		if _, err := audit.ErasePerson(ctx, tx, userID, email); err != nil {
 			return err
 		}
-		var back int64
+		var back objectids.UserID
 		return tx.QueryRow(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) RETURNING id`,
 			userID, email).Scan(&back)
 	})
@@ -306,8 +306,8 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	if stored == nil || *stored != email {
 		t.Fatalf("after the refused delete-erase-insert the email is %v; want it kept", stored)
 	}
-	requireRefused(t, ctx, d.app, "DELETE FROM elitea_runtime.audit_deleted_accounts")
-	requireRefused(t, ctx, d.app, "INSERT INTO elitea_runtime.audit_deleted_accounts (user_id) VALUES ('00000000-0000-0000-0000-000000424242')")
+	requireRefused(t, ctx, d.app, "DELETE FROM elitea_runtime.audit_deleted_account_guids")
+	requireRefused(t, ctx, d.app, "INSERT INTO elitea_runtime.audit_deleted_account_guids (user_guid) VALUES ('00000000-0000-0000-0000-000000424242')")
 
 	if err := erase(true, func(tx audit.ErasureDB) error {
 		_, err := audit.ErasePerson(ctx, tx, userID, email)
@@ -325,6 +325,10 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	// account.
 	_, err = d.app.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'x@example.test', 'x')`, userID)
 	requireSQLState(t, "an insert with the deleted id", err, insufficientPrivilege)
-	_, err = d.app.Exec(ctx, `UPDATE public.auth_core__user SET id = $1 WHERE id = '00000000-0000-0000-0000-000000000001'`, userID)
+	var other objectids.UserID
+	if err := d.app.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('other@example.test', 'other') RETURNING id`).Scan(&other); err != nil {
+		t.Fatalf("create another account: %v", err)
+	}
+	_, err = d.app.Exec(ctx, `UPDATE public.auth_core__user SET id = $1 WHERE id = $2`, userID, other)
 	requireSQLState(t, "a renumbering to the deleted id", err, insufficientPrivilege)
 }
