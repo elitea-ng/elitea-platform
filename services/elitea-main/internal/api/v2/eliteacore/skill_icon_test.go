@@ -240,7 +240,7 @@ func TestSkillIconListingIsScopedToSkillIconsAndToTheProject(t *testing.T) {
 	h.UploadIcon(agentRec, iconUploadRequest(t, iconProjectID, "agent.png", []byte("b")))
 	assertStatus(t, agentRec, http.StatusOK)
 	// A skill icon in a DIFFERENT project must not appear either.
-	uploadOneSkillIcon(t, h, "8", "other.png", pngBytes("c"))
+	uploadOneSkillIcon(t, h, "00000000-0000-0000-0000-000000000008", "other.png", pngBytes("c"))
 
 	listRec := httptest.NewRecorder()
 	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
