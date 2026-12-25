@@ -141,7 +141,7 @@ describe('the notification routes editor', () => {
     expect(within(dialog).queryByTestId('security-route-weakening')).toBeNull();
     fireEvent.click(confirmOf(dialog, 'Save route'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'PUT', path: '/admin/security_signal_routes/1' });
+    expect(sent[0]).toMatchObject({ method: 'PUT', path: `/admin/security_signal_routes/${DEFAULT.id}` });
     expect(sent[0]!.body).toMatchObject({ min_severity: 'medium', channels: ['bell', 'email', 'web_push'] });
   }, testTimeout(30_000));
 

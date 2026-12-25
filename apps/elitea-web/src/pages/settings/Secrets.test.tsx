@@ -360,7 +360,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     );
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('This link is for project 00000009-0000-4000-8001-000000000000, but Acme is selected.');
+    expect(alert).toHaveTextContent('This link is for project 00000009…, but Acme is selected.');
     expect(within(alert).queryByRole('button', { name: /Switch to/ })).not.toBeInTheDocument();
     fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss link' }));
 

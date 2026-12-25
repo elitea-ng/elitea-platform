@@ -94,7 +94,7 @@ describe('deduplicateVersionByAuthor', () => {
       { author: { name: 'Alice', avatar: 'a.png', id: '00000001-0000-4000-8001-000000000000' } },
       { author: { name: 'Bob', avatar: 'b.png', id: '00000002-0000-4000-8001-000000000000' } },
     ];
-    expect(deduplicateVersionByAuthor(versions)).toEqual(['Alice|a.png|1', 'Bob|b.png|2']);
+    expect(deduplicateVersionByAuthor(versions)).toEqual(['Alice|a.png|00000001-0000-4000-8001-000000000000', 'Bob|b.png|00000002-0000-4000-8001-000000000000']);
   });
 
   it('defaults missing author fields to empty string segments', () => {

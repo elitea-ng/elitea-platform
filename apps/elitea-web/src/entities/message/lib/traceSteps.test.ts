@@ -133,10 +133,10 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     expect(merged?.thinkingSteps.map((s) => s.trace_step_id)).toEqual(['00000013-0000-4000-8001-000000000000', '00000099-0000-4000-8001-000000000000']);
 
     const message = normaliseAssistantMessage(group({}), [], undefined, merged);
-    const erroredTool = (message.toolActions ?? []).find((action) => action.traceStepId === 12);
+    const erroredTool = (message.toolActions ?? []).find((action) => action.traceStepId === '00000012-0000-4000-8001-000000000000');
     expect(erroredTool?.status).toBe('error');
     expect(erroredTool?.isError).toBe(true);
-    const coordStep = (message.toolActions ?? []).find((action) => action.traceStepId === 99);
+    const coordStep = (message.toolActions ?? []).find((action) => action.traceStepId === '00000099-0000-4000-8001-000000000000');
     expect(coordStep?.parent_agent_name).toBeNull();
     expect(coordStep?.toolMeta).toMatchObject({ ls_model_name: 'gpt-5.6-luna' });
   });

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { guid } from '@/test/guid';
 import { addressedTo } from '@elitea/client-core/conversation';
 import { ChatSendRequest } from '@/shared/api/generated/model/chatSendRequest.zod';
 
@@ -32,7 +33,7 @@ describe('addressed_to on the start body', () => {
     const text = '@Mira and #CI Doctor, please check the release';
     const payload = buildDefaultMessagePayload({ question: text, questionId: 'q-1', participant: undefined, addressedTo: addressedTo(text, chosen) });
     const body = buildStartBody({ ...base, payload });
-    expect(body?.['addressed_to']).toEqual([12, 13]);
+    expect(body?.['addressed_to']).toEqual(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']);
   });
 
   it('leaves the field out when the message addresses no one', () => {
@@ -50,8 +51,8 @@ describe('addressed_to on the start body', () => {
   });
 
   it('drops ids that cannot name a participant, keeps each once and caps at 16', () => {
-    expect(addressedIdsOf([12, '00000013-0000-4000-8001-000000000000', 12, 0, -1, 'x', 1.5])).toEqual([12, 13]);
-    expect(addressedIdsOf(Array.from({ length: 20 }, (_, i) => i + 1))).toHaveLength(16);
+    expect(addressedIdsOf(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', 12, '13', 0, -1, 'x', 1.5])).toEqual(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']);
+    expect(addressedIdsOf(Array.from({ length: 20 }, (_, i) => guid(i + 1)))).toHaveLength(16);
     expect(addressedField({ addressedTo: [] })).toEqual({});
     expect(addressedField({})).toEqual({});
   });

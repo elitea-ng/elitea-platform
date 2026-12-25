@@ -96,8 +96,8 @@ describe('queuedSend', () => {
   it('addresses the one agent of a mixed conversation by name (3 people and "Clarifier")', async () => {
     const { renderHook } = await import('@testing-library/react');
     const { useChatBoxMentions } = await import('./useChatBoxMentions');
-    const sent: { addressedTo?: number[] }[] = [];
-    const sendQuestion = (params: { addressedTo?: number[] }) => { sent.push(params); return Promise.resolve({ success: true }); };
+    const sent: { addressedTo?: string[] }[] = [];
+    const sendQuestion = (params: { addressedTo?: string[] }) => { sent.push(params); return Promise.resolve({ success: true }); };
     const state = { onInputChange: () => undefined, combinedHighlightRanges: [], skill: {}, keyDown: {} } as never;
     const mixed = [
       { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' }, { id: '00000002-0000-4000-8001-000000000000', entity_name: 'user' }, { id: '00000003-0000-4000-8001-000000000000', entity_name: 'user' },
@@ -106,6 +106,6 @@ describe('queuedSend', () => {
     const { result } = renderHook(() => useChatBoxMentions({ state, onChangeParticipant: undefined, participants: mixed, sendQuestion: sendQuestion as never }));
     await result.current.queuedSend({ question: '@Clarifier @Aksana check this', attachments: [] });
     await result.current.queuedSend({ question: '@Aksana check this', attachments: [] });
-    expect(sent.map((s) => s.addressedTo)).toEqual([[12], []]);
+    expect(sent.map((s) => s.addressedTo)).toEqual([['00000012-0000-4000-8001-000000000000'], []]);
   });
 });

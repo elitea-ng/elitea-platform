@@ -98,7 +98,7 @@ describe('ReclaimRequestToast', () => {
     expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(useTakeBackRequests.getState().requested).toBe('00000077-0000-4000-8001-000000000000');
     // The notification is read, so it does not come back.
-    await waitFor(() => expect(served.read).toEqual(['5']));
+    await waitFor(() => expect(served.read).toEqual(['00000005-0000-4000-8001-000000000000']));
     await waitFor(() => expect(screen.queryByTestId('reclaim-request-toast')).toBeNull());
   });
 
@@ -120,7 +120,7 @@ describe('ReclaimRequestToast', () => {
     await waitFor(() => expect(screen.queryByTestId('reclaim-request-toast')).toBeNull());
     expect(run).not.toHaveBeenCalled();
     expect(useTakeBackRequests.getState().requested).toBeNull();
-    await waitFor(() => expect(served.read).toEqual(['5']));
+    await waitFor(() => expect(served.read).toEqual(['00000005-0000-4000-8001-000000000000']));
   });
 
   it('shows nothing for a thread this computer does not hold', async () => {

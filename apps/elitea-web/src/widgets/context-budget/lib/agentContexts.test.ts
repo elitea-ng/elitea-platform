@@ -23,7 +23,7 @@ describe('readAgentContexts', () => {
         { participant_id: '00000005-0000-4000-8001-000000000000', current_tokens: 300, max_tokens: 200 },
       ],
     });
-    expect([...meters.keys()]).toEqual([5]);
+    expect([...meters.keys()]).toEqual(['00000005-0000-4000-8001-000000000000']);
     expect(meters.get('00000005-0000-4000-8001-000000000000')?.percentage).toBe(100);
     expect(readAgentContexts({}).size).toBe(0);
     expect(readAgentContexts(undefined).size).toBe(0);

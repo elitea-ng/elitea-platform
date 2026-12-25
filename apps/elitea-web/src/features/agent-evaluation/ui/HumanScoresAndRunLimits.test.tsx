@@ -387,7 +387,7 @@ describe('run limits', () => {
     await waitFor(() => expect(screen.queryByTestId('run-suite-select')).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByTestId('run-start'));
-    await waitFor(() => expect(sent['dataset_id']).toBe('5'));
+    await waitFor(() => expect(sent['dataset_id']).toBe('00000005-0000-4000-8001-000000000000'));
     expect(sent).not.toHaveProperty('suite_id');
   });
 

@@ -142,7 +142,7 @@ describe('HttpActionsContent — manage', () => {
     fireEvent.mouseDown(within(dialog).getByLabelText('Method'));
     fireEvent.click(await screen.findByRole('option', { name: 'POST' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Credential'));
-    fireEvent.click(await screen.findByRole('option', { name: 'CRM key (00000007…)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CRM key' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Replay'));
     fireEvent.click(await screen.findByRole('option', { name: 'Idempotency key' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));

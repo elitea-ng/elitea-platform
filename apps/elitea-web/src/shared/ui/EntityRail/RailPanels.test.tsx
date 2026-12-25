@@ -171,7 +171,7 @@ describe('RailTagsPanelView', () => {
         isError={false}
       />,
     );
-    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('00000001-0000-4000-8001-000000000000');
+    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('1');
 
     // The loading state holds ten skeleton chips, so it keeps the slack: the
     // card must not move once while tags load and again when they arrive.
@@ -185,7 +185,7 @@ describe('RailTagsPanelView', () => {
         isError={false}
       />,
     );
-    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('00000001-0000-4000-8001-000000000000');
+    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('1');
   });
 });
 

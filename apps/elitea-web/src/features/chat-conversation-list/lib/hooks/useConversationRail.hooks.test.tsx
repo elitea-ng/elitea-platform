@@ -120,7 +120,7 @@ describe('useConversationRail', () => {
 
     act(() => result.current.loadMoreInGroup('Today'));
     await waitFor(() => expect(result.current.dateGroups[0]?.conversations.map((c) => c.id)).toEqual(['00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']));
-    expect(pageReads.map((url) => url.searchParams.get('offset'))).toEqual(['00000002-0000-4000-8001-000000000000', '0']);
+    expect(pageReads.map((url) => url.searchParams.get('offset'))).toEqual(['2', '0']);
     expect(result.current.hasMore(result.current.dateGroups[0]!)).toBe(false);
   });
 

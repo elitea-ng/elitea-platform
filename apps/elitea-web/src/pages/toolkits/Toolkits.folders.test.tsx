@@ -79,7 +79,7 @@ describe('Toolkits with a folder open', () => {
     const { router } = renderAt('/toolkits/all?entity_folder=00000001-0000-4000-8001-000000000000', <Toolkits />);
     await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(1));
     expect(screen.getByText('Alpha')).toBeInTheDocument();
-    await router.navigate({ to: '/toolkits/$tab', params: { tab: 'all' }, search: { entity_folder: '2' } as never });
+    await router.navigate({ to: '/toolkits/$tab', params: { tab: 'all' }, search: { entity_folder: '00000002-0000-4000-8001-000000000000' } as never });
     expect(await screen.findByTestId('toolkits-empty-folder')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /create/i })).not.toBeInTheDocument();
   });

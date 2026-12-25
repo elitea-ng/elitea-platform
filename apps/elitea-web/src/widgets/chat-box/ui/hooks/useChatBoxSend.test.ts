@@ -274,9 +274,9 @@ describe('buildStartBody', () => {
     expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: undefined })).toBeUndefined();
   });
 
-  it('keeps the llm_settings object and the 0 default for an ad-hoc turn', () => {
+  it('keeps the llm_settings object and names no participant for an ad-hoc turn', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined });
-    expect(body?.['participant_id']).toBe(0);
+    expect(Object.hasOwn(body ?? {}, 'participant_id')).toBe(false);
     expect(body?.['llm_settings']).toEqual({ temperature: 0.7, model_name: 'gpt-4o', stream: true });
     expect(Object.hasOwn(body ?? {}, 'orchestrator')).toBe(false);
   });
@@ -378,7 +378,6 @@ describe('buildRegenerateBody', () => {
 
     expect(body).toMatchObject({
       project_id: '00000001-0000-4000-8001-000000000000',
-      participant_id: 0,
       conversation_uuid: commonRegeneration.conversationUuid,
       question_id: commonRegeneration.questionId,
       message_id: commonRegeneration.responseMessageId,
@@ -391,6 +390,7 @@ describe('buildRegenerateBody', () => {
         llm_settings: { temperature: 0.4, model_name: 'gpt-4o', stream: true },
       },
     });
+    expect(Object.hasOwn(body ?? {}, 'participant_id')).toBe(false);
     expect(body?.['regeneration_id']).toEqual(expect.any(String));
   });
 

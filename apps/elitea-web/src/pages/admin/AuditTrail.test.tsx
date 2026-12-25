@@ -219,7 +219,7 @@ describe('Admin › Audit Trail', () => {
     // ADR-0058 E11.1a: the server resolves the email from the account when it
     // reads the row, so a user id with no email is a deleted account. It must
     // not render as the blank of a row that names nobody. The contract example
-    // carries one such row (user 31); a row that names nobody is the first
+    // carries one such row (user …0031); a row that names nobody is the first
     // example row with its user removed.
     server.use(
       getListAuditSpansMockHandler(({ request }) => {
@@ -234,7 +234,7 @@ describe('Admin › Audit Trail', () => {
     await switchToSpans(user);
 
     const table = screen.getByRole('table', { name: 'Audit events' });
-    expect(within(table).getByText('Deleted user (ID: 31)')).toBeInTheDocument();
+    expect(within(table).getByText('Deleted user (ID: 00000000…)')).toBeInTheDocument();
     // A span with no user id at all is a dash, not a deleted user and not the
     // email the example row carried.
     const rows = screen.getAllByTestId('audit-span-row');
@@ -246,7 +246,7 @@ describe('Admin › Audit Trail', () => {
   it('renders a trace whose account no longer exists as a deleted user with the id', async () => {
     renderAdminRoute(<AdminAuditTrail />);
 
-    expect(await screen.findByText('Deleted user (ID: 31)')).toBeInTheDocument();
+    expect(await screen.findByText('Deleted user (ID: 00000000…)')).toBeInTheDocument();
   });
 
   it('expands a trace by fetching only that trace’s spans', async () => {

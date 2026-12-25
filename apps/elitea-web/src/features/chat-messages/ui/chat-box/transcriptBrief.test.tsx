@@ -376,8 +376,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       </TraceStepDetailContext>,
     );
     await within(emptyAnalystView.container).findByText('reverse');
-    expect(loader).toHaveBeenCalledWith(204, 80);
-    expect(loader).not.toHaveBeenCalledWith(205, 80);
+    expect(loader).toHaveBeenCalledWith('00000204-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
+    expect(loader).not.toHaveBeenCalledWith('00000205-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
     expect(within(emptyAnalystView.container).queryByTestId('chat-transcript-task-brief-toggle')).toBeNull();
     emptyAnalystView.unmount();
 

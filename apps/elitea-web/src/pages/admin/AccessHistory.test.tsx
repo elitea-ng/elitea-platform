@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { shortId } from '@/shared/ui/IdText';
 import {
   getListAdministrationRoleHistoryResponseMock,
   getListAdministrationRoleHoldersMockHandler,
@@ -142,7 +143,7 @@ describe('Access history', () => {
       const removal = row(GRANT_ROW);
       expect(removal).toHaveTextContent('Removed the role llm_manager');
       // A deleted account keeps its id.
-      expect(removal).toHaveTextContent('User #11');
+      expect(removal).toHaveTextContent(`User #${shortId('00000000-0000-4000-8000-001000000011')}`);
       expect(removal).toHaveTextContent('Migration');
     },
     testTimeout(20_000),

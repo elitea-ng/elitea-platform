@@ -266,7 +266,7 @@ describe("editor Test receipt History", () => {
         },
       ),
       http.get(
-        `/api/v2/elitea_core/message_trace/prompt_lib/${PROJECT}/1`,
+        `/api/v2/elitea_core/message_trace/prompt_lib/${PROJECT}/${cid(1)}`,
         ({ request }) => {
           reads.push(new URL(request.url));
           return HttpResponse.json({
@@ -287,7 +287,7 @@ describe("editor Test receipt History", () => {
     expect(screen.queryByText("other-run-tool")).not.toBeInTheDocument();
     expect(reads).toHaveLength(2);
     for (const url of reads) {
-      expect(url.searchParams.get("message_group_id")).toBe("100");
+      expect(url.searchParams.get("message_group_id")).toBe(guid(100));
       expect(url.searchParams.get("execution_id")).toBe(completed.execution_id);
       expect(url.searchParams.get("execution_generation")).toBe(
         completed.execution_generation,

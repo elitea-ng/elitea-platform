@@ -86,7 +86,7 @@ describe('useDesktopNotifications', () => {
     const { hook, notices, arrive } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
     await arrive(row('00000002-0000-4000-8001-000000000000', 'Nightly report is ready'));
-    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Agent run finished', body: 'Nightly report is ready', about: { id: '2', eventType: 'agent_run_finished' } }]));
+    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Agent run finished', body: 'Nightly report is ready', about: { id: '00000002-0000-4000-8001-000000000000', eventType: 'agent_run_finished' } }]));
     expect(notices.unread).toBe(2);
   });
 

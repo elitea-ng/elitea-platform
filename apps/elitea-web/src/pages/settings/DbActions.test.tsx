@@ -155,7 +155,7 @@ describe('DbActionsContent — manage', () => {
 
     setText(dialog, 'db-action-rule-form-name', 'warehouse_pg.orders');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG (00000009…)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG' }));
     setText(dialog, 'db-action-rule-form-database-name', 'analytics');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
@@ -182,7 +182,7 @@ describe('DbActionsContent — manage', () => {
     const dialog = await openCreateDialog();
     setText(dialog, 'db-action-rule-form-name', 'warehouse_mysql.merge');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse MySQL (00000010…)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse MySQL' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Dialect'));
     fireEvent.click(await screen.findByRole('option', { name: 'MySQL' }));
     setText(dialog, 'db-action-rule-form-database-name', 'etl_prod');
@@ -265,7 +265,7 @@ describe('DbActionsContent — manage', () => {
     const dialog = await openCreateDialog();
     setText(dialog, 'db-action-rule-form-name', 'warehouse_pg.private');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG (00000009…)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG' }));
     setText(dialog, 'db-action-rule-form-database-name', 'analytics');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 

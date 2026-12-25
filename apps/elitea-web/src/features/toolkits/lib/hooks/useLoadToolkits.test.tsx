@@ -112,7 +112,7 @@ describe('useLoadToolkits', () => {
     await waitFor(() => expect(box.current?.isToolkitsFetching).toBe(false));
     expect(box.current?.tagList).toEqual([
       { id: 'local', name: 'Local', data: { type: 'local' } },
-      { id: 'remote', name: 'Remote', data: { type: 'mcp' } },
+      { id: 'mcp', name: 'Remote', data: { type: 'mcp' } },
     ]);
   });
 

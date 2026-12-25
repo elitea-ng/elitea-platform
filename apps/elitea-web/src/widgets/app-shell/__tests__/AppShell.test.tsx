@@ -37,7 +37,7 @@ function authorHandler(personalProjectId = '00000099-0000-4000-8001-000000000000
 /** One `ProjectWithGroups` row: the eight keys `internal/api/v2/projects/handler.go` marshals. */
 function projectRow(id: string, name: string) {
   return {
-    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
+    id,
     name,
     owner_id: '00000001-0000-4000-8001-000000000000',
     plugins: [],

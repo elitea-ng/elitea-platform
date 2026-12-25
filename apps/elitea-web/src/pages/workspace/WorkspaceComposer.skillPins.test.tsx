@@ -108,11 +108,11 @@ describe('the "/" menu on a local thread', () => {
     await mount(ipc);
     const user = userEvent.setup();
     await user.type(screen.getByRole('textbox'), '/');
-    expect(await screen.findByText('Skill 00000099-0000-4000-8001-000000000000 is not available')).toBeInTheDocument();
+    expect(await screen.findByText('Skill 00000099… is not available')).toBeInTheDocument();
     // The one Unpin is the stale row's.
     await user.click(await screen.findByRole('button', { name: 'Unpin' }));
     await waitFor(() => expect(ipc.calls.pins.at(-1)).toEqual({ workspaceId: 'w1', conversationId: '00000042-0000-4000-8001-000000000000', skillId: '00000099-0000-4000-8001-000000000000', pinned: false }));
-    await waitFor(() => expect(screen.queryByText('Skill 00000099-0000-4000-8001-000000000000 is not available')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Skill 00000099… is not available')).toBeNull());
   });
 
   it('says so when the thread\u2019s pins cannot be read', async () => {

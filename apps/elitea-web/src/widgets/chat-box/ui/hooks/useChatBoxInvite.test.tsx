@@ -248,7 +248,7 @@ describe('useChatBoxInvite', () => {
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
     // Reopened: Ada unchecked.
     act(() => result.current.picker.onAddUsers([PICKED[1] as { id: string }]));
-    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/00000055-0000-4000-8001-000000000000/100']));
+    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/00000055-0000-4000-8001-000000000000/00000100-0000-4000-8001-000000000000']));
     await waitFor(() => expect(selectedIds(result)).toEqual(['u-3']));
     expect(result.current.picker.error).toBeUndefined();
   });

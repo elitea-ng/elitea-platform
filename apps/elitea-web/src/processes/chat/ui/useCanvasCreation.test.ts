@@ -45,7 +45,7 @@ describe('findSelectedItem', () => {
     expect(findSelectedItem(group, 'same words', '00000003-0000-4000-8001-000000000000')?.id).toBe('00000003-0000-4000-8001-000000000000');
     // …and an id that no longer names one of them does not veto the match: an
     // earlier create rewrites the very item a transcript row was rendered from.
-    expect(findSelectedItem(group, 'same words', '00000099-0000-4000-8001-000000000000')?.id).toBe(1);
+    expect(findSelectedItem(group, 'same words', '00000099-0000-4000-8001-000000000000')?.id).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('ignores a canvas item, which the create route cannot split', () => {
