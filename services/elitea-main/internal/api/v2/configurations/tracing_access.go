@@ -10,6 +10,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -63,8 +64,9 @@ func (checker postgresTracingAccessChecker) CanManageTracing(
 	return checker.queries.CanManageCurrentTracingConfiguration(
 		ctx,
 		sqlcgen.CanManageCurrentTracingConfigurationParams{
-			ProjectID: projectID,
-			UserID:    &userID,
+			ProjectID:   projectID,
+			UserID:      &userID,
+			ProjectName: personalproject.Name(userID),
 		},
 	)
 }
