@@ -1,0 +1,4 @@
+./internal/api/v2/configurations
+./internal/api/v2/dbactions
+./internal/api/v2/httpactions
+./internal/api/v2/social
