@@ -1,0 +1,12 @@
+./internal/application/identity
+./internal/application/indexing
+./internal/application/indexregistry
+./internal/application/indexschedule
+./internal/application/inventoryrefresh
+./internal/application/notifications
+./internal/application/patexpiry
+./internal/application/runbrief
+./internal/application/runevidence
+./internal/application/runmandate
+./internal/application/safety
+./internal/application/social
