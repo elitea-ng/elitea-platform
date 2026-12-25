@@ -49,3 +49,5 @@
 4637 apps/elitea-web/src/pages/admin/agentGovernanceModel.ts  # #4665 (ADR-0068, the switch to GUIDs) on purpose: an object id is its GUID text on the wire, so the conversion to a number has no use
 4641 services/elitea-inventory-engine/src/ingest/mod.rs  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4641 needed there has no use
 4635 services/elitea-scheduler/internal/budgetwriteback/store.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4635 needed there has no use
+4665 apps/elitea-mobile/src/sync/engine.ts  # #4697 (ADR-0068 Amendment 3) on purpose: every synced object has a GUID now, so the type parameter for lists that kept number ids has no use
+4665 services/elitea-main/internal/infra/db/repos/tenant_schema.go  # #4697 (ADR-0068 Amendment 3) on purpose: messages, folders and tags have GUIDs now, so the two checks for number ids have no use
