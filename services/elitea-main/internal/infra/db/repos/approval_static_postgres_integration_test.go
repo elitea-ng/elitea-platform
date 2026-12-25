@@ -65,7 +65,7 @@ WHERE id = $1`, groupID, executionID, proof); err != nil {
 		h.t.Fatal(err)
 	}
 	if outcome == rootPauseFailed {
-		if err := finalizeStaticApprovalFailure(h.t.Context(), executor, groupID); err != nil {
+		if err := finalizeStaticApprovalFailure(h.t.Context(), executor, groupID, approvalFailedMessage); err != nil {
 			h.t.Fatal(err)
 		}
 	}

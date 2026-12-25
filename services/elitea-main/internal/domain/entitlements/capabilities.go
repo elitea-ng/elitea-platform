@@ -148,9 +148,12 @@ var Capabilities = map[string][]Capability{
 	"models.applications.application_relation.patch": {ConfigureAgents},
 	"models.applications.versions.create":            {ConfigureAgents},
 	"models.applications.version.update":             {ConfigureAgents},
-	"models.applications.version.delete":             {ConfigureAgents},
-	"models.applications.export_import.import":       {ConfigureAgents},
-	"models.applications.fork.post":                  {ConfigureAgents},
+	// Seeing and managing every webhook of a project, which includes changing the
+	// owner whose authority a webhook runs with (ADR-0069 decision 12).
+	"models.applications.webhooks.manage":      {ConfigureAgents},
+	"models.applications.version.delete":       {ConfigureAgents},
+	"models.applications.export_import.import": {ConfigureAgents},
+	"models.applications.fork.post":            {ConfigureAgents},
 	// Agent memory (ADR-0050 decision 1b, shared 0229): what an agent
 	// remembers shapes what it does, so editing, approving or deleting it is
 	// configuring the agent.
