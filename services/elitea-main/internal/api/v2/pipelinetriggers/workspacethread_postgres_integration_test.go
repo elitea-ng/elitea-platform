@@ -309,7 +309,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	}
 	// The run's approval snapshot goes with the start, for the admission
 	// to write behind the CLOUD_IDLE fence: the schedule's own action.
-	if run := turn.Run; run == nil || run.ScheduleID == 0 || run.TriggerID != 0 || run.Policy == nil ||
+	if run := turn.Run; run == nil || run.ScheduleID.IsZero() || run.TriggerID.Valid() || run.Policy == nil ||
 		run.Policy.OnApprovalRequired != "skip" || run.Policy.OwnerUserID != ownerUserID ||
 		run.Policy.VersionID != versionID {
 		t.Fatalf("run = %+v", turn.Run)
@@ -423,7 +423,7 @@ func TestAThreadTriggerStartsATurnAndAnswers409WhenBusy(t *testing.T) {
 	turn := threads.turns[0]
 	if turn.Prompt != "Triage the alert.\n\ndisk full on db-2" || turn.TriggerOrigin != executiondomain.TriggerOriginWebhook ||
 		turn.ActorUserID != ownerUserID || turn.Grant == nil || !turn.Grant.GoalCheck ||
-		turn.Run == nil || turn.Run.TriggerID == 0 || turn.Run.ScheduleID != 0 {
+		turn.Run == nil || turn.Run.TriggerID.IsZero() || turn.Run.ScheduleID.Valid() {
 		t.Fatalf("turn = %+v", turn)
 	}
 	if h.start.count() != 0 {
@@ -488,7 +488,7 @@ func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID int
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
-       jsonb_build_object('trigger_id', $2::bigint), now() AT TIME ZONE 'UTC'
+       jsonb_build_object('trigger_id', $2::uuid), now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
  CROSS JOIN generate_series(1, $3)

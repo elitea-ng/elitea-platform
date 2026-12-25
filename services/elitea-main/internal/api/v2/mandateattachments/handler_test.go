@@ -34,12 +34,12 @@ func (s *targetStore) Target(_ context.Context, a repos.MandateAttachment) (runm
 	if a.Origin == runmandate.OriginPipelineTrigger {
 		// A trigger has no cron and no stored input.
 		return runmandate.Target{
-			Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "5", ApplicationVersionID: a.VersionID,
+			Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "00000000-0000-0000-0000-000000000005", ApplicationVersionID: a.VersionID,
 		}, nil
 	}
 	input := "scheduled"
 	return runmandate.Target{
-		Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "3",
+		Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "00000000-0000-0000-0000-000000000003",
 		ApplicationVersionID: a.VersionID, Cron: "0 * * * *", Input: &input,
 	}, nil
 }

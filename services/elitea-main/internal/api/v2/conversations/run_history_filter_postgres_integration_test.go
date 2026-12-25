@@ -80,14 +80,14 @@ func seedRunHistory(t *testing.T, pool *pgxpool.Pool) {
 	seedRunConversation(t, pool, "test v11", "editor_test", editorTest)
 	seedRunConversation(t, pool, "chat v12", "elitea", singleParticipant(pipeline(5), runVersion(12)))
 	scheduled := seedRunConversation(t, pool, "schedule v11", "pipeline_trigger",
-		map[string]any{"trigger_origin": "Schedule", "schedule_id": "3"})
+		map[string]any{"trigger_origin": "Schedule", "schedule_id": "00000000-0000-0000-0000-000000000003"})
 	seedApplicationRun(t, pool, scheduled, pipeline(5), runVersion(11))
 	hooked := seedRunConversation(t, pool, "webhook v12", "pipeline_trigger",
-		map[string]any{"trigger_origin": "Webhook", "trigger_id": "4"})
+		map[string]any{"trigger_origin": "Webhook", "trigger_id": "00000000-0000-0000-0000-000000000004"})
 	seedApplicationRun(t, pool, hooked, pipeline(5), runVersion(12))
 	// Pipeline 6 must never leak into pipeline 5's history.
 	other := seedRunConversation(t, pool, "other schedule v11", "pipeline_trigger",
-		map[string]any{"trigger_origin": "Schedule", "schedule_id": "9"})
+		map[string]any{"trigger_origin": "Schedule", "schedule_id": "00000000-0000-0000-0000-000000000009"})
 	seedApplicationRun(t, pool, other, pipeline(6), runVersion(11))
 	seedRunConversation(t, pool, "other chat v11", "elitea", singleParticipant(pipeline(6), runVersion(11)))
 }

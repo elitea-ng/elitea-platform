@@ -46,7 +46,7 @@ const (
 
 // triggerRow is one `pipeline_triggers` row.
 type triggerRow struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	TokenID       string
@@ -81,7 +81,7 @@ type triggerRow struct {
 	// The four fields below are set only for an inbound webhook that the hooks
 	// route read from inbound_webhooks (webhook_store.go), which presents
 	// itself to the shared admission path as a trigger row: its owner is
-	// CreatedBy, its id is TokenID (the key of the replay set) and ID is 0.
+	// CreatedBy, its id is TokenID (the key of the replay set) and ID is empty.
 	//
 	// WebhookID is the id of the webhook; empty for a legacy trigger.
 	WebhookID string
@@ -103,7 +103,7 @@ type triggerRow struct {
 
 // scheduleRow is one `pipeline_schedules` row.
 type scheduleRow struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Cron          string
@@ -343,7 +343,7 @@ UPDATE %s.pipeline_triggers
 RETURNING %s`, schema, triggerColumns), versionID, actorID))
 }
 
-func (h *Handler) stampTriggerUse(ctx context.Context, schema string, triggerID int64, executionID string) {
+func (h *Handler) stampTriggerUse(ctx context.Context, schema string, triggerID objectids.ObjectID, executionID string) {
 	// The stamp belongs to the row, not to the request: a caller that hangs up
 	// the moment the run is admitted must still leave the evidence that the
 	// trigger was used. last_execution_id (0159) links the call to the run
@@ -440,7 +440,7 @@ func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID o
 // activeSchedules is the scheduler scan for one tenant.
 func (h *Handler) activeSchedules(ctx context.Context, schema string) ([]scheduleRow, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(
-		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY id`, scheduleColumns, schema))
+		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY created_at, id`, scheduleColumns, schema))
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +472,7 @@ func (h *Handler) activeSchedules(ctx context.Context, schema string) ([]schedul
 // and a thread that becomes idle again does not get a turn off the
 // schedule's cadence. `last_execution_id` keeps the last turn that started.
 func (h *Handler) recordScheduleOutcome(
-	ctx context.Context, schema string, scheduleID int64,
+	ctx context.Context, schema string, scheduleID objectids.ObjectID,
 	result, detail, executionID string, ranAt time.Time,
 ) error {
 	ctx = context.WithoutCancel(ctx)

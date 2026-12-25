@@ -71,6 +71,8 @@ SELECT event::uuid, 1, 'c0000000-0000-4000-8000-000000000008', revision, 'config
          || ',"after":{"id":8,"uuid":"c0000000-0000-4000-8000-000000000008","project_id":1,"elitea_title":"b","author_id":1,"data":{}}}' AS snapshot) AS s;
 
 INSERT INTO p_1.pipeline_schedules (application_id, version_id, cron, author_id) VALUES (2, 2, '0 0 * * *', 1);
+INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier, retire_snapshot)
+  VALUES (1, 2, 'low', '{"schedules": [1, 99], "triggers": null}');
 INSERT INTO p_1.chat_conversations (name, author_id, meta) VALUES
   ('scheduled', 1, '{"schedule_id": "1"}'),
   ('hooked', 1, '{"trigger_id": "aaaaaaaa-0000-4000-8000-000000000001"}');
@@ -132,6 +134,9 @@ func TestTheConfigurationsAndWhatNamesThemAreGUIDsAfterTheUpgrade(t *testing.T) 
 	require.JSONEq(t, fmt.Sprintf(`{"sources": [%q, %q], "source_configs": {%q: {"branch": "main"}}}`, toolkit1, toolkit2, toolkit1), settings("graph"))
 	require.JSONEq(t, fmt.Sprintf(`{"inventory_toolkit": %q}`, toolkit2), settings("find"))
 	require.JSONEq(t, `{"sources": [5], "code_toolkit": 8}`, settings("foreign"), "the same keys of another type are its own")
+
+	// The schedules that a retired agent gets back with a reinstatement.
+	require.JSONEq(t, fmt.Sprintf(`{"schedules": [%q], "triggers": null}`, schedule), guid(`SELECT retire_snapshot::text FROM elitea_lifecycle.agent_registry WHERE retire_snapshot IS NOT NULL`))
 
 	// A change that no server has handled is readable after the upgrade, one that
 	// was handled is history, and one of a person who is gone is given up.

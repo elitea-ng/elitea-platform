@@ -490,7 +490,7 @@ func (h *Handler) admitThread(
 	if err != nil {
 		return runOutcome{}, err
 	}
-	if request.TriggerID != 0 {
+	if request.TriggerID.Valid() {
 		// The agent trigger's run limit, over the thread's turns this
 		// trigger started.
 		if err := h.threadTriggerAdmissible(ctx, schema, request.TriggerID, target.conversation()); err != nil {
@@ -582,7 +582,7 @@ func (h *Handler) threadWritable(ctx context.Context, schema string, projectID o
 // `trigger_id` meta, agentexecution.ThreadRun) and the thread's answers
 // that still stream. The limits, the refusal (ErrRunLimited, 429) and the
 // UTC wall-clock window are the same.
-func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema string, triggerID int64, conversationUUID string) error {
+func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema string, triggerID objectids.ObjectID, conversationUUID string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
@@ -594,7 +594,7 @@ SELECT
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = question.conversation_id
  WHERE conversation.id = $1::uuid
    AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		conversationUUID, strconv.FormatInt(triggerID, 10), agentTriggerWindow, agentTriggerInFlightHorizon,
+		conversationUUID, triggerID.String(), agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {
 		return fmt.Errorf("pipelinetriggers: read the thread trigger's run limit: %w", err)
@@ -619,9 +619,9 @@ var scheduleOccurrenceNamespace = uuid.MustParse("6b1f0f9e-2c4d-4e7a-9f31-5d8a0c
 // scheduleQuestionID is the question of one occurrence: derived from the
 // schedule and the tick, so a repeated fire of the same occurrence is the
 // same start.
-func scheduleQuestionID(projectID objectids.ProjectID, scheduleID int64, now time.Time) string {
+func scheduleQuestionID(projectID objectids.ProjectID, scheduleID objectids.ObjectID, now time.Time) string {
 	return uuid.NewSHA1(scheduleOccurrenceNamespace, []byte(projectID.String()+"\x00"+
-		strconv.FormatInt(scheduleID, 10)+"\x00"+strconv.FormatInt(now.UTC().Unix(), 10))).String()
+		scheduleID.String()+"\x00"+strconv.FormatInt(now.UTC().Unix(), 10))).String()
 }
 
 // threadOutcome maps a refused thread occurrence to the schedule's

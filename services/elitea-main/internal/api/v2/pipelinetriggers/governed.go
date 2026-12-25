@@ -33,7 +33,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -60,7 +59,7 @@ func WithGovernedRuns(service *runmandate.Service) Option {
 }
 
 // attachedMandate reads the mandate attached to one row of table.
-func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id int64) (string, error) {
+func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id objectids.ObjectID) (string, error) {
 	var mandateID *string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT mandate_id FROM %s.%s WHERE id = $1`, schema, table), id).Scan(&mandateID); err != nil {
@@ -81,7 +80,7 @@ func scheduleTarget(projectID objectids.ProjectID, schedule scheduleRow) runmand
 	input := runmandate.ScheduleInput(schedule.TargetKind, schedule.UserInput, schedule.Target.prompt())
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: projectID,
-		ResourceID: strconv.FormatInt(schedule.ID, 10), ApplicationVersionID: schedule.VersionID,
+		ResourceID: schedule.ID.String(), ApplicationVersionID: schedule.VersionID,
 		Cron: schedule.Cron, Input: &input,
 	}
 }
@@ -137,7 +136,7 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 
 // triggerMandateTarget is what a trigger's mandate must cover.
 func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) runmandate.Target {
-	resource := strconv.FormatInt(trigger.ID, 10)
+	resource := trigger.ID.String()
 	if trigger.WebhookID != "" {
 		resource = trigger.WebhookID
 	}
@@ -185,7 +184,7 @@ func (h *Handler) triggerAuthority(
 		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
-	caller := "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10)
+	caller := "pipeline_trigger:" + trigger.ID.String()
 	if trigger.WebhookID != "" {
 		caller = "inbound_webhook:" + trigger.WebhookID
 	}

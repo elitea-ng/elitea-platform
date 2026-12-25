@@ -569,14 +569,14 @@ WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND res
 
 // retireSnapshot is what retirement changed, so a reinstatement restores it.
 type retireSnapshot struct {
-	PublishedVersions []snapshotVersion `json:"published_versions"`
-	WithdrawnReleases []int64           `json:"withdrawn_releases"`
-	HeadReleaseID     int64             `json:"head_release_id"`
-	Rosters           []snapshotRoster  `json:"rosters"`
-	Leads             []snapshotLead    `json:"leads"`
-	Schedules         []int64           `json:"schedules"`
-	Triggers          []int64           `json:"triggers"`
-	Teams             []snapshotTeam    `json:"teams"`
+	PublishedVersions []snapshotVersion    `json:"published_versions"`
+	WithdrawnReleases []int64              `json:"withdrawn_releases"`
+	HeadReleaseID     int64                `json:"head_release_id"`
+	Rosters           []snapshotRoster     `json:"rosters"`
+	Leads             []snapshotLead       `json:"leads"`
+	Schedules         []objectids.ObjectID `json:"schedules"`
+	Triggers          []objectids.ObjectID `json:"triggers"`
+	Teams             []snapshotTeam       `json:"teams"`
 	// Heartbeat: retirement disabled the agent's heartbeat row (#1618).
 	Heartbeat bool `json:"heartbeat,omitempty"`
 	// PublicTwins: the catalogue entries retirement removed.
@@ -736,7 +736,7 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 		if err := collect(ctx, tx, fmt.Sprintf(`
 	UPDATE %s.pipeline_schedules SET active = false, updated_at = now()
 	WHERE application_id = $1 AND active RETURNING id`, schema), []any{agent.ApplicationID}, func(rows pgx.Rows) error {
-			var id int64
+			var id objectids.ObjectID
 			if err := rows.Scan(&id); err != nil {
 				return err
 			}
@@ -749,7 +749,7 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 	UPDATE %s.pipeline_triggers SET revoked_at = now(), revoked_by = $2
 	WHERE application_id = $1 AND revoked_at IS NULL RETURNING id`, schema), []any{agent.ApplicationID, nullableID(actorID)},
 			func(rows pgx.Rows) error {
-				var id int64
+				var id objectids.ObjectID
 				if err := rows.Scan(&id); err != nil {
 					return err
 				}
@@ -1073,14 +1073,14 @@ WHERE id = $1 AND floor_policy = 'addressed'
 	}
 	if len(snap.Schedules) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-UPDATE %s.pipeline_schedules SET active = true, updated_at = now() WHERE id = ANY($1::int[]) AND application_id = $2`, schema),
+UPDATE %s.pipeline_schedules SET active = true, updated_at = now() WHERE id = ANY($1::uuid[]) AND application_id = $2`, schema),
 			snap.Schedules, agent.ApplicationID); err != nil {
 			return nil, fmt.Errorf("agent workforce: turn the schedules back on: %w", err)
 		}
 	}
 	if len(snap.Triggers) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-UPDATE %s.pipeline_triggers SET revoked_at = NULL, revoked_by = NULL WHERE id = ANY($1::int[]) AND application_id = $2`, schema),
+UPDATE %s.pipeline_triggers SET revoked_at = NULL, revoked_by = NULL WHERE id = ANY($1::uuid[]) AND application_id = $2`, schema),
 			snap.Triggers, agent.ApplicationID); err != nil {
 			return nil, fmt.Errorf("agent workforce: restore the triggers: %w", err)
 		}

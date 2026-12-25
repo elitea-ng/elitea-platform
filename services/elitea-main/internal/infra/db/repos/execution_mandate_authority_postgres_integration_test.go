@@ -127,7 +127,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	// An autonomous trigger: no subject, the webhook caller recorded, even
 	// though the attributed actor is the trigger's creator. Inference would
 	// have bound no mandate to a user run.
-	caller := securitycontext.Caller{AuthenticationSource: "pipeline_trigger.bearer", CallingApplicationID: "pipeline_trigger:9"}
+	caller := securitycontext.Caller{AuthenticationSource: "pipeline_trigger.bearer", CallingApplicationID: "pipeline_trigger:00000000-0000-0000-0000-000000000009"}
 	ref, err = admit("unattended-autonomous", "00000000-0000-0000-0000-000000000041", securitycontext.RunAuthority{
 		MandateID: unattendedAutonomous, MandateEpoch: 3, Caller: caller,
 	})

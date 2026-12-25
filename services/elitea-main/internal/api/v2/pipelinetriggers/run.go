@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -302,7 +301,7 @@ type runRequest struct {
 	// TriggerID is the inbound trigger row that admitted this run, and is
 	// zero for a schedule. It is stamped on the conversation, and it is what
 	// the agent run limit counts (agentTriggerAdmissible).
-	TriggerID int64
+	TriggerID objectids.ObjectID
 	// WebhookID is the id of the inbound webhook that admitted this run, and
 	// is empty for a legacy trigger and for a schedule. It takes the place of
 	// TriggerID in the conversation meta and in the run limit.
@@ -319,7 +318,7 @@ type runRequest struct {
 	// this schedule's previous run still streaming" is answerable from the
 	// transcript alone, so no extra column has to be kept in step with the
 	// runtime's own state.
-	ScheduleID int64
+	ScheduleID objectids.ObjectID
 	// Authority is the mandate a governed run runs under (governed.go); nil
 	// with credential governance off. Its subject, when it has one, is the
 	// run identity in place of ActorUserID.
@@ -334,14 +333,14 @@ type runRequest struct {
 }
 
 // triggerRef is what the conversation of the run and the run limit know the
-// trigger by: the number of a legacy trigger, or the uuid of a webhook. Empty
+// trigger by: the GUID of a legacy trigger, or the GUID of a webhook. Empty
 // for a schedule.
 func (r runRequest) triggerRef() string {
 	if r.WebhookID != "" {
 		return r.WebhookID
 	}
-	if r.TriggerID > 0 {
-		return strconv.FormatInt(r.TriggerID, 10)
+	if r.TriggerID.Valid() {
+		return r.TriggerID.String()
 	}
 	return ""
 }
@@ -475,7 +474,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			"version_id":        target.VersionID,
 			"origin":            request.Origin,
 		})
-		if request.ScheduleID != 0 {
+		if request.ScheduleID.Valid() {
 			h.events.Emit(ctx, projectID, "schedule.fired", map[string]any{
 				"schedule_id":       request.ScheduleID,
 				"execution_id":      outcome.ExecutionID,
@@ -543,15 +542,13 @@ func (h *Handler) prepareRunConversation(
 		"trigger_origin":    request.Origin,
 		"started_at":        time.Now().UTC().Format(time.RFC3339),
 	}
-	if request.ScheduleID > 0 {
-		// A STRING, because the overlap check compares it with `->>`, which
-		// yields text. A number here would compare `"7"` against `7` and never
-		// match, so every scheduled run would look like the first one.
-		metaFields["schedule_id"] = strconv.FormatInt(request.ScheduleID, 10)
+	if request.ScheduleID.Valid() {
+		// The text of the GUID: the overlap check compares it with `->>`.
+		metaFields["schedule_id"] = request.ScheduleID.String()
 	}
 	if ref := request.triggerRef(); ref != "" {
-		// A STRING, for the same reason as `schedule_id`: the agent run
-		// limit compares it with `->>`. For a webhook it is the uuid.
+		// The text of the GUID of the trigger or of the webhook: the agent run
+		// limit compares it with `->>`.
 		metaFields["trigger_id"] = ref
 	}
 	if inputSource != "" {

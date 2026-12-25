@@ -25,9 +25,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The `last_run_status` values.
@@ -52,14 +53,14 @@ type lastRunView struct {
 // lastRunOwner names the conversations of one schedule or one trigger.
 type lastRunOwner struct {
 	metaKey string
-	id      int64
+	id      objectids.ObjectID
 }
 
-func scheduleRunOwner(scheduleID int64) lastRunOwner {
+func scheduleRunOwner(scheduleID objectids.ObjectID) lastRunOwner {
 	return lastRunOwner{metaKey: "schedule_id", id: scheduleID}
 }
 
-func triggerRunOwner(triggerID int64) lastRunOwner {
+func triggerRunOwner(triggerID objectids.ObjectID) lastRunOwner {
 	return lastRunOwner{metaKey: "trigger_id", id: triggerID}
 }
 
@@ -170,7 +171,7 @@ func (h *Handler) lastRunOf(ctx context.Context, schema string, owner lastRunOwn
 	}
 	var answer lastRunAnswer
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(lastRunAnswerQuery, schema, cancelled),
-		TriggerConversationSource, owner.metaKey, strconv.FormatInt(owner.id, 10), *executionID,
+		TriggerConversationSource, owner.metaKey, owner.id.String(), *executionID,
 	).Scan(&answer.streaming, &answer.parked, &answer.isError, &answer.errorCode, &answer.conversationUUID, &answer.cancelled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lastRunView{}, nil
