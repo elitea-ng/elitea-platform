@@ -88,24 +88,32 @@ func grandchildOf(agentID, parentID string) *runtimev1.EphemeralAgentV1 {
 	return agent
 }
 
-// A depth-2 run reports two levels (#1872): a child (depth 0 from an earlier
-// worker reads as 1) and the grandchild under it.
+// A depth-6 run reports up to six levels: a child (depth 0 from an earlier
+// worker reads as 1) and nested descendants through depth 6.
 func TestReportEphemeralAgentsCarriesDepthAndParent(t *testing.T) {
 	calls := []string{}
 	lease := validLease()
 	store := &ephemeralAgentsStub{calls: &calls}
 	server := newSteeringTestServer(t, &calls, lease).WithEphemeralAgents(store)
+	wire := make([]*runtimev1.EphemeralAgentV1, 0, 6)
 	child := ephemeralAgentWire()
 	child.AgentId = "a_00000001"
-	grandchild := grandchildOf("a_00000002", "a_00000001")
-	grandchild.Ordinal = 2
-	response, err := server.ReportEphemeralAgents(context.Background(), ephemeralAgentsRequestFor(lease.Fence, child, grandchild))
+	wire = append(wire, child)
+	for depth := 2; depth <= 6; depth++ {
+		agent := ephemeralAgentWire()
+		agent.AgentId = fmt.Sprintf("a_%08x", depth)
+		agent.Depth = uint32(depth)
+		agent.ParentAgentId = fmt.Sprintf("a_%08x", depth-1)
+		agent.Ordinal = uint32(depth)
+		wire = append(wire, agent)
+	}
+	response, err := server.ReportEphemeralAgents(context.Background(), ephemeralAgentsRequestFor(lease.Fence, wire...))
 	if err != nil || response.GetRejection() != nil {
 		t.Fatalf("err=%v rejection=%v", err, response.GetRejection())
 	}
 	got := store.agents[0]
-	if len(got) != 2 || got[0].Depth != 1 || got[0].ParentAgentID != "" ||
-		got[1].Depth != 2 || got[1].ParentAgentID != "a_00000001" {
+	if len(got) != 6 || got[0].Depth != 1 || got[0].ParentAgentID != "" ||
+		got[5].Depth != 6 || got[5].ParentAgentID != "a_00000005" {
 		t.Fatalf("agents=%+v", got)
 	}
 }
@@ -134,6 +142,15 @@ func TestReportEphemeralAgentsDropsOnlyAnOrphanGrandchild(t *testing.T) {
 	response, err = server.ReportEphemeralAgents(context.Background(), ephemeralAgentsRequestFor(lease.Fence, orphan))
 	if err != nil || response.GetRejection() != nil || len(store.agents) != 0 {
 		t.Fatalf("err=%v rejection=%v agents=%+v", err, response.GetRejection(), store.agents)
+	}
+
+	// Descendants of an orphan (depth 3 pointing to orphan depth 2) drop together.
+	descendant := ephemeralAgentWire()
+	descendant.AgentId, descendant.Depth, descendant.ParentAgentId, descendant.Ordinal = "a_00000003", 3, "a_00000002", 3
+	store.agents = nil
+	response, err = server.ReportEphemeralAgents(context.Background(), ephemeralAgentsRequestFor(lease.Fence, child, orphan, descendant))
+	if err != nil || response.GetRejection() != nil || len(store.agents) != 1 || len(store.agents[0]) != 1 || store.agents[0][0].AgentID != "a_00000001" {
+		t.Fatalf("multi-level orphan drop: err=%v rejection=%v agents=%+v", err, response.GetRejection(), store.agents)
 	}
 }
 
@@ -176,10 +193,17 @@ func TestReportEphemeralAgentsRefusals(t *testing.T) {
 		{name: "error code", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.ErrorCode = "Bad Code" }), code: protocol},
 		{name: "finished before start", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.FinishedAtUnixMillis = 1 }), code: protocol},
 		{name: "ordinal", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.Ordinal = 0 }), code: protocol},
-		{name: "depth past two", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.Depth = 3 }), code: protocol},
+		{name: "depth past six", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.Depth = 7; a.ParentAgentId = "a_00000009" }), code: protocol},
 		{name: "parent at depth one", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.ParentAgentId = "a_00000009" }), code: protocol},
 		{name: "depth two without parent", store: &ephemeralAgentsStub{}, request: mutate(func(a *runtimev1.EphemeralAgentV1) { a.Depth = 2 }), code: protocol},
 		{name: "parent is a grandchild", store: &ephemeralAgentsStub{}, request: ephemeralAgentsRequestFor(lease.Fence, grandchildOf("a_00000001", "a_00000002"), grandchildOf("a_00000002", "a_00000001")), code: protocol},
+		{name: "depth skips parent level", store: &ephemeralAgentsStub{}, request: func() *runtimev1.ReportEphemeralAgentsRequestV1 {
+			root := ephemeralAgentWire()
+			root.AgentId = "a_00000001"
+			skip := ephemeralAgentWire()
+			skip.AgentId, skip.Depth, skip.ParentAgentId, skip.Ordinal = "a_00000003", 3, "a_00000001", 2
+			return ephemeralAgentsRequestFor(lease.Fence, root, skip)
+		}(), code: protocol},
 		{name: "stale fence", store: &ephemeralAgentsStub{}, request: ephemeralAgentsRequestFor(stale, ephemeralAgentWire()), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_STALE_FENCE},
 		{name: "store unavailable", store: &ephemeralAgentsStub{err: errors.New("database down")}, request: ephemeralAgentsRequestFor(lease.Fence, ephemeralAgentWire()), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE, retryable: true},
 	} {

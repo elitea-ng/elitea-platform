@@ -178,24 +178,57 @@ func TestDecodeAnswerSubAgentLanesReadsALegacyRow(t *testing.T) {
 	}
 }
 
-// TestNestSubAgentLanesNestsOnlyUnderADepthOneParent: a depth-2 lane whose
-// parent is itself depth 2 (or missing) stays top-level instead of vanishing.
-func TestNestSubAgentLanesNestsOnlyUnderADepthOneParent(t *testing.T) {
+// TestNestSubAgentLanesSupportsDepthSixAndFallbacks verifies recursive
+// cycle-safe nesting up to depth 6, plus top-level fallbacks for depth 7,
+// wrong-depth parents, orphans, self-cycles, and mutual cycles.
+func TestNestSubAgentLanesSupportsDepthSixAndFallbacks(t *testing.T) {
 	out := nestSubAgentLanes([]subAgentLane{
-		{AgentID: "a", Ordinal: 1, Depth: 1},
-		{AgentID: "b", Ordinal: 2, Depth: 2, ParentAgentID: "a"},
-		{AgentID: "c", Ordinal: 3, Depth: 2, ParentAgentID: "b"},
-		{AgentID: "d", Ordinal: 4, Depth: 2, ParentAgentID: "zzz"},
+		{AgentID: "a1", Ordinal: 1, Depth: 1},
+		{AgentID: "a2", Ordinal: 2, Depth: 2, ParentAgentID: "a1"},
+		{AgentID: "a3", Ordinal: 3, Depth: 3, ParentAgentID: "a2"},
+		{AgentID: "a4", Ordinal: 4, Depth: 4, ParentAgentID: "a3"},
+		{AgentID: "a5", Ordinal: 5, Depth: 5, ParentAgentID: "a4"},
+		{AgentID: "a6", Ordinal: 6, Depth: 6, ParentAgentID: "a5"},
+		// Depth 7 exceeds maxSubAgentDepth: kept top-level.
+		{AgentID: "a7", Ordinal: 7, Depth: 7, ParentAgentID: "a6"},
+		// Wrong parent depth (depth 2 pointing to depth 2): kept top-level.
+		{AgentID: "bad_depth", Ordinal: 8, Depth: 2, ParentAgentID: "a2"},
+		// Missing parent: kept top-level.
+		{AgentID: "orphan", Ordinal: 9, Depth: 2, ParentAgentID: "zzz"},
+		// Self cycle and mutual cycle: kept top-level, never dropped or looping.
+		{AgentID: "self", Ordinal: 10, Depth: 2, ParentAgentID: "self"},
+		{AgentID: "cyc_a", Ordinal: 11, Depth: 2, ParentAgentID: "cyc_b"},
+		{AgentID: "cyc_b", Ordinal: 12, Depth: 3, ParentAgentID: "cyc_a"},
 	})
-	ids := []string{}
+	ids := make([]string, 0, len(out))
 	for _, l := range out {
 		ids = append(ids, l.AgentID)
 	}
-	if strings.Join(ids, ",") != "a,c,d" {
+	if strings.Join(ids, ",") != "a1,a7,bad_depth,orphan,self,cyc_a,cyc_b" {
 		t.Fatalf("top-level = %v", ids)
 	}
-	if len(out[0].Children) != 1 || out[0].Children[0].AgentID != "b" || len(out[0].Children[0].Children) != 0 {
-		t.Fatalf("children = %+v", out[0].Children)
+	node := out[0]
+	for wantDepth, wantID := range []string{"a2", "a3", "a4", "a5", "a6"} {
+		if len(node.Children) != 1 || node.Children[0].AgentID != wantID || node.Children[0].Depth != wantDepth+2 {
+			t.Fatalf("depth %d under %s = %+v", wantDepth+2, node.AgentID, node.Children)
+		}
+		node = node.Children[0]
+	}
+	if len(node.Children) != 0 {
+		t.Fatalf("depth 6 must have no children: %+v", node.Children)
+	}
+	flat := flattenSubAgentLanes(out)
+	if len(flat) != 12 {
+		t.Fatalf("flattenSubAgentLanes len = %d, want 12", len(flat))
+	}
+	// mergeSubAgentLanes demotes out-of-range depths (> 6 or < 1) to depth 1
+	// top-level (ignoring parent_agent_id) and requires parent_agent_id at depths 2..=6.
+	lanes, ok := mergeSubAgentLanes(nil, laneEntry(t, map[string]any{"kind": "started", "agent_id": "d9", "parent_call_id": "p", "ordinal": 1, "depth": 9, "parent_agent_id": "a5"}))
+	if !ok || lanes[0].Depth != 1 || lanes[0].ParentAgentID != "" {
+		t.Fatalf("demoted out-of-range depth lane = %+v ok=%v", lanes, ok)
+	}
+	if _, ok := mergeSubAgentLanes(nil, laneEntry(t, map[string]any{"kind": "started", "agent_id": "d3_noparent", "parent_call_id": "p", "ordinal": 1, "depth": 3})); ok {
+		t.Fatal("depth 3 without parent_agent_id must be rejected")
 	}
 }
 

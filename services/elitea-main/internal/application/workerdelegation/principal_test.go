@@ -226,7 +226,7 @@ func TestAnUnsavedSectionIsBoundedByDefault(t *testing.T) {
 	if err != nil || policy == nil {
 		t.Fatalf("policy = %v, err = %v", policy, err)
 	}
-	if policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE || policy.GetMaxDepth() != 4 {
+	if policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE || policy.GetMaxDepth() != 6 {
 		t.Fatalf("defaults: %v", policy)
 	}
 	if got := toolkitIDs(policy.GetPrincipalBound()); len(got) != 1 || got[0] != tid(7).String() {

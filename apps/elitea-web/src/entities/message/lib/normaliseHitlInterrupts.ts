@@ -13,10 +13,10 @@ import type { AssistantMessage } from '../model/types';
 import type { HitlInterruptRawWire, MessageGroupWire, SkillScriptConfirmationDetail } from './wire';
 import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
-/** The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`, the 512-byte tool identity). */
+/** Ancestry bounds aligned with Go/Main, Timeline (`1024`), and Worker `MAX_DESCENDANT_THREAD_BYTES` (`events.rs:97`); Worker checkpoint identity (`events.rs:7014`) remains fail-closed at 512 bytes. */
 const MAX_AGENT_PATH_TIERS = 6;
 const MAX_AGENT_NAME_CHARS = 2048;
-const MAX_AGENT_CALL_ID_CHARS = 512;
+const MAX_AGENT_CALL_ID_CHARS = 1024;
 /** `elitea.graph.parallel-interrupt.v1` is a reconcile-only summary, never a card. */
 const PARALLEL_INTERRUPT_SCHEMA = 'elitea.graph.parallel-interrupt.v1';
 const PARALLEL_INTERRUPT_MESSAGE = 'Parallel branches paused.';

@@ -235,7 +235,7 @@ Example of a refused call, as the model reads it:
 
 A refusal by the run principal carries the reason: `{"code": "DELEGATION_GRANT_MISSING", "reason": "principal", "kind": "toolkit", "name": "jira-prod"}`. Its message says that the person or mandate this run acts for may not use the grant.
 
-A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 5, "max_depth": 4}`.
+A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 7, "max_depth": 6}`.
 
 ### Configure and use
 
@@ -243,7 +243,7 @@ Open **Agent rules › Delegation** in the admin console (permission `agents.gov
 
 | Setting | Values | Default | Effect |
 | --- | --- | --- | --- |
-| **Maximum Delegation Depth** (`max_depth`) | 1 to 16 | 4 | The deepest delegation a run can make. |
+| **Maximum Delegation Depth** (`max_depth`) | 1 to 16 | 6 | The deepest delegation a run can make. |
 | **Bound Delegation By The Run's Principal** (`principal_bound`) | on, off | on | When on, every callee is limited to what the run's principal may use, in both modes. A deployment that never saved the section has it on. See the note below before you turn it off. |
 | **Require A Second Approver For Delegation Grants** (`require_second_approver`) | on, off | off | When on, the person who proposed a delegation grant cannot approve it: another person does. See [A second approver](#a-second-approver). A deployment that never saved the section has it off. |
 | **Mode** (`mode`) | `enforce`, `report` | `enforce` | `enforce` refuses a delegation that needs a missing grant. `report` records the missing grant on the delegation step and lets the callee run, and is the migration window described in [Existing compositions after the upgrade](#existing-compositions-after-the-upgrade). The depth limit and the principal bound apply in both modes. Runs under the governed credential profile always use `enforce`. A deployment that never saved a mode enforces. |

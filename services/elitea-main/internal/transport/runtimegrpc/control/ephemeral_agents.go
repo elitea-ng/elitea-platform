@@ -19,6 +19,7 @@ import (
 // #1614). MaxEphemeralAgents is the runtime's per-turn spawn cap.
 const (
 	MaxEphemeralAgents        = 12
+	maxEphemeralDepth         = 6
 	maxEphemeralLabelChars    = 60
 	maxEphemeralAvatarBytes   = 128
 	maxEphemeralCallIDBytes   = 256
@@ -188,8 +189,8 @@ func ephemeralAgentsFromWire(wire []*runtimev1.EphemeralAgentV1) ([]EphemeralAge
 			ErrorCode: agent.GetErrorCode(), StartedAt: time.UnixMilli(started).UTC(), FinishedAt: finishedAt,
 		})
 	}
-	// A grandchild's parent, when the report carries it, is a child at
-	// depth 1; a grandchild named as a parent is a malformed report.
+	// A nested spawn's parent, when the report carries it, must be exactly
+	// one level shallower (parent.Depth == agent.Depth - 1) and acyclic.
 	// (Ordinals are no order here: a failed start gives its ordinal back to
 	// a later spawn.)
 	byID := make(map[string]EphemeralAgent, len(agents))
@@ -200,25 +201,38 @@ func ephemeralAgentsFromWire(wire []*runtimev1.EphemeralAgentV1) ([]EphemeralAge
 		if agent.Depth == 1 {
 			continue
 		}
-		if parent, found := byID[agent.ParentAgentID]; found && parent.Depth != 1 {
+		if parent, found := byID[agent.ParentAgentID]; found && parent.Depth != agent.Depth-1 {
 			return nil, false
 		}
 	}
 	return agents, true
 }
 
-// withoutOrphanGrandchildren drops a grandchild whose parent the report does
-// not carry. A cumulative snapshot carries it, except when the worker lost
-// the run's ledger (its registry evicts by age and size) and started a new
-// one: then only the orphan is dropped, never the rest of the report.
+// withoutOrphanGrandchildren drops any nested sub-agent whose parent (or an
+// ancestor) the report does not carry. A cumulative snapshot carries it,
+// except when the worker lost the run's ledger (its registry evicts by age
+// and size) and started a new one: then only the orphans are dropped, never
+// the rest of the report.
 func withoutOrphanGrandchildren(agents []EphemeralAgent) ([]EphemeralAgent, int) {
 	present := make(map[string]bool, len(agents))
 	for _, agent := range agents {
 		present[agent.AgentID] = true
 	}
+	for {
+		removed := false
+		for _, agent := range agents {
+			if agent.Depth != 1 && present[agent.AgentID] && !present[agent.ParentAgentID] {
+				delete(present, agent.AgentID)
+				removed = true
+			}
+		}
+		if !removed {
+			break
+		}
+	}
 	kept := agents[:0:0]
 	for _, agent := range agents {
-		if agent.Depth != 1 && !present[agent.ParentAgentID] {
+		if !present[agent.AgentID] {
 			continue
 		}
 		kept = append(kept, agent)
@@ -227,15 +241,16 @@ func withoutOrphanGrandchildren(agents []EphemeralAgent) ([]EphemeralAgent, int)
 }
 
 // ephemeralDepth answers the spawn's depth: 0 (an earlier worker) and 1 are
-// a child of the run's agent, with no parent; 2 is a child a child started,
-// whose parent is another sub-agent id.
+// a child of the run's agent, with no parent; 2..=maxEphemeralDepth is a
+// nested sub-agent whose parent is another sub-agent id.
 func ephemeralDepth(agent *runtimev1.EphemeralAgentV1) (int, bool) {
 	parent := agent.GetParentAgentId()
-	switch agent.GetDepth() {
-	case 0, 1:
+	depth := int(agent.GetDepth())
+	switch {
+	case depth == 0 || depth == 1:
 		return 1, parent == ""
-	case 2:
-		return 2, ephemeralAgentID.MatchString(parent) && parent != agent.GetAgentId()
+	case depth >= 2 && depth <= maxEphemeralDepth:
+		return depth, ephemeralAgentID.MatchString(parent) && parent != agent.GetAgentId()
 	default:
 		return 0, false
 	}

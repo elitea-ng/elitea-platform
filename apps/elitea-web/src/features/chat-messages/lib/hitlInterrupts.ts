@@ -259,14 +259,15 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
 }
 
 /**
- * The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`
- * and the 512-byte tool identity, `services/elitea-worker-rust/src/agents/events.rs`).
+ * Ancestry bounds aligned with Go/Main, Timeline (`MAX_HIERARCHY_CALL_ID_LENGTH = 1024`),
+ * and Worker `MAX_DESCENDANT_THREAD_BYTES` (`events.rs:97`); note Worker checkpoint
+ * identity validation (`events.rs:7014`) remains fail-closed at 512 bytes.
  * The reload path applies the same three (`entities/message/lib/normaliseHitlInterrupts.ts`),
  * so a reloaded response groups exactly like the live one.
  */
 const MAX_AGENT_PATH_TIERS = 6;
 const MAX_AGENT_NAME_CHARS = 2048;
-const MAX_AGENT_CALL_ID_CHARS = 512;
+const MAX_AGENT_CALL_ID_CHARS = 1024;
 
 function isPositiveOrdinal(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;

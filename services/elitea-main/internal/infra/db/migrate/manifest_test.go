@@ -2034,7 +2034,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// objects 0435 left out, the erasure of the events of removed people by GUID
 	// and the order columns of the release tables (ADR-0068, issues 4682 and
 	// 4683). No permission.
-	require.EqualValues(t, 437, Head(shared))
+	//
+	// 438: shared/0438_widen_depth6_and_member_path_1024.sql, widen
+	// execution_saved_child_definitions.member_path CHECK to 1024 bytes and
+	// ephemeral_agents_depth CHECK to depths 1 through 6. No permission.
+	require.EqualValues(t, 438, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

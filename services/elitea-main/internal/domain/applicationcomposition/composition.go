@@ -41,7 +41,7 @@ const (
 	// the agent-node rule in walkPipeline).
 	MaxPipelineDepth = 6
 	// MaxOrdinaryGraphScopes is the most pipeline Agent-node levels on one path.
-	MaxOrdinaryGraphScopes = 4
+	MaxOrdinaryGraphScopes = 6
 	// MaxApplicationHops is the most attached agents and pipelines one run builds.
 	MaxApplicationHops = 32
 	// MaxEdgeTraversals bounds memoized edge visits across diamond DAG compositions.

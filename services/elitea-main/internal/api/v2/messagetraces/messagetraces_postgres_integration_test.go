@@ -486,8 +486,12 @@ VALUES
     ('00000000-0000-0000-0000-000000009202', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $2, 'LAUNCH_CAPABILITY', '{"kind":"Pipeline","id":"0042"}'::jsonb, '{"tool_meta":{"name":"launch_capability"}}'::jsonb),
     ('00000000-0000-0000-0000-000000009203', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $3, 'read_skill_file', '"not-an-object"'::jsonb, '{}'::jsonb),
     ('00000000-0000-0000-0000-000000009204', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $4, 'launch_capability', '{"kind":"agent","id":"abc"}'::jsonb, '{}'::jsonb),
-    ('00000000-0000-0000-0000-000000009205', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $5, 'load_skill', '{"skill":"should-not-detoast"}'::jsonb, '{"tool_meta":{"display_target":""}}'::jsonb)`, schema),
-		at(40*time.Second), at(41*time.Second), at(42*time.Second), at(43*time.Second), at(44*time.Second))
+    ('00000000-0000-0000-0000-000000009205', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $5, 'load_skill', '{"skill":"should-not-detoast"}'::jsonb, '{"tool_meta":{"display_target":""}}'::jsonb),
+    ('00000000-0000-0000-0000-000000009209', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $6, 'launch_capability', '{"kind":"Agent","id":"01900000-0000-7000-8000-000000000042"}'::jsonb, '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000009210', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $7, 'launch_capability', '{"kind":"Agent","id":"00000000-0000-0000-0000-000000000000"}'::jsonb, '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000009211', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $8, 'launch_capability', '{"kind":"Agent","id":"ABCDEF00-0000-4000-8000-000000000042"}'::jsonb, '{}'::jsonb)`, schema),
+		at(40*time.Second), at(41*time.Second), at(42*time.Second), at(43*time.Second), at(44*time.Second),
+		at(44*time.Second+100*time.Millisecond), at(44*time.Second+200*time.Millisecond), at(44*time.Second+300*time.Millisecond))
 	if err != nil {
 		t.Fatalf("insert fallback fixtures: %v", err)
 	}
@@ -526,6 +530,15 @@ VALUES
 	}
 	if tm9205 := readMeta("00000000-0000-0000-0000-000000009205"); tm9205["display_target"] != "" {
 		t.Fatalf("row 9205 (explicit empty sentinel) display_target = %#v, want empty string", tm9205["display_target"])
+	}
+	if tm9209 := readMeta("00000000-0000-0000-0000-000000009209"); tm9209["display_target"] != "agent 01900000-0000-7000-8000-000000000042" || tm9209["agent_type"] != "application" {
+		t.Fatalf("row 9209 (GUID id) tool_meta = %#v, want display_target=agent 01900000-0000-7000-8000-000000000042 and agent_type=application", tm9209)
+	}
+	if got := readMeta("00000000-0000-0000-0000-000000009210")["display_target"]; got != nil && got != "" {
+		t.Fatalf("row 9210 (nil GUID) display_target = %v, want empty", got)
+	}
+	if got := readMeta("00000000-0000-0000-0000-000000009211")["display_target"]; got != nil && got != "" {
+		t.Fatalf("row 9211 (uppercase GUID) display_target = %v, want empty", got)
 	}
 
 	_, err = pool.Exec(context.Background(), fmt.Sprintf(`

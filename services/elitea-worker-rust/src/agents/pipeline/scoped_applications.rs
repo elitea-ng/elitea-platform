@@ -30,10 +30,15 @@ const ACTIVATION_SCHEMA: &str = "elitea.pipeline.application-activation.v1";
 const CALL_DOMAIN: &[u8] = b"elitea.pipeline.application-call.v2\0";
 const MAX_SCOPE_METADATA_BYTES: usize = 4 * 1024;
 pub(crate) const MAX_CHECKPOINT_THREAD_BYTES: usize = 1024;
-pub(crate) const MAX_ORDINARY_GRAPH_SCOPES: usize = 4;
+pub(crate) const MAX_ORDINARY_GRAPH_SCOPES: usize = 6;
 pub(crate) const ACTIVATION_CHAIN_KEY: &str = "elitea.pipeline.application-chain.v1";
 pub(crate) const LOCAL_PROJECTION_KEY: &str = "elitea.pipeline.application-local-projection.v1";
-const MAX_CHAIN_BYTES: usize = 12 * 1024;
+// Up to MAX_ORDINARY_GRAPH_SCOPES - 1 = 5 outer frames, each carrying a
+// PipelineApplicationEventScope (<= MAX_SCOPE_METADATA_BYTES = 4096 B),
+// original_start_event_id (<= 1024 B), 32-byte digest array (<= 130 B),
+// child_application_call_id (~64 B), and JSON keys/punctuation (~256 B):
+// 5 * (4096 + 1024 + 130 + 320) = 27,850 B <= 32 KiB.
+const MAX_CHAIN_BYTES: usize = 32 * 1024;
 
 /// A frozen graph occurrence, not an alias or a thread prefix grant.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -2603,7 +2608,7 @@ mod tests {
     #[test]
     fn six_tier_checkpoint_paths_and_1024_byte_threads_are_admitted_and_seven_refused() {
         assert_eq!(MAX_CHECKPOINT_THREAD_BYTES, 1024);
-        assert_eq!(MAX_ORDINARY_GRAPH_SCOPES, 4);
+        assert_eq!(MAX_ORDINARY_GRAPH_SCOPES, 6);
         let six_path = "a/b/c/d/e/f";
         let seven_path = "a/b/c/d/e/f/g";
         assert!(valid_path(six_path, false));
@@ -2642,6 +2647,105 @@ mod tests {
                 .unwrap()
                 .with_parent(Some(scope))
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn activation_chain_admits_five_near_max_frames_and_refuses_oversized_chain() {
+        let mut scopes = Vec::with_capacity(MAX_ORDINARY_GRAPH_SCOPES);
+        let mut frames = Vec::with_capacity(MAX_ORDINARY_GRAPH_SCOPES - 1);
+        let mut branch = String::new();
+        for tier in 0..MAX_ORDINARY_GRAPH_SCOPES {
+            if tier == 0 {
+                branch = APPLICATION_BRANCH_ROOT.to_owned();
+            } else {
+                let _ =
+                    std::fmt::Write::write_fmt(&mut branch, format_args!(".application_{tier}"));
+            }
+            let pad = "p".repeat(900);
+            let graph_path = if tier == 0 {
+                String::new()
+            } else {
+                (1..=tier)
+                    .map(|idx| format!("s{idx}"))
+                    .collect::<Vec<_>>()
+                    .join("/")
+            };
+            let def_digest = [u8::try_from(tier + 1).unwrap(); 32];
+            let saved_revision = (tier > 0).then(|| PipelineCheckpointRevision {
+                application_id: ApplicationId::from_test_number(10 + tier as u128),
+                version_id: ApplicationVersionId::from_test_number(20 + tier as u128),
+                definition_digest: def_digest,
+            });
+            let scope = PipelineApplicationScope {
+                schema: SCOPE_SCHEMA.to_owned(),
+                graph_path,
+                definition_digest: def_digest,
+                saved_revision,
+            };
+            let thread = format!("thread-{tier}-{pad}");
+            let node = format!("node-{tier}");
+            let activation = scope.activate(&thread, &node, tier).unwrap();
+            scopes.push(PipelineApplicationEventScope {
+                schema: EVENT_SCOPE_SCHEMA.to_owned(),
+                activation,
+                root_branch: branch.clone(),
+            });
+        }
+
+        // Nearest scope is the deepest (index 5); outer holds 5 ancestor frames (indices 4..=0).
+        let nearest = &scopes[MAX_ORDINARY_GRAPH_SCOPES - 1];
+        for idx in (0..MAX_ORDINARY_GRAPH_SCOPES - 1).rev() {
+            frames.push(PipelineApplicationActivationFrame {
+                scope: scopes[idx].clone(),
+                original_start_event_id: format!("ev-{idx}-{}", "e".repeat(900)),
+                original_start_digest: [u8::try_from(idx + 11).unwrap(); 32],
+                child_application_call_id: scopes[idx + 1].activation.call_id.clone(),
+            });
+        }
+
+        let raw = serde_json::to_string(&PipelineApplicationActivationChain {
+            schema: ACTIVATION_CHAIN_KEY.to_owned(),
+            outer: frames,
+        })
+        .unwrap();
+        assert!(
+            raw.len() > 12 * 1024,
+            "fixture must exceed old 12 KiB cap: {}",
+            raw.len()
+        );
+        assert!(
+            raw.len() <= MAX_CHAIN_BYTES,
+            "fixture must fit new 32 KiB cap: {}",
+            raw.len()
+        );
+
+        let mut event = Event::new("inv-chain");
+        event.branch.clone_from(&nearest.root_branch);
+        event.provider_metadata.insert(
+            PIPELINE_APPLICATION_SCOPE_METADATA_KEY.to_owned(),
+            serde_json::to_string(nearest).unwrap(),
+        );
+        event
+            .provider_metadata
+            .insert(ACTIVATION_CHAIN_KEY.to_owned(), raw.clone());
+        let decoded = activation_chain(&event).unwrap();
+        assert_eq!(decoded.len(), MAX_ORDINARY_GRAPH_SCOPES - 1);
+
+        // One byte over MAX_CHAIN_BYTES fails closed with invalid_scope().
+        let mut oversized = event.clone();
+        oversized.provider_metadata.insert(
+            ACTIVATION_CHAIN_KEY.to_owned(),
+            format!("{raw}{}", " ".repeat(MAX_CHAIN_BYTES + 1 - raw.len())),
+        );
+        let err = activation_chain(&oversized).err().expect("oversized chain");
+        assert_eq!(
+            err.code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+        assert_eq!(
+            err.to_string(),
+            "the pipeline application scope does not match its admitted checkpoint family"
         );
     }
 }
