@@ -6061,8 +6061,14 @@ mod key_move {
             h.moved_texts(TOKEN_ALICE, PERSONAL).await,
             ["alice private pasta"]
         );
-        assert!(h.moved_texts(TOKEN_BOB, PERSONAL).await.is_empty());
-        assert!(h.moved_texts(TOKEN_BOB, PROJECT).await.is_empty());
+        assert_eq!(
+            h.moved_texts(TOKEN_BOB, PERSONAL).await,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            h.moved_texts(TOKEN_BOB, PROJECT).await,
+            Vec::<String>::new()
+        );
 
         // The others follow, and each finds their own.
         for (owner, user_guid) in [(BOB_OWNER, BOB), ("project", "")] {
@@ -6158,7 +6164,11 @@ mod key_move {
             (TOKEN_BOB, PERSONAL),
             (TOKEN_BOB, PROJECT),
         ] {
-            assert!(h.moved_texts(token, scope).await.is_empty(), "{token}");
+            assert_eq!(
+                h.moved_texts(token, scope).await,
+                Vec::<String>::new(),
+                "{token}"
+            );
         }
     }
 
