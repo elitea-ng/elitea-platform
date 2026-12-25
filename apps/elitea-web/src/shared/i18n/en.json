@@ -11047,5 +11047,6 @@
   "pages.admin.appRequests.projectCreatedLabel": "Project created:",
   "pages.admin.llmProviders.publicProjectLabel": "Shared project:",
   "shared.ui.idText.copy": "Copy ID",
-  "shared.ui.idText.copyAria": "Copy ID {{id}}"
+  "shared.ui.idText.copyAria": "Copy ID {{id}}",
+  "features.agentLifecycle.registry.ownerInvalid": "Not a user id. Paste the id from the Users page, or leave the field blank."
 }
