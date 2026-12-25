@@ -42,7 +42,7 @@ func TestCurrentIndexCancelRouteBindsCurrentContractAndSecurityBeforeUseCase(t *
 				t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},
@@ -122,7 +122,7 @@ func TestCurrentIndexCancelRouteRejectsUntrustedUnauthorizedAndInvalidRequests(t
 				t,
 				canceller,
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 				},
 			)
 			response := serveCurrentIndexCancel(route, http.MethodDelete, test.path, test.remoteAddress)
@@ -145,7 +145,7 @@ func TestCurrentIndexCancelRouteReturns204ForNoTransition(t *testing.T) {
 		canceller,
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},
@@ -195,7 +195,7 @@ func TestCurrentIndexCancelRouteRejectsIncompleteCompositionAndOtherMethods(t *t
 		canceller,
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},

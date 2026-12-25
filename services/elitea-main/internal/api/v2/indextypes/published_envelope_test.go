@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	generated "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/generated"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indextypes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -47,7 +48,7 @@ func TestCurrentIndexTypesRouteAnswersPublishedEnvelopeBesideLegacyKeys(
 				string,
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentIndexTypesPermission},
 				}, nil
 			},

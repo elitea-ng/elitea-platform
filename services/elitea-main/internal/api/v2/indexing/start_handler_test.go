@@ -70,7 +70,7 @@ func TestStartMapsCurrentAsyncShapeWithoutTrustingClientToolkitSettings(t *testi
 	}
 	want := indexingapp.StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:          11,
+		ActorUserID:          objectids.UserIDFromTestNumber(11),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(42),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs","clean_index":false}`),
 		RequestedLLMModel:    stringPointer("gpt-test"),

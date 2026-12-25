@@ -46,7 +46,7 @@ func (r stubRow) Scan(dest ...any) error {
 		return r.err
 	}
 	if len(dest) == 1 {
-		if target, ok := dest[0].(*int64); ok {
+		if target, ok := dest[0].(*objectids.UserID); ok {
 			*target = r.userID
 		}
 	}
@@ -85,7 +85,7 @@ func TestSessionInfoSeparatesAStoreOutageFromNoSession(t *testing.T) {
 	}{
 		{
 			name:       "a live session stays authenticated",
-			row:        stubRow{userID: 7},
+			row:        stubRow{userID: objectids.UserIDFromTestNumber(7)},
 			wantStatus: http.StatusOK,
 			wantAuth:   true,
 		},
@@ -180,7 +180,7 @@ func TestSessionInfoReportsAMisWiredHandler(t *testing.T) {
 func TestSessionInfoSeparatesNoCookieFromAnUnusableOne(t *testing.T) {
 	const secret = "session-secret"
 	handler := NewSessionHandler(nil, secret)
-	handler.users = stubUsers{row: stubRow{userID: 7}}
+	handler.users = stubUsers{row: stubRow{userID: objectids.UserIDFromTestNumber(7)}}
 
 	for _, test := range []struct {
 		name       string

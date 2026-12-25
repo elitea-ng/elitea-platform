@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -41,12 +40,12 @@ func TestSelfCheckUserMayViewAProjectOfItsOwn(t *testing.T) {
 	got, found, err := selfCheckUser(ctx, db.Pool)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, member, int64(got))
+	require.Equal(t, member, got)
 
 	// The query and the gate of the route must agree on each account.
 	resolver := legacyrbac.NewPostgresResolver(db.Pool)
-	for id, want := range map[int64]bool{outsider: false, reader: false, member: true} {
-		text := strconv.FormatInt(id, 10)
+	for id, want := range map[objectids.UserID]bool{outsider: false, reader: false, member: true} {
+		text := id.String()
 		resolution, err := resolver.ResolveMembershipPermissions(ctx,
 			auth.User{ID: text, UserID: text, CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault)
 		require.NoError(t, err)

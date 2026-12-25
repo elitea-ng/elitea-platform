@@ -3,11 +3,12 @@ package delegationgrants
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -35,12 +36,12 @@ func (f *fakeService) Get(context.Context, objectids.ProjectID, objectids.Applic
 func (f *fakeService) Propose(context.Context, appgrants.ProposeRequest) (appgrants.View, error) {
 	return f.view, f.err
 }
-func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, _ int64, choose []dg.Item) (appgrants.View, error) {
+func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, _ objectids.UserID, choose []dg.Item) (appgrants.View, error) {
 	f.approves++
 	f.approve = choose
 	return f.view, f.err
 }
-func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, int64) (appgrants.View, error) {
+func (f *fakeService) Revoke(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, objectids.UserID) (appgrants.View, error) {
 	return f.view, f.err
 }
 func (f *fakeService) Preview(context.Context, appgrants.PreviewRequest) (appgrants.Preview, error) {
@@ -150,7 +151,7 @@ func (k *knownAgents) Get(_ context.Context, _ objectids.ProjectID, caller objec
 	return k.view, nil
 }
 
-func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64, _ int64) (appgrants.View, error) {
+func (k *knownAgents) Revoke(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ int64, _ objectids.UserID) (appgrants.View, error) {
 	if caller != k.known {
 		return appgrants.View{}, dg.ErrNotFound
 	}

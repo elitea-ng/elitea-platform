@@ -62,7 +62,7 @@ type fakeConnections struct {
 }
 
 func (f *fakeConnections) CheckWebhookConnections(
-	_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID, _ int64,
+	_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID, _ objectids.UserID,
 ) ([]pipelinetriggers.ConnectionProblem, error) {
 	f.calls = append(f.calls, versionID)
 	return f.problems, nil
@@ -128,7 +128,7 @@ func TestAVersionHoldsTwoWebhooksAndTheSecretIsShownOnce(t *testing.T) {
 	if id == "" || secret == "" || first["address"] != "/api/v2/hooks/"+id {
 		t.Fatalf("a new webhook is addressed by its GUID and shows its secret once: %v", first)
 	}
-	if first["owner_id"] != float64(ownerUserID) || first["state"] != "active" || first["target_kind"] != "pipeline" {
+	if first["owner_id"] != ownerUserID.String() || first["state"] != "active" || first["target_kind"] != "pipeline" {
 		t.Fatalf("owner, state and kind: %v", first)
 	}
 	if second["id"] == first["id"] {

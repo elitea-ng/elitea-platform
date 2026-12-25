@@ -32,7 +32,7 @@ func TestApplicationListHTTPForwardsValidatedFiltersAndExactOffset(t *testing.T)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?ids="+objectids.ApplicationIDFromTestNumber(3).String()+","+objectids.ApplicationIDFromTestNumber(4).String()+"&tags=red,blue&statuses=draft,published&author_id=9&my_liked=true&without_tags=false&agents_type=all&limit=3&offset=4&sort_by=name&sort_order=asc&trend_start_period=2026-01-01T00:00:00&trend_end_period=2026-02-01T00:00:00", nil))
 	req := repo.request
-	if response.Code != 200 || repo.calls != 1 || req.ProjectID != "7" || req.Offset == nil || *req.Offset != 4 || req.Page != 2 || req.PageSize != 3 || !req.MyLiked || req.AuthorID != 9 || req.SortBy != "name" || req.SortOrder != "asc" || req.TrendStart == nil || req.TrendEnd == nil || !reflect.DeepEqual(req.IDs, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(4)}) || !reflect.DeepEqual(req.Statuses, []string{"draft", "published"}) || req.Tags != "red,blue" {
+	if response.Code != 200 || repo.calls != 1 || req.ProjectID != "7" || req.Offset == nil || *req.Offset != 4 || req.Page != 2 || req.PageSize != 3 || !req.MyLiked || req.AuthorID != objectids.UserIDFromTestNumber(9) || req.SortBy != "name" || req.SortOrder != "asc" || req.TrendStart == nil || req.TrendEnd == nil || !reflect.DeepEqual(req.IDs, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(4)}) || !reflect.DeepEqual(req.Statuses, []string{"draft", "published"}) || req.Tags != "red,blue" {
 		t.Fatalf("status=%d request=%+v", response.Code, req)
 	}
 }

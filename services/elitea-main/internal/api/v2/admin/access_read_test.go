@@ -141,7 +141,7 @@ func TestTheAccessHistoryNamesWhoGrantedARoleWhenAndFromWhere(t *testing.T) {
 		forUser(setRoles(), plain)), http.StatusOK)
 
 	recorder := adminDo(t, env.gatedAccessRouter(accessAuditor), http.MethodGet,
-		fmt.Sprintf("%s?%s&user_id=%d", accessHistory, grantsOnly, plain), nil)
+		fmt.Sprintf("%s?%s&user_id=%s", accessHistory, grantsOnly, plain), nil)
 	expectStatus(t, recorder, http.StatusOK)
 	total, rows := decodeRows[accessGrant](t, recorder.Body.Bytes())
 	if total != 2 || len(rows) != 2 {
@@ -158,7 +158,7 @@ func TestTheAccessHistoryNamesWhoGrantedARoleWhenAndFromWhere(t *testing.T) {
 	}
 	if granted.ActorUserID == nil || *granted.ActorUserID != actor ||
 		granted.ActorEmail == nil || *granted.ActorEmail != escalationSuper {
-		t.Fatalf("granted row names actor %v %v, want %d %s", granted.ActorUserID, granted.ActorEmail, actor, escalationSuper)
+		t.Fatalf("granted row names actor %v %v, want %s %s", granted.ActorUserID, granted.ActorEmail, actor, escalationSuper)
 	}
 	if granted.Source != "console" || revoked.Source != "console" {
 		t.Fatalf("sources = %s, %s; want console for both browser sessions", granted.Source, revoked.Source)

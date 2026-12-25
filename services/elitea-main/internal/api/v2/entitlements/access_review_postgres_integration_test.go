@@ -205,7 +205,7 @@ func getReview(router chi.Router, target string) *httptest.ResponseRecorder {
 func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	pool := newAccessReviewPool(t)
 	seedAccessReview(t, pool)
-	router := reviewRouter(pool, 701)
+	router := reviewRouter(pool, objectids.UserIDFromTestNumber(701))
 	before := sourceCounts(t, pool)
 	var auditsBefore int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.audit_events`).Scan(&auditsBefore); err != nil {
@@ -227,12 +227,12 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode %s: %v", recorder.Body.String(), err)
 	}
-	holder := findHolder(body.RoleHolders, 702, "admin")
+	holder := findHolder(body.RoleHolders, objectids.UserIDFromTestNumber(702), "admin")
 	if holder == nil || holder.Since == nil || !holder.Since.Equal(time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)) ||
 		holder.GrantedByID == nil || *holder.GrantedByID != objectids.UserIDFromTestNumber(703) {
 		t.Fatalf("holder 702 = %+v, want admin since 2026-01-10 granted by 703 (holders %+v)", holder, body.RoleHolders)
 	}
-	if findHolder(body.RoleHolders, 701, "security_auditor") == nil {
+	if findHolder(body.RoleHolders, objectids.UserIDFromTestNumber(701), "security_auditor") == nil {
 		t.Fatalf("the auditor's own role is not listed: %+v", body.RoleHolders)
 	}
 	if len(body.RoleHistory) != 1 || body.RoleHistory[0].Action != "granted" || body.RoleHistory[0].UserID != objectids.UserIDFromTestNumber(702) {
@@ -299,9 +299,9 @@ ORDER BY id DESC LIMIT 5`)
 		if err := rows.Scan(&userID, &entity, &action, &roles, &kind); err != nil {
 			t.Fatalf("scan audit row: %v", err)
 		}
-		if userID != 701 || entity != "access_review" || !strings.HasPrefix(action, "export access review ") ||
+		if userID != objectids.UserIDFromTestNumber(701) || entity != "access_review" || !strings.HasPrefix(action, "export access review ") ||
 			fmt.Sprint(roles) != "[security_auditor]" || kind == nil || *kind != "session" {
-			t.Fatalf("audit row = %d %s %q %v %v", userID, entity, action, roles, kind)
+			t.Fatalf("audit row = %s %s %q %v %v", userID, entity, action, roles, kind)
 		}
 		audits++
 	}
@@ -321,7 +321,7 @@ func TestACallerWithoutTheAccessReadsIsRefusedTheAccessReview(t *testing.T) {
 	pool := newAccessReviewPool(t)
 	seedAccessReview(t, pool)
 	// 703 holds no administration role.
-	if recorder := getReview(reviewRouter(pool, 703), AccessReviewPath); recorder.Code != http.StatusForbidden {
+	if recorder := getReview(reviewRouter(pool, objectids.UserIDFromTestNumber(703)), AccessReviewPath); recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 }

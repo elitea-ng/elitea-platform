@@ -140,10 +140,10 @@ func (r credentialKindResolver) ResolvePermissions(
 		*r.seen = append(*r.seen, principal)
 	}
 	if mode != auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	}
 	return auth.PermissionResolution{
-		UserID:              1,
+		UserID:              objectids.UserIDFromTestNumber(1),
 		Permissions:         legacyrbac.AdministrationSet(principal.CredentialKind, r.access[principal.TokenID], r.owner),
 		ElevationSessionRef: principal.Credential().ElevationSessionRef(),
 	}, nil

@@ -4,13 +4,14 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 type grantedPermissions []string
 
 func (g grantedPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 3, Permissions: g}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(3), Permissions: g}, nil
 }
 
 // The cloud executor project setting (ADR-0034 decision 11) is written under

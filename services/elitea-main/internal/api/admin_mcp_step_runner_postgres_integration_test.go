@@ -255,7 +255,7 @@ func TestAnActiveElevationRefusesEveryToolButWhoamiAndWhoamiSaysWhy(t *testing.T
 		t.Fatalf("an expired elevation refused a call: %+v", answer)
 	}
 
-	var reserved int64
+	var reserved objectids.UserID
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'reserved')
 		ON CONFLICT (email) DO UPDATE SET suspended = false RETURNING id`, adminaccess.ReservedBreakGlassEmail).Scan(&reserved); err != nil {
@@ -292,7 +292,7 @@ func TestToolRefusalsRaiseTheirSignalsAndTheReadLimitTrips(t *testing.T) {
 	var kinds []accesssignal.Kind
 	for _, signal := range f.signals.take() {
 		kinds = append(kinds, signal.Kind)
-		if signal.Reason != "rate_limited" || signal.UserID != f.person || signal.EntityID != adminMCPClientID {
+		if signal.Reason != "rate_limited" || signal.UserGUID != f.person || signal.EntityID != adminMCPClientID {
 			t.Fatalf("signal %+v", signal)
 		}
 	}

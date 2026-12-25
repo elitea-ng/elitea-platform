@@ -182,7 +182,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		case want[i].elevation != "" && (row.ElevationID == nil || *row.ElevationID != want[i].elevation):
 			t.Errorf("%s: elevation_id = %v, want %q", name, row.ElevationID, want[i].elevation)
 		}
-		if row.UserID == nil || *row.UserID != 1 {
+		if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(1) {
 			t.Errorf("%s: user_id = %v, want 1", name, row.UserID)
 		}
 	}

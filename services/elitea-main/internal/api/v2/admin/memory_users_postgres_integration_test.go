@@ -56,7 +56,7 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT project_id::text || ':' || user_id FROM memory_cleanup_probe`).Scan(&got); err != nil {
 		t.Fatalf("no journal row: %v", err)
 	}
-	if want := fmt.Sprintf("%s:%d", objectids.ProjectID{}, id); got != want {
+	if want := fmt.Sprintf("%s:%s", objectids.ProjectID{}, id); got != want {
 		t.Fatalf("journaled %s, want %s (the zero project: every project)", got, want)
 	}
 }

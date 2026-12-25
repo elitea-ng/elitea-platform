@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ import (
 )
 
 // resolveOnce runs one login's resolution in its own committed transaction.
-func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (int, error) {
+func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -36,7 +37,7 @@ func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (i
 
 	userID, err := resolveProvisionedUser(ctx, tx, testBinding, providerRef, email, "Alice", nil, false)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }
@@ -55,7 +56,7 @@ func TestASecondSAMLSubjectCannotAdoptTheFirstsAccount(t *testing.T) {
 
 	_, err = resolveOnce(t, pool, SAMLProviderRefPrefix+"alice-nameid-2", "alice@corp.com")
 	require.ErrorIs(t, err, errIdentityConflict,
-		"a second SAML subject adopted account %d by email alone", first)
+		"a second SAML subject adopted account %s by email alone", first)
 }
 
 // And the cross-protocol direction. A deployment may run one OIDC and one SAML
@@ -264,7 +265,7 @@ func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
 	return id
 }
 
-func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (int, error) {
+func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -273,7 +274,7 @@ func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string,
 
 	userID, err := resolveProvisionedUserFor(ctx, tx, testBinding, providerRef, email, "Alice", nil, false, adoptSCIMUsers)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }

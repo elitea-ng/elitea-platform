@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -175,7 +176,7 @@ func TestProductionRuntimeRoutesAcceptAServerSideSession(t *testing.T) {
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "member@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "member@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

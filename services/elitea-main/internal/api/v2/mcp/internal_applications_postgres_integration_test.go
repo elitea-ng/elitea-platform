@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,7 +20,7 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 	executor := newPostgresInternalApplicationExecutor(pool)
 	original := "First rule.\nSecond rule."
 
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id":               applicationID.String(),
 		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
@@ -79,7 +80,7 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 		WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backupCountBefore); err != nil {
 		t.Fatalf("count backups: %v", err)
 	}
-	stale, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	stale, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id":               applicationID.String(),
 		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
@@ -108,7 +109,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 	applicationID, versionID := seedInternalApplicationVersion(t, pool)
 	executor := newPostgresInternalApplicationExecutor(pool)
 
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id":  applicationID.String(),
 		"version_id":      versionID.String(),
 		"welcome_message": "Ready.",
@@ -143,7 +144,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 		WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backupCount); err != nil {
 		t.Fatalf("count backups: %v", err)
 	}
-	rejected, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	rejected, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(),
 		"version_id":     versionID.String(),
 		"instructions":   "Bypass the hash guard.",
@@ -185,7 +186,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	}
 
 	executor := newPostgresInternalApplicationExecutor(pool)
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetApplication, map[string]any{
 		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
@@ -204,7 +205,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.applications SET meta = '{}'::jsonb WHERE id = $1`, applicationID); err != nil {
 		t.Fatalf("clear default version: %v", err)
 	}
-	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
+	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetApplication, map[string]any{
 		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
@@ -312,7 +313,7 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 	}
 
 	// A toolkit that is not in this project: refused, nothing written, no backup.
-	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"tools": []any{map[string]any{"toolkit_id": added.String()}, map[string]any{"toolkit_id": guidText(987654)}},
 	})
@@ -326,7 +327,7 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 
 	// tools alone is a valid update: it adds, keeps the toolkit already linked,
 	// and keeps the old link's selection when the entry gives none.
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"tools": []any{
 			map[string]any{"toolkit_id": added.String(), "selected_tools": []any{"get", "list"}},

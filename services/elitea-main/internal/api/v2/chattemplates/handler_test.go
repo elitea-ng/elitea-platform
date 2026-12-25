@@ -44,7 +44,7 @@ type fakeStore struct {
 func (s *fakeStore) List(context.Context, objectids.ProjectID) ([]domain.Stored, error) {
 	return nil, s.err
 }
-func (s *fakeStore) Create(_ context.Context, _ objectids.ProjectID, _ int64, template domain.Template) (domain.Stored, error) {
+func (s *fakeStore) Create(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, template domain.Template) (domain.Stored, error) {
 	s.saved = append(s.saved, template)
 	return domain.Stored{ID: 1, Name: template.Name}, s.err
 }

@@ -51,7 +51,7 @@ func plantNonInferenceTraffic(t *testing.T, pool *pgxpool.Pool, projectID object
 		"/llm/v1/list_provider_models",
 		"(unmatched)",
 	} {
-		plantRoute(t, pool, projectID, 7, at, route, "gpt-4o", 10_000, 10_000)
+		plantRoute(t, pool, projectID, objectids.UserIDFromTestNumber(7), at, route, "gpt-4o", 10_000, 10_000)
 	}
 }
 
@@ -59,8 +59,8 @@ func TestUsageCountsOnlyInferenceRoutes(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 	at := usageNow.Add(-2 * time.Hour)
 
-	plantRoute(t, pool, usageProjectID, 7, at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
-	plantRoute(t, pool, usageProjectID, 8, at, "/llm/v1/embeddings", "text-embedding-3-small", 30, 0)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(8), at, "/llm/v1/embeddings", "text-embedding-3-small", 30, 0)
 	plantNonInferenceTraffic(t, pool, usageProjectID, at)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
@@ -87,10 +87,10 @@ func TestUserListCountsOnlyInferenceRoutes(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 	at := usageNow.Add(-2 * time.Hour)
 
-	plantRoute(t, pool, usageProjectID, 7, at, "/llm/v1/embeddings", "text-embedding-3-small", 5, 0)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/embeddings", "text-embedding-3-small", 5, 0)
 	// User 9 made only non-model requests and is not an AI user here.
 	for _, route := range []string{"/llm/v1/models", "/llm/v1/check_connection"} {
-		plantRoute(t, pool, usageProjectID, 9, at, route, "gpt-4o", 1, 1)
+		plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(9), at, route, "gpt-4o", 1, 1)
 	}
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
@@ -108,8 +108,8 @@ func TestCostsEstimateCountsOnlyInferenceRoutes(t *testing.T) {
 	from, to := estimateWindow()
 	at := estimateNow.Add(-time.Hour)
 
-	plantRoute(t, pool, costProjectID, 7, at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
-	plantRoute(t, pool, costProjectID, 7, at, "/llm/v1/embeddings", "text-embedding-3-small", 30, 0)
+	plantRoute(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
+	plantRoute(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/embeddings", "text-embedding-3-small", 30, 0)
 	plantNonInferenceTraffic(t, pool, costProjectID, at)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
@@ -131,9 +131,9 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 	}
 	at := usageNow.Add(-3 * time.Hour)
 	// One call each. Carol (40) used more tokens; Alice (30) and Bob (20) tie.
-	plantRoute(t, pool, usageProjectID, 20, at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
-	plantRoute(t, pool, usageProjectID, 30, at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
-	plantRoute(t, pool, usageProjectID, 40, at, "/llm/v1/chat/completions", "gpt-4o", 100, 5)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(20), at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(30), at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(40), at, "/llm/v1/chat/completions", "gpt-4o", 100, 5)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	items, _ := body["items"].([]any)
@@ -176,10 +176,10 @@ func TestUsageCountsCompletedCallsAndHealthCountsTheRefusals(t *testing.T) {
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"viewer"}, 9: {"viewer"}})
 	at := usageNow.Add(-2 * time.Hour)
 
-	plantRoute(t, pool, usageProjectID, 7, at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
-	plantRouteStatus(t, pool, usageProjectID, 9, at, "/llm/v1/chat/completions", 402, "budget_exceeded")
-	plantRouteStatus(t, pool, usageProjectID, 9, at, "/llm/v1/chat/completions", 429, "rate_limited")
-	plantRouteStatus(t, pool, usageProjectID, 9, at, "/llm/v1/embeddings", 502, "upstream_error")
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(9), at, "/llm/v1/chat/completions", 402, "budget_exceeded")
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(9), at, "/llm/v1/chat/completions", 429, "rate_limited")
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(9), at, "/llm/v1/embeddings", 502, "upstream_error")
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -221,10 +221,10 @@ func TestHealthStillReportsFailuresOnNonInferenceRoutes(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 	at := usageNow.Add(-time.Hour)
 
-	plantRoute(t, pool, usageProjectID, 7, at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
-	plantRouteStatus(t, pool, usageProjectID, 7, at, "(unmatched)", 404, "not_found")
-	plantRouteStatus(t, pool, usageProjectID, 7, at, "/llm/v1/models", 500, "upstream_error")
-	plantRouteStatus(t, pool, usageProjectID, 7, at, "/llm/v1/messages/count_tokens", 502, "upstream_error")
+	plantRoute(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", "gpt-4o", 10, 5)
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "(unmatched)", 404, "not_found")
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/models", 500, "upstream_error")
+	plantRouteStatus(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/messages/count_tokens", 502, "upstream_error")
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -251,9 +251,9 @@ func TestCostsEstimateCountsCompletedCallsOnly(t *testing.T) {
 	from, to := estimateWindow()
 	at := estimateNow.Add(-time.Hour)
 
-	plantRoute(t, pool, costProjectID, 7, at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
-	plantRouteStatus(t, pool, costProjectID, 7, at, "/llm/v1/chat/completions", 402, "budget_exceeded")
-	plantRouteStatus(t, pool, costProjectID, 7, at, "/llm/v1/chat/completions", 500, "upstream_error")
+	plantRoute(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", "gpt-4o", 100, 20)
+	plantRouteStatus(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", 402, "budget_exceeded")
+	plantRouteStatus(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "/llm/v1/chat/completions", 500, "upstream_error")
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	totals, _ := estimate["totals"].(map[string]any)

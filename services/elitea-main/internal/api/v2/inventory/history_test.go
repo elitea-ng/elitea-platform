@@ -84,7 +84,7 @@ func TestAnInvestigateInvokeThroughTheRouteRecordsItsQuestion(t *testing.T) {
 	}
 	got := store.questions[0]
 	if got.Source != providerchat.InventorySource || got.ToolkitID != objectids.ToolkitIDFromTestNumber(7) ||
-		got.ChatKey != "ask-session-1" || got.Question != "who refunds?" || got.UserID != 11 {
+		got.ChatKey != "ask-session-1" || got.Question != "who refunds?" || got.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Errorf("question = %+v", got)
 	}
 }

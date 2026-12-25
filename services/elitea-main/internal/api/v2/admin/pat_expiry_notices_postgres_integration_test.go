@@ -35,10 +35,14 @@ import (
 )
 
 const (
-	patExpiryOwnerID     = 9101 // the token owner: the only person who may be told
-	patExpiryBystanderID = 9102 // a second user, who must be told nothing (ELITEA-0756)
-	patExpiryProjectID   = 9100
+	// the token owner: the only person who may be told
+	// a second user, who must be told nothing (ELITEA-0756)
+	patExpiryProjectID = 9100
 )
+
+var patExpiryOwnerID = objectids.UserIDFromTestNumber(9101)
+
+var patExpiryBystanderID = objectids.UserIDFromTestNumber(9102)
 
 type patExpiryRunResult struct {
 	Examined int `json:"examined"`
@@ -178,10 +182,10 @@ func TestPATExpiryNoticeAnnouncesOneTokenToItsOwnerOnly(t *testing.T) {
 		t.Fatalf("%d notification rows, want 2: %+v", len(produced), produced)
 	}
 
-	byUser := map[int64]patExpiryNotificationRow{}
+	byUser := map[objectids.UserID]patExpiryNotificationRow{}
 	for _, row := range produced {
 		if _, duplicate := byUser[row.UserID]; duplicate {
-			t.Fatalf("user %d got two notifications from one pass", row.UserID)
+			t.Fatalf("user %s got two notifications from one pass", row.UserID)
 		}
 		byUser[row.UserID] = row
 	}

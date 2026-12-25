@@ -118,7 +118,7 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []objectids
 
 // seedMember creates a user and assigns it one project role, so the delete
 // guard has something real to count.
-func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) int {
+func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
 	var userID objectids.UserID

@@ -279,7 +279,7 @@ func (productionPromptContextPermissionResolver) ResolvePermissions(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID: 11,
+		UserID: objectids.UserIDFromTestNumber(11),
 		Permissions: []string{
 			promptcontextreadsapi.CurrentChatConfigPermission,
 			promptcontextreadsapi.CurrentProjectContextPermission,
@@ -528,7 +528,7 @@ func (productionSocialAuthorsPermissionResolver) ResolvePermissions(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID:      41,
+		UserID:      objectids.UserIDFromTestNumber(41),
 		Permissions: []string{v2social.CurrentAuthorsPermission},
 	}, nil
 }
@@ -619,7 +619,7 @@ func (productionProjectInfoPermissionResolver) ResolvePermissions(
 		return auth.PermissionResolution{}, errors.New("unexpected project-info authorization input")
 	}
 	return auth.PermissionResolution{
-		UserID:      11,
+		UserID:      objectids.UserIDFromTestNumber(11),
 		Permissions: []string{projectinfoapi.CurrentProjectInfoPermission},
 	}, nil
 }
@@ -741,7 +741,7 @@ func (productionIndexTypesPermissionResolver) ResolvePermissions(
 		return auth.PermissionResolution{}, errors.New("unexpected index-types authorization input")
 	}
 	return auth.PermissionResolution{
-		UserID:      11,
+		UserID:      objectids.UserIDFromTestNumber(11),
 		Permissions: []string{indextypesapi.CurrentIndexTypesPermission},
 	}, nil
 }
@@ -891,7 +891,7 @@ func (productionApplicationSkillsPermissionResolver) ResolvePermissions(
 		)
 	}
 	return auth.PermissionResolution{
-		UserID: 11,
+		UserID: objectids.UserIDFromTestNumber(11),
 		Permissions: []string{
 			applicationskillsapi.CurrentApplicationSkillsPermission,
 		},
@@ -3108,7 +3108,7 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 type modeGateResolver struct{ granted map[string][]string }
 
 func (m modeGateResolver) ResolvePermissions(_ context.Context, _ auth.User, mode, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), m.granted[mode]...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), m.granted[mode]...)}, nil
 }
 
 func (m modeGateResolver) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {

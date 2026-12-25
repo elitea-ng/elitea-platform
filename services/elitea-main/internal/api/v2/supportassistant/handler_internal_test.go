@@ -3,12 +3,13 @@ package supportassistant
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -71,7 +72,7 @@ func TestDisabledConfigCarriesNothingButTheSwitch(t *testing.T) {
 	}
 	if body.Enabled || !body.SupportProjectID.IsZero() || body.Title != "" ||
 		body.WelcomeMessage != "" || body.Placeholder != "" ||
-		body.User.ID != 0 || body.User.Name != "" || body.User.Avatar != "" {
+		body.User.ID != (objectids.UserID{}) || body.User.Name != "" || body.User.Avatar != "" {
 		t.Fatalf("disabled config carries data: %+v", body)
 	}
 	// The strings have no `omitempty`, so the keys are present and empty rather

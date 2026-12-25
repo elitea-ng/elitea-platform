@@ -130,7 +130,7 @@ func TestTheRouterAdmitsAndThenRefusesAServerSideSession(t *testing.T) {
 	const path = "/api/v2/auth/token/"
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -175,7 +175,7 @@ func TestEveryAuthenticatedGroupCarriesTheSessionStore(t *testing.T) {
 	}
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -228,7 +228,7 @@ func TestEveryServerSideSessionPlaneReachesTheResolverWithItsReference(t *testin
 				PermissionResolver: credentialKindResolver{owner: credentialKindAdminSet, seen: &seen},
 			})
 			value, err := manager.Create(context.Background(), browsersession.NewSession{
-				UserID: 7, Email: "owner@example.test", Provider: provider,
+				UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: provider,
 			})
 			if err != nil {
 				t.Fatalf("Create: %v", err)

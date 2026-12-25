@@ -161,8 +161,8 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 	if _, leaked := response["client_secret"]; leaked {
 		t.Fatalf("stored client secret crossed the browser boundary: %#v", response)
 	}
-	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != objectids.UserIDFromTestNumber(11) || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("resolver call = %d identity = %s/%s/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 
@@ -290,8 +290,8 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 	handler.MCPOAuthProxy(recorder, request)
 
 	assertStatus(t, recorder, http.StatusOK)
-	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != objectids.UserIDFromTestNumber(11) || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("resolver call = %d identity = %s/%s/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 

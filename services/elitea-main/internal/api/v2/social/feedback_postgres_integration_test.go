@@ -2,12 +2,13 @@ package social_test
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -341,7 +342,7 @@ ORDER BY id`)
 			t.Fatalf("feedback row not stamped with its project: %#v", row)
 		}
 	}
-	if got[0].userID != 41 ||
+	if got[0].userID != objectids.UserIDFromTestNumber(41) ||
 		got[0].referrer == nil ||
 		*got[0].referrer != "https://elitea.example/app/chat" ||
 		got[0].description != "admin feedback" ||
@@ -350,7 +351,7 @@ ORDER BY id`)
 		*got[0].userAgent != "EliteaUI/current" {
 		t.Fatalf("admin feedback=%#v", got[0])
 	}
-	if got[1].userID != 42 ||
+	if got[1].userID != objectids.UserIDFromTestNumber(42) ||
 		got[1].referrer != nil ||
 		got[1].description != "editor feedback" ||
 		got[1].rating != 4 ||
@@ -358,7 +359,7 @@ ORDER BY id`)
 		*got[1].userAgent != "" {
 		t.Fatalf("editor feedback=%#v", got[1])
 	}
-	if got[2].userID != 43 ||
+	if got[2].userID != objectids.UserIDFromTestNumber(43) ||
 		got[2].referrer != nil ||
 		got[2].description != "" ||
 		got[2].rating != 0 ||
@@ -423,8 +424,8 @@ VALUES (91, 'feedback-token-91', NULL, 41, 'feedback-integration')`); err != nil
 		user    objectids.UserID
 		role    int
 	}{
-		{seven, 41, 101}, {seven, 42, 102}, {seven, 43, 103}, {seven, 44, 104}, {seven, 45, 105},
-		{eight, 48, 201}, {nine, 49, 301},
+		{seven, objectids.UserIDFromTestNumber(41), 101}, {seven, objectids.UserIDFromTestNumber(42), 102}, {seven, objectids.UserIDFromTestNumber(43), 103}, {seven, objectids.UserIDFromTestNumber(44), 104}, {seven, objectids.UserIDFromTestNumber(45), 105},
+		{eight, objectids.UserIDFromTestNumber(48), 201}, {nine, objectids.UserIDFromTestNumber(49), 301},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

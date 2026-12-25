@@ -30,11 +30,11 @@ type dbActionPrincipal struct {
 }
 
 var dbActionPrincipals = []dbActionPrincipal{
-	{"admin", 17301, 1, "admin"},
-	{"editor", 17302, 1, "editor"},
-	{"viewer", 17303, 1, "viewer"},
-	{"foreign admin", 17304, 2, "admin"},
-	{"no project", 17305, 0, ""},
+	{"admin", objectids.UserIDFromTestNumber(17301), 1, "admin"},
+	{"editor", objectids.UserIDFromTestNumber(17302), 1, "editor"},
+	{"viewer", objectids.UserIDFromTestNumber(17303), 1, "viewer"},
+	{"foreign admin", objectids.UserIDFromTestNumber(17304), 2, "admin"},
+	{"no project", objectids.UserIDFromTestNumber(17305), 0, ""},
 }
 
 func TestDBActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
@@ -56,12 +56,12 @@ VALUES ($1,'60000000-0000-4000-8000-000000000741','00000000-0000-0000-0000-00000
 	for _, principal := range dbActionPrincipals {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING`,
-			principal.userID, fmt.Sprintf("db-action-%d@test.local", principal.userID)); err != nil {
+			principal.userID, fmt.Sprintf("db-action-%s@test.local", principal.userID)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1, 'matrix')`,
-			principal.userID, fmt.Sprintf("db-action-pat-%d", principal.userID)); err != nil {
+			principal.userID, fmt.Sprintf("db-action-pat-%s", principal.userID)); err != nil {
 			t.Fatal(err)
 		}
 		if principal.project != 0 {
@@ -195,7 +195,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 			}
 			for _, shape := range []string{"token", "session"} {
 				before := ruleCount()
-				status, response := serve(fmt.Sprintf("%s-%d", shape, principal.userID), r.method, r.path, payload())
+				status, response := serve(fmt.Sprintf("%s-%s", shape, principal.userID), r.method, r.path, payload())
 				checked++
 				if status != want {
 					t.Errorf("%s by %s (%s) answered %d, want %d: %s", r.name, principal.name, shape, status, want, response)

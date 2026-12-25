@@ -6,7 +6,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -95,7 +94,7 @@ func TestEveryKillSwitchEndsTheNextCall(t *testing.T) {
 func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	f := newCodingRig(t, true)
 	token := f.coding(adminMCPOrigin+"/llm", "llm.invoke")
-	person := strconv.FormatInt(f.person, 10)
+	person := f.person.String()
 
 	request := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: projectHeader(), body: `{"model":"m"}`}
 	if response := f.send(bearer(token), request); response.Code != http.StatusOK {

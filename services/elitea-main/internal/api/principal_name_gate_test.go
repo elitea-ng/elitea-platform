@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestPrincipalNameIsNotDerivedFromTokenName is a source-level gate, not a

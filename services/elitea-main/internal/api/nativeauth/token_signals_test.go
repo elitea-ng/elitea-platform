@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -53,7 +54,7 @@ func requireOne(t *testing.T, got []accesssignal.Refusal, kind accesssignal.Kind
 	}
 	r := got[0]
 	if r.Kind != kind || r.Reason != reason || r.Stage != stage || r.Plane != nativeapi.SignalPlane ||
-		r.ProjectID.Valid() || r.UserID != 0 || r.ClientKey != nativeClientKey {
+		r.ProjectID.Valid() || r.UserGUID != (objectids.UserID{}) || r.ClientKey != nativeClientKey {
 		t.Fatalf("signal = %+v, want %s %s%s", r, kind, reason, stage)
 	}
 	if reason != "" && !slices.Contains(nativeapi.SignalReasons, reason) {

@@ -69,7 +69,7 @@ func TestInternalProjectContextOperationsUsePathProjectAndAuthenticatedActor(t *
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalProjectContextHandler{}
 			executor := newHandlerInternalProjectContextExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, map[string]any{
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, map[string]any{
 				"content": "rules", "enabled": false,
 				"activation_description": "when billing is discussed",
 				"project_id":             guidText(999),
@@ -111,10 +111,10 @@ func TestInternalProjectContextExecutorRejectsInvalidRequestsBeforeInvocation(t 
 		actorID   objectids.UserID
 		operation internalProjectContextOperation
 	}{
-		{name: "nil context", projectID: 7, actorID: 41, operation: internalGetProjectContext},
-		{name: "invalid project", ctx: context.Background(), actorID: 41, operation: internalGetProjectContext},
+		{name: "nil context", projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: internalGetProjectContext},
+		{name: "invalid project", ctx: context.Background(), actorID: objectids.UserIDFromTestNumber(41), operation: internalGetProjectContext},
 		{name: "invalid actor", ctx: context.Background(), projectID: 7, operation: internalGetProjectContext},
-		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: 41, operation: "unknown"},
+		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: "unknown"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalProjectContextHandler{}

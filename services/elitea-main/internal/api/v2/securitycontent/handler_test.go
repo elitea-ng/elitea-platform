@@ -94,8 +94,8 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 // so a client does not take it for an expired session. Neither writes.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeStore{}
-	if got := serve(NewHandler(fake), http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != 41 || fake.project != p7 || !fake.enabled {
-		t.Fatalf("PUT = %d, actor %d project %s enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
+	if got := serve(NewHandler(fake), http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != objectids.UserIDFromTestNumber(41) || fake.project != p7 || !fake.enabled {
+		t.Fatalf("PUT = %d, actor %s project %s enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
 	}
 	for name, tc := range map[string]struct {
 		user *auth.User

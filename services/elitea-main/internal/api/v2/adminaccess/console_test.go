@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ var personas = []string{
 
 // directory is a fake database: users hold roles, roles hold permissions.
 type directory struct {
-	users map[int64][]string
+	users map[objectids.UserID][]string
 	roles map[string][]string
 	// builtIn marks the seeded roles, with their marker.
 	builtIn map[string]string
@@ -39,7 +38,7 @@ type directory struct {
 }
 
 func newDirectory() *directory {
-	d := &directory{users: map[int64][]string{}, roles: map[string][]string{}, builtIn: map[string]string{}}
+	d := &directory{users: map[objectids.UserID][]string{}, roles: map[string][]string{}, builtIn: map[string]string{}}
 	for _, role := range registry.BuiltInRoles() {
 		d.builtIn[role.Name] = string(role.Marker)
 		d.roles[role.Name] = role.Set()
@@ -87,13 +86,13 @@ func (d *directory) ResolvePermissions(_ context.Context, user auth.User, mode, 
 	if mode != auth.PermissionModeAdministration {
 		return auth.PermissionResolution{}, errors.New("unexpected mode " + mode)
 	}
-	var id int64
+	var id objectids.UserID
 	for candidate := range d.users {
 		if user.UserID == itoa(candidate) {
 			id = candidate
 		}
 	}
-	if id == 0 {
+	if id == (objectids.UserID{}) {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
 	if user.CredentialKind == auth.CredentialKindToken {
@@ -110,7 +109,7 @@ func (d *directory) ResolvePermissions(_ context.Context, user auth.User, mode, 
 	}, nil
 }
 
-func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+func itoa(n objectids.UserID) string { return n.String() }
 
 func serve(t *testing.T, h *console.Handler, user *auth.User, path string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -125,7 +124,7 @@ func serve(t *testing.T, h *console.Handler, user *auth.User, path string) *http
 	return rec
 }
 
-func session(id int64) *auth.User {
+func session(id objectids.UserID) *auth.User {
 	return &auth.User{ID: itoa(id), UserID: itoa(id), CredentialKind: auth.CredentialKindSession}
 }
 
@@ -164,7 +163,7 @@ func TestConsoleDocumentPerBuiltInRole(t *testing.T) {
 		t.Run(persona, func(t *testing.T) {
 			t.Parallel()
 			d := newDirectory()
-			id := int64(100 + i)
+			id := objectids.UserIDFromTestNumber(uint64(100 + i))
 			d.users[id] = []string{persona}
 			rec := serve(t, console.NewHandler(d, d, nil), session(id), "/console")
 			if rec.Code != http.StatusOK {
@@ -192,8 +191,8 @@ func TestConsoleDocumentOfTheIdentitySettingsHalf(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
 	d.roles["identity_settings"] = []string{registry.IdentitySSOSettingsManage}
-	d.users[300] = []string{"identity_settings"}
-	rec := serve(t, console.NewHandler(d, d, nil), session(300), "/console")
+	d.users[objectids.UserIDFromTestNumber(300)] = []string{"identity_settings"}
+	rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(300)), "/console")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -248,8 +247,8 @@ func TestConsoleLeavesOutAnItemWhosePermissionsTheCallerLacks(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
 	d.roles["secrets_reader"] = []string{registry.ConfigurationSecretsSecretView}
-	d.users[7] = []string{"secrets_reader"}
-	doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(7), "/console"))
+	d.users[objectids.UserIDFromTestNumber(7)] = []string{"secrets_reader"}
+	doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(7)), "/console"))
 	got := items(doc)
 	if len(got) != 1 || got["secrets"] != "read" {
 		t.Errorf("items: got %v, want only secrets at read", got)
@@ -265,14 +264,14 @@ func TestConsoleLeavesOutAnItemWhosePermissionsTheCallerLacks(t *testing.T) {
 func TestConsoleWithNoAdministrationPermissionAnswersNoArea(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[8] = nil // signed in, no administration role
+	d.users[objectids.UserIDFromTestNumber(8)] = nil // signed in, no administration role
 	for name, user := range map[string]*auth.User{
-		"no role":         session(8),
-		"refused":         session(9), // the resolver refuses an unknown principal
+		"no role":         session(objectids.UserIDFromTestNumber(8)),
+		"refused":         session(objectids.UserIDFromTestNumber(9)), // the resolver refuses an unknown principal
 		"native with one": {ID: objectids.UserIDFromTestNumber(10).String(), UserID: objectids.UserIDFromTestNumber(10).String(), CredentialKind: auth.CredentialKindNative},
 	} {
 		if name == "native with one" {
-			d.users[10] = []string{registry.RoleAdmin}
+			d.users[objectids.UserIDFromTestNumber(10)] = []string{registry.RoleAdmin}
 		}
 		rec := serve(t, console.NewHandler(d, d, nil), user, "/console")
 		if rec.Code != http.StatusOK {
@@ -295,7 +294,7 @@ func TestConsoleWithNoAdministrationPermissionAnswersNoArea(t *testing.T) {
 func TestConsoleListsTheRolesTheResolutionActedWith(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[13] = []string{registry.RoleSuperAdmin}
+	d.users[objectids.UserIDFromTestNumber(13)] = []string{registry.RoleSuperAdmin}
 
 	token := &auth.User{ID: objectids.UserIDFromTestNumber(13).String(), UserID: objectids.UserIDFromTestNumber(13).String(), CredentialKind: auth.CredentialKindToken}
 	doc := decode(t, serve(t, console.NewHandler(d, d, nil), token, "/console"))
@@ -312,7 +311,7 @@ func TestConsoleListsTheRolesTheResolutionActedWith(t *testing.T) {
 		t.Errorf("native session: got %+v, want an empty document", doc)
 	}
 
-	if doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(13), "/console")); len(doc.Roles) != 1 {
+	if doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(13)), "/console")); len(doc.Roles) != 1 {
 		t.Errorf("the session of the same owner: got roles %+v, want its one role", doc.Roles)
 	}
 }
@@ -320,19 +319,19 @@ func TestConsoleListsTheRolesTheResolutionActedWith(t *testing.T) {
 func TestConsoleFailureIsNotAnEmptyDocument(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[11] = []string{registry.RoleAdmin}
+	d.users[objectids.UserIDFromTestNumber(11)] = []string{registry.RoleAdmin}
 	d.err = errors.New("pool exhausted")
-	if rec := serve(t, console.NewHandler(d, d, nil), session(11), "/console"); rec.Code != http.StatusInternalServerError {
+	if rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(11)), "/console"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed role read: status %d, want 500", rec.Code)
 	}
 	failing := failingResolver{}
-	if rec := serve(t, console.NewHandler(failing, d, nil), session(11), "/console"); rec.Code != http.StatusInternalServerError {
+	if rec := serve(t, console.NewHandler(failing, d, nil), session(objectids.UserIDFromTestNumber(11)), "/console"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed resolution: status %d, want 500", rec.Code)
 	}
 	if rec := serve(t, console.NewHandler(d, d, nil), nil, "/console"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("no principal: status %d, want 401", rec.Code)
 	}
-	if rec := serve(t, console.NewHandler(nil, nil, nil), session(11), "/console"); rec.Code != http.StatusServiceUnavailable {
+	if rec := serve(t, console.NewHandler(nil, nil, nil), session(objectids.UserIDFromTestNumber(11)), "/console"); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("not configured: status %d, want 503", rec.Code)
 	}
 }
@@ -346,8 +345,8 @@ func (failingResolver) ResolvePermissions(context.Context, auth.User, string, st
 func TestConsoleElevationComesFromTheReader(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[12] = []string{registry.RoleEmergencyAccess}
-	doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(12), "/console"))
+	d.users[objectids.UserIDFromTestNumber(12)] = []string{registry.RoleEmergencyAccess}
+	doc := decode(t, serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(12)), "/console"))
 	if doc.Elevation != nil {
 		t.Errorf("elevation: got %s, want null until the ledger ships", *doc.Elevation)
 	}
@@ -359,9 +358,9 @@ func TestConsoleItemNamesTheGrantingRolesAndNoPerson(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
 	d.roles["budget_reader"] = []string{registry.ModelsAdminProjectBudgetsView}
-	d.users[13] = []string{registry.RoleEmergencyAccess}
-	d.users[14] = []string{"budget_reader"}
-	rec := serve(t, console.NewHandler(d, d, nil), session(13), "/console/items/budgets-alerts")
+	d.users[objectids.UserIDFromTestNumber(13)] = []string{registry.RoleEmergencyAccess}
+	d.users[objectids.UserIDFromTestNumber(14)] = []string{"budget_reader"}
+	rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(13)), "/console/items/budgets-alerts")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -396,8 +395,8 @@ func TestConsoleItemNamesTheGrantingRolesAndNoPerson(t *testing.T) {
 func TestConsoleItemAccessGolden(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[16] = nil
-	rec := serve(t, console.NewHandler(d, d, nil), session(16), "/console/items/access")
+	d.users[objectids.UserIDFromTestNumber(16)] = nil
+	rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(16)), "/console/items/access")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -407,17 +406,17 @@ func TestConsoleItemAccessGolden(t *testing.T) {
 func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[15] = nil
-	if rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/no-such-item"); rec.Code != http.StatusNotFound {
+	d.users[objectids.UserIDFromTestNumber(15)] = nil
+	if rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(15)), "/console/items/no-such-item"); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown item: status %d, want 404", rec.Code)
 	}
-	rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/project-settings")
+	rec := serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(15)), "/console/items/project-settings")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":false`) {
 		t.Errorf("an item that ships later: status %d, body %s; want 200 with available false", rec.Code, rec.Body)
 	}
 	// The legacy `system` role is never assigned, so it is never named.
 	d.roles[registry.RoleSystem] = []string{registry.RetentionManage}
-	rec = serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/data-retention")
+	rec = serve(t, console.NewHandler(d, d, nil), session(objectids.UserIDFromTestNumber(15)), "/console/items/data-retention")
 	if strings.Contains(rec.Body.String(), `"system"`) {
 		t.Errorf("the unassignable role is named: %s", rec.Body)
 	}
@@ -431,19 +430,19 @@ func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 func TestConsoleCarriesNoNavigationSwitch(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[21] = []string{registry.RoleAdmin}
-	d.users[22] = nil
-	for _, user := range []int64{21, 22} {
+	d.users[objectids.UserIDFromTestNumber(21)] = []string{registry.RoleAdmin}
+	d.users[objectids.UserIDFromTestNumber(22)] = nil
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(21), objectids.UserIDFromTestNumber(22)} {
 		rec := serve(t, console.NewHandler(d, d, nil), session(user), "/console")
 		if rec.Code != http.StatusOK {
-			t.Fatalf("user %d: status %d", user, rec.Code)
+			t.Fatalf("user %s: status %d", user, rec.Code)
 		}
 		var raw map[string]json.RawMessage
 		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
-			t.Fatalf("user %d: decode: %v", user, err)
+			t.Fatalf("user %s: decode: %v", user, err)
 		}
 		if _, ok := raw["admin_console_areas"]; ok {
-			t.Errorf("user %d: the document still carries admin_console_areas: %s", user, rec.Body)
+			t.Errorf("user %s: the document still carries admin_console_areas: %s", user, rec.Body)
 		}
 	}
 }
@@ -483,10 +482,15 @@ func TestConsoleActionsEnumMatchesTheTable(t *testing.T) {
 
 // ledger is a fake elevation ledger: one active elevation per (person,
 // session), as elitea_auth.admin_elevations binds it.
-type ledger map[[2]int64]console.Elevation
+type ledgerKey struct {
+	person  objectids.UserID
+	session int64
+}
 
-func (l ledger) ActiveElevation(_ context.Context, userID, sessionRef int64, now time.Time) (*console.Elevation, error) {
-	elevation, ok := l[[2]int64{userID, sessionRef}]
+type ledger map[ledgerKey]console.Elevation
+
+func (l ledger) ActiveElevation(_ context.Context, userID objectids.UserID, sessionRef int64, now time.Time) (*console.Elevation, error) {
+	elevation, ok := l[ledgerKey{userID, sessionRef}]
 	if !ok || !now.Before(elevation.ExpiresAt) {
 		return nil, nil
 	}
@@ -500,15 +504,15 @@ func (l ledger) ActiveElevation(_ context.Context, userID, sessionRef int64, now
 func TestConsoleDocumentCarriesTheActiveElevationOfTheSession(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[21] = []string{registry.RoleEmergencyAccess}
+	d.users[objectids.UserIDFromTestNumber(21)] = []string{registry.RoleEmergencyAccess}
 	now := time.Date(2026, 11, 25, 10, 8, 0, 0, time.UTC)
 	elevations := ledger{
-		{21, 4001}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a", Level: registry.ElevationLevelAdmin, ExpiresAt: now.Add(time.Hour)},
-		{21, 4002}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6b", Level: registry.ElevationLevelAdmin, ExpiresAt: now},
+		{objectids.UserIDFromTestNumber(21), 4001}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a", Level: registry.ElevationLevelAdmin, ExpiresAt: now.Add(time.Hour)},
+		{objectids.UserIDFromTestNumber(21), 4002}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6b", Level: registry.ElevationLevelAdmin, ExpiresAt: now},
 	}
 	h := console.NewHandler(d, d, elevations).WithClock(func() time.Time { return now })
 	inSession := func(ref int64) *auth.User {
-		user := session(21)
+		user := session(objectids.UserIDFromTestNumber(21))
 		user.BrowserSessionRef = ref
 		return user
 	}

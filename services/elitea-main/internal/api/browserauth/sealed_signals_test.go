@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
@@ -29,7 +30,7 @@ func TestSealedSourceRefusalRaisesAnAuthnFailedSignal(t *testing.T) {
 	r := got[0]
 	if r.Kind != accesssignal.KindAuthnFailed || r.Reason != string(browserapp.SignInSourceNotAllowed) ||
 		r.Plane != string(browserapp.SignInPlaneSealed) || r.ClientKey != "198.51.100.9" ||
-		r.UserID != 0 || r.AccountIdentifier != "" || r.Authenticated {
+		r.UserGUID != (objectids.UserID{}) || r.AccountIdentifier != "" || r.Authenticated {
 		t.Fatalf("refusal = %+v", r)
 	}
 	if held := accesssignaltest.FieldsHolding(got, credential, testSealedSelector, testSealedVerifier, "planted-reason"); len(held) != 0 {
@@ -60,7 +61,7 @@ func TestSealedLimitedAttemptRaisesAnAuthnThrottledSignal(t *testing.T) {
 		case accesssignal.KindAuthnThrottled:
 			throttled++
 			if r.Stage != string(browserapp.BrowserAttemptSealedCredential) || r.Plane != string(browserapp.SignInPlaneSealed) ||
-				r.ClientKey != "198.51.100.9" || r.UserID != 0 {
+				r.ClientKey != "198.51.100.9" || r.UserGUID.Valid() {
 				t.Fatalf("throttled refusal = %+v", r)
 			}
 		default:

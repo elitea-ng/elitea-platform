@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -108,7 +107,7 @@ func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID objectids.Us
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: strconv.FormatInt(userID, 10), Email: email}))
+		auth.User{ID: userID.String(), Email: email}))
 	recorder := httptest.NewRecorder()
 	handler.NewHandler(pool).Routes().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -151,6 +150,6 @@ func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
-		t.Fatalf("seed membership of %d in %s: %v", userID, projectID, err)
+		t.Fatalf("seed membership of %s in %s: %v", userID, projectID, err)
 	}
 }

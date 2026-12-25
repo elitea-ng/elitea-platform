@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,7 +56,7 @@ func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.DBAc
 	}
 	return []repos.DBActionRuleName{}, nil
 }
-func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, int64, int32, string) (repos.DBActionConfigurationTarget, error) {
+func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, objectids.UserID, int32, string) (repos.DBActionConfigurationTarget, error) {
 	f.lookupCalls++
 	if f.lookupErr != nil {
 		return repos.DBActionConfigurationTarget{}, f.lookupErr
@@ -85,13 +86,13 @@ func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, rule
 type grantAll struct{}
 
 func (grantAll) ResolvePermissions(_ context.Context, _ auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
 }
 
 type grantManageOnly struct{}
 
 func (grantManageOnly) ResolvePermissions(_ context.Context, _ auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage}}, nil
 }
 
 type fakeResolver map[string][]net.IPAddr
@@ -203,8 +204,8 @@ func TestCreateValidationAndEgressBoundaries(t *testing.T) {
 				}
 				return
 			}
-			if len(repo.created) != 1 || repo.actor != 5 || repo.created[0].SchemaVersion != dbaction.RuleSchema {
-				t.Fatalf("repository received %+v (actor %d)", repo.created, repo.actor)
+			if len(repo.created) != 1 || repo.actor != objectids.UserIDFromTestNumber(5) || repo.created[0].SchemaVersion != dbaction.RuleSchema {
+				t.Fatalf("repository received %+v (actor %s)", repo.created, repo.actor)
 			}
 			wantTarget := tc.target
 			if wantTarget.Host == "" {
@@ -291,9 +292,9 @@ func TestNilGuardNilRepoAndUpdateRevision(t *testing.T) {
 	body := validBody()
 	body["revision"] = 3
 	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
-	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != 5 ||
+	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) ||
 		repo.expectedTarget != (repos.DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}) {
-		t.Fatalf("update = %d (expected %d, actor %d, target %+v)", response.Code, repo.expected, repo.actor, repo.expectedTarget)
+		t.Fatalf("update = %d (expected %d, actor %s, target %+v)", response.Code, repo.expected, repo.actor, repo.expectedTarget)
 	}
 }
 

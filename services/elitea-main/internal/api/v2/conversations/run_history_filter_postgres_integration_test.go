@@ -10,14 +10,15 @@ package conversations
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/url"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -40,7 +41,7 @@ func seedApplicationRun(t *testing.T, pool *pgxpool.Pool, conversation objectids
 // seedRunConversation is a run of pipeline `application`, the caller's own.
 func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, meta map[string]any) objectids.ConversationID {
 	t.Helper()
-	id := seedChat(t, pool, name, true, 7, 7)
+	id := seedChat(t, pool, name, true, objectids.UserIDFromTestNumber(7), 7)
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		t.Fatal(err)

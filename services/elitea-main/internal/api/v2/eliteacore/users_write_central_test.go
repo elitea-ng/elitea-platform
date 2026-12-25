@@ -57,11 +57,11 @@ func projectAdministratorSet(t *testing.T) []string {
 
 // centralEnvironment seeds the escalation fixture and one account that is a
 // member of no project.
-func centralEnvironment(t *testing.T) (*pgxpool.Pool, int) {
+func centralEnvironment(t *testing.T) (*pgxpool.Pool, objectids.UserID) {
 	t.Helper()
 	pool := newUsersWritePostgresPool(t)
 	prepareEscalationFixture(t, pool)
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Central') RETURNING id`,
 		centralCallerEmail).Scan(&id); err != nil {
@@ -91,9 +91,9 @@ func auditedRouter(handler *eliteacore.Handler, principal auth.User) (chi.Router
 	}
 }
 
-func centralRouter(pool *pgxpool.Pool, id int, central []string) (chi.Router, func() audit.Annotation) {
+func centralRouter(pool *pgxpool.Pool, id objectids.UserID, central []string) (chi.Router, func() audit.Annotation) {
 	handler := eliteacore.NewHandler(pool,
-		eliteacore.WithPermissionResolver(centralResolver{userID: int64(id), central: central}))
+		eliteacore.WithPermissionResolver(centralResolver{userID: id, central: central}))
 	return auditedRouter(handler, auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id)})
 }
 
@@ -201,7 +201,7 @@ func TestAMembersManageHolderRemovesAMemberCentrally(t *testing.T) {
 	router, recorded := centralRouter(pool, id, []string{adminaccess.ProjectsMembersManage})
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("%s?id[]=%d", centralMembersPath, memberID), nil)
+		fmt.Sprintf("%s?id[]=%s", centralMembersPath, memberID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s, want 200", recorder.Code, recorder.Body.String())
 	}

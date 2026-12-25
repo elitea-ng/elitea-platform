@@ -161,9 +161,9 @@ func userByEmail(t *testing.T, listing adminUsersListing, email string) (adminUs
 	return adminUserRow{}, false
 }
 
-func userID(t *testing.T, pool *pgxpool.Pool, email string) int {
+func userID(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&id); err != nil {
 		t.Fatalf("look up %s: %v", email, err)
@@ -174,7 +174,7 @@ func userID(t *testing.T, pool *pgxpool.Pool, email string) int {
 // adminRoleNamesSQL bypasses the read handler entirely: the single-role rule
 // lives in the user_role table, and a listing that reports only the HIGHEST
 // role would hide a leftover second assignment.
-func adminRoleNamesSQL(t *testing.T, pool *pgxpool.Pool, id int) []string {
+func adminRoleNamesSQL(t *testing.T, pool *pgxpool.Pool, id objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT role.name
@@ -242,7 +242,7 @@ func TestAuthUsersDeleteRemovesTheUser(t *testing.T) {
 // when told to.
 type recordingEraser struct {
 	calls       int
-	ids         []int64
+	ids         []objectids.UserID
 	deletedInTx bool
 	fail        error
 }
@@ -288,7 +288,7 @@ func TestAuthUsersDeleteErasesSignalsInItsTransaction(t *testing.T) {
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if eraser.calls != 1 || !eraser.deletedInTx || len(eraser.ids) != 1 || eraser.ids[0] != int64(id) {
+	if eraser.calls != 1 || !eraser.deletedInTx || len(eraser.ids) != 1 || eraser.ids[0] != id {
 		t.Fatalf("eraser %+v, want one call for the deleted account inside the transaction", eraser)
 	}
 	if _, found := userByEmail(t, readUsers(t, router, ""), victim); found {
@@ -348,8 +348,8 @@ func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 	}
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
-	uid := strconv.Itoa(id)
-	other := strconv.Itoa(id + 100000)
+	uid := id.String()
+	other := objectids.UserIDFromTestNumber(100000).String()
 
 	seedDeadLetter(t, pool, "admin_audit:1", map[string]any{"source": "admin_audit",
 		"actor": map[string]any{"type": "user", "id": uid}, "tenant": map[string]any{"project_id": personalProjectID}})
@@ -610,7 +610,7 @@ func TestUserSuspendTogglesAndIsVisibleOnReRead(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/user_suspend/administration/%d", id), map[string]any{"suspended": true})
+		fmt.Sprintf("/admin/user_suspend/administration/%s", id), map[string]any{"suspended": true})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT suspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -620,7 +620,7 @@ func TestUserSuspendTogglesAndIsVisibleOnReRead(t *testing.T) {
 	}
 
 	recorder = adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/user_suspend/administration/%d", id), map[string]any{"suspended": false})
+		fmt.Sprintf("/admin/user_suspend/administration/%s", id), map[string]any{"suspended": false})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT unsuspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -655,7 +655,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 	}
 
 	if recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/user_suspend/administration/%d", id), map[string]any{"suspended": true}); recorder.Code != http.StatusOK {
+		fmt.Sprintf("/admin/user_suspend/administration/%s", id), map[string]any{"suspended": true}); recorder.Code != http.StatusOK {
 		t.Fatalf("suspend = %d %s", recorder.Code, recorder.Body.String())
 	}
 	var reason *string
@@ -674,7 +674,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 	}
 
 	if recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/user_suspend/administration/%d", id), map[string]any{"suspended": false}); recorder.Code != http.StatusOK {
+		fmt.Sprintf("/admin/user_suspend/administration/%s", id), map[string]any{"suspended": false}); recorder.Code != http.StatusOK {
 		t.Fatalf("unsuspend = %d", recorder.Code)
 	}
 	var stillRevoked bool
@@ -694,7 +694,7 @@ func TestUserSuspendRejectsMissingFieldAndUnknownUser(t *testing.T) {
 	// An absent `suspended` must not be read as `false`: that would silently
 	// UNSUSPEND on a malformed request.
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/user_suspend/administration/%d", id), map[string]any{})
+		fmt.Sprintf("/admin/user_suspend/administration/%s", id), map[string]any{})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("PUT without `suspended` status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -986,8 +986,8 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('a14-editor@autotest.lo
 		t.Fatal(err)
 	}
 	id := userID(t, pool, "a14-editor@autotest.local")
-	other := id + 100000
-	for i, actor := range []int{id, id, other} {
+	other := objectids.UserIDFromTestNumber(100000)
+	for i, actor := range []objectids.UserID{id, id, other} {
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
 VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_random_uuid())`, "i-"+strconv.Itoa(i), actor, projectOf(3)); err != nil {
@@ -1112,10 +1112,10 @@ func applyCorpusFile(t *testing.T, pool *pgxpool.Pool, file string) {
 // but one names the person `email` (id `person`) somewhere: as the actor,
 // as the target, or inside an entity name. One row names another person
 // only. Seven rows: six name the person.
-func seedAuditFormsRows(t *testing.T, pool *pgxpool.Pool, person, other int, email, otherEmail string) {
+func seedAuditFormsRows(t *testing.T, pool *pgxpool.Pool, person objectids.UserID, other objectids.UserID, email, otherEmail string) {
 	t.Helper()
 	ctx := context.Background()
-	insert := func(action string, userID objectids.UserID, userEmail, entityType string, entityID int, entityName string) {
+	insert := func(action string, userID objectids.UserID, userEmail, entityType string, entityID objectids.UserID, entityName string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email,
@@ -1129,10 +1129,10 @@ VALUES (now(), 'api', $1, false, $2, nullif($3, ''), nullif($4, ''), nullif($5::
 	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.audit_events_chain_forms`); err != nil {
 		t.Fatal(err)
 	}
-	insert("v1 own", person, strings.ToUpper(email[:1])+email[1:], "", 0, "")
+	insert("v1 own", person, strings.ToUpper(email[:1])+email[1:], "", objectids.UserID{}, "")
 	insert("v1 target", other, otherEmail, "user", person, email)
-	insert("v1 invite", other, otherEmail, "invitation", 99, "invited "+email)
-	insert("v1 other", other, otherEmail, "", 0, "")
+	insert("v1 invite", other, otherEmail, "invitation", objectids.UserIDFromTestNumber(99), "invited "+email)
+	insert("v1 other", other, otherEmail, "", objectids.UserID{}, "")
 	for _, file := range []string{
 		"0276_audit_events_chain_form_v2.sql",
 		"0336_audit_events_chain_form_v3.sql",
@@ -1140,8 +1140,8 @@ VALUES (now(), 'api', $1, false, $2, nullif($3, ''), nullif($4, ''), nullif($5::
 	} {
 		applyCorpusFile(t, pool, file)
 	}
-	insert("v2 own", person, email, "", 0, "")
-	insert("v3 own", person, email, "", 0, "")
+	insert("v2 own", person, email, "", objectids.UserID{}, "")
+	insert("v3 own", person, email, "", objectids.UserID{}, "")
 	insert("v3 target", other, "", "user", person, email)
 }
 
@@ -1261,13 +1261,13 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 	}
 
 	store := repos.NewRetentionPolicyRepo(pool)
-	if _, err := store.ReleaseHold(ctx, holds[0], int64(other), "first matter closed"); err != nil {
+	if _, err := store.ReleaseHold(ctx, holds[0], other, "first matter closed"); err != nil {
 		t.Fatal(err)
 	}
 	if got := auditRowsNaming(t, pool, victim); got != 6 {
 		t.Fatalf("another hold still names the person: %d rows name them, want 6", got)
 	}
-	if _, err := store.ReleaseHold(ctx, holds[1], int64(other), "second matter closed"); err != nil {
+	if _, err := store.ReleaseHold(ctx, holds[1], other, "second matter closed"); err != nil {
 		t.Fatal(err)
 	}
 	if got := auditRowsNaming(t, pool, victim); got != 0 {
@@ -1316,7 +1316,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatal(err)
 	}
 	// The old way: the account row goes, nothing touches the audit rows.
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = ANY($1)`, []int{person, heldPerson}); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = ANY($1)`, []objectids.UserID{person, heldPerson}); err != nil {
 		t.Fatal(err)
 	}
 	if got := auditRowsNaming(t, pool, victim); got != 6 {

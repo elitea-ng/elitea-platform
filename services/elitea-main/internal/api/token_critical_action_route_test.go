@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
@@ -42,7 +43,7 @@ type tokenRuleResolver struct {
 func (p tokenRuleResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), p.granted...),
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), p.granted...),
 		TokenAdminAccess: p.access}, nil
 }
 

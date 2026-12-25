@@ -75,7 +75,7 @@ func newExternalRouterWith(t *testing.T, service ExternalService, drift DriftRea
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := grants{userID: 42, permissions: permissions}
+	resolver := grants{userID: objectids.UserIDFromTestNumber(42), permissions: permissions}
 	gate := func(required string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, required)
 	}

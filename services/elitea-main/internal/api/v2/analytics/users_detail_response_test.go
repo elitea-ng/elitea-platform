@@ -18,7 +18,7 @@ import (
 type userDetailRepo struct {
 	stubRepo
 	detail domain.UserDetail
-	asked  *int64
+	asked  *objectids.UserID
 }
 
 func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, userID objectids.UserID) (domain.UserDetail, error) {
@@ -31,7 +31,7 @@ func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, u
 func TestUserDetailOmitsAnUnrecordedDimension(t *testing.T) {
 	t.Parallel()
 
-	var asked int64
+	var asked objectids.UserID
 	repo := userDetailRepo{asked: &asked, detail: domain.UserDetail{
 		EntityName: "Ada Lovelace",
 		Daily:      []domain.UserDailyPoint{{Date: "2026-08-19", LLM: 12}},
@@ -40,8 +40,8 @@ func TestUserDetailOmitsAnUnrecordedDimension(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %v", rec.Code, body)
 	}
-	if asked != 41 {
-		t.Fatalf("repository asked for user %d, want 41", asked)
+	if asked != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("repository asked for user %s, want 41", asked)
 	}
 	if body["entity_name"] != "Ada Lovelace" {
 		t.Fatalf("entity_name = %v", body["entity_name"])

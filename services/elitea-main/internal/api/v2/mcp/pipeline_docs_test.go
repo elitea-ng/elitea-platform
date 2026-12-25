@@ -2,10 +2,11 @@ package mcp
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -30,7 +31,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 							Version:           1,
 							Ctx:               "ctx-docs-1",
-							ActorUserID:       41,
+							ActorUserID:       objectids.UserIDFromTestNumber(41),
 							ProjectID:         objectids.ProjectIDFromTestNumber(7),
 							AllowedOperations: oboOps,
 							Epoch:             1,

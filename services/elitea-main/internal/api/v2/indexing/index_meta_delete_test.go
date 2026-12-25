@@ -64,7 +64,7 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 				)
 			}
 			return auth.PermissionResolution{
-				UserID: 11,
+				UserID: objectids.UserIDFromTestNumber(11),
 				Permissions: []string{
 					handler.CurrentIndexMetaDeletePermission,
 				},
@@ -82,7 +82,7 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 		response.Body.String() != "{\"ok\":true}\n" ||
 		deleter.calls != 1 ||
 		deleter.request != (indexmetaapp.DeleteRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 			IndexMetaID: "meta-1",
 		}) {
 		t.Fatalf(
@@ -134,7 +134,7 @@ func TestCurrentIndexMetaDeleteRouteAuthorizesBeforeDelete(t *testing.T) {
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID:      11,
+						UserID:      objectids.UserIDFromTestNumber(11),
 						Permissions: test.permissions,
 					}, nil
 				}),
@@ -248,7 +248,7 @@ func TestCurrentIndexMetaDeleteRouteReadsOnlyCanonicalGUIDs(t *testing.T) {
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID: 11,
+						UserID: objectids.UserIDFromTestNumber(11),
 						Permissions: []string{
 							handler.CurrentIndexMetaDeletePermission,
 						},
@@ -337,7 +337,7 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID: 11,
+						UserID: objectids.UserIDFromTestNumber(11),
 						Permissions: []string{
 							handler.CurrentIndexMetaDeletePermission,
 						},

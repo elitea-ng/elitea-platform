@@ -131,7 +131,7 @@ type recordingMinter struct {
 }
 
 func (m *recordingMinter) Mint(
-	_ context.Context, _ int64, _ objectids.ProjectID, _ string, lifetime time.Duration,
+	_ context.Context, _ objectids.UserID, _ objectids.ProjectID, _ string, lifetime time.Duration,
 ) (material.Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -142,7 +142,7 @@ func (m *recordingMinter) Mint(
 		Bearer: "bearer-for-" + uuid, Expires: time.Now().Add(lifetime), UUID: uuid}, nil
 }
 
-func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) error {
+func (m *recordingMinter) Revoke(_ context.Context, _ objectids.UserID, tokenUUID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.revoked = append(m.revoked, tokenUUID)
@@ -292,7 +292,7 @@ func invokeBody(sourceID objectids.ToolkitID, extraArgs string) string {
 
 func rewrite(t *testing.T, s *inventory.Sources, body string) (map[string]any, error) {
 	t.Helper()
-	raw, _, err := s.Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
+	raw, _, err := s.Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		return nil, err
 	}
@@ -766,7 +766,7 @@ func TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources(t *testing.T) {
 	}
 	got := recorded[0]
 	minted, revoked := minter.snapshot()
-	if got.TokenUUID != minted[0] || got.OwnerID != 11 || got.ProjectID != objectids.ProjectIDFromTestNumber(42) ||
+	if got.TokenUUID != minted[0] || got.OwnerID != objectids.UserIDFromTestNumber(11) || got.ProjectID != objectids.ProjectIDFromTestNumber(42) ||
 		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != inventoryRow {
 		t.Errorf("the record does not describe this invocation: %+v (minted %v)", got, minted)
 	}
@@ -860,7 +860,7 @@ func TestTheForwardedBodyMatchesTheRecordedFixture(t *testing.T) {
 		t.Fatalf("read the forwarded fixture: %v", err)
 	}
 	built := sources(t, &countingSettings{}, &recordingMinter{}, config())
-	got, _, err := built.Rewrite(context.Background(), bytes.NewReader(in), objectids.ProjectIDFromTestNumber(42), 11)
+	got, _, err := built.Rewrite(context.Background(), bytes.NewReader(in), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("rewrite the fixture: %v", err)
 	}
@@ -1039,7 +1039,7 @@ func authConfig() apimw.AuthConfig {
 func permissions(granted ...string) auth.PermissionResolver {
 	return permissionResolverFunc(
 		func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: granted}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: granted}, nil
 		})
 }
 
@@ -1350,7 +1350,7 @@ func TestAReferenceThatNamesNoInventoryToolkitExpandsNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			raw, _, err := built.ReadRewrite()(context.Background(), strings.NewReader(
-				`{"configuration":`+configuration+`,"parameters":{"path":"a.go"}}`), objectids.ProjectIDFromTestNumber(42), 11)
+				`{"configuration":`+configuration+`,"parameters":{"path":"a.go"}}`), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 			if err != nil {
 				t.Fatal(err)
 			}

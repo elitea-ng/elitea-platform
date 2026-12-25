@@ -39,9 +39,9 @@ func prepareMarketplaceLikeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	seedSocialUser(t, pool, 13, "suspended@seven.example", "Suspended", true)
 	seedProjectRole(t, pool, public, 101, "member")
 	seedProjectRole(t, pool, seven, 701, "member")
-	grantProjectRole(t, pool, public, 11, 101)
-	grantProjectRole(t, pool, seven, 12, 701)
-	grantProjectRole(t, pool, seven, 13, 701)
+	grantProjectRole(t, pool, public, objectids.UserIDFromTestNumber(11), 101)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), 701)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), 701)
 	for _, listing := range []struct {
 		kind, state string
 		twin, home  objectids.ObjectID

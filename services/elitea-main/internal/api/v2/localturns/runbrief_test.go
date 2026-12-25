@@ -63,7 +63,7 @@ func (f *fakeRunBriefs) Check(
 
 func desktopChain() *fakeRunBriefs {
 	return &fakeRunBriefs{chain: runbrief.ChainBrief{
-		RootExecutionID: briefRoot, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 7, Origin: unattended.OriginDesktop,
+		RootExecutionID: briefRoot, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(7), Origin: unattended.OriginDesktop,
 		State: unattended.BriefPending, Failures: map[string]int{},
 	}}
 }
@@ -112,7 +112,7 @@ func TestRunBriefServesOnlyTheOwnersDesktopChain(t *testing.T) {
 		root   string
 	}{
 		"unknown chain": {func(*fakeRunBriefs) {}, briefURL, foreignRoot},
-		"another owner": {func(f *fakeRunBriefs) { f.chain.OwnerUserID = 8 }, briefURL, briefRoot},
+		"another owner": {func(f *fakeRunBriefs) { f.chain.OwnerUserID = objectids.UserIDFromTestNumber(8) }, briefURL, briefRoot},
 		"cloud chain":   {func(f *fakeRunBriefs) { f.chain.Origin = unattended.OriginCloud }, briefURL, briefRoot},
 		"other project": {func(*fakeRunBriefs) {}, "/api/v2/elitea_core/run_brief/prompt_lib/00000000-0000-0000-0000-000000000002", briefRoot},
 	}
@@ -194,7 +194,7 @@ func TestRunCheckRefusesATurnOutsideTheChain(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	other := desktopChain()
-	other.chain.OwnerUserID = 9
+	other.chain.OwnerUserID = objectids.UserIDFromTestNumber(9)
 	h = &handler{useCase: &fakeUseCase{}, goals: other}
 	if response := serve(t, h.runCheck, tokenUser(), checkURL, RunCheckPath, checkBody(briefRun)); response.Code != http.StatusNotFound {
 		t.Fatalf("foreign chain: status = %d", response.Code)

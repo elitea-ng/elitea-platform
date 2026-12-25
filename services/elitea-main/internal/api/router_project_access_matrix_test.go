@@ -45,11 +45,17 @@ import (
 // empty result meaningful).
 // ---------------------------------------------------------------------------
 
+// projectMember is a person asked about in a project (its fixture number).
+type projectMember struct {
+	project int
+	user    objectids.UserID
+}
+
 // projectMembers answers the middleware's membership query for explicit
 // (project, user) pairs and records every pair it was asked about.
 type projectMembers struct {
-	members map[[2]int]bool
-	asked   [][2]int
+	members map[projectMember]bool
+	asked   []projectMember
 }
 
 func (m *projectMembers) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
@@ -58,13 +64,13 @@ func (m *projectMembers) QueryRow(_ context.Context, _ string, args ...any) pgx.
 		panic(fmt.Sprintf("the membership query takes the project and the user, got %d arguments: %v", len(args), args))
 	}
 	projectID, ok := args[0].(objectids.ProjectID)
-	user, isInt := args[1].(int)
+	user, isInt := args[1].(objectids.UserID)
 	if !ok || !isInt {
-		panic(fmt.Sprintf("the membership query's arguments are %T and %T, want a project GUID and a user number", args[0], args[1]))
+		panic(fmt.Sprintf("the membership query's arguments are %T and %T, want a project GUID and a user GUID", args[0], args[1]))
 	}
 	project := numberOfProject(projectID)
-	m.asked = append(m.asked, [2]int{project, user})
-	return membershipRow{allowed: m.members[[2]int{project, user}]}
+	m.asked = append(m.asked, projectMember{project, user})
+	return membershipRow{allowed: m.members[projectMember{project, user}]}
 }
 
 // tokenTable accepts a fixed set of bearer tokens, each naming one principal.
@@ -223,8 +229,8 @@ const accessMatrixSecret = "access-matrix-session-secret"
 // Project 7 is the target. Users: 1 owns it, 2 is a member, 3 belongs to
 // project 8 only (a foreign-project actor), 4 belongs to nothing.
 func accessMatrixMembers() *projectMembers {
-	return &projectMembers{members: map[[2]int]bool{
-		{7, 1}: true, {7, 2}: true, {8, 3}: true,
+	return &projectMembers{members: map[projectMember]bool{
+		{7, objectids.UserIDFromTestNumber(1)}: true, {7, objectids.UserIDFromTestNumber(2)}: true, {8, objectids.UserIDFromTestNumber(3)}: true,
 	}}
 }
 
@@ -270,7 +276,7 @@ type credential struct {
 func (c credential) apply(r *http.Request) {
 	switch c.kind {
 	case "pat":
-		r.Header.Set("Authorization", fmt.Sprintf("Bearer pat-%d", c.user))
+		r.Header.Set("Authorization", fmt.Sprintf("Bearer pat-%s", c.user))
 	case "session":
 		r.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(accessMatrixSecret, fmt.Sprint(c.user))})
 	}
@@ -312,10 +318,10 @@ func TestProjectScopedReadsAndPinsAreRefusedToNonMembersAndAdmitMembers(t *testi
 			member bool
 			user   objectids.UserID
 		}{
-			{"project owner", true, 1},
-			{"project member", true, 2},
-			{"member of another project", false, 3},
-			{"user with no projects", false, 4},
+			{"project owner", true, objectids.UserIDFromTestNumber(1)},
+			{"project member", true, objectids.UserIDFromTestNumber(2)},
+			{"member of another project", false, objectids.UserIDFromTestNumber(3)},
+			{"user with no projects", false, objectids.UserIDFromTestNumber(4)},
 		} {
 			for _, kind := range []string{"pat", "session"} {
 				t.Run(fmt.Sprintf("%s %s as %s via %s", route.method, path, actor.name, kind), func(t *testing.T) {
@@ -326,8 +332,8 @@ func TestProjectScopedReadsAndPinsAreRefusedToNonMembersAndAdmitMembers(t *testi
 					recorder := httptest.NewRecorder()
 					router.ServeHTTP(recorder, request)
 
-					if len(members.asked) != 1 || members.asked[0] != [2]int{7, actor.user} {
-						t.Fatalf("membership asked about %v, want exactly [{7 %d}]", members.asked, actor.user)
+					if len(members.asked) != 1 || members.asked[0] != (projectMember{7, actor.user}) {
+						t.Fatalf("membership asked about %v, want exactly [{7 %s}]", members.asked, actor.user)
 					}
 					if actor.member {
 						if recorder.Code == http.StatusForbidden || recorder.Code == http.StatusUnauthorized {
@@ -387,7 +393,7 @@ func TestProjectScopedReadsAndPinsRefuseAMalformedProject(t *testing.T) {
 			t.Run(route.method+" "+path, func(t *testing.T) {
 				router, db := newAccessMatrixRouter(t, accessMatrixMembers())
 				request := httptest.NewRequest(route.method, path, nil)
-				credential{"pat", 1}.apply(request)
+				credential{"pat", objectids.UserIDFromTestNumber(1)}.apply(request)
 				recorder := httptest.NewRecorder()
 				router.ServeHTTP(recorder, request)
 				if recorder.Code != http.StatusBadRequest && recorder.Code != http.StatusForbidden && recorder.Code != http.StatusNotFound {
@@ -413,7 +419,7 @@ func TestProjectlessRoutesStayReachableToAnyAuthenticatedCaller(t *testing.T) {
 			members := accessMatrixMembers()
 			router, db := newAccessMatrixRouter(t, members)
 			request := httptest.NewRequest(http.MethodGet, tc.target, nil)
-			credential{"session", 4}.apply(request)
+			credential{"session", objectids.UserIDFromTestNumber(4)}.apply(request)
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, request)
 			if recorder.Code == http.StatusForbidden || recorder.Code == http.StatusUnauthorized {

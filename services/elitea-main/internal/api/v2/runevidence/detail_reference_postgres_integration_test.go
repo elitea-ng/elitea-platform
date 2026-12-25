@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -30,7 +29,7 @@ import (
 
 // seedViewOnlyPerson is a person whose one administration role holds
 // security.signals.view and nothing else.
-func seedViewOnlyPerson(t *testing.T, w *referenceWorld) int64 {
+func seedViewOnlyPerson(t *testing.T, w *referenceWorld) objectids.UserID {
 	t.Helper()
 	var role int64
 	if err := w.pool.QueryRow(t.Context(), `
@@ -64,7 +63,7 @@ func detailAs(t *testing.T, h *security.Handler, userID objectids.UserID, eventI
 	router := chi.NewRouter()
 	router.Get("/admin"+security.AdminDetailPath, h.AdminDetail)
 	request := httptest.NewRequest(http.MethodGet, "/admin/security_signals/"+eventID, nil)
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

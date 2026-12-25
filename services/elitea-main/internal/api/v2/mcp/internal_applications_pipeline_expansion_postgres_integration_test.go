@@ -6,9 +6,10 @@ package mcp
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestInternalInstructionPatchRefusesOverBudgetPipelineExpansion(t *testing.T) {
@@ -18,7 +19,7 @@ func TestInternalInstructionPatchRefusesOverBudgetPipelineExpansion(t *testing.T
 	current := "First rule.\nSecond rule."
 	bomb := "a: &x [" + strings.Repeat("0,", 1_000) + "0]\nb: [" + strings.Repeat("*x,", 2_000) + "*x]\n"
 
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(current),
 		"replace_all":                  true, "replacement": bomb,

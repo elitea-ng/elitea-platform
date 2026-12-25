@@ -47,7 +47,7 @@ func TestFeedbacksAnswer404ForAProjectThatDoesNotExist(t *testing.T) {
 	do := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: fmt.Sprintf("%d", adminID)}))
+			auth.User{ID: fmt.Sprintf("%s", adminID)}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		return recorder
@@ -94,7 +94,7 @@ func TestFeedbacksAnswer403ForANonMemberOfAnAbsentProject(t *testing.T) {
 
 // seedPlatformAdministrator creates one user holding the administration-mode
 // super_admin role — the principal that reaches every project.
-func seedPlatformAdministrator(t *testing.T, pool *pgxpool.Pool) int {
+func seedPlatformAdministrator(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
 

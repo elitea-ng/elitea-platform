@@ -53,9 +53,13 @@ import (
 
 const (
 	importProjectID = 5 // the destination project — the value owner_id must hold
-	importCallerID  = 7 // the authenticated principal — the value author_id must hold
-	importAbsentUID = 424242
+	// the authenticated principal — the value author_id must hold
+
 )
+
+var importAbsentUID = objectids.UserIDFromTestNumber(424242)
+
+var importCallerID = objectids.UserIDFromTestNumber(7)
 
 /* ── the import ────────────────────────────────────────────────────────── */
 
@@ -93,7 +97,7 @@ func TestToolkitImportStoresTheProjectAsOwnerAndTheCallerAsAuthor(t *testing.T) 
 		t.Errorf("owner_id = %s, want %s — the project the toolkit was imported INTO", ownerID, projectOf(importProjectID))
 	}
 	if authorID != importCallerID {
-		t.Errorf("author_id = %d, want %d — the principal that performed the import", authorID, importCallerID)
+		t.Errorf("author_id = %s, want %s — the principal that performed the import", authorID, importCallerID)
 	}
 	if name != "corpus-toolkit" || toolkitType != "github" {
 		t.Errorf("the row is not the toolkit that was imported: name=%q type=%q", name, toolkitType)
@@ -123,10 +127,10 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS(SELECT 1 FROM auth_core__user WHERE id = $1)`, importAbsentUID,
 	).Scan(&exists); err != nil {
-		t.Fatalf("check that user %d is absent: %v", importAbsentUID, err)
+		t.Fatalf("check that user %s is absent: %v", importAbsentUID, err)
 	}
 	if exists {
-		t.Fatalf("user %d exists on this deployment, so the test proves nothing", importAbsentUID)
+		t.Fatalf("user %s exists on this deployment, so the test proves nothing", importAbsentUID)
 	}
 
 	body := importToolkits(t, pool, []any{map[string]any{
@@ -136,9 +140,9 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 		"import_uuid": "tk-foreign",
 		// Every field an export from another installation could plausibly use
 		// to name its original owner.
-		"owner_id":  fmt.Sprintf("%d", importAbsentUID),
-		"author_id": fmt.Sprintf("%d", importAbsentUID),
-		"user_id":   fmt.Sprintf("%d", importAbsentUID),
+		"owner_id":  fmt.Sprintf("%s", importAbsentUID),
+		"author_id": fmt.Sprintf("%s", importAbsentUID),
+		"user_id":   fmt.Sprintf("%s", importAbsentUID),
 		"settings":  map[string]any{},
 	}})
 
@@ -154,16 +158,16 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 	}
 
 	if authorID == importAbsentUID {
-		t.Errorf("the import adopted a user this deployment does not hold: owner_id=%s author_id=%d", ownerID, authorID)
+		t.Errorf("the import adopted a user this deployment does not hold: owner_id=%s author_id=%s", ownerID, authorID)
 	}
-	if authorID == 1 {
+	if authorID == objectids.UserIDFromTestNumber(1) {
 		t.Errorf("author_id = 1: the foreign id was turned into the fallback user rather than ignored")
 	}
 	if ownerID != projectOf(importProjectID) {
 		t.Errorf("owner_id = %s, want %s — the destination project", ownerID, projectOf(importProjectID))
 	}
 	if authorID != importCallerID {
-		t.Errorf("author_id = %d, want %d — the principal that performed the import", authorID, importCallerID)
+		t.Errorf("author_id = %s, want %s — the principal that performed the import", authorID, importCallerID)
 	}
 }
 
@@ -256,7 +260,7 @@ func TestImportPathWritesEveryTableItNames(t *testing.T) {
 		t.Fatalf("read the linked toolkit row: %v", err)
 	}
 	if ownerID != projectOf(importProjectID) || authorID != importCallerID {
-		t.Errorf("linked toolkit owner_id=%s author_id=%d, want %s and %d", ownerID, authorID, projectOf(importProjectID), importCallerID)
+		t.Errorf("linked toolkit owner_id=%s author_id=%s, want %s and %s", ownerID, authorID, projectOf(importProjectID), importCallerID)
 	}
 }
 
@@ -288,7 +292,7 @@ func importToolkits(t *testing.T, pool *pgxpool.Pool, entities []any) map[string
 		bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: fmt.Sprintf("%d", importCallerID)}))
+		auth.User{ID: fmt.Sprintf("%s", importCallerID)}))
 
 	recorder := httptest.NewRecorder()
 	importRouter(eliteacore.NewHandler(pool)).ServeHTTP(recorder, request)

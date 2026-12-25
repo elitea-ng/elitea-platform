@@ -71,7 +71,7 @@ func plantRequest(
 ) {
 	t.Helper()
 	var user any
-	if userID != 0 {
+	if userID != (objectids.UserID{}) {
 		user = userID
 	}
 	_, err := pool.Exec(context.Background(), `
@@ -99,7 +99,7 @@ func plantFailure(
 ) {
 	t.Helper()
 	var user any
-	if userID != 0 {
+	if userID != (objectids.UserID{}) {
 		user = userID
 	}
 	_, err := pool.Exec(context.Background(), `
@@ -222,16 +222,16 @@ func TestUsageReportsWhatTheGatewayLogged(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
 	inWindow := usageNow.Add(-24 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, inWindow, "gpt-4o", "openai", 100, 20)
-	plantRequest(t, pool, usageProjectID, 7, inWindow, "gpt-4o", "openai", 50, 10)
-	plantRequest(t, pool, usageProjectID, 8, inWindow, "claude-opus-5", "anthropic", 300, 40)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), inWindow, "gpt-4o", "openai", 100, 20)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), inWindow, "gpt-4o", "openai", 50, 10)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(8), inWindow, "claude-opus-5", "anthropic", 300, 40)
 
 	// The three rows that must NOT be counted, each defeating a different
 	// predicate. A query missing one of them still answers 200 with a larger
 	// number, which is why they are here and not in a separate case.
-	plantRequest(t, pool, usageOtherID, 7, inWindow, "gpt-4o", "openai", 999, 999)
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 999, 999)
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(time.Hour), "gpt-4o", "openai", 999, 999)
+	plantRequest(t, pool, usageOtherID, objectids.UserIDFromTestNumber(7), inWindow, "gpt-4o", "openai", 999, 999)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 999, 999)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(time.Hour), "gpt-4o", "openai", 999, 999)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -277,8 +277,8 @@ func TestUnresolvedModelCountsInTotalsAndNotInTheModelSplit(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
 	at := usageNow.Add(-2 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 10, 10)
-	plantRequest(t, pool, usageProjectID, 7, at, "", "", 0, 0) // refused before model resolution
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 10, 10)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "", "", 0, 0) // refused before model resolution
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -305,7 +305,7 @@ func TestAdoptionRateCountsAMemberOnceWhateverTheirRoles(t *testing.T) {
 		9:  {"viewer"},
 		10: {"viewer"},
 	})
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -323,7 +323,7 @@ func TestUserListReportsWhenItWasCut(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
 	at := usageNow.Add(-time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 1, 1)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	// Present and false, not absent: an absent flag reads as false and is
@@ -344,9 +344,9 @@ func TestAdoptionRateCountsOnlyMembersInItsNumerator(t *testing.T) {
 
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}})
 	at := usageNow.Add(-time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 1, 1)  // a member
-	plantRequest(t, pool, usageProjectID, 90, at, "gpt-4o", "openai", 1, 1) // not a member
-	plantRequest(t, pool, usageProjectID, 91, at, "gpt-4o", "openai", 1, 1) // not a member
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 1, 1)  // a member
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(90), at, "gpt-4o", "openai", 1, 1) // not a member
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(91), at, "gpt-4o", "openai", 1, 1) // not a member
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -378,7 +378,7 @@ func TestMembershipSurvivesAnAbsentUserTable(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), "DROP TABLE public.auth_core__user CASCADE"); err != nil {
 		t.Fatalf("drop user table: %v", err)
 	}
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -409,7 +409,7 @@ func TestMembershipSurvivesAnAbsentUserTable(t *testing.T) {
 func TestMissingMembershipTablesDoNotFailTheRead(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -457,8 +457,8 @@ SELECT 90, id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`
 		t.Fatalf("plant colliding central grant: %v", err)
 	}
 	at := usageNow.Add(-time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 1, 1)
-	plantRequest(t, pool, usageProjectID, 90, at, "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(90), at, "gpt-4o", "openai", 1, 1)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -482,7 +482,7 @@ func TestAdoptionExcludesTheProjectSystemUser(t *testing.T) {
 	plantMembershipWithEmails(t, pool, usageProjectID,
 		map[int][]string{7: {"admin"}, 12: {"system"}},
 		map[int]string{12: "system_user_41@centry.user"})
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
@@ -502,7 +502,7 @@ func TestMembershipPairIsAbsentWhenTheProjectHasNoMembers(t *testing.T) {
 
 	// The tables exist and hold a member of a DIFFERENT project.
 	plantMembership(t, pool, usageOtherID, map[int][]string{7: {"admin"}})
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -526,12 +526,12 @@ func TestUserActivityRanksByCallsAndResolvesIdentity(t *testing.T) {
 
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}, 8: {"viewer"}})
 	at := usageNow.Add(-3 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 8, at, "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageProjectID, 7, at.Add(time.Minute), "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(8), at, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at.Add(time.Minute), "gpt-4o", "openai", 10, 5)
 	// A request with no resolved member. It is real traffic, but "no member" is
 	// not a user to put on a leaderboard.
-	plantRequest(t, pool, usageProjectID, 0, at, "gpt-4o", "openai", 99, 99)
+	plantRequest(t, pool, usageProjectID, objectids.UserID{}, at, "gpt-4o", "openai", 99, 99)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -558,7 +558,7 @@ func TestUserActivityRanksByCallsAndResolvesIdentity(t *testing.T) {
 func TestUserActivitySurvivesMissingIdentityTables(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 4, 4)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 4, 4)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
@@ -603,14 +603,14 @@ func TestUserDetailCountsThePersonsCallsPerDay(t *testing.T) {
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}, 8: {"viewer"}})
 	today := usageNow.Add(-3 * time.Hour)
 	yesterday := usageNow.Add(-27 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, today, "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageProjectID, 7, today.Add(time.Minute), "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageProjectID, 7, yesterday, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), today.Add(time.Minute), "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), yesterday, "gpt-4o", "openai", 10, 5)
 	// Someone else's call, the same person in another project, and a call
 	// outside the window: none of them is this person's activity here.
-	plantRequest(t, pool, usageProjectID, 8, today, "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageOtherID, 7, today, "gpt-4o", "openai", 10, 5)
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-30*24*time.Hour), "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(8), today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageOtherID, objectids.UserIDFromTestNumber(7), today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-30*24*time.Hour), "gpt-4o", "openai", 10, 5)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
 	if status != http.StatusOK {
@@ -689,7 +689,7 @@ func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
 	plantToolCallRecords(t, pool, usageNow.Add(-60*24*time.Hour))
 	today := usageNow.Add(-2 * time.Hour)
 	yesterday := usageNow.Add(-26 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, today, "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), today, "gpt-4o", "openai", 1, 1)
 	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-1", today)
 	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-2", yesterday)
 	plantToolCall(t, pool, usageProjectID, 8, "create_issue", "run-3", today)
@@ -736,7 +736,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 		t.Fatalf("plant stranger: %v", err)
 	}
 	// The stranger is active, but in ANOTHER project.
-	plantRequest(t, pool, usageOtherID, 9, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageOtherID, objectids.UserIDFromTestNumber(9), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=9", usageProjectID))
 	if status != http.StatusOK {
@@ -816,7 +816,7 @@ func TestAgentsAndToolsRefuseFinally(t *testing.T) {
 			t.Fatalf("drop %s: %v", table, err)
 		}
 	}
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	for _, path := range []string{"analytics_agents", "analytics_tools"} {
 		status, body := usageGet(t, router, fmt.Sprintf("/%s/prompt_lib/%s", path, usageProjectID))
@@ -873,14 +873,14 @@ func TestHealthCountsTheFailuresNothingElseRecords(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
 	at := usageNow.Add(-2 * time.Hour)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 10, 10)
-	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 10, 10)
-	plantFailure(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 429, "budget_exceeded", 12, false)
-	plantFailure(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 502, "upstream_error", 900, false)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 10, 10)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 10, 10)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 429, "budget_exceeded", 12, false)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 502, "upstream_error", 900, false)
 
 	// Neither of these may be counted.
-	plantFailure(t, pool, usageOtherID, 7, at, "gpt-4o", "openai", 500, "upstream_error", 5, false)
-	plantFailure(t, pool, usageProjectID, 7, usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
+	plantFailure(t, pool, usageOtherID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 500, "upstream_error", 5, false)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
@@ -920,7 +920,7 @@ func TestUnclassifiedFailuresAreReportedNotDropped(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
 	at := usageNow.Add(-time.Hour)
-	plantFailure(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 404, "", 3, false)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "gpt-4o", "openai", 404, "", 3, false)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
@@ -1022,7 +1022,7 @@ func TestHealthTotalsIncludeRequestsTheModelBreakdownCannot(t *testing.T) {
 
 	at := usageNow.Add(-time.Hour)
 	plantLatency(t, pool, usageProjectID, at, "gpt-4o", "openai", 100, false)
-	plantFailure(t, pool, usageProjectID, 7, at, "", "", 401, "unauthorized", 2, false)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), at, "", "", 401, "unauthorized", 2, false)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
@@ -1068,7 +1068,7 @@ func TestHealthDailyTrendBucketsByUTCDay(t *testing.T) {
 	day1 := time.Date(2026, 8, 18, 23, 30, 0, 0, time.UTC)
 	day2 := time.Date(2026, 8, 19, 0, 30, 0, 0, time.UTC)
 	plantLatency(t, pool, usageProjectID, day1, "gpt-4o", "openai", 100, false)
-	plantFailure(t, pool, usageProjectID, 7, day2, "gpt-4o", "openai", 500, "upstream_error", 50, false)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), day2, "gpt-4o", "openai", 500, "upstream_error", 50, false)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
@@ -1092,8 +1092,8 @@ func TestHealthDailyTrendBucketsByUTCDay(t *testing.T) {
 func TestTheRemainingCapsAreReported(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
 
-	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
-	plantFailure(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
+	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+	plantFailure(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
 
 	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 

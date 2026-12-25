@@ -13,12 +13,13 @@ package security
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -30,7 +31,7 @@ import (
 type fakeRoutes struct {
 	routes  []notify.Route
 	next    int64
-	authors []int64
+	authors []objectids.UserID
 }
 
 func newFakeRoutes() *fakeRoutes {
@@ -170,7 +171,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 		t.Fatalf("created %+v", created)
 	}
 	if annotation.Action != "security_signal_route.created" || annotation.EntityID == nil || *annotation.EntityID != 2 ||
-		strings.Contains(annotation.EntityName, "31") || service.authors[0] != 7 {
+		strings.Contains(annotation.EntityName, "31") || service.authors[0] != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("annotation %+v authors %v", annotation, service.authors)
 	}
 

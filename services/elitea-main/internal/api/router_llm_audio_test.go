@@ -120,7 +120,7 @@ func TestLLMAudio_NonMemberSelectorNeverReachesTheNamedProject(t *testing.T) {
 		router := audioRouter(t, gateway, fixedPersonalProject{id: extProject(5)})
 		for _, path := range audioPaths {
 			req := audioPost(path, `{"model":"m","input":"hi"}`)
-			req.AddCookie(audioSessionCookie(t, 11))
+			req.AddCookie(audioSessionCookie(t, objectids.UserIDFromTestNumber(11)))
 			req.Header.Set("X-Project-Id", "4242")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -137,7 +137,7 @@ func TestLLMAudio_NonMemberSelectorNeverReachesTheNamedProject(t *testing.T) {
 		router := audioRouter(t, gateway, fixedPersonalProject{err: errors.New("no personal project")})
 		for _, path := range audioPaths {
 			req := audioPost(path, `{"model":"m","input":"hi"}`)
-			req.AddCookie(audioSessionCookie(t, 11))
+			req.AddCookie(audioSessionCookie(t, objectids.UserIDFromTestNumber(11)))
 			req.Header.Set("X-Project-Id", "4242")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -167,7 +167,7 @@ func TestLLMAudio_AuthRunsBeforeTheBodyCeiling(t *testing.T) {
 	// The discriminating half: an AUTHENTICATED oversize request gets the 413,
 	// so the ceiling is really behind the auth check and not absent.
 	req = audioPost("/llm/v1/audio/transcriptions", "x")
-	req.AddCookie(audioSessionCookie(t, 11))
+	req.AddCookie(audioSessionCookie(t, objectids.UserIDFromTestNumber(11)))
 	req.Header.Set("X-Project-Id", "5")
 	req.ContentLength = 1 << 30
 	rec = httptest.NewRecorder()
@@ -189,7 +189,7 @@ func TestLLMAudio_CookiePostFromAForeignOriginIsRefused(t *testing.T) {
 	for _, path := range audioPaths {
 		req := audioPost(path, `{"model":"m","input":"hi"}`)
 		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
-		req.AddCookie(audioSessionCookie(t, 11))
+		req.AddCookie(audioSessionCookie(t, objectids.UserIDFromTestNumber(11)))
 		req.Header.Set("Origin", "https://user-content.example.com")
 		req.Header.Set("Sec-Fetch-Site", "same-site")
 		rec := httptest.NewRecorder()
@@ -206,7 +206,7 @@ func TestLLMAudio_CookiePostFromAForeignOriginIsRefused(t *testing.T) {
 	}
 
 	req := audioPost("/llm/v1/audio/speech", `{"model":"m","input":"hi"}`)
-	req.AddCookie(audioSessionCookie(t, 11))
+	req.AddCookie(audioSessionCookie(t, objectids.UserIDFromTestNumber(11)))
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.Header.Set("X-Project-Id", "5")
 	rec := httptest.NewRecorder()

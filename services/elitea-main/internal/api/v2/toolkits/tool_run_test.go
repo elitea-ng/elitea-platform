@@ -98,7 +98,7 @@ func TestTestToolRunsTheToolAndAnswersTheResult(t *testing.T) {
 	}
 	// The ROUTE's toolkit id wins: it is what the permission gate resolved.
 	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
-		runs.captured.ActorUserID != 7 || runs.captured.ToolName != "list_issues" {
+		runs.captured.ActorUserID != objectids.UserIDFromTestNumber(7) || runs.captured.ToolName != "list_issues" {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	var body map[string]any

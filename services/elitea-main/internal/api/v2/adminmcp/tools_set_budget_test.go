@@ -40,7 +40,7 @@ type memberKey struct {
 type fakeBudgets struct {
 	projects map[objectids.ProjectID]budgets.Authored
 	members  map[memberKey]budgets.Authored
-	users    map[int64]bool
+	users    map[objectids.UserID]bool
 	saved    []string
 	reads    int
 	// afterRead runs once, after the first read of a project row: a change made
@@ -52,7 +52,7 @@ func newFakeBudgets() *fakeBudgets {
 	return &fakeBudgets{
 		projects: map[objectids.ProjectID]budgets.Authored{p12: {BudgetPeriod: "monthly", Enabled: true}},
 		members:  map[memberKey]budgets.Authored{},
-		users:    map[int64]bool{34: true},
+		users:    map[objectids.UserID]bool{objectids.UserIDFromTestNumber(34): true},
 	}
 }
 
@@ -80,7 +80,9 @@ func (f *fakeBudgets) ProjectExists(_ context.Context, id objectids.ProjectID) (
 	return ok, nil
 }
 
-func (f *fakeBudgets) UserExists(_ context.Context, id int64) (bool, error) { return f.users[id], nil }
+func (f *fakeBudgets) UserExists(_ context.Context, id objectids.UserID) (bool, error) {
+	return f.users[id], nil
+}
 
 func (f *fakeBudgets) SaveProjectIf(_ context.Context, id objectids.ProjectID, _ budgets.Write, same func(budgets.Authored) bool) error {
 	if !same(f.projects[id]) {
@@ -324,7 +326,7 @@ func TestAMemberAndAnAlertStepAreOnTheirOwnEntries(t *testing.T) {
 	}
 	var params budgetParams
 	_ = json.Unmarshal(steps[0].Params, &params)
-	if params.UserID != 34 || strings.Contains(string(params.Body), "budget_period") || strings.Contains(string(params.Body), "nats") {
+	if params.UserID != objectids.UserIDFromTestNumber(34) || strings.Contains(string(params.Body), "budget_period") || strings.Contains(string(params.Body), "nats") {
 		t.Fatalf("%+v %s", params, params.Body)
 	}
 	diff := map[int][]string{}
@@ -522,7 +524,7 @@ func TestTheStateHashChangesWithTheStoredRowOnly(t *testing.T) {
 	}
 	member := json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"body":{}}`)
 	mBefore := hash(KindBudgetMember, member)
-	r.budgets.members[memberKey{p12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
+	r.budgets.members[memberKey{p12, objectids.UserIDFromTestNumber(34)}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
 	if hash(KindBudgetMember, member) == mBefore {
 		t.Error("a member row change did not change the hash")
 	}
@@ -561,7 +563,7 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 		t.Fatalf("saved %v updates %v", r.budgets.saved, r.alerts.updates)
 	}
 	projectBase := projectHash(p12, r.budgets.projects[p12])
-	memberBase := memberHash(p12, 34, budgets.Authored{Enabled: true})
+	memberBase := memberHash(p12, objectids.UserIDFromTestNumber(34), budgets.Authored{Enabled: true})
 	alertBase := alertHash(r.alerts.config)
 	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","base":"`+projectBase+`","body":{"monthly_limit":10,"enabled":true}}`); err != nil {
 		t.Fatal(err)
@@ -632,7 +634,7 @@ func TestAStepDoesNotOverwriteARowThatChangedAfterTheCheck(t *testing.T) {
 	}
 	// Someone changes all three rows after the plan was made.
 	limit := "1.00"
-	r.budgets.members[memberKey{p12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
+	r.budgets.members[memberKey{p12, objectids.UserIDFromTestNumber(34)}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
 	r.alerts.config.ThresholdPct = 90
 	for _, step := range r.maker.made[0].Steps {
 		_, err := kindOf(t, deps, step.Kind).Run(context.Background(), steprunner.Facts{}, step.Params)

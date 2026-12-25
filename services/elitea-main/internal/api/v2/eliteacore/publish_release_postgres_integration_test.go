@@ -72,7 +72,7 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 		t.Fatalf("unpublish status = %d, body = %s", unpublished.Code, unpublished.Body.String())
 	}
 	releases, err = store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
-	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead || releases[0].WithdrawnBy != 1 {
+	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead || releases[0].WithdrawnBy != objectids.UserIDFromTestNumber(1) {
 		t.Fatalf("after the unpublish %+v (%v)", releases, err)
 	}
 }

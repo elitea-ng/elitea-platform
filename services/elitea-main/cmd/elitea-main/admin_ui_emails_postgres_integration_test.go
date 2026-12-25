@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,7 +42,7 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 	emails := adminUIEmails{pool: pool}
 
 	t.Run("an active user's address", func(t *testing.T) {
-		email, err := emails.UserEmail(ctx, 1)
+		email, err := emails.UserEmail(ctx, objectids.UserIDFromTestNumber(1))
 		if err != nil {
 			t.Fatalf("UserEmail(1) error = %v, want nil", err)
 		}
@@ -52,7 +54,7 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 	// The column is nullable. A NULL is an answer about the user, not a
 	// failure, so it must not surface as an error the caller logs as an outage.
 	t.Run("a NULL address is empty and not an error", func(t *testing.T) {
-		email, err := emails.UserEmail(ctx, 2)
+		email, err := emails.UserEmail(ctx, objectids.UserIDFromTestNumber(2))
 		if err != nil {
 			t.Fatalf("UserEmail(2) error = %v, want nil for a NULL email", err)
 		}
@@ -64,7 +66,7 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 	// Belt to the resolver's braces: the resolver already refuses a suspended
 	// user before this runs, so this row must not be readable here either.
 	t.Run("a suspended user yields nothing", func(t *testing.T) {
-		email, err := emails.UserEmail(ctx, 3)
+		email, err := emails.UserEmail(ctx, objectids.UserIDFromTestNumber(3))
 		if err != nil {
 			t.Fatalf("UserEmail(3) error = %v, want nil", err)
 		}
@@ -74,7 +76,7 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 	})
 
 	t.Run("an absent user yields nothing", func(t *testing.T) {
-		email, err := emails.UserEmail(ctx, 4242)
+		email, err := emails.UserEmail(ctx, objectids.UserIDFromTestNumber(4242))
 		if err != nil {
 			t.Fatalf("UserEmail(4242) error = %v, want nil", err)
 		}
@@ -89,7 +91,7 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 func TestAdminUIEmailsWithoutAPoolReportsTheCompositionFailure(t *testing.T) {
 	t.Parallel()
 
-	email, err := adminUIEmails{}.UserEmail(context.Background(), 1)
+	email, err := adminUIEmails{}.UserEmail(context.Background(), objectids.UserIDFromTestNumber(1))
 	if err == nil {
 		t.Fatal("UserEmail error = nil, want a composition failure")
 	}

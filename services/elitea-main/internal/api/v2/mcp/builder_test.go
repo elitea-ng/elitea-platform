@@ -38,7 +38,7 @@ type stubBuilderAppExecutor struct {
 	appState    map[string]any
 }
 
-func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	s.calls = append(s.calls, op)
 	app := map[string]any{
@@ -89,16 +89,16 @@ type rolePermissionResolver struct {
 
 func (r *rolePermissionResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	if projectID != guidText(7) && user.ID != "77" {
-		return auth.PermissionResolution{UserID: 99, Permissions: nil}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(99), Permissions: nil}, nil
 	}
-	var uid objectids.UserID = 41
+	var uid objectids.UserID = objectids.UserIDFromTestNumber(41)
 	switch user.ID {
 	case "42":
-		uid = 42
+		uid = objectids.UserIDFromTestNumber(42)
 	case "43":
-		uid = 43
+		uid = objectids.UserIDFromTestNumber(43)
 	case "77":
-		uid = 77
+		uid = objectids.UserIDFromTestNumber(77)
 	}
 	return auth.PermissionResolution{
 		UserID:      uid,
@@ -422,15 +422,15 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 
 	// Verify memory store ClaimApply acquires lease once ConfirmedBy matches actor,
 	// CompleteApply marks applied=true, and respects TTL.
-	ok, err := store.Confirm(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
+	ok, err := store.Confirm(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, time.Now().UTC())
 	if err != nil || !ok {
 		t.Fatalf("confirm failed: ok=%v err=%v", ok, err)
 	}
-	claimed, err := store.ClaimApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
+	claimed, err := store.ClaimApply(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, time.Now().UTC())
 	if err != nil || claimed == nil || claimed.ApplyingLeaseID == "" || claimed.Applied {
 		t.Fatalf("expected ClaimApply after confirmation to acquire lease, got err=%v cs=%+v", err, claimed)
 	}
-	if err := store.CompleteApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
+	if err := store.CompleteApply(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
 		t.Fatalf("CompleteApply failed: %v", err)
 	}
 	doneCS, err := store.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), delID)
@@ -465,7 +465,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 				ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 					Version:           1,
 					Ctx:               "ctx-ro",
-					ActorUserID:       41,
+					ActorUserID:       objectids.UserIDFromTestNumber(41),
 					ProjectID:         objectids.ProjectIDFromTestNumber(7),
 					AllowedOperations: []string{OBOOpRead},
 					Epoch:             1,
@@ -545,7 +545,7 @@ type failingThenSucceedingSkillExecutor struct {
 	instructions string
 }
 
-func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -606,7 +606,7 @@ type mutableProjectContextExecutor struct {
 	content string
 }
 
-func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
+func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch op {
@@ -680,7 +680,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 					u := auth.User{ID: userID, UserID: userID}
 					if withOBO {
 						u.CredentialKind = auth.CredentialKindRun
-						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: 41, ProjectID: objectids.ProjectIDFromTestNumber(7)})
+						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: objectids.UserIDFromTestNumber(41), ProjectID: objectids.ProjectIDFromTestNumber(7)})
 					}
 					r = r.WithContext(auth.ContextWithUser(ctx, u))
 				}

@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -254,14 +255,14 @@ func TestAdminCentralRBACMigrationPromotesOnlyTheBootstrapAccount(t *testing.T) 
 	// seeding one would put a phantom member on every project's member list —
 	// which is exactly how this showed up: as a "N / 2 active" caption reading
 	// 3, and a settings/users snapshot with one row too many.
-	for id, want := range map[int][]string{
-		1: {"admin"},
-		2: {},
-		3: {},
+	for id, want := range map[objectids.UserID][]string{
+		objectids.UserIDFromTestNumber(1): {"admin"},
+		objectids.UserIDFromTestNumber(2): {},
+		objectids.UserIDFromTestNumber(3): {},
 	} {
 		if got := adminRoleNamesSQL(t, pool, id); len(got) != len(want) ||
 			(len(want) == 1 && got[0] != want[0]) {
-			t.Fatalf("administration roles for user %d = %v, want %v", id, got, want)
+			t.Fatalf("administration roles for user %s = %v, want %v", id, got, want)
 		}
 	}
 }
@@ -301,7 +302,7 @@ func TestAdminCentralRBACMigrationLeavesAConfiguredDeploymentAlone(t *testing.T)
 		t.Fatalf("super_admin grants after migration = %v, want none", got)
 	}
 	// And no surprise promotion either.
-	if got := adminRoleNamesSQL(t, pool, 1); len(got) != 0 {
+	if got := adminRoleNamesSQL(t, pool, objectids.UserIDFromTestNumber(1)); len(got) != 0 {
 		t.Fatalf("bootstrap account was promoted on a configured deployment: %v", got)
 	}
 	// The revoked permission really is denied — the guard did not merely skip

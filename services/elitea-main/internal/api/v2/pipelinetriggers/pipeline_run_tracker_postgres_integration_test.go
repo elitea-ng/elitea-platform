@@ -12,7 +12,6 @@ package pipelinetriggers_test
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -75,8 +74,8 @@ func newHarnessWithRunTracker(t *testing.T) (*harness, *fakeRunTracker) {
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user := auth.User{
-				ID:     strconv.FormatInt(ownerUserID, 10),
-				UserID: strconv.FormatInt(ownerUserID, 10),
+				ID:     ownerUserID.String(),
+				UserID: ownerUserID.String(),
 				Email:  "owner@example.com",
 			}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))

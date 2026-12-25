@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -83,14 +84,14 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 						t.Fatalf("reader input context=%v project=%s", ctx, projectID)
 					}
 					return []socialapp.CurrentAuthor{{
-						ID:        41,
+						ID:        objectids.UserIDFromTestNumber(41),
 						Email:     &email,
 						Name:      &name,
 						LastLogin: &lastLogin,
 						Suspended: true,
 						Avatar:    &avatar,
 					}, {
-						ID: 42,
+						ID: objectids.UserIDFromTestNumber(42),
 					}}, nil
 				},
 			}
@@ -106,7 +107,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 							t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 						}
 						return auth.PermissionResolution{
-							UserID:      41,
+							UserID:      objectids.UserIDFromTestNumber(41),
 							Permissions: []string{handler.CurrentAuthorsPermission},
 						}, nil
 					},
@@ -307,7 +308,7 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 	return currentAuthorsPermissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      41,
+				UserID:      objectids.UserIDFromTestNumber(41),
 				Permissions: []string{handler.CurrentAuthorsPermission},
 			}, nil
 		},

@@ -266,8 +266,8 @@ func TestARequestFiledByTheProductAppearsInTheAdminQueue(t *testing.T) {
 		t.Errorf("project_id = %s, want 1", row.ProjectID)
 	}
 	// Authorship comes from the principal, never from the body.
-	if row.UserID != 4001 {
-		t.Errorf("user_id = %d, want 4001 (the authenticated caller)", row.UserID)
+	if row.UserID != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("user_id = %s, want 4001 (the authenticated caller)", row.UserID)
 	}
 	// The column the queue's "Requesting User" cell renders. Resolved by join,
 	// not carried on the row.
@@ -701,7 +701,7 @@ func TestDecisionRefusesToRewriteWhatWasRequested(t *testing.T) {
 		t.Fatalf("a refused decision wrote meta = %q", *meta)
 	}
 	row := rowByDescription(t, readQueue(t, router, ""), "onboarding docs")
-	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != 4001 {
+	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != objectids.UserIDFromTestNumber(4001) {
 		t.Fatalf("a refused decision rewrote the request: %+v", row)
 	}
 }

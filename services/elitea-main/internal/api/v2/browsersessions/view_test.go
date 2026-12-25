@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
@@ -1030,7 +1031,7 @@ func TestDrivingAndTakingOverAreAudited(t *testing.T) {
 	first, second := recorder.events[0], recorder.events[1]
 	if !strings.HasPrefix(first.Action, "Open a driving browser view; session "+testSessionID) ||
 		!strings.HasPrefix(second.Action, "Take over the browser; session "+testSessionID) ||
-		first.EventType != "agent" || first.HTTPRoute != ViewPath || *first.ProjectID != objectids.ProjectIDFromTestNumber(5) || *first.UserID != 7 ||
+		first.EventType != "agent" || first.HTTPRoute != ViewPath || *first.ProjectID != objectids.ProjectIDFromTestNumber(5) || *first.UserGUID != objectids.UserIDFromTestNumber(7) ||
 		first.EntityType != "browser_session" || first.EntityName != testSessionID {
 		t.Fatalf("events=%+v", recorder.events)
 	}

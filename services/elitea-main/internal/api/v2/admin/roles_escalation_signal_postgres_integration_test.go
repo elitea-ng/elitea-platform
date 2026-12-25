@@ -68,7 +68,7 @@ ON CONFLICT DO NOTHING`, reidentifyPermission); err != nil {
 	}
 	r := got[0]
 	if r.Kind != accesssignal.KindEscalationRefused || r.Code != adminaccess.CodePermissionNotHeld ||
-		!r.ProjectID.IsZero() || r.UserID != int64(env.ids[escalationAdmin]) || r.Role != "editor" ||
+		!r.ProjectID.IsZero() || r.UserGUID != env.ids[escalationAdmin] || r.Role != "editor" ||
 		!slices.Contains(r.Permissions, reidentifyPermission) {
 		t.Fatalf("refusal = %+v", r)
 	}

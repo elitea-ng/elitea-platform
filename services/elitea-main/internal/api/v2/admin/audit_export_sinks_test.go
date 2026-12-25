@@ -558,7 +558,7 @@ func TestAuditExportSinkOAuth2AndSyslogRoundTrip(t *testing.T) {
 
 // Without the services every route answers 503 sink_store_unavailable.
 func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
-	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), 7)
+	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), objectids.UserIDFromTestNumber(7))
 	const sink = "/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
 	for _, rt := range [][2]string{
 		{http.MethodGet, admin.AuditExportSinksPath}, {http.MethodPost, admin.AuditExportSinksPath},

@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -49,7 +48,7 @@ func tkReuseRouter(pool *pgxpool.Pool, permissions ...string) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})
@@ -292,7 +291,7 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
 		INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
 		INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+hidden.String()+`');
-		INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+importLinkPrincipal.String()+`, 'no_access');`); err != nil {
 		t.Fatalf("seed the folder that hides a toolkit: %v", err)
 	}
 	snapshots := map[objectids.ToolkitID]string{existing: tkReuseSnapshot(t, pool, existing), hidden: tkReuseSnapshot(t, pool, hidden)}
@@ -619,7 +618,7 @@ func TestToolkitImportCheck(t *testing.T) {
 			CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
 			INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
 			INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+same.String()+`');
-			INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+importLinkPrincipal.String()+`, 'no_access');`); err != nil {
 			t.Fatal(err)
 		}
 		router := tkReuseRouter(pool, tkReuseAttach, tkReuseList)

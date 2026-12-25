@@ -4,6 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
@@ -11,11 +17,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/go-chi/chi/v5"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"testing"
 )
 
 func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing.T) {
@@ -53,7 +54,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].ApplicationCount == nil || *page.Rows[0].ApplicationCount != 1 {
 		t.Fatalf("application tags=%+v err=%v", page, err)
 	}
-	pipeline, err := svc.Tags(ctx, homeProjectText, entitydiscovery.Filters{Coverage: "pipeline", Limit: 1000, Statuses: []string{"published"}, AuthorID: 41})
+	pipeline, err := svc.Tags(ctx, homeProjectText, entitydiscovery.Filters{Coverage: "pipeline", Limit: 1000, Statuses: []string{"published"}, AuthorID: objectids.UserIDFromTestNumber(41)})
 	if err != nil || pipeline.Total != 2 {
 		t.Fatalf("mixed entity pipeline=%+v err=%v", pipeline, err)
 	}
@@ -76,7 +77,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	}
 	for _, filters := range []entitydiscovery.Filters{
 		{Coverage: "application", Limit: 10, Query: "no-match"}, {Coverage: "pipeline", Limit: 10, MyLiked: true},
-		{Coverage: "application", Limit: 10, Search: "no-match"}, {Coverage: "application", Limit: 10, AuthorID: 99},
+		{Coverage: "application", Limit: 10, Search: "no-match"}, {Coverage: "application", Limit: 10, AuthorID: objectids.UserIDFromTestNumber(99)},
 	} {
 		page, err := svc.Tags(ctx, homeProjectText, filters)
 		if err != nil || page.Total != 0 {
@@ -101,7 +102,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatal("credential total changes the current envelope")
 	}
 	// MCP invokes the same read only after permission and project checks.
-	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{"models.promptlib_shared.search"}}}
+	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{"models.promptlib_shared.search"}}}
 	mcpHandler := NewHandler(pool, nil, nil, resolver)
 	mcpRequest := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil).WithContext(ctx)
 	mcpResult := mcpHandler.callInternalDiscoveryTool(mcpRequest, objectids.ProjectIDFromTestNumber(1), internalDiscoveryTools()[1], map[string]any{"entities": []any{"application", "pipeline", "toolkit", "credential", "skill", "tag"}})

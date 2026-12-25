@@ -14,13 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -58,8 +58,8 @@ SELECT 50, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 
 		grantPermission(t, pool, seven, role, "models.social.feedbacks.list")
 	}
 	grantPermission(t, pool, eight, 201, "models.social.feedbacks.list")
-	grantProjectRole(t, pool, seven, 52, 103)
-	grantProjectRole(t, pool, eight, 53, 202)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(52), 103)
+	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(53), 202)
 }
 
 type feedbackGrantAll struct{}
@@ -67,7 +67,7 @@ type feedbackGrantAll struct{}
 func (feedbackGrantAll) ResolvePermissions(
 	_ context.Context, user auth.User, _ string, _ string,
 ) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.ID, 10, 64)
+	id, _ := objectids.Param[objectids.UserID](user.ID)
 	return auth.PermissionResolution{
 		UserID:      id,
 		Permissions: []string{feedbackListPermission, handler.CurrentFeedbackCreatePermission},
@@ -190,7 +190,7 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 			t.Fatalf("%s: %+v", target, body)
 		}
 		row := body.Rows[0]
-		if row.ID != 1 || row.UserID != 42 || row.ProjectID == nil || *row.ProjectID != socialProject(7) ||
+		if row.ID != 1 || row.UserID != objectids.UserIDFromTestNumber(42) || row.ProjectID == nil || *row.ProjectID != socialProject(7) ||
 			row.Description != "round trip" || row.Rating != 4 ||
 			row.Referrer == nil || *row.Referrer != "https://elitea.example/app" ||
 			row.UserAgent == nil || *row.UserAgent != "EliteaUI/test" {
@@ -212,7 +212,7 @@ func TestFeedbackAuthorizationMatrix(t *testing.T) {
 	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareFeedbackListDatabase(t, pool)
 	router := feedbackRealRBACRouter(pool)
-	seedFeedbackRow(t, pool, 48, socialProject(8), "eight-canary", "2026-01-01 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(48), socialProject(8), "eight-canary", "2026-01-01 00:00:00")
 
 	for _, path := range []string{"/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007"} {
 		for _, test := range []struct {
@@ -275,9 +275,9 @@ func TestFeedbackAuthorizationMatrix(t *testing.T) {
 func TestFeedbackPlatformAdministratorPassesTheSQLButNotTheDefaultModeGate(t *testing.T) {
 	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareFeedbackListDatabase(t, pool)
-	seedFeedbackRow(t, pool, 42, socialProject(7), "seven", "2026-01-01 00:00:00")
-	seedFeedbackRow(t, pool, 48, socialProject(8), "eight", "2026-01-02 00:00:00")
-	seedFeedbackRow(t, pool, 42, nil, "legacy-of-42", "2026-01-03 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), socialProject(7), "seven", "2026-01-01 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(48), socialProject(8), "eight", "2026-01-02 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), nil, "legacy-of-42", "2026-01-03 00:00:00")
 
 	production := feedbackRealRBACRouter(pool)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
@@ -310,7 +310,7 @@ func TestFeedbackPlatformAdministratorPassesTheSQLButNotTheDefaultModeGate(t *te
 func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareFeedbackListDatabase(t, pool)
-	seedFeedbackRow(t, pool, 42, socialProject(7), "seven", "2026-01-01 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), socialProject(7), "seven", "2026-01-01 00:00:00")
 	repository, err := dbrepos.NewCurrentSocialFeedbacksRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -318,13 +318,13 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 	ctx := context.Background()
 	page := dbrepos.FeedbackPage{Limit: 10, SortBy: "id"}
 
-	for _, caller := range []int64{48, 51} {
+	for _, caller := range []objectids.UserID{objectids.UserIDFromTestNumber(48), objectids.UserIDFromTestNumber(51)} {
 		if _, err := repository.ListCurrentFeedback(ctx, caller, objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
-			t.Fatalf("caller %d list err=%v", caller, err)
+			t.Fatalf("caller %s list err=%v", caller, err)
 		}
 		before := feedbackRowCount(t, pool)
 		if _, err := repository.CreateCurrentFeedback(ctx, caller, objectids.ProjectIDFromTestNumber(7), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
-			t.Fatalf("caller %d create err=%v", caller, err)
+			t.Fatalf("caller %s create err=%v", caller, err)
 		}
 		if after := feedbackRowCount(t, pool); after != before {
 			t.Fatalf("a refused insert wrote a row: %d -> %d", before, after)
@@ -333,21 +333,21 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 
 	// An administrator is a member of every id, yet cannot write to a project
 	// that has no row.
-	if _, err := repository.CreateCurrentFeedback(ctx, 50, objectids.ProjectIDFromTestNumber(999999), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.CreateCurrentFeedback(ctx, objectids.UserIDFromTestNumber(50), objectids.ProjectIDFromTestNumber(999999), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("administrator create into an absent project err=%v", err)
 	}
 
 	// Revoke the membership after "the gate": the same member is now refused.
-	if _, err := repository.ListCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), false, page); err != nil {
+	if _, err := repository.ListCurrentFeedback(ctx, objectids.UserIDFromTestNumber(43), objectids.ProjectIDFromTestNumber(7), false, page); err != nil {
 		t.Fatalf("member list: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = 43`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ListCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.ListCurrentFeedback(ctx, objectids.UserIDFromTestNumber(43), objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("revoked member list err=%v", err)
 	}
-	if _, err := repository.CreateCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.CreateCurrentFeedback(ctx, objectids.UserIDFromTestNumber(43), objectids.ProjectIDFromTestNumber(7), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("revoked member create err=%v", err)
 	}
 }
@@ -355,12 +355,12 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 func TestFeedbackIsolationAndLegacyRows(t *testing.T) {
 	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareFeedbackListDatabase(t, pool)
-	seedFeedbackRow(t, pool, 42, socialProject(7), "seven-by-42", "2026-01-01 00:00:00")
-	seedFeedbackRow(t, pool, 41, socialProject(7), "seven-by-41", "2026-01-02 00:00:00")
-	seedFeedbackRow(t, pool, 48, socialProject(8), "eight-by-48", "2026-01-03 00:00:00")
-	seedFeedbackRow(t, pool, 41, nil, "legacy-41", "2026-01-04 00:00:00")
-	seedFeedbackRow(t, pool, 42, nil, "legacy-42", "2026-01-05 00:00:00")
-	seedFeedbackRow(t, pool, 48, nil, "legacy-48", "2026-01-06 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), socialProject(7), "seven-by-42", "2026-01-01 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(41), socialProject(7), "seven-by-41", "2026-01-02 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(48), socialProject(8), "eight-by-48", "2026-01-03 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(41), nil, "legacy-41", "2026-01-04 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), nil, "legacy-42", "2026-01-05 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(48), nil, "legacy-48", "2026-01-06 00:00:00")
 	router := feedbackRealRBACRouter(pool)
 
 	for _, test := range []struct {
@@ -385,9 +385,9 @@ func TestFeedbackPublicProjectListsOnlyTheCallersOwnRows(t *testing.T) {
 	t.Setenv("PUBLIC_PROJECT_ID", socialProject(8).String())
 	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareFeedbackListDatabase(t, pool)
-	seedFeedbackRow(t, pool, 48, socialProject(8), "public-by-48", "2026-01-01 00:00:00")
-	seedFeedbackRow(t, pool, 53, socialProject(8), "public-by-53", "2026-01-02 00:00:00")
-	seedFeedbackRow(t, pool, 53, nil, "legacy-53", "2026-01-03 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(48), socialProject(8), "public-by-48", "2026-01-01 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(53), socialProject(8), "public-by-53", "2026-01-02 00:00:00")
+	seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(53), nil, "legacy-53", "2026-01-03 00:00:00")
 	router := feedbackRealRBACRouter(pool)
 
 	for actor, want := range map[string]string{
@@ -418,7 +418,7 @@ func TestFeedbackPaginationSortAndBounds(t *testing.T) {
 	prepareFeedbackListDatabase(t, pool)
 	// ids 1..5; created_at runs against the id order for rows 4 and 5.
 	for i, created := range []string{"2026-01-01", "2026-01-02", "2026-01-03", "2026-01-05", "2026-01-04"} {
-		seedFeedbackRow(t, pool, 42, socialProject(7), fmt.Sprintf("row-%d", i+1), created+" 00:00:00")
+		seedFeedbackRow(t, pool, objectids.UserIDFromTestNumber(42), socialProject(7), fmt.Sprintf("row-%d", i+1), created+" 00:00:00")
 	}
 	router := feedbackRealRBACRouter(pool)
 	base := "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007"

@@ -129,7 +129,7 @@ func TestInternalToolkitCallUsesExactPermissionAndEndpointProject(t *testing.T) 
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"rows":[],"total":0}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalListToolkits, permission), executor, permissions,
@@ -137,8 +137,8 @@ func TestInternalToolkitCallUsesExactPermissionAndEndpointProject(t *testing.T) 
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("executor = calls:%d project:%s actor:%s", executor.calls, executor.projectID, executor.actorID)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
@@ -155,7 +155,7 @@ func TestInternalToolkitCallRefusesForeignProjectBeforeAuthorization(t *testing.
 	const permission = "models.applications.tools.list"
 	executor := &recordingInternalToolkitExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalListToolkits, permission), executor, permissions,
@@ -172,7 +172,7 @@ func TestInternalToolkitInfrastructureFailureIsRedacted(t *testing.T) {
 	const permission = "models.applications.tool.update"
 	executor := &recordingInternalToolkitExecutor{err: errors.New("postgres password=do-not-leak")}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalToolkitRouter(
 		t, internalToolkitTool(internalUpdateToolkit, permission), executor, permissions,

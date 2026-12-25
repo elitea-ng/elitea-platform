@@ -76,7 +76,7 @@ func TestInternalWritesRefuseABrokenComposition(t *testing.T) {
 	// pipeline tool a pipeline root cannot continue.
 	flowApp, flowVersion := seedComposedApplication(t, pool, "Flow", "pipeline", "First rule.")
 	attachComposed(t, pool, flowApp, flowVersion, reviewerApp, reviewerVersion, "Reviewer")
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id": flowApp.String(), "version_id": flowVersion.String(),
 		"expected_instructions_sha256": instructionsSHA256("First rule."),
 		"replace_all":                  true, "replacement": reviewerNode,
@@ -92,7 +92,7 @@ func TestInternalWritesRefuseABrokenComposition(t *testing.T) {
 	// An agent whose stored instructions run Reviewer becomes a pipeline.
 	switchApp, switchVersion := seedComposedApplication(t, pool, "Switcher", "agent", reviewerNode)
 	attachComposed(t, pool, switchApp, switchVersion, reviewerApp, reviewerVersion, "Reviewer")
-	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateVersion, map[string]any{
+	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateVersion, map[string]any{
 		"application_id": switchApp.String(), "version_id": switchVersion.String(), "agent_type": "pipeline",
 	})
 	if err != nil {
@@ -115,7 +115,7 @@ func TestInternalAgentTypeSwitchBoundsTheStoredText(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	applicationID, versionID := seedComposedApplication(t, pool, "Big switcher", "agent", limitYAML(pipelinelimits.MaxNodes+1, 0))
 	executor := newPostgresInternalApplicationExecutor(pool)
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(), "agent_type": "pipeline",
 	})
 	if err != nil {

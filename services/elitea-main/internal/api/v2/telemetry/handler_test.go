@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -250,7 +251,7 @@ func TestForbiddenPolicyRefusesTheReport(t *testing.T) {
 			if recorder := h.post(&macUser, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 				t.Fatalf("%s = %d %s", policy, recorder.Code, recorder.Body.String())
 			}
-			if got := h.sink.all(); len(got) != 1 || got[0].Kind != clienttelemetry.KindDesktop || got[0].UserID != 7 {
+			if got := h.sink.all(); len(got) != 1 || got[0].Kind != clienttelemetry.KindDesktop || got[0].UserID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("%s: sink = %+v", policy, got)
 			}
 		}

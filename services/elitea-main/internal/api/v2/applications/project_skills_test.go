@@ -8,12 +8,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -158,7 +159,7 @@ func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 		t.Fatalf("events = %+v", sink.events)
 	}
 	event := sink.events[0]
-	if event.UserID == nil || *event.UserID != 1 || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
+	if event.UserGUID == nil || *event.UserGUID != objectids.UserIDFromTestNumber(1) || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		event.EntityType != "application_version" || event.EntityGUID == nil || event.EntityGUID.String() != "00000000-0000-0000-0000-000000000003" || event.EntityName != "" ||
 		!strings.Contains(event.Action, "Turned on \"Use project skills\"") {
 		t.Fatalf("event = %+v", event)

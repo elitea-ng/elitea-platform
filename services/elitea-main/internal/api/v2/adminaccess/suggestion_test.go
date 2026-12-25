@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -68,7 +69,7 @@ type fakeSuggestions struct {
 	limit  int
 }
 
-func (f *fakeSuggestions) RecentActions(_ context.Context, _ int64, since time.Time, limit int) (v2adminconsole.RecentActions, error) {
+func (f *fakeSuggestions) RecentActions(_ context.Context, _ objectids.UserID, since time.Time, limit int) (v2adminconsole.RecentActions, error) {
 	f.since, f.limit = since, limit
 	return f.recent, nil
 }

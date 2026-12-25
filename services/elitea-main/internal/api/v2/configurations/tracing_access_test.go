@@ -14,7 +14,7 @@ import (
 
 type fixedTracingAccess bool
 
-func (allowed fixedTracingAccess) CanManageTracing(context.Context, objectids.ProjectID, int64) (bool, error) {
+func (allowed fixedTracingAccess) CanManageTracing(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
 	return bool(allowed), nil
 }
 

@@ -97,7 +97,7 @@ func (p draftPermissions) ResolvePermissions(_ context.Context, _ auth.User, _, 
 	if p.denied {
 		permissions = nil
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 }
 func draftActor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

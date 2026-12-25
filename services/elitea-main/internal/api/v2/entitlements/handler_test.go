@@ -185,7 +185,7 @@ func (f *fakeReviewStore) RecordAccessReview(_ context.Context, record repos.Acc
 
 func reviewFixture() *fakeReviewStore {
 	since := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	granter, email, source := int64(3), "granter@x.io", "console"
+	granter, email, source := objectids.UserIDFromTestNumber(3), "granter@x.io", "console"
 	name, outcome := "audit-reader", "justified"
 	return (&fakeReviewStore{rows: map[string][]domain.AccessReviewRow{
 		domain.SetRoleHolders: {domain.RoleHolder{UserID: objectids.UserIDFromTestNumber(7), UserName: "=Holder", UserEmail: "h@x.io", UserActive: true,
@@ -202,7 +202,7 @@ func reviewFixture() *fakeReviewStore {
 
 // withOutcome adds one reviewed elevation.
 func (f *fakeReviewStore) withOutcome(outcome string) *fakeReviewStore {
-	reviewer := int64(9)
+	reviewer := objectids.UserIDFromTestNumber(9)
 	f.rows[domain.SetElevations] = []domain.AccessReviewRow{domain.Elevation{ID: "e1", UserID: objectids.UserIDFromTestNumber(7), RequesterUserID: objectids.UserIDFromTestNumber(7),
 		Path: "self", ReasonCode: "incident", RequestedAt: time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC),
 		ReviewOutcome: &outcome, ReviewedByUserID: &reviewer}}

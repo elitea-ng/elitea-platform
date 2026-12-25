@@ -191,8 +191,8 @@ func TestHandlerPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t 
 	if ownerID != dbtest.DefaultProject {
 		t.Errorf("applications.owner_id = %s, want the project of schema p_00000000000000000000000000000001", ownerID)
 	}
-	if authorID != 42 {
-		t.Errorf("application_versions.author_id = %d, want the principal 42 — not the hardcoded user 1", authorID)
+	if authorID != objectids.UserIDFromTestNumber(42) {
+		t.Errorf("application_versions.author_id = %s, want the principal 42 — not the hardcoded user 1", authorID)
 	}
 }
 
@@ -402,7 +402,7 @@ VALUES ($3, 'agent', $1::uuid, $2, $4, decode(repeat('ab', 32), 'hex'), 'install
 WHERE project_id = $2 AND entity_id = $1::uuid`, applicationID, dbtest.DefaultProject).Scan(&dismissed, &by); err != nil {
 		t.Fatal(err)
 	}
-	if !dismissed || by == nil || *by != 1 {
+	if !dismissed || by == nil || *by != objectids.UserIDFromTestNumber(1) {
 		t.Errorf("install after the delete: dismissed = %v by %v, want dismissed by user 1", dismissed, by)
 	}
 }

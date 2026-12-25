@@ -29,7 +29,7 @@ func TestAToolkitReferenceTheProviderRejectsIsReportedAsFailed(t *testing.T) {
 		Reason: ToolkitCheckReasonAuthFailed, Message: toolkitCheckAuthFailedMessage,
 	}}
 	handler := storedCheckHandler(WithStoredConfigurationResolver(resolver), WithToolkitConnectionChecker(checker))
-	user := int32(4964)
+	user := objectids.UserIDFromTestNumber(4964)
 
 	verdict := handler.CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), &user, "github", githubReference())
 
@@ -43,7 +43,7 @@ func TestAToolkitReferenceTheProviderRejectsIsReportedAsFailed(t *testing.T) {
 		t.Fatalf("resolver called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != objectids.ProjectIDFromTestNumber(16) || request.AuthorID == nil || *request.AuthorID != 4964 {
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(16) || request.AuthorID == nil || *request.AuthorID != objectids.UserIDFromTestNumber(4964) {
 		t.Fatalf("resolution = %+v, want project 16 and the caller as the private-reference user", request)
 	}
 	if got, _ := request.Data["credential"].(map[string]any); got["elitea_title"] != "qa5-tk-cred-bad" {

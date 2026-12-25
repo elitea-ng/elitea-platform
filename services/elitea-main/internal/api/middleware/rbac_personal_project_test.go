@@ -40,7 +40,7 @@ func (p *personalFor) check(_ context.Context, projectID string, userID objectid
 	if p.err != nil {
 		return false, p.err
 	}
-	return projectID == "7" && userID == 42, nil
+	return projectID == "7" && userID == objectids.UserIDFromTestNumber(42), nil
 }
 
 func serveSettingsWrite(
@@ -77,7 +77,7 @@ func TestPersonalProjectGate_AdminPermissionAdmitsWithoutAnOwnershipLookup(t *te
 // The team-project case of #6789: an editor holds the context permission but
 // not the settings one, and the project is not their personal project.
 func TestPersonalProjectGate_EditorIsRefusedOutsideTheirPersonalProject(t *testing.T) {
-	notPersonal := func(context.Context, string, int64) (bool, error) { return false, nil }
+	notPersonal := func(context.Context, string, objectids.UserID) (bool, error) { return false, nil }
 	if code := serveSettingsWrite(t, grantingUser42(contextEdit), notPersonal, "7"); code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", code)
 	}

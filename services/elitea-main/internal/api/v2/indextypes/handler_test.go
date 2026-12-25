@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -103,7 +104,7 @@ func TestCurrentIndexTypesRoutePreservesUnchangedUIContract(t *testing.T) {
 					)
 				}
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentIndexTypesPermission},
 				}, nil
 			},
@@ -251,7 +252,7 @@ func TestCurrentIndexTypesRouteAuthenticatesAndAuthorizesBeforeSnapshotRead(
 						string,
 						string,
 					) (auth.PermissionResolution, error) {
-						resolution := auth.PermissionResolution{UserID: 11}
+						resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 						if test.allowed {
 							resolution.Permissions = []string{
 								handler.CurrentIndexTypesPermission,
@@ -295,7 +296,7 @@ func TestCurrentIndexTypesRoutePreservesEmptyCategoriesAndSafeFailure(
 			string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentIndexTypesPermission},
 			}, nil
 		},

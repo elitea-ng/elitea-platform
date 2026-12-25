@@ -36,9 +36,9 @@ type postureResponse struct {
 			Count  int      `json:"count"`
 			Roles  []string `json:"roles"`
 			People []struct {
-				ID    int64  `json:"id"`
-				Name  string `json:"name"`
-				Email string `json:"email"`
+				ID    objectids.UserID `json:"id"`
+				Name  string           `json:"name"`
+				Email string           `json:"email"`
 			} `json:"people"`
 			Credentials []struct {
 				ID        string    `json:"id"`
@@ -98,8 +98,8 @@ func decodePosture(t *testing.T, rec *httptest.ResponseRecorder) postureResponse
 // an LLM manager (no Access permission).
 func postureDirectory() *directory {
 	d := newDirectory()
-	d.users[1] = []string{registry.RoleSecurityAuditor}
-	d.users[2] = []string{registry.RoleLLMManager}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{registry.RoleSecurityAuditor}
+	d.users[objectids.UserIDFromTestNumber(2)] = []string{registry.RoleLLMManager}
 	return d
 }
 

@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -30,8 +29,8 @@ func authorName(t *testing.T, routes http.Handler, userID objectids.UserID, emai
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID:     strconv.FormatInt(userID, 10),
-		UserID: strconv.FormatInt(userID, 10),
+		ID:     userID.String(),
+		UserID: userID.String(),
 		Email:  email,
 	}))
 	recorder := httptest.NewRecorder()
@@ -77,7 +76,7 @@ func TestGetAuthorReportsAFailedProfileReadAsAServerError(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: strconv.FormatInt(userID, 10), UserID: strconv.FormatInt(userID, 10), Email: email,
+		ID: userID.String(), UserID: userID.String(), Email: email,
 	}))
 	recorder := httptest.NewRecorder()
 	routes.ServeHTTP(recorder, request)

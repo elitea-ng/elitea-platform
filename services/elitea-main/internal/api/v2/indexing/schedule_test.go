@@ -50,7 +50,7 @@ func TestCurrentIndexScheduleRoutePreservesPathPermissionDefaultsAndRawResponse(
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{handler.CurrentIndexSchedulePermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexSchedulePermission},
 		}, nil
 	})
 	route := newCurrentScheduleRoute(t, updater, permissions, nil)
@@ -65,10 +65,10 @@ func TestCurrentIndexScheduleRoutePreservesPathPermissionDefaultsAndRawResponse(
 	if response.Code != http.StatusOK || updater.calls != 1 {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, updater.calls, response.Body.String())
 	}
-	if updater.update.ProjectID != objectids.ProjectIDFromTestNumber(7) || updater.update.ActorUserID != 11 ||
+	if updater.update.ProjectID != objectids.ProjectIDFromTestNumber(7) || updater.update.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		updater.update.ToolkitID != objectids.ToolkitIDFromTestNumber(9) || updater.update.IndexMetaID != "docs" ||
 		updater.update.Cron != " 0 3 * * * " || updater.update.Enabled ||
-		updater.update.RequestedUserID != -1 ||
+		updater.update.RequestedUserID != (objectids.UserID{}) ||
 		updater.update.Timezone != "Europe/Kyiv" ||
 		updater.update.Credentials == nil ||
 		updater.update.Credentials.Private == nil ||
@@ -104,7 +104,7 @@ func TestCurrentIndexScheduleRouteAppliesExistingRBACBeforeBody(t *testing.T) {
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				resolution := auth.PermissionResolution{UserID: 11}
+				resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 				if test.permission {
 					resolution.Permissions = []string{handler.CurrentIndexSchedulePermission}
 				}
@@ -402,8 +402,8 @@ func TestCurrentIndexScheduleRouteRestrictsPersonalScopeAndUsesSafeBoundedErrors
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || store.calls != 1 ||
-		store.mutation.RequestedUserID != 11 ||
-		store.mutation.Schedule.CreatedBy != 11 {
+		store.mutation.RequestedUserID != objectids.UserIDFromTestNumber(11) ||
+		store.mutation.Schedule.CreatedBy != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf(
 			"own-user selection status=%d calls=%d mutation=%#v body=%s",
 			response.Code,
@@ -598,7 +598,7 @@ var allowCurrentSchedulePermission = permissionResolverFunc(func(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID: 11, Permissions: []string{handler.CurrentIndexSchedulePermission},
+		UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexSchedulePermission},
 	}, nil
 })
 

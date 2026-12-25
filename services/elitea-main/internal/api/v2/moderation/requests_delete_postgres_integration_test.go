@@ -237,8 +237,8 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 		Scan(&owner); err != nil {
 		t.Fatalf("read the surviving row: %v", err)
 	}
-	if owner != 4002 {
-		t.Fatalf("the surviving row belongs to user %d, want grace (4002)", owner)
+	if owner != objectids.UserIDFromTestNumber(4002) {
+		t.Fatalf("the surviving row belongs to user %s, want grace (4002)", owner)
 	}
 }
 
@@ -252,7 +252,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
 	const target = "/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
 
-	refused := gatedDeleteRouter(handler, grantingResolverForUser(4001, "admin.moderation.view"), principal)
+	refused := gatedDeleteRouter(handler, grantingResolverForUser(objectids.UserIDFromTestNumber(4001), "admin.moderation.view"), principal)
 	if recorder := moderationDo(t, refused, http.MethodDelete, target, nil); recorder.Code != http.StatusForbidden {
 		t.Fatalf("withdraw without admin.moderation.create = %d, want 403", recorder.Code)
 	}
@@ -261,7 +261,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	}
 
 	allowed := gatedDeleteRouter(handler,
-		grantingResolverForUser(4001, "admin.moderation.view", "admin.moderation.create"), principal)
+		grantingResolverForUser(objectids.UserIDFromTestNumber(4001), "admin.moderation.view", "admin.moderation.create"), principal)
 	if recorder := moderationDo(t, allowed, http.MethodDelete, target, nil); recorder.Code != http.StatusOK {
 		t.Fatalf("withdraw WITH the permission = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())

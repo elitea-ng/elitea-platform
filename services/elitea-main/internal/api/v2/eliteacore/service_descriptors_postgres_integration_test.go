@@ -205,7 +205,7 @@ func newPreAdmissionPool(t *testing.T) *pgxpool.Pool {
 // hardcoded rows cannot pass, and neither can a bare 501.
 func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "descriptor-operator@autotest.local"})
 
 	for _, probe := range []struct {
@@ -244,7 +244,7 @@ func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 // platform had three healthy providers registered.
 func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := descriptorDo(t, router, http.MethodGet, descriptorListingPath, nil)
@@ -274,7 +274,7 @@ func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 // half-implementation.
 func TestServiceDescriptorWritesLeaveTheDatabaseUntouched(t *testing.T) {
 	pool := newPreAdmissionPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := tableCatalogue(t, pool)
@@ -350,7 +350,7 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 // which answered its three invented rows to any mode a caller cared to name.
 func TestServiceDescriptorListingHasNoOtherMode(t *testing.T) {
 	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	for _, mode := range []string{"prompt_lib", "default", "developer"} {

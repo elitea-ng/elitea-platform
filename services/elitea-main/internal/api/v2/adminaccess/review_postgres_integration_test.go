@@ -28,12 +28,14 @@ import (
 const reviewNoteMarker = "REVIEW-NOTE-5d1e the routing change matches the ticket"
 
 type reviewHarness struct {
-	pool                      *pgxpool.Pool
-	holder, approver, auditor int64
-	admin                     int64
-	holderRef, auditorRef     int64
-	adminRef                  int64
-	now                       time.Time
+	pool                  *pgxpool.Pool
+	holder                objectids.UserID
+	approver              objectids.UserID
+	auditor               objectids.UserID
+	admin                 objectids.UserID
+	holderRef, auditorRef int64
+	adminRef              int64
+	now                   time.Time
 }
 
 func newReviewHarness(t *testing.T) *reviewHarness {
@@ -294,23 +296,23 @@ func TestTheReviewQueueIsTheRecordedReviewersOfPendingReviews(t *testing.T) {
 		t.Helper()
 		rows, total, err := registry.ElevationsAwaitingReview(t.Context(), h.pool, reviewer, 50, 0)
 		if err != nil {
-			t.Fatalf("the queue of %d: %v", reviewer, err)
+			t.Fatalf("the queue of %s: %v", reviewer, err)
 		}
 		ids := []uuid.UUID{}
 		for _, row := range rows {
 			ids = append(ids, row.ID)
 		}
 		if total != len(ids) {
-			t.Fatalf("the queue of %d: total %d, rows %d", reviewer, total, len(ids))
+			t.Fatalf("the queue of %s: total %d, rows %d", reviewer, total, len(ids))
 		}
 		return ids
 	}
-	for name, reviewer := range map[string]int64{"auditor": h.auditor, "admin": h.admin} {
+	for name, reviewer := range map[string]objectids.UserID{"auditor": h.auditor, "admin": h.admin} {
 		if got := queue(reviewer); !slices.Equal(got, []uuid.UUID{elevation.ID}) {
 			t.Errorf("the %s's queue is %v, want the ended elevation", name, got)
 		}
 	}
-	for name, involved := range map[string]int64{"holder": h.holder, "approver": h.approver} {
+	for name, involved := range map[string]objectids.UserID{"holder": h.holder, "approver": h.approver} {
 		if got := queue(involved); len(got) != 0 {
 			t.Errorf("the %s's queue is %v, want none", name, got)
 		}
@@ -321,7 +323,7 @@ func TestTheReviewQueueIsTheRecordedReviewersOfPendingReviews(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("review: %d %s", rec.Code, rec.Body)
 	}
-	for name, reviewer := range map[string]int64{"auditor": h.auditor, "admin": h.admin} {
+	for name, reviewer := range map[string]objectids.UserID{"auditor": h.auditor, "admin": h.admin} {
 		if got := queue(reviewer); len(got) != 0 {
 			t.Errorf("after the review the %s's queue is %v, want none", name, got)
 		}

@@ -33,7 +33,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -71,8 +70,8 @@ func (f authorMemoryFixture) request(method, target string, body []byte) *httpte
 	}
 	request := httptest.NewRequest(method, target, reader)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID:     strconv.FormatInt(f.userID, 10),
-		UserID: strconv.FormatInt(f.userID, 10),
+		ID:     f.userID.String(),
+		UserID: f.userID.String(),
 		Email:  f.email,
 	}))
 	recorder := httptest.NewRecorder()

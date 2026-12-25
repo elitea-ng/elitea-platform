@@ -42,9 +42,9 @@ func (g grants) resolver() auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		switch {
 		case mode == auth.PermissionModeAdministration && projectID == "":
-			return auth.PermissionResolution{UserID: 11, Permissions: g.central}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: g.central}, nil
 		case mode == auth.PermissionModeDefault && projectID == "00000000-0000-0000-0000-000000000007" && g.project != nil:
-			return auth.PermissionResolution{UserID: 11, Permissions: g.project}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: g.project}, nil
 		}
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	})
@@ -213,7 +213,7 @@ func TestCurrentConfigurationReadsTakeTheCentralSettingsBranch(t *testing.T) {
 
 // authoredRows holds one unshared guarded row another member authored, and
 // records the viewer each list asked for.
-type authoredRows struct{ listViewer **int32 }
+type authoredRows struct{ listViewer **objectids.UserID }
 
 func (r authoredRows) List(
 	_ context.Context, request configurationapp.CurrentConfigurationListRequest,
@@ -226,7 +226,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 	if id != guardedRowID {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
-	author := int32(99)
+	author := objectids.UserIDFromTestNumber(99)
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID,
 		Type: configurationapp.CloudExecutorConfigurationType, AuthorID: &author}, nil
 }
@@ -235,7 +235,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 // the same operator update and delete it, so the member visibility rule (#922)
 // must not hide it from the read.
 func TestCentralSettingsReadsSeeUnsharedGuardedRows(t *testing.T) {
-	viewerSeen := new(int32)
+	viewerSeen := new(objectids.UserID)
 	rows := authoredRows{listViewer: &viewerSeen}
 	route, err := handler.NewCurrentConfigurationReadRoute(rows, objectids.ProjectIDFromTestNumber(1), centralAuth(),
 		grants{central: []string{adminaccess.ProjectsSettingsManage}}.resolver(), testTracingRule(t, true))

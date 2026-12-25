@@ -21,10 +21,10 @@ import (
 )
 
 type tokenRepositoryStub struct {
-	listFunc   func(context.Context, int64) ([]tokenRecord, error)
-	getFunc    func(context.Context, int64, string) (tokenRecord, error)
+	listFunc   func(context.Context, objectids.UserID) ([]tokenRecord, error)
+	getFunc    func(context.Context, objectids.UserID, objectids.TokenID) (tokenRecord, error)
 	createFunc func(context.Context, tokenCreateInput) (tokenRecord, error)
-	deleteFunc func(context.Context, int64, string) error
+	deleteFunc func(context.Context, objectids.UserID, objectids.TokenID) error
 	setFunc    func(context.Context, tokenAdminAccessUpdate) (tokenRecord, error)
 }
 
@@ -36,7 +36,7 @@ func (s tokenRepositoryStub) List(ctx context.Context, userID objectids.UserID) 
 	return s.listFunc(ctx, userID)
 }
 
-func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID objectids.UserID, tokenUUID string) (tokenRecord, error) {
+func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID objectids.UserID, tokenUUID objectids.TokenID) (tokenRecord, error) {
 	return s.getFunc(ctx, userID, tokenUUID)
 }
 
@@ -47,12 +47,12 @@ func (s tokenRepositoryStub) Create(ctx context.Context, input tokenCreateInput)
 	record, err := s.createFunc(ctx, input)
 	if err == nil && input.V2 && !record.Hashed {
 		record.Hashed = true
-		record.Bearer = authsvc.PATv2Display(record.ID) + "stub-secret"
+		record.Bearer = authsvc.PATv2Display(11) + "stub-secret"
 	}
 	return record, err
 }
 
-func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenUUID string) error {
+func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenUUID objectids.TokenID) error {
 	return s.deleteFunc(ctx, userID, tokenUUID)
 }
 
@@ -94,8 +94,8 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
-	if gotOwnerID != 7 {
-		t.Fatalf("persisted owner = %d, want 7, the browser session's user", gotOwnerID)
+	if gotOwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("persisted owner = %s, want 7, the browser session's user", gotOwnerID)
 	}
 	if gotName == nil || *gotName != "ci-token" || gotExpires == nil {
 		t.Fatalf("persisted token name=%v expires=%v", gotName, gotExpires)
@@ -376,7 +376,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
-			getFunc: func(_ context.Context, ownerID objectids.UserID, _ string) (tokenRecord, error) {
+			getFunc: func(_ context.Context, ownerID objectids.UserID, _ objectids.TokenID) (tokenRecord, error) {
 				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
@@ -447,8 +447,8 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotOwnerID != 7 {
-		t.Fatalf("listed owner = %d, want 7", gotOwnerID)
+	if gotOwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("listed owner = %s, want 7", gotOwnerID)
 	}
 	var response []Token
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
@@ -497,9 +497,9 @@ func TestTokenDeletePreservesNotFoundAndOwnershipFailures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &Handler{
 				tokens: tokenRepositoryStub{
-					deleteFunc: func(_ context.Context, ownerID objectids.UserID, gotUUID string) error {
-						if ownerID != 7 || gotUUID != tokenUUID {
-							t.Fatalf("delete owner=%d uuid=%q", ownerID, gotUUID)
+					deleteFunc: func(_ context.Context, ownerID objectids.UserID, gotID objectids.TokenID) error {
+						if ownerID != objectids.UserIDFromTestNumber(7) || gotID.String() != tokenUUID {
+							t.Fatalf("delete owner=%s id=%s", ownerID, gotID)
 						}
 						return test.err
 					},
@@ -651,7 +651,7 @@ func scopeHandler(resolver identity.PermissionResolver, out *scopeOutcome) *Hand
 			setFunc: func(_ context.Context, update tokenAdminAccessUpdate) (tokenRecord, error) {
 				copied := update
 				out.set = &copied
-				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(update.UUID), UserID: update.OwnerID, Admin: update.Admin}, nil
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(update.TokenID.String()), UserID: update.OwnerID, Admin: update.Admin}, nil
 			},
 		},
 	}
@@ -890,7 +890,7 @@ func TestTokenSetAdminScopesReplacesUnderTheSameRules(t *testing.T) {
 	if got.status != http.StatusOK || got.set == nil {
 		t.Fatalf("status %d: %s", got.status, got.body)
 	}
-	if got.set.OwnerID != objectids.UserIDFromTestNumber(7) || got.set.UUID != scopeTokenUUID || got.set.OnChange == nil ||
+	if got.set.OwnerID != objectids.UserIDFromTestNumber(7) || got.set.TokenID.String() != scopeTokenUUID || got.set.OnChange == nil ||
 		strings.Join(got.set.Admin.Scopes, ",") != "access.roles.view,admin.auth.users" {
 		t.Fatalf("update %+v, want the sorted, de-duplicated scopes of user 7's token with its event hook", got.set)
 	}

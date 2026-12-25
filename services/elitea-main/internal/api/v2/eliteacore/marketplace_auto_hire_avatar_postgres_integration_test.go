@@ -50,11 +50,11 @@ UPDATE elitea_marketplace.listing_versions
 		eliteacore.WithObjectStore(media),
 		eliteacore.WithMediaSourceReadable(readable)))
 
-	for i, user := range []int{11, 12, 13} {
+	for i, user := range []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)} {
 		j.hire(4+i%2, app(uint64(700+i)), j.v2)
 		status, body := j.post(user, 4+i%2, "marketplace_feedback", map[string]any{"rating": []int{5, 4, 4}[i], "version_id": j.v2, "body": "Fine."})
 		if status != http.StatusCreated {
-			t.Fatalf("review by %d = %d %v", user, status, body)
+			t.Fatalf("review by %s = %d %v", user, status, body)
 		}
 	}
 	j.setPolicy(j.person, func(p *agentworkforce.Policy) { p.AutoHireEnabled = true })

@@ -79,7 +79,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 					)
 				}
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentProjectInfoPermission},
 				}, nil
 			},
@@ -238,7 +238,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 					string,
 					string,
 				) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{
 							handler.CurrentProjectInfoPermission,
@@ -278,7 +278,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 			string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentProjectInfoPermission},
 			}, nil
 		},

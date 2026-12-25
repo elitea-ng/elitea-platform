@@ -38,12 +38,12 @@ func (s settingsCaller) ResolvePermissions(
 	_ context.Context, _ auth.User, mode string, _ string,
 ) (auth.PermissionResolution, error) {
 	if mode == auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(s.central)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(s.central)}, nil
 	}
 	if len(s.member) == 0 {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(s.member)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(s.member)}, nil
 }
 
 func projectAdministrator(t *testing.T) settingsCaller {
@@ -271,7 +271,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 		`SELECT author_id FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&author); err != nil {
 		t.Fatal(err)
 	}
-	if author == nil || *author != 1 {
+	if author == nil || *author != objectids.UserIDFromTestNumber(1) {
 		t.Fatalf("the central create's author is %v, want the resolved user 1", author)
 	}
 

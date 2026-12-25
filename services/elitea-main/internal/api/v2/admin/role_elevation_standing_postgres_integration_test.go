@@ -12,7 +12,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 	"time"
 
@@ -94,7 +93,7 @@ func elevatedAdminEnvironment(t *testing.T) escalationEnvironment {
 	// The premise: the route gates' resolver gives the elevated session the
 	// super_admin permission, and says it came from the elevation.
 	id := env.ids[escalationAdmin]
-	principal := auth.User{ID: strconv.Itoa(id), UserID: strconv.Itoa(id), CredentialKind: auth.CredentialKindSession,
+	principal := auth.User{ID: id.String(), UserID: id.String(), CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: elevatedSessionRef}
 	resolution, err := legacyrbac.NewPostgresResolver(env.pool).ResolvePermissions(
 		context.Background(), principal, adminaccess.ModeAdministration, "")

@@ -42,12 +42,16 @@ const (
 	// the project, a plain member and a system account with the admin role.
 	adminUserID  = int64(51)
 	projectOwner = int64(52)
-	plainMember  = int64(53)
+
 	systemUserID = int64(54)
 
 	// lostOwnerID is an owner who holds no permission in any project.
-	lostOwnerID = int64(99)
+
 )
+
+var plainMember = objectids.UserIDFromTestNumber(53)
+
+var lostOwnerID = objectids.UserIDFromTestNumber(99)
 
 func hookTarget(id string) string { return "/api/v2/hooks/" + id }
 
@@ -82,7 +86,7 @@ func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
 	if seed.name == "" {
 		seed.name = "Nightly report"
 	}
-	if seed.owner == 0 {
+	if seed.owner == (objectids.UserID{}) {
 		seed.owner = ownerUserID
 	}
 	if !seed.version.Valid() {
@@ -632,7 +636,7 @@ func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func notices(t *testing.T, h *harness) map[int64]int {
+func notices(t *testing.T, h *harness) map[objectids.UserID]int {
 	t.Helper()
 	rows, err := h.pool.Query(context.Background(),
 		`SELECT user_id FROM centry.notifications WHERE event_type = 'inbound_webhook_suspended'`)
@@ -640,7 +644,7 @@ func notices(t *testing.T, h *harness) map[int64]int {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	got := map[int64]int{}
+	got := map[objectids.UserID]int{}
 	for rows.Next() {
 		var user objectids.UserID
 		if err := rows.Scan(&user); err != nil {

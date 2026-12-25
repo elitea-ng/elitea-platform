@@ -316,7 +316,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 			t.Fatalf("mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11,
+			UserID: objectids.UserIDFromTestNumber(11),
 			Permissions: []string{
 				CurrentChatConfigPermission,
 				CurrentProjectContextPermission,
@@ -378,7 +378,7 @@ func TestCurrentRoutesAuthenticateAndAuthorizeBeforeReads(t *testing.T) {
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 			})
 			routes, err := NewCurrentRoutes(
 				chat,
@@ -495,7 +495,7 @@ func TestCurrentRoutesComposeWithSessionOnlyAuthAndStillRejectUnauthenticated(t 
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentChatConfigPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentChatConfigPermission}}, nil
 			})
 			routes, err := NewCurrentRoutes(
 				chat,

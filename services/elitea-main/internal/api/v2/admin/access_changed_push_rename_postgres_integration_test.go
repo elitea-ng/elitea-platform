@@ -44,7 +44,7 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	}
 	event := renamed[0]
 	if event.Action != "admin.access.role_renamed" || event.Subject != "role/administration:reviewers" ||
-		event.Partition != securityaudit.PlatformPartitionGUID || event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) ||
+		event.Partition != securityaudit.PlatformPartitionGUID || event.Principal != fmt.Sprintf("user:%s", env.ids[escalationSuper]) ||
 		setOf(event.Access.Before...) != "auditors" || setOf(event.Access.After...) != "reviewers" ||
 		event.Access.Mode != "administration" || len(event.Access.Fields) != 0 {
 		t.Fatalf("event = %+v", event)

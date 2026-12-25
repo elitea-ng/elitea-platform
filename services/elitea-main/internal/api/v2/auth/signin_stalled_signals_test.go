@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
@@ -42,7 +43,7 @@ func TestAnOIDCCallbackFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 	probe := &accesssignaltest.Recorder{}
 	recorder := httptest.NewRecorder()
 	accesssignaltest.Wrap(handler, probe, signalClientKey).ServeHTTP(recorder, oidcStateRefusal(context.Background()))
-	requireOneFailure(t, probe.Refusals(), browserapp.SignInPlaneOIDC, browserapp.SignInStateInvalid, 0)
+	requireOneFailure(t, probe.Refusals(), browserapp.SignInPlaneOIDC, browserapp.SignInStateInvalid, objectids.UserID{})
 
 	sink, stalled := signaltest.StalledRefusalSink(t)
 	served := accesssignaltest.Wrap(handler, sink, signalClientKey)
@@ -58,7 +59,7 @@ func TestASAMLAssertionFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 	probe := &accesssignaltest.Recorder{}
 	recorder := httptest.NewRecorder()
 	accesssignaltest.Wrap(handler, probe, signalClientKey).ServeHTTP(recorder, samlCookieRefusal(context.Background()))
-	requireOneFailure(t, probe.Refusals(), browserapp.SignInPlaneSAML, browserapp.SignInStateInvalid, 0)
+	requireOneFailure(t, probe.Refusals(), browserapp.SignInPlaneSAML, browserapp.SignInStateInvalid, objectids.UserID{})
 
 	sink, stalled := signaltest.StalledRefusalSink(t)
 	served := accesssignaltest.Wrap(handler, sink, signalClientKey)

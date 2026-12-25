@@ -3,9 +3,10 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
@@ -36,7 +37,7 @@ func TestInternalInstructionPatchRefusesOverBoundPipelineText(t *testing.T) {
 
 	patch := func(replacement string) (int, string) {
 		t.Helper()
-		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 			"application_id": applicationID.String(), "version_id": versionID.String(),
 			"expected_instructions_sha256": instructionsSHA256(current),
 			"replace_all":                  true, "replacement": replacement,

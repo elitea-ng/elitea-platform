@@ -29,13 +29,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -77,7 +79,7 @@ func (f permissionResolverFunc) ResolvePermissions(
 // grantingResolver answers with exactly the permissions given, for any caller.
 func grantingResolver(permissions ...string) permissionResolverFunc {
 	return func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 	}
 }
 

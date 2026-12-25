@@ -182,7 +182,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	if row.EntityName != nil {
 		t.Errorf("entity_name = %v, want NULL; this handler annotates no name", *row.EntityName)
 	}
-	if row.UserID == nil || *row.UserID != 1 {
+	if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(1) {
 		t.Errorf("user_id = %v, want 1", row.UserID)
 	}
 	// The writer stores no email (ADR-0058 E11.1b); the trail shows the
@@ -284,7 +284,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 	if !row.IsError || row.StatusCode == nil || *row.StatusCode != http.StatusForbidden {
 		t.Fatalf("is_error/%v status/%v, want true/403", row.IsError, row.StatusCode)
 	}
-	if row.UserID == nil || *row.UserID != 9001 {
+	if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(9001) {
 		t.Errorf("user_id = %v, want 9001; the refused caller must be named", row.UserID)
 	}
 	// No annotation: the handler never ran. The row degrades to the route,

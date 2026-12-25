@@ -22,7 +22,7 @@ import (
 // fakeModelPriceReader models the production reader's contract: prices only
 // for a caller the visibility rule admits, and only for names it can price.
 type fakeModelPriceReader struct {
-	visible map[int64]bool
+	visible map[objectids.UserID]bool
 	prices  map[string]configurationapp.ModelPrice
 	err     error
 	calls   int
@@ -118,7 +118,7 @@ func assertUnpriced(t *testing.T, item map[string]any) {
 
 func TestCurrentModelCatalogRouteServesGatewayPrices(t *testing.T) {
 	prices := &fakeModelPriceReader{
-		visible: map[int64]bool{11: true},
+		visible: map[objectids.UserID]bool{objectids.UserIDFromTestNumber(11): true},
 		prices: map[string]configurationapp.ModelPrice{
 			"gpt-priced": {Input: "2.5", Output: "10", CachedInput: "2.5"},
 		},

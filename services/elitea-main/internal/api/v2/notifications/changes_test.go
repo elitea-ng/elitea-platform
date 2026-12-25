@@ -3,12 +3,13 @@ package notifications
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -33,7 +34,7 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 		currentNotificationStoreStub: currentNotificationStoreStub{count: 4},
 		page: notificationapp.Changes{
 			Rows: []notificationapp.Notification{{
-				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{}`),
+				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42), Meta: json.RawMessage(`{}`),
 				EventType: "x", CreatedAt: time.Date(2026, 7, 31, 17, 50, 0, 0, time.UTC),
 			}},
 			Tombstones: []changesync.Tombstone{{ID: 9, UUID: &uuid, Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},
@@ -44,8 +45,8 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 	handler := &currentNotificationAPIHandler{store: store}
 	response := httptest.NewRecorder()
 	handler.list(response, currentNotificationAPIRequest(http.MethodGet, "/?changes_since=abc&limit=7", nil, ""))
-	if response.Code != http.StatusOK || store.raw != "abc" || store.limit != 7 || store.userID != 42 {
-		t.Fatalf("status=%d raw=%q limit=%d user=%d body=%s", response.Code, store.raw, store.limit, store.userID, response.Body)
+	if response.Code != http.StatusOK || store.raw != "abc" || store.limit != 7 || store.userID != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("status=%d raw=%q limit=%d user=%s body=%s", response.Code, store.raw, store.limit, store.userID, response.Body)
 	}
 	body := response.Body.String()
 	for _, want := range []string{`"total":4`, `"id":15`, `"created_at":"2026-07-31T17:50:00Z"`,

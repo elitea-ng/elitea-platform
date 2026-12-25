@@ -21,12 +21,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-func seedClientReports(t *testing.T, window *repos.ClientTelemetryRecent, userID, n int) {
+func seedClientReports(t *testing.T, window *repos.ClientTelemetryRecent, userID objectids.UserID, n int) {
 	t.Helper()
 	for range n {
 		if _, err := window.Insert(context.Background(), repos.ClientTelemetryRecentEntry{
 			ReceivedAt: time.Now(), ClientKind: "web", AppVersion: "1.0.0", Platform: "web",
-			ErrorClass: "TypeError", Message: "x is undefined", UserID: int64(userID),
+			ErrorClass: "TypeError", Message: "x is undefined", UserID: userID,
 		}); err != nil {
 			t.Fatalf("seed a report: %v", err)
 		}

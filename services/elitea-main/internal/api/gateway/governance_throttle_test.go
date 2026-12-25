@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // countRow scans one count(*) value.
@@ -234,7 +236,7 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 // passes validateGovernanceRow and checkThrottleIDsExist, so the gateway
 // compiles it as a per-user rate limit.
 func TestSecuritySignalThrottleEntryCompiles(t *testing.T) {
-	raw, err := json.Marshal(signalresponse.GovernanceData(42, 5))
+	raw, err := json.Marshal(signalresponse.GovernanceData(objectids.UserIDFromTestNumber(42), 5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +250,7 @@ func TestSecuritySignalThrottleEntryCompiles(t *testing.T) {
 		t.Fatalf("the engine's entry is refused: %v", err)
 	}
 	ts, err := parseThrottleScope(row.Data)
-	if err != nil || len(ts.userIDs) != 1 || ts.userIDs[0] != 42 {
+	if err != nil || len(ts.userIDs) != 1 || ts.userIDs[0] != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("scope = %+v, err = %v", ts, err)
 	}
 	q := &throttleQuerier{users: 1}

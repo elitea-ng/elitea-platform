@@ -62,7 +62,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id
 WHERE assignment.user_id = $1 AND role.mode = 'administration' AND role.name = $2`,
 		userID, role).Scan(&identity); err != nil {
-		t.Fatalf("read the %s assignment of user %d: %v", role, userID, err)
+		t.Fatalf("read the %s assignment of user %s: %v", role, userID, err)
 	}
 	return identity
 }
@@ -152,10 +152,10 @@ func TestTheModesRouteRecordsAGrantAndARevocation(t *testing.T) {
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "editor"}), http.StatusOK)
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:editor", plain), nil), http.StatusOK)
 	// Removing what the user does not hold is a 404 and writes nothing.
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusNotFound)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:editor", plain), nil), http.StatusNotFound)
 
 	want := []grantRow{
 		{user: plain, actor: actor, role: "editor", mode: "administration", action: "granted", source: "console"},

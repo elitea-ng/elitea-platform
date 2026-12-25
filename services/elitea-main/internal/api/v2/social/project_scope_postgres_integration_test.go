@@ -41,10 +41,10 @@ func prepareProjectScopeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	}
 	seedProjectRole(t, pool, seven, 701, "member")
 	seedProjectRole(t, pool, eight, 801, "member")
-	for _, user := range []int64{1, 2, 5} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.UserIDFromTestNumber(5)} {
 		grantProjectRole(t, pool, seven, user, 701)
 	}
-	grantProjectRole(t, pool, eight, 3, 801)
+	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(3), 801)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_users (user_id, avatar) VALUES (1, 'a1'), (2, 'a2'), (3, 'a3'), (4, 'a4'), (5, 'a5')
@@ -55,7 +55,7 @@ ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 	for _, like := range []struct {
 		entity uint64
 		user   objectids.UserID
-	}{{1, 3}, {2, 3}, {3, 3}, {1, 4}, {1, 1}, {2, 2}} {
+	}{{1, objectids.UserIDFromTestNumber(3)}, {2, objectids.UserIDFromTestNumber(3)}, {3, objectids.UserIDFromTestNumber(3)}, {1, objectids.UserIDFromTestNumber(4)}, {1, objectids.UserIDFromTestNumber(1)}, {2, objectids.UserIDFromTestNumber(2)}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO `+tenantOf(seven)+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, $2, now() AT TIME ZONE 'utc')`,
 			objectids.ApplicationIDFromTestNumber(like.entity), like.user); err != nil {
 			t.Fatal(err)

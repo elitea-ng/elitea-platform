@@ -124,25 +124,25 @@ type splitSCIMClients struct{ clients []scimclient.Client }
 func (s *splitSCIMClients) List(context.Context) ([]scimclient.Client, error) { return s.clients, nil }
 
 func (s *splitSCIMClients) Create(
-	_ context.Context, name, method string, _ *time.Time, _ *int,
+	_ context.Context, name, method string, _ *time.Time, _ *objectids.UserID,
 ) (scimclient.Issued, error) {
-	client := scimclient.Client{ID: int64(len(s.clients) + 1), Name: name, AuthMethod: method,
+	client := scimclient.Client{ID: objectids.ScimClientIDFromTestNumber(uint64(len(s.clients) + 1)), Name: name, AuthMethod: method,
 		ClientID: "scim-" + name, SecretHint: "…9a", CreatedAt: time.Unix(1, 0)}
 	s.clients = append(s.clients, client)
 	return scimclient.Issued{Client: client, Secret: splitMarker}, nil
 }
 
-func (s *splitSCIMClients) Rotate(_ context.Context, id int64) (scimclient.Issued, error) {
+func (s *splitSCIMClients) Rotate(_ context.Context, id objectids.ScimClientID) (scimclient.Issued, error) {
 	return scimclient.Issued{Client: scimclient.Client{ID: id}, Secret: splitMarker}, nil
 }
 
-func (s *splitSCIMClients) Revoke(_ context.Context, id int64) (scimclient.Client, error) {
+func (s *splitSCIMClients) Revoke(_ context.Context, id objectids.ScimClientID) (scimclient.Client, error) {
 	now := time.Unix(2, 0)
 	return scimclient.Client{ID: id, RevokedAt: &now}, nil
 }
 
-func (s *splitSCIMClients) Delete(context.Context, int64) error { return nil }
-func (s *splitSCIMClients) AccessTokenTTL() time.Duration       { return time.Hour }
+func (s *splitSCIMClients) Delete(context.Context, objectids.ScimClientID) error { return nil }
+func (s *splitSCIMClients) AccessTokenTTL() time.Duration                        { return time.Hour }
 
 type splitBindings struct{}
 
@@ -161,12 +161,12 @@ func (splitBindings) CreateBindingChecked(
 }
 
 func (splitBindings) UpdateBindingChecked(
-	context.Context, int64, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
+	context.Context, objectids.ScimGroupID, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
 	return scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(1)}, nil
 }
 
-func (splitBindings) DeleteBindingChecked(context.Context, int64, int64, scimdirectory.BindingCheck) error {
+func (splitBindings) DeleteBindingChecked(context.Context, objectids.ScimGroupID, objectids.UserID, scimdirectory.BindingCheck) error {
 	return nil
 }
 

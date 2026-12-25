@@ -26,10 +26,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -288,7 +289,7 @@ func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID objectids.User
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO centry.project (id, name, owner_id, create_success)
 		VALUES (gen_random_uuid(), $1, $2, true) RETURNING id`,
-		fmt.Sprintf("project_user_%d", userID), userID).Scan(&projectID); err != nil {
+		fmt.Sprintf("project_user_%s", userID), userID).Scan(&projectID); err != nil {
 		t.Fatalf("seed personal project: %v", err)
 	}
 	// The membership row needs a role of this project. The resolver only asks
@@ -337,7 +338,7 @@ func TestToolsListUnionsThePersonalProjectAndPersonalWinsACollision(t *testing.T
 	}
 
 	// Another user must not receive those personal servers.
-	otherRouter := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID+1)
+	otherRouter := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), objectids.UserIDFromTestNumber(990002))
 	otherServers := listServers(t, otherRouter, toolsListTarget+homeProject)
 	for _, server := range otherServers {
 		if server["name"] == "mcp_private" {

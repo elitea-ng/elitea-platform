@@ -122,8 +122,8 @@ func requireOneFailure(t *testing.T, got []accesssignal.Refusal, plane browserap
 	}
 	refusal := got[0]
 	if refusal.Kind != accesssignal.KindAuthnFailed || refusal.Reason != string(reason) || refusal.Plane != string(plane) ||
-		refusal.ClientKey != signalClientKey || refusal.UserID != userID || refusal.AccountIdentifier != "" {
-		t.Fatalf("signal = %+v, want %s %q user %d with the request's client key", refusal, plane, reason, userID)
+		refusal.ClientKey != signalClientKey || refusal.UserGUID != userID || refusal.AccountIdentifier != "" {
+		t.Fatalf("signal = %+v, want %s %q user %s with the request's client key", refusal, plane, reason, userID)
 	}
 }
 
@@ -134,7 +134,7 @@ func TestEveryOIDCCallbackRefusalGivesOneSignalWithItsReason(t *testing.T) {
 		provision error
 		status    int
 		want      browserapp.SignInFailureReason
-		wantUser  int64
+		wantUser  objectids.UserID
 	}{
 		"no state cookie": {
 			call: oidcCall{cookies: withoutCookie(oidcStateCookie)}, status: http.StatusBadRequest, want: browserapp.SignInStateInvalid,
@@ -172,7 +172,7 @@ func TestEveryOIDCCallbackRefusalGivesOneSignalWithItsReason(t *testing.T) {
 			status: http.StatusForbidden, want: browserapp.SignInEmailUnverified,
 		},
 		"a suspended account names that account as the actor": {
-			provision: &suspendedError{userID: objectids.UserIDFromTestNumber(42)}, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended, wantUser: 42,
+			provision: &suspendedError{userID: objectids.UserIDFromTestNumber(42)}, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended, wantUser: objectids.UserIDFromTestNumber(42),
 		},
 		"a suspended account whose id was not read": {
 			provision: errUserSuspended, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended,
@@ -278,7 +278,7 @@ func TestEverySAMLACSRefusalGivesOneSignalWithItsReason(t *testing.T) {
 		call     samlCall
 		status   int
 		want     browserapp.SignInFailureReason
-		wantUser int64
+		wantUser objectids.UserID
 	}{
 		"no login request cookie": {call: samlCall{noCookie: true}, status: http.StatusBadRequest, want: browserapp.SignInStateInvalid},
 		"no SAMLResponse":         {call: samlCall{noResponse: true}, status: http.StatusBadRequest, want: browserapp.SignInRequestInvalid},
@@ -302,7 +302,7 @@ func TestEverySAMLACSRefusalGivesOneSignalWithItsReason(t *testing.T) {
 		},
 		"a suspended account names that account as the actor": {
 			call: samlCall{provisioned: &suspendedError{userID: objectids.UserIDFromTestNumber(9)}}, status: http.StatusForbidden,
-			want: browserapp.SignInAccountSuspended, wantUser: 9,
+			want: browserapp.SignInAccountSuspended, wantUser: objectids.UserIDFromTestNumber(9),
 		},
 		"the reserved break-glass account": {
 			call: samlCall{provisioned: errReservedAccount}, status: http.StatusForbidden, want: browserapp.SignInReservedAccount,

@@ -38,7 +38,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 	}
 
 	read := false
-	if err := activity.Publish(context.Background(), objectids.ProjectIDFromTestNumber(7), conversationactivity.Audience{Users: []int64{11}},
+	if err := activity.Publish(context.Background(), objectids.ProjectIDFromTestNumber(7), conversationactivity.Audience{Users: []objectids.UserID{objectids.UserIDFromTestNumber(11)}},
 		conversationactivity.Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), UnreadHint: &read, ReadAt: "2026-10-20T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}

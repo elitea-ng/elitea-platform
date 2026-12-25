@@ -61,8 +61,8 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	if ownerID != dbtest.DefaultProject {
 		t.Errorf("owner_id = %s, want %s — the project whose schema the row lives in", ownerID, dbtest.DefaultProject)
 	}
-	if authorID != 7 {
-		t.Errorf("author_id = %d, want 7 — the authenticated principal", authorID)
+	if authorID != objectids.UserIDFromTestNumber(7) {
+		t.Errorf("author_id = %s, want 7 — the authenticated principal", authorID)
 	}
 }
 

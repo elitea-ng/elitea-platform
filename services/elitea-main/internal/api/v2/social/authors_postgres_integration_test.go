@@ -2,12 +2,13 @@ package social_test
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -249,8 +250,8 @@ func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 		user    objectids.UserID
 		role    int
 	}{
-		{seven, 11, 101}, {seven, 11, 102}, {seven, 12, 102}, {seven, 13, 103}, {seven, 14, 104},
-		{seven, 15, 103}, {seven, 16, 103}, {seven, 17, 103}, {eight, 18, 201}, {nine, 19, 301},
+		{seven, objectids.UserIDFromTestNumber(11), 101}, {seven, objectids.UserIDFromTestNumber(11), 102}, {seven, objectids.UserIDFromTestNumber(12), 102}, {seven, objectids.UserIDFromTestNumber(13), 103}, {seven, objectids.UserIDFromTestNumber(14), 104},
+		{seven, objectids.UserIDFromTestNumber(15), 103}, {seven, objectids.UserIDFromTestNumber(16), 103}, {seven, objectids.UserIDFromTestNumber(17), 103}, {eight, objectids.UserIDFromTestNumber(18), 201}, {nine, objectids.UserIDFromTestNumber(19), 301},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

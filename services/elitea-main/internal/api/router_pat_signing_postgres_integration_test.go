@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -43,7 +44,7 @@ INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, 'legacy
 		t.Fatalf("seed a legacy token: %v", err)
 	}
 	// A purpose token the runtime minted: never listed to its owner.
-	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), 1)
+	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), objectids.UserIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("mint a run token: %v", err)
 	}

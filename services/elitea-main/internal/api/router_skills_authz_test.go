@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -37,10 +38,10 @@ type skillsAuthzPermissionResolver struct {
 func (r skillsAuthzPermissionResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	byProject := r.perms[user.ID]
 	if byProject == nil {
-		return auth.PermissionResolution{UserID: 1}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1)}, nil
 	}
 	return auth.PermissionResolution{
-		UserID:      1,
+		UserID:      objectids.UserIDFromTestNumber(1),
 		Permissions: byProject[projectID],
 	}, nil
 }
@@ -93,7 +94,7 @@ func (authzSkillStubRepo) DeleteVersionFile(_ context.Context, _, _, _, _ string
 	return nil
 }
 
-func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string, _ int64, pkg v2skills.SkillPackageImport) (v2skills.Skill, error) {
+func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string, _ objectids.UserID, pkg v2skills.SkillPackageImport) (v2skills.Skill, error) {
 	return v2skills.Skill{
 		ID:          "42",
 		ProjectID:   projectID,
@@ -107,7 +108,7 @@ func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string
 	}, nil
 }
 
-func (authzSkillStubRepo) ImportPluginPackages(_ context.Context, projectID string, _ int64, pkgs []v2skills.SkillPackageImport) ([]v2skills.Skill, error) {
+func (authzSkillStubRepo) ImportPluginPackages(_ context.Context, projectID string, _ objectids.UserID, pkgs []v2skills.SkillPackageImport) ([]v2skills.Skill, error) {
 	out := make([]v2skills.Skill, len(pkgs))
 	for i, p := range pkgs {
 		out[i] = v2skills.Skill{ID: "50", ProjectID: projectID, Name: p.Name}
@@ -152,13 +153,13 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 		t.Fatalf("NewManager: %v", err)
 	}
 	ownerSession, err := sessionManager.Create(context.Background(), browsersession.NewSession{
-		UserID: 101, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(101), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("session Create: %v", err)
 	}
 	foreignSession, err := sessionManager.Create(context.Background(), browsersession.NewSession{
-		UserID: 103, Email: "foreign@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(103), Email: "foreign@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("foreign session Create: %v", err)

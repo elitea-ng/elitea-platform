@@ -113,10 +113,10 @@ func newSealedDB(t *testing.T) sealedDB {
 }
 
 // person creates an account, with an administration role when role is set.
-func (db sealedDB) person(t *testing.T, email, role string) int64 {
+func (db sealedDB) person(t *testing.T, email, role string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var id int64
+	var id objectids.UserID
 	if err := db.pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&id); err != nil {
 		t.Fatal(err)

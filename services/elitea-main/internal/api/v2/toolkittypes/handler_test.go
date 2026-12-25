@@ -116,7 +116,7 @@ func TestCurrentToolkitTypesRoutePreservesIndependentFiltersAndExactDTO(t *testi
 						t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 					}
 					return auth.PermissionResolution{
-						UserID:      11,
+						UserID:      objectids.UserIDFromTestNumber(11),
 						Permissions: []string{handler.CurrentToolkitTypesPermission},
 					}, nil
 				},
@@ -259,7 +259,7 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 			reader := &currentToolkitTypesReaderStub{}
 			permissions := currentToolkitTypesPermissionResolverFunc(
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{handler.CurrentToolkitTypesPermission}
 					}
@@ -291,7 +291,7 @@ func TestCurrentToolkitTypesRoutePreservesEmptyRowsAndSafeGenericFailure(t *test
 	permissions := currentToolkitTypesPermissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentToolkitTypesPermission},
 			}, nil
 		},

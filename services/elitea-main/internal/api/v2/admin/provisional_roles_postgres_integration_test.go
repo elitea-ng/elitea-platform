@@ -10,7 +10,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -44,7 +43,7 @@ WHERE outbox.event -> 'data' -> 'access' ->> 'source' = 'provisional'
   AND outbox.event -> 'data' -> 'access' ->> 'kind' = $1
   AND outbox.event -> 'data' ->> 'resource_id' = $2
   AND outbox.event -> 'data' -> 'access' ->> 'elevation_id' IS NOT NULL
-GROUP BY outbox.seq ORDER BY outbox.seq`, kind, strconv.Itoa(userID))
+GROUP BY outbox.seq ORDER BY outbox.seq`, kind, userID.String())
 	if err != nil {
 		t.Fatalf("read the outbox: %v", err)
 	}
@@ -58,7 +57,7 @@ GROUP BY outbox.seq ORDER BY outbox.seq`, kind, strconv.Itoa(userID))
 func expectProvisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID objectids.UserID, want ...string) {
 	t.Helper()
 	if got := provisionalEvents(t, pool, kind, userID); !slices.Equal(got, want) {
-		t.Fatalf("the provisional %s events of %d = %q, want %q", kind, userID, got, want)
+		t.Fatalf("the provisional %s events of %s = %q, want %q", kind, userID, got, want)
 	}
 }
 
@@ -133,7 +132,7 @@ func TestAnElevatedBulkInviteIsProvisional(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 
 	recorder := adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "editor"})
+		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "editor"})
 	expectStatus(t, recorder, http.StatusOK)
 	var summary struct {
 		Added   int `json:"added"`
@@ -146,7 +145,7 @@ func TestAnElevatedBulkInviteIsProvisional(t *testing.T) {
 	if summary.Added != 1 || len(summary.Results) != 1 || !summary.Results[0].Provisional {
 		t.Fatalf("summary = %s, want one provisional addition", recorder.Body.String())
 	}
-	if names := storedRoleNames(t, env.pool, projectOf(2), int64(plain)); len(names) != 0 {
+	if names := storedRoleNames(t, env.pool, projectOf(2), plain); len(names) != 0 {
 		t.Fatalf("the target holds %v standing in project 2, want none", names)
 	}
 	if n := provisionalRows(t, env.pool, provisionalgrants.KindMembership, plain); n != 1 {

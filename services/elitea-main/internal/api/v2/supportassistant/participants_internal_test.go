@@ -14,11 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -159,7 +160,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 	handler.chat = store
 
 	for range 3 {
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err != nil {
+		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 	}
@@ -180,7 +181,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 // routes answer 503 before reaching here; this is the second line.
 func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	handler := NewHandler(nil)
-	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(err, errChatStoreUnavailable) {
+	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	_, err := handler.resolveAnsweringVersion(context.Background(),
@@ -334,37 +335,22 @@ func TestJSONScalarsCompareByValue(t *testing.T) {
 	}
 }
 
-// ENTITY META NUMBERS ARRIVE IN FOUR SPELLINGS, because the document travels
-// through jsonb, through encoding/json and through a Go literal in this
-// package's own writes.
-func TestEntityMetaNumbersAreReadInEverySpelling(t *testing.T) {
-	for name, raw := range map[string]any{
-		"float64": float64(31),
-		"int64":   int64(31),
-		"int":     31,
-		"string":  "31",
-	} {
-		t.Run(name, func(t *testing.T) {
-			value, ok := metaIntPresent(map[string]any{"id": raw}, "id")
-			if !ok || value != 31 {
-				t.Fatalf("metaIntPresent = (%d, %v), want (31, true)", value, ok)
-			}
-		})
+// The ids of an entity document are GUID texts: a number or a document names
+// nobody.
+func TestEntityMetaTextReadsOnlyText(t *testing.T) {
+	person := objectids.UserIDFromTestNumber(31).String()
+	if got := metaText(map[string]any{"id": person}, "id"); got != person {
+		t.Fatalf("metaText = %q, want %q", got, person)
 	}
 	for name, meta := range map[string]map[string]any{
-		"absent":       {},
-		"null":         {"id": nil},
-		"not a number": {"id": "thirty-one"},
-		"a document":   {"id": map[string]any{}},
+		"absent":     {},
+		"null":       {"id": nil},
+		"a number":   {"id": float64(31)},
+		"a document": {"id": map[string]any{}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if value, ok := metaIntPresent(meta, "id"); ok || value != 0 {
-				t.Fatalf("metaIntPresent(%+v) = (%d, %v), want (0, false)", meta, value, ok)
-			}
-			if metaInt(meta, "id") != 0 {
-				t.Fatalf("metaInt(%+v) is not zero", meta)
-			}
-		})
+		if got := metaText(meta, "id"); got != "" {
+			t.Errorf("%s: metaText = %q, want nothing", name, got)
+		}
 	}
 }
 
@@ -525,7 +511,7 @@ func TestAnUnusableProjectIDGivesAnImpossibleSchema(t *testing.T) {
 // empty string; no failure to find one costs the caller their widget.
 func TestAMissingAvatarIsTheEmptyString(t *testing.T) {
 	store := &store{}
-	if got := store.avatar(context.Background(), 11); got != "" {
+	if got := store.avatar(context.Background(), objectids.UserIDFromTestNumber(11)); got != "" {
 		t.Fatalf("avatar = %q, want empty", got)
 	}
 }

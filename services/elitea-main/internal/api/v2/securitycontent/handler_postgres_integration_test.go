@@ -116,9 +116,9 @@ type projectResolver struct {
 
 func (r projectResolver) ResolvePermissions(_ context.Context, _ auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	if projectID != r.project {
-		return auth.PermissionResolution{UserID: 41}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41)}, nil
 	}
-	return auth.PermissionResolution{UserID: 41, Permissions: r.granted}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: r.granted}, nil
 }
 
 // gatedRouter is the route pair behind the router's gate.
@@ -244,8 +244,8 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	}
 	var stored bool
 	var author objectids.UserID
-	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != 41 {
-		t.Fatalf("the row: %v %d %v", stored, author, err)
+	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("the row: %v %s %v", stored, author, err)
 	}
 
 	// On again: an audit event, no second signal.

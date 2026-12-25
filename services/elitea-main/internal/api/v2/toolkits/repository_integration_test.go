@@ -18,13 +18,14 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
@@ -611,7 +612,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		}
 		// The oldest MCP and an old plain toolkit: by age alone neither is first.
 		pinnedMCP, pinnedTool := idOf("Quartz-Cap"), idOf("plain-name")
-		const pinner, other = int64(7), int64(8)
+		pinner, other := objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.project_entity_pins (user_id, entity_kind, entity_id)
 			VALUES ($1, 'mcp', $2::uuid), ($1, 'toolkit', $3::uuid)`, pinner, pinnedMCP, pinnedTool); err != nil {

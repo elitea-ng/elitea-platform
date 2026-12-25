@@ -199,9 +199,9 @@ type seedSpan struct {
 // seedAccount is the id of the account with this email, created on first use.
 // The reads resolve a row's email from the account its user id names
 // (ADR-0058 E11.1a), so a seeded row's email is its account's.
-func seedAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func seedAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1)
 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
@@ -216,7 +216,7 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 	ctx := context.Background()
 	for _, span := range spans {
 		// A row with no email names user 7, who has no account.
-		userID := int64(7)
+		userID := objectids.UserIDFromTestNumber(7)
 		if span.userEmail != "" {
 			userID = seedAccount(t, pool, span.userEmail)
 		}
@@ -343,7 +343,7 @@ func TestAuditTrailFiltersAreAppliedByTheServer(t *testing.T) {
 		{"comma-separated event_type set", "event_type=api,tool", []string{"invoke", "list_agents"}},
 		{"errors only", "is_error=true", []string{"invoke"}},
 		{"project", "project_id=" + projectOf(2).String(), []string{"invoke"}},
-		{"user", fmt.Sprintf("user_id=%d", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
+		{"user", fmt.Sprintf("user_id=%s", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
 		// No writer fills tool_name, and the search box does not name it
 		// (ADR-0058 E10.4a), so the search does not match it.
 		{"search does not match the tool name", "search=github_sea", nil},
@@ -1243,7 +1243,7 @@ VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false,
 	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
 	paths := []string{
 		"/elitea_core/audit/administration?limit=50",
-		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%d", gone),
+		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%s", gone),
 		"/elitea_core/audit_traces/administration?limit=50",
 		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
 	}

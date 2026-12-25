@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -47,7 +48,7 @@ type fakeTurns struct {
 	credential localturn.Credential
 }
 
-func (f *fakeTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error) {
+func (f *fakeTurns) Live(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, credential localturn.Credential, executionID string) (localturn.LiveTurn, error) {
 	f.calls++
 	f.credential = credential
 	if f.err != nil {
@@ -167,7 +168,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	got := runs.request
-	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ToolkitID != objectids.ToolkitIDFromTestNumber(61) || got.ActorUserID != 7 || got.ToolName != "create_issue" ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ToolkitID != objectids.ToolkitIDFromTestNumber(61) || got.ActorUserID != objectids.UserIDFromTestNumber(7) || got.ToolName != "create_issue" ||
 		string(got.Arguments) != `{"title":"x"}` || got.RequestID != "r1" || got.SensitiveApproval != nil ||
 		!got.EnforceSensitiveGate ||
 		got.LLMModel != "version-model" || string(got.LLMSettings) != `{"temperature":0.2}` {
@@ -181,7 +182,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 	// The authorization is asked of the TURN's agent, for the version and
 	// reference the call names.
 	if turns.calls != 1 || authorizer.request != (storage.RemoteToolAuthorization{
-		ProjectID: objectids.ProjectIDFromTestNumber(3), ActorID: 7, TurnApplicationID: objectids.ApplicationIDFromTestNumber(11), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(12), ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12),
+		ProjectID: objectids.ProjectIDFromTestNumber(3), ActorID: objectids.UserIDFromTestNumber(7), TurnApplicationID: objectids.ApplicationIDFromTestNumber(11), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(12), ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12),
 		ToolkitID: objectids.ToolkitIDFromTestNumber(61), ToolkitRef: remoteRef, ToolName: "create_issue",
 	}) {
 		t.Fatalf("authorization = %+v (turn reads %d)", authorizer.request, turns.calls)
@@ -191,7 +192,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 	}
 	event := recorder.events[0]
 	if event.EntityType != remoteToolkitAuditEntity || event.EntityGUID == nil || *event.EntityGUID != objectids.ObjectID(objectids.ToolkitIDFromTestNumber(61)) || event.EntityName != "create_issue" ||
-		*event.UserID != 7 || *event.ProjectID != objectids.ProjectIDFromTestNumber(3) || *event.StatusCode != http.StatusOK ||
+		*event.UserGUID != objectids.UserIDFromTestNumber(7) || *event.ProjectID != objectids.ProjectIDFromTestNumber(3) || *event.StatusCode != http.StatusOK ||
 		!strings.Contains(event.Action, remoteExecution) || !strings.Contains(event.Action, `"github.create_issue": ok`) ||
 		!strings.Contains(event.Action, "confirmation none") || !strings.Contains(event.Action, "arguments sha256 ") ||
 		strings.Contains(event.Action, "title") {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -69,7 +70,7 @@ func TestStartPassesTheTokenPrincipalAndAnswersTheRecall(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	if useCase.started.TokenID != "70" || useCase.started.NativeClientID != "ai.elitea.desktop" ||
-		useCase.started.ActorUserID != 7 || useCase.started.ParticipantID != 3 ||
+		useCase.started.ActorUserID != objectids.UserIDFromTestNumber(7) || useCase.started.ParticipantID != 3 ||
 		useCase.started.ConversationUUID != "6f1c2d3e-4a5b-4c6d-8e7f-901234567890" {
 		t.Fatalf("start request = %+v", useCase.started)
 	}

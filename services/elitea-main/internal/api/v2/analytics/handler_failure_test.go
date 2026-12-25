@@ -32,6 +32,8 @@ import (
 	"time"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // stubRepo answers every method with the same outcome, so one case covers the
@@ -57,7 +59,7 @@ func (s stubRepo) GetUserActivity(_ context.Context, _ domain.QueryParams) ([]do
 	return nil, false, s.err
 }
 
-func (s stubRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, _ int64) (domain.UserDetail, error) {
+func (s stubRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, _ objectids.UserID) (domain.UserDetail, error) {
 	return domain.UserDetail{}, s.err
 }
 
@@ -442,7 +444,7 @@ func (r recordingRepo) GetUserActivity(_ context.Context, params domain.QueryPar
 	return nil, false, nil
 }
 
-func (r recordingRepo) GetUserDetail(_ context.Context, params domain.QueryParams, _ int64) (domain.UserDetail, error) {
+func (r recordingRepo) GetUserDetail(_ context.Context, params domain.QueryParams, _ objectids.UserID) (domain.UserDetail, error) {
 	*r.seen = append(*r.seen, params)
 	return domain.UserDetail{}, nil
 }

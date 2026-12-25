@@ -178,9 +178,9 @@ func TestPublicCatalogueSearchesNameAndDescription(t *testing.T) {
 func TestPublicCatalogueSortKeys(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
 	// Charlie is the most liked, Alpha next, Bravo has none.
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(8))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(7))
 
 	cases := map[string][]string{
 		"sort_by=name&sort_order=asc":   {"Alpha release notes", "Bravo triage", "Charlie helper"},
@@ -332,8 +332,8 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
 	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "documentation")
 	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "writing")
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(8))
 
 	response, _ := readPublicCatalogue(t, router, "query=alpha", "7")
 	if len(response.Rows) != 1 {
@@ -373,8 +373,8 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 // TestPublicCatalogueMyLiked — the bucket that used to answer the generic list.
 func TestPublicCatalogueMyLiked(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(8))
 
 	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "7")
 	if got := rowNames(mine); len(got) != 1 || got[0] != "Bravo triage" {

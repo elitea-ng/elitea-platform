@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -30,9 +31,9 @@ func (v introspectionValidator) ValidateToken(_ context.Context, token string) (
 	return auth.User{}, auth.ErrCredentialRejected
 }
 
-type introspectionFacts map[int64]repos.CallbackTokenFacts
+type introspectionFacts map[objectids.TokenID]repos.CallbackTokenFacts
 
-func (f introspectionFacts) Facts(_ context.Context, tokenID int64) (repos.CallbackTokenFacts, error) {
+func (f introspectionFacts) Facts(_ context.Context, tokenID objectids.TokenID) (repos.CallbackTokenFacts, error) {
 	if facts, ok := f[tokenID]; ok {
 		return facts, nil
 	}
@@ -68,13 +69,13 @@ func TestPlatformListenerServesVectorIntrospectionOnlyWhenAllowlisted(t *testing
 	expires := time.Now().Add(time.Hour)
 	dependencies := runtimecomposition.PlatformVectorIntrospection{
 		Validator: introspectionValidator{
-			"deepwiki-bearer":  {UserID: "5", TokenID: "1", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
-			"inventory-bearer": {UserID: "5", TokenID: "2", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(9)), TokenProjectActive: ptrTo(true)},
-			"a-pat":            {UserID: "5", TokenID: "3", TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
+			"deepwiki-bearer":  {UserID: objectids.UserIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(1).String(), TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
+			"inventory-bearer": {UserID: objectids.UserIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(2).String(), TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(9)), TokenProjectActive: ptrTo(true)},
+			"a-pat":            {UserID: objectids.UserIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(3).String(), TokenProjectID: ptrTo(objectids.ProjectIDFromTestNumber(7)), TokenProjectActive: ptrTo(true)},
 		},
 		CallbackFacts: introspectionFacts{
-			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
-			2: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(9), ExpiresAt: expires, Provider: "inventory"},
+			objectids.TokenIDFromTestNumber(1): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			objectids.TokenIDFromTestNumber(2): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(9), ExpiresAt: expires, Provider: "inventory"},
 		},
 	}
 

@@ -195,12 +195,12 @@ func doJSON(t *testing.T, router chi.Router, method, target string, body any) *h
 // eligibility read and the moderation queue's email join both have something
 // real to find. Ids are chosen far from p_1's seeded users (1, and whatever
 // the corpus itself creates) to avoid colliding with the template's own rows.
-func seedUser(t *testing.T, pool *pgxpool.Pool, id int64, email string) {
+func seedUser(t *testing.T, pool *pgxpool.Pool, id objectids.UserID, email string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES ($1, $2, $3, false)
 ON CONFLICT (id) DO NOTHING`, id, email, email); err != nil {
-		t.Fatalf("seed user %d: %v", id, err)
+		t.Fatalf("seed user %s: %v", id, err)
 	}
 }
 
@@ -244,7 +244,7 @@ func countProjectsNamed(t *testing.T, pool *pgxpool.Pool, name string) int {
 func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID objectids.UserID = 90001
+	var userID = objectids.UserIDFromTestNumber(90001)
 	seedUser(t, pool, userID, "requester-scope@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID), Email: "requester-scope@example.com"}
 	router := projectRequestRouter(handler, principal)
@@ -306,7 +306,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID objectids.UserID = 90002
+	var userID = objectids.UserIDFromTestNumber(90002)
 	seedUser(t, pool, userID, "requester-empty@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID)}
 	router := projectRequestRouter(handler, principal)
@@ -326,8 +326,8 @@ func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID objectids.UserID = 90011
-	const operatorID objectids.UserID = 90012
+	var requesterID = objectids.UserIDFromTestNumber(90011)
+	var operatorID = objectids.UserIDFromTestNumber(90012)
 	seedUser(t, pool, requesterID, "requester-reserved@example.com")
 	seedUser(t, pool, operatorID, "operator-reserved@example.com")
 	requester := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)})
@@ -374,8 +374,8 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID objectids.UserID = 90101
-	const operatorID objectids.UserID = 90102
+	var requesterID = objectids.UserIDFromTestNumber(90101)
+	var operatorID = objectids.UserIDFromTestNumber(90102)
 	seedUser(t, pool, requesterID, "requester-approve@example.com")
 	seedUser(t, pool, operatorID, "operator-approve@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -426,11 +426,11 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 		t.Errorf("project name = %q, want %q", name, projectName)
 	}
 	if !isProjectAdmin(t, pool, decided.CreatedProjectID, requesterID) {
-		t.Errorf("requester %d is not an admin of project %s", requesterID, decided.CreatedProjectID)
+		t.Errorf("requester %s is not an admin of project %s", requesterID, decided.CreatedProjectID)
 	}
 	// The operator who approved it did NOT thereby become its admin.
 	if isProjectAdmin(t, pool, decided.CreatedProjectID, operatorID) {
-		t.Errorf("operator %d was made an admin of a project it only approved", operatorID)
+		t.Errorf("operator %s was made an admin of a project it only approved", operatorID)
 	}
 }
 
@@ -444,8 +444,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID objectids.UserID = 90401
-	const operatorID objectids.UserID = 90402
+	var requesterID = objectids.UserIDFromTestNumber(90401)
+	var operatorID = objectids.UserIDFromTestNumber(90402)
 	seedUser(t, pool, requesterID, "requester-queue@example.com")
 	seedUser(t, pool, operatorID, "operator-queue@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -507,8 +507,8 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID objectids.UserID = 90201
-	const operatorID objectids.UserID = 90202
+	var requesterID = objectids.UserIDFromTestNumber(90201)
+	var operatorID = objectids.UserIDFromTestNumber(90202)
 	seedUser(t, pool, requesterID, "requester-reject@example.com")
 	seedUser(t, pool, operatorID, "operator-reject@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -560,8 +560,8 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 func TestApprovingAProjectRequestTwiceProvisionsOnlyOnce(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID objectids.UserID = 90301
-	const operatorID objectids.UserID = 90302
+	var requesterID = objectids.UserIDFromTestNumber(90301)
+	var operatorID = objectids.UserIDFromTestNumber(90302)
 	seedUser(t, pool, requesterID, "requester-twice@example.com")
 	seedUser(t, pool, operatorID, "operator-twice@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}

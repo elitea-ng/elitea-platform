@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -175,7 +174,7 @@ func TestTheReservedBreakGlassAccountIsRefusedAtAuthorizeAndAnAdministratorIsNot
 		page = r.request(http.MethodGet, next, nil, binder, session)
 		handle, _ := url.Parse(next)
 		decision = r.request(http.MethodPost, "/api/v2/auth/native/authorize/decision", url.Values{
-			"request": {handle.Query().Get("request")}, "uid": {strconv.FormatInt(person, 10)}, "decision": {"allow"},
+			"request": {handle.Query().Get("request")}, "uid": {person.String()}, "decision": {"allow"},
 			"device_name": {"Agent"}, "scope": {scope}}, binder, session)
 		return page, decision
 	}

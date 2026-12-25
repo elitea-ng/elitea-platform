@@ -27,10 +27,16 @@ import (
 
 const (
 	cloudSwitchProjectID = 2
-	cloudSwitchAdminID   = 9201 // administration `admin`: view and edit
-	cloudSwitchViewerID  = 9202 // a custom administration role with view only
-	cloudSwitchPlainID   = 9203 // no central role
+	// administration `admin`: view and edit
+	// a custom administration role with view only
+	// no central role
 )
+
+var cloudSwitchViewerID = objectids.UserIDFromTestNumber(9202)
+
+var cloudSwitchPlainID = objectids.UserIDFromTestNumber(9203)
+
+var cloudSwitchAdminID = objectids.UserIDFromTestNumber(9201)
 
 func seedCloudSwitchCallers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -56,7 +62,7 @@ SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AN
 }
 
 func newCloudSwitchRouter(pool *pgxpool.Pool, userID objectids.UserID, projectPermissions ...string) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+	id := fmt.Sprintf("%s", userID)
 	user := auth.User{ID: id, UserID: id, Email: "ce-" + id + "@autotest.local"}
 	// A browser session: only it carries the administration set (ADR-0059 R1.2a).
 	return asConsoleSession(NewRouter(RouterConfig{
@@ -109,7 +115,7 @@ func cloudSwitchRow(t *testing.T, pool *pgxpool.Pool) map[string]any {
 
 // cloudSwitchLastActor is the actor of the project row's latest lifecycle
 // outbox event.
-func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) int64 {
+func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
 	var actor objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
@@ -207,7 +213,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 		}
 		// The central resolver resolves the admin himself: he is the actor.
 		if actor := cloudSwitchLastActor(t, pool); actor != cloudSwitchAdminID {
-			t.Fatalf("lifecycle actor = %d, want %d", actor, cloudSwitchAdminID)
+			t.Fatalf("lifecycle actor = %s, want %s", actor, cloudSwitchAdminID)
 		}
 		// The platform's off wins over the stored on, which stays stored.
 		setCloudExecutorPlatform(t, pool, "enabled", "false")
@@ -278,8 +284,8 @@ func TestProjectCloudExecutorSwitch(t *testing.T) {
 	// The write is a configuration mutation: its lifecycle event names the
 	// caller as the actor, the user the permission gate resolved (the fake
 	// project resolver resolves every caller to user 1).
-	if actor := cloudSwitchLastActor(t, pool); actor != 1 {
-		t.Fatalf("lifecycle actor = %d, want the resolved user 1", actor)
+	if actor := cloudSwitchLastActor(t, pool); actor != objectids.UserIDFromTestNumber(1) {
+		t.Fatalf("lifecycle actor = %s, want the resolved user 1", actor)
 	}
 	// Another project: the same caller holds nothing there.
 	if code, _ := cloudSwitchCall(t, projectAdmin, http.MethodPut,

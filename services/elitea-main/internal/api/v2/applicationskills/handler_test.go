@@ -111,7 +111,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 					)
 				}
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentApplicationSkillsPermission},
 				}, nil
 			},
@@ -246,7 +246,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 					string,
 					string,
 				) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{
 							handler.CurrentApplicationSkillsPermission,
@@ -287,7 +287,7 @@ func TestCurrentApplicationSkillsRoutePreservesEmptyListAndSafeGenericFailure(
 			string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentApplicationSkillsPermission},
 			}, nil
 		},
@@ -369,7 +369,7 @@ func TestCurrentApplicationSkillsRouteReadsOnlyGUIDs(
 							t.Fatalf("project=%q want_project=%q", projectID, test.wantRBACProject)
 						}
 						return auth.PermissionResolution{
-							UserID:      11,
+							UserID:      objectids.UserIDFromTestNumber(11),
 							Permissions: []string{handler.CurrentApplicationSkillsPermission},
 						}, nil
 					},
@@ -621,7 +621,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 				string,
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentApplicationSkillsPermission},
 				}, nil
 			},

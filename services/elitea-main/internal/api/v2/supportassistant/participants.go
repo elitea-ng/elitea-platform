@@ -341,19 +341,6 @@ func metaText(meta map[string]any, key string) string {
 	return ""
 }
 
-func metaInt(meta map[string]any, key string) int64 {
-	value, _ := metaIntPresent(meta, key)
-	return value
-}
-
-func metaIntPresent(meta map[string]any, key string) (int64, bool) {
-	raw, ok := meta[key]
-	if !ok || raw == nil {
-		return 0, false
-	}
-	return metaValueInt(raw)
-}
-
 func metaValueInt(raw any) (int64, bool) {
 	switch typed := raw.(type) {
 	case float64:

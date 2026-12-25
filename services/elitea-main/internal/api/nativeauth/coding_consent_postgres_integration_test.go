@@ -77,7 +77,10 @@ func newCodingFixture(t *testing.T, maxAge time.Duration) *codingFixture {
 	return f
 }
 
-func (f *codingFixture) userID() int64 { n, _ := strconv.ParseInt(f.person.UserID, 10, 64); return n }
+func (f *codingFixture) userID() objectids.UserID {
+	n, _ := objectids.Param[objectids.UserID](f.person.UserID)
+	return n
+}
 
 // personalProject makes the person's own project, named as the platform names
 // it, with the person as its member.

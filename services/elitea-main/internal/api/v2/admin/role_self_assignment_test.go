@@ -34,7 +34,7 @@ const (
 )
 
 func modesRemove(userID objectids.UserID, role string) string {
-	return fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:%s", userID, role)
+	return fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:%s", userID, role)
 }
 
 // giveRole adds an administration role to a user beside the ones it holds.

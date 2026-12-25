@@ -640,7 +640,7 @@ func governanceResolver(t *testing.T, granted ...string) auth.PermissionResolver
 			t.Errorf("a CENTRAL gate resolved against project %q; this surface names no project",
 				projectID)
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: granted}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: granted}, nil
 	})
 }
 

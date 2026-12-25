@@ -78,7 +78,7 @@ func TestStartRunsAToolWhenAwaitResponseIsNotFalse(t *testing.T) {
 	if runs.calls != 3 {
 		t.Fatalf("the tool ran %d times, want 3", runs.calls)
 	}
-	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) || runs.captured.ActorUserID != 7 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) || runs.captured.ActorUserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	if start.calls != 0 {

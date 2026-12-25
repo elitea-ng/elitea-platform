@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -63,13 +64,13 @@ func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, rule
 type grantAll struct{}
 
 func (grantAll) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
 }
 
 type grantManageOnly struct{}
 
 func (grantManageOnly) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage}}, nil
 }
 
 type fakeResolver map[string][]net.IPAddr
@@ -183,9 +184,9 @@ func TestCreateValidationBoundaries(t *testing.T) {
 				}
 				return
 			}
-			if len(repo.created) != 1 || repo.actor != 5 || repo.created[0].Replay != httpaction.ReplayNever ||
+			if len(repo.created) != 1 || repo.actor != objectids.UserIDFromTestNumber(5) || repo.created[0].Replay != httpaction.ReplayNever ||
 				repo.created[0].SchemaVersion != httpaction.RuleSchema {
-				t.Fatalf("repository received %+v (actor %d)", repo.created, repo.actor)
+				t.Fatalf("repository received %+v (actor %s)", repo.created, repo.actor)
 			}
 		})
 	}
@@ -256,8 +257,8 @@ func TestUpdateNeedsRevisionAndPassesIt(t *testing.T) {
 	body := validBody()
 	body["revision"] = 3
 	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
-	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != 5 {
-		t.Fatalf("update = %d (expected %d, actor %d)", response.Code, repo.expected, repo.actor)
+	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) {
+		t.Fatalf("update = %d (expected %d, actor %s)", response.Code, repo.expected, repo.actor)
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {

@@ -57,12 +57,16 @@ const (
 	memberWriteProjectID = 2
 	// The operator: an administration-mode `admin`, and nothing else. It holds
 	// no project role anywhere, so a default-mode gate scores it zero.
-	memberWriteAdminID = 9101
+
 	// The control: an ordinary authenticated account with no central role.
-	memberWritePlainID  = 9102
+
 	memberWriteInvitee  = "f1-invited@autotest.local"
 	memberWriteDeadline = 90 * time.Second
 )
+
+var memberWritePlainID = objectids.UserIDFromTestNumber(9102)
+
+var memberWriteAdminID = objectids.UserIDFromTestNumber(9101)
 
 // seedMemberWriteFixture gives the project the four roles a provisioned
 // project has, and gives the operator the administration role that holds
@@ -124,7 +128,7 @@ SELECT EXISTS (
 }
 
 func newMemberWriteRouter(pool *pgxpool.Pool, userID objectids.UserID) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+	id := fmt.Sprintf("%s", userID)
 	user := auth.User{ID: id, UserID: id, Email: "f1-" + id + "@autotest.local"}
 	// The admin panel's caller is a browser session, and since ADR-0059 R1.2a
 	// only a browser credential carries its owner's administration set: the

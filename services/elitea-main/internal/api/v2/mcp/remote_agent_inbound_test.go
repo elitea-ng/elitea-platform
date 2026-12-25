@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -243,10 +244,10 @@ func TestToolScopeRefusalBoundsEveryToolPath(t *testing.T) {
 		t.Fatalf("no assertion: %v", got)
 	}
 	// The toolkit paths refuse before anything is dispatched.
-	if got := h.runToolkitTool(verified, objectids.ProjectIDFromTestNumber(9), 1, jira, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
+	if got := h.runToolkitTool(verified, objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(1), jira, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("runToolkitTool: %v", got)
 	}
-	if got := h.runReadToolkitToolWithObserver(verified, objectids.ProjectIDFromTestNumber(9), 1, jira, nil, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
+	if got := h.runReadToolkitToolWithObserver(verified, objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(1), jira, nil, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("runReadToolkitToolWithObserver: %v", got)
 	}
 }

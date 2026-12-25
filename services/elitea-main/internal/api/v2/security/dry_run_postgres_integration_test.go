@@ -91,7 +91,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 	}
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for person := int64(1); person <= 13; person++ {
-			surrogate, err := securitysignal.SurrogateFor(ctx, tx, 1000+person)
+			surrogate, err := securitysignal.SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(uint64(1000+person)))
 			if err != nil {
 				return err
 			}

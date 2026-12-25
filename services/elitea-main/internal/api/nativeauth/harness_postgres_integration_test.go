@@ -17,7 +17,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -206,9 +205,9 @@ func (s *stack) advance(d time.Duration) {
 	s.now = s.now.Add(d)
 }
 
-func (s *stack) seedUser(email string) int64 {
+func (s *stack) seedUser(email string) objectids.UserID {
 	s.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := s.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		s.t.Fatalf("seed user: %v", err)
@@ -220,7 +219,7 @@ func (s *stack) seedUser(email string) int64 {
 // middleware verifies with SessionSecret.
 func sessionCookie(userID objectids.UserID, email string) *http.Cookie {
 	payload, _ := json.Marshal(map[string]any{
-		"uid": strconv.FormatInt(userID, 10), "email": email, "exp": time.Now().Add(time.Hour).Unix(),
+		"uid": userID.String(), "email": email, "exp": time.Now().Add(time.Hour).Unix(),
 	})
 	encoded := base64.RawURLEncoding.EncodeToString(payload)
 	mac := hmac.New(sha256.New, []byte(testSecret))
@@ -409,9 +408,9 @@ func (s *stack) family(deviceID string) familyState {
 	return state
 }
 
-func (s *stack) anchorOf(deviceID string) int64 {
+func (s *stack) anchorOf(deviceID string) objectids.UserID {
 	s.t.Helper()
-	var anchor *int64
+	var anchor *objectids.UserID
 	if err := s.pool.QueryRow(context.Background(),
 		`SELECT token_id FROM elitea_auth.native_sessions WHERE id = $1`, deviceID).Scan(&anchor); err != nil || anchor == nil {
 		s.t.Fatalf("anchor of %s: %v", deviceID, err)
@@ -419,7 +418,7 @@ func (s *stack) anchorOf(deviceID string) int64 {
 	return *anchor
 }
 
-func (s *stack) anchorExists(anchor int64) bool {
+func (s *stack) anchorExists(anchor objectids.UserID) bool {
 	var exists bool
 	_ = s.pool.QueryRow(context.Background(),
 		`SELECT EXISTS (SELECT 1 FROM public.auth_core__token WHERE id = $1)`, anchor).Scan(&exists)
@@ -433,7 +432,7 @@ func reason(state familyState) string {
 	return *state.revokeReason
 }
 
-func strconvFormat(v int64) string { return strconv.FormatInt(v, 10) }
+func strconvFormat(v objectids.UserID) string { return v.String() }
 
 // newBareRouter mounts a handler without the stack's whoami route.
 func newBareRouter(handler *nativeapi.Handler) http.Handler {

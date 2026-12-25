@@ -207,12 +207,12 @@ type avatarStoreStub struct {
 	avatar string
 }
 
-func (s *avatarStoreStub) GetCurrentAvatar(context.Context, int64) (*string, error) {
+func (s *avatarStoreStub) GetCurrentAvatar(context.Context, objectids.UserID) (*string, error) {
 	s.calls++
 	return &s.avatar, nil
 }
 
-func (s *avatarStoreStub) SetCurrentAvatar(context.Context, int64, string) error {
+func (s *avatarStoreStub) SetCurrentAvatar(context.Context, objectids.UserID, string) error {
 	s.calls++
 	return nil
 }

@@ -50,7 +50,7 @@ func newToolListFixture(t *testing.T) *toolListFixture {
 		{"github-secondary", ""},
 	} {
 		toolID := dbtest.On(pool).SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
-			Name: tool.name, Description: tool.description, AuthorID: 7})
+			Name: tool.name, Description: tool.description, AuthorID: objectids.UserIDFromTestNumber(7)})
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
 			VALUES ($1, $3, 'application', $2, now() AT TIME ZONE 'UTC')`, populatedVersionID, toolID, objectids.ApplicationIDFromTestNumber(42)); err != nil {

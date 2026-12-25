@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -70,7 +71,7 @@ func TestResolvedVersionServesTheCallersDocument(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
-	if resolver.project != objectids.ProjectIDFromTestNumber(3) || resolver.actor != 7 || resolver.application != objectids.ApplicationIDFromTestNumber(11) || resolver.versionCalled != objectids.ApplicationVersionIDFromTestNumber(12) {
+	if resolver.project != objectids.ProjectIDFromTestNumber(3) || resolver.actor != objectids.UserIDFromTestNumber(7) || resolver.application != objectids.ApplicationIDFromTestNumber(11) || resolver.versionCalled != objectids.ApplicationVersionIDFromTestNumber(12) {
 		t.Fatalf("resolver called with %+v", resolver)
 	}
 	if response.Header().Get("ETag") != responseETag(response.Body.Bytes()) || response.Header().Get("Cache-Control") != "private, no-store" {
@@ -131,7 +132,7 @@ func apimwZero() apimw.AuthConfig { return apimw.AuthConfig{} }
 
 type projectContextResolver struct{ details string }
 
-func (f projectContextResolver) Resolve(_ context.Context, project objectids.ProjectID, _ int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
+func (f projectContextResolver) Resolve(_ context.Context, project objectids.ProjectID, _ objectids.UserID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
 	return storage.ClientApplicationVersion{
 		SchemaVersion: storage.ClientApplicationVersionSchemaVersion,
 		ProjectID:     project, ApplicationID: application, VersionID: version,
@@ -144,7 +145,7 @@ func (f projectContextResolver) Resolve(_ context.Context, project objectids.Pro
 type fixedPermissions struct{ permissions []string }
 
 func (f fixedPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 7, Permissions: f.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: f.permissions}, nil
 }
 
 // The frozen project context is project content behind its own read
@@ -193,7 +194,7 @@ type countingPermissions struct {
 
 func (c *countingPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 	c.calls++
-	return auth.PermissionResolution{UserID: 7, Permissions: c.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: c.permissions}, nil
 }
 
 type tokenOnly struct{}

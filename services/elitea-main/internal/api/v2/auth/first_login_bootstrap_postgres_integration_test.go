@@ -141,7 +141,7 @@ func TestTheProvisioningPathFollowsTheBootstrapRule(t *testing.T) {
 				InitialAdministrationRole: identity.InitialAdministrationRole,
 			})
 			require.NoError(t, err)
-			roles := administrationRoles(t, pool, int(result.UserID))
+			roles := administrationRoles(t, pool, result.UserID)
 			if tc.want == nil {
 				require.Empty(t, roles)
 				requireSkipWarning(t, logs, identity.InitialGlobalAdminShapeReference)

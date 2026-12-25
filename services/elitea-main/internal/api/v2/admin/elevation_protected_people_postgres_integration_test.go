@@ -74,7 +74,7 @@ func TestAnElevatedPersonCannotSuspendAReviewer(t *testing.T) {
 	router := env.asSession(escalationAdmin, elevatedSessionRef)
 	for _, email := range []string{protectedReviewer, protectedApprover} {
 		expectRefusal(t, adminDo(t, router, http.MethodPut,
-			fmt.Sprintf("/u/admin/user_suspend/administration/%d", env.ids[email]), map[string]any{"suspended": true}),
+			fmt.Sprintf("/u/admin/user_suspend/administration/%s", env.ids[email]), map[string]any{"suspended": true}),
 			adminaccess.CodeElevationProtectedPerson)
 		if suspended(t, env, email) {
 			t.Fatalf("%s was suspended", email)

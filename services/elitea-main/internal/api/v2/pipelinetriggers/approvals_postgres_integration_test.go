@@ -118,7 +118,7 @@ FROM elitea_runtime.unattended_run_policies WHERE project_id = '00000000-0000-00
 		t.Fatalf("run snapshot: %v", err)
 	}
 	if origin != "webhook" || version != versionID || owner != ownerUserID || action != "notify_and_wait" {
-		t.Fatalf("snapshot = %s %s %d %s", origin, version, owner, action)
+		t.Fatalf("snapshot = %s %s %s %s", origin, version, owner, action)
 	}
 	// A later change does not change the snapshot of a run in flight.
 	rotated := h.do(t, http.MethodPost,

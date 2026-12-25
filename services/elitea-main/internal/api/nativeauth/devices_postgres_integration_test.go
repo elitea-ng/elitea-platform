@@ -9,6 +9,8 @@ import (
 
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type deviceList struct {
@@ -117,7 +119,7 @@ func TestNativeDeviceRegistryForUsersAndAdministrators(t *testing.T) {
 	if status, _ := s.bearer(http.MethodDelete, "/api/v2/admin/native_devices/administration/"+bobs.DeviceID, admin.AccessToken); status != http.StatusNoContent {
 		t.Fatalf("admin revoke = %d", status)
 	}
-	var revokedBy *int64
+	var revokedBy *objectids.UserID
 	_ = s.pool.QueryRow(context.Background(),
 		`SELECT revoked_by FROM elitea_auth.native_sessions WHERE id = $1`, bobs.DeviceID).Scan(&revokedBy)
 	if reason(s.family(bobs.DeviceID)) != domain.ReasonAdmin || revokedBy == nil || *revokedBy != bob {

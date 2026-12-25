@@ -86,9 +86,9 @@ type fakePermissionResolver struct {
 
 func (f fakePermissionResolver) ResolvePermissions(_ context.Context, _ auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	if f.forProject != "" && projectID != f.forProject {
-		return auth.PermissionResolution{UserID: 1}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1)}, nil
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: f.granted}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: f.granted}, nil
 }
 
 var _ auth.PermissionResolver = fakePermissionResolver{}
@@ -258,23 +258,23 @@ func (alwaysSucceedsArtifactRepo) ListBucketPermissions(context.Context, objecti
 	return nil, nil
 }
 
-func (alwaysSucceedsArtifactRepo) GetBucketPermission(context.Context, objectids.ProjectID, int64, string) ([]string, bool, error) {
+func (alwaysSucceedsArtifactRepo) GetBucketPermission(context.Context, objectids.ProjectID, objectids.UserID, string) ([]string, bool, error) {
 	return nil, false, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ListUserBucketPermissions(context.Context, objectids.ProjectID, int64) (map[string][]string, error) {
+func (alwaysSucceedsArtifactRepo) ListUserBucketPermissions(context.Context, objectids.ProjectID, objectids.UserID) (map[string][]string, error) {
 	return nil, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ReplaceUserBucketPermissions(context.Context, objectids.ProjectID, int64, map[string][]string) error {
+func (alwaysSucceedsArtifactRepo) ReplaceUserBucketPermissions(context.Context, objectids.ProjectID, objectids.UserID, map[string][]string) error {
 	return nil
 }
 
-func (alwaysSucceedsArtifactRepo) DeleteUserBucketPermission(context.Context, objectids.ProjectID, int64, string) (bool, error) {
+func (alwaysSucceedsArtifactRepo) DeleteUserBucketPermission(context.Context, objectids.ProjectID, objectids.UserID, string) (bool, error) {
 	return true, nil
 }
 
-func (alwaysSucceedsArtifactRepo) IsProjectAdmin(context.Context, objectids.ProjectID, int64) (bool, error) {
+func (alwaysSucceedsArtifactRepo) IsProjectAdmin(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
 	return false, nil
 }
 
@@ -376,7 +376,7 @@ func (alwaysSucceedsArtifactRepo) IsWorkspaceBucket(_ context.Context, _ objecti
 
 // BucketGate answers the workspace check by the reserved name and no
 // exception, as IsWorkspaceBucket and GetBucketPermission above do.
-func (r alwaysSucceedsArtifactRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID, _ int64, bucket string) (repos.BucketGate, error) {
+func (r alwaysSucceedsArtifactRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID, _ objectids.UserID, bucket string) (repos.BucketGate, error) {
 	hidden, err := r.IsWorkspaceBucket(ctx, projectID, bucket)
 	return repos.BucketGate{Workspace: hidden}, err
 }

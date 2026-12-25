@@ -25,12 +25,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,7 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const callerUserID = 7
+var callerUserID = objectids.UserIDFromTestNumber(7)
 
 // The default project of the converted test database and a second one made by
 // newMCPPool; the schemas are named by the full GUID.
@@ -260,7 +261,7 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Seeded')
-		ON CONFLICT (id) DO NOTHING`, userID, fmt.Sprintf("user%d@example.com", userID)); err != nil {
+		ON CONFLICT (id) DO NOTHING`, userID, fmt.Sprintf("user%s@example.com", userID)); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 }

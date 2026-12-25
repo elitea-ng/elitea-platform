@@ -78,9 +78,9 @@ func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-func seedPostureUser(t *testing.T, pool *pgxpool.Pool, name string, roles ...string) int64 {
+func seedPostureUser(t *testing.T, pool *pgxpool.Pool, name string, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 		name+"-"+uuid.NewString()[:8]+"@autotest.local", name).Scan(&id); err != nil {
@@ -321,7 +321,7 @@ func TestThePostureCountsSuperAdminHoldersAsInformation(t *testing.T) {
 	}
 	for _, c := range body.Checks {
 		if c.ID == registry.PostureSuperAdminHolders && (len(c.Facts.People) != 1 || c.Facts.People[0].ID != root) {
-			t.Fatalf("the holders are %+v, want only %d", c.Facts.People, root)
+			t.Fatalf("the holders are %+v, want only %s", c.Facts.People, root)
 		}
 	}
 	if body.Failures != 0 || body.Notices != 1 {
@@ -347,7 +347,7 @@ func TestThePostureOfALegacyBackedDatabase(t *testing.T) {
 	body = postureOf(t, pool)
 	_, count, _ := expect(t, body, registry.PostureLegacySystemRoleHeld, "warn", registry.PostureStateAttention)
 	if count != 1 {
-		t.Fatalf("%d holders of system, want 1 (%d)", count, holder)
+		t.Fatalf("%d holders of system, want 1 (%s)", count, holder)
 	}
 	expect(t, body, registry.PostureLegacySystemRoleExists, "info", registry.PostureStateAttention)
 }

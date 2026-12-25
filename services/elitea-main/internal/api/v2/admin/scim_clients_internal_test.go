@@ -44,7 +44,7 @@ func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, exp
 	s.createdBy = createdBy
 	s.expiresAt = expiresAt
 	client := scimclient.Client{
-		ID: int64(len(s.clients) + 1), Name: name, AuthMethod: method, CreatedBy: createdBy, CreatedAt: time.Now(),
+		ID: objectids.ScimClientIDFromTestNumber(uint64(len(s.clients) + 1)), Name: name, AuthMethod: method, CreatedBy: createdBy, CreatedAt: time.Now(),
 		ExpiresAt: expiresAt,
 	}
 	secret := s.mint(scimclient.PrefixBearerSecret)
@@ -57,7 +57,7 @@ func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, exp
 	return scimclient.Issued{Client: client, Secret: secret}, nil
 }
 
-func (s *stubSCIMClientStore) Rotate(_ context.Context, id int64) (scimclient.Issued, error) {
+func (s *stubSCIMClientStore) Rotate(_ context.Context, id objectids.ScimClientID) (scimclient.Issued, error) {
 	if s.err != nil {
 		return scimclient.Issued{}, s.err
 	}
@@ -71,7 +71,7 @@ func (s *stubSCIMClientStore) Rotate(_ context.Context, id int64) (scimclient.Is
 	return scimclient.Issued{}, scimclient.ErrNotFound
 }
 
-func (s *stubSCIMClientStore) Revoke(_ context.Context, id int64) (scimclient.Client, error) {
+func (s *stubSCIMClientStore) Revoke(_ context.Context, id objectids.ScimClientID) (scimclient.Client, error) {
 	for i := range s.clients {
 		if s.clients[i].ID == id {
 			now := time.Now()
@@ -82,7 +82,7 @@ func (s *stubSCIMClientStore) Revoke(_ context.Context, id int64) (scimclient.Cl
 	return scimclient.Client{}, scimclient.ErrNotFound
 }
 
-func (s *stubSCIMClientStore) Delete(_ context.Context, id int64) error {
+func (s *stubSCIMClientStore) Delete(_ context.Context, id objectids.ScimClientID) error {
 	for i := range s.clients {
 		if s.clients[i].ID == id {
 			s.clients = append(s.clients[:i], s.clients[i+1:]...)

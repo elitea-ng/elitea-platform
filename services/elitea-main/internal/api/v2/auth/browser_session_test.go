@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -125,7 +126,7 @@ func newTestSessions(t *testing.T) (*browsersession.Manager, *memorySessions) {
 // recordingEnsurer records which accounts were asked for a personal project.
 type recordingEnsurer struct {
 	mu  sync.Mutex
-	ids []int64
+	ids []objectids.UserID
 }
 
 func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
@@ -134,10 +135,10 @@ func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.ids = append(e.ids, userID)
 }
 
-func (e *recordingEnsurer) seen() []int64 {
+func (e *recordingEnsurer) seen() []objectids.UserID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]int64(nil), e.ids...)
+	return slices.Clone(e.ids)
 }
 
 // TestEnsurePersonalProjectAsksOnlyForARealAccount.
@@ -149,9 +150,9 @@ func TestEnsurePersonalProjectAsksOnlyForARealAccount(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		userID string
-		want   []int64
+		want   []objectids.UserID
 	}{
-		{name: "a real account", userID: "42", want: []int64{42}},
+		{name: "a real account", userID: "42", want: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
 		{name: "zero", userID: "0"},
 		{name: "negative", userID: "-1"},
 		{name: "not a number", userID: "system"},
@@ -303,7 +304,7 @@ func TestLogoutRevokesTheSessionRow(t *testing.T) {
 func TestSessionInfoAnswersTheExpiryContractForAServerSession(t *testing.T) {
 	manager, _ := newTestSessions(t)
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
-	handler.users = stubUsers{row: stubRow{userID: 7}}
+	handler.users = stubUsers{row: stubRow{userID: objectids.UserIDFromTestNumber(7)}}
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
 		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,

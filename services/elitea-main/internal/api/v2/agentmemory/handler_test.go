@@ -2,11 +2,12 @@ package agentmemory
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -17,7 +18,7 @@ import (
 // fakeStore answers like repos.AgentMemory for one entry about user 9.
 type fakeStore struct {
 	filter    repos.AgentMemoryFilter
-	asked     []int64
+	asked     []objectids.UserID
 	owner     bool
 	updated   *repos.AgentMemoryUpdate
 	approver  bool
@@ -28,18 +29,18 @@ type fakeStore struct {
 
 func (f *fakeStore) ListMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error) {
 	f.viewers, f.filter = append(f.viewers, viewer), filter
-	subject, writer := int64(9), int64(4)
+	subject, writer := objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(4)
 	return []repos.AgentMemoryEntry{{ID: 5, SubjectUserID: &subject, WrittenByUserID: &writer}, {ID: 6, WrittenByUserID: &subject}}, 2, nil
 }
 
-func (f *fakeStore) PeopleNames(_ context.Context, ids []int64) ([]repos.AgentMemoryPerson, error) {
+func (f *fakeStore) PeopleNames(_ context.Context, ids []objectids.UserID) ([]repos.AgentMemoryPerson, error) {
 	f.asked = ids
 	return []repos.AgentMemoryPerson{}, nil
 }
 
 func (f *fakeStore) GetMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error) {
 	f.viewers = append(f.viewers, viewer)
-	if !viewer.Manager && viewer.UserID != 9 {
+	if !viewer.Manager && viewer.UserID != objectids.UserIDFromTestNumber(9) {
 		return repos.AgentMemoryEntry{}, repos.ErrAgentMemoryNotFound
 	}
 	return repos.AgentMemoryEntry{}, nil
@@ -56,20 +57,20 @@ func (f *fakeStore) DeleteMemory(_ context.Context, _ objectids.ProjectID, _ obj
 	return f.deleteErr
 }
 
-func (f *fakeStore) ClearMemory(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (int64, error) {
+func (f *fakeStore) ClearMemory(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID) (int64, error) {
 	f.cleared = true
 	return 3, nil
 }
 
-func (f *fakeStore) SetSubjectOptOut(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, bool) error {
+func (f *fakeStore) SetSubjectOptOut(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID, bool) error {
 	return nil
 }
 
-func (f *fakeStore) SubjectOptedOut(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
+func (f *fakeStore) SubjectOptedOut(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID) (bool, error) {
 	return false, nil
 }
 
-func (f *fakeStore) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
+func (f *fakeStore) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID) (bool, error) {
 	return f.owner, nil
 }
 
@@ -155,7 +156,7 @@ func TestListFiltersAndNamesItsPeople(t *testing.T) {
 	if store.filter.Source != "agent" || store.filter.CreatedAfter.IsZero() || store.filter.CreatedBefore.IsZero() {
 		t.Fatalf("filter: %+v", store.filter)
 	}
-	if len(store.asked) != 2 || store.asked[0] != 4 || store.asked[1] != 9 {
+	if len(store.asked) != 2 || store.asked[0] != objectids.UserIDFromTestNumber(4) || store.asked[1] != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("people asked for: %v", store.asked)
 	}
 	if !strings.Contains(got.Body.String(), `"people":[]`) {

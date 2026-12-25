@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 )
@@ -451,7 +452,7 @@ func TestTheProjectStreamIsGated(t *testing.T) {
 		if projectID != "7" {
 			t.Errorf("resolver called for project %q, want the {projectID} of the mount", projectID)
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	})
 
 	rec := httptest.NewRecorder()
@@ -533,7 +534,7 @@ func TestTheProjectStreamPassesWithItsPermission(t *testing.T) {
 		_ string,
 		_ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{StreamPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{StreamPermission}}, nil
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -583,7 +584,7 @@ func TestTheProjectStreamRefusesADifferentPermission(t *testing.T) {
 		_ string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID:      1,
+			UserID:      objectids.UserIDFromTestNumber(1),
 			Permissions: []string{"models.notifications.notifications.list"},
 		}, nil
 	})
@@ -662,7 +663,7 @@ func TestStream_ConversationActivityReachesOnlyItsAudience(t *testing.T) {
 		t.Helper()
 		src := newFakeSource()
 		resolver := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 		})
 		h := NewHandlerFromSource(src, WithPermissionResolver(resolver))
 		ctx, cancel := context.WithCancel(context.Background())
@@ -733,7 +734,7 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 		t.Helper()
 		src := newFakeSource()
 		resolver := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{ConversationListPermission}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{ConversationListPermission}}, nil
 		})
 		h := NewHandlerFromSource(src, WithPermissionResolver(resolver))
 		ctx, cancel := context.WithCancel(context.Background())

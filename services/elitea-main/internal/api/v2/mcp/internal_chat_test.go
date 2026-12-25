@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -81,12 +82,12 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 				traces:        stubChatTraceReader{},
 			}
 			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "41", AuthType: "token"})
-			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, tool.internalChatOperation, f.args)
+			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), tool.internalChatOperation, f.args)
 			if err != nil || result.status != 200 || probe.calls != 1 {
 				t.Fatalf("execute: status %d, error %v, calls %d, body %s", result.status, err, probe.calls, result.body)
 			}
 			actor, _ := probe.user.OwningUserID()
-			if actor != 41 || probe.user.TokenID != "99" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
+			if actor != objectids.UserIDFromTestNumber(41) || probe.user.TokenID != "99" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
 				t.Fatalf("dispatch: %+v", probe)
 			}
 			if tool.internalChatOperation == internalChatParticipantsAdd && !strings.HasPrefix(probe.body, "[") {
@@ -114,7 +115,7 @@ func TestInternalChatSchemaRejectsForgedAuthorityAndMalformedArguments(t *testin
 	} {
 		probe := &chatHandlerProbe{}
 		executor := &handlerInternalChatExecutor{conversations: probe, folders: probe}
-		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalChatCreate, args)
+		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatCreate, args)
 		if err != nil || result.status != 400 || probe.calls != 0 {
 			t.Fatalf("unsafe arguments reached handler: %+v %v", result, err)
 		}
@@ -125,7 +126,7 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 	for _, tool := range internalChatTools() {
 		t.Run(tool.Name, func(t *testing.T) {
 			probe := &chatHandlerProbe{}
-			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
+			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{tool.permission}}}
 			h := NewHandler(nil, nil, nil, permissions)
 			h.source = staticSource(tool)
 			h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}
@@ -156,7 +157,7 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 func TestInternalChatProtocolSuccessfulMutationUsesSharedHandler(t *testing.T) {
 	tool := internalChatTools()[1]
 	probe := &chatHandlerProbe{}
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{tool.permission}}}
 	h := NewHandler(nil, nil, nil, permissions)
 	h.source = staticSource(tool)
 	h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}

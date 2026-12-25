@@ -92,7 +92,7 @@ func (a bootRuntimeAuthorizer) AuthorizeRuntimeContext(context.Context, storage.
 
 type bootActorIssuer struct{}
 
-func (bootActorIssuer) MintActorToken(context.Context, int64) (string, error) {
+func (bootActorIssuer) MintActorToken(context.Context, objectids.UserID) (string, error) {
 	return "pat_boot_41", nil
 }
 
@@ -146,7 +146,7 @@ func TestInternalOBOAtBootSignerWiresIntoEliteaClientTokenService(t *testing.T) 
 	if err != nil {
 		t.Fatalf("minted boot token verify failed: %v", err)
 	}
-	if claims.ActorUserID != 41 || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.Ctx != "exec-boot-1" || claims.Epoch != 2 {
+	if claims.ActorUserID != objectids.UserIDFromTestNumber(41) || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.Ctx != "exec-boot-1" || claims.Epoch != 2 {
 		t.Fatalf("unexpected minted claims: %+v", claims)
 	}
 	if !claims.AllowsOperation(v2mcp.OBOOpBuild) || !claims.AllowsOperation(v2mcp.OBOOpRead) || !claims.AllowsOperation(v2mcp.OBOOpRun) {

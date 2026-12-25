@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // membershipResolver admits the caller to the projects it lists, with the
@@ -24,7 +26,7 @@ func (m *membershipResolver) ResolvePermissions(
 	if !m.projects[projectID] {
 		return platformauth.PermissionResolution{}, platformauth.ErrPermissionDenied
 	}
-	return platformauth.PermissionResolution{UserID: 11, Permissions: []string{runtimeCapabilitiesProjectPermission}}, nil
+	return platformauth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{runtimeCapabilitiesProjectPermission}}, nil
 }
 
 func capabilitiesRequest(target string) *http.Request {

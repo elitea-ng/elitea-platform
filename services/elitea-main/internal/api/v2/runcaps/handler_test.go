@@ -52,7 +52,7 @@ func TestGrantRecordsAndAnnotates(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if got := granter.requests[0]; got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 42 || got.MessageID != message {
+	if got := granter.requests[0]; got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != objectids.UserIDFromTestNumber(42) || got.MessageID != message {
 		t.Fatalf("request = %+v", got)
 	}
 	var body map[string]any

@@ -16,11 +16,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -108,11 +109,11 @@ func listNames(t *testing.T, pool *pgxpool.Pool, query string, callerID string) 
 
 func seedTheListingCorpus(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	seedConversation(t, pool, "an ordinary chat", "elitea", 7, map[string]any{})
-	seedConversation(t, pool, "my wiki chat", "deepwiki", 7, wikiMeta(toolkitText(42)))
-	seedConversation(t, pool, "my other wiki's chat", "deepwiki", 7, wikiMeta(toolkitText(43)))
-	seedConversation(t, pool, "somebody else's wiki chat", "deepwiki", 8, wikiMeta(toolkitText(42)))
-	seedConversation(t, pool, "a support conversation", "support", 7,
+	seedConversation(t, pool, "an ordinary chat", "elitea", objectids.UserIDFromTestNumber(7), map[string]any{})
+	seedConversation(t, pool, "my wiki chat", "deepwiki", objectids.UserIDFromTestNumber(7), wikiMeta(toolkitText(42)))
+	seedConversation(t, pool, "my other wiki's chat", "deepwiki", objectids.UserIDFromTestNumber(7), wikiMeta(toolkitText(43)))
+	seedConversation(t, pool, "somebody else's wiki chat", "deepwiki", objectids.UserIDFromTestNumber(8), wikiMeta(toolkitText(42)))
+	seedConversation(t, pool, "a support conversation", "support", objectids.UserIDFromTestNumber(7),
 		map[string]any{"is_hidden": true, "conversation_type": "support"})
 }
 
@@ -199,7 +200,7 @@ func TestAnUnknownHiddenValueTakesTheDefault(t *testing.T) {
 func TestTheDefaultListingLeavesOutLocalWorkThreads(t *testing.T) {
 	pool := newListFiltersPool(t)
 	seedTheListingCorpus(t, pool)
-	seedConversation(t, pool, "a local work thread", LocalWorkSource, 7, map[string]any{})
+	seedConversation(t, pool, "a local work thread", LocalWorkSource, objectids.UserIDFromTestNumber(7), map[string]any{})
 
 	if got := listNames(t, pool, "", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("the default listing returned %v, want the ordinary chat alone", got)

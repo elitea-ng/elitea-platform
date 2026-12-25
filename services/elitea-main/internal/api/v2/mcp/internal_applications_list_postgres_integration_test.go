@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -22,7 +23,7 @@ func TestInternalApplicationListFiltersReachSharedRepository(t *testing.T) {
 			tool = candidate
 		}
 	}
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 	router := internalApplicationRouter(t, tool, newPostgresInternalApplicationExecutor(pool), permissions)
 	arguments := map[string]any{"ids": appID.String(), "tags": "old-tag", "author_id": 7, "statuses": "draft", "agents_type": "pipeline", "my_liked": true, "trend_start_period": "2026-01-01T00:00:00", "trend_end_period": "2026-02-01T00:00:00", "sort_by": "name", "sort_order": "asc", "limit": 1, "offset": 0}
 	invoke := func() map[string]any {

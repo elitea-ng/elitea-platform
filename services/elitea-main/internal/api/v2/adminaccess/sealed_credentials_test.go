@@ -64,8 +64,8 @@ func serveSealedList(t *testing.T, handler *console.SealedCredentialsHandler, re
 func sealedListDirectory() *directory {
 	d := newDirectory()
 	d.roles["breakglass_manager"] = []string{registry.AccessBreakglassManage}
-	d.users[1] = []string{"breakglass_manager"}
-	d.users[2] = []string{registry.RoleLLMManager}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{"breakglass_manager"}
+	d.users[objectids.UserIDFromTestNumber(2)] = []string{registry.RoleLLMManager}
 	return d
 }
 
@@ -86,8 +86,8 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	if rec.Code != http.StatusOK {
 		t.Fatalf("holder: %d %s", rec.Code, rec.Body)
 	}
-	if lister.actor != 1 {
-		t.Errorf("the read was recorded for actor %d, want 1", lister.actor)
+	if lister.actor != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("the read was recorded for actor %s, want 1", lister.actor)
 	}
 	if strings.Contains(rec.Body.String(), "0123456789abcdef01234567") || strings.Contains(rec.Body.String(), "selector") {
 		t.Fatalf("the list carries the selector: %s", rec.Body)
@@ -219,9 +219,9 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.loc
 			Label     string `json:"label"`
 			Unbound   bool   `json:"unbound"`
 			BoundUser struct {
-				ID    int64  `json:"id"`
-				Name  string `json:"name"`
-				Email string `json:"email"`
+				ID    objectids.UserID `json:"id"`
+				Name  string           `json:"name"`
+				Email string           `json:"email"`
 			} `json:"bound_user"`
 		} `json:"rows"`
 	}

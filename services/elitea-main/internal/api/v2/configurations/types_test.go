@@ -103,7 +103,7 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 				if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 				}
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
 			})
 			route := newCurrentConfigurationTypesRoute(t, reader, permissions)
 
@@ -141,7 +141,7 @@ func TestCurrentConfigurationTypesRouteAuthenticatesAndAuthorizesBeforeService(t
 		t.Run(test.name, func(t *testing.T) {
 			reader := &currentConfigurationTypesReaderStub{}
 			permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				resolved := auth.PermissionResolution{UserID: 11}
+				resolved := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 				if test.allowed {
 					resolved.Permissions = []string{handler.CurrentConfigurationTypesPermission}
 				}
@@ -191,7 +191,7 @@ func TestCurrentConfigurationTypesRouteUsesSafeServiceErrors(t *testing.T) {
 				},
 			}
 			permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
 			})
 			route := newCurrentConfigurationTypesRoute(t, reader, permissions)
 			response := httptest.NewRecorder()

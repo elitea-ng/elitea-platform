@@ -74,7 +74,7 @@ func grantProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.Projec
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`,
 		project, userID, roleID); err != nil {
-		t.Fatalf("grant role %d to user %d: %v", roleID, userID, err)
+		t.Fatalf("grant role %d to user %s: %v", roleID, userID, err)
 	}
 }
 

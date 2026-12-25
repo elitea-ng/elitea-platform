@@ -3,12 +3,13 @@ package retention
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -128,7 +129,7 @@ func TestAScopedTokenIsRefusedAShorterRetentionOnly(t *testing.T) {
 		if annotation.Action != adminaccess.TokenRefusedAuditAction {
 			t.Errorf("%s: audit action %q, want %s", tc.name, annotation.Action, adminaccess.TokenRefusedAuditAction)
 		}
-		if store.actor != 0 || store.override != before.override ||
+		if store.actor != (objectids.UserID{}) || store.override != before.override ||
 			*store.platform.MaxAgeDays != 365 || store.platform.MinAgeDays != 30 ||
 			store.platform.AllowProjectOverride != !tc.overridesOff {
 			t.Errorf("%s: the store was written: %+v", tc.name, store)

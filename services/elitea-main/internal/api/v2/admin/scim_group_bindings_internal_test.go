@@ -33,7 +33,7 @@ import (
 type stubBindingStore struct {
 	groups  []scimdirectory.Group
 	created []scimdirectory.Group
-	deleted []int64
+	deleted []objectids.ScimGroupID
 	roles   []string
 	err     error
 	// listedAt records the (startIndex, count) each listing asked for, so a
@@ -86,7 +86,7 @@ func (s *stubBindingStore) CreateBindingChecked(
 
 // UpdateBindingChecked runs the check against s.current (nil when unset).
 func (s *stubBindingStore) UpdateBindingChecked(
-	ctx context.Context, id int64, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck,
+	ctx context.Context, id objectids.ScimGroupID, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
 	if s.err != nil {
 		return scimdirectory.Group{}, s.err
@@ -103,7 +103,7 @@ func (s *stubBindingStore) UpdateBindingChecked(
 }
 
 func (s *stubBindingStore) DeleteBindingChecked(
-	ctx context.Context, id int64, _ int64, check scimdirectory.BindingCheck,
+	ctx context.Context, id objectids.ScimGroupID, _ objectids.UserID, check scimdirectory.BindingCheck,
 ) error {
 	if s.err != nil {
 		return s.err

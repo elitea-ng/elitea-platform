@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -57,7 +58,9 @@ func (f *fakeHandoff) Reclaim(_ context.Context, request handoffapp.ReclaimReque
 	f.reclaimed = request
 	return f.handoff, f.err
 }
-func (f *fakeHandoff) RequestReclaim(context.Context, handoffapp.Thread, int64) error { return f.err }
+func (f *fakeHandoff) RequestReclaim(context.Context, handoffapp.Thread, objectids.UserID) error {
+	return f.err
+}
 func (f *fakeHandoff) Release(_ context.Context, request handoffapp.ReleaseRequest) (handoffapp.Handoff, error) {
 	f.released = request
 	return f.handoff, f.err
@@ -116,7 +119,7 @@ type grantResolver []string
 func (g grantResolver) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
 	id, ok := user.OwningUserID()
 	if !ok {
-		id = 7
+		id = objectids.UserIDFromTestNumber(7)
 	}
 	return auth.PermissionResolution{UserID: id, Permissions: g}, nil
 }
@@ -182,7 +185,7 @@ func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 		expected[workspacestore.RefBase] != nil {
 		t.Fatalf("begin answer = %v", answer)
 	}
-	if handoff.began.ActorUserID != 7 || handoff.began.TokenID != "70" || handoff.began.Stats.Files != 42 ||
+	if handoff.began.ActorUserID != objectids.UserIDFromTestNumber(7) || handoff.began.TokenID != "70" || handoff.began.Stats.Files != 42 ||
 		handoff.began.Stats.Excluded[0] != "./.env" || !handoff.began.HasUpstream || handoff.began.DeviceID != "d1" {
 		t.Fatalf("begin request = %+v", handoff.began)
 	}
@@ -293,7 +296,7 @@ func TestStateAnswersLocalForAThreadNeverSentAndHidesAnUnreadableConversation(t 
 // them. Anyone else who may read the conversation gets the count.
 func TestStateShowsExcludedPathsToTheOwnerOnly(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, Handoff: handoffapp.Handoff{
-		State: workspacestore.StateCloudIdle, Epoch: 2, OwnerUserID: 7, UpdatedAt: time.Unix(0, 0),
+		State: workspacestore.StateCloudIdle, Epoch: 2, OwnerUserID: objectids.UserIDFromTestNumber(7), UpdatedAt: time.Unix(0, 0),
 		Stats: json.RawMessage(`{"files":3,"excluded":["./.env","./secrets/key.pem"],"scan_findings":0}`),
 	}}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	statsOf := func(user *auth.User) map[string]any {

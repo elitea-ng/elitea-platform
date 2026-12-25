@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -44,9 +43,9 @@ func (r adminRoleRun) expect(t *testing.T, code int, text string) {
 	}
 }
 
-func adminRoleAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func adminRoleAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatalf("create %s: %v", email, err)
@@ -56,7 +55,7 @@ func adminRoleAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 
 func heldAdministrationRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
-	roles, err := adminaccess.UserCentralRoles(t.Context(), pool, int(userID), adminaccess.ModeAdministration)
+	roles, err := adminaccess.UserCentralRoles(t.Context(), pool, userID, adminaccess.ModeAdministration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +133,7 @@ func TestAdminRoleGrantsOnADatabaseWithNoAdministrator(t *testing.T) {
 	}
 
 	// Again: nothing to change, nothing written.
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "super_admin").
+	runAdminRoleAgainst(t, dsn, "grant", id.String(), "super_admin").
 		expect(t, adminRoleExitOK, "nothing to change")
 	if history := operatorHistory(t, pool, id); len(history) != 1 {
 		t.Fatalf("a no-op grant wrote history: %v", history)
@@ -179,7 +178,7 @@ func TestAdminRoleRevokeOfTheLastAdministratorNeedsTheOverride(t *testing.T) {
 	// Without the rule in play (a second holder), no flag is needed.
 	second := adminRoleAccount(t, pool, "second@corp.example")
 	runAdminRoleAgainst(t, dsn, "grant", "last@corp.example", "super_admin").expect(t, adminRoleExitOK, "granted")
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(second, 10), "super_admin").expect(t, adminRoleExitOK, "granted")
+	runAdminRoleAgainst(t, dsn, "grant", second.String(), "super_admin").expect(t, adminRoleExitOK, "granted")
 	runAdminRoleAgainst(t, dsn, "revoke", "last@corp.example", "super_admin").expect(t, adminRoleExitOK, "revoked")
 }
 

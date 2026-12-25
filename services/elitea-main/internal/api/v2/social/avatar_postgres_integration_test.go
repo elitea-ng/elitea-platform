@@ -157,7 +157,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 	// entitled. Any difference in outcome is therefore about identity, not about
 	// permission.
 	t.Run("a caller writes only their own avatar row", func(t *testing.T) {
-		before := readStoredAvatar(t, pool, 11)
+		before := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(11))
 		if before == "" {
 			t.Fatal("user 11 has no avatar yet, so this test cannot detect an overwrite")
 		}
@@ -177,12 +177,12 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		}
 
 		// The caller's OWN row carries the new URL.
-		if stored := readStoredAvatar(t, pool, 14); stored != *uploaded.Avatar {
+		if stored := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(14)); stored != *uploaded.Avatar {
 			t.Fatalf("user 14's stored avatar=%q, want %q", stored, *uploaded.Avatar)
 		}
 		// The other user's row is untouched, despite the `user_id` field and
 		// the `?user_id=` parameter that both named them.
-		if after := readStoredAvatar(t, pool, 11); after != before {
+		if after := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(11)); after != before {
 			t.Fatalf("user 11's avatar changed from %q to %q; the route let one caller "+
 				"write another user's record", before, after)
 		}
@@ -358,7 +358,7 @@ func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID)
 		return ""
 	}
 	if err != nil {
-		t.Fatalf("read the stored avatar for user %d: %v", userID, err)
+		t.Fatalf("read the stored avatar for user %s: %v", userID, err)
 	}
 	if avatar == nil {
 		return ""
@@ -383,8 +383,8 @@ func prepareCurrentAvatarDatabase(t *testing.T, pool *pgxpool.Pool) {
 	seedProjectRole(t, pool, seven, 101, "avatar-uploader", "models.social.avatar.get", "models.social.avatar.update")
 	seedProjectRole(t, pool, seven, 102, "avatar-viewer", "models.social.avatar.get")
 	seedProjectRole(t, pool, seven, 103, "no-avatar-permission", "models.social.authors.get")
-	grantProjectRole(t, pool, seven, 11, 101)
-	grantProjectRole(t, pool, seven, 12, 102)
-	grantProjectRole(t, pool, seven, 13, 103)
-	grantProjectRole(t, pool, seven, 14, 101)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(11), 101)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), 102)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), 103)
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(14), 101)
 }

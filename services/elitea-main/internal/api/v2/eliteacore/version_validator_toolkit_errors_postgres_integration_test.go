@@ -10,11 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,7 +27,7 @@ import (
 // titleVerdicts answers each credential reference by its title.
 type titleVerdicts map[string]configurations.ToolkitCredentialVerdict
 
-func (v titleVerdicts) CheckToolkitCredentialReference(_ context.Context, _ objectids.ProjectID, _ *int32, _ string, reference map[string]any) configurations.ToolkitCredentialVerdict {
+func (v titleVerdicts) CheckToolkitCredentialReference(_ context.Context, _ objectids.ProjectID, _ *objectids.UserID, _ string, reference map[string]any) configurations.ToolkitCredentialVerdict {
 	title, _ := reference["elitea_title"].(string)
 	return v[title]
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -40,8 +41,8 @@ func runBreakGlassAgainst(t *testing.T, dsn string, args ...string) breakGlassRu
 func startTestElevation(t *testing.T, pool *pgxpool.Pool) adminaccess.ElevationRecord {
 	t.Helper()
 	ctx := t.Context()
-	person := func(role string) int64 {
-		var id int64
+	person := func(role string) objectids.UserID {
+		var id objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Break-glass test') RETURNING id`,
 			"break-glass-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
 			t.Fatalf("seed a person: %v", err)
@@ -548,7 +549,7 @@ func TestBreakGlassUnboundIssueUsesTheReservedAccount(t *testing.T) {
 	if !strings.Contains(first.run.stdout, "created the reserved account "+adminaccess.ReservedBreakGlassEmail) {
 		t.Fatalf("the first unbound issue did not say it created the account:\n%s", first.run.stdout)
 	}
-	var reservedID int64
+	var reservedID objectids.UserID
 	var roles, memberships int
 	if err := pool.QueryRow(t.Context(), `
 SELECT u.id,
@@ -559,7 +560,7 @@ FROM public.auth_core__user u WHERE lower(u.email) = $1`, adminaccess.ReservedBr
 		t.Fatalf("read the reserved account: %v", err)
 	}
 	if first.stored.UserID != reservedID || roles != 0 || memberships != 0 {
-		t.Fatalf("credential bound to %s (reserved %d); the account holds %d roles and %d memberships",
+		t.Fatalf("credential bound to %s (reserved %s); the account holds %d roles and %d memberships",
 			first.stored.UserID, reservedID, roles, memberships)
 	}
 	if first.stored.Label != "envelope A, safe 2" {
@@ -579,7 +580,7 @@ WHERE event -> 'data' ->> 'action' = 'admin.elevation.credential_issued'
 
 	second := issueThroughCommand(t, pool, dsn, "--unbound", "--ticket", "CHG-12", "--label", "envelope B", "--level", "super_admin")
 	if second.stored.UserID != reservedID || strings.Contains(second.run.stdout, "created the reserved account") {
-		t.Fatalf("the second unbound issue did not reuse account %d: bound to %s\n%s",
+		t.Fatalf("the second unbound issue did not reuse account %s: bound to %s\n%s",
 			reservedID, second.stored.UserID, second.run.stdout)
 	}
 	var accounts int

@@ -134,7 +134,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 
 	event := requireOneAccessEvent(t, env.pool)
 	if event.Action != "admin.access.role_assignment" || event.Partition != securityaudit.PlatformPartitionGUID ||
-		event.Principal != fmt.Sprintf("user:%d", actor) || event.Subject != fmt.Sprintf("user/%d", plain) {
+		event.Principal != fmt.Sprintf("user:%s", actor) || event.Subject != fmt.Sprintf("user/%s", plain) {
 		t.Fatalf("event = %+v", event)
 	}
 	if event.Access.Kind != "role_assignment" || event.Access.Mode != "administration" ||
@@ -146,7 +146,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 	// The removal through the modes route is the second event, with the sets
 	// reversed.
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:editor", plain), nil), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 || setOf(events[1].Access.Before...) != "editor" || len(events[1].Access.After) != 0 {
 		t.Fatalf("events = %+v, want the removal second", events)
@@ -175,7 +175,7 @@ func TestARolePermissionEditAppendsOneAccessChangedEvent(t *testing.T) {
 
 	event := requireOneAccessEvent(t, env.pool)
 	if event.Action != "admin.access.role_permissions" || event.Subject != "role/administration:admin" ||
-		event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) {
+		event.Principal != fmt.Sprintf("user:%s", env.ids[escalationSuper]) {
 		t.Fatalf("event = %+v", event)
 	}
 	if setOf(event.Access.Before...) != setOf(before...) ||
@@ -321,10 +321,10 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	target := env.ids[escalationTarget] // holds the administration role admin
 
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
+		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	event := requireOneAccessEvent(t, env.pool)
 	if event.Action != "admin.access.project_membership" || event.Partition != projectOf(2).String() ||
-		event.Subject != fmt.Sprintf("user/%d", plain) || len(event.Access.Before) != 0 ||
+		event.Subject != fmt.Sprintf("user/%s", plain) || len(event.Access.Before) != 0 ||
 		setOf(event.Access.After...) != "viewer" || event.Access.Membership == nil {
 		t.Fatalf("event = %+v", event)
 	}
@@ -334,7 +334,7 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 
 	// A new member who holds an administration role is the fact R1.6 rates.
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
+		map[string]any{"users": []objectids.UserID{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 || events[1].Access.Membership == nil || !events[1].Access.Membership.MemberHoldsAdminRole {
 		t.Fatalf("events = %+v, want the second to name an administration role holder", events)

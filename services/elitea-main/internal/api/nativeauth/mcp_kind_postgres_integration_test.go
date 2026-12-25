@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -532,10 +533,10 @@ func TestAgentSecretsAreStoredAsHashes(t *testing.T) {
 // one for a sign-in to the model endpoint.
 func (s *stack) modelProject(userID objectids.UserID) int64 {
 	s.t.Helper()
-	id := 2000 + userID
+	id := 2000 + int64(userID[15]) + int64(userID[14])<<8
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'model_project_' || ($2::bigint)::text, 1, '{}', true) ON CONFLICT DO NOTHING`, gid(id), id); err != nil {
+		VALUES ($1::uuid, 'model_project_' || $2::text, $3::uuid, '{}', true) ON CONFLICT DO NOTHING`, gid(id), fmt.Sprint(id), objectids.UserIDFromTestNumber(1)); err != nil {
 		s.t.Fatalf("seed the model project: %v", err)
 	}
 	s.role(id, userID, "editor")

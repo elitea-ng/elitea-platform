@@ -6,7 +6,6 @@ package adminaccess_test
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -52,15 +51,15 @@ VALUES (now() - make_interval(days => $1), $2, 'api', $3 || ' ' || $4, $3, $4, $
 	}
 }
 
-func readSuggestion(t *testing.T, pool *pgxpool.Pool, reader, subject int64) suggestionView {
+func readSuggestion(t *testing.T, pool *pgxpool.Pool, reader objectids.UserID, subject objectids.UserID) suggestionView {
 	t.Helper()
 	pass := func(next http.Handler) http.Handler { return next }
 	router := chi.NewRouter()
 	console.NewSuggestionHandler(console.NewPostgresSuggestions(pool)).Register(router, pass)
-	rec := call(t, router, auth.User{ID: strconv.FormatInt(reader, 10)}, http.MethodGet,
-		"/access/roles/"+strconv.FormatInt(subject, 10)+"/suggestion", "")
+	rec := call(t, router, auth.User{ID: reader.String()}, http.MethodGet,
+		"/access/roles/"+subject.String()+"/suggestion", "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("suggestion of %d: %d %s", subject, rec.Code, rec.Body)
+		t.Fatalf("suggestion of %s: %d %s", subject, rec.Code, rec.Body)
 	}
 	var view suggestionView
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {

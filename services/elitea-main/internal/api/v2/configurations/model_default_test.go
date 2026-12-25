@@ -101,7 +101,7 @@ func TestCurrentModelDefaultRoutePreservesBodyAndResponseContract(t *testing.T) 
 		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelDefaultPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentModelDefaultPermission}}, nil
 	})
 	route := newCurrentModelDefaultRoute(t, writer, permissions)
 
@@ -173,7 +173,7 @@ func TestCurrentModelDefaultRouteRejectsInvalidInputAndPermissionBeforeWrite(t *
 	deniedWriter := &currentModelDefaultWriterStub{}
 	denied := newCurrentModelDefaultRoute(t, deniedWriter, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
 		},
 	))
 	response := httptest.NewRecorder()
@@ -241,7 +241,7 @@ func newCurrentModelDefaultRoute(
 
 func allowCurrentModelDefaultPermission() auth.PermissionResolver {
 	return permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelDefaultPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentModelDefaultPermission}}, nil
 	})
 }
 

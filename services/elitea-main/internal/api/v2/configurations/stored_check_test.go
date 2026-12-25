@@ -76,7 +76,7 @@ func storedCheckHandler(opts ...Option) *Handler {
 // change stores one: the api_key column holds a {{secret.NAME}} reference, not
 // the key.
 func sealedCredentialRow() storedConfigurationRow {
-	author := 4964
+	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
 		id:         11,
 		uuid:       "11111111-1111-4111-8111-111111111111",
@@ -138,7 +138,7 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("resolved against project %v, want 7 (the {projectID} the schema was built from)",
 			request.ProjectID)
 	}
-	if request.AuthorID == nil || *request.AuthorID != 4964 {
+	if request.AuthorID == nil || *request.AuthorID != objectids.UserIDFromTestNumber(4964) {
 		t.Fatalf("resolved with author %v, want the row's author: a `private: true` reference "+
 			"resolves against that user's personal project", request.AuthorID)
 	}

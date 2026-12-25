@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,7 +56,7 @@ func (f *fakeStore) SetPlatformPolicy(
 }
 
 func (f *fakeStore) SetProjectOverride(
-	_ context.Context, p retention.Policy, _ int64, check retention.WriteCheck,
+	_ context.Context, p retention.Policy, _ objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := check.Run(retention.OverrideChange(f.platform, f.override, p)); err != nil {
 		return retention.Policy{}, err
@@ -121,9 +122,9 @@ func TestPolicyUpdateIsStoredAndAnnotated(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	if store.actor != 5 || store.platform.MaxAgeDays == nil || *store.platform.MaxAgeDays != 365 ||
+	if store.actor != objectids.UserIDFromTestNumber(5) || store.platform.MaxAgeDays == nil || *store.platform.MaxAgeDays != 365 ||
 		store.platform.MinAgeDays != 30 || !store.platform.AllowProjectOverride {
-		t.Fatalf("stored %+v by %d", store.platform, store.actor)
+		t.Fatalf("stored %+v by %s", store.platform, store.actor)
 	}
 	if annotation.Action != "retention.policy.update" || !strings.Contains(annotation.EntityName, "365") {
 		t.Fatalf("annotation %+v", annotation)
@@ -154,8 +155,8 @@ func TestPolicyUpdateRequiresEveryField(t *testing.T) {
 		store := &fakeStore{}
 		rec, _ := serve(t, NewHandler(store), http.MethodPut, "/retention/policies/{dataClass}",
 			"/retention/policies/conversation", body)
-		if rec.Code != http.StatusBadRequest || store.actor != 0 {
-			t.Errorf("%s: status %d, stored by %d; want 400 and nothing stored", body, rec.Code, store.actor)
+		if rec.Code != http.StatusBadRequest || store.actor != (objectids.UserID{}) {
+			t.Errorf("%s: status %d, stored by %s; want 400 and nothing stored", body, rec.Code, store.actor)
 		}
 	}
 	store := &fakeStore{}
@@ -173,7 +174,7 @@ func TestHoldCreateIsAnnotatedWithItsID(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	if store.hold.CreatedBy != 5 || annotation.Action != "legal_hold.create" ||
+	if store.hold.CreatedBy != objectids.UserIDFromTestNumber(5) || annotation.Action != "legal_hold.create" ||
 		annotation.EntityID == nil || *annotation.EntityID != 9 || annotation.EntityName != "user 12" {
 		t.Fatalf("hold %+v annotation %+v", store.hold, annotation)
 	}

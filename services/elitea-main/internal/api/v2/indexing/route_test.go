@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -46,7 +47,7 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.tool.patch"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.tool.patch"}}, nil
 	})
 	route, err := handler.NewCurrentIndexStartRoute(useCase, apimw.AuthConfig{
 		PrincipalValidator: principal,
@@ -74,7 +75,7 @@ func TestCurrentIndexStartRouteRejectsUntrustedOrUnauthorizedRequestsWithoutRead
 	useCase := &startUseCaseStub{outcome: indexingapp.StartOutcome{TaskID: "must-not-run"}}
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route, err := handler.NewCurrentIndexStartRoute(useCase, apimw.AuthConfig{
 		PrincipalValidator: principal,

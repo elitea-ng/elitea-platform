@@ -59,9 +59,9 @@ func prepareEscalationFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func escalationRouter(t *testing.T, pool *pgxpool.Pool, email string) (chi.Router, int) {
+func escalationRouter(t *testing.T, pool *pgxpool.Pool, email string) (chi.Router, objectids.UserID) {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&id); err != nil {
 		t.Fatalf("look up %s: %v", email, err)
@@ -125,7 +125,7 @@ func TestAProjectEditorCannotRemoveAProjectAdmin(t *testing.T) {
 	_, adminID := escalationRouter(t, pool, "e2e-admin@autotest.local")
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id=%d", usersWriteProjectID, adminID), nil)
+		fmt.Sprintf("/admin/users/default/%s?id=%s", usersWriteProjectID, adminID), nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d body %s, want 403", recorder.Code, recorder.Body.String())
 	}

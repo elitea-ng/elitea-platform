@@ -24,7 +24,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,8 +39,8 @@ func authorProviderRefs(t *testing.T, routes http.Handler, userID objectids.User
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID:     strconv.FormatInt(userID, 10),
-		UserID: strconv.FormatInt(userID, 10),
+		ID:     userID.String(),
+		UserID: userID.String(),
 		Email:  email,
 	}))
 	recorder := httptest.NewRecorder()
@@ -64,7 +63,7 @@ func linkAuthProvider(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID,
 		`INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ($1, $2)`,
 		userID, providerRef,
 	); err != nil {
-		t.Fatalf("link %s to user %d: %v", providerRef, userID, err)
+		t.Fatalf("link %s to user %s: %v", providerRef, userID, err)
 	}
 }
 

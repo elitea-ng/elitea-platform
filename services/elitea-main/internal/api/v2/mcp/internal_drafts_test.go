@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	predictapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -53,7 +54,7 @@ func TestInternalDraftProtocolUsesSharedHandlerAndAuthorizedIdentity(t *testing.
 		t.Run(string(tc.operation), func(t *testing.T) {
 			completer := &draftCompleter{content: tc.answer}
 			permission := internalDraftTool(tc.operation).permission
-			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
+			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 			router := draftRouter(t, tc.operation, draftsapi.NewHandler(completer), permissions)
 			wire := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_` + string(tc.operation) + `","arguments":{"user_description":"Refine this", "author_id":999,"llm_settings":{"model_name":"test-model","model_project_id":999,"max_tokens":4096,"temperature":0}` + tc.extra + `}}}`
 			result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", wire))
@@ -91,7 +92,7 @@ func TestInternalDraftProtocolRefusesUnauthorizedAndUnsafeRequests(t *testing.T)
 		} {
 			t.Run(string(op)+"/"+tc.name, func(t *testing.T) {
 				completer := &draftCompleter{content: tc.answer, err: tc.err}
-				permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41}}
+				permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41)}}
 				if tc.allowed {
 					permissions.resolution.Permissions = []string{internalDraftTool(op).permission}
 				}
@@ -111,7 +112,7 @@ func TestInternalDraftProtocolRefusesUnauthorizedAndUnsafeRequests(t *testing.T)
 func TestInternalDraftMissingGatewayIsToolError(t *testing.T) {
 	for _, draft := range []*draftsapi.Handler{nil, draftsapi.NewHandler(nil)} {
 		permission := internalDraftTool(internalDraftSkill).permission
-		permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
+		permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 		router := draftRouter(t, internalDraftSkill, draft, permissions)
 		result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":{"user_description":"Generate"}}}`))
 		if result["isError"] != true {
@@ -127,7 +128,7 @@ func (draftTokenPermissions) ResolvePermissions(_ context.Context, user auth.Use
 	if user.TokenID == "" {
 		permissions = append(permissions, "models.applications.skills.details")
 	}
-	return auth.PermissionResolution{UserID: 41, Permissions: permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: permissions}, nil
 }
 
 type draftDeniedReader struct{ calls int }

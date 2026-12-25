@@ -128,13 +128,14 @@ ORDER BY role.name`, userID, mode)
 // endpoints assign from — and adds the two users this file acts on.
 func newModesEnvironment(
 	t *testing.T, resolver auth.PermissionResolver, extra ...admin.Option,
-) (*pgxpool.Pool, chi.Router, int, int) {
+) (*pgxpool.Pool, chi.Router, objectids.UserID, objectids.UserID) {
 	t.Helper()
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 
 	ctx := context.Background()
-	var operatorID, memberID int
+	var memberID objectids.UserID
+	var operatorID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name)
 VALUES ('modes-operator@autotest.local', 'Operator') RETURNING id`).Scan(&operatorID); err != nil {
@@ -177,7 +178,7 @@ func TestModesListingReportsEveryCentralAssignment(t *testing.T) {
 	}
 	// The composite id is what the DELETE takes back apart; a listing that
 	// synthesised it differently would make every removal a 400.
-	want := fmt.Sprintf("%d:administration:admin", operatorID)
+	want := fmt.Sprintf("%s:administration:admin", operatorID)
 	found := false
 	for _, row := range listing.Rows {
 		if row.ID == want {
@@ -283,7 +284,7 @@ func TestModesRemoveActuallyRemoves(t *testing.T) {
 		t.Fatalf("setup POST status = %d, want 200", recorder.Code)
 	}
 
-	target := fmt.Sprintf("/admin/modes/administration?id=%d:administration:editor", memberID)
+	target := fmt.Sprintf("/admin/modes/administration?id=%s:administration:editor", memberID)
 	recorder := adminDo(t, router, http.MethodDelete, target, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -322,7 +323,7 @@ WHERE role.mode = 'default' AND role.name = 'admin'`, memberID); err != nil {
 	}
 
 	recorder := adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/modes/administration?id=%d:default:admin", memberID), nil)
+		fmt.Sprintf("/admin/modes/administration?id=%s:default:admin", memberID), nil)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("DELETE of a default-mode assignment = %d, want 400 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -545,7 +546,7 @@ WHERE role.mode = 'developer' AND role.name = 'super_admin'`, memberID); err != 
 		t.Fatalf("seed developer-mode assignment: %v", err)
 	}
 
-	target := fmt.Sprintf("/admin/modes/administration?id=%d:developer:super_admin", memberID)
+	target := fmt.Sprintf("/admin/modes/administration?id=%s:developer:super_admin", memberID)
 	recorder := adminDo(t, router, http.MethodDelete, target, nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("DELETE developer-mode super_admin status = %d, want 403 (body %s)",

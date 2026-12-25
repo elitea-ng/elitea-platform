@@ -38,9 +38,9 @@ import (
 // reidentifyResolver is the caller of every request.
 const reidentifyResolver = "5"
 
-func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
+func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`, email, name).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ VALUES ('user', $1, 'matter 17', 1) RETURNING id`, userID).Scan(&id); err != nil
 
 // ingestNaming stores one signal whose actor is actor (subject) and whose
 // target is target, and returns its event id.
-func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor, target int64) string {
+func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor objectids.UserID, target objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys(), Now: time.Now})
@@ -236,7 +236,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 	r := reidentifyRouter(t, pool, nil)
 
 	ok := reidentify(t, r, reidentifyCase{signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: hold})
-	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":`+strconv.FormatInt(held, 10)) {
+	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":`+held.String()) {
 		t.Fatalf("the active hold: %d %s", ok.Code, ok.Body.String())
 	}
 	var refusals []string

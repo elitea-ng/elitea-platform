@@ -108,7 +108,7 @@ VALUES ($1, $2, 'administration', 'granted', $3, $4, 'console') RETURNING id`,
 	return id
 }
 
-func (h historyHarness) overrideAt(t *testing.T, writer int64, override bool, at time.Time) int64 {
+func (h historyHarness) overrideAt(t *testing.T, writer objectids.UserID, override bool, at time.Time) int64 {
 	t.Helper()
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
@@ -155,14 +155,14 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 	t.Cleanup(func() { _ = recorder.Close(t.Context()) })
 	actor, project := h.admin, objectids.ProjectIDFromTestNumber(77)
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
+		Timestamp: time.Now().UTC(), UserGUID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
 		HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/project_members/{mode}/{projectID}",
 		CredentialKind: audit.CredentialKindSession, CentralOverride: true,
 		ReasonCode: "recovery", Reason: "OVERRIDE-REASON-TEXT",
 	})
 	// An ordinary administration write is not a central override.
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, EventType: "api", Action: "ordinary.write",
+		Timestamp: time.Now().UTC(), UserGUID: &actor, EventType: "api", Action: "ordinary.write",
 		CredentialKind: audit.CredentialKindSession,
 	})
 	if err := recorder.Flush(t.Context()); err != nil {
@@ -190,7 +190,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 		row := page.Rows[i]
 		if row.ActorUserID == nil || *row.ActorUserID != expect.actor || row.ActorEmail == nil ||
 			row.Source == nil || *row.Source != expect.source {
-			t.Fatalf("row %d = %+v, want actor %d and source %s", i, row, expect.actor, expect.source)
+			t.Fatalf("row %d = %+v, want actor %s and source %s", i, row, expect.actor, expect.source)
 		}
 		if i > 0 && row.OccurredAt.After(page.Rows[i-1].OccurredAt) {
 			t.Fatalf("row %d is newer than the row before it: %v", i, page.Rows)
@@ -339,7 +339,7 @@ VALUES ($1, $2, 'approved', 'other', 'tie', $1, $3, 60) RETURNING id`, h.holder,
 			t.Fatalf("%s = %v total %d, want %v", extra.Encode(), got, page.Total, wantRows)
 		}
 	}
-	filtered(url.Values{"user_id": {strconv.FormatInt(h.holder, 10)}}, want[2], want[3], want[4], want[6])
+	filtered(url.Values{"user_id": {h.holder.String()}}, want[2], want[3], want[4], want[6])
 	filtered(url.Values{"kind": {console.HistoryKindCentralOverride}}, want[0], want[4], want[5])
 	filtered(url.Values{"role": {"tie_role"}}, want[1], want[2])
 	filtered(url.Values{"role": {"tie_role"}, "kind": {console.HistoryKindElevation}})

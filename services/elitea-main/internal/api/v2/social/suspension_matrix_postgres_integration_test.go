@@ -70,7 +70,7 @@ SELECT 66, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 
 		user    objectids.UserID
 		role    int
 	}{
-		{seven, 61, 101}, {seven, 62, 103}, {seven, 63, 103}, {seven, 67, 103}, {eight, 64, 201},
+		{seven, objectids.UserIDFromTestNumber(61), 101}, {seven, objectids.UserIDFromTestNumber(62), 103}, {seven, objectids.UserIDFromTestNumber(63), 103}, {seven, objectids.UserIDFromTestNumber(67), 103}, {eight, objectids.UserIDFromTestNumber(64), 201},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

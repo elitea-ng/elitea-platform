@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -51,7 +52,7 @@ func TestReanchorRoutePassesTheActorAndReason(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if svc.got.ActorUserID != 12 || svc.got.Reason != "restored" || svc.got.AcknowledgedSequence != 9 {
+	if svc.got.ActorUserID != objectids.UserIDFromTestNumber(12) || svc.got.Reason != "restored" || svc.got.AcknowledgedSequence != 9 {
 		t.Fatalf("request %+v", svc.got)
 	}
 	var link Link

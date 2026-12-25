@@ -58,7 +58,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, seeds []seed) []string {
 			category, _, _ := cutType(s.typ)
 			actor := securitysignal.Actor{Type: "system", ID: "elitea-main"}
 			if s.affected {
-				surrogate, err := securitysignal.SurrogateFor(ctx, tx, 4242)
+				surrogate, err := securitysignal.SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(4242))
 				if err != nil {
 					return err
 				}

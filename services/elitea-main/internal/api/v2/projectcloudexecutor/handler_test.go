@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -54,8 +55,8 @@ func serveAs(handler *Handler, user *auth.User, method, id, body string) *httpte
 // before anything is written.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeSwitch{}
-	if got := serve(NewHandler(fake), http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusOK || fake.actor != 41 {
-		t.Fatalf("PUT = %d, actor %d; want 200 and 41", got.Code, fake.actor)
+	if got := serve(NewHandler(fake), http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusOK || fake.actor != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("PUT = %d, actor %s; want 200 and 41", got.Code, fake.actor)
 	}
 	for name, user := range map[string]*auth.User{
 		"anonymous": nil,

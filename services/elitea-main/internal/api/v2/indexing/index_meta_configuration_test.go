@@ -67,7 +67,7 @@ func currentIndexConfigurationRequest(path, body string) *http.Request {
 
 func grantingResolver(permission string) auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{permission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{permission}}, nil
 	})
 }
 
@@ -103,7 +103,7 @@ func TestCurrentIndexConfigurationRouteSavesTheConfiguration(t *testing.T) {
 				t.Fatalf("user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentIndexConfigurationPermission},
 			}, nil
 		}))
@@ -117,7 +117,7 @@ func TestCurrentIndexConfigurationRouteSavesTheConfiguration(t *testing.T) {
 	if response.Code != http.StatusOK || response.Body.String() != "{\"ok\":true}\n" {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}
-	if saver.calls != 1 || saver.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || saver.request.ActorUserID != 11 ||
+	if saver.calls != 1 || saver.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || saver.request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		saver.request.ToolkitID != objectids.ToolkitIDFromTestNumber(9) || saver.request.IndexName != "docs" {
 		t.Fatalf("calls=%d request=%+v", saver.calls, saver.request)
 	}
@@ -166,7 +166,7 @@ func TestCurrentIndexConfigurationRouteAuthorizesBeforeSaving(t *testing.T) {
 			saver := &currentIndexConfigurationStub{}
 			route := newCurrentIndexConfigurationRoute(t, saver, permissionResolverFunc(
 				func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 				}))
 			request := currentIndexConfigurationRequest(
 				"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs/configuration",

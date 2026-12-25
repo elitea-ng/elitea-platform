@@ -53,17 +53,20 @@ import (
 )
 
 const (
-	// The hidden support project (supportTenant, below) is not the default
-	// project of the test catalogue: a project id that is also the default hides
-	// a handler that forgot to read the configured one.
-	// supportCallerID and supportOtherCallerID are two ordinary platform users.
-	// The second one exists to prove the author predicate, which is the only
-	// thing keeping one user's support transcript out of another's history.
-	supportCallerID      = 11
-	supportOtherCallerID = 12
-	// supportAgentID names the application the operator points the assistant
-	// at, and supportAgentVersionID its published version.
+// The hidden support project (supportTenant, below) is not the default
+// project of the test catalogue: a project id that is also the default hides
+// a handler that forgot to read the configured one.
+// supportCallerID and supportOtherCallerID are two ordinary platform users.
+// The second one exists to prove the author predicate, which is the only
+// thing keeping one user's support transcript out of another's history.
+
+// supportAgentID names the application the operator points the assistant
+// at, and supportAgentVersionID its published version.
 )
+
+var supportCallerID = objectids.UserIDFromTestNumber(11)
+
+var supportOtherCallerID = objectids.UserIDFromTestNumber(12)
 
 var (
 	supportTenant         = objectids.ProjectIDFromTestNumber(7)
@@ -509,7 +512,7 @@ func (h *supportHarness) call(
 		reader = bytes.NewReader([]byte(body))
 	}
 	request := httptest.NewRequest(method, path, reader)
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	h.routes.ServeHTTP(recorder, request)
@@ -555,7 +558,7 @@ func (h *supportHarness) uploadAttachment(
 	}
 	request := httptest.NewRequest(http.MethodPost, "/attachments/"+conversationUUID, &buf)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	h.routes.ServeHTTP(recorder, request)
@@ -595,7 +598,7 @@ func (h *supportHarness) downloadAttachmentVia(
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/attachments/"+strings.TrimPrefix(filepath, "/"), nil)
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	routes.ServeHTTP(recorder, request)
@@ -1207,7 +1210,7 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 		t.Fatalf("the system user was not created: %v", err)
 	}
 	if provisioner.ownerID != owner {
-		t.Fatalf("the project was provisioned for owner %d, want the system user %d",
+		t.Fatalf("the project was provisioned for owner %s, want the system user %s",
 			provisioner.ownerID, owner)
 	}
 }
@@ -1313,7 +1316,7 @@ SELECT conversation.id::text FROM conversation, mapping LIMIT 1`,
 
 func hasUserParticipant(participants []conversations.Participant, userID objectids.UserID) bool {
 	for _, participant := range participants {
-		if participant.EntityName == userEntityName && metaInt(participant.EntityMeta, "id") == userID {
+		if participant.EntityName == userEntityName && metaText(participant.EntityMeta, "id") == userID.String() {
 			return true
 		}
 	}
@@ -1419,7 +1422,7 @@ func TestAttachmentUploadRefusesACallerWhoDoesNotOwnTheConversation(t *testing.T
 	}
 	request := httptest.NewRequest(http.MethodPost, "/attachments/"+conversationUUID, &buf)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
-	identity := strconv.FormatInt(supportOtherCallerID, 10)
+	identity := supportOtherCallerID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Other"})
 	recorder := httptest.NewRecorder()
 	harness.routesAs(t, supportOtherCallerID).ServeHTTP(recorder, request)

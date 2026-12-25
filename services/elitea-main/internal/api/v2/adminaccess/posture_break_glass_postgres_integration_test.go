@@ -52,7 +52,7 @@ func breakGlassPosture(t *testing.T, pool *pgxpool.Pool, now time.Time, sources 
 }
 
 // facts answers the facts of one check.
-func (p postureResponse) facts(t *testing.T, id string) (credentials []string, elevations []string, people []int64) {
+func (p postureResponse) facts(t *testing.T, id string) (credentials []string, elevations []string, people []objectids.UserID) {
 	t.Helper()
 	for _, c := range p.Checks {
 		if c.ID != id {
@@ -86,9 +86,9 @@ RETURNING id`, selector, label, level, user, issued, expires).Scan(&id); err != 
 }
 
 // reservedAccount creates the reserved break-glass account.
-func reservedAccount(t *testing.T, pool *pgxpool.Pool) int64 {
+func reservedAccount(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Break-glass account') RETURNING id`,
 		registry.ReservedBreakGlassEmail).Scan(&id); err != nil {
@@ -195,7 +195,7 @@ func TestOnlyAUsableSuperAdminCredentialIsAnEmergencyPath(t *testing.T) {
 	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
 	// The table has no foreign key: a credential outlives an account deleted
 	// by hand, and the sealed sign-in then refuses it.
-	var deleted int64
+	var deleted objectids.UserID
 	if err := pool.QueryRow(t.Context(), `SELECT COALESCE(max(id), 0) + 1000 FROM public.auth_core__user`).Scan(&deleted); err != nil {
 		t.Fatal(err)
 	}
@@ -367,8 +367,8 @@ func TestThePostureWarnsWhenNoReviewerIsIndependent(t *testing.T) {
 	auditor, _ := seedAccount(t, pool, registry.RoleSecurityAuditor)
 	body := breakGlassPosture(t, pool, breakGlassClock, wellKept())
 	expect(t, body, registry.PostureNoIndependentReviewer, "warn", registry.PostureStatePass)
-	if _, _, people := body.facts(t, registry.PostureNoIndependentReviewer); !slices.Equal(people, []int64{auditor}) {
-		t.Fatalf("the independent reviewers are %v, want only %d (not %d)", people, auditor, both)
+	if _, _, people := body.facts(t, registry.PostureNoIndependentReviewer); !slices.Equal(people, []objectids.UserID{auditor}) {
+		t.Fatalf("the independent reviewers are %v, want only %s (not %s)", people, auditor, both)
 	}
 }
 

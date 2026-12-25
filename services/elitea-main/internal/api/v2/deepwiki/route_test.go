@@ -219,7 +219,7 @@ func authConfig() apimw.AuthConfig {
 func resolver(granted ...string) auth.PermissionResolver {
 	return permissionResolverFunc(
 		func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: granted}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: granted}, nil
 		})
 }
 

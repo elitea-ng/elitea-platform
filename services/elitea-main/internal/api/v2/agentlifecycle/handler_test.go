@@ -59,7 +59,7 @@ func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
-	if store.approval.ApproverID != 8 || !store.approval.Governance || store.approval.ChangeID != 5 || store.approval.Note != "ok" {
+	if store.approval.ApproverID != objectids.UserIDFromTestNumber(8) || !store.approval.Governance || store.approval.ChangeID != 5 || store.approval.Note != "ok" {
 		t.Fatalf("approval = %+v", store.approval)
 	}
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
@@ -30,7 +31,8 @@ import (
 //	        in actor_label as the writers do since shared 0336 (ADR-0058
 //	        E11.1b); the readers fall back to user_email for older rows.
 type identityFixture struct {
-	adaID, boID int64
+	adaID objectids.UserID
+	boID  objectids.UserID
 }
 
 func seedIdentityFixture(t *testing.T, pool *pgxpool.Pool) identityFixture {
@@ -109,7 +111,7 @@ func TestAuditTrailSpansShowTheCurrentEmailAndNoneForADeletedAccount(t *testing.
 	}
 	// A deleted person keeps the id, so the page can show "deleted user" and it.
 	if row := byAction["bo action"]; row.UserID == nil || *row.UserID != fixture.boID {
-		t.Errorf("bo's span user_id = %v, want %d", row.UserID, fixture.boID)
+		t.Errorf("bo's span user_id = %v, want %s", row.UserID, fixture.boID)
 	}
 }
 
@@ -122,10 +124,10 @@ func TestAuditTrailTracesShowTheCurrentEmailAndNoneForADeletedAccount(t *testing
 	// The trace names its user, so a deleted person's trace reads "deleted
 	// user" with the id rather than a dash; a label trace names no user.
 	if got := traceByID(t, listing, "t-bo").UserID; got == nil || *got != fixture.boID {
-		t.Errorf("trace t-bo user_id = %v, want %d", got, fixture.boID)
+		t.Errorf("trace t-bo user_id = %v, want %s", got, fixture.boID)
 	}
 	if got := traceByID(t, listing, "t-label").UserID; got != nil {
-		t.Errorf("trace t-label user_id = %d, want none", *got)
+		t.Errorf("trace t-label user_id = %s, want none", *got)
 	}
 	for traceID, want := range map[string]string{
 		"t-ada":   "ada.current@autotest.local",

@@ -79,9 +79,9 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 		streaming    bool
 		meta         string
 	}{
-		{running, 1, false, `{}`}, {running, 2, true, `{}`},
-		{paused, 2, false, `{"authorization_requests": [{}]}`},
-		{done, 2, false, `{}`},
+		{running, objectids.UserIDFromTestNumber(1), false, `{}`}, {running, objectids.UserIDFromTestNumber(2), true, `{}`},
+		{paused, objectids.UserIDFromTestNumber(2), false, `{"authorization_requests": [{}]}`},
+		{done, objectids.UserIDFromTestNumber(2), false, `{}`},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, author_participant_id, is_streaming, meta, created_at)
 			VALUES ($1, $2, $3, $4::jsonb, clock_timestamp() AT TIME ZONE 'UTC')`,

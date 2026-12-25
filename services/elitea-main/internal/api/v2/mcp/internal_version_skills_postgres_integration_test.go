@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ func versionSkillRouter(t *testing.T, pool *pgxpool.Pool, allow bool) chi.Router
 	if err != nil {
 		t.Fatal(err)
 	}
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41)}}
 	if allow {
 		permissions.resolution.Permissions = []string{"models.applications.versions.create"}
 	}
@@ -292,7 +293,7 @@ func TestInternalCreateVersionSkillsStayInTenantAndReleaseConnection(t *testing.
 	}
 	repo := repos.NewApplicationsRepo(single)
 	created, err := repo.CreateVersion(ctx, otherProjectText, appID.String(), applications.Version{
-		Name: "isolated", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
+		Name: "isolated", AuthorID: objectids.UserIDFromTestNumber(41), CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +329,7 @@ func TestInternalCreateVersionSkillCopyCancellationRollsBack(t *testing.T) {
 	deadline, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	created, err := repos.NewApplicationsRepo(pool).CreateVersion(deadline, homeProjectText, appID.String(), applications.Version{
-		Name: "cancelled", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
+		Name: "cancelled", AuthorID: objectids.UserIDFromTestNumber(41), CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
 	})
 	if !errors.Is(err, context.DeadlineExceeded) || created.ID != "" {
 		t.Fatalf("cancelled copy returned a version: id=%q err=%v", created.ID, err)

@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -112,7 +111,7 @@ func TestGetAuthorProvisionsTheMissingPersonalProject(t *testing.T) {
 	} {
 		request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: strconv.FormatInt(userID, 10), Email: "stuck-on-onboarding@autotest.local"}))
+			auth.User{ID: userID.String(), Email: "stuck-on-onboarding@autotest.local"}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {
@@ -167,7 +166,7 @@ func TestGetAuthorProvisionsTheMissingPersonalProject(t *testing.T) {
 		t.Fatalf("the reported project is named %q, want %q", name, want)
 	}
 	if ownerID != userID || !created {
-		t.Fatalf("owner = %d (want %d), create_success = %v (want true)", ownerID, userID, created)
+		t.Fatalf("owner = %s (want %s), create_success = %v (want true)", ownerID, userID, created)
 	}
 }
 
@@ -196,7 +195,7 @@ func TestTwoConcurrentFirstReadsAgreeOnThePersonalProject(t *testing.T) {
 	read := func() string {
 		request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: strconv.FormatInt(userID, 10), Email: "two-boot-requests@autotest.local"}))
+			auth.User{ID: userID.String(), Email: "two-boot-requests@autotest.local"}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {
@@ -251,7 +250,7 @@ func TestTwoConcurrentFirstReadsAgreeOnThePersonalProject(t *testing.T) {
 	if err := pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM centry.project WHERE name = $1`, personalproject.Name(userID),
 	).Scan(&projects); err != nil {
-		t.Fatalf("count the personal projects of user %d: %v", userID, err)
+		t.Fatalf("count the personal projects of user %s: %v", userID, err)
 	}
 	if projects != 1 {
 		t.Fatalf("%d projects are named %s, want 1", projects, personalproject.Name(userID))
@@ -267,7 +266,7 @@ func TestGetAuthorWithoutAnEnsurerStillAnswers(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: strconv.FormatInt(userID, 10), Email: "no-ensurer@autotest.local"}))
+		auth.User{ID: userID.String(), Email: "no-ensurer@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	handler.NewHandler(pool).Routes().ServeHTTP(recorder, request)
 
@@ -293,7 +292,7 @@ func newAuthorEnsurer(t *testing.T, pool *pgxpool.Pool) *personalproject.Ensurer
 	return ensurer
 }
 
-func seedAuthorUser(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
+func seedAuthorUser(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
 	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
@@ -382,7 +381,7 @@ func TestGetAuthorFallsBackToThePollWhenTheWaitExpires(t *testing.T) {
 	read := func() string {
 		request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: strconv.FormatInt(userID, 10), Email: "slow-provisioning@autotest.local"}))
+			auth.User{ID: userID.String(), Email: "slow-provisioning@autotest.local"}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {

@@ -74,7 +74,7 @@ func allowEveryCurrentMutationPermission() auth.PermissionResolver {
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 			handler.CurrentConfigurationCreatePermission,
 			handler.CurrentConfigurationUpdatePermission,
 			handler.CurrentConfigurationDeletePermission,
@@ -120,7 +120,7 @@ func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
 					t.Fatalf("status = %d (want %d), mutator calls = %d, body = %s",
 						response.Code, write.success, mutator.calls, response.Body.String())
 				}
-				if len(access.asked) != 1 || access.asked[0] != (tracingAsk{objectids.ProjectIDFromTestNumber(7), 11}) {
+				if len(access.asked) != 1 || access.asked[0] != (tracingAsk{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)}) {
 					t.Fatalf("tracing access asked %v, want once about project 7 and user 11", access.asked)
 				}
 			})

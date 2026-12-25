@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -17,21 +18,21 @@ func TestInternalSkillDraftReadsSelectedVersionWithoutSaving(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	repo := repos.NewSkillsRepo(pool)
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
-	skill, err := repo.Create(ctx, homeProjectText, skillsapi.Skill{AuthorID: 1, Name: "draft-source", Description: "Stored purpose", Instructions: "Base rules"})
+	skill, err := repo.Create(ctx, homeProjectText, skillsapi.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "draft-source", Description: "Stored purpose", Instructions: "Base rules"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := repo.CreateVersion(ctx, homeProjectText, skill.ID, skillsapi.VersionCreateInput{AuthorID: 1, Name: "reviewed", Instructions: "Selected version rules", Tags: []string{"reviewed"}})
+	selected, err := repo.CreateVersion(ctx, homeProjectText, skill.ID, skillsapi.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "reviewed", Instructions: "Selected version rules", Tags: []string{"reviewed"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := repo.Create(ctx, homeProjectText, skillsapi.Skill{AuthorID: 1, Name: "other-source", Description: "Other purpose", Instructions: "Other rules"})
+	other, err := repo.Create(ctx, homeProjectText, skillsapi.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "other-source", Description: "Other purpose", Instructions: "Other rules"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	completer := &draftCompleter{content: `{"name":"revised-draft","description":"Revised purpose","instructions":"Revised rules"}`}
 	permission := internalDraftTool(internalDraftSkill).permission
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission, "models.applications.skills.details"}}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission, "models.applications.skills.details"}}}
 	router := draftRouter(t, internalDraftSkill, draftsapi.NewHandler(completer, draftsapi.WithSkillVersions(repo), draftsapi.WithPermissions(permissions)), permissions)
 	invoke := func(skillID, versionID string) map[string]any {
 		arguments, _ := json.Marshal(map[string]any{"user_description": "Revise", "skill_id": skillID, "version_id": versionID})

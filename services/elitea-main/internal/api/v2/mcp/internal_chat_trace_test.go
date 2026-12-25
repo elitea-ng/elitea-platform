@@ -104,7 +104,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 	}
 
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41", AuthType: "token"})
-	res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
+	res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatTraceSteps, map[string]any{
 		"conversation_id": guidText(12),
 		"include_details": true,
 	})
@@ -156,7 +156,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 		}
 	}
 	reader.rows = heavyRows
-	res, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
+	res, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatTraceSteps, map[string]any{
 		"conversation_id": guidText(12),
 		"limit":           50,
 		"include_details": true,
@@ -175,7 +175,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 	}
 
 	// UTF-8 multi-byte boundary + invalid kind + deep nesting fail-closed tests.
-	badKindRes, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
+	badKindRes, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatTraceSteps, map[string]any{
 		"conversation_id": guidText(12),
 		"kind":            "unknown_kind",
 	})
@@ -243,7 +243,7 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 			reader := &recordingChatTraceReader{}
 			executor := &handlerInternalChatExecutor{conversations: probe, folders: probe, traces: reader}
 			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
-			res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{"conversation_id": tc.convID})
+			res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatTraceSteps, map[string]any{"conversation_id": tc.convID})
 			if err != nil {
 				t.Fatalf("unexpected err: %v", err)
 			}
@@ -275,7 +275,7 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			probe := &traceVisibilityProbe{statusByConv: map[string]int{guidText(12): http.StatusOK}}
 			reader := &recordingChatTraceReader{rows: []map[string]any{{"id": int64(1), "message_group_id": int64(1), "kind": "tool_call"}}}
-			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: tc.perms}}
+			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: tc.perms}}
 			h := NewHandler(nil, nil, nil, permissions)
 			h.source = staticSource(traceTool)
 			h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe, traces: reader}

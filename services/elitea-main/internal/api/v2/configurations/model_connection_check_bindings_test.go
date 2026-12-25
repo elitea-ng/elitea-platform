@@ -46,7 +46,7 @@ func okGateway(t *testing.T) *gatewayStub {
 
 // savedRow is an llm_model row authored by user 42.
 func savedRow(model string, private bool) storedConfigurationRow {
-	author := 42
+	author := objectids.UserIDFromTestNumber(42)
 	return storedConfigurationRow{
 		id: 11, configType: llmModelConfigurationType, authorID: &author,
 		data: map[string]any{
@@ -73,7 +73,7 @@ func TestLLMModelCheck_CreateResolvesAPrivateReferenceForTheCaller(t *testing.T)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 9 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("AuthorID = %v, want the caller (9): on the create form the caller becomes the author", got)
 	}
 }
@@ -101,7 +101,7 @@ func TestLLMModelCheck_EditResolvesAgainstTheRowAuthor(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 42 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("AuthorID = %v, want the row author (42)", got)
 	}
 }
@@ -115,7 +115,7 @@ func TestLLMModelCheck_EditByTheAuthorMayChangeValues(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 42 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("AuthorID = %v, want 42", got)
 	}
 }

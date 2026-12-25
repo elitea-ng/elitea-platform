@@ -32,7 +32,7 @@ import (
 type fakeRules struct {
 	rule    rules.Rule
 	updates []rules.OverrideInput
-	authors []int64
+	authors []objectids.UserID
 	resets  []string
 	// dryRuns records each dry run; dryRun is its answer.
 	dryRuns []rules.DryRunInput
@@ -260,7 +260,7 @@ func TestARuleChangeIsAudited(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT = %d (%s)", rec.Code, rec.Body)
 	}
-	if len(service.updates) != 1 || service.authors[0] != 7 || *service.updates[0].Threshold != 10 {
+	if len(service.updates) != 1 || service.authors[0] != objectids.UserIDFromTestNumber(7) || *service.updates[0].Threshold != 10 {
 		t.Fatalf("updates %+v authors %v", service.updates, service.authors)
 	}
 	if annotation.Action != "security_signal_rule.updated" || annotation.EntityType != "security_signal_rule" ||

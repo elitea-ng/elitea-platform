@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -27,7 +26,7 @@ func withFormApprovalRefused(refused *bool) stackOption {
 func signedInAs(userID *objectids.UserID, kind *auth.CredentialKind) stackOption {
 	return withAuthenticate(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id := strconv.FormatInt(*userID, 10)
+			id := userID.String()
 			user := auth.User{ID: id, UserID: id, Email: "person@example.test", AuthType: "session", CredentialKind: *kind, BrowserSessionRef: 1}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(), user, auth.AuthenticationSourceSession)))
 		})
@@ -55,7 +54,7 @@ func approve(t *testing.T, s *stack) int {
 // the full permission set). A single sign-on session does, and a Form
 // session does once the rule does not apply.
 func TestAFormSessionDoesNotApproveANativeSignInWhileFormAdministrationIsRefused(t *testing.T) {
-	refused, person, kind := true, int64(0), auth.CredentialKindForm
+	refused, person, kind := true, objectids.UserID{}, auth.CredentialKindForm
 	s := newStack(t, signedInAs(&person, &kind), withFormApprovalRefused(&refused))
 	person = s.seedUser("person@example.test")
 

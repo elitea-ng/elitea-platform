@@ -114,7 +114,7 @@ func TestEightConcurrentFirstSignInsGetEightPersonalProjects(t *testing.T) {
 			var ownerID objectids.UserID
 			var created bool
 			require.NoError(t, rows.Scan(&projectID, &ownerID, &created))
-			require.Equal(t, userID, ownerID, "%s is owned by user %d, not by %s", name, ownerID, email)
+			require.Equal(t, userID, ownerID, "%s is owned by user %s, not by %s", name, ownerID, email)
 			require.True(t, created, "%s was left half-provisioned", name)
 			owned++
 		}
@@ -190,7 +190,7 @@ type neverFinishingEnsurer struct {
 
 func (e *neverFinishingEnsurer) EnsureAsync(userID objectids.UserID) { _ = e.EnsureStarted(userID) }
 
-func (e *neverFinishingEnsurer) EnsureStarted(int64) <-chan struct{} {
+func (e *neverFinishingEnsurer) EnsureStarted(objectids.UserID) <-chan struct{} {
 	e.mu.Lock()
 	e.calls++
 	e.mu.Unlock()
@@ -385,13 +385,13 @@ func newSignInProvisioner(pool *pgxpool.Pool) *projectprovisioning.Provisioner {
 }
 
 // signedInAccounts reads the accounts the burst created, by email.
-func signedInAccounts(t *testing.T, pool *pgxpool.Pool, want int) map[string]int64 {
+func signedInAccounts(t *testing.T, pool *pgxpool.Pool, want int) map[string]objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
 	rows, err := pool.Query(ctx,
 		`SELECT id, email FROM public.auth_core__user WHERE email LIKE 'burst-%@autotest.local' ORDER BY id`)
 	require.NoError(t, err)
-	accounts := map[string]int64{}
+	accounts := map[string]objectids.UserID{}
 	for rows.Next() {
 		var userID objectids.UserID
 		var email string
@@ -409,7 +409,7 @@ func signedInAccounts(t *testing.T, pool *pgxpool.Pool, want int) map[string]int
 // last logins in a burst return before their own attempts run — that is the
 // design. What this asserts is that the work still HAPPENS, which is exactly
 // what the dropped callers never did.
-func awaitPersonalProjects(t *testing.T, pool *pgxpool.Pool, accounts map[string]int64) {
+func awaitPersonalProjects(t *testing.T, pool *pgxpool.Pool, accounts map[string]objectids.UserID) {
 	t.Helper()
 	names := make([]string, 0, len(accounts))
 	for _, userID := range accounts {

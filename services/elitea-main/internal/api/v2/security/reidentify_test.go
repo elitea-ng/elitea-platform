@@ -64,7 +64,7 @@ func newFakeReidentify(outcome string) *fakeReidentify {
 	name, email := "Ada Lovelace", "ada@example.com"
 	res := Resolution{Outcome: outcome}
 	if outcome == OutcomeResolved {
-		res.Person = &Person{UserID: 42, DisplayName: &name, Email: &email}
+		res.Person = &Person{UserID: objectids.UserIDFromTestNumber(42), DisplayName: &name, Email: &email}
 	}
 	return &fakeReidentify{
 		signal:     SignalSubjects{ID: 9, EventID: reidentifySignal, ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), Actor: reidentifySurrogate, Author: reidentifySurrogate},
@@ -121,7 +121,7 @@ func TestReidentifyAuditsBeforeItAnswers(t *testing.T) {
 		t.Fatalf("order %v, records %+v", store.order, store.records)
 	}
 	got := store.records[0]
-	if got.ResolverID != 5 || got.Signal.ID != 9 || got.Role != RoleAuthor || got.ReasonCode != "incident_investigation" ||
+	if got.ResolverID != objectids.UserIDFromTestNumber(5) || got.Signal.ID != 9 || got.Role != RoleAuthor || got.ReasonCode != "incident_investigation" ||
 		got.HoldID != 0 || got.Outcome != OutcomeResolved {
 		t.Fatalf("audit record %+v", got)
 	}
@@ -129,7 +129,7 @@ func TestReidentifyAuditsBeforeItAnswers(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil {
 		t.Fatal(err)
 	}
-	if answer.Outcome != OutcomeResolved || answer.Person == nil || answer.Person.UserID != 42 || answer.SignalID != reidentifySignal {
+	if answer.Outcome != OutcomeResolved || answer.Person == nil || answer.Person.UserID != objectids.UserIDFromTestNumber(42) || answer.SignalID != reidentifySignal {
 		t.Fatalf("answer %+v", answer)
 	}
 }
@@ -261,7 +261,7 @@ func TestReidentifyActionName(t *testing.T) {
 	if ActionReidentifyResolve != "security.signals.reidentify.resolve" {
 		t.Fatalf("the action name moved: %s", ActionReidentifyResolve)
 	}
-	if refused := ReidentificationEvent(Reidentification{Outcome: OutcomeRefused, ReasonCode: "other", Role: RoleActor, ResolverID: 1}); refused.Effect != securityaudit.EffectDeny {
+	if refused := ReidentificationEvent(Reidentification{Outcome: OutcomeRefused, ReasonCode: "other", Role: RoleActor, ResolverID: objectids.UserIDFromTestNumber(1)}); refused.Effect != securityaudit.EffectDeny {
 		t.Fatalf("a refused attempt is %s, want deny", refused.Effect)
 	}
 }

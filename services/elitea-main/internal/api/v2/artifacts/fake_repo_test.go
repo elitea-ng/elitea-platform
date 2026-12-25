@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -462,8 +463,8 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rows := []repos.BucketPermissionRow{}
-	userIDs := []int64{}
-	byUser := map[int64]map[string][]string{}
+	userIDs := []objectids.UserID{}
+	byUser := map[objectids.UserID]map[string][]string{}
 	for key, buckets := range r.exceptions {
 		if key.projectID != projectID || len(buckets) == 0 {
 			continue
@@ -471,7 +472,7 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 		byUser[key.userID] = buckets
 		userIDs = append(userIDs, key.userID)
 	}
-	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i] < userIDs[j] })
+	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i].Compare(userIDs[j]) < 0 })
 	for _, userID := range userIDs {
 		copied := map[string][]string{}
 		for bucket, permissions := range byUser[userID] {
@@ -479,8 +480,8 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 		}
 		rows = append(rows, repos.BucketPermissionRow{
 			UserID:            userID,
-			Name:              fmt.Sprintf("user %d", userID),
-			Email:             fmt.Sprintf("user%d@example.com", userID),
+			Name:              fmt.Sprintf("user %s", userID),
+			Email:             fmt.Sprintf("user%s@example.com", userID),
 			BucketPermissions: copied,
 		})
 	}

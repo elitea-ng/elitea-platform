@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"github.com/go-chi/chi/v5"
 
@@ -58,7 +59,9 @@ func (f *consentFlow) Callback(ctx context.Context, r provideroauth.CallbackRequ
 	}, nil
 }
 
-func (f *consentFlow) RecordRefusal(context.Context, int64, string, string) error { return nil }
+func (f *consentFlow) RecordRefusal(context.Context, objectids.UserID, string, string) error {
+	return nil
+}
 
 // consentUse grants models.credentials.governed.use to whoever asks.
 type consentUse struct{}

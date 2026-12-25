@@ -3,9 +3,10 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
@@ -16,7 +17,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandler(pool))
 	ctx := context.Background()
 
-	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateToolkit, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalCreateToolkit, map[string]any{
 		"type":        "custom",
 		"name":        "durable_tools",
 		"description": "Internal MCP toolkit fixture.",
@@ -44,7 +45,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("stored author = %d, want 73", storedAuthor)
 	}
 
-	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolkit, map[string]any{
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateToolkit, map[string]any{
 		"toolkit_id": toolkitID,
 		"name":       "durable_tools_renamed",
 	})
@@ -60,7 +61,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("stored name = %q", storedName)
 	}
 
-	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
+	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
 		"entity_id":         applicationID.String(),
 		"entity_version_id": applicationVersionID.String(),
@@ -80,7 +81,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("new relation selection = %s, want database default without an invented selection", selectedBefore)
 	}
 
-	selectedEmpty, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
+	selectedEmpty, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
 		"entity_id":         applicationID.String(),
 		"entity_version_id": applicationVersionID.String(),
@@ -101,7 +102,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("replaced relation selection = %s, want []", selectedAfter)
 	}
 
-	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
+	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
 		"entity_id":         applicationID.String(),
 		"entity_version_id": applicationVersionID.String(),
@@ -121,7 +122,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("detached toolkit relation count = %d", remaining)
 	}
 
-	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListToolkits, map[string]any{
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalListToolkits, map[string]any{
 		"limit": json.Number("100"), "offset": json.Number("0"),
 	})
 	if err != nil || listed.status != http.StatusOK {

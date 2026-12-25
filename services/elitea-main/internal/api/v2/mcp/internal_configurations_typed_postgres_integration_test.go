@@ -3,11 +3,12 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -68,7 +69,7 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 		configapi.NewCurrentConfigurationToolHandler(types, models, writer, objectids.ProjectIDFromTestNumber(1)))
 	call := func(operation internalConfigurationOperation, args map[string]any) []byte {
 		t.Helper()
-		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, operation, args)
+		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(73), operation, args)
 		if err != nil || result.status != http.StatusOK {
 			t.Fatalf("operation %s: status=%d error=%v body=%s", operation, result.status, err, result.body)
 		}
@@ -96,7 +97,7 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	}
 	// Project provisioning owns vault creation. Model-default writes cannot replace an absent or damaged vault.
 	selection := map[string]any{"name": "shared-model", "target_project_id": dbtest.DefaultProject.String()}
-	absent, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, internalSetDefaultConfigurationModel, selection)
+	absent, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(73), internalSetDefaultConfigurationModel, selection)
 	if err != nil || absent.status != http.StatusBadRequest {
 		t.Fatalf("absent vault: status=%d error=%v", absent.status, err)
 	}

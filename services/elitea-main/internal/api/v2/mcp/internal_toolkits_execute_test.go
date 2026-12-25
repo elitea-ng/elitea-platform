@@ -3,9 +3,10 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
@@ -117,7 +118,7 @@ func TestInternalToolkitListUsesOnlyBoundedMainPagination(t *testing.T) {
 		listTotal: 1,
 	}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListToolkits, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListToolkits, map[string]any{
 		"limit": json.Number("25"), "offset": json.Number("50"),
 	})
 	if err != nil {
@@ -135,7 +136,7 @@ func TestInternalToolkitCreateUsesActorAndDropsControlArguments(t *testing.T) {
 		"id": "17", "type": "openapi", "name": "orders",
 	}}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateToolkit, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalCreateToolkit, map[string]any{
 		"project_id": guidText(9),
 		"type":       "openapi",
 		"name":       "orders",
@@ -166,7 +167,7 @@ func TestInternalToolkitUpdateIsPartialAndCannotReplaceThePathID(t *testing.T) {
 		"id": "17", "type": "openapi", "name": "renamed",
 	}}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateToolkit, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateToolkit, map[string]any{
 		"toolkit_id": guidText(17),
 		"name":       "renamed",
 		"id":         json.Number("999"),
@@ -231,7 +232,7 @@ func TestInternalToolkitInputValidationStopsBeforeMutation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &fakeInternalToolkitRepo{}
 			executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			if err != nil {
 				t.Fatalf("validate input: %v", err)
 			}

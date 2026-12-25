@@ -81,7 +81,7 @@ type summaryDay struct {
 func readSummary(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, from, to time.Time) (int, []summaryDay, map[string]any) {
 	t.Helper()
 	router := userActivitySummaryRouter(eliteacore.NewHandler(pool))
-	target := fmt.Sprintf("%s?user_id=%d&date_from=%s&date_to=%s", userActivitySummaryPath, user,
+	target := fmt.Sprintf("%s?user_id=%s&date_from=%s&date_to=%s", userActivitySummaryPath, user,
 		from.Format(time.RFC3339), to.Format(time.RFC3339))
 	recorder := auditGet(t, router, target)
 	var raw map[string]any
@@ -95,8 +95,8 @@ func readSummary(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, from, 
 
 func TestUserActivitySummaryCountsOnePersonsCallsPerDayAcrossProjects(t *testing.T) {
 	pool := newSummaryPool(t)
-	const ana, bo, cy, gone = 12, 13, 14, 99
-	for id, email := range map[int64]string{ana: "ana.lopez@example.com", bo: "bo@example.com", cy: "cy@example.com"} {
+	ana, bo, cy, gone := objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13), objectids.UserIDFromTestNumber(14), objectids.UserIDFromTestNumber(99)
+	for id, email := range map[objectids.UserID]string{ana: "ana.lopez@example.com", bo: "bo@example.com", cy: "cy@example.com"} {
 		summaryExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, '')
 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, id, email)
 	}

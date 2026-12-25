@@ -108,7 +108,7 @@ func TestAPendingReviewerKeepsTheReviewThroughARoleRemoval(t *testing.T) {
 	}
 	if err := pgx.BeginFunc(context.Background(), env.pool, func(tx pgx.Tx) error {
 		_, err := adminaccess.ReviewElevation(context.Background(), tx, appender, adminaccess.ElevationReview{
-			ID: id, ReviewerUserID: int64(target), Outcome: adminaccess.ReviewOutcomeJustified, At: time.Now(),
+			ID: id, ReviewerUserID: target, Outcome: adminaccess.ReviewOutcomeJustified, At: time.Now(),
 		})
 		return err
 	}); err != nil {
@@ -120,7 +120,7 @@ func TestAPendingReviewerKeepsTheReviewThroughARoleRemoval(t *testing.T) {
 func TestSuspendingOrDeletingAPendingReviewerNeedsTheSuperAdmin(t *testing.T) {
 	env, id := pendingReviewEnvironment(t)
 	target := env.ids[escalationPlainTarget]
-	suspend := fmt.Sprintf("/u/admin/user_suspend/administration/%d", target)
+	suspend := fmt.Sprintf("/u/admin/user_suspend/administration/%s", target)
 
 	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPut, suspend, map[string]any{"suspended": true}),
 		adminaccess.CodeElevationPendingReviewer)

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -26,7 +27,7 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: extProject(42), UserID: 9, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: extProject(42), UserID: objectids.UserIDFromTestNumber(9), TokenID: objectids.TokenIDFromTestNumber(11),
 	})
 	if err != nil {
 		t.Fatal(err)

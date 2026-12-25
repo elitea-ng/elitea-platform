@@ -103,7 +103,7 @@ func (p *fakePermissions) ResolvePermissions(
 
 // allowRuns is the resolver a member who may start a chat turn gets.
 func allowRuns() *fakePermissions {
-	return &fakePermissions{granted: []string{runPermission}, userID: 7}
+	return &fakePermissions{granted: []string{runPermission}, userID: objectids.UserIDFromTestNumber(7)}
 }
 
 // newRunnableRouter builds a handler with a catalog, a start use case and a
@@ -293,7 +293,7 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	request := executor.request
-	if executor.calls != 1 || request.ProjectID != objectids.ProjectIDFromTestNumber(17) || request.ActorID != 7 ||
+	if executor.calls != 1 || request.ProjectID != objectids.ProjectIDFromTestNumber(17) || request.ActorID != objectids.UserIDFromTestNumber(7) ||
 		request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || request.ToolName != "get_issue" ||
 		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != guidText(17) ||
 		request.Identity.ResourceProjectID != guidText(17) || request.Identity.ProjectionProjectID != guidText(17) ||
@@ -402,7 +402,7 @@ func TestCallOfAToolkitToolReportsClientCancellationWithoutClaimingTimeout(t *te
 func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testing.T) {
 	executor := &recordingToolkitExecute{}
 	handler := NewHandler(
-		nil, nil, nil, &fakePermissions{userID: 7}, WithToolkitExecuteRead(executor),
+		nil, nil, nil, &fakePermissions{userID: objectids.UserIDFromTestNumber(7)}, WithToolkitExecuteRead(executor),
 	)
 	handler.source = staticSource(Tool{
 		Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue",
@@ -467,7 +467,7 @@ func callMyAgent(t *testing.T, router chi.Router) map[string]any {
 // even though membership is all the route itself requires.
 func TestCallOfAnAgentWithoutTheChatPermissionRefuses(t *testing.T) {
 	start := &recordingStart{}
-	permissions := &fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: 7}
+	permissions := &fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: objectids.UserIDFromTestNumber(7)}
 	result := callMyAgent(t, routerWithPermissions(t, start, permissions))
 
 	if result["isError"] != true {
@@ -527,7 +527,7 @@ func TestCallOfAnAgentWhenThePermissionLookupFailsRefuses(t *testing.T) {
 // held to.
 func TestCallOfAnAgentWithNoResolvedUserRefuses(t *testing.T) {
 	start := &recordingStart{}
-	permissions := &fakePermissions{granted: []string{runPermission}, userID: 0}
+	permissions := &fakePermissions{granted: []string{runPermission}, userID: objectids.UserID{}}
 	result := callMyAgent(t, routerWithPermissions(t, start, permissions))
 
 	if result["isError"] != true {
@@ -542,7 +542,7 @@ func TestCallOfAnAgentWithNoResolvedUserRefuses(t *testing.T) {
 // list — the permission gate is on execution only, which is why it lives in
 // callTool and not on the route.
 func TestToolsListIsNotGatedByTheRunPermission(t *testing.T) {
-	permissions := &fakePermissions{granted: nil, userID: 7}
+	permissions := &fakePermissions{granted: nil, userID: objectids.UserIDFromTestNumber(7)}
 	router := routerWithPermissions(t, &recordingStart{}, permissions)
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
@@ -681,7 +681,7 @@ func TestRunConversationNameIsBounded(t *testing.T) {
 func TestPrepareRunConversationWithoutAPoolRefuses(t *testing.T) {
 	handler := NewHandler(nil, nil, &recordingStart{}, allowRuns())
 	if _, _, err := handler.prepareRunConversation(
-		context.Background(), `"p_00000000000000000000000000000001"`, objectids.ProjectIDFromTestNumber(1), 7, agentTool("my_agent", 1, 2),
+		context.Background(), `"p_00000000000000000000000000000001"`, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), agentTool("my_agent", 1, 2),
 	); !errors.Is(err, errNoPool) {
 		t.Fatalf("err = %v, want errNoPool", err)
 	}

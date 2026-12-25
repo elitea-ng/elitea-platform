@@ -12,11 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,7 +30,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the author cannot be attached", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{addErr: errors.New("write refused")}
-		if _, err := handler.ensureTurnParticipants(context.Background(), settings, objectids.ConversationIDFromTestNumber(1), 11); err == nil {
+		if _, err := handler.ensureTurnParticipants(context.Background(), settings, objectids.ConversationIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)); err == nil {
 			t.Fatal("a failed author attach was survived")
 		}
 	})
@@ -37,7 +38,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the participants read fails", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{listErr: errors.New("read failed")}
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err == nil {
+		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err == nil {
 			t.Fatal("a failed read reported success")
 		}
 	})

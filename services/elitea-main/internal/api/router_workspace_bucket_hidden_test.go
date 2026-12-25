@@ -149,7 +149,7 @@ func (hiddenSuffixedBucketRepo) IsWorkspaceBucket(_ context.Context, _ objectids
 	return name == suffixedWorkspaceBucket, nil
 }
 
-func (hiddenSuffixedBucketRepo) BucketGate(_ context.Context, _ objectids.ProjectID, _ int64, name string) (repos.BucketGate, error) {
+func (hiddenSuffixedBucketRepo) BucketGate(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, name string) (repos.BucketGate, error) {
 	return repos.BucketGate{Workspace: name == suffixedWorkspaceBucket}, nil
 }
 

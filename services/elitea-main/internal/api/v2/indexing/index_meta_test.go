@@ -54,7 +54,7 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID:      11,
+			UserID:      objectids.UserIDFromTestNumber(11),
 			Permissions: []string{handler.CurrentIndexMetaListPermission},
 		}, nil
 	})
@@ -67,7 +67,7 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 	route.ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK || reader.calls != 1 ||
-		reader.request != (indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9)}) {
+		reader.request != (indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s", response.Code, reader.calls, reader.request, response.Body.String())
 	}
 	var body []indexmetaapp.Item
@@ -79,7 +79,7 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 func TestCurrentIndexMetaRouteAuthorizesBeforeReading(t *testing.T) {
 	reader := &currentIndexMetaReaderStub{}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
@@ -97,7 +97,7 @@ func TestCurrentIndexMetaRouteAuthorizesBeforeReading(t *testing.T) {
 func TestCurrentIndexMetaRouteMapsCurrentValidationFailures(t *testing.T) {
 	reader := &currentIndexMetaReaderStub{err: indexmetaapp.ErrCurrentIndexMetaTargetMissing}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentIndexMetaListPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentIndexMetaListPermission}}, nil
 	})
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 

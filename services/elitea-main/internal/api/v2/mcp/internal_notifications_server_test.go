@@ -118,7 +118,7 @@ func TestInternalNotificationCallUsesExactPermissionActorAndEndpointProject(t *t
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"rows":[],"total":0}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalNotificationRouter(
 		t, internalNotificationTool(internalListNotifications, permission), executor, permissions,
@@ -126,9 +126,9 @@ func TestInternalNotificationCallUsesExactPermissionActorAndEndpointProject(t *t
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/notifications",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_notification_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) ||
 		executor.operation != internalListNotifications {
-		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
+		t.Fatalf("executor = calls:%d project:%s actor:%s operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
@@ -146,7 +146,7 @@ func TestInternalNotificationCallRefusesForeignProjectBeforeAuthorization(t *tes
 	const permission = "models.notifications.notification.update"
 	executor := &recordingInternalNotificationExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalNotificationRouter(
 		t, internalNotificationTool(internalMarkNotification, permission), executor, permissions,
@@ -162,7 +162,7 @@ func TestInternalNotificationCallRefusesForeignProjectBeforeAuthorization(t *tes
 func TestInternalNotificationUnavailableAndInfrastructureFailuresAreSafe(t *testing.T) {
 	const permission = "models.notifications.notification.details"
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	for _, test := range []struct {
 		name     string

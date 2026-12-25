@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ import (
 func TestBreakGlassEndStopsTheElevatedSession(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	elevation := startTestElevation(t, pool)
-	id := strconv.FormatInt(elevation.UserID, 10)
+	id := elevation.UserID.String()
 	principal := auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: elevation.BrowserSessionRef}
 	resolver := legacyrbac.NewPostgresResolver(pool)

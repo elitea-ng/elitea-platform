@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -55,7 +54,7 @@ WHERE outbox.event -> 'data' -> 'access' ->> 'source' = 'provisional'
   AND outbox.event -> 'data' -> 'access' ->> 'kind' = $1
   AND outbox.event -> 'data' ->> 'resource_id' = $2
   AND outbox.event -> 'data' -> 'access' ->> 'elevation_id' IS NOT NULL
-GROUP BY outbox.seq ORDER BY outbox.seq`, kind, strconv.Itoa(userID))
+GROUP BY outbox.seq ORDER BY outbox.seq`, kind, userID.String())
 	if err != nil {
 		t.Fatalf("read the outbox: %v", err)
 	}
@@ -69,7 +68,7 @@ GROUP BY outbox.seq ORDER BY outbox.seq`, kind, strconv.Itoa(userID))
 func expectProvisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID objectids.UserID, want ...string) {
 	t.Helper()
 	if got := provisionalEvents(t, pool, kind, userID); !slices.Equal(got, want) {
-		t.Fatalf("the provisional %s events of %d = %q, want %q", kind, userID, got, want)
+		t.Fatalf("the provisional %s events of %s = %q, want %q", kind, userID, got, want)
 	}
 }
 

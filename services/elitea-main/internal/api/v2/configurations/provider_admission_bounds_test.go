@@ -42,7 +42,7 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
 	t.Parallel()
 
-	author := 11
+	author := objectids.UserIDFromTestNumber(11)
 	snapshot, ok := configurationAdmissionSnapshot(
 		math.MaxInt32, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
 	)
@@ -53,7 +53,7 @@ func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
 		t.Errorf("snapshot = (id %d, project %v), want (id %d, project 3)",
 			snapshot.ID, snapshot.ProjectID, int32(math.MaxInt32))
 	}
-	if snapshot.AuthorID == nil || *snapshot.AuthorID != 11 {
+	if snapshot.AuthorID == nil || *snapshot.AuthorID != objectids.UserIDFromTestNumber(11) {
 		t.Errorf("author = %v, want 11", snapshot.AuthorID)
 	}
 	if snapshot.Data == nil {
@@ -68,15 +68,15 @@ func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
 func TestConfigurationAdmissionSnapshotDropsAnAuthorTheColumnCannotHold(t *testing.T) {
 	t.Parallel()
 
-	for _, author := range []int{math.MaxInt32 + 1, 0, -1} {
+	for _, author := range []objectids.UserID{objectids.UserIDFromTestNumber(uint64(math.MaxInt32 + 1)), {}, {}} {
 		snapshot, ok := configurationAdmissionSnapshot(
 			7, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
 		)
 		if !ok {
-			t.Fatalf("author %d dropped the whole admission decision", author)
+			t.Fatalf("author %s dropped the whole admission decision", author)
 		}
 		if snapshot.AuthorID != nil {
-			t.Errorf("author %d was carried as %s", author, *snapshot.AuthorID)
+			t.Errorf("author %s was carried as %s", author, *snapshot.AuthorID)
 		}
 	}
 }
