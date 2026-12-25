@@ -277,7 +277,7 @@ jobs:
           NPM_CONFIG_FETCH_RETRIES: "6"
           NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
           NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
-        run: npm ci
+        run: node ../elitea-desktop/scripts/npm-ci.mjs .
 
       - name: The embedded web bundle is a stub (the tests render nothing)
         run: |
@@ -353,7 +353,7 @@ jobs:
           NPM_CONFIG_FETCH_RETRIES: "6"
           NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
           NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
-        run: npm ci
+        run: node ../elitea-desktop/scripts/npm-ci.mjs .
 
       - name: The embedded web bundle is a stub (the tests render nothing)
         run: |
