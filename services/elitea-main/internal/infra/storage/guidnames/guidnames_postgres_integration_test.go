@@ -248,7 +248,7 @@ func open(t *testing.T, pool *pgxpool.Pool, inner storage.ObjectStore, mode Mode
 
 func ref(t *testing.T, project, bucket, key string) storage.ObjectRef {
 	t.Helper()
-	r, err := storage.NewObjectRef(project, bucket, key)
+	r, err := storage.NewPreSwitchObjectRef(project, bucket, key)
 	require.NoError(t, err)
 	return r
 }

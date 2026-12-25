@@ -72,11 +72,11 @@ WITH bound AS (
                 LIMIT 1) END AS oldest
       FROM elitea_runtime.audit_export_cursors AS p
       JOIN elitea_runtime.security_signal_heads AS h ON h.partition = p.partition_key
-     WHERE p.stream = 'security_signal' AND p.partition_key <> '' AND p.sink_id::text = ANY($1::text[])
+     WHERE p.stream = 'security_signal' AND p.partition_key <> '' AND p.sink_id = ANY($1::text[]::uuid[])
     UNION ALL
     SELECT p.sink_id, 'security_signal', 0, NULL
       FROM elitea_runtime.audit_export_cursors AS p
-     WHERE p.stream = 'security_signal' AND p.partition_key = '' AND p.sink_id::text = ANY($1::text[])
+     WHERE p.stream = 'security_signal' AND p.partition_key = '' AND p.sink_id = ANY($1::text[]::uuid[])
     UNION ALL
     SELECT p.sink_id, 'admin_audit',
            CASE WHEN o.id IS NULL THEN 0 ELSE greatest(coalesce(h.id, o.id) - o.id + 1, 1) END,
@@ -103,7 +103,7 @@ WITH bound AS (
                   AND (e.export_txid, e.id) > (p.last_txid, p.last_id)
                 ORDER BY e.export_txid, e.id LIMIT 1)) AS x
            ORDER BY x.rank LIMIT 1) AS o ON true
-     WHERE p.stream = 'admin_audit' AND p.partition_key = '' AND p.sink_id::text = ANY($1::text[])
+     WHERE p.stream = 'admin_audit' AND p.partition_key = '' AND p.sink_id = ANY($1::text[]::uuid[])
     UNION ALL
     SELECT p.sink_id, 'run_steps',
            CASE WHEN o.id IS NULL THEN 0 ELSE greatest(coalesce(h.id, o.id) - o.id + 1, 1) END,
@@ -118,7 +118,7 @@ WITH bound AS (
           SELECT s.id, s.recorded_at AS at FROM elitea_runtime.run_steps AS s
            WHERE s.export_txid < b.xmin AND (s.export_txid, s.id) > (p.last_txid, p.last_id)
            ORDER BY s.export_txid, s.id LIMIT 1) AS o ON true
-     WHERE p.stream = 'run_steps' AND p.partition_key = '' AND p.sink_id::text = ANY($1::text[])
+     WHERE p.stream = 'run_steps' AND p.partition_key = '' AND p.sink_id = ANY($1::text[]::uuid[])
 )
 SELECT sink_id::text, stream, sum(backlog)::bigint,
        coalesce(max(greatest(floor(extract(epoch FROM clock_timestamp() - oldest)), 0)), 0)::bigint

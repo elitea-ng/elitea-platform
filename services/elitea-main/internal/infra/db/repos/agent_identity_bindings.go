@@ -473,22 +473,9 @@ func bindingVerb(state agentidentity.BindingState) string {
 func auditUserRef(userID string) string { return userref.RefPrefix + userID }
 
 // agentIdentityIsUUID keeps a malformed path id from reaching the uuid cast, which
-// would be a 22P02 error rather than "not found".
+// would be a 22P02 error rather than "not found". Only the canonical lower-case
+// GUID is an id (objectids.Param); upper case names nothing.
 func agentIdentityIsUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for i, c := range value {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
-				return false
-			}
-		}
-	}
-	return true
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }

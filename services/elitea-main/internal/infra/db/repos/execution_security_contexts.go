@@ -219,6 +219,10 @@ func bindMandateAuthority(ctx context.Context, rows rowFunc, built *securitycont
 		digest                     []byte
 		delegationEpoch            *int64
 	)
+	mandateID, ok := objectids.Param[objectids.ObjectID](authority.MandateID)
+	if !ok {
+		return ErrRunAuthorityNotUsable
+	}
 	err := rows(ctx, `
 SELECT m.subject_user_id, m.revocation_epoch, b.id::text, b.revocation_epoch, b.definition_digest,
        b.application_id, b.application_version_id, coalesce(m.delegation_id::text, ''), d.revocation_epoch
@@ -230,10 +234,10 @@ JOIN elitea_identity.external_agent_identities AS e
 LEFT JOIN elitea_identity.delegations AS d
   ON d.id = m.delegation_id AND d.tenant_project_id = m.tenant_project_id
  AND d.state = 'active' AND d.expires_at > $3
-WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
+WHERE m.id = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
   AND m.not_before <= $3 AND m.expires_at > $3
   AND m.kind IN ('autonomous', 'delegated_background')`,
-		authority.MandateID, facts.tenantProjectID, facts.admittedAt,
+		mandateID, facts.tenantProjectID, facts.admittedAt,
 	).Scan(&subject, &mandateEpoch, &bindingID, &bindingEpoch, &digest, &applicationID, &versionID, &delegationID, &delegationEpoch)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRunAuthorityNotUsable

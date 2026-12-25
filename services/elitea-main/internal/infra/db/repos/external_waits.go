@@ -424,8 +424,8 @@ func decodeExternalConditionPause(interrupts json.RawMessage) (externalCondition
 }
 
 func canonicalUUIDText(value string) bool {
-	parsed, err := uuid.Parse(value)
-	return err == nil && parsed.String() == value
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // armExternalWait runs in the terminal transaction of a run that paused on

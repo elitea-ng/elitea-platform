@@ -62,8 +62,8 @@ func TestCopyAuthorizesTheSourceUnderWorkloadIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := &Backend{client: client, containerName: "c", token: token}
-	src, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg.upload-1")
-	dst, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg")
+	src, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg.upload-1")
+	dst, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg")
 	if _, err := storage.CopyObject(context.Background(), storage.Instrument(backend, "azure"), src, dst); err != nil {
 		t.Fatalf("Copy: %v", err)
 	}
@@ -128,8 +128,8 @@ func TestCopyWithoutATokenFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := &Backend{client: client, containerName: "c", token: failingToken{}}
-	src, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg.upload-1")
-	dst, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg")
+	src, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg.upload-1")
+	dst, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg")
 	if _, err := backend.Copy(context.Background(), src, dst); !errors.Is(err, storage.ErrNotSupported) {
 		t.Fatalf("Copy without a token = %v, want ErrNotSupported (the read-back fallback)", err)
 	}

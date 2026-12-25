@@ -66,7 +66,7 @@ SELECT author.entity_meta ->> 'id'
 // The author of a skill is the author of the skill version the run read. A
 // skill version is named by its GUID only: there is no query for a number.
 const skillAuthorSQL = `
-SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::text`
+SELECT author_id::text FROM %[1]s.skill_versions WHERE id = $1::uuid`
 
 // BuiltinAuthorResolvers are the resolvers of the provenance kinds Main has
 // records for, keyed by provenance kind.
@@ -80,6 +80,11 @@ func BuiltinAuthorResolvers() map[string]AuthorResolver {
 
 func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
 	if projectID.IsZero() || record.UUID == "" {
+		return objectids.UserID{}, false, nil
+	}
+	// A record whose id is no canonical GUID names no row. The queries cast the
+	// value to uuid, which would stop the transaction on a malformed one.
+	if _, ok := objectids.Param[objectids.ObjectID](record.UUID); !ok {
 		return objectids.UserID{}, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())

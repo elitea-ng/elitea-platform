@@ -122,11 +122,15 @@ func (a *ExecutionObserverAuthority) mayReadConversation(
 		return false, fmt.Errorf("load agent execution conversation access: %w", err)
 	}
 	visible, args := access.Predicate(schema, "c", 2, chatauthority.Detail)
+	conversation, ok := objectids.Param[objectids.ConversationID](conversationUUID)
+	if !ok {
+		return false, nil
+	}
 	var allowed bool
 	err = a.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.id::text = $1 AND %s)`,
+		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.id = $1 AND %s)`,
 		schema, visible,
-	), append([]any{conversationUUID}, args...)...).Scan(&allowed)
+	), append([]any{conversation}, args...)...).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("authorize agent execution conversation: %w", err)
 	}

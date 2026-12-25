@@ -34,8 +34,8 @@ func TestCopyIsOneServerSideCopyObject(t *testing.T) {
 	}))
 	defer server.Close()
 	backend := checksumBackend(t, server.URL, "physical")
-	src, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg.upload-1")
-	dst, _ := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg")
+	src, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg.upload-1")
+	dst, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg")
 	info, err := storage.CopyObject(context.Background(), storage.Instrument(backend, "s3"), src, dst)
 	if err != nil {
 		t.Fatalf("Copy: %v", err)
@@ -101,8 +101,8 @@ func TestCopyOfALargeObjectGoesInParts(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			src, _ := storage.NewObjectRef("7", "docs", "film")
-			dst, _ := storage.NewObjectRef("7", "docs", "copy")
+			src, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "docs", "film")
+			dst, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "docs", "copy")
 			info, err := checksumBackend(t, server.URL, "physical").Copy(context.Background(), src, dst)
 			mu.Lock()
 			defer mu.Unlock()
