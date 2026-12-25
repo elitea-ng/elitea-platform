@@ -182,7 +182,7 @@ func TestProjectReferenceResolvesAndAudits(t *testing.T) {
 	if got.SignalEventID != store.signals[41].EventID {
 		t.Fatalf("the answer names signal %q", got.SignalEventID)
 	}
-	if len(store.reads) != 1 || store.reads[0].Central || store.reads[0].SignalID != 41 || store.reads[0].UserID != (objectids.UserIDFromTestNumber(8)) {
+	if len(store.reads) != 1 || store.reads[0].Central || store.reads[0].SignalEventID != "0193a000-0000-7000-8000-000000000041" || store.reads[0].UserID != (objectids.UserIDFromTestNumber(8)) {
 		t.Fatalf("audit %+v", store.reads)
 	}
 	if len(order) != 1 || order[0] != "audit" {

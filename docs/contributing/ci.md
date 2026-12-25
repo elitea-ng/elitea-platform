@@ -259,13 +259,13 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
   and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
   the diff.
-- **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
-  teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
-  `scripts/ci/check-numeric-ids.mjs` on every pull request. Six kinds fail the pull request, and the others print a
-  warning. It fails when the pull request adds:
+- **Numeric ids only shrink.** Every object of the platform is named by a GUID (ADR-0068): projects, chats, agents,
+  users, tokens, messages, runs, releases, configurations and all the others. The step `Numeric ids only shrink` of
+  `No Binaries` runs `scripts/ci/check-numeric-ids.mjs` on every pull request. `OBJECT` in the script holds the words
+  that name an object. The step fails when the pull request adds:
   - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
-    that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
-    id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
+    that the message prints. A new table needs none: give its object a `uuid` id. A number that is not an object (a counter, a
+    row of a journal) has the decision `stays` and says why in `internal`;
   - a jsonb column that is in neither `id_columns.json` (one line for each path that holds an id) nor
     `services/elitea-main/migrations/id_statements.json` (a reason why it holds no id). The Go test
     `TestEveryJSONColumnSaysWhetherItHoldsIDs` fails; read what the code writes into the column first;
@@ -283,19 +283,8 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
     route, a saved file or a payload with `parseObjectId` (a GUID in lower case, or nothing: digit text is dropped) or
     `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and pass an id to a generated API
     function as it is. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
-    variable, so an id in a variable called `id` is not seen; the review has to catch it.
-
-  It warns when the pull request adds an integer-typed id of these objects in a `.proto` file or `v2.yaml`. Do not
-  turn the id into text only to remove the warning: that makes the conversion harder.
-
-  A warning becomes a failure when the typed ids of its kind are on `main`. The story that brings them sets the line
-  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`. `go` (#4464, #4465, #4466) and `rust`
-  (#4468) are set; these are still warnings:
-
-  | Kind | Story |
-  |---|---|
-  | `proto` | #4467 |
-  | `openapi` | #4464 |
+    variable, so an id in a variable called `id` is not seen; the review has to catch it;
+  - an integer-typed id of these objects in a `.proto` file or in `v2.yaml`.
 
   **Closed Go packages (#4464, #4465, #4466).** `CLOSED` in the script lists the Go packages whose ids are typed
   with `libs/go/objectids`. The baseline of such a package is empty: any integer-typed id of these objects in one of
@@ -309,14 +298,11 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   No Go package under `services/elitea-main` (the `cmd` and `internal` directories) holds a plain id any more,
   except the ids listed in `EXCEPTIONS`. A package that only gets its first id of these objects is added to
   `CLOSED` in the pull request that adds it, and a pull request that renames or removes a closed package changes
-  the list too. `go` is blocking, so a plain id in another Go area still may not grow (per area,
-  over the changed files). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses.
+  the list too. A plain id in another Go area may not grow either (per area, over the changed files). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses.
 
   The configuration family (`application/configurations`, `application/indexregistry`, `application/indexing`)
   and the packages that implement or call its ports (`infra/db/repos`, `infra/storage`, `api/v2/deepwiki`,
-  `api/adminsurface`) are closed. They hold the project and toolkit ids as types. The id of a configuration stays
-  an `int32`, because configurations do not move to GUIDs (ADR-0068), and its name is not an object name of the
-  check.
+  `api/adminsurface`) are closed. They hold every id as a type.
 
   An id that names an object by the type or kind beside it (the audit row, a folder item, the MCP builder
   changeset) has no single type. It is listed in `EXCEPTIONS` with the file, the name and the reason. A plain id
@@ -326,7 +312,7 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   (`ProjectId`, `ConversationId`, `ApplicationId`, `ApplicationVersionId`, `ToolkitId`, `SkillId`,
   `SkillVersionId`, `AgentTeamId`). The rule is the one for `CLOSED`, over the whole tree of the crate: any
   integer-typed id of these objects fails the pull request, wherever the line is, and test modules and
-  `*_tests.rs` files are not read. `rust` is blocking: a pull request that adds a plain id to a crate that is not
+  `*_tests.rs` files are not read. A pull request that adds a plain id to a crate that is not
   closed yet fails when the sum of that area grows. A crate that still holds plain ids (their number is in the
   wire format or the database) leaves them to shrink by the base-commit rule below, and joins `CLOSED_RUST` in the
   pull request that removes the last one. `node --test scripts/ci/check-numeric-ids.test.mjs` holds the scenarios.

@@ -61,7 +61,7 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 
 func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, error) {
 	detail := map[string]any{}
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		if !k.Shared || !k.InMap || k.Parent != "" {
 			continue
 		}
@@ -154,7 +154,7 @@ func mapProject(ctx context.Context, tx pgx.Tx, plan *Plan, n int64) (map[string
 		return nil, err
 	}
 	detail := map[string]any{}
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		if !k.Shared && !k.InMap && k.Parent == "" && k.KeepSeq {
 			if err := numberRows(ctx, tx, k, schema); err != nil {
 				return nil, fmt.Errorf("number the rows of %s of project %d: %w", k.Table, n, err)

@@ -67,9 +67,8 @@ func (e Entry) Moves() bool { return e.Decision == "moves" }
 // LoadList reads and validates the list.
 func LoadList(raw []byte) ([]Entry, error) {
 	var entries []Entry
-	// The list carries "note" and "unsure" for people, and the markers of epic
-	// #4672 ("waiting_for": the story that will move the kind; "internal": why a
-	// row is not an object); they are not data.
+	// The list carries "note" and "unsure" for people, and the marker
+	// "internal" (why a row is not an object); they are not data.
 	var loose []map[string]any
 	if err := json.Unmarshal(raw, &loose); err != nil {
 		return nil, fmt.Errorf("guidswitch: read the list: %w", err)
@@ -77,7 +76,6 @@ func LoadList(raw []byte) ([]Entry, error) {
 	for _, line := range loose {
 		delete(line, "note")
 		delete(line, "unsure")
-		delete(line, "waiting_for")
 		delete(line, "internal")
 	}
 	cleaned, err := json.Marshal(loose)

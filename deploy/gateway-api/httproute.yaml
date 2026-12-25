@@ -14,7 +14,7 @@
 # browser edge (internal/api/webedge, turned on by ELITEA_WEB_UPSTREAM, which
 # the chart sets to the elitea-web Service): it redirects `/` to `/app/`,
 # relays `/app…` and `/docs…` to elitea-web, keeps the MCP server at
-# `/app/<numeric project id>/mcp[/…]` and its own `/app` file servers, and
+# `/app/<project GUID>/mcp[/…]` and its own `/app` file servers, and
 # refuses `/readyz` and `/startupz` to anything but a loopback probe.
 #
 # This file used to be a rule per root-mounted Go route plus a second route for

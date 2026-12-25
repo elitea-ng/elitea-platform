@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -132,11 +131,6 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	if rec.Outcome == OutcomeRefused || rec.Outcome == OutcomeNotFound {
 		effect = securityaudit.EffectDeny
 	}
-	// An unknown signal has no ledger id: the event names no resource.
-	resource := ""
-	if rec.Signal.ID > 0 {
-		resource = strconv.FormatInt(rec.Signal.ID, 10)
-	}
 	return securityaudit.SecurityEvent{
 		Type:         securityaudit.TypeSubjectReidentified,
 		Action:       ActionReidentifyResolve,
@@ -144,6 +138,7 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 		Reasons:      reasons,
 		PrincipalRef: userref.Ref(rec.ResolverID),
 		ResourceType: "security_signal",
-		ResourceID:   resource,
+		// Empty for an unknown signal: the event names no resource.
+		ResourceID: rec.Signal.EventID,
 	}.InProject(uuid.UUID(rec.Signal.ProjectID))
 }

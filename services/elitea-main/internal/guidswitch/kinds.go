@@ -167,9 +167,6 @@ type KindSpec struct {
 	// that name (a personal access token keeps a text column uuid for its signed
 	// form and has the GUID in guid).
 	GUIDColumn string
-	// Waiting names the story that still has to do the kind. A waiting kind is not
-	// mapped and not accepted by a line that moves.
-	Waiting string
 }
 
 // guidColumnOf is the column that holds the GUID of an object of the kind.
@@ -319,18 +316,6 @@ func lookupKind(name string) (KindSpec, bool) {
 	return KindSpec{}, false
 }
 
-// activeKinds are the kinds that the engine maps and converts: those that wait
-// for no story.
-func activeKinds() []KindSpec {
-	var out []KindSpec
-	for _, k := range kindTable {
-		if k.Waiting == "" {
-			out = append(out, k)
-		}
-	}
-	return out
-}
-
 // kindNamed gives the kind of a name or a clear error.
 func kindNamed(name string) (KindSpec, error) {
 	k, ok := lookupKind(name)
@@ -340,9 +325,6 @@ func kindNamed(name string) (KindSpec, error) {
 	if k.Parent != "" {
 		// The ids of a payload table are found in the map rows of its parent.
 		return kindNamed(k.Parent)
-	}
-	if k.Waiting != "" {
-		return KindSpec{}, fmt.Errorf("the object %q waits for %s: the engine does not convert it yet", name, k.Waiting)
 	}
 	return k, nil
 }
@@ -386,7 +368,7 @@ func (c *Column) isSelfScopedKind() bool {
 // no such kind is active.
 func otherGlobalKindsSQL() string {
 	var names []string
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		if k.Global && !k.SelfScoped {
 			names = append(names, "'"+strings.ReplaceAll(k.Name, "'", "''")+"'")
 		}
@@ -398,7 +380,7 @@ func otherGlobalKindsSQL() string {
 // ownKindOf gives the kind whose primary table this line is, or "". A payload
 // table (it has a Parent) is not the table of a kind of its own.
 func ownKindOf(e Entry) string {
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		if k.Parent != "" || k.Shared != (e.Scope == ScopeShared) {
 			continue
 		}

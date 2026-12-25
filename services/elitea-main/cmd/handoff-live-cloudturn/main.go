@@ -404,7 +404,7 @@ func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project obj
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var conversationID objectids.ConversationID
-	var userID, answeringID int64
+	var userID, answeringID objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.id, author.id, answering.id
 FROM %[1]s.chat_conversations AS conversation

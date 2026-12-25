@@ -7,7 +7,7 @@ Every object in the platform is named by a **GUID**: projects, chats, agents, to
 
 ## Which ids are GUIDs
 
-| Kind | Where you see it |
+| Object | Where you see it |
 | --- | --- |
 | Project | `project_id` in addresses, bodies and answers. `/app/<project GUID>/mcp`. |
 | Chat (conversation) | The chat id in addresses and in the chat link. |
@@ -31,7 +31,6 @@ These values stay numbers, because they are not the id of an object:
 - Counters and positions: the sequence number of an event, the position of an item in a list, a turn, a step, a number of rows, a size.
 - A revision that is shown as a version, for example `version: 3` of a memory.
 - A row in the audit trail and in the audit chain (`AuditSpan.id`, `link_id`, `row_id`). The number is the place of the row in the chain.
-- The link between an agent version and one of its toolkits. The link has a number inside the version. The toolkit in it has a GUID.
 - The digits in a personal token (`elitea_pat_<digits>_<secret>`). They are a part of the secret text, not an id for another call.
 
 A field with no object is `null` or is left out. It is never `0`.
@@ -85,8 +84,8 @@ The upgrade writes the old number of every object that moved to a GUID in the ta
 
 | Column | Meaning |
 | --- | --- |
-| `kind` | `project`, `agent`, `agent_version`, `toolkit`, `chat`, `skill`, `skill_version` or `agent_team` (and a few more for listings and configurations). |
-| `old_project_number` | The number of the project that held the object. For a project it is the project's own number. |
+| `kind` | The kind of the object, for example `project`, `agent`, `agent_version`, `toolkit`, `chat`, `skill`, `skill_version`, `agent_team`, `user`, `participant`, `configuration`, `release`, `listing` or `bucket`. Messages, message items, trace steps and canvas versions are not in the table: there are too many of them, and nothing outside the platform names one. |
+| `old_project_number` | The number of the project that held the object. For a project it is the project's own number. For an object that belongs to the platform and not to one project, such as a user, a role, a release or a listing, it is `0`. |
 | `old_number` | The old number of the object. |
 | `guid` | The GUID. |
 | `old_digest`, `new_digest` | The definition digest before and after, for objects that a release or a binding pins. |
@@ -99,6 +98,13 @@ The primary key is `(kind, old_project_number, old_number)`. The same number in 
 SELECT guid FROM elitea_audit.guid_number_map
  WHERE kind = 'agent' AND old_project_number = 7 AND old_number = 31;
 ```
+
+```sql
+-- the person who was user number 12
+SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 12;
+```
+
+A record that must name who did something keeps a GUID that belongs to nobody when the person was deleted before the upgrade. That GUID is in the table under the kind `deleted_user`.
 
 Rules for the table:
 

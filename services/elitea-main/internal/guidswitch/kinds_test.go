@@ -44,7 +44,7 @@ func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
 		KindSCIMClient, KindSCIMGroupBinding, KindAttestation, KindIdentityProvider, KindNativeAuthorization, KindLegalHold}
 	big := map[string]bool{KindMessageGroup: true, KindMessageItem: true, KindTraceStep: true, KindCanvasVersion: true, KindContextFrame: true, KindCanvasItem: true}
 	var got []string
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		got = append(got, k.Name)
 		require.Equal(t, !big[k.Name], k.InMap, "%s: only the kinds with very many rows are not in the map", k.Name)
 		if !k.InMap && k.Parent == "" {
@@ -61,7 +61,6 @@ func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
 		k, ok := lookupKind(name)
 		require.True(t, ok)
 		require.True(t, k.Global, name)
-		require.Empty(t, k.Waiting, name)
 		_, err := kindNamed(name)
 		require.NoError(t, err, name)
 	}
@@ -128,9 +127,9 @@ func TestKindWhen(t *testing.T) {
 	require.Equal(t, `CASE WHEN "a""b" = 'x''y' THEN 'user' END`, KindWhen(`a"b`, "x'y", KindUser))
 }
 
-func TestTheListIgnoresTheMarkersOfEpic4672(t *testing.T) {
+func TestTheListIgnoresTheMarkerForPeople(t *testing.T) {
 	raw := `[
- {"scope":"shared","table":"public.t","column":"c","type":"integer","object":"user","decision":"stays","on_deleted":"none","waiting_for":"epic #4672, story #4674"},
+ {"scope":"shared","table":"public.t","column":"c","type":"integer","object":"user","decision":"stays","on_deleted":"none","internal":"a counter"},
  {"scope":"shared","table":"public.t","column":"d","type":"bigint","object":"not an object","decision":"stays","on_deleted":"none","internal":"a journal row"}]`
 	entries, err := LoadList([]byte(raw))
 	require.NoError(t, err)
@@ -143,12 +142,8 @@ func TestTheListIgnoresTheMarkersOfEpic4672(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestTheRealListLoadsAndNoWaitingKindMoves(t *testing.T) {
+func TestTheRealListLoads(t *testing.T) {
 	entries, err := LoadList(platformmigrations.IDColumns)
 	require.NoError(t, err)
-	for _, e := range entries {
-		if k, ok := lookupKind(e.Object); ok && k.Waiting != "" {
-			require.Falsef(t, e.Moves(), "%s moves a kind that waits for %s", e.Key(), k.Waiting)
-		}
-	}
+	require.NotEmpty(t, entries)
 }

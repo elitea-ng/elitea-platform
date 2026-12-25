@@ -624,7 +624,7 @@ fn describe(request: &ApprovalRequest) -> Value {
         {
             detail = match (
                 memory.get("content").and_then(Value::as_str),
-                memory.get("id"),
+                memory.get("id").and_then(Value::as_str),
             ) {
                 (Some(text), Some(id)) => format!("memory {id}: {}", clipped(text, 1024)),
                 (Some(text), None) => cut(text, 4096),

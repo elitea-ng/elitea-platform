@@ -95,7 +95,7 @@ type auditSpan struct {
 	IsError    bool                 `json:"is_error"`
 	EntityName *string              `json:"entity_name"`
 	// EntityType is the kind of the entity the row names, EntityID its GUID, or
-	// its number as text for a kind that keeps its number (a user, a proposal).
+	// the number as text on a row from before the upgrade to GUIDs.
 	EntityType   *string `json:"entity_type"`
 	EntityID     *string `json:"entity_id"`
 	ToolName     *string `json:"tool_name"`

@@ -1,15 +1,13 @@
 package api
 
 // ADR-0068, decision 5 and story 16: a number and an unknown GUID get the same
-// answer on every route that takes an id of a project, chat, agent, agent
-// version, toolkit, skill, skill version or agent team.
+// answer on every route that takes the id of an object.
 //
 // The answer is the same in status, content type and body. A number is never a
 // 400 of its own, never a 404 where an unknown GUID reads 403, and never an
 // answer that tells a caller that numbers once worked. The walk is over the
 // whole router, so a route added later is held to the rule without anyone
-// editing this file; a route with a new kind of id parameter is held to it as
-// soon as its name is in guidParams.
+// editing this file: every path parameter whose name ends in an id is probed.
 
 import (
 	"net/http"
@@ -24,20 +22,15 @@ import (
 // unknownGUID is well formed and names nothing.
 const unknownGUID = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
 
-// guidParams are the names a route's path parameter takes when it holds one of
-// the ids that became GUIDs. A user, message, bucket, notification, grant,
-// proposal or listing id keeps its number and is not here. `id` and `entityID`
-// are not here either: what they hold depends on the route, and the routes
-// that take a GUID in them are named in guidByRoute.
-var guidParams = map[string]bool{
-	"projectID": true, "project_id": true, "project": true,
-	"applicationID": true, "application_id": true, "appID": true,
-	"versionID": true, "version_id": true, "appVersionID": true,
-	"conversationID": true, "conversation_id": true, "conversationUUID": true, "conversation_uuid": true,
-	"skillID": true, "skill_id": true,
-	"toolkitID": true, "toolkit_id": true,
-	"team_id": true, "teamID": true,
-	"configID": true, "ruleID": true,
+// textIDs are the path names that end in an id and hold a text of their own form,
+// not the GUID of an object.
+var textIDs = map[string]bool{}
+
+// isIDParam says that a path parameter holds the id of an object: every name that
+// ends in id or uuid, except textIDs.
+func isIDParam(name string) bool {
+	lower := strings.ToLower(name)
+	return (strings.HasSuffix(lower, "id") || name == "project") && !textIDs[name]
 }
 
 // notGUID are spellings that must read as an unknown GUID: an old number, zero,
@@ -71,7 +64,7 @@ func guidRoutesUnderTest(t *testing.T, router chi.Router) []idRoute {
 			if i := strings.IndexByte(name, ':'); i >= 0 {
 				name = name[:i]
 			}
-			if guidParams[name] {
+			if isIDParam(name) {
 				ids = append(ids, name)
 			}
 		}
@@ -94,7 +87,7 @@ func (route idRoute) fill(value string) string {
 		if i := strings.IndexByte(name, ':'); i >= 0 {
 			name = name[:i]
 		}
-		if guidParams[name] {
+		if isIDParam(name) {
 			return value
 		}
 		return "1"

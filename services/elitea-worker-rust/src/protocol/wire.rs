@@ -814,15 +814,13 @@ const fn delegation_policy_rule(field: u32) -> Option<FieldRule> {
     }
 }
 
-/// `WorkerDelegationGrantV1` (ADR-0044 amendment 1, #2166): the caller 1,
-/// callee 2 and grant id 4 (varints), the edge kind 3, the digest 5 and the
-/// grant set 6 (length-delimited). 7 to 10 are reserved.
+/// `WorkerDelegationGrantV1` (ADR-0044 amendment 1, #2166): the edge
+/// kind 3, the digest 5, the grant set 6, and the GUID texts of the caller 11,
+/// the callee 12 and the grant 13. The old numbers 1, 2 and 4, and 7 to 10, are
+/// reserved.
 const fn delegation_grant_rule(field: u32) -> Option<FieldRule> {
     match field {
-        4 => Some(varint()),
-        // The caller 11 and callee 12 are GUID text (the old numbers 1 and 2
-        // are reserved).
-        3 | 5 | 6 | 11 | 12 => Some(length()),
+        3 | 5 | 6 | 11 | 12 | 13 => Some(length()),
         _ => None,
     }
 }
