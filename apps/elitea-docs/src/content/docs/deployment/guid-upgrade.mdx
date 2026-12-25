@@ -235,12 +235,31 @@ There are two cases. The point between them is the first rename of a database.
 
 You can still go back by hand during the keep time. This loses everything written after the swap, so do it only when you accept that. Stop the platform. Rename `<name>` to another name, then `<name>_pre_guid` to `<name>`. Set `ALLOW_CONNECTIONS true` on it. Use the old chart and the old images. Repeat this for the agent-state database and for the DeepWiki and Inventory databases when they have their own. The job does not do this, and its tests do not cover it.
 
+## When the job has stopped for good
+
+When the Job uses up its retries, or ends with exit `3`, `6` or `7`, the platform can stay in maintenance, and `helm upgrade` only prints that a hook failed (`BackoffLimitExceeded`, or a failed `PodFailurePolicy`). Argo CD shows the failed PreSync hook. The job says the rest. It is kept after it failed, so its end is the place to read:
+
+```sh
+kubectl -n <namespace> logs job/elitea-main-upgrade --tail=30
+```
+
+The last lines are a plain note that starts with `THE UPGRADE HAS STOPPED` (or `... WAS STOPPED AND THE PLATFORM IS BACK IN THE OLD STATE`). It says where the run stands, whether the platform is in maintenance, and one command to go on and one to go back:
+
+| Where it stopped | What the platform is | To go on | To go back |
+| --- | --- | --- | --- |
+| Before anything was changed (exit `1` or `3`) | Running as before. | Remove the cause, run the same `helm upgrade` (Argo CD: sync) again. | Nothing to do. |
+| Inside the window, returned (exit `6`) | Back in the old state. | Remove the cause and upgrade again. | Done. |
+| Inside the window, no instance holds it (the job was killed) | In maintenance, writers stopped. The watchdog CronJob returns it within about 15 minutes. | Run the same `helm upgrade` again. | `helm rollback <release> -n <namespace>` runs the return first. Argo CD runs it after a failed sync. |
+| After the swap (exit `7`) | In maintenance, on the converted database. | Run the same `helm upgrade` again; when the open step failed, run the open step (below). | None by name. Do not roll back. |
+
+The same note goes to the termination message of the pod, so `kubectl describe pod` and the pod page of Argo CD show it. A job that was killed in its last attempt writes nothing, so the **watchdog** (`elitea-main-upgrade-watchdog`, every five minutes) prints the note again each time it finds a run that nobody holds and whose heartbeat is older than ten minutes: read `kubectl -n <namespace> logs job/<name of its latest Job>`.
+
 ## After the swap
 
 From the first rename the upgrade only goes forward. If the open step fails:
 
 - The platform stays in **maintenance**. The old database is kept as `<name>_pre_guid`. The log names it. The exit code is `7`.
-- Fix the cause the log names, then run the **open step** again. It can be repeated. A repeated `helm upgrade`, Argo CD sync or `compose up -d` does not do it: its first step reads the record, sees that the open step failed, and ends with exit `7` again. On compose run `podman compose -f deploy/docker-compose.standalone-full.yml run --rm elitea-upgrade-open`. On Kubernetes create a Job from the kept Job `elitea-main-upgrade-open`: same pod template, new name, no `controller-uid` labels.
+- Fix the cause the log names, then run the **open step** again. It can be repeated. A repeated `helm upgrade`, Argo CD sync or `compose up -d` does not do it: its first step reads the record, sees that the open step failed, and ends with exit `7` again. On compose run `podman compose -f deploy/docker-compose.standalone-full.yml run --rm elitea-upgrade-open`. On Kubernetes start the open step with the CronJob that the chart renders for this (it is suspended and never runs by itself): `kubectl -n <namespace> create job upgrade-open-by-hand --from=$(kubectl -n <namespace> get cronjob -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=upgrade-open-by-hand -o name)`. The note at the end of the log prints this line with your namespace and release.
 - **Do not roll back.** `helm rollback`, `--atomic`, Argo CD auto-rollback and an old image all put an old server on the converted database. It refuses to start (an unknown migration), which is a safe stop, but the platform is down until the upgrade runs again.
 - A hand restore of `<name>_pre_guid` loses everything written since the swap.
 

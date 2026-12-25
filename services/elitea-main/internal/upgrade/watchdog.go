@@ -48,6 +48,8 @@ func (o *Orchestrator) Watchdog(ctx context.Context) error {
 	if run.Phase.AfterSwap() || run.State == StateHeld {
 		o.d.Log.ErrorContext(ctx, "a run stopped after the swap. There is no way back by name; only a new upgrade (helm upgrade, an Argo CD sync, a new compose up) goes on",
 			"run", run.ID, "phase", string(run.Phase), "heartbeat_age", age.String())
+		// The job that held it may have been killed and said nothing: say it here, every pass.
+		o.say(ctx, *run)
 		return nil
 	}
 	r := o.newRunner(ctx, sess)
@@ -60,6 +62,7 @@ func (o *Orchestrator) Watchdog(ctx context.Context) error {
 	}
 	// The CronJob succeeded when the platform is back.
 	if ExitCode(err) == ExitReturned {
+		o.say(ctx, sess.Run())
 		return nil
 	}
 	return err

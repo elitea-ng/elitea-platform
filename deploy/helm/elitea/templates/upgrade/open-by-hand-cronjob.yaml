@@ -1,0 +1,56 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The open step, ready to be started by a person. It is a CronJob that never runs
+  by itself (suspended, and a schedule that is a date that never comes), made so
+  that one line starts it, with plain Helm and with Argo CD alike:
+
+    kubectl -n <namespace> create job upgrade-open-by-hand \
+      --from=$(kubectl -n <namespace> get cronjob \
+        -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=upgrade-open-by-hand -o name)
+
+  Why it exists. The kept post-upgrade Job `upgrade-open` is a hook object: it is
+  there only when the post hook ran, and `kubectl create job --from` does not take
+  a Job. When the platform stopped after the swap and in maintenance, the
+  operator needs one command that opens it (issue 4694). The note that the
+  upgrade prints at its end names exactly this command.
+
+  The pod is the pod of `upgrade-open` (same arguments, service account and
+  environment), so it is an exempt workload of the upgrade and holds no key
+  material. `open` with nothing to open exits 0 and changes nothing.
+*/ -}}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade-open-by-hand") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade-open-by-hand") | nindent 4 }}
+spec:
+  suspend: true
+  # 31 February never comes: nothing starts it but a person.
+  schedule: "0 0 31 2 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-open-by-hand") | nindent 8 }}
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      podReplacementPolicy: Failed
+      podFailurePolicy:
+        rules:
+          - action: FailJob
+            onExitCodes:
+              containerName: elitea-upgrade
+              operator: In
+              values: [2, 3, 6, 7]
+      template:
+        metadata:
+          labels:
+            {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-open-by-hand") | nindent 12 }}
+        spec:
+          {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list "open") "stored" false) | nindent 10 }}
+{{- end }}

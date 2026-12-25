@@ -353,6 +353,20 @@ check(wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["ar
 check(cl["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"] == ["upgrade", "cleanup"], "cleanup args")
 check(not (wd["spec"]["jobTemplate"]["spec"]["template"]["spec"].get("initContainers")), "the watchdog carries a sidecar: it never touches the store")
 
+# ── the open step for a person (issue 4694) ──────────────────────────────
+# The note that a stopped upgrade prints names `kubectl create job --from=` this
+# CronJob by its instance and component labels, so both must be exactly these.
+bh = by("CronJob", "elitea-main-upgrade-open-by-hand")
+check(bh is not None, "the CronJob that opens the platform by hand is not rendered")
+if bh is not None:
+    check(bh["spec"].get("suspend") is True, "the open-by-hand CronJob is not suspended: it would open the platform by itself")
+    check(bh["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"] == ["upgrade", "open"], "open-by-hand args")
+    check((bh["metadata"].get("labels") or {}).get("app.kubernetes.io/component") == "upgrade-open-by-hand", "open-by-hand component label")
+    check((bh["metadata"].get("labels") or {}).get("app.kubernetes.io/instance") == "elitea", "open-by-hand instance label")
+    check(pod_labels(bh).get("app.kubernetes.io/name") == "elitea-upgrade", "open-by-hand pod name label")
+    got = {e["name"] for c in pod_spec(bh)["containers"] for e in c.get("env", [])} & SECRET_ENV
+    check(not got, f"open-by-hand carries {sorted(got)}")
+
 print("\n".join(bad))
 print(f"  {name}: {count} assertions, {len(bad)} failed")
 sys.exit(1 if bad else 0)
