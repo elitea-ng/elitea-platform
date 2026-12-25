@@ -160,7 +160,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	if row := pinSyncRow(only, public); row == nil {
 		t.Fatalf("user 8's archived list = %+v, want the public row", only.Rows)
 	} else if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Pin user" {
-		t.Fatalf("archived_by = (%d, %q), want (7, \"Pin user\")", id, name)
+		t.Fatalf("archived_by = (%s, %q), want (7, \"Pin user\")", id, name)
 	}
 	if _, err := pool.Exec(context.Background(), `ALTER TABLE public.auth_core__user ADD COLUMN IF NOT EXISTS name text;
 		INSERT INTO public.auth_core__user (id, name) VALUES ('00000000-0000-0000-0000-000000000007', 'Alice'), ('00000000-0000-0000-0000-000000000008', 'Bob'), ('00000000-0000-0000-0000-000000000009', 'Carol')
@@ -181,7 +181,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 			t.Fatalf("user %s's archived=only = %+v, want the public row archived and still pinned", member, only)
 		}
 		if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Alice" {
-			t.Fatalf("user %s reads archived_by (%d, %q), want (7, Alice)", member, id, name)
+			t.Fatalf("user %s reads archived_by (%s, %q), want (7, Alice)", member, id, name)
 		}
 		if at, err := time.Parse(time.RFC3339Nano, row["archived_at"].(string)); err != nil || time.Since(at) > time.Minute {
 			t.Fatalf("archived_at = %v (%v), want a recent RFC 3339 time", row["archived_at"], err)
@@ -351,7 +351,7 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 			t.Fatalf("user %s's delta = %+v, want the public row with is_archived true", caller, page.Rows)
 		}
 		if id, _ := archivedBy(t, r); id != objectids.UserIDFromTestNumber(7) {
-			t.Fatalf("user %s's delta names archiver %d, want 7", caller, id)
+			t.Fatalf("user %s's delta names archiver %s, want 7", caller, id)
 		}
 		if len(page.Tombstones) != 0 {
 			t.Fatalf("an archive wrote tombstones for user %s: %+v", caller, page.Tombstones)
