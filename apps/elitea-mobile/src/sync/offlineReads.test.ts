@@ -243,12 +243,18 @@ describe('offline cold start answers from the saved copy quickly (DEF-R5)', () =
 
   // F4: the short deadline is for showing a saved copy; with none, the read keeps the full deadline.
   it('keeps waiting for the workspace when the store is open but holds no copy of this read', async () => {
+    // The workspace answers only after the store said that it has no copy, so the test does not
+    // depend on which of two timers a busy machine runs first.
+    let answer = (_text: string): void => {};
     const online = (signal: AbortSignal | undefined) =>
       new Promise<string>((resolve, reject) => {
-        setTimeout(() => resolve('answered'), 30);
+        answer = resolve;
         signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
-    const offline = jest.fn(async () => null);
+    const offline = jest.fn(async () => {
+      setTimeout(() => answer('answered'), 0);
+      return null;
+    });
     expect(await readWithFallback(online, offline, { store: openStore, deadlineMs: 5 })).toBe('answered');
     expect(offline).toHaveBeenCalled();
   });
