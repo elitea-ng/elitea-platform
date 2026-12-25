@@ -51,7 +51,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -433,25 +432,8 @@ func (r *plaintextRun) tableExists(ctx context.Context, project objectids.Projec
 	return found, err
 }
 
-// plaintextRowID is the id of a row as text: a number for a configuration
-// (the id of that table stays a number), a GUID for a toolkit. In JSON a
-// configuration id stays a number and a toolkit id is a string.
+// plaintextRowID is the id of a row, a GUID, as text.
 type plaintextRowID string
-
-func (id plaintextRowID) MarshalJSON() ([]byte, error) {
-	if _, err := strconv.ParseInt(string(id), 10, 64); err == nil {
-		return []byte(id), nil
-	}
-	return json.Marshal(string(id))
-}
-
-// plaintextIDType is the PostgreSQL type of the id column of a table.
-func plaintextIDType(table string) string {
-	if table == plaintextTableToolkit {
-		return "uuid"
-	}
-	return "bigint"
-}
 
 // column is the JSON column of each table.
 func plaintextColumn(table string) string {
@@ -571,8 +553,8 @@ func (r *plaintextRun) sealRow(ctx context.Context, project objectids.ProjectID,
 		raw     string
 	)
 	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s WHERE id = $1::%s FOR UPDATE`,
-		column, schema, table, plaintextIDType(table)), string(rowID)).Scan(&rowType, &raw)
+		`SELECT COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s WHERE id = $1::uuid FOR UPDATE`,
+		column, schema, table), string(rowID)).Scan(&rowType, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -591,7 +573,7 @@ func (r *plaintextRun) sealRow(ctx context.Context, project objectids.ProjectID,
 	if err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.%s SET %s = $1::jsonb WHERE id = $2::%s`, schema, table, column, plaintextIDType(table)),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.%s SET %s = $1::jsonb WHERE id = $2::uuid`, schema, table, column),
 		string(encoded), string(rowID)); err != nil {
 		return false, err
 	}
