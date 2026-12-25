@@ -73,16 +73,16 @@ var identityGateRoutes = []identityGateRoute{
 	{http.MethodGet, "/api/v2/admin/scim_clients/administration", "", identitySCIMClientRead, false},
 	{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`,
 		identitySCIMClientEdit, true},
-	{http.MethodPost, "/api/v2/admin/scim_clients/administration/1/rotate", "", identitySCIMClientEdit, true},
-	{http.MethodPost, "/api/v2/admin/scim_clients/administration/1/revoke", "", identitySCIMClientEdit, false},
-	{http.MethodDelete, "/api/v2/admin/scim_clients/administration/1", "", identitySCIMClientEdit, true},
+	{http.MethodPost, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "", identitySCIMClientEdit, true},
+	{http.MethodPost, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", "", identitySCIMClientEdit, false},
+	{http.MethodDelete, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001", "", identitySCIMClientEdit, true},
 	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration", "", identityBindingRead, false},
 	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration/project_roles/00000000-0000-0000-0000-000000000001", "", identityBindingRead, false},
 	{http.MethodPost, "/api/v2/admin/scim_group_bindings/administration",
 		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
-	{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/1",
+	{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/00000000-0000-0000-0000-000000000001",
 		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
-	{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/1", "", identityBindingEdit, false},
+	{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/00000000-0000-0000-0000-000000000001", "", identityBindingEdit, false},
 }
 
 // identityLegacyNames are the names the routes accepted before R0.4c that

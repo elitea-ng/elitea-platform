@@ -230,6 +230,23 @@ func TestAnUnknownUserIsNotFound(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
+// An id that is not a GUID names nobody: the old number of a person, a GUID in
+// capitals and any other text are all 404.
+func TestAUserIDThatIsNoGUIDIsNotFound(t *testing.T) {
+	for _, id := range []string{"42", "0", "-1", "00000000-0000-0000-0000-00000000004A", "not-an-id"} {
+		directory := newRecordingDirectory()
+		for method, body := range map[string]string{
+			http.MethodGet:    "",
+			http.MethodPut:    `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"bob@corp.com"}`,
+			http.MethodPatch:  `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"active","value":false}]}`,
+			http.MethodDelete: "",
+		} {
+			recorder := serve(t, directory, method, "/Users/"+id, body)
+			require.Equal(t, http.StatusNotFound, recorder.Code, "%s /Users/%s", method, id)
+		}
+	}
+}
+
 /* ── create ────────────────────────────────────────────────────────────── */
 
 // A create with no `active` means active. Defaulting to suspended would create

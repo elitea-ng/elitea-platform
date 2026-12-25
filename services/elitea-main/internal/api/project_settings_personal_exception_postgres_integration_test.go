@@ -56,7 +56,7 @@ ON CONFLICT (id) DO NOTHING`, []any{settingsCaller, settingsOther}},
 		{`INSERT INTO centry.project (id, name, owner_id, create_success)
 VALUES ($1, 'project_user_' || $4::uuid::text, $4::uuid, true),
        ($2, 'project_user_' || $5::uuid::text, $5::uuid, true),
-       ($3, 'project_user_' || $4::uuid::text, $5::uuid, true)
+       ($3, 'settings team', $5::uuid, true)
 ON CONFLICT (id) DO NOTHING`, []any{projectOf(settingsOwnPersonal), projectOf(settingsOtherPersonal), projectOf(settingsSquatted), settingsCaller, settingsOther}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT project_id, 'editor' FROM unnest($1::uuid[]) AS project_id
@@ -117,6 +117,19 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 		if recorder.Code == http.StatusForbidden || recorder.Code == http.StatusUnauthorized {
 			t.Errorf("own personal project: %s %s = %d (%s), want the editor-owner admitted",
 				route.method, route.path, recorder.Code, recorder.Body.String())
+		}
+	}
+	// One personal name is one row, so the caller's own project gives up the
+	// name before the team project takes it.
+	for _, rename := range []struct {
+		project int
+		name    string
+	}{
+		{settingsOwnPersonal, "settings former personal"},
+		{settingsSquatted, "project_user_" + settingsCaller.String()},
+	} {
+		if _, err := pool.Exec(t.Context(), `UPDATE centry.project SET name = $2 WHERE id = $1`, projectOf(rename.project), rename.name); err != nil {
+			t.Fatalf("rename project %d: %v", rename.project, err)
 		}
 	}
 	for name, projectID := range map[string]int{

@@ -100,7 +100,7 @@ func (f *adminMCPFixture) toolRows(recorder *audit.PostgresRecorder) []auditRow 
 	rows, err := f.pool.Query(ctx, `
 SELECT tool, COALESCE(via, ''), COALESCE(mcp_client, ''), COALESCE(credential_kind, ''), http_route, http_method,
        COALESCE(entity_type, ''), COALESCE(entity_name, ''), action, status_code, is_error,
-       COALESCE(acting_roles, ARRAY[]::text[]), trace_id, user_id
+       COALESCE(acting_roles, ARRAY[]::text[]), trace_id, user_guid
 FROM centry.audit_events WHERE tool IS NOT NULL ORDER BY id`)
 	if err != nil {
 		f.t.Fatalf("read the tool rows: %v", err)
