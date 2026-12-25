@@ -11,6 +11,7 @@ import { useListConfigurations } from '@/shared/api/generated/configurations/con
 import type { ConfigurationListResponse } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
+import { shortId } from '@/shared/ui/IdText';
 
 const SQL_PARAMS = { type: ['sql'], limit: 200 };
 
@@ -24,7 +25,7 @@ export function useSqlCredentialOptions(projectId: string, enabled: boolean, cur
       ...(body?.items ?? []).flatMap((row) => (row.id === undefined ? [] : [{ value: row.id, label: row.label || row.elitea_title || row.type }])),
     ];
     if (currentId !== '' && !options.some((option) => option.value === currentId)) {
-      options.push({ value: currentId, label: currentId });
+      options.push({ value: currentId, label: shortId(currentId) });
     }
     return options;
   }, [body, currentId]);

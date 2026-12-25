@@ -13,6 +13,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 
 import type { AgentRegistryRecord, AgentRegistryUpdate, AgentRiskTier } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useUpdateAgentRegistry } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -243,7 +244,7 @@ function CertificationSummary({ record }: { readonly record: AgentRegistryRecord
             variant="bodySmall"
             sx={{ margin: 0 }}
           >
-            {value}
+            <ShortIds text={value} />
           </Typography>
         </Box>
       ))}

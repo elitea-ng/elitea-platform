@@ -1,5 +1,6 @@
 import type { DelegationGrant, DelegationItem, VersionToolRef } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 /**
  * Pure helpers of the attach review (ADR-0044 amendment 1, A1.2 rule 2; epic
@@ -43,7 +44,7 @@ function toolkitLabel(key: string, names: ReadonlyMap<string, string>): string {
   const known = names.get(key);
   if (known !== undefined) return known;
   if (key.startsWith('builtin:')) return key.slice('builtin:'.length);
-  return t('agents.delegation.toolkitFallback', 'Toolkit {{id}}', { id: key.replace(/^toolkit:/, '') });
+  return t('agents.delegation.toolkitFallback', 'Toolkit {{id}}', { id: shortId(key.replace(/^toolkit:/, '')) });
 }
 
 /** Groups the flat item list of a grant by toolkit, so a person reads "Git: push, pull; credential" and not 14 lines. */

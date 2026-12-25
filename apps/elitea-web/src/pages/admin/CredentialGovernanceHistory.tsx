@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import {
   OVERVIEW_PAGE_SIZE,
@@ -77,7 +78,7 @@ function Table<Row extends { readonly id: string }>({
 function wrapped(text: string): ReactNode {
   return (
     <Typography variant="bodyMedium" sx={{ overflowWrap: 'anywhere' }}>
-      {text}
+      <ShortIds text={text} />
     </Typography>
   );
 }
@@ -136,17 +137,20 @@ const DENY_COLUMNS: readonly GridTableColumn<WouldDenyRow>[] = [
     field: 'agent',
     label: t('pages.admin.credentialGovernance.wouldDeny.agent', 'Agent version'),
     width: 'minmax(12rem, 1fr)',
-    render: (row) =>
-      t('pages.admin.credentialGovernance.wouldDeny.where', 'Version {{version}}, project {{project}}{{toolkit}}', {
-        version: row.version,
-        project: row.project,
-        toolkit:
-          row.toolkit === undefined
-            ? ''
-            : t('pages.admin.credentialGovernance.wouldDeny.toolkit', ', toolkit {{toolkit}}', {
-                toolkit: row.toolkit,
-              }),
-      }),
+    render: (row) => (
+      <ShortIds
+        text={t('pages.admin.credentialGovernance.wouldDeny.where', 'Version {{version}}, project {{project}}{{toolkit}}', {
+          version: row.version,
+          project: row.project,
+          toolkit:
+            row.toolkit === undefined
+              ? ''
+              : t('pages.admin.credentialGovernance.wouldDeny.toolkit', ', toolkit {{toolkit}}', {
+                  toolkit: row.toolkit,
+                }),
+        })}
+      />
+    ),
   },
   {
     field: 'reasons',

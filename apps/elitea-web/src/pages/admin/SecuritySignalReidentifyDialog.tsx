@@ -19,6 +19,7 @@ import Typography from '@mui/material/Typography';
 import { parseObjectId } from '@elitea/client-core/ids';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
@@ -62,7 +63,7 @@ function HoldField({ value, onChange }: { readonly value: string; readonly onCha
     >
       {userHolds.map((hold) => (
         <MenuItem key={hold.id} value={String(hold.id)}>
-          {t('pages.admin.securitySignals.reidentify.holdOption', 'Hold {{id}}', { id: hold.id })}
+          <ShortIds text={t('pages.admin.securitySignals.reidentify.holdOption', 'Hold {{id}}', { id: hold.id })} />
         </MenuItem>
       ))}
     </TextField>

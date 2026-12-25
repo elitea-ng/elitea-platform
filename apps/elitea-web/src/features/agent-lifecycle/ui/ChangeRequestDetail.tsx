@@ -9,6 +9,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useChangeRequest } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -41,11 +42,11 @@ export function ChangeRequestDetail({
     <Box sx={stackSx} data-testid="change-request-detail">
       <Divider />
       <Typography variant="labelMedium">
-        {t('features.agentLifecycle.changeRequest.heading', 'Change request #{{id}} · {{kind}} · {{state}}', {
+        <ShortIds text={t('features.agentLifecycle.changeRequest.heading', 'Change request #{{id}} · {{kind}} · {{state}}', {
           id: request.id,
           kind: changeRequestKindLabel(request.kind),
           state: changeRequestStateLabel(request.state),
-        })}
+        })} />
       </Typography>
       <Typography variant="bodySmall" sx={{ whiteSpace: 'pre-wrap' }}>
         {request.summary}
@@ -57,15 +58,15 @@ export function ChangeRequestDetail({
       )}
       <MarketplaceNote request={request} />
       <Typography variant="bodySmall" color="text.secondary">
-        {proposalLine(request)}
+        <ShortIds text={proposalLine(request)} />
       </Typography>
       {request.decided_at !== null && (
         <Typography variant="bodySmall" color="text.secondary" data-testid="change-request-decision">
-          {t('features.agentLifecycle.changeRequest.decided', 'Decided by {{who}} on {{when}}{{reason}}', {
+          <ShortIds text={t('features.agentLifecycle.changeRequest.decided', 'Decided by {{who}} on {{when}}{{reason}}', {
             who: formatUser(request.decided_by),
             when: formatWhen(request.decided_at),
             reason: request.decision_reason === '' ? '' : `: ${request.decision_reason}`,
-          })}
+          })} />
         </Typography>
       )}
       <ChangeRequestGate projectId={projectId} applicationId={applicationId} request={request} />
@@ -107,14 +108,14 @@ function Approvals({ request }: { readonly request: AgentChangeRequest }): React
         <Box component="ul" sx={listSx}>
           {request.approvals.map((approval) => (
             <Typography key={`${approval.approver_id}:${approval.created_at}`} component="li" variant="bodySmall">
-              {t('features.agentLifecycle.changeRequest.approvalLine', '{{who}} on {{when}}{{role}}{{note}}', {
+              <ShortIds text={t('features.agentLifecycle.changeRequest.approvalLine', '{{who}} on {{when}}{{role}}{{note}}', {
                 who: formatUser(approval.approver_id),
                 when: formatWhen(approval.created_at),
                 role: approval.holds_governance_role
                   ? t('features.agentLifecycle.changeRequest.governanceRole', ' (governance role)')
                   : '',
                 note: approval.note === '' ? '' : `: ${approval.note}`,
-              })}
+              })} />
             </Typography>
           ))}
         </Box>

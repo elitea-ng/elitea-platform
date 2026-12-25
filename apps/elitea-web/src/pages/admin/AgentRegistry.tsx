@@ -21,6 +21,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { AgentRegistryRecord } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AdminPager } from './AdminPager';
 import { AGENT_CERTIFICATION_STATES, AGENT_RISK_TIERS, AgentRegistryFiltersBar } from './AgentRegistryFiltersBar';
@@ -144,7 +145,7 @@ export function AdminAgentRegistry(): ReactNode {
 function RegistryRow({ row }: { readonly row: AgentRegistryRecord }): ReactNode {
   return (
     <TableRow data-testid={`agent-registry-row-${row.project_id}-${row.application_id}`}>
-      <TableCell>{row.project_id}</TableCell>
+      <TableCell><ShortIds text={row.project_id} /></TableCell>
       <TableCell>
         {row.application_name}{' '}
         <Typography variant="bodySmall" component="span" color="text.secondary">

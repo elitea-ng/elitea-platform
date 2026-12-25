@@ -18,6 +18,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 import { useAdministrationRoles } from './api/adminRoleOptionsApi';
 import { useAdminUsers } from './api/adminUsersApi';
@@ -59,7 +60,7 @@ function PeoplePicker({ form, disabled, onChange }: PartProps): ReactNode {
   const users = useAdminUsers({ limit: USER_PAGE, offset: 0, search: search === '' ? undefined : search });
   const found: Person[] = (users.data?.rows ?? []).map((row) => ({ id: row.id, name: row.name === '' ? row.email : row.name }));
   const nameOf = (id: string): string =>
-    known.get(id) ?? found.find((person) => person.id === id)?.name ?? t('pages.admin.securityRoutes.userById', 'User {{id}}', { id });
+    known.get(id) ?? found.find((person) => person.id === id)?.name ?? t('pages.admin.securityRoutes.userById', 'User {{id}}', { id: shortId(id) });
   const selected: Person[] = form.userIds.map((id) => ({ id, name: nameOf(id) }));
   return (
     <Autocomplete multiple disableCloseOnSelect disabled={disabled} options={found} value={selected}

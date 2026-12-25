@@ -21,6 +21,7 @@ import Typography from '@mui/material/Typography';
 
 import type { RetentionPolicy } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { OverrideForm, classLabel, errorMessage, parseDays, retentionRequest } from './RetentionOverrideForm';
 import { useAdminDangerousConfirm, type AdminDangerousRequest } from './useAdminDangerousConfirm';
@@ -243,7 +244,7 @@ export function RetentionPolicies({ policies }: { readonly policies: readonly Re
             {overrides.map((policy) => (
               <TableRow key={`${policy.data_class}:${policy.project_id}`}>
                 <TableCell>{classLabel(policy.data_class)}</TableCell>
-                <TableCell>{policy.project_id}</TableCell>
+                <TableCell><ShortIds text={policy.project_id} /></TableCell>
                 <TableCell>
                   {policy.max_age_days ?? t('pages.admin.retention.forever', 'Forever')}
                 </TableCell>

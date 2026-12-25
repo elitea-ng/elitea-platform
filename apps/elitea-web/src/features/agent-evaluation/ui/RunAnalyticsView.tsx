@@ -16,6 +16,7 @@ import type { AnalyticsEvaluationRun, EvalRun } from '@/shared/api/generated/mod
 import { t } from '@/shared/i18n';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { gapOf, gapText } from '../lib/analyticsGap';
 import { isRunOfOtherAgent } from '../lib/runOwner';
@@ -140,7 +141,7 @@ export function RunAnalyticsView({ projectId, applicationId, runId, versions, ta
   return (
     <Box sx={rootSx} data-testid="run-analytics">
       <Typography variant="bodyMedium" sx={textSx} data-testid="run-analytics-header">
-        {runTitle(runLabels(run, { datasets: datasets.data, suites: suites.data, versions }))}
+        <ShortIds text={runTitle(runLabels(run, { datasets: datasets.data, suites: suites.data, versions }))} />
       </Typography>
       <BaseTabs
         value={active}

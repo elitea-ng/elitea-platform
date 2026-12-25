@@ -26,6 +26,7 @@ import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 import { normalizeBasename } from '@/shared/lib/basename';
 import { ToolActionStatus } from '@/shared/lib/chat';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { builderActions, builderEntityOf, builderEntityPath, type BuilderEntity, type BuilderEntityOpener, type BuilderToolAction } from '../../lib/builderResult';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
@@ -126,7 +127,7 @@ function BuilderResultChip({ action, onOpenEntity }: { readonly action: ChipActi
         {verb === '' ? typeLabel(entity) : `${typeLabel(entity)} ${verb}`}
       </Typography>
       <Link href={href} onClick={openHandler(entity, href, onOpenEntity)} variant="bodyMedium" data-testid="builder-result-link">
-        {name}
+        <ShortIds text={name} />
       </Link>
     </Box>
   );

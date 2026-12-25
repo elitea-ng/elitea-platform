@@ -24,6 +24,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 import type { DbActionRule, DbActionRuleName } from '@/shared/api/generated/model';
 import { monoFontFamily } from '@/shared/brand/typeScale';
+import { ShortIds } from '@/shared/ui/IdText';
 
 export interface DbActionRulesTableProps {
   readonly isLoading: boolean;
@@ -79,7 +80,7 @@ function RuleRow({ rule, onEdit, onToggleEnabled }: { rule: DbActionRule } & Pic
           {rule.marker_table || '—'}
         </Typography>
       </TableCell>
-      <TableCell>{rule.configuration_id}</TableCell>
+      <TableCell><ShortIds text={rule.configuration_id} /></TableCell>
       <TableCell>
         <Switch
           checked={rule.enabled}

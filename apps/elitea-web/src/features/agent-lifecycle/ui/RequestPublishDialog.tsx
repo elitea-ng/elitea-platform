@@ -14,6 +14,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useRequestChange } from '../api/governanceApi';
 import { isValidPublishVersionName, type PublishCategory } from '../lib/publishValidation';
@@ -163,7 +164,7 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
       data-testid="request-publish-outcome"
     >
       <Alert severity="success">
-        {t(
+        <ShortIds text={t(
           'features.agentLifecycle.requestPublish.submitted',
           'Change request #{{id}} is {{state}}. It needs {{approvals}} approval(s) before the version is published.',
           {
@@ -171,7 +172,7 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
             state: changeRequestStateLabel(changeRequest.state),
             approvals: changeRequest.required_approvals,
           },
-        )}
+        )} />
       </Alert>
       <Typography
         variant="bodySmall"

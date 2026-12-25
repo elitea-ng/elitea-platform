@@ -61,6 +61,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { BucketPermissionRow } from '../api/bucketAccessApi';
 import type { BucketAccessCandidate } from '../model/useBucketAccess';
@@ -248,7 +249,7 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
               onChange={() => toggleRow(row.userId)}
             />
             <Typography variant="bodyMedium" sx={cellSx}>
-              {row.name === '' ? `#${row.userId}` : row.name}
+              <ShortIds text={row.name === '' ? `#${row.userId}` : row.name} />
             </Typography>
             <Typography variant="bodySmall" color="text.secondary" sx={cellSx}>
               {row.email}

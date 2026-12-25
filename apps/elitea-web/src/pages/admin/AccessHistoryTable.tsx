@@ -16,6 +16,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { historyTime, kindLabel, type AccessHistoryLine, type AccessHistoryRow } from './accessHistoryRows';
 import type { AccessHistoryPerson } from './api/adminAccessHistoryApi';
@@ -48,7 +49,7 @@ function Person({ person, filterPerson, onPick }: PersonProps): ReactNode {
       sx={{ textAlign: 'start' }}
       data-testid={`access-history-person-link-${person.id}`}
     >
-      {person.label}
+      <ShortIds text={person.label} />
     </Link>
   );
 }
@@ -82,7 +83,7 @@ function HistoryRow({ row, onPick }: RowProps): ReactNode {
       <TableCell>{kindLabel(row.kind)}</TableCell>
       <TableCell>
         {row.subject === null ? (
-          (row.subjectText ?? NONE)
+          <ShortIds text={row.subjectText ?? NONE} />
         ) : (
           <Person person={row.subject} filterPerson={row.filterPerson} onPick={onPick} />
         )}

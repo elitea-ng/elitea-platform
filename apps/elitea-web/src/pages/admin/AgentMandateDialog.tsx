@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
@@ -112,7 +113,7 @@ function IdentityFields({ form, onChange }: PartProps): ReactNode {
       >
         {choices.map((row) => (
           <MenuItem key={row.id} value={row.id}>
-            {identityName(row)}
+            <ShortIds text={identityName(row)} />
           </MenuItem>
         ))}
       </TextField>

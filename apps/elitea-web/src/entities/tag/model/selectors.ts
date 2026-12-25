@@ -1,4 +1,5 @@
 import type { Tag } from './types';
+import { shortId } from '@/shared/ui/IdText';
 
 /**
  * A tag that has no row yet: a person typed its name, or a control adds it. The server matches tags by
@@ -62,5 +63,5 @@ export function filterTagsByQuery(tags: readonly Tag[], query: string): Tag[] {
 
 /** Display label — a tag always has a `name`, but guards a blank string with the id. */
 export function tagLabel(tag: Tag): string {
-  return tag.name.trim() !== '' ? tag.name : `#${tag.id}`;
+  return tag.name.trim() !== '' ? tag.name : `#${shortId(tag.id)}`;
 }

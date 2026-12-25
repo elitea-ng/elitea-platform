@@ -12,6 +12,7 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 /** Back button + entity-name heading shared by all three drill-down detail screens. */
 export interface DetailHeaderProps {
@@ -35,7 +36,7 @@ function DetailHeaderImpl({ entityName, onBack }: DetailHeaderProps): ReactNode 
         variant="labelMedium"
         sx={titleSx}
       >
-        {entityName}
+        <ShortIds text={entityName} />
       </Typography>
     </Box>
   );

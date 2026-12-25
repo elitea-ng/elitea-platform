@@ -29,6 +29,7 @@ import Typography from '@mui/material/Typography';
 
 import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -279,7 +280,7 @@ export function RetentionLegalHolds() {
           <TableBody>
             {holds.data.map((hold) => (
               <TableRow key={hold.id} data-testid={`admin-legal-hold-${hold.id}`}>
-                <TableCell>{subject(hold)}</TableCell>
+                <TableCell><ShortIds text={subject(hold)} /></TableCell>
                 <TableCell>{hold.reason}</TableCell>
                 <TableCell>{new Date(hold.created_at).toLocaleString()}</TableCell>
                 <TableCell>

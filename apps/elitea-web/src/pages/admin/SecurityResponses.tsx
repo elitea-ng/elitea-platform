@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { adminWritableWhen } from './adminWriteAccess';
 import {
@@ -118,7 +119,7 @@ export function AdminSecurityResponses(): ReactNode {
       ) : null}
       {end.isError ? (
         <Alert severity="error" data-testid="security-response-end-error">
-          {serverErrorMessage(end.error, t('pages.admin.securityResponses.endError', 'Response {{id}} could not be ended.', { id: ending ?? '' }))}
+          <ShortIds text={serverErrorMessage(end.error, t('pages.admin.securityResponses.endError', 'Response {{id}} could not be ended.', { id: ending ?? '' }))} />
         </Alert>
       ) : null}
       {list.data?.length === 0 ? (

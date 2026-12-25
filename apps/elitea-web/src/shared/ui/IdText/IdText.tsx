@@ -32,6 +32,19 @@ export function shortId(id: string): string {
   return id.length > SHORT_ID_LENGTH ? `${id.slice(0, SHORT_ID_LENGTH)}…` : id;
 }
 
+const GUIDS_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** A text with every id in it shortened: for a label that is a plain string. */
+export function shortenIds(text: string): string {
+  return text.replace(GUIDS_IN_TEXT, shortId);
+}
+
+/** A sentence that names objects by id: the ids are shortened, the whole sentence is the tooltip. */
+export function ShortIds({ text }: { readonly text: string }): ReactNode {
+  const short = shortenIds(text);
+  return short === text ? text : <span title={text}>{short}</span>;
+}
+
 /**
  * An object id in the interface: one line, ellipsis at the end (never a cut
  * character), the full id as the accessible name and the tooltip. With a

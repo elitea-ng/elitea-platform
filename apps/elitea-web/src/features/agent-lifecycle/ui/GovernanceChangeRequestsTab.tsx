@@ -16,6 +16,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useChangeRequests, useRequestChange } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -118,7 +119,7 @@ function ChangeRequestTable({
             <TableCell>{changeRequestStateLabel(row.state)}</TableCell>
             <TableCell>{row.version_name === '' ? '—' : row.version_name}</TableCell>
             <TableCell>
-              {formatUser(row.proposed_by)} · {formatWhen(row.created_at)}
+              <ShortIds text={formatUser(row.proposed_by)} /> · {formatWhen(row.created_at)}
             </TableCell>
             <TableCell>
               {row.approvals.length} / {row.required_approvals}

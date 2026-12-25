@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 import type { ApplicationRelease } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { ChangeList } from '@/shared/ui/ChangeList';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import {
   useApplicationRelease,
@@ -244,12 +245,12 @@ function ReleaseChanges({
       data-testid="release-changes"
     >
       <Typography variant="labelMedium">
-        {previous === null
+        <ShortIds text={previous === null
           ? t('features.agentLifecycle.releases.firstRelease', 'Release #{{id}} is the first release.', { id: releaseId })
           : t('features.agentLifecycle.releases.changesSince', 'Release #{{id}} compared with release #{{previous}}', {
               id: releaseId,
               previous,
-            })}
+            })} />
       </Typography>
       <ChangeList changes={detail.data.changes} />
     </Box>
@@ -284,11 +285,11 @@ function RevisionsTab({
           sx={{ paddingBottom: '0.75rem' }}
         >
           <Typography variant="labelMedium">
-            {t('features.agentLifecycle.releases.revisionHeading', 'Revision {{revision}} · user {{actor}} · {{time}}', {
+            <ShortIds text={t('features.agentLifecycle.releases.revisionHeading', 'Revision {{revision}} · user {{actor}} · {{time}}', {
               revision: revision.revision,
               actor: revision.actor_id ?? '—',
               time: new Date(revision.created_at).toLocaleString(),
-            })}
+            })} />
           </Typography>
           {revision.kind === 'baseline' ? (
             <Typography
