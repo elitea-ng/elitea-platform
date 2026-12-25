@@ -438,6 +438,24 @@ fn is_hex_sha256(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+fn valid_bundle_entry_path(path: &str) -> bool {
+    let segments: Vec<&str> = path.split('/').collect();
+    !(path.is_empty()
+        || path.len() > 256
+        || path == "bundle.json"
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.contains('\\')
+        || path.bytes().any(|b| b.is_ascii_control())
+        || segments.len() > 32
+        || segments.iter().any(|seg| {
+            seg.is_empty()
+                || matches!(*seg, "." | "..")
+                || seg.starts_with('.')
+                || seg.ends_with('.')
+        }))
+}
+
 pub(crate) fn verify_wheels_bundle_dir(
     wheels_dir: &Path,
     expected_manifest_sha: Option<&str>,
@@ -524,21 +542,7 @@ pub(crate) fn verify_wheels_bundle_dir(
     let mut total_bytes = 0_u64;
     let mut prev_path = String::new();
     for entry in &manifest.files {
-        let segments: Vec<&str> = entry.path.split('/').collect();
-        if entry.path.is_empty()
-            || entry.path.len() > 256
-            || entry.path == "bundle.json"
-            || entry.path.starts_with('/')
-            || entry.path.ends_with('/')
-            || entry.path.contains('\\')
-            || entry.path.bytes().any(|b| b.is_ascii_control())
-            || segments.len() > 32
-            || segments.iter().any(|seg| {
-                seg.is_empty()
-                    || matches!(*seg, "." | "..")
-                    || seg.starts_with('.')
-                    || seg.ends_with('.')
-            })
+        if !valid_bundle_entry_path(&entry.path)
             || !is_hex_sha256(&entry.sha256)
             || (!prev_path.is_empty() && entry.path <= prev_path)
         {
@@ -1084,7 +1088,10 @@ mod tests {
         assert!(verify_wheels_bundle_dir(&wheels, None).is_ok());
 
         write_bundle(&wheels, std::slice::from_ref(&file_entry), &reqs_129, None);
-        assert!(verify_wheels_bundle_dir(&wheels, None).is_err());
+        assert_eq!(
+            verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+            "invalid wheels bundle metadata"
+        );
 
         write_bundle(
             &wheels,
@@ -1092,7 +1099,10 @@ mod tests {
             &["pkg".to_owned()],
             Some(serde_json::Value::Null),
         );
-        assert!(verify_wheels_bundle_dir(&wheels, None).is_err());
+        assert_eq!(
+            verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+            "invalid wheels bundle.json"
+        );
 
         let deep_path = (0..33)
             .map(|i| format!("d{i}"))
@@ -1112,8 +1122,10 @@ mod tests {
                 sha256: sha256_hex(b""),
             };
             write_bundle(&wheels, &[bad_entry], &["pkg".to_owned()], None);
-            assert!(
-                verify_wheels_bundle_dir(&wheels, None).is_err(),
+            // The path rule must be what refuses it, not a later missing-file check.
+            assert_eq!(
+                verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+                "invalid or unsorted entry in wheels bundle.json",
                 "{bad_path:?}"
             );
         }
