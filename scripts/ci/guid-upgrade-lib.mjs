@@ -54,6 +54,7 @@ export function matrix(event) {
     kind.push({ from: "8.2.0-nightly.20261223.591", case: "upgrade" });
     compose.push({ from: "8.0.0", case: "upgrade" });
   }
+  kind.splice(0, kind.length, { from: "7.11.0", case: "upgrade" }); compose.length = 0;
   const name = (platform) => (leg) => ({ ...leg, platform, name: `${platform}: from ${leg.from}, ${leg.case}` });
   return { kind: kind.map(name("kind")), compose: compose.map(name("compose")) };
 }

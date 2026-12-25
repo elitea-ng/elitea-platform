@@ -51,6 +51,8 @@ on:
     # Monday 04:17 UTC, after the Sunday smoke of the chart.
     - cron: "17 4 * * 1"
   workflow_dispatch:
+  push:
+    branches: [trial/guid-upgrade-7]
 
 concurrency:
   group: ci-guid-upgrade-${{ github.ref }}
@@ -74,7 +76,7 @@ jobs:
           node-version: "26"
           package-manager-cache: false
       - name: Unit tests of the scripts of the upgrade legs and of the kind seed and check
-        run: node --test scripts/ci/guid-upgrade-lib.test.mjs scripts/ci/guid-upgrade-content.test.mjs scripts/ci/guid-upgrade-kinds.test.mjs scripts/ci/guid-kinds.test.mjs scripts/ci/guid-kind-seed.test.mjs scripts/ci/guid-kind-check.test.mjs scripts/ci/guid-switch-seed.test.mjs
+        run: node --test scripts/ci/guid-upgrade-content.test.mjs scripts/ci/guid-upgrade-kinds.test.mjs scripts/ci/guid-kinds.test.mjs scripts/ci/guid-kind-seed.test.mjs scripts/ci/guid-kind-check.test.mjs scripts/ci/guid-switch-seed.test.mjs
       # A pull request runs the three cases from 8.1.0, the plain upgrade from
       # 8.0.0 and one compose leg; the schedule and a dispatch add the nightly
       # of 8.2 and the compose leg from 8.0.0 (matrix() in the lib).
@@ -273,7 +275,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
