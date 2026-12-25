@@ -1,0 +1,12 @@
+./internal/api/v2/social
+./internal/securitysignal
+./internal/provideroauth
+./internal/api/v2/messagetraces
+./internal/api/v2/supportassistant
+./internal/api/v2/artifacts
+./internal/infra/storage/s3
+./internal/infra/storage/azure
+./internal/infra/storage/conformance
+./internal/api/v2/agentmediaapi
+./internal/infra/identity/entra/delegationstore
+./internal/application/projectprovisioning
