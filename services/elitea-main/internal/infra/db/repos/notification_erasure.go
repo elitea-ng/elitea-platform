@@ -66,10 +66,12 @@ SELECT to_regclass('centry.notifications') IS NOT NULL,
 	}
 	held, senderHeld := "false", "false"
 	if holds {
-		held = `(centry.notification_held(project_id, NULL::bigint)
-        OR elitea_runtime.approval_ledger_user_held(user_id))`
-		senderHeld = `elitea_runtime.approval_ledger_user_held(
-       CASE WHEN meta->>'sender_user_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (meta->>'sender_user_id')::uuid END)`
+		held = `(centry.notification_held(project_id, NULL::bigint) OR EXISTS (
+       SELECT 1 FROM elitea_runtime.legal_holds AS lh
+        WHERE lh.scope = 'user' AND lh.user_guid = notifications.user_id AND lh.released_at IS NULL))`
+		senderHeld = `EXISTS (
+       SELECT 1 FROM elitea_runtime.legal_holds AS lh
+        WHERE lh.scope = 'user' AND lh.user_guid::text = meta->>'sender_user_id' AND lh.released_at IS NULL)`
 	}
 	tag, err := tx.Exec(ctx, `
 DELETE FROM centry.notifications

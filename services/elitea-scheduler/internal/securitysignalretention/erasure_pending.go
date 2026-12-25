@@ -44,7 +44,7 @@ const releasedPendingSQL = `
 SELECT ss.user_id FROM elitea_runtime.security_signal_subjects AS ss
  WHERE ss.erasure_pending AND ss.user_id > $1
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds AS lh
-                    WHERE lh.scope = 'user' AND lh.user_id = ss.user_id AND lh.released_at IS NULL)
+                    WHERE lh.scope = 'user' AND lh.user_guid = ss.user_id AND lh.released_at IS NULL)
  ORDER BY ss.user_id
  LIMIT $2`
 
@@ -60,7 +60,7 @@ const lockPendingSQL = `
 SELECT ss.surrogate::text FROM elitea_runtime.security_signal_subjects AS ss
  WHERE ss.user_id = $1 AND ss.erasure_pending
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds AS lh
-                    WHERE lh.scope = 'user' AND lh.user_id = ss.user_id AND lh.released_at IS NULL)
+                    WHERE lh.scope = 'user' AND lh.user_guid = ss.user_id AND lh.released_at IS NULL)
    FOR UPDATE OF ss`
 
 // clearClientKeysSQL is elitea-main's clearSubjectClientKeysSQL
