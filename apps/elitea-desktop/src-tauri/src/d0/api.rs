@@ -1794,12 +1794,13 @@ mod tests {
     fn the_signed_in_user_is_the_authors_id() {
         assert_eq!(
             author_id(&json!({"id": guid_text(3), "name": "Me"})).unwrap(),
-            3
+            guid(3)
         );
-        assert_eq!(author_id(&json!({"id": "17"})).unwrap(), 17);
         for bad in [
             json!({}),
             json!({"id": guid_text(0)}),
+            json!({"id": 17}),
+            json!({"id": "17"}),
             json!({"id": "me"}),
             json!(null),
         ] {
