@@ -129,7 +129,7 @@ func TestPolicyManagerCannotWriteAGuardrail(t *testing.T) {
 		}
 
 		retype := &storedKindQuerier{storedType: guardrailType}
-		got := doJSONWith(NewGovernanceHandler(retype), gates, http.MethodPut, "/governance/id1", throttleBody).Code
+		got := doJSONWith(NewGovernanceHandler(retype), gates, http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", throttleBody).Code
 		switch {
 		case c.holder == adminaccess.LLMPolicyManage && (got != http.StatusForbidden || retype.wrote):
 			t.Errorf("%s: turn a guardrail into a throttle rule = %d (wrote %v), want 403 and no write", c.holder, got, retype.wrote)
@@ -140,7 +140,7 @@ func TestPolicyManagerCannotWriteAGuardrail(t *testing.T) {
 		}
 
 		remove := &storedKindQuerier{storedType: guardrailType}
-		got = doJSONWith(NewGovernanceHandler(remove), gates, http.MethodDelete, "/governance/id1", "").Code
+		got = doJSONWith(NewGovernanceHandler(remove), gates, http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "").Code
 		if c.holder == adminaccess.LLMPolicyManage && (got != http.StatusForbidden || remove.wrote) {
 			t.Errorf("%s: delete a guardrail = %d (wrote %v), want 403 and no delete", c.holder, got, remove.wrote)
 		}
@@ -149,7 +149,7 @@ func TestPolicyManagerCannotWriteAGuardrail(t *testing.T) {
 		}
 
 		edit := &storedKindQuerier{storedType: guardrailType}
-		got = doJSONWith(NewGovernanceHandler(edit), gates, http.MethodPut, "/governance/id1", guardrailBody).Code
+		got = doJSONWith(NewGovernanceHandler(edit), gates, http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", guardrailBody).Code
 		if c.holder == adminaccess.LLMGuardrailsManage && (got != http.StatusOK || !edit.wrote) {
 			t.Errorf("%s: edit a guardrail = %d (wrote %v), want 200", c.holder, got, edit.wrote)
 		}
@@ -164,11 +164,11 @@ func TestPolicyManagerEditsAThrottleRule(t *testing.T) {
 	const body = `{"type":"rate_limit","name":"r","data":{}}`
 
 	stored := &storedKindQuerier{storedType: "rate_limit"}
-	if got := doJSONWith(NewGovernanceHandler(stored), gates, http.MethodPut, "/governance/id1", body).Code; got != http.StatusOK || !stored.wrote {
+	if got := doJSONWith(NewGovernanceHandler(stored), gates, http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", body).Code; got != http.StatusOK || !stored.wrote {
 		t.Errorf("edit a throttle rule = %d (wrote %v), want 200", got, stored.wrote)
 	}
 	missing := &fakeQuerier{}
-	if got := doJSONWith(NewGovernanceHandler(missing), gates, http.MethodPut, "/governance/id1", body).Code; got != http.StatusNotFound {
+	if got := doJSONWith(NewGovernanceHandler(missing), gates, http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", body).Code; got != http.StatusNotFound {
 		t.Errorf("edit a missing row = %d, want 404", got)
 	}
 }
@@ -201,7 +201,7 @@ func doJSONWith(h *GovernanceHandler, gates GovernanceGates, method, target, bod
 // a 404: an outage must not read as a missing row.
 func TestAMissedDeleteWithAFailedReadIs500(t *testing.T) {
 	q := &fakeQuerier{rowResult: &fakeRow{scanErr: errors.New("pool exhausted")}, execTag: pgconn.NewCommandTag("DELETE 0")}
-	if got := doJSONWith(NewGovernanceHandler(q), openGovernanceGates, http.MethodDelete, "/governance/id1", "").Code; got != http.StatusInternalServerError {
+	if got := doJSONWith(NewGovernanceHandler(q), openGovernanceGates, http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "").Code; got != http.StatusInternalServerError {
 		t.Errorf("delete = %d, want 500", got)
 	}
 }
