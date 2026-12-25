@@ -98,7 +98,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 	require.Equal(t, 1, actorIssueCalls)
 	require.Equal(t, []runtoken.Binding{{
 		ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1", FenceToken: make([]byte, 32),
-		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.V4FromTestNumber[objectids.TokenID](901),
+		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.TokenIDFromTestNumber(901),
 	}}, issued)
 
 	// Flag off (no governed pin): the project system token, as before.

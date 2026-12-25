@@ -85,7 +85,7 @@ func TestProjectCreateGrantWithholdsFromEditorAndViewer(t *testing.T) {
 	applyProjectCreateGrant(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
-	for role, userID := range map[string]string{"editor": "2", "viewer": "3"} {
+	for role, userID := range map[string]string{"editor": "00000000-0000-0000-0000-000000000002", "viewer": "00000000-0000-0000-0000-000000000003"} {
 		t.Run(role, func(t *testing.T) {
 			resolution, err := resolver.ResolvePermissions(
 				context.Background(), auth.User{ID: userID, UserID: userID, CredentialKind: auth.CredentialKindSession},

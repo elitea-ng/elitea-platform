@@ -52,6 +52,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -252,6 +253,10 @@ func newGrantPool(t *testing.T) *pgxpool.Pool {
 	}
 	if _, err := pool.Exec(ctx, string(ledger)); err != nil {
 		t.Fatalf("apply the elevation ledger migration: %v", err)
+	}
+	// The migration file is of before the switch: the person becomes a GUID.
+	if err := dbtest.RetypeIdentityColumns(ctx, pool); err != nil {
+		t.Fatalf("convert the elevation ledger: %v", err)
 	}
 	return pool
 }
