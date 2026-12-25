@@ -1,0 +1,3 @@
+./internal/auditexport
+./internal/infra/db/repos
+./internal/api/gateway
