@@ -69,7 +69,6 @@
   {"scope": "project", "table": "entity_tool_mapping", "column": "selected_tools", "holds": "no object id", "reason": "The names of the tools of a toolkit that an agent uses."},
   {"scope": "project", "table": "eval_dataset_cases", "column": "expected_path", "holds": "no object id", "reason": "The expected tool path of a test case: tool names and counts."},
   {"scope": "project", "table": "eval_dataset_cases", "column": "variables", "holds": "no object id", "reason": "Values for the inputs of a test case, as written by the author."},
-  {"scope": "project", "table": "eval_results", "column": "evidence", "holds": "no object id", "reason": "The evidence of a check: texts and numbers."},
   {"scope": "project", "table": "eval_results", "column": "verdict", "holds": "no object id", "reason": "Pass or fail with a reason."},
   {"scope": "project", "table": "skill_versions", "column": "frontmatter_json", "holds": "no object id", "reason": "The front matter of a skill file: name, description and tool names."},
   {"scope": "project", "table": "skill_versions", "column": "run_settings", "holds": "no object id", "reason": "The run settings of a skill: limits and names."},

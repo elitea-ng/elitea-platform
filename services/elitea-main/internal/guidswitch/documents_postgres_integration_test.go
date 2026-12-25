@@ -31,8 +31,8 @@ UPDATE p_1.chat_conversations SET meta = '{"context_strategy": {"summary_llm_set
 INSERT INTO p_1.chat_conversations (name, author_id, meta) VALUES
   ('fork', 1, '{"forked_from": {"conversation_id": 1, "message_id": 3, "message_uuid": "22222222-2222-4222-8222-222222222222"}}'),
   ('old fork', 1, '{"forked_from": {"conversation_id": 1, "message_id": 3}}');
-INSERT INTO p_1.pipeline_triggers (application_id, version_id, token_id, token_hash, secret_name, created_by, target_grant)
-  VALUES (2, 2, 'tok', decode(repeat('00', 32), 'hex'), 'n', 1, '{"start": {"participant_id": 1}}');
+INSERT INTO p_1.pipeline_triggers (application_id, version_id, token_id, token_hash, secret_name, created_by, target_kind, target_conversation_uuid, target_prompt, target_grant)
+  VALUES (2, 2, 'tok', decode(repeat('00', 32), 'hex'), 'n', 1, 'workspace_thread', gen_random_uuid(), 'go on', '{"start": {"participant_id": 1}}');
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin, grant_id, grant_json, max_continuations, deadline, last_execution_id)
   VALUES (repeat('a', 32), 1, 1, gen_random_uuid(), 'cloud', gen_random_uuid(), '{"start": {"participant_id": 1}}', 1, now(), repeat('a', 32));
 INSERT INTO elitea_lifecycle.application_releases (tenant_project_id, application_id, application_version_id, name, definition_digest, definition, toolkit_pins)
