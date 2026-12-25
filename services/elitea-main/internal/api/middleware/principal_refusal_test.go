@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -76,7 +77,7 @@ func TestAuthAnswersServiceUnavailableWhenThePrincipalStoreFails(t *testing.T) {
 	recorded := captureLog(t)
 	handler := middleware.Auth(middleware.AuthConfig{
 		Validator: tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-			return auth.User{ID: "7", UserID: "7", AuthType: "user"}, nil
+			return auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"}, nil
 		}),
 		PrincipalValidator: unreachablePrincipalStore(t),
 	})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -111,7 +112,7 @@ func TestAuthLogsEveryPrincipalRefusalWithItsReason(t *testing.T) {
 	recorded := captureLog(t)
 	handler := middleware.Auth(middleware.AuthConfig{
 		Validator: tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-			return auth.User{ID: "7", UserID: "7", AuthType: "user"}, nil
+			return auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"}, nil
 		}),
 		PrincipalValidator: principalValidatorFunc(func(context.Context, auth.User) (auth.User, error) {
 			return auth.User{}, fmt.Errorf("account 7: %w", auth.ErrPrincipalInactive)
@@ -148,7 +149,7 @@ func TestAuthSeparatesTheRefusalReasonsOnEverySource(t *testing.T) {
 			build: func(_ *testing.T, validator middleware.PrincipalValidator) http.Handler {
 				return middleware.Auth(middleware.AuthConfig{
 					Validator: tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-						return auth.User{ID: "7", UserID: "7", AuthType: "user"}, nil
+						return auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"}, nil
 					}),
 					PrincipalValidator: validator,
 				})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))

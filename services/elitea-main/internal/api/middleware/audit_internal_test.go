@@ -59,7 +59,7 @@ func auditTestRouter(
 func authenticatedRequest(method, target string) *http.Request {
 	request := httptest.NewRequest(method, target, nil)
 	return request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: "77", UserID: "77", Email: "admin@test.local", AuthType: "token",
+		ID: objectids.TokenIDFromTestNumber(77).String(), UserID: objectids.UserIDFromTestNumber(77).String(), Email: "admin@test.local", AuthType: "token",
 	}))
 }
 
@@ -193,7 +193,7 @@ func TestAuditEventRecordsAWarnedLegacyToken(t *testing.T) {
 
 	warned := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42", nil)
 	warned = warned.WithContext(auth.ContextWithUser(warned.Context(), auth.User{
-		ID: "77", UserID: "77", AuthType: "token", LegacyFormatWarned: true,
+		ID: objectids.TokenIDFromTestNumber(77).String(), UserID: objectids.UserIDFromTestNumber(77).String(), AuthType: "token", LegacyFormatWarned: true,
 	}))
 	router.ServeHTTP(httptest.NewRecorder(), warned)
 	router.ServeHTTP(httptest.NewRecorder(),
@@ -519,7 +519,7 @@ func TestCredentialKindColumnMapsEveryKindAndNothingElse(t *testing.T) {
 func roleUseRequest(kind auth.CredentialKind) *http.Request {
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/modes/administration", nil)
 	return request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: "77", UserID: "77", Email: "admin@test.local", CredentialKind: kind,
+		ID: objectids.UserIDFromTestNumber(77).String(), UserID: objectids.UserIDFromTestNumber(77).String(), Email: "admin@test.local", CredentialKind: kind,
 	}))
 }
 

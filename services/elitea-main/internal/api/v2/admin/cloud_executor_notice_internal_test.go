@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -22,7 +23,7 @@ func TestCloudExecutorSectionShowsTheEncryptionAnswer(t *testing.T) {
 			WithPermissionResolver(fixedResolver{adminaccess.ConfigurationNativeClients}))
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "5", UserID: "5"}))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 		handler.PluginConfigSchemas(rec, req)
 		var body struct {
 			Sections []map[string]any `json:"sections"`

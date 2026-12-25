@@ -58,7 +58,7 @@ func TestNewPostgresResolverWithNilPoolFailsClosed(t *testing.T) {
 	resolver := NewPostgresResolver(nil)
 	if _, err := resolver.ResolvePermissions(
 		context.Background(),
-		auth.User{ID: "1", UserID: "1", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "token"},
 		auth.PermissionModeDefault,
 		"00000000-0000-0000-0000-000000000007",
 	); !errors.Is(err, ErrPermissionDenied) {
@@ -76,19 +76,19 @@ func TestPostgresResolverRejectsIncompleteCachedTokenBeforeLookup(t *testing.T) 
 	}{
 		{
 			name:      "ID-only stale cache with numeric collision",
-			principal: auth.User{ID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "owner ID without token ID",
-			principal: auth.User{ID: "42", UserID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "token ID without owner ID",
-			principal: auth.User{ID: "42", TokenID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "typed token ID without auth type or owner ID",
-			principal: auth.User{ID: "42", TokenID: "42"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String()},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -207,7 +207,7 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	}
 
 	resolver := &PostgresResolver{store: tx}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"project.override"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"project.override"})
 
 	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
@@ -215,8 +215,8 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	if _, err := tx.Exec(ctx, `SET LOCAL TIME ZONE 'Pacific/Honolulu'`); err != nil {
 		t.Fatal(err)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
-	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
 	var lastLogin *time.Time
 	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = 1`).Scan(&lastLogin); err != nil {
 		t.Fatal(err)
@@ -224,22 +224,22 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	if lastLogin == nil || lastLogin.UTC().Format("2006-01-02") != time.Now().UTC().Format("2006-01-02") {
 		t.Fatalf("token permission lookup last_login = %v, want current UTC day", lastLogin)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", objectids.UserIDFromTestNumber(1), []string{"central.administration"})
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDeveloper, "", objectids.UserIDFromTestNumber(1), []string{"central.developer"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "", objectids.UserIDFromTestNumber(1), []string{"central.administration"})
+	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, auth.PermissionModeDeveloper, "", objectids.UserIDFromTestNumber(1), []string{"central.developer"})
 
 	for _, test := range []struct {
 		principal auth.User
 		projectID string
 	}{
-		{principal: auth.User{ID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "1", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "1", TokenID: "101", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "2", UserID: "2", TokenID: "102", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "2", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", UserID: "999", TokenID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "999", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
-		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000008"},
-		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "999"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(101).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), TokenID: objectids.TokenIDFromTestNumber(102).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(2).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(999).String(), TokenID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(999).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000008"},
+		{principal: auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, projectID: "999"},
 	} {
 		if _, err := resolver.ResolvePermissions(ctx, test.principal, auth.PermissionModeDefault, test.projectID); !errors.Is(err, ErrPermissionDenied) {
 			t.Fatalf("principal=%+v project=%q error=%v, want permission denied", test.principal, test.projectID, err)

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 )
@@ -106,7 +107,7 @@ func scimClientRouter(handler *Handler) http.Handler {
 func callSCIMClients(router http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: "42", UserID: "42", Email: "admin@test.local", AuthType: "session",
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Email: "admin@test.local", AuthType: "session",
 	}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

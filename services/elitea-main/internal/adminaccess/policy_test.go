@@ -194,7 +194,7 @@ func TestResolveCallerFailsClosed(t *testing.T) {
 	if _, refusal := ResolveCaller(request, resolver); refusal == nil {
 		t.Fatal("no principal was not refused")
 	}
-	withUser := request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	withUser := request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	if _, refusal := ResolveCaller(withUser, stubResolver{err: auth.ErrPermissionDenied}); refusal == nil {
 		t.Fatal("a failed read was not refused")
 	}

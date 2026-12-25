@@ -65,7 +65,7 @@ func reasonGiven(ctx context.Context) context.Context {
 }
 
 func (e *clientsEditor) call(method, path, body string, options ...contextOption) *httptest.ResponseRecorder {
-	ctx := auth.ContextWithUser(e.t.Context(), auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession})
+	ctx := auth.ContextWithUser(e.t.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindSession})
 	for _, option := range options {
 		ctx = option(ctx)
 	}

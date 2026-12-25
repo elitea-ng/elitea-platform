@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -265,13 +266,13 @@ func TestOnlyABrowserSessionCallsAnElevationRoute(t *testing.T) {
 		{http.MethodGet, "/access/elevations", ``},
 	}
 	for name, user := range map[string]auth.User{
-		"token":         {ID: "2", UserID: "2", TokenID: "77", CredentialKind: auth.CredentialKindToken},
-		"native":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindNative},
-		"run":           {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindRun},
-		"system":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSystem},
-		"sealed":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
-		"legacy cookie": {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSession},
-		"no kind":       {ID: "2", UserID: "2"},
+		"token":         {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), TokenID: objectids.TokenIDFromTestNumber(77).String(), CredentialKind: auth.CredentialKindToken},
+		"native":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindNative},
+		"run":           {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindRun},
+		"system":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSystem},
+		"sealed":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
+		"legacy cookie": {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSession},
+		"no kind":       {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()},
 	} {
 		for _, route := range routes {
 			rec := call(t, h, user, route.method, route.path, route.body)
@@ -638,7 +639,7 @@ func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 		t.Fatalf("a caller without the review permission: %d", rec.Code)
 	}
 	// A token is refused before any permission is read.
-	token := auth.User{ID: itoa(reviewer), UserID: itoa(reviewer), CredentialKind: auth.CredentialKindToken, TokenID: "9"}
+	token := auth.User{ID: itoa(reviewer), UserID: itoa(reviewer), CredentialKind: auth.CredentialKindToken, TokenID: objectids.TokenIDFromTestNumber(9).String()}
 	if rec := call(t, h, token, http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden ||
 		refusalCode(t, rec) != console.CodeElevationCredentialRefused {
 		t.Fatalf("a token: %d %s", rec.Code, rec.Body)

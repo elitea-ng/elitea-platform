@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -153,7 +154,7 @@ func TestAuth_DoesNotTrustForwardedHeadersOnPublicListenerByDefault(t *testing.T
 func TestAuthRejectsCredentialWhenAuthoritativePrincipalCheckFails(t *testing.T) {
 	handler := middleware.Auth(middleware.AuthConfig{
 		Validator: tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-			return auth.User{ID: "7", UserID: "7", AuthType: "token"}, nil
+			return auth.User{ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "token"}, nil
 		}),
 		PrincipalValidator: principalValidatorFunc(func(context.Context, auth.User) (auth.User, error) {
 			// A suspension reports auth.ErrPrincipalInactive, and only that

@@ -29,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -61,7 +62,7 @@ func (a acceptEveryToken) ValidateToken(context.Context, string) (auth.User, err
 
 func absentValidatorConfig() apimw.AuthConfig {
 	return apimw.AuthConfig{
-		Validator:     acceptEveryToken{user: auth.User{ID: "7", UserID: "7", AuthType: "user"}},
+		Validator:     acceptEveryToken{user: auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"}},
 		SessionSecret: absentValidatorSessionSecret,
 		// PrincipalValidator is deliberately absent. That is the deployment
 		// shape under test.

@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -152,7 +153,7 @@ func TestAReviewerTokenIsRefusedAndTheOutcomeIsChecked(t *testing.T) {
 	h := reviewRouter(store, requestDirectory())
 	path := "/access/elevations/" + store.elevation.ID.String() + "/review"
 	token := auth.User{ID: itoa(auditor), UserID: itoa(auditor), AuthType: "token", CredentialKind: auth.CredentialKindToken,
-		TokenID: "77"}
+		TokenID: objectids.TokenIDFromTestNumber(77).String()}
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		rec := call(t, h, token, method, path, `{"outcome":"justified"}`)
 		if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationCredentialRefused {

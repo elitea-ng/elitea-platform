@@ -642,7 +642,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 
 	// Another user's token is not found, and nothing changes.
 	other := freshSession
-	other.user.ID, other.user.UserID = "8", "8"
+	other.user.ID, other.user.UserID = objectids.UserIDFromTestNumber(8).String(), "8"
 	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (8, 'other@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}

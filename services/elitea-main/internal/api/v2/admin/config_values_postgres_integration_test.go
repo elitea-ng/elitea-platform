@@ -165,7 +165,7 @@ func fullAdministrator() []string {
 func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	t.Helper()
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	return pool, configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver(fullAdministrator()...))), &principal)
 }
@@ -567,7 +567,7 @@ func TestUnavailableSectionsRefuseWithAReason(t *testing.T) {
 // go.
 func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("llm.policy.view"),
 	))
@@ -608,7 +608,7 @@ func TestUnknownSectionIs404(t *testing.T) {
 // information about the deployment.
 func TestSectionPermissionFailsClosedWithoutAResolver(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool), &principal)
 
 	for _, section := range []string{"service_descriptors", "governance"} {
@@ -625,7 +625,7 @@ func TestSectionPermissionFailsClosedWithoutAResolver(t *testing.T) {
 // resolver that grants something else.
 func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("platform.config.manage"),
 	))
@@ -1148,7 +1148,7 @@ func newConfigPool(t *testing.T) *pgxpool.Pool {
 // refused rather than stored, and the section needs `entitlements.export`.
 func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/entitlement_export"
 
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
@@ -1185,7 +1185,7 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 // default values still counts as saved.
 func TestDelegationSectionIsStoredOnlyOnceSaved(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/delegation"
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
@@ -1233,7 +1233,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
     ($1, '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:dropped.example', now() - interval '40 days', now());`, projectOf(4)); err != nil {
 		t.Fatal(err)
 	}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
 	if recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/worker_egress",
@@ -1270,7 +1270,7 @@ func securitySignalsEnvironment(t *testing.T, withOutbox bool) (*pgxpool.Pool, c
 		applySecurityAuditOutbox(t, context.Background(), pool)
 	}
 	spy := &invalidationSpy{}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	// One spy for both caches a save drops: the severity overrides and the
 	// blocked notice settings (ADR-0058 E6.1b), so a save counts 2.
 	return pool, configRouter(admin.NewHandler(pool,

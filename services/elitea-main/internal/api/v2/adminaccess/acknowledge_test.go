@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -70,7 +71,7 @@ func TestOnlyAStandingSuperAdminAcknowledgesAnUnreviewedElevation(t *testing.T) 
 	}
 	// A token of the super_admin is refused before the gate.
 	token := auth.User{ID: itoa(superAdmin), UserID: itoa(superAdmin), AuthType: "token",
-		CredentialKind: auth.CredentialKindToken, TokenID: "77"}
+		CredentialKind: auth.CredentialKindToken, TokenID: objectids.TokenIDFromTestNumber(77).String()}
 	if rec := call(t, h, token, http.MethodPost, path, body); rec.Code != http.StatusForbidden ||
 		refusalCode(t, rec) != console.CodeElevationCredentialRefused {
 		t.Errorf("a token: %d %s, want 403 %s", rec.Code, rec.Body, console.CodeElevationCredentialRefused)

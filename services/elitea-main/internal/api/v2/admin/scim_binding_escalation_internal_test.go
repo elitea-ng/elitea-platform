@@ -42,7 +42,7 @@ func saveBindingAs(t *testing.T, handler *Handler, principal *auth.User) *httpte
 
 func TestABindingEditFailsClosedWhenTheCallerCannotBeRead(t *testing.T) {
 	store := &stubBindingStore{}
-	principal := &auth.User{ID: "5", UserID: "5"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}
 
 	// No resolver, and no principal: refused, never "allowed".
 	recorder := saveBindingAs(t, NewHandler(nil, WithSCIMGroupBindings(store)), principal)
@@ -75,7 +75,7 @@ func TestEveryBindingWriteFailsClosedForACallerWhoIsNotASuperAdmin(t *testing.T)
 		{http.MethodDelete, "/bindings/7", ""},
 	} {
 		request := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		require.Equal(t, http.StatusForbidden, recorder.Code, "%s %s: %s", call.method, call.target, recorder.Body.String())
@@ -88,6 +88,6 @@ func TestEveryBindingWriteFailsClosedForACallerWhoIsNotASuperAdmin(t *testing.T)
 func TestASuperAdminEditsABindingAsBefore(t *testing.T) {
 	store := &stubBindingStore{}
 	recorder := saveBindingAs(t, NewHandler(nil, WithSCIMGroupBindings(store),
-		WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission})), &auth.User{ID: "5", UserID: "5"})
+		WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission})), &auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 }

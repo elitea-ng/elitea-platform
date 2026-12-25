@@ -23,6 +23,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -38,7 +39,7 @@ func TestTraceAndCostGrantsResolveForAProjectMember(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "1", UserID: "1"}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
@@ -88,7 +89,7 @@ func TestTraceAndCostGrantsGiveANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "3", UserID: "3"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

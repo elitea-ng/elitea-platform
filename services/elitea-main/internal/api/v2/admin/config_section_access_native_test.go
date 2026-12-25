@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -27,7 +28,7 @@ func TestTheConfigurationGateFollowsTheAdministrationRule(t *testing.T) {
 		{"browser session", "", http.StatusNoContent},
 		{"native device session", auth.CredentialKindNative, http.StatusForbidden},
 	} {
-		req := httptest.NewRequestWithContext(auth.ContextWithUser(t.Context(), auth.User{ID: "7", CredentialKind: tc.kind}), http.MethodGet, configSchemasPath, nil)
+		req := httptest.NewRequestWithContext(auth.ContextWithUser(t.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), CredentialKind: tc.kind}), http.MethodGet, configSchemasPath, nil)
 		rec := httptest.NewRecorder()
 		gate.ServeHTTP(rec, req)
 		if rec.Code != tc.want {

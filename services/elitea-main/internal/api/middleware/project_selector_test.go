@@ -49,7 +49,7 @@ func selectorRequest(header, value string) *http.Request {
 	if header != "" {
 		req.Header.Set(header, value)
 	}
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: "Regular User", AuthType: "token"}
 	return withTokenProvenance(req, user)
 }
 
@@ -414,7 +414,7 @@ func TestProjectSelector_TokenScopedCallerCannotMoveSpend(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	req.Header.Set(HeaderProjectSelector, teamProject.String())
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: systemProjectUserName(personalProject), AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: systemProjectUserName(personalProject), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
@@ -442,7 +442,7 @@ func TestProjectSelector_UnresolvedOwnerIsIgnored(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	req.Header.Set(HeaderProjectSelector, teamProject.String())
 	// TokenID set, UserID empty: the owner was never resolved.
-	user := auth.User{ID: "900", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(900).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: "Regular User", AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)

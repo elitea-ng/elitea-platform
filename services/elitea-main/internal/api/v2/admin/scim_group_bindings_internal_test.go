@@ -135,7 +135,7 @@ func serveBinding(
 		handler.resolver = fixedResolver{adminaccess.SuperAdminPermission}
 	}
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

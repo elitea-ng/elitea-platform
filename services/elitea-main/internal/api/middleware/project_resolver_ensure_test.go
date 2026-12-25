@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -141,11 +142,11 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 func TestPersonalProjectIDAsksForNothingWhenThePrincipalIsNotAnOwningUser(t *testing.T) {
 	for name, principal := range map[string]auth.User{
 		// A token that resolved no owner: ID carries the token row's id.
-		"unresolved token principal": {ID: "5", TokenID: "5", AuthType: "token"},
+		"unresolved token principal": {ID: objectids.TokenIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"},
 		// A development stub or forwarded header with a non-numeric id.
 		"non-numeric principal": {ID: "dev-user", UserID: "dev-user"},
 		// The principal names a different account than the id under resolution.
-		"principal for another account": {ID: "6", UserID: "6"},
+		"principal for another account": {ID: objectids.TokenIDFromTestNumber(6).String(), UserID: objectids.UserIDFromTestNumber(6).String()},
 	} {
 		ensurer := &recordingEnsurer{}
 		resolver := newResolver(noPersonalProject(t)).WithPersonalProjectEnsurer(ensurer)

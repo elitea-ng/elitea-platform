@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -373,7 +374,7 @@ func TestTheRebindBodyNamesExactlyOneSource(t *testing.T) {
 // callSCIMClientsWith serves a prepared request as the caller callSCIMClients uses.
 func callSCIMClientsWith(router http.Handler, request *http.Request) *httptest.ResponseRecorder {
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: "42", UserID: "42", Email: "admin@test.local", AuthType: "session",
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Email: "admin@test.local", AuthType: "session",
 	}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

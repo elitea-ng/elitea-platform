@@ -54,7 +54,7 @@ func authenticatedOAuthRequest(t *testing.T, body string) *http.Request {
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "11"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: objectids.UserIDFromTestNumber(11).String()}))
 	return request
 }
 

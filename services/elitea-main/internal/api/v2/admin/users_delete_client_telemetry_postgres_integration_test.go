@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -53,7 +54,7 @@ func TestAuthUsersDeleteClearsThePersonsClientTelemetryWindow(t *testing.T) {
 	seedClientReports(t, window, third, 1)
 
 	eraser := securitysignal.NewEraser(securitysignal.ErasureConfig{Telemetry: window})
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": victim}}}
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
@@ -61,7 +62,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 
 	failing := adminUsersRouter(admin.NewHandler(pool,
 		admin.WithSignalEraser(&recordingEraser{}), admin.WithRouteRecipientEraser(failingRouteEraser{})),
-		&auth.User{ID: "1", UserID: "1"})
+		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -71,7 +72,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 
 	router := adminUsersRouter(admin.NewHandler(pool,
 		admin.WithSignalEraser(&recordingEraser{}), admin.WithRouteRecipientEraser(notify.RecipientEraser{})),
-		&auth.User{ID: "1", UserID: "1"})
+		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}

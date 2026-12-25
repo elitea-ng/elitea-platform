@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -62,7 +63,7 @@ func TestEliteaCoreRouteGrantsResolveForAnEditorMember(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "1", UserID: "1"}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
@@ -106,7 +107,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	applyEliteaCoreRouteGrant(t, pool)
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "5", UserID: "5"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestEliteaCoreRouteGrantsGiveANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "6", UserID: "6"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(6).String(), UserID: objectids.UserIDFromTestNumber(6).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.applications.applica
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

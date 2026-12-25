@@ -51,7 +51,7 @@ func adminBindingAs(
 	router.Put("/bindings/{id}", handler.SCIMGroupBindingSave)
 	router.Delete("/bindings/{id}", handler.SCIMGroupBindingDelete)
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	principal := auth.User{ID: "5", UserID: "5", CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 9}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String(), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 9}
 	request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

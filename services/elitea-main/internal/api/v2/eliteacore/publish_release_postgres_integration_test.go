@@ -65,7 +65,7 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 	unpublished := httptest.NewRecorder()
 	router.ServeHTTP(unpublished, request)
 	if unpublished.Code != http.StatusOK {
@@ -102,7 +102,7 @@ func releaseTestUnpublishDo(t *testing.T, router chi.Router, versionID objectids
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

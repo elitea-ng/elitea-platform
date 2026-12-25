@@ -28,7 +28,7 @@ func TestMembershipPermissionsSeeAProjectTheCallerIsNotAskedAbout(t *testing.T) 
 	pool := newGrantPool(t)
 	seedMembershipShape(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "9", UserID: "9", CredentialKind: auth.CredentialKindSession}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindSession}
 
 	// The single-project answer for the PUBLIC project is empty, which is what
 	// the project-list gate used to ask for and refuse on.
@@ -63,7 +63,7 @@ func TestMembershipPermissionsAreEmptyForANonMember(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
 	resolution, err := resolver.ResolveMembershipPermissions(
-		context.Background(), auth.User{ID: "8", UserID: "8", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault)
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(8).String(), UserID: objectids.UserIDFromTestNumber(8).String(), CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault)
 	if err != nil {
 		t.Fatalf("non-member resolution = %v, want an empty answer and no error", err)
 	}
@@ -86,7 +86,7 @@ VALUES ('00000000-0000-0000-0000-000000000004', 14, 'models.something.else')`); 
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindSession}
 
 	resolution, err := resolver.ResolveMembershipPermissions(ctx, member, auth.PermissionModeDefault)
 	if err != nil {
@@ -125,7 +125,7 @@ func TestMembershipPermissionsRefuseASuspendedUser(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
 	_, err := resolver.ResolveMembershipPermissions(
-		context.Background(), auth.User{ID: "9", UserID: "9", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault)
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault)
 	if err == nil {
 		t.Fatal("suspended user resolved, want a refusal")
 	}
@@ -144,7 +144,7 @@ INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (8, 4)`); err 
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	administrator := auth.User{ID: "8", UserID: "8", CredentialKind: auth.CredentialKindSession}
+	administrator := auth.User{ID: objectids.UserIDFromTestNumber(8).String(), UserID: objectids.UserIDFromTestNumber(8).String(), CredentialKind: auth.CredentialKindSession}
 
 	central, err := resolver.ResolvePermissions(
 		ctx, administrator, auth.PermissionModeAdministration, "")

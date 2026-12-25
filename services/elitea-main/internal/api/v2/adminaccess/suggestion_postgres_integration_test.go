@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -142,7 +143,7 @@ func TestTheSuggestionOfAnUnknownPersonIs404(t *testing.T) {
 	pass := func(next http.Handler) http.Handler { return next }
 	router := chi.NewRouter()
 	console.NewSuggestionHandler(console.NewPostgresSuggestions(pool)).Register(router, pass)
-	rec := call(t, router, auth.User{ID: "1"}, http.MethodGet, "/access/roles/987654321/suggestion", "")
+	rec := call(t, router, auth.User{ID: objectids.UserIDFromTestNumber(1).String()}, http.MethodGet, "/access/roles/987654321/suggestion", "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}

@@ -43,7 +43,7 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id bigint)`); err != nil {
 		t.Fatal(err)
 	}
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{})), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
 
@@ -66,7 +66,7 @@ func TestAUserIsNotDeletedWhenTheirMemoryCleanupCannotBeJournaled(t *testing.T) 
 	prepareAdminUsersFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{fail: true})), &auth.User{ID: "1", UserID: "1"})
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{fail: true})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
 

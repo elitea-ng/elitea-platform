@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -189,12 +190,12 @@ func TestAuthorCardTellsEachCallerOnlyWhatTheirRelationAllows(t *testing.T) {
 	}
 
 	t.Run("a token principal is held to the same rule as a session", func(t *testing.T) {
-		token := auth.User{ID: callerC, UserID: callerC, TokenID: "5", AuthType: "token"}
+		token := auth.User{ID: callerC, UserID: callerC, TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}
 		code, card := fetchAuthor(t, pool, token, authorA)
 		if _, present := card["email"]; code != http.StatusOK || present {
 			t.Fatalf("status %d card %v, want 200 without an e-mail", code, card)
 		}
-		colleague := auth.User{ID: callerB, UserID: callerB, TokenID: "6", AuthType: "token"}
+		colleague := auth.User{ID: callerB, UserID: callerB, TokenID: objectids.TokenIDFromTestNumber(6).String(), AuthType: "token"}
 		if _, card := fetchAuthor(t, pool, colleague, authorA); card["email"] != "author@example.test" {
 			t.Fatalf("a token owned by a colleague lost the e-mail: %v", card)
 		}
@@ -213,7 +214,7 @@ func TestAuthorCardTellsEachCallerOnlyWhatTheirRelationAllows(t *testing.T) {
 	})
 
 	t.Run("a principal with no owning user is refused", func(t *testing.T) {
-		orphan := auth.User{ID: "5", TokenID: "9", AuthType: "token"}
+		orphan := auth.User{ID: objectids.TokenIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token"}
 		if code, _ := fetchAuthor(t, pool, orphan, authorA); code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", code)
 		}

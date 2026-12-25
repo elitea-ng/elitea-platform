@@ -58,7 +58,7 @@ func serveSettingsWrite(
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodPut, "/"+projectID, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec.Code
@@ -150,7 +150,7 @@ func TestResolvedPermissionFlag_MarksOnlyAHolder(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 		req := httptest.NewRequest(http.MethodGet, "/"+projectID, nil)
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec.Code, marked
@@ -192,7 +192,7 @@ func TestResolvedPermissionFlag_FailsOnAResolverError(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 				})
 			req := httptest.NewRequest(http.MethodGet, "/7", nil)
-			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if rec.Code != tc.want || reached {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -45,7 +46,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 	router.Delete("/notifications/{projectID}", handler.UpdateNotification)
 	do := func(method string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, "/notifications/"+projectOf(3).String(), nil)
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		return recorder

@@ -92,7 +92,7 @@ func (f *challengeFixture) fetched() int {
 	return len(f.provider.paths)
 }
 
-var sessionUser = &auth.User{UserID: "11"}
+var sessionUser = &auth.User{UserID: objectids.UserIDFromTestNumber(11).String()}
 
 func decodeBody(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
@@ -142,10 +142,10 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 		code    string
 	}{
 		{"session owner", sessionUser, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
-		{"token with an owning user", &auth.User{UserID: "11", TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
-		{"token without an owning user", &auth.User{TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
+		{"token with an owning user", &auth.User{UserID: objectids.UserIDFromTestNumber(11).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
+		{"token without an owning user", &auth.User{TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
 		{"unauthenticated", nil, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
-		{"another user", &auth.User{UserID: "12"}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
+		{"another user", &auth.User{UserID: objectids.UserIDFromTestNumber(12).String()}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"another project's toolkit", sessionUser, challengeProject(8), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"unknown toolkit", sessionUser, challengeProject(7), challengeToolkit(20), http.StatusNotFound, "toolkit_not_found"},
 		{"malformed toolkit id", sessionUser, challengeProject(7), "x", http.StatusNotFound, "toolkit_not_found"},

@@ -66,7 +66,7 @@ func TestRunTokenIsRefusedOutsideItsRouteGroups(t *testing.T) {
 	validatorCalls := 0
 	pat := tokenValidatorFunc(func(context.Context, string) (auth.User, error) {
 		validatorCalls++
-		return auth.User{ID: "9", UserID: "9", TokenID: "11", AuthType: "token"}, nil
+		return auth.User{ID: objectids.TokenIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), TokenID: objectids.TokenIDFromTestNumber(11).String(), AuthType: "token"}, nil
 	})
 	principals := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	for _, header := range []struct{ name, value string }{

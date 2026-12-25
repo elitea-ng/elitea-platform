@@ -183,8 +183,8 @@ SELECT setval(pg_get_serial_sequence('auth_core__user','id'), 5000, true);
 `
 
 var (
-	ada   = auth.User{ID: "4001", UserID: "4001", Email: "ada@example.com"}
-	grace = auth.User{ID: "4002", UserID: "4002", Email: "grace@example.com"}
+	ada   = auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
+	grace = auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String(), Email: "grace@example.com"}
 )
 
 // requestsFixture seeds the queue directly, for the read-shaped tests. The
@@ -864,7 +864,7 @@ func TestATokenPrincipalCannotFileARequest(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareUsers(t, pool)
 	router := moderationRouter(moderation.NewHandler(pool),
-		auth.User{ID: "4001", TokenID: "77", AuthType: "token"})
+		auth.User{ID: objectids.TokenIDFromTestNumber(4001).String(), TokenID: objectids.TokenIDFromTestNumber(77).String(), AuthType: "token"})
 
 	recorder := moderationDo(t, router, http.MethodPost, entityURL(1, "wikis_Wikis"), map[string]any{
 		"issue_type": "Wikis", "description": "from a script",
@@ -1285,7 +1285,7 @@ func TestDecisionIsRefusedWithoutTheEditPermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4002", UserID: "4002"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String()}
 	pending := rowByDescription(t,
 		readQueue(t, moderationRouter(handler, principal), "status=pending"), "onboarding docs")
 
@@ -1319,7 +1319,7 @@ func TestQueueIsRefusedWithoutTheViewPermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4002", UserID: "4002"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4002).String(), UserID: objectids.UserIDFromTestNumber(4002).String()}
 
 	gated := gatedModerationRouter(handler, grantingResolver("admin.moderation.edit"), principal)
 	if recorder := moderationDo(t, gated, http.MethodGet, queueURL, nil); recorder.Code != http.StatusForbidden {

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -50,7 +51,7 @@ func (e elevatedStandingResolver) ResolveStandingAdministration(context.Context,
 func elevatedRequest() *http.Request {
 	request := httptest.NewRequest(http.MethodPost, "/admin", nil)
 	return request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 41}))
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 41}))
 }
 
 func TestAnElevatedCallerIsResolvedFromItsStandingSet(t *testing.T) {

@@ -44,6 +44,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -68,7 +69,7 @@ func TestDefaultModeGrantMakesAProjectMemberResolveNonEmpty(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "1", UserID: "1"}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
@@ -112,7 +113,7 @@ func TestDefaultModeGrantGivesANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "2", UserID: "2"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +139,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.something.else')`); 
 
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

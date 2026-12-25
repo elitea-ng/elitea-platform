@@ -511,7 +511,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.ID = "99"
-				principal.UserID = "99"
+				principal.UserID = objectids.UserIDFromTestNumber(99).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,
@@ -531,7 +531,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 			name:  "validator changes typed user ID only",
 			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
-				principal.UserID = "99"
+				principal.UserID = objectids.UserIDFromTestNumber(99).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,
@@ -551,7 +551,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 			name:  "validator returns token ID",
 			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
-				principal.TokenID = "7"
+				principal.TokenID = objectids.TokenIDFromTestNumber(7).String()
 				return principal, nil
 			},
 			want:          ErrUnauthenticated,

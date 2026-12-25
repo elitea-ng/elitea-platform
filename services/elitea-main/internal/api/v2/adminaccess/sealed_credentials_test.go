@@ -82,7 +82,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	handler := console.NewSealedCredentialsHandler(lister).WithClock(func() time.Time { return sealedListClock })
 	d := sealedListDirectory()
 
-	rec := serveSealedList(t, handler, d, auth.User{ID: "1", UserID: "1"})
+	rec := serveSealedList(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("holder: %d %s", rec.Code, rec.Body)
 	}
@@ -121,7 +121,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	}
 
 	lister.calls = 0
-	if rec := serveSealedList(t, handler, d, auth.User{ID: "2", UserID: "2"}); rec.Code != http.StatusForbidden {
+	if rec := serveSealedList(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()}); rec.Code != http.StatusForbidden {
 		t.Fatalf("a caller without access.breakglass.manage: %d %s, want 403", rec.Code, rec.Body)
 	}
 	if lister.calls != 0 {
@@ -132,7 +132,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 func TestTheSealedCredentialListFailsClosed(t *testing.T) {
 	t.Parallel()
 	d := sealedListDirectory()
-	holder := auth.User{ID: "1", UserID: "1"}
+	holder := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	if rec := serveSealedList(t, console.NewSealedCredentialsHandler(nil), d, holder); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no lister: %d, want 503", rec.Code)
 	}
@@ -146,7 +146,7 @@ func TestTheSealedCredentialListFailsClosed(t *testing.T) {
 	// audit record that names nobody, even if a gate let it through.
 	lister := &fakeSealedLister{}
 	req := httptest.NewRequest(http.MethodGet, console.SealedCredentialsPath, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", TokenID: "token-1", AuthType: "token"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), TokenID: "token-1", AuthType: "token"}))
 	rec = httptest.NewRecorder()
 	console.NewSealedCredentialsHandler(lister).List(rec, req)
 	if rec.Code != http.StatusUnauthorized || lister.calls != 0 {

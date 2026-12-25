@@ -52,7 +52,7 @@ func breakGlassResolver(elevated []string, standing ...string) permissionResolve
 
 func breakGlassRouter(t *testing.T, pool *pgxpool.Pool, resolver auth.PermissionResolver, options ...admin.Option) chi.Router {
 	t.Helper()
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	options = append([]admin.Option{
 		admin.WithPermissionResolver(resolver),
 		admin.WithClock(func() time.Time { return breakGlassTestClock }),

@@ -210,11 +210,11 @@ func TestARunTokenAndASystemTokenResolveNothing(t *testing.T) {
 func TestTheZeroKindResolvesNothingAndTheDeveloperModeIsUnchanged(t *testing.T) {
 	f := newCredentialFixture(t)
 	wantSet(t, "a principal no authenticating site built",
-		f.administration(t, auth.User{ID: "1", UserID: "1"}).Permissions, nil)
+		f.administration(t, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}).Permissions, nil)
 
 	none := f.token(t, 1, legacyrbac.TokenAdminAccessNone)
 	for _, principal := range []auth.User{
-		{ID: "1", UserID: "1"},
+		{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
 		credentialPrincipal(auth.CredentialKindSession, 1, ""),
 		credentialPrincipal(auth.CredentialKindToken, 1, none),
 		credentialPrincipal(auth.CredentialKindRun, 1, none),
@@ -257,7 +257,7 @@ func TestOnlyABrowserSessionWithARowCanHoldAnElevation(t *testing.T) {
 type runTokenOf struct{ anchor string }
 
 func (v runTokenOf) ValidateRunToken(context.Context, string, string) (auth.User, runtoken.Binding, error) {
-	return auth.User{ID: "1", UserID: "1", TokenID: v.anchor, AuthType: "token",
+	return auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: v.anchor, AuthType: "token",
 			CredentialKind: auth.CredentialKindRun},
 		runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: objectids.UserIDFromTestNumber(1)}, nil
 }

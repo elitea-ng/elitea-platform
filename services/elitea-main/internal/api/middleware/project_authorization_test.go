@@ -21,11 +21,11 @@ func TestRequireProjectAccess(t *testing.T) {
 		row  fakeRow
 		want int
 	}{
-		{name: "member allowed", user: auth.User{ID: "7"}, row: fakeRow{vals: []any{true, true}}, want: http.StatusNoContent},
-		{name: "non member forbidden", user: auth.User{ID: "7"}, row: fakeRow{vals: []any{false, true}}, want: http.StatusForbidden},
+		{name: "member allowed", user: auth.User{ID: objectids.UserIDFromTestNumber(7).String()}, row: fakeRow{vals: []any{true, true}}, want: http.StatusNoContent},
+		{name: "non member forbidden", user: auth.User{ID: objectids.UserIDFromTestNumber(7).String()}, row: fakeRow{vals: []any{false, true}}, want: http.StatusForbidden},
 		// A non-member of a project that does not exist still reads 403. The
 		// refusal must not become an enumeration oracle for project ids.
-		{name: "non member of an absent project forbidden", user: auth.User{ID: "7"}, row: fakeRow{vals: []any{false, false}}, want: http.StatusForbidden},
+		{name: "non member of an absent project forbidden", user: auth.User{ID: objectids.UserIDFromTestNumber(7).String()}, row: fakeRow{vals: []any{false, false}}, want: http.StatusForbidden},
 		{name: "missing identity unauthorized", want: http.StatusUnauthorized},
 	}
 
@@ -61,7 +61,7 @@ func TestRequireProjectAccess_NilPool(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String()}))
 	res := httptest.NewRecorder()
 
 	r.ServeHTTP(res, req)
@@ -97,7 +97,7 @@ func TestRequireProjectAccessAdmitsOnlyTheAdministrationModeSuperAdmin(t *testin
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String()}))
 	r.ServeHTTP(httptest.NewRecorder(), req)
 
 	if !strings.Contains(captured, "role.name = 'super_admin'") {
@@ -132,7 +132,7 @@ func TestRequireProjectAccessAnswers404ForAnAbsentProject(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(999999).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String()}))
 	res := httptest.NewRecorder()
 	r.ServeHTTP(res, req)
 
@@ -168,7 +168,7 @@ func TestRequireProjectAccessAnswersANumberAsAnUnknownGUID(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 		req := httptest.NewRequest(http.MethodGet, "/projects/"+target, nil)
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String()}))
 		res := httptest.NewRecorder()
 		r.ServeHTTP(res, req)
 		if reached {

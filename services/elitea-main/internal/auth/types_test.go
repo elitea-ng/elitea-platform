@@ -40,7 +40,7 @@ func TestOwningUserIDDoesNotConfuseLegacyTokenIDWithUserID(t *testing.T) {
 		},
 		{
 			name: "a number is no user id",
-			user: auth.User{ID: "42", AuthType: "user"},
+			user: auth.User{ID: objectids.UserIDFromTestNumber(42).String(), AuthType: "user"},
 			ok:   false,
 		},
 		{

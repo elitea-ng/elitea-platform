@@ -33,11 +33,11 @@ func TestANativeSessionOfAnAdministratorKeepsMarketplaceModeration(t *testing.T)
 		user auth.User
 		want bool
 	}{
-		{auth.User{ID: "1", UserID: "1", TokenID: "5", NativeClientID: "mobile", CredentialKind: auth.CredentialKindNative}, true},
-		{auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindForm}, true},
-		{auth.User{ID: "1", UserID: "1", TokenID: "6", CredentialKind: auth.CredentialKindRun}, false},
-		{auth.User{ID: "1", UserID: "1", TokenID: "7", CredentialKind: auth.CredentialKindToken}, false},
-		{auth.User{ID: "1", UserID: "1"}, false},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), NativeClientID: "mobile", CredentialKind: auth.CredentialKindNative}, true},
+		{auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindForm}, true},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(6).String(), CredentialKind: auth.CredentialKindRun}, false},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindToken}, false},
+		{auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, false},
 	} {
 		ctx := auth.ContextWithUser(context.Background(), tc.user)
 		if got := handler.holdsModerationPermission(ctx); got != tc.want {

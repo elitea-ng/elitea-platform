@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -268,7 +269,7 @@ func TestConsoleWithNoAdministrationPermissionAnswersNoArea(t *testing.T) {
 	for name, user := range map[string]*auth.User{
 		"no role":         session(8),
 		"refused":         session(9), // the resolver refuses an unknown principal
-		"native with one": {ID: "10", UserID: "10", CredentialKind: auth.CredentialKindNative},
+		"native with one": {ID: objectids.UserIDFromTestNumber(10).String(), UserID: objectids.UserIDFromTestNumber(10).String(), CredentialKind: auth.CredentialKindNative},
 	} {
 		if name == "native with one" {
 			d.users[10] = []string{registry.RoleAdmin}
@@ -296,13 +297,13 @@ func TestConsoleListsTheRolesTheResolutionActedWith(t *testing.T) {
 	d := newDirectory()
 	d.users[13] = []string{registry.RoleSuperAdmin}
 
-	token := &auth.User{ID: "13", UserID: "13", CredentialKind: auth.CredentialKindToken}
+	token := &auth.User{ID: objectids.UserIDFromTestNumber(13).String(), UserID: objectids.UserIDFromTestNumber(13).String(), CredentialKind: auth.CredentialKindToken}
 	doc := decode(t, serve(t, console.NewHandler(d, d, nil), token, "/console"))
 	if len(doc.Areas) != 0 || len(doc.Roles) != 0 {
 		t.Errorf("a token acting with no role: got %+v, want no area and no role", doc)
 	}
 
-	native := &auth.User{ID: "13", UserID: "13", CredentialKind: auth.CredentialKindNative}
+	native := &auth.User{ID: objectids.UserIDFromTestNumber(13).String(), UserID: objectids.UserIDFromTestNumber(13).String(), CredentialKind: auth.CredentialKindNative}
 	rec := serve(t, console.NewHandler(failingResolver{}, d, nil), native, "/console")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("native session: status %d, want 200 without resolving", rec.Code)
@@ -522,7 +523,7 @@ func TestConsoleDocumentCarriesTheActiveElevationOfTheSession(t *testing.T) {
 		"another session of the same person": inSession(4003),
 		"an elevation past its expiry":       inSession(4002),
 		"a token of the same person": {
-			ID: "21", UserID: "21", CredentialKind: auth.CredentialKindToken, BrowserSessionRef: 4001,
+			ID: objectids.UserIDFromTestNumber(21).String(), UserID: objectids.UserIDFromTestNumber(21).String(), CredentialKind: auth.CredentialKindToken, BrowserSessionRef: 4001,
 		},
 	} {
 		if doc := decode(t, serve(t, h, user, "/console")); doc.Elevation != nil {

@@ -56,7 +56,7 @@ func elevatedSave(t *testing.T, kind auth.CredentialKind, elevation elevatedReso
 	store := storeWithCorporate()
 	handler := NewHandler(nil, WithIdentityProviders(store, newRecordingVault()), WithPermissionResolver(elevation))
 	request := providerRequest(http.MethodPut, "corporate", body)
-	principal := auth.User{ID: "5", UserID: "5", CredentialKind: kind, BrowserSessionRef: 9}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String(), CredentialKind: kind, BrowserSessionRef: 9}
 	ctx := auth.ContextWithUser(request.Context(), principal)
 	if deferred {
 		ctx = adminaccess.ContextWithElevationCaller(ctx,

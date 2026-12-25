@@ -82,7 +82,7 @@ func serve(store Store, target string, user *auth.User) *httptest.ResponseRecord
 	return recorder
 }
 
-var operator = &auth.User{ID: "1", UserID: "1", Email: "ops@x.io"}
+var operator = &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "ops@x.io"}
 
 func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	store := fixtureStore()
@@ -223,7 +223,7 @@ func serveReview(store AccessReviewStore, target string, user *auth.User) *httpt
 	return recorder
 }
 
-var auditor = &auth.User{ID: "9", UserID: "9", Email: "auditor@x.io", CredentialKind: auth.CredentialKindSession}
+var auditor = &auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Email: "auditor@x.io", CredentialKind: auth.CredentialKindSession}
 
 func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 	store := reviewFixture()

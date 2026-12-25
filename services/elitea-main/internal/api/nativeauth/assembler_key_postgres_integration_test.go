@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -193,7 +194,7 @@ func TestAssemblerKeyRefusesCallersThatAreNotTheDevice(t *testing.T) {
 	}
 	// A personal access token: a token principal of the same user with no
 	// native client (what the PAT validator yields).
-	pat := auth.User{ID: strconv.FormatInt(alice, 10), UserID: strconv.FormatInt(alice, 10), TokenID: "4242",
+	pat := auth.User{ID: strconv.FormatInt(alice, 10), UserID: strconv.FormatInt(alice, 10), TokenID: objectids.TokenIDFromTestNumber(4242).String(),
 		AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	for _, call := range []struct {
 		method  string

@@ -69,7 +69,7 @@ func seedSkillIconSkill(t *testing.T, pool *pgxpool.Pool, name string) (skillID,
 // query the skills page serves — and returns version_details.meta.icon_meta.
 func readSkillIconMeta(t *testing.T, pool *pgxpool.Pool, skillID string) map[string]any {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 15*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: objectids.UserIDFromTestNumber(1).String()}), 15*time.Second)
 	defer cancel()
 
 	skill, err := repos.NewSkillsRepo(pool).Get(ctx, projectOf(1).String(), skillID)

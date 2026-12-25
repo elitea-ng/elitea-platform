@@ -167,14 +167,14 @@ func authnCases() map[string]authnCase {
 		return auth.User{}, errors.New("pool exhausted")
 	})
 	tokenUser := sigTokens(func(context.Context, string) (auth.User, error) {
-		return auth.User{ID: "31", UserID: "31", AuthType: "token", CredentialKind: auth.CredentialKindToken}, nil
+		return auth.User{ID: objectids.TokenIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), AuthType: "token", CredentialKind: auth.CredentialKindToken}, nil
 	})
 	runToken := func(cfg AuthConfig, validator sigRunTokens) AuthConfig {
 		cfg.RunTokens = &RunTokenScope{Audience: runtoken.AudienceArtifacts, Validator: validator,
 			Project: func(*http.Request) string { return sigProject.String() }}
 		return cfg
 	}
-	runUser := auth.User{ID: "9", UserID: "9", AuthType: "token"}
+	runUser := auth.User{ID: objectids.TokenIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), AuthType: "token"}
 	runBearer := bearer("Bearer " + runtoken.Prefix + sigTokenSuffix)
 	internalOBO := func(cfg AuthConfig, project string, validator sigInternalOBOTokens) AuthConfig {
 		cfg.InternalOBO = &InternalOBOScope{Validator: validator, Project: func(*http.Request) string { return project }}
@@ -185,13 +185,13 @@ func authnCases() map[string]authnCase {
 	return map[string]authnCase{
 		"resource token without its scope": {cfg: func() AuthConfig {
 			c := base()
-			c.Resources = resourceTokens(auth.User{ID: "31", UserID: "31", NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
+			c.Resources = resourceTokens(auth.User{ID: objectids.UserIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: []string{"project.mcp.agents"}}, nil, []string{"project.mcp.tools"})
 			return c
 		}, request: resourceBearer, want: reasonResourceScopeMissing, wantUser: 31, wantAuthenticated: true, status: 403},
 		"resource token on a route that is not the resource's": {cfg: func() AuthConfig {
 			c := base()
-			c.Resources = resourceTokens(auth.User{ID: "31", UserID: "31", NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
+			c.Resources = resourceTokens(auth.User{ID: objectids.UserIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: []string{"llm.invoke"}}, nil, nil)
 			return c
 		}, request: resourceBearer, want: reasonMCPTokenNotAccepted, status: 403},

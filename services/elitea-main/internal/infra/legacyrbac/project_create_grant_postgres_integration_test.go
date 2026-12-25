@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -47,7 +48,7 @@ func TestProjectCreateGrantResolvesForAnAdministrationAdmin(t *testing.T) {
 	seedFreshDatabaseShape(t, pool)
 	seedAdministrationRoles(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	administrator := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}
+	administrator := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}
 
 	before, err := resolver.ResolvePermissions(
 		context.Background(), administrator, auth.PermissionModeAdministration, "")
@@ -116,7 +117,7 @@ func TestProjectCreateGrantDoesNotLeakIntoProjectScope(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

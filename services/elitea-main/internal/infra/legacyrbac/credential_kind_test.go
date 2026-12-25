@@ -14,13 +14,13 @@ import (
 )
 
 // activeUserRow answers requireUser with the user id, and nothing else.
-type activeUserRow struct{ id int64 }
+type activeUserRow struct{ id objectids.UserID }
 
 func (r activeUserRow) Scan(dest ...any) error {
 	if len(dest) != 1 {
 		return errors.New("unexpected scan")
 	}
-	target, ok := dest[0].(*int64)
+	target, ok := dest[0].(*objectids.UserID)
 	if !ok {
 		return errors.New("unexpected scan target")
 	}
@@ -38,7 +38,7 @@ func (s *userOnlyStore) Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
 func (s *userOnlyStore) QueryRow(context.Context, string, ...any) pgx.Row {
-	return activeUserRow{id: 1}
+	return activeUserRow{id: objectids.UserIDFromTestNumber(1)}
 }
 
 // The zero credential kind (a principal no authenticating site built) and the
@@ -46,14 +46,14 @@ func (s *userOnlyStore) QueryRow(context.Context, string, ...any) pgx.Row {
 // reading a role (ADR-0059 R1.2a; R1.8 pins the same rule from the handlers).
 func TestKindsWithoutAStandingSetResolveNothing(t *testing.T) {
 	for _, principal := range []auth.User{
-		{ID: "1", UserID: "1"},
-		{ID: "1", UserID: "1", AuthType: "session"},
+		{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()},
+		{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "session"},
 		// A browser kind that names a token row was not built by a browser
 		// plane.
-		{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession},
+		{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession},
 	} {
 		if principal.CredentialKind == auth.CredentialKindSession {
-			principal.TokenID = "9"
+			principal.TokenID = objectids.TokenIDFromTestNumber(9).String()
 			principal.AuthType = "token"
 			// resolveUserID reads the token owner first; the fake answers it.
 		}
@@ -80,7 +80,7 @@ func TestKindsWithoutAStandingSetResolveNothing(t *testing.T) {
 // role, and the elevated call reads the elevation ledger only (the
 // PostgreSQL suite proves what it answers).
 func TestSealedSessionHasNoStandingSet(t *testing.T) {
-	principal := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 4}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 4}
 	store := &userOnlyStore{}
 	resolver := &PostgresResolver{store: store}
 	standing, err := resolver.ResolveStandingAdministration(context.Background(), principal)
@@ -229,7 +229,7 @@ func TestAnMCPSetIsCutToTheAreasGranted(t *testing.T) {
 // An mcp principal names its session row, like a native one, and resolves
 // no elevation: its kind is not a browser session.
 func TestAnMCPCredentialNeverCarriesAnElevationReference(t *testing.T) {
-	credential := auth.User{CredentialKind: auth.CredentialKindMCP, TokenID: "9", BrowserSessionRef: 4}.Credential()
+	credential := auth.User{CredentialKind: auth.CredentialKindMCP, TokenID: objectids.TokenIDFromTestNumber(9).String(), BrowserSessionRef: 4}.Credential()
 	if credential.ElevationSessionRef() != 0 {
 		t.Error("an mcp credential can hold an elevation")
 	}

@@ -48,9 +48,9 @@ func boundRequest(binding objectids.ProjectID, header, value string) *http.Reque
 		req.Header.Set(header, value)
 	}
 	user := auth.User{
-		ID:             "42",
-		UserID:         "42",
-		TokenID:        "900",
+		ID:             objectids.TokenIDFromTestNumber(42).String(),
+		UserID:         objectids.UserIDFromTestNumber(42).String(),
+		TokenID:        objectids.TokenIDFromTestNumber(900).String(),
 		Name:           "Regular User",
 		AuthType:       "token",
 		TokenProjectID: new(binding),
@@ -295,9 +295,9 @@ func TestProjectBinding_BeatsThePrincipalNameBranch(t *testing.T) {
 	binding := boundProject
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	user := auth.User{
-		ID:             "42",
-		UserID:         "42",
-		TokenID:        "900",
+		ID:             objectids.TokenIDFromTestNumber(42).String(),
+		UserID:         objectids.UserIDFromTestNumber(42).String(),
+		TokenID:        objectids.TokenIDFromTestNumber(900).String(),
 		Name:           ":system:project:" + rivalProject.String() + ":",
 		AuthType:       "token",
 		TokenProjectID: new(binding),
@@ -345,7 +345,7 @@ func TestProjectBinding_UnboundTokenIsUnchanged(t *testing.T) {
 	resolver := &fakeResolver{id: personalProject}
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: "Regular User", AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	var seen ProjectContext
@@ -390,9 +390,9 @@ func decodeProjectError(t *testing.T, body []byte) projectErrorEnvelope {
 func boundRequestWithProjectState(binding objectids.ProjectID, active bool) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	user := auth.User{
-		ID:                 "42",
-		UserID:             "42",
-		TokenID:            "900",
+		ID:                 objectids.TokenIDFromTestNumber(42).String(),
+		UserID:             objectids.UserIDFromTestNumber(42).String(),
+		TokenID:            objectids.TokenIDFromTestNumber(900).String(),
 		Name:               "Regular User",
 		AuthType:           "token",
 		TokenProjectID:     new(binding),

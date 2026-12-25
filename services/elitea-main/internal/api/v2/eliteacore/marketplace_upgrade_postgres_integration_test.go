@@ -384,7 +384,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String()})))
 		})
 	})
 	router.Post("/elitea_core/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}", handler.MarketplaceVersionState)

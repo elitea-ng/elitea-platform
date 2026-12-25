@@ -66,7 +66,7 @@ func serveSignals(t *testing.T, sink accesssignal.Sink, pattern, path string, ga
 	router.With(gate).Get(pattern, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{
-		ID: "42", UserID: "42", Roles: []string{"secret_role_name"},
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Roles: []string{"secret_role_name"},
 	}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -265,7 +265,7 @@ func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/things/"+pid(12).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	r := onlyRefusal(t, sink)
 	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserID != 7 ||
@@ -286,7 +286,7 @@ func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {

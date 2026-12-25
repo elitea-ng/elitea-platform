@@ -39,11 +39,11 @@ func TestANativeSessionOfAnAdministratorPassesTheMaintenanceBypass(t *testing.T)
 		user   auth.User
 		admits bool
 	}{
-		{auth.User{ID: "1", UserID: "1", TokenID: "5", NativeClientID: "desktop", CredentialKind: auth.CredentialKindNative}, true},
-		{auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, true},
-		{auth.User{ID: "1", UserID: "1", TokenID: "6", CredentialKind: auth.CredentialKindRun}, false},
-		{auth.User{ID: "1", UserID: "1", TokenID: "7", CredentialKind: auth.CredentialKindToken}, false},
-		{auth.User{ID: "1", UserID: "1"}, false},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), NativeClientID: "desktop", CredentialKind: auth.CredentialKindNative}, true},
+		{auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}, true},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(6).String(), CredentialKind: auth.CredentialKindRun}, false},
+		{auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindToken}, false},
+		{auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, false},
 	} {
 		status, reached := serve(gate, "/api/v2/elitea_core/applications/prompt_lib/1", &tc.user)
 		if reached != tc.admits {
@@ -55,8 +55,8 @@ func TestANativeSessionOfAnAdministratorPassesTheMaintenanceBypass(t *testing.T)
 // No administration-mode ROUTE gate admits a native session, even on a name
 // it holds; the developer and default modes are not affected.
 func TestNoAdministrationRouteGateAdmitsANativeSession(t *testing.T) {
-	native := auth.User{ID: "1", UserID: "1", TokenID: "5", NativeClientID: "desktop", CredentialKind: auth.CredentialKindNative}
-	session := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}
+	native := auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), NativeClientID: "desktop", CredentialKind: auth.CredentialKindNative}
+	session := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}
 	held := stubResolver{permissions: []string{adminaccess.PlatformConfigManage}}
 	for _, tc := range []struct {
 		user auth.User
@@ -90,16 +90,16 @@ func TestEveryCredentialPathSetsItsKind(t *testing.T) {
 		header    [2]string
 		want      auth.CredentialKind
 	}{
-		{"personal access token", auth.User{ID: "1", UserID: "1", TokenID: "5", AuthType: "token",
+		{"personal access token", auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token",
 			CredentialKind: auth.CredentialKindToken}, [2]string{"Authorization", "Bearer pat"}, auth.CredentialKindToken},
-		{"api key", auth.User{ID: "1", UserID: "1", TokenID: "5", AuthType: "token",
+		{"api key", auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token",
 			CredentialKind: auth.CredentialKindToken}, [2]string{"X-API-Key", "pat"}, auth.CredentialKindToken},
-		{"project system token", auth.User{ID: "3", UserID: "3", TokenID: "9", AuthType: "token",
+		{"project system token", auth.User{ID: objectids.TokenIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token",
 			CredentialKind: auth.CredentialKindSystem}, [2]string{"Authorization", "Bearer pat"}, auth.CredentialKindSystem},
-		{"native", auth.User{ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop"},
+		{"native", auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token", NativeClientID: "desktop"},
 			[2]string{"Authorization", "Bearer elnat_x"}, auth.CredentialKindNative},
 		// A validator that claims a browser kind for a bearer is not believed.
-		{"bearer claiming a session", auth.User{ID: "1", UserID: "1", TokenID: "5", AuthType: "token",
+		{"bearer claiming a session", auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token",
 			CredentialKind: auth.CredentialKindSession}, [2]string{"Authorization", "Bearer pat"}, auth.CredentialKindNone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestBrowserPlanesSetTheirKindAndReference(t *testing.T) {
 type formSessionWithRef struct{ ref int64 }
 
 func (f formSessionWithRef) AuthenticateFormSession(*http.Request) (auth.User, error) {
-	return auth.User{ID: "7", UserID: "7", AuthType: "session", BrowserSessionRef: f.ref,
+	return auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session", BrowserSessionRef: f.ref,
 		CredentialKind: auth.CredentialKindForm}, nil
 }
 

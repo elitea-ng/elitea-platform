@@ -82,7 +82,7 @@ func exportRequest(t *testing.T, h *Handler, query string) *httptest.ResponseRec
 	router := chi.NewRouter()
 	router.Get(auditExportTarget, h.AuditExport)
 	request := httptest.NewRequest(http.MethodGet, auditExportTarget+"?"+query, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "3", UserID: "3", Email: "auditor@autotest.local"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String(), Email: "auditor@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -285,7 +285,7 @@ func TestAuditExportNeedsTheAuditTrailPermission(t *testing.T) {
 				auth.PermissionModeAdministration, adminaccess.ModelsAdminAuditTrailView)).
 				Get(auditExportTarget, f.handler(0).AuditExport)
 			request := httptest.NewRequest(http.MethodGet, auditExportTarget+"?format=csv", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "3", UserID: "3"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String()}))
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != want.status {

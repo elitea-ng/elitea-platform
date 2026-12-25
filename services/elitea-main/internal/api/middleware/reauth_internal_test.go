@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -29,7 +30,7 @@ var reauthNow = time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
 // forgedFreshPrincipal claims everything a fresh browser session has.
 func forgedFreshPrincipal() auth.User {
 	return auth.User{
-		ID: "7", UserID: "7", Email: "owner@example.test",
+		ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "owner@example.test",
 		BrowserSessionRef:             99,
 		BrowserSessionAuthenticatedAt: reauthNow.Add(-time.Minute),
 		BrowserSessionProvider:        browsersession.ProviderOIDC,
@@ -235,11 +236,11 @@ func TestRecentAuthenticationIgnoresRecentActivity(t *testing.T) {
 
 func TestRecentAuthenticationIsNeverSatisfiedByATokenANativeSessionOrARunToken(t *testing.T) {
 	personalToken := forgedFreshPrincipal()
-	personalToken.TokenID = "11"
+	personalToken.TokenID = objectids.TokenIDFromTestNumber(11).String()
 	nativeSession := forgedFreshPrincipal()
 	nativeSession.NativeClientID = "elitea-desktop"
 	runActor := forgedFreshPrincipal()
-	runActor.TokenID = "12"
+	runActor.TokenID = objectids.TokenIDFromTestNumber(12).String()
 
 	for name, testCase := range map[string]struct {
 		config  AuthConfig

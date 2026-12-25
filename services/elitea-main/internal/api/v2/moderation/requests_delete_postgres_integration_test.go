@@ -34,6 +34,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/moderation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -248,7 +249,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4001", UserID: "4001", Email: "ada@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
 	const target = "/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
 
 	refused := gatedDeleteRouter(handler, grantingResolverForUser(4001, "admin.moderation.view"), principal)
