@@ -125,7 +125,7 @@ func queuedTypes(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT n.event_type FROM elitea_runtime.web_push_queue AS q
-  JOIN centry.notifications AS n ON n.id = q.notification_id ORDER BY q.notification_id`)
+  JOIN centry.notifications AS n ON n.id = q.notification_id ORDER BY n.seq`)
 	if err != nil {
 		t.Fatal(err)
 	}

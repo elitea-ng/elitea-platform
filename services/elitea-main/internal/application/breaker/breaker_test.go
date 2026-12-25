@@ -202,7 +202,7 @@ func TestEvaluate(t *testing.T) {
 		t.Fatalf("runs trip = %+v ok=%v", trip, ok)
 	}
 	reasons := strings.Join(trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](42)), " ")
-	for _, want := range []string{"rule:runs_per_hour", "observed:101", "threshold:100", "suspension:42", "tier:high"} {
+	for _, want := range []string{"rule:runs_per_hour", "observed:101", "threshold:100", "suspension:" + objectids.V4FromTestNumber[objectids.ObjectID](42).String(), "tier:high"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("audit reasons %q lack %q", reasons, want)
 		}

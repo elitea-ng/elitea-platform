@@ -725,7 +725,7 @@ func TestBuildPayloadOfASecuritySignalIsTitleSeverityAndLinkOnly(t *testing.T) {
 		t.Fatalf("payload keys %v, want exactly link, severity, title: %s", keys, raw)
 	}
 	if decoded["title"] != "High security signal" || decoded["severity"] != "high" ||
-		decoded["link"] != "/settings/notifications?notification=41" {
+		decoded["link"] != "/settings/notifications?notification=00000000-0000-4000-8000-000000000041" {
 		t.Fatalf("payload %s", raw)
 	}
 	for _, leak := range []string{"prompt_injection", "Ada", "surrogate", "3f1c2b4a", "project", "content"} {
@@ -788,7 +788,7 @@ func TestDispatcherSendsASecuritySignalOnlyForAWebPushRoute(t *testing.T) {
 		t.Fatalf("sends = %d, want 1", len(f.push.raw["/a"]))
 	}
 	var p SecuritySignalPayload
-	if err := json.Unmarshal(f.push.raw["/a"][0], &p); err != nil || p.Link != "/settings/notifications?notification=51" {
+	if err := json.Unmarshal(f.push.raw["/a"][0], &p); err != nil || p.Link != "/settings/notifications?notification=00000000-0000-4000-8000-000000000051" {
 		t.Fatalf("payload %s (%v)", f.push.raw["/a"][0], err)
 	}
 	if f.push.headers[0].Get("Urgency") != "high" {

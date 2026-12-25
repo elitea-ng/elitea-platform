@@ -98,7 +98,7 @@ VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
     execution_id, generation, capability_id, input_bundle_id, request_entry_id,
     client_stream_id, client_message_id, client_execution_generation, sio_event, application_id, release_id
 ) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, $4)`,
-			[]any{executionID, bundle, application, releaseID}},
+			[]any{executionID, bundle, application, objectids.V4FromTestNumber[objectids.ReleaseID](uint64(releaseID))}},
 		{`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, conversation_uuid)
 VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, project, application, conversation}},
 	} {
@@ -194,7 +194,7 @@ func TestIngestAttribution(t *testing.T) {
 		if c.Signal.Attribution != AttributionResolved {
 			t.Fatalf("attribution %q", c.Signal.Attribution)
 		}
-		if c.Target == nil || c.Target.ID != objectids.ApplicationIDFromTestNumber(42).String() || c.Target.ReleaseID != "8" {
+		if c.Target == nil || c.Target.ID != objectids.ApplicationIDFromTestNumber(42).String() || c.Target.ReleaseID != objectids.V4FromTestNumber[objectids.ReleaseID](8).String() {
 			t.Fatalf("target %+v, want application 42 release 8", c.Target)
 		}
 		if c.Correlation == nil || c.Correlation.ConversationID != conversation {
@@ -219,7 +219,7 @@ func TestIngestAttribution(t *testing.T) {
 			in := validInput()
 			in.ExecutionID, in.Attribution = "exec-known", a
 			row, _ := ingestOne(t, pool, ing, in)
-			if c := canonicalOf(t, row); c.Signal.Attribution != a || c.Target.ReleaseID != "8" {
+			if c := canonicalOf(t, row); c.Signal.Attribution != a || c.Target.ReleaseID != objectids.V4FromTestNumber[objectids.ReleaseID](8).String() {
 				t.Fatalf("%s stored as %q target %+v", a, c.Signal.Attribution, c.Target)
 			}
 		}

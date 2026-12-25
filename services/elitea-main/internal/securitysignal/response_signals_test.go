@@ -22,7 +22,7 @@ func TestDeriveUserRestrictedSignal(t *testing.T) {
 		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(9), Role: "subject"}) || !in.Time.Equal(at) {
 		t.Fatalf("start = %+v", in)
 	}
-	for _, l := range []string{"kind:throttle_user", "cause:rule", "response:41", "phase:started", "related_event:" + cause} {
+	for _, l := range []string{"kind:throttle_user", "cause:rule", "response:" + objectids.V4FromTestNumber[objectids.ObjectID](41).String(), "phase:started", "related_event:" + cause} {
 		if !slices.Contains(in.Labels, l) {
 			t.Errorf("start labels %v lack %q", in.Labels, l)
 		}

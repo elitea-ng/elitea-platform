@@ -244,15 +244,15 @@ func TestGateCachesUntilInvalidatedOrOld(t *testing.T) {
 		t.Fatal("the snapshot is fresh; the remote row is not read yet")
 	}
 	// ...a remote invalidation over NATS makes the next check reload.
-	gate.receive([]byte(`{"v":1,"origin":"another-replica","kind":"suspension","id":9}`))
+	gate.receive([]byte(`{"v":1,"origin":"another-replica","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
 	if !errors.Is(gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}), ErrExecutionSuspended) {
 		t.Fatal("an invalidation must make the next check see the suspension")
 	}
 	loads := store.loads
 
 	// Own, foreign-version and malformed messages are ignored.
-	gate.receive([]byte(`{"v":1,"origin":"` + gate.origin + `","kind":"suspension","id":9}`))
-	gate.receive([]byte(`{"v":2,"origin":"x","kind":"suspension","id":9}`))
+	gate.receive([]byte(`{"v":1,"origin":"` + gate.origin + `","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
+	gate.receive([]byte(`{"v":2,"origin":"x","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
 	gate.receive([]byte(`not json`))
 	_ = gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if store.loads != loads {

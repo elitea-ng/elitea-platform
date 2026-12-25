@@ -378,14 +378,14 @@ func TestAnOldPlatformWindowWithNullProjectIsClaimed(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id TYPE uuid USING NULL`); err != nil {
 		t.Skipf("the window column is not converted here: %v", err)
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
 VALUES ('k', now() - interval '2 hours', now() - interval '1 hour', '0', NULL, 'platform.sink_changed', gen_random_uuid(), now(), now()) RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	var project objectids.ProjectID
-	if err := pool.QueryRow(ctx, claimSQL, id, time.Now()).Scan(new(int64), new(string), new(time.Time), new(string), &project,
+	if err := pool.QueryRow(ctx, claimSQL, id, time.Now()).Scan(new(objectids.ObjectID), new(string), new(time.Time), new(string), &project,
 		new(string), new(string), new(time.Time), new(time.Time), new(int64), new([]string), new([]byte), new(*string)); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
