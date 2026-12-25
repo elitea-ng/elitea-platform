@@ -51,8 +51,8 @@ type Trust struct {
 
 // Pin is one skill pinned to a conversation.
 type Pin struct {
-	ID   int64  `json:"id"`
-	Kind string `json:"kind"`
+	ID   objectids.ObjectID `json:"id"`
+	Kind string             `json:"kind"`
 	// SkillID is the project skill, for kind `project`.
 	SkillID *objectids.SkillID `json:"skill_id,omitempty"`
 	// ListingID and ListingVersionID name the pinned Marketplace listing
@@ -84,7 +84,7 @@ type Repository interface {
 	// PinListing pins a listing version of a skill listing that is listed and
 	// whose version is not yanked or withdrawn.
 	PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
-	Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error
+	Unpin(ctx context.Context, projectID, conversationID string, pinID objectids.ObjectID) error
 	// ModelSkills reads the conversation's "Let the model use project skills"
 	// (ADR-0050 amendment 3, decision 3); a conversation that never changed it
 	// answers true.
@@ -190,7 +190,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Pinned " + describe(pin) + " to a conversation", EntityType: "conversation_skill", EntityID: audit.ID(pin.ID),
+			Action: "Pinned " + describe(pin) + " to a conversation", EntityType: "conversation_skill", EntityGUID: audit.GUID(pin.ID),
 		})
 	}
 	writeJSON(w, status, pin)
@@ -203,9 +203,9 @@ func (h *Handler) Unpin(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	pinID, err := strconv.ParseInt(chi.URLParam(r, "pinID"), 10, 64)
-	if err != nil || pinID <= 0 {
-		apierr.Write(w, apierr.BadRequest("pin id must be a positive integer"))
+	pinID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "pinID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("pin not found"))
 		return
 	}
 	if err := h.repo.Unpin(r.Context(), projectID, conversationID, pinID); err != nil {
@@ -213,7 +213,7 @@ func (h *Handler) Unpin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action: "Unpinned a skill from a conversation", EntityType: "conversation_skill", EntityID: audit.ID(pinID),
+		Action: "Unpinned a skill from a conversation", EntityType: "conversation_skill", EntityGUID: audit.GUID(pinID),
 	})
 	w.WriteHeader(http.StatusNoContent)
 }

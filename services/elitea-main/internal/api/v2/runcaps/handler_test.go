@@ -27,7 +27,7 @@ func (g *granterStub) Grant(_ context.Context, request workerruncaps.OverrideReq
 	if g.err != nil {
 		return workerruncaps.OverrideGrant{}, g.err
 	}
-	return workerruncaps.OverrideGrant{ID: 9, Cap: "max_tool_calls", SourceExecutionID: "exec-1"}, nil
+	return workerruncaps.OverrideGrant{ID: objectids.ObjectIDFromTestNumber(9), Cap: "max_tool_calls", SourceExecutionID: "exec-1"}, nil
 }
 
 const message = "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"
@@ -57,7 +57,7 @@ func TestGrantRecordsAndAnnotates(t *testing.T) {
 	}
 	var body map[string]any
 	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-	if body["cap"] != "max_tool_calls" || body["id"] != float64(9) {
+	if body["cap"] != "max_tool_calls" || body["id"] != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("body = %v", body)
 	}
 	if annotation.Action != AuditAction || annotation.EntityName != "max_tool_calls" || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {

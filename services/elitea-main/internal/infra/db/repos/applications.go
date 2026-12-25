@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -315,11 +314,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// `folder_id` narrows the list to ONE project folder (migration 0247). The
 	// item rows carry the kind, so a folder id of the other list matches nothing.
 	if req.FolderID != "" {
-		// A folder keeps its number; only the agents in it have GUIDs.
-		if folder, folderErr := strconv.ParseInt(req.FolderID, 10, 32); folderErr != nil || folder <= 0 {
-			return empty, apierr.BadRequest("folder_id must be a folder id")
-		}
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::integer)", s, bind(kinds), bind(req.FolderID)))
+		// A text that is not a GUID stays the nil GUID, which no folder has.
+		folder, _ := folderRowID(req.FolderID)
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::uuid)", s, bind(kinds), bind(folder)))
 	}
 	if req.Pinned {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pp WHERE pp.entity_id=a.id AND pp.entity_kind=ANY(%s::text[]) AND pp.user_id=%s)", s, bind(kinds), bind(access.ActorID)))

@@ -88,7 +88,7 @@ func TestPinningASkillStoresARowAndNoText(t *testing.T) {
 	// The uuid form of the conversation addresses the same row, and pinning again answers the pin.
 	again, created, err := f.repo.PinSkill(f.ctx, pinProject, f.uuid, objectids.SkillIDFromTestNumber(901))
 	if err != nil || created || again.ID != pin.ID {
-		t.Fatalf("pinning twice: created=%v id=%d want %d err=%v", created, again.ID, pin.ID, err)
+		t.Fatalf("pinning twice: created=%v id=%s want %s err=%v", created, again.ID, pin.ID, err)
 	}
 	var rows int
 	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills`).Scan(&rows); err != nil || rows != 1 {

@@ -68,7 +68,7 @@ type OverrideRequest struct {
 
 // OverrideGrant is a recorded grant.
 type OverrideGrant struct {
-	ID                int64
+	ID                objectids.ObjectID
 	Cap               string
 	SourceExecutionID string
 	GrantedAt         time.Time

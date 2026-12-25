@@ -47,7 +47,7 @@ type CurrentFeedbackCreator interface {
 		rating int,
 		referrer *string,
 		userAgent string,
-	) (int64, error)
+	) (objectids.ObjectID, error)
 }
 
 // CurrentFeedbackLister is the listing side of the same shared table.
@@ -111,7 +111,7 @@ type currentFeedbackCreateRequest struct {
 }
 
 type currentFeedbackCreateResponse struct {
-	ID int64 `json:"id"`
+	ID objectids.ObjectID `json:"id"`
 }
 
 func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, request *http.Request) {

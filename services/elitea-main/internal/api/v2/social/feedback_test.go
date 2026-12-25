@@ -18,14 +18,14 @@ import (
 )
 
 type currentFeedbackCreatorStub struct {
-	create func(context.Context, objectids.UserID, objectids.ProjectID, string, int, *string, string) (int64, error)
+	create func(context.Context, objectids.UserID, objectids.ProjectID, string, int, *string, string) (objectids.ObjectID, error)
 	calls  int
 }
 
-func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, description string, rating int, referrer *string, userAgent string) (int64, error) {
+func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, description string, rating int, referrer *string, userAgent string) (objectids.ObjectID, error) {
 	stub.calls++
 	if stub.create == nil {
-		return 0, nil
+		return objectids.ObjectID{}, nil
 	}
 	return stub.create(ctx, userID, projectID, description, rating, referrer, userAgent)
 }
@@ -73,7 +73,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 			rating int,
 			referrer *string,
 			userAgent string,
-		) (int64, error) {
+		) (objectids.ObjectID, error) {
 			if userID != objectids.UserIDFromTestNumber(41) || projectID != objectids.ProjectIDFromTestNumber(7) || description != "current feedback" || rating != 5 {
 				t.Fatalf("feedback input user=%s project=%s description=%q rating=%d", userID, projectID, description, rating)
 			}
@@ -83,7 +83,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 			if userAgent != "EliteaUI/current" {
 				t.Fatalf("user agent=%q", userAgent)
 			}
-			return 73, nil
+			return objectids.ObjectIDFromTestNumber(73), nil
 		},
 	}
 	permissionCalls := 0
@@ -110,7 +110,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 
-	if response.Code != http.StatusCreated || response.Body.String() != "{\"id\":73}\n" ||
+	if response.Code != http.StatusCreated || response.Body.String() != "{\"id\":\"00000000-0000-0000-0000-000000000073\"}\n" ||
 		creator.calls != 1 || permissionCalls != 1 {
 		t.Fatalf(
 			"status=%d creator_calls=%d permission_calls=%d body=%q",
@@ -137,7 +137,7 @@ func TestCurrentFeedbackCreateRouteSupportsCurrentProjectScopedAliases(t *testin
 					rating int,
 					referrer *string,
 					userAgent string,
-				) (int64, error) {
+				) (objectids.ObjectID, error) {
 					if userID != objectids.UserIDFromTestNumber(41) || description != "feedback" || rating != 5 ||
 						referrer != nil || userAgent != "" {
 						t.Fatalf(
@@ -149,7 +149,7 @@ func TestCurrentFeedbackCreateRouteSupportsCurrentProjectScopedAliases(t *testin
 							userAgent,
 						)
 					}
-					return 73, nil
+					return objectids.ObjectIDFromTestNumber(73), nil
 				},
 			}
 			route := newAuthorizedCurrentFeedbackCreateRoute(t, creator)
@@ -159,7 +159,7 @@ func TestCurrentFeedbackCreateRouteSupportsCurrentProjectScopedAliases(t *testin
 			route.ServeHTTP(response, request)
 
 			if response.Code != http.StatusCreated ||
-				response.Body.String() != "{\"id\":73}\n" ||
+				response.Body.String() != "{\"id\":\"00000000-0000-0000-0000-000000000073\"}\n" ||
 				creator.calls != 1 {
 				t.Fatalf(
 					"status=%d creator_calls=%d body=%q",
@@ -276,7 +276,7 @@ func TestCurrentFeedbackCreateRoutePreservesCurrentJSONMediaTypeRequirement(t *t
 		"vendor JSON": {
 			contentType: "application/vnd.elitea+json; charset=utf-8",
 			wantStatus:  http.StatusCreated,
-			wantBody:    "{\"id\":73}\n",
+			wantBody:    "{\"id\":\"00000000-0000-0000-0000-000000000073\"}\n",
 			wantCalls:   1,
 		},
 	} {
@@ -290,8 +290,8 @@ func TestCurrentFeedbackCreateRoutePreservesCurrentJSONMediaTypeRequirement(t *t
 					int,
 					*string,
 					string,
-				) (int64, error) {
-					return 73, nil
+				) (objectids.ObjectID, error) {
+					return objectids.ObjectIDFromTestNumber(73), nil
 				},
 			}
 			route := newAuthorizedCurrentFeedbackCreateRoute(t, creator)
@@ -329,7 +329,7 @@ func TestCurrentFeedbackCreateRouteAllowsBaselineEmptyDescriptionAndHandlesStora
 			rating int,
 			referrer *string,
 			userAgent string,
-		) (int64, error) {
+		) (objectids.ObjectID, error) {
 			if description != "" || rating != 0 || referrer != nil || userAgent != "" {
 				t.Fatalf(
 					"feedback input description=%q rating=%d referrer=%v user_agent=%q",
@@ -339,7 +339,7 @@ func TestCurrentFeedbackCreateRouteAllowsBaselineEmptyDescriptionAndHandlesStora
 					userAgent,
 				)
 			}
-			return 0, databaseFailure
+			return objectids.ObjectID{}, databaseFailure
 		},
 	}
 	route := newAuthorizedCurrentFeedbackCreateRoute(t, creator)

@@ -38,7 +38,7 @@ func tenantSchema(projectID string) (string, error) {
 func isNumericRowID(id string) bool { return tenantschema.Valid(id) }
 
 // isDecimalRowID reports whether id is the text of a number: the id of a row
-// that keeps its number (a message, a folder). It is not isNumericRowID, which
+// that keeps its number (a message). It is not isNumericRowID, which
 // since the switch asks for a GUID.
 func isDecimalRowID(id string) bool {
 	return id != "" && strings.Trim(id, "0123456789") == ""
