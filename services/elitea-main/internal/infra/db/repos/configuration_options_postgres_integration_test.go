@@ -145,9 +145,9 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     shared, status_ok, source
 , created_at) VALUES
     (
-        '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000002', 'Project GitHub',
-        'project_github', 'github', 'credentials', '{}'::jsonb, '{}'::jsonb,
-        false, true, 'user'
+        '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000002', NULL,
+        'project_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
+        true, true, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
         '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000002', 'Project Confluence',
@@ -155,9 +155,9 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
         false, true, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
-        '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', NULL,
-        'project_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
-        true, true, 'user'
+        '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', 'Project GitHub',
+        'project_github', 'github', 'credentials', '{}'::jsonb, '{}'::jsonb,
+        false, true, 'user'
     , now() AT TIME ZONE 'UTC');
 
 DELETE FROM p_00000000000000000000000000000001.configuration;
@@ -166,29 +166,29 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     shared, status_ok, source
 , created_at) VALUES
     (
-        '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Integration fixture',
+        '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001', 'Integration fixture',
         'integration_fixture', 'openapi', 'credentials', '{}'::jsonb, '{}'::jsonb,
         false, false, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
-        '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
+        '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
         'public_shared_github', 'github', 'credentials', '{}'::jsonb, '{}'::jsonb,
-        true, true, 'system'
-    , now() AT TIME ZONE 'UTC'),
-    (
-        '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001', 'Public shared OpenAI',
-        'public_shared_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
-        true, true, 'system'
-    , now() AT TIME ZONE 'UTC'),
-    (
-        '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', 'Public Confluence',
-        'public_confluence', 'confluence', 'credentials', '{}'::jsonb, '{}'::jsonb,
         true, true, 'system'
     , now() AT TIME ZONE 'UTC'),
     (
         '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'Public private OpenAI',
         'public_private_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
         false, true, 'system'
+    , now() AT TIME ZONE 'UTC'),
+    (
+        '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Public Confluence',
+        'public_confluence', 'confluence', 'credentials', '{}'::jsonb, '{}'::jsonb,
+        true, true, 'system'
+    , now() AT TIME ZONE 'UTC'),
+    (
+        '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Public shared OpenAI',
+        'public_shared_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
+        true, true, 'system'
     , now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("prepare option candidates: %v", err)
 	}

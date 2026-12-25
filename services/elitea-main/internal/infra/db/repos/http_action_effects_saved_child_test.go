@@ -66,6 +66,10 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 		return valuesRow{values: []any{thread}}
 	case strings.Contains(query, "FROM elitea_runtime.http_action_rules"):
 		now := time.Now()
+		var configurationID any
+		if m.rule.ConfigurationID != nil {
+			configurationID = *m.rule.ConfigurationID
+		}
 		return valuesRow{values: []any{
 			m.rule.ID,
 			m.rule.ProjectID,
@@ -75,7 +79,7 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 			m.rule.PathTemplate,
 			m.rule.Method,
 			m.rule.QueryNames,
-			m.rule.ConfigurationID,
+			configurationID,
 			m.rule.Toolkit,
 			m.rule.Tool,
 			m.rule.OutputBucket,

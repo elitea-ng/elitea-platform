@@ -92,7 +92,7 @@ WHERE revision_id = 'legacy-delete-shadow'`).Scan(&configurationID); err != nil 
 		t.Fatalf("read detached shadow revision: %v", err)
 	}
 	if configurationID != nil {
-		t.Fatalf("deleted legacy configuration remains attached to shadow revision: %d", *configurationID)
+		t.Fatalf("deleted legacy configuration remains attached to shadow revision: %s", *configurationID)
 	}
 }
 
@@ -1259,7 +1259,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
     schema_digest, created_by
-) VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		binding.Command.ConfigurationRevisionID,
 		binding.Command.ConfigurationType,
 		binding.Command.SettingsEntryID,

@@ -452,7 +452,7 @@ DELETE FROM %[1]s.inbound_webhook_deliveries
  WHERE webhook_id = $1::uuid
    AND (received_at < now() - make_interval(secs => $2)
         OR id NOT IN (SELECT id FROM %[1]s.inbound_webhook_deliveries
-                       WHERE webhook_id = $1::uuid ORDER BY received_at DESC, id DESC LIMIT $3))`, schema),
+                       WHERE webhook_id = $1::uuid ORDER BY received_at DESC, seq DESC LIMIT $3))`, schema),
 			id.String(), webhookDeliveriesRetention.Seconds(), webhookDeliveriesKept)
 		return err
 	})

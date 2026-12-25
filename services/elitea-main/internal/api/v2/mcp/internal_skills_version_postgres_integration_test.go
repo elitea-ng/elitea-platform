@@ -186,7 +186,7 @@ func TestInternalSkillListFiltersBeforePaginationAndHidesFolderContentPostgres(t
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'skill',$1)`, seeded[2].id); err != nil {
 		t.Fatal(err)
 	}
-	var alpha, beta int64
+	var alpha, beta objectids.ObjectID
 	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.tags WHERE name='alpha'`).Scan(&alpha); err != nil {
 		t.Fatal(err)
 	}

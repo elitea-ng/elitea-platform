@@ -19,7 +19,7 @@ func TestPostgresCurrentAgentProjectContextSnapshotAndAdmission(t *testing.T) {
 	repo := NewCurrentAgentProjectContextRepository(pool)
 	first, err := repo.ResolveCurrentAgentProjectContext(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11))
 	require.NoError(t, err)
-	require.Equal(t, int32(2), first.ID)
+	require.Equal(t, objectids.ConfigurationIDFromTestNumber(2), first.ID)
 	require.True(t, first.Enabled)
 	require.Equal(t, " Original context ", first.Content)
 	require.Equal(t, "when relevant", first.ActivationDescription)

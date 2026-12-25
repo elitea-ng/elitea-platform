@@ -440,7 +440,7 @@ func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID o
 // activeSchedules is the scheduler scan for one tenant.
 func (h *Handler) activeSchedules(ctx context.Context, schema string) ([]scheduleRow, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(
-		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY created_at, id`, scheduleColumns, schema))
+		`SELECT %s FROM %s.pipeline_schedules WHERE active ORDER BY created_at, seq`, scheduleColumns, schema))
 	if err != nil {
 		return nil, err
 	}

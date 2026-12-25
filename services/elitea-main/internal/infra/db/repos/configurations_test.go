@@ -22,6 +22,7 @@ import (
 func TestCurrentConfigurationsRepositoryFindsExactEmbeddingModelWithoutExpansion(t *testing.T) {
 	saved := []byte(`{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}`)
 	queries := &currentConfigurationQueriesStub{embeddingRows: []sqlcgen.FindCurrentEmbeddingConfigurationsRow{{
+		ID:        objectids.ConfigurationIDFromTestNumber(101),
 		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Type:      "embedding_model",
 		Section:   "embedding",

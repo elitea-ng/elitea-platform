@@ -360,8 +360,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
     'public_shared_github', 'github', 'credentials', '{}'::jsonb,
     '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', '00000000-0000-0000-0000-000000000001'
-, now() AT TIME ZONE 'UTC');
-SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.configuration', 'id'), (SELECT MAX(id) FROM p_00000000000000000000000000000001.configuration));`); err != nil {
+, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("prepare current configuration project two: %v", err)
 	}
 

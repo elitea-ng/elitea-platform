@@ -262,8 +262,7 @@ func TestCurrentConfigurationLifecycleEffectsSQLHasBoundsFencesAndAtomicGate(t *
 	}
 	source := string(sourceBytes)
 	fragments := []string{
-		"AND id = sqlc.arg(configuration_id)::integer",
-		"AND uuid = sqlc.arg(configuration_uuid)::text::uuid",
+		"AND id = sqlc.arg(configuration_id);",
 		"ORDER BY toolkit.id",
 		"LIMIT sqlc.arg(limit_rows)::integer",
 		"octet_length(settings::text)",

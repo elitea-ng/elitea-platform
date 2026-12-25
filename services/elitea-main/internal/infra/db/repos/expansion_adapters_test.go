@@ -30,6 +30,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 		t.Run(test.name, func(t *testing.T) {
 			projects := &currentConfigurationProjectStore{}
 			queries := &currentConfigurationQueriesStub{findRow: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
+				ID:        objectids.ConfigurationIDFromTestNumber(111),
 				ProjectID: objectids.ProjectIDFromTestNumber(73),
 				Type:      test.configurationType,
 				Data:      []byte(test.data),
@@ -42,7 +43,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 				t.Fatal(err)
 			}
 			if !found || configuration.ProjectID != objectids.ProjectIDFromTestNumber(73) || configuration.Type != test.configurationType ||
-				configuration.UUID != "11111111-1111-1111-1111-111111111111" {
+				configuration.UUID != objectids.ConfigurationIDFromTestNumber(111).String() {
 				t.Fatalf("configuration=%#v found=%t", configuration, found)
 			}
 			if queries.findParams != (sqlcgen.FindCurrentConfigurationByEliteaTitleParams{
@@ -85,6 +86,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		{
 			name: "wrong project row", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
+				ID:        objectids.ConfigurationIDFromTestNumber(111),
 				ProjectID: objectids.ProjectIDFromTestNumber(8),
 				Type:      "github", Data: []byte(`{}`), Shared: true,
 			},
@@ -92,6 +94,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		{
 			name: "non-shared row from shared query", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", sharedOnly: true, wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
+				ID:        objectids.ConfigurationIDFromTestNumber(111),
 				ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type:      "github", Data: []byte(`{}`), Shared: false,
 			},
@@ -99,6 +102,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		{
 			name: "malformed provider data", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
+				ID:        objectids.ConfigurationIDFromTestNumber(111),
 				ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type:      "github", Data: []byte(`{"token":"raw-sensitive-token"`), Shared: true,
 			},
@@ -106,6 +110,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		{
 			name: "valid exact row", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantFound: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
+				ID:        objectids.ConfigurationIDFromTestNumber(111),
 				ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type:      "github", Data: []byte(`{}`), Shared: false,
 			},

@@ -12,7 +12,6 @@ package repos
 
 import (
 	"reflect"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -167,11 +166,11 @@ func TestApplicationsRepoPostgres_ListFiltersByTag(t *testing.T) {
 	}
 
 	// A tag ID is accepted as well, which is the only form legacy took.
-	var financeID int
+	var financeID objectids.ObjectID
 	if err := pool.QueryRow(testContext(t), `SELECT id FROM p_00000000000000000000000000000001.tags WHERE name = 'finance'`).Scan(&financeID); err != nil {
 		t.Fatalf("read the tag id: %v", err)
 	}
-	byID := listedTags(t, repo, applications.ListRequest{Tags: strconv.Itoa(financeID)})
+	byID := listedTags(t, repo, applications.ListRequest{Tags: financeID.String()})
 	if len(byID) != 2 {
 		t.Errorf("filter by tag id matched %d applications, want 2", len(byID))
 	}

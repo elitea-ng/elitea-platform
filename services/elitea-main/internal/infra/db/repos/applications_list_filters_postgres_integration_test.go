@@ -140,7 +140,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "pipeline"}); err != nil {
 		t.Fatal(err)
 	}
-	var blue int
+	var blue objectids.ObjectID
 	if err = pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.tags(name) VALUES('blue') RETURNING id`).Scan(&blue); err != nil {
 		t.Fatal(err)
 	}

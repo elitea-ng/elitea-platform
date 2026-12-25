@@ -30,14 +30,14 @@ func NewEntityFoldersRepo(pool *pgxpool.Pool) *EntityFoldersRepo {
 
 // entityFolderOrder is the chat-folder order: highest position first, oldest
 // first among equals.
-const entityFolderOrder = `ORDER BY f.position DESC, f.created_at ASC, f.id ASC`
+const entityFolderOrder = `ORDER BY f.position DESC, f.created_at ASC, f.seq ASC`
 
 // entityFolderColumns selects a folder with the ids of the entities that are
 // STILL of the folder's kind: a deleted entity, or one whose kind changed (an
 // agent that gained a pipeline version), no longer counts as inside it.
 func entityFolderColumns(s string, kind entityfolders.Kind) string {
 	return fmt.Sprintf(`f.id::text, f.name, f.position, COALESCE(f.created_by::text, ''), f.created_at, f.updated_at,
-	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.entity_id), '{}')::uuid[]`,
+	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.created_at, i.entity_id), '{}')::uuid[]`,
 		s, entityLiveSQL(s, kind, "i.entity_id"))
 }
 
@@ -289,7 +289,7 @@ func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.K
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		WITH ordered AS (
-			SELECT entity_id, ROW_NUMBER() OVER (ORDER BY position DESC, entity_id ASC) AS rn, COUNT(*) OVER () AS n
+			SELECT entity_id, ROW_NUMBER() OVER (ORDER BY position DESC, created_at ASC, entity_id ASC) AS rn, COUNT(*) OVER () AS n
 			FROM %[1]s.project_folder_items WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3
 		)
 		UPDATE %[1]s.project_folder_items i SET position = ((o.n - o.rn) + 1) * %[2]d
@@ -321,7 +321,7 @@ func placedPosition(siblings []folders.Folder, above, below string) (int, bool) 
 // folderSiblings is the folder's other items, in display order.
 func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID objectids.ObjectID, entityID objectids.ObjectID) ([]folders.Folder, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT entity_id, position FROM %s.project_folder_items
-		WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3 ORDER BY position DESC, entity_id ASC`, s),
+		WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3 ORDER BY position DESC, created_at ASC, entity_id ASC`, s),
 		folderID, string(kind), entityID)
 	if err != nil {
 		return nil, fmt.Errorf("entity folders: move: %w", err)

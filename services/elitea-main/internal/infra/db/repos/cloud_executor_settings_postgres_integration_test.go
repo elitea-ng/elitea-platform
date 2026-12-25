@@ -192,7 +192,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 	}
 	var rows int
 	var title, rowUUID, source string
-	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, uuid::text, source FROM p_00000000000000000000000000000001.configuration
+	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, id::text, source FROM p_00000000000000000000000000000001.configuration
 WHERE type = 'cloud_executor'`).Scan(&rows, &title, &rowUUID, &source); err != nil || rows != 1 {
 		t.Fatalf("rows = %d, %v; want one", rows, err)
 	}
