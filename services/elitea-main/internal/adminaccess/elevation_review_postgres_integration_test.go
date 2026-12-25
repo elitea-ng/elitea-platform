@@ -12,10 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-func reviewersOf(t *testing.T, pool *pgxpool.Pool, e adminaccess.ElevationRecord) []int64 {
+func reviewersOf(t *testing.T, pool *pgxpool.Pool, e adminaccess.ElevationRecord) []objectids.UserID {
 	t.Helper()
 	ids, err := adminaccess.ElevationReviewerIDs(t.Context(), pool, e.ID)
 	if err != nil {

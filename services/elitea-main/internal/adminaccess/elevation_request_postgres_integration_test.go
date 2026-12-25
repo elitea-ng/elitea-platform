@@ -83,7 +83,7 @@ func answerRequest(t *testing.T, pool *pgxpool.Pool, answer adminaccess.Elevatio
 	return record, answerErr
 }
 
-func approval(id uuid.UUID, approver int64, at time.Time) adminaccess.ElevationAnswer {
+func approval(id uuid.UUID, approver objectids.UserID, at time.Time) adminaccess.ElevationAnswer {
 	return adminaccess.ElevationAnswer{
 		ID: id, ApproverUserID: approver, ApproverSessionRef: 99, Approve: true,
 		RequestLifetime: requestLifetime, At: at,
@@ -101,7 +101,7 @@ func eventActions(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) []string {
 
 type requestNoticeRow struct {
 	kind      string
-	recipient int64
+	recipient objectids.UserID
 }
 
 func requestNotices(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) []requestNoticeRow {
@@ -146,7 +146,7 @@ func TestARequestWritesItsRowItsEventAndOneNoticePerApprover(t *testing.T) {
 		t.Fatalf("events = %v", eventActions(t, pool, e.ID))
 	}
 	want := []requestNoticeRow{{"request", admin}, {"request", superAdmin}, {"request", custom}}
-	slices.SortFunc(want, func(a, b requestNoticeRow) int { return int(a.recipient - b.recipient) })
+	slices.SortFunc(want, func(a, b requestNoticeRow) int { return a.recipient.Compare(b.recipient) })
 	if got := requestNotices(t, pool, e.ID); !slices.Equal(got, want) || written.Notices != len(want) {
 		t.Fatalf("notice rows = %v (reported %d), want %v", got, written.Notices, want)
 	}
@@ -210,7 +210,7 @@ func TestAnApprovalTakesTheApproversStandingLevel(t *testing.T) {
 	admin := seedPerson(t, pool, adminaccess.RoleAdmin)
 	superAdmin := seedPerson(t, pool, adminaccess.RoleSuperAdmin)
 
-	for approver, level := range map[int64]string{admin: adminaccess.ElevationLevelAdmin, superAdmin: adminaccess.ElevationLevelSuperAdmin} {
+	for approver, level := range map[objectids.UserID]string{admin: adminaccess.ElevationLevelAdmin, superAdmin: adminaccess.ElevationLevelSuperAdmin} {
 		request := mustRequest(t, pool, seededRequest(t, pool)).Elevation
 		at := request.RequestedAt.Add(5 * time.Minute)
 		approved, err := answerRequest(t, pool, approval(request.ID, approver, at))
@@ -398,7 +398,7 @@ func TestWhoMayAnswerARequest(t *testing.T) {
 	at := e.RequestedAt.Add(time.Minute)
 
 	for name, c := range map[string]struct {
-		approver int64
+		approver objectids.UserID
 		want     error
 	}{
 		"own request":         {requesterID, adminaccess.ErrElevationOwnRequest},

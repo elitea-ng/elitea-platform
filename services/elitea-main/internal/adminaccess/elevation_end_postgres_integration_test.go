@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -45,7 +46,7 @@ func sessionIDOf(t *testing.T, _ *pgxpool.Pool, ref int64) string {
 	return id.(string)
 }
 
-func elevatedSet(t *testing.T, pool *pgxpool.Pool, userID, ref int64) []string {
+func elevatedSet(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, ref int64) []string {
 	t.Helper()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(t.Context(),
 		sessionPrincipal(userID, ref), auth.PermissionModeAdministration, "")
@@ -55,7 +56,7 @@ func elevatedSet(t *testing.T, pool *pgxpool.Pool, userID, ref int64) []string {
 	return resolution.ElevatedPermissions
 }
 
-func revokePersonAccess(t *testing.T, pool *pgxpool.Pool, userID int64, reason string, at time.Time) {
+func revokePersonAccess(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, reason string, at time.Time) {
 	t.Helper()
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		_, err := adminaccess.RevokePersonAccess(t.Context(), tx, userID,
@@ -249,7 +250,7 @@ func TestASCIMDeactivationEndsTheElevation(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	elevation := startAt(t, pool, now.Add(-time.Minute), time.Hour)
 
-	if _, err := scimdirectory.NewStore(pool).SetActive(t.Context(), int(elevation.UserID), false); err != nil {
+	if _, err := scimdirectory.NewStore(pool).SetActive(t.Context(), elevation.UserID, false); err != nil {
 		t.Fatalf("deactivate: %v", err)
 	}
 	if got := readElevation(t, pool, elevation.ID); got.EndReason != adminaccess.ElevationEndSCIMDeactivated {
@@ -268,7 +269,7 @@ SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE ref = $1`,
 
 // formSessionAt creates a live Form session of the person around at, under
 // a valid Form session id, and answers the id and its reference.
-func formSessionAt(t *testing.T, pool *pgxpool.Pool, userID int64, at time.Time) (string, int64) {
+func formSessionAt(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, at time.Time) (string, int64) {
 	t.Helper()
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {

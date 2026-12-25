@@ -21,7 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const elevatedCaller = 7
+var elevatedCaller = objectids.UserIDFromTestNumber(7)
 
 // elevatedResolver answers an admin's standing set plus a super_admin-level
 // elevation, the shape legacyrbac answers for the bound session. It has a

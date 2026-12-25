@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -61,7 +62,7 @@ ORDER BY seq`, string(securityaudit.TypeAdminElevation), elevationID)
 	return out
 }
 
-func countElevationsOf(t *testing.T, pool *pgxpool.Pool, userID int64) int {
+func countElevationsOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(),

@@ -8,7 +8,6 @@ package adminaccess_test
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +36,7 @@ func holderOf(e adminaccess.ElevationRecord) adminaccess.Caller {
 
 // provisionalRoleInEffect answers whether the person holds role through a
 // provisional grant at at.
-func provisionalRoleInEffect(t *testing.T, pool *pgxpool.Pool, userID int64, role string, at time.Time) bool {
+func provisionalRoleInEffect(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string, at time.Time) bool {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(), `
@@ -48,7 +47,7 @@ WHERE grant_row.user_id = $2 AND grant_row.role_name = $3`, at, userID, role).Sc
 	return n > 0
 }
 
-func standingRoles(t *testing.T, pool *pgxpool.Pool, userID int64) int {
+func standingRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(),
@@ -58,7 +57,7 @@ func standingRoles(t *testing.T, pool *pgxpool.Pool, userID int64) int {
 	return n
 }
 
-func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64, at time.Time) bool {
+func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID, at time.Time) bool {
 	t.Helper()
 	var ok bool
 	if err := pool.QueryRow(t.Context(), `SELECT `+projectaccess.MembershipAt(1, 2, "$3"),
@@ -68,7 +67,7 @@ func projectAccess(t *testing.T, pool *pgxpool.Pool, projectID objectids.Project
 	return ok
 }
 
-func standingMemberships(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) int {
+func standingMemberships(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(), `
@@ -80,14 +79,14 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = $1 A
 }
 
 // seedProject is a project with one role, answered as (project, role).
-func seedProject(t *testing.T, pool *pgxpool.Pool) (objectids.ProjectID, int) {
+func seedProject(t *testing.T, pool *pgxpool.Pool) (objectids.ProjectID, objectids.RoleID) {
 	t.Helper()
 	var project objectids.ProjectID
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO centry.project (name, owner_id) VALUES ($1, 1) RETURNING id`, "provisional-"+uuid.NewString()).Scan(&project); err != nil {
+INSERT INTO centry.project (name, owner_id) VALUES ($1, $2) RETURNING id`, "provisional-"+uuid.NewString(), seedPerson(t, pool)).Scan(&project); err != nil {
 		t.Fatalf("seed a project: %v", err)
 	}
-	var role int
+	var role objectids.RoleID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'editor') RETURNING id`, project).Scan(&role); err != nil {
 		t.Fatalf("seed a project role: %v", err)
@@ -117,13 +116,13 @@ func review(t *testing.T, pool *pgxpool.Pool, r adminaccess.ElevationReview) (ad
 
 // confirmationEvents are the admin.access.changed events of userID written
 // by a confirmation (source review), as text.
-func confirmationEvents(t *testing.T, pool *pgxpool.Pool, userID int64) []string {
+func confirmationEvents(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
 SELECT event::text FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1 AND event -> 'data' -> 'access' ->> 'source' = 'review'
   AND event -> 'data' ->> 'resource_id' = $2
-ORDER BY seq`, string(securityaudit.TypeAdminAccessChanged), strconv.FormatInt(userID, 10))
+ORDER BY seq`, string(securityaudit.TypeAdminAccessChanged), userID.String())
 	if err != nil {
 		t.Fatalf("read the outbox: %v", err)
 	}
@@ -187,7 +186,7 @@ func TestAProvisionalRoleLastsTheElevationUntilAJustifiedReviewConfirmsIt(t *tes
 	if n := standingRoles(t, pool, grantee); n != 1 {
 		t.Fatalf("the grantee holds %d standing roles after the confirmation, want 1", n)
 	}
-	var actor int64
+	var actor objectids.UserID
 	var source, ref string
 	if err := pool.QueryRow(t.Context(), `
 SELECT actor_user_id, source, source_ref FROM elitea_auth.admin_role_grants
@@ -286,14 +285,14 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	caller := holderOf(elevation)
 	for _, membership := range []struct {
 		project objectids.ProjectID
-		role    int
+		role    objectids.RoleID
 	}{{project, role}, {suspended, suspendedRole}} {
 		if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, membership.project, grantee,
-			[]int{membership.role}, now); err != nil {
+			[]objectids.RoleID{membership.role}, now); err != nil {
 			t.Fatalf("give: %v", err)
 		}
 	}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, project, grantee, []int{suspendedRole}, now); err == nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, project, grantee, []objectids.RoleID{suspendedRole}, now); err == nil {
 		t.Fatal("a role of another project was given")
 	}
 	if !projectAccess(t, pool, project, grantee, now) {
@@ -377,7 +376,7 @@ func TestAnUnauthorizedReviewLeavesNoMembership(t *testing.T) {
 	elevation := startAt(t, pool, now.Add(-time.Minute), time.Hour)
 	grantee := seedPerson(t, pool)
 	project, role := seedProject(t, pool)
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []int{role}, now); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []objectids.RoleID{role}, now); err != nil {
 		t.Fatal(err)
 	}
 	ended, _ := endElevation(t, pool, adminaccess.ElevationEnd{ID: elevation.ID, Reason: adminaccess.ElevationEndHolder, At: now})

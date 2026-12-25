@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -414,9 +415,9 @@ func TestEndElevationAfterTheExpiryRecordsTheExpiry(t *testing.T) {
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 // seedPerson creates an account holding the given administration roles.
-func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -435,7 +436,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 
 // seedBrowserSession creates a live browser session of the person, valid for
 // a day from the test clock, and returns its reference.
-func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	id := sessionID()
@@ -451,7 +452,7 @@ RETURNING ref`, id, userID, elevationClock).Scan(&ref); err != nil {
 
 // seedFormSession creates a live Form session of the person and returns its
 // reference (from the same sequence as browser_sessions.ref, shared 0266).
-func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `

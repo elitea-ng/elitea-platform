@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -307,11 +308,11 @@ func TestSealedIssueWritesNothingWhenRefused(t *testing.T) {
 	active := seedPerson(t, pool)
 	for name, tc := range map[string]struct {
 		appender securityaudit.Appender
-		user     int64
+		user     objectids.UserID
 		want     error
 	}{
 		"a suspended person":   {auditAppender(t), suspended, adminaccess.ErrSealedCredentialPerson},
-		"an unknown person":    {auditAppender(t), 987654321, adminaccess.ErrSealedCredentialPerson},
+		"an unknown person":    {auditAppender(t), objectids.UserIDFromTestNumber(987654321), adminaccess.ErrSealedCredentialPerson},
 		"the append fails":     {securityaudit.FailingAppender{}, active, securityaudit.ErrAppendFailed},
 		"a lifetime too long":  {auditAppender(t), active, adminaccess.ErrSealedCredentialInvalid},
 		"an unknown level":     {auditAppender(t), active, adminaccess.ErrSealedCredentialInvalid},
@@ -454,7 +455,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'admin' AND mode = 'admin
 // the runbook says. Review finding on PR 3036.
 func TestUnboundIssueReusesAMixedCaseReservedAccount(t *testing.T) {
 	pool := newElevationDatabase(t)
-	var lookalike int64
+	var lookalike objectids.UserID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO public.auth_core__user (email, name)
 VALUES ('Break-Glass@Centry.User', 'look-alike') RETURNING id`).Scan(&lookalike); err != nil {
 		t.Fatal(err)
