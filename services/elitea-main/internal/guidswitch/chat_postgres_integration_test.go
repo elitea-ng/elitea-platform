@@ -6,14 +6,10 @@ package guidswitch_test
 // them, and the order of the messages is the same before and after.
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // chatRows holds a chat of two agents and a person. The messages 4, 5 and 6 have
@@ -51,7 +47,6 @@ INSERT INTO p_1.chat_sync_tombstones (kind, entity_id, entity_uuid, group_id) VA
 
 func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	pool := realDatabase(t)
-	ctx := context.Background()
 	exec(t, pool, chatRows)
 	guid := func(sql string) string { return scalar[string](t, pool, sql) }
 	uuidOf := func(table, id string) string { return guid(`SELECT uuid::text FROM p_1.` + table + ` WHERE id = ` + id) }
@@ -64,8 +59,7 @@ func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	feedback := uuidOf("chat_message_feedback", "61")
 	link := guid(`SELECT uuid::text FROM elitea_chat.shared_chat_links WHERE id = 81`)
 
-	options := guidswitch.Options{Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(), MappingTable: true, RunID: "run-chat"}
-	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
+	usersRun(t, pool)
 
 	s := schemaOf(t, project)
 	q := func(sql string) string { return strings.ReplaceAll(sql, "$S", s) }
