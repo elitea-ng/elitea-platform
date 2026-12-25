@@ -91,7 +91,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TestToolkitToolOutcome } from '../../api/toolkitTestRun';
 import { EditViewTabsEnum, IndexesToolsEnum, IndexStatuses } from '../../indexes/lib/constants/indexDetails.constants';
 import { generateWelcomeMessage } from '../../indexes/lib/helpers/indexChat.helpers';
-import { canStartToolkitRun } from '../../indexes/lib/helpers/indexExecution.helpers';
+import { canStartToolkitRun, isBoundedIndexExecutionTaskId } from '../../indexes/lib/helpers/indexExecution.helpers';
 import { useIndexHistory } from '../../indexes/lib/hooks/useIndexHistory.hooks';
 import { ToolkitChatModesEnum } from '../constants/toolkitChat.constants';
 import { buildTestToolChatMessage, describeTestToolRefusal } from '../helpers/testToolOutcome.helpers';
@@ -148,7 +148,7 @@ export function useToolkitChat(params: UseToolkitChatParams): UseToolkitChatResu
   const [executionId, setExecutionId] = useState<string | undefined>(undefined);
   const isIndexing = useMemo(() => index?.metadata.state === IndexStatuses.progress, [index]);
 
-  const recoveryConversationId = index?.metadata.conversation_id;
+  const { conversation_id: recoveryConversationId, task_id: reattachTaskId } = index?.metadata ?? {};
   const { needGenerateProgressingIndexHistory, setProgressingIndexHistoryRecovered, historyMessages } = useIndexHistory({
     shouldRecover: computeShouldRecoverHistory(isCreateIndexMode, isIndexing, index),
     // `exactOptionalPropertyTypes` requires the conditional-spread pattern —
@@ -162,7 +162,9 @@ export function useToolkitChat(params: UseToolkitChatParams): UseToolkitChatResu
     setChatHistory([...historyMessages]);
     setProgressingIndexHistoryRecovered(true);
     setIsRunning(true);
-  }, [needGenerateProgressingIndexHistory, historyMessages, setProgressingIndexHistoryRecovered]);
+    // After a reload the run still goes on: follow the stream of the `task_id` its index row carries, no second run (#1454).
+    if (isBoundedIndexExecutionTaskId(reattachTaskId)) setExecutionId(reattachTaskId);
+  }, [needGenerateProgressingIndexHistory, historyMessages, setProgressingIndexHistoryRecovered, reattachTaskId]);
 
   const onSetLLMSettings = useCallback((settings: Partial<ToolkitChatLlmSettings>) => {
     setLLmSettings((prev) => ({ ...prev, ...settings }));
