@@ -15,7 +15,7 @@ import (
 func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 	e := securityaudit.SecurityEvent{
 		ID: "11111111-2222-4333-8444-555555555555", Type: securityaudit.TypeConfigChanged,
-		GUIDChain: true, ProjectGUID: testProjectGUID(7), PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000041",
+		GUIDChain: true, ProjectGUID: testProjectGUID(7), PrincipalRef: "user:00000000-0000-0000-0000-000000000041",
 		ResourceType: "security_signal_project_content", ResourceID: testProjectGUID(7).String(),
 	}
 	if got := DeriveSinkChangedSignals(e); len(got) != 0 {
@@ -46,7 +46,7 @@ func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 func TestProjectSinkChangeSignalsNameTheProject(t *testing.T) {
 	e := securityaudit.SecurityEvent{
 		ID: "11111111-2222-4333-8444-666666666666", Type: securityaudit.TypeConfigChanged,
-		GUIDChain: true, ProjectGUID: testProjectGUID(9), PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000041",
+		GUIDChain: true, ProjectGUID: testProjectGUID(9), PrincipalRef: "user:00000000-0000-0000-0000-000000000041",
 		ResourceType: ResourceTypeExportSink, ResourceID: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11",
 	}
 	securityaudit.MarkSinkWidened(&e, "sink_created")

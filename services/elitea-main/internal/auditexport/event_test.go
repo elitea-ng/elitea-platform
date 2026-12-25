@@ -61,7 +61,7 @@ func securityRecord(t *testing.T, typ securityaudit.EventType, mutate func(*secu
 		Time:            time.Date(2026, 10, 28, 9, 30, 0, 123000000, time.UTC),
 		TenantProjectID: 42, Action: "credential.use", Effect: securityaudit.EffectAllow,
 		Reasons:      []string{"grant.matched"},
-		PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007", ActorChain: []string{"agent:a1"}, ActorFidelity: securityaudit.FidelityNativeAct,
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ActorChain: []string{"agent:a1"}, ActorFidelity: securityaudit.FidelityNativeAct,
 		AgentBindingID: "binding-1", GrantRef: "grant-9", ExecutionID: "exec-3",
 		ResourceType: "credential", ResourceID: "cred-5", PolicyRevisionID: "rev-2",
 		AuthorizationEpoch: 4, RevocationEpoch: 1, Arrangement: securityaudit.ArrangementB, CorrelationID: "corr-1",
@@ -136,7 +136,7 @@ func TestSecurityMapperFields(t *testing.T) {
 	if event.Chain == nil || event.Chain.Sequence != 5 || event.Chain.Partition != "42" || len(event.Chain.Hash) != 64 {
 		t.Fatalf("chain = %+v", event.Chain)
 	}
-	if event.Actor.Type != "principal" || event.Actor.ID != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007" || event.Actor.Fidelity != "native_act" || len(event.Actor.Chain) != 1 {
+	if event.Actor.Type != "principal" || event.Actor.ID != "user:00000000-0000-0000-0000-000000000007" || event.Actor.Fidelity != "native_act" || len(event.Actor.Chain) != 1 {
 		t.Fatalf("actor = %+v", event.Actor)
 	}
 	if event.Target == nil || event.Target.Type != "credential" || event.Target.ID != "cred-5" {

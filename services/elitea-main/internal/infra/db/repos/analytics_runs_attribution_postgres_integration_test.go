@@ -59,8 +59,8 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 	}
 	require.Contains(t, byUser, "7", "the forger stays on the Users tab")
 	require.Contains(t, byUser, "8")
-	require.EqualValues(t, 1, byUser["7"].RunCount)
-	require.EqualValues(t, 1, byUser["8"].RunCount, "user 8's call outside the run's lifetime is theirs")
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000007"].RunCount)
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000008"].RunCount, "user 8's call outside the run's lifetime is theirs")
 }
 
 /* ── the automated bucket is a share of the KPI totals ─────────────────── */

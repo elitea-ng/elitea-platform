@@ -54,7 +54,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 5)
 			*dest[0].(*objectids.ProjectID) = objectids.ProjectIDFromTestNumber(42)
-			*dest[1].(*string) = "17"
+			*dest[1].(*string) = "00000000-0000-0000-0000-000000000017"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = ""
 			*dest[4].(*string) = "index.ingest.v1"
@@ -73,7 +73,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 	})
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
-	require.Equal(t, "17", authorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 }
 
@@ -103,7 +103,7 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 5)
 			*dest[0].(*objectids.ProjectID) = objectids.ProjectIDFromTestNumber(84)
-			*dest[1].(*string) = "19"
+			*dest[1].(*string) = "00000000-0000-0000-0000-000000000019"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
 			*dest[4].(*string) = "agent.execute.application.v1"
@@ -122,7 +122,7 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 	})
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(84), authorization.ResourceProjectID)
-	require.Equal(t, "19", authorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000019", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	require.Equal(t, "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", authorization.ConversationID)
 }
@@ -278,14 +278,14 @@ VALUES ('claim-agent', 'execution-agent', 1, 'session-1', $1, 'producer-1', $2, 
 		}
 	}
 	for _, job := range []struct{ id, actor, principal, frozen string }{
-		{"execution-tool", "17", "17", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool", "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000017", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
 		{"execution-tool-system", "system", "system", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
-		{"execution-tool-mismatch", "17", "18", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
-		{"execution-tool-zero", "0", "0", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool-mismatch", "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000018", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool-zero", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-000000000000", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
 		// A tool run of a non-artifact toolkit, and one whose frozen entry
 		// claims artifact for a toolkit the project holds as github.
-		{"execution-tool-github", "17", "17", `{"id": "00000000-0000-0000-0000-000000000006", "type": "github"}`},
-		{"execution-tool-forged", "17", "17", `{"id": "00000000-0000-0000-0000-000000000006", "type": "artifact"}`},
+		{"execution-tool-github", "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000017", `{"id": "00000000-0000-0000-0000-000000000006", "type": "github"}`},
+		{"execution-tool-forged", "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000017", `{"id": "00000000-0000-0000-0000-000000000006", "type": "artifact"}`},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, principal_ref, desired_state, capability_id, input_bundle_id)
@@ -311,7 +311,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	toolAuthorization, err := repository.AuthorizeRuntimeContext(ctx, toolClaim("execution-tool"))
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), toolAuthorization.ResourceProjectID)
-	require.Equal(t, "17", toolAuthorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", toolAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, toolAuthorization.Initiator)
 	for _, id := range []string{"execution-tool-system", "execution-tool-mismatch", "execution-tool-zero"} {
 		_, err := repository.AuthorizeRuntimeContext(ctx, toolClaim(id))
@@ -325,7 +325,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	readAuthorization, err := repository.AuthorizeArtifactReadRuntimeContext(ctx, toolClaim("execution-tool"))
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), readAuthorization.ResourceProjectID)
-	require.Equal(t, "17", readAuthorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", readAuthorization.ActorID)
 	for _, id := range []string{"execution-tool-system", "execution-tool-mismatch", "execution-tool-zero"} {
 		_, err := repository.AuthorizeArtifactReadRuntimeContext(ctx, toolClaim(id))
 		require.ErrorIs(t, err, ErrContentUnauthorized, "%s is not a user's tool run", id)
@@ -378,7 +378,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	authorization, err := repository.AuthorizeRuntimeContext(ctx, claim)
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
-	require.Equal(t, "17", authorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	// An index claim joins no agent row: the conversation is empty, which is
 	// exactly why the attachment route requires it rather than assuming it.
@@ -393,7 +393,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	})
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), agentAuthorization.ResourceProjectID)
-	require.Equal(t, "17", agentAuthorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", agentAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, agentAuthorization.Initiator)
 	require.Equal(t,
 		"5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",

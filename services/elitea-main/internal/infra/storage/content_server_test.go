@@ -352,7 +352,7 @@ func TestMaterializingRuntimeContentServerComposesBothBoundedPaths(t *testing.T)
 		maxBytes int64,
 	) ([]byte, error) {
 		materializerCalls++
-		require.Equal(t, "17", authorization.ActorID)
+		require.Equal(t, "00000000-0000-0000-0000-000000000017", authorization.ActorID)
 		require.Equal(t, source, gotSource)
 		require.EqualValues(t, 1024, maxBytes)
 		return append([]byte(nil), expanded...), nil

@@ -104,7 +104,7 @@ func createTestApplication(t *testing.T, repo *ApplicationsRepo, name string, au
 	app, err := repo.Create(testContext(t), applications.CreateRequest{
 		ProjectID:      testProjectID,
 		Name:           name,
-		AuthorID:       ownership.UserID(authorID),
+		AuthorID:       testAuthor(authorID),
 		InitialVersion: version,
 	})
 	if err != nil {
@@ -284,7 +284,7 @@ func TestApplicationsRepoPostgres_CreateRollsBackWhenTheInitialVersionFails(t *t
 	_, err := repo.Create(ctx, applications.CreateRequest{
 		ProjectID:      testProjectID,
 		Name:           "half-created",
-		AuthorID:       ownership.UserID(objectids.UserIDFromTestNumber(1)),
+		AuthorID:       testAuthor(objectids.UserIDFromTestNumber(1)),
 		InitialVersion: &applications.Version{Name: strings.Repeat("v", 129)},
 	})
 	if err == nil {
@@ -335,7 +335,7 @@ func TestApplicationsRepoPostgres_NonNumericProjectIDNeverReachesSQL(t *testing.
 				}(),
 				"Get": func() error { _, err := repo.Get(ctx, projectID, "1"); return err }(),
 				"Create": func() error {
-					_, err := repo.Create(ctx, applications.CreateRequest{ProjectID: projectID, Name: "x", AuthorID: ownership.UserID(objectids.UserIDFromTestNumber(1))})
+					_, err := repo.Create(ctx, applications.CreateRequest{ProjectID: projectID, Name: "x", AuthorID: testAuthor(objectids.UserIDFromTestNumber(1))})
 					return err
 				}(),
 				"Update": func() error {
@@ -545,7 +545,7 @@ func TestApplicationsRepoPostgres_UpdateWritesOnlySuppliedFields(t *testing.T) {
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app, err := repo.Create(ctx, applications.CreateRequest{
-		ProjectID: testProjectID, Name: "before", Description: "keep me", Icon: "icon-a", AuthorID: ownership.UserID(objectids.UserIDFromTestNumber(1)),
+		ProjectID: testProjectID, Name: "before", Description: "keep me", Icon: "icon-a", AuthorID: testAuthor(objectids.UserIDFromTestNumber(1)),
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -1139,7 +1139,7 @@ func TestApplicationsRepoPostgres_WritingTheDerivedVersionConfigIsRejected(t *te
 			}
 
 			if _, err := repo.Create(ctx, applications.CreateRequest{
-				ProjectID: testProjectID, Name: "cfg-app-" + label, AuthorID: ownership.UserID(objectids.UserIDFromTestNumber(1)), Config: &cfg,
+				ProjectID: testProjectID, Name: "cfg-app-" + label, AuthorID: testAuthor(objectids.UserIDFromTestNumber(1)), Config: &cfg,
 			}); err == nil {
 				t.Fatal("Create silently accepted a derived config field")
 			}
@@ -1336,4 +1336,13 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 	}); err != nil {
 		t.Fatalf("a pipeline copy within the limit was refused: %v", err)
 	}
+}
+
+// testAuthor is a user as the author of a row.
+func testAuthor(id objectids.UserID) ownership.UserID {
+	author, err := ownership.NewUserID(id)
+	if err != nil {
+		panic(err)
+	}
+	return author
 }

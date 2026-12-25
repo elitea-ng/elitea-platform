@@ -182,7 +182,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 	users, _, err := repo.GetUserActivity(ctx, params)
 	require.NoError(t, err)
 	require.Len(t, users, 1)
-	require.Equal(t, "7", users[0].UserID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", users[0].UserID)
 
 	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	require.NoError(t, err)

@@ -585,7 +585,7 @@ func TestConnectorCatalogue_CustomMCPApprovalKeepsTheMCPTypePolicy(t *testing.T)
 	_, store := newConnectorTestStore(t, pool, false)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.toolkit_type_policy (toolkit_type, availability, reason, decided_by, decided_at)
-VALUES ('mcp', 'restricted', 'operator', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001', clock_timestamp())
+VALUES ('mcp', 'restricted', 'operator', 'user:00000000-0000-0000-0000-000000000001', clock_timestamp())
 ON CONFLICT (toolkit_type) DO UPDATE SET availability = 'restricted'`); err != nil {
 		t.Fatal(err)
 	}

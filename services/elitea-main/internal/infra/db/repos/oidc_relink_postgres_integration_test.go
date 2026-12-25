@@ -66,12 +66,12 @@ func TestRelinkOIDCIdentity(t *testing.T) {
 		})
 		return plan, err
 	}
-	links := func(userID int) string {
+	links := func(userID uint64) string {
 		t.Helper()
 		var refs string
 		if err := pool.QueryRow(ctx, `
 SELECT coalesce(string_agg(provider_ref, ',' ORDER BY provider_ref), '')
-FROM public.auth_core__user_provider WHERE user_id = $1`, userID).Scan(&refs); err != nil {
+FROM public.auth_core__user_provider WHERE user_id = $1`, objectids.UserIDFromTestNumber(userID)).Scan(&refs); err != nil {
 			t.Fatal(err)
 		}
 		return refs
@@ -105,16 +105,16 @@ WHERE event_type = 'ai.elitea.security.v1.identity.link.changed' AND event->'dat
 		}{
 			"unknown user":          {OIDCRelinkRequest{User: "nobody@example.com", Clear: true}, ErrRelinkUserNotFound},
 			"email names two":       {OIDCRelinkRequest{User: "twin@example.com", Clear: true}, ErrRelinkAmbiguousUser},
-			"two links, none named": {OIDCRelinkRequest{User: "910003", NewSubject: "third"}, ErrRelinkAmbiguousLink},
-			"named link absent":     {OIDCRelinkRequest{User: "910003", NewSubject: "third", OldSubject: "zero"}, ErrRelinkOldLinkNotFound},
-			"subject held elsewhere": {OIDCRelinkRequest{User: "910001", NewSubject: "taken-sub", Apply: true, Operator: "910004"},
+			"two links, none named": {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910003", NewSubject: "third"}, ErrRelinkAmbiguousLink},
+			"named link absent":     {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910003", NewSubject: "third", OldSubject: "zero"}, ErrRelinkOldLinkNotFound},
+			"subject held elsewhere": {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001", NewSubject: "taken-sub", Apply: true, Operator: "00000000-0000-0000-0000-000000910004"},
 				ErrRelinkSubjectTaken},
-			"SCIM account, no link": {OIDCRelinkRequest{User: "910007", NewSubject: "scim-new"}, ErrRelinkSCIMAccount},
-			"SCIM account, replace": {OIDCRelinkRequest{User: "910008", NewSubject: "scim-new", Apply: true, Operator: "910004"},
+			"SCIM account, no link": {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910007", NewSubject: "scim-new"}, ErrRelinkSCIMAccount},
+			"SCIM account, replace": {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910008", NewSubject: "scim-new", Apply: true, Operator: "00000000-0000-0000-0000-000000910004"},
 				ErrRelinkSCIMAccount},
-			"both operations":  {OIDCRelinkRequest{User: "910001", NewSubject: "x", Clear: true}, ErrRelinkInvalidOperation},
-			"neither":          {OIDCRelinkRequest{User: "910001"}, ErrRelinkInvalidOperation},
-			"control in a sub": {OIDCRelinkRequest{User: "910001", NewSubject: "a\nb"}, ErrRelinkInvalidSubject},
+			"both operations":  {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001", NewSubject: "x", Clear: true}, ErrRelinkInvalidOperation},
+			"neither":          {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001"}, ErrRelinkInvalidOperation},
+			"control in a sub": {OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001", NewSubject: "a\nb"}, ErrRelinkInvalidSubject},
 		} {
 			t.Run(name, func(t *testing.T) {
 				if _, err := relink(tc.req); !errors.Is(err, tc.want) || !IsRelinkRefusal(err) {
@@ -131,7 +131,7 @@ WHERE event_type = 'ai.elitea.security.v1.identity.link.changed' AND event->'dat
 	})
 
 	t.Run("apply replaces the subject and audits it", func(t *testing.T) {
-		plan, err := relink(OIDCRelinkRequest{User: "910001", NewSubject: "new-sub", Apply: true, Operator: "910004"})
+		plan, err := relink(OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001", NewSubject: "new-sub", Apply: true, Operator: "00000000-0000-0000-0000-000000910004"})
 		if err != nil || !plan.Applied || plan.AuditEventID == "" {
 			t.Fatalf("plan = %+v, err = %v", plan, err)
 		}
@@ -164,12 +164,12 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 				t.Fatalf("the audit event holds a subject or its digest (%q): %s", leak, event)
 			}
 		}
-		for _, want := range []string{`"user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000910004"`, `"910001"`, ActionOIDCLinkReplaced} {
+		for _, want := range []string{`"user:00000000-0000-0000-0000-000000910004"`, `"00000000-0000-0000-0000-000000910001"`, ActionOIDCLinkReplaced} {
 			if !strings.Contains(event, want) {
 				t.Fatalf("the audit event lacks %s: %s", want, event)
 			}
 		}
-		again, err := relink(OIDCRelinkRequest{User: "910001", NewSubject: "new-sub", Apply: true, Operator: "910004"})
+		again, err := relink(OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910001", NewSubject: "new-sub", Apply: true, Operator: "00000000-0000-0000-0000-000000910004"})
 		if err != nil || !again.NoChange || again.Applied {
 			t.Fatalf("repeat = %+v, err = %v", again, err)
 		}
@@ -177,7 +177,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 
 	t.Run("clear the named link of two", func(t *testing.T) {
 		plan, err := relink(OIDCRelinkRequest{User: "two-links@example.com", Clear: true, OldSubject: "second",
-			Apply: true, Operator: "910004"})
+			Apply: true, Operator: "00000000-0000-0000-0000-000000910004"})
 		if err != nil || !plan.Applied || plan.Remove != "second" {
 			t.Fatalf("plan = %+v, err = %v", plan, err)
 		}
@@ -190,7 +190,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 	})
 
 	t.Run("a SCIM account can still be cleared", func(t *testing.T) {
-		plan, err := relink(OIDCRelinkRequest{User: "910008", Clear: true, Apply: true, Operator: "910004"})
+		plan, err := relink(OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910008", Clear: true, Apply: true, Operator: "00000000-0000-0000-0000-000000910004"})
 		if err != nil || !plan.Applied || plan.Remove != "scim-old" {
 			t.Fatalf("plan = %+v, err = %v", plan, err)
 		}
@@ -214,7 +214,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 		}
 		done := make(chan error, 1)
 		go func() {
-			_, err := relink(OIDCRelinkRequest{User: "910005", NewSubject: "raced-sub", Apply: true, Operator: "910004"})
+			_, err := relink(OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910005", NewSubject: "raced-sub", Apply: true, Operator: "00000000-0000-0000-0000-000000910004"})
 			done <- err
 		}()
 		select {
@@ -234,7 +234,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-0000
 	})
 
 	t.Run("an apply needs a numeric operator", func(t *testing.T) {
-		if _, err := relink(OIDCRelinkRequest{User: "910002", Clear: true, Apply: true, Operator: "admin"}); err == nil {
+		if _, err := relink(OIDCRelinkRequest{User: "00000000-0000-0000-0000-000000910002", Clear: true, Apply: true, Operator: "admin"}); err == nil {
 			t.Fatal("an apply without a numeric operator was accepted")
 		}
 		if got := links(910002); got != "oidc:taken-sub" {

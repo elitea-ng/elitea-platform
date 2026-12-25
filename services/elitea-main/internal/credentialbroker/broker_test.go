@@ -102,7 +102,7 @@ func TestTheAgentSessionIsOpenedOnceAndReused(t *testing.T) {
 		opened.PolicyRevisionID != tRevision || len(opened.Ceiling.Audiences) != 1 {
 		t.Fatalf("session admission: %+v", opened)
 	}
-	if evidence, ok := opened.Evidence.(agentidentity.AssertedUserEvidence); !ok || evidence.Subject != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007" || evidence.MandateID != tMandate {
+	if evidence, ok := opened.Evidence.(agentidentity.AssertedUserEvidence); !ok || evidence.Subject != "user:00000000-0000-0000-0000-000000000007" || evidence.MandateID != tMandate {
 		t.Fatalf("delegated background evidence: %#v", opened.Evidence)
 	}
 	if !opened.ExpiresAt.Equal(tNow.Add(time.Hour)) {
@@ -247,7 +247,7 @@ func TestAutonomousRunSubjectIsTheMandateApprover(t *testing.T) {
 		}
 		result.Envelope.Destroy()
 		decision := w.store.events[0]
-		if decision.PrincipalRef != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000009" || decision.ActorFidelity != securityaudit.FidelityAttributed {
+		if decision.PrincipalRef != "user:00000000-0000-0000-0000-000000000009" || decision.ActorFidelity != securityaudit.FidelityAttributed {
 			t.Fatalf("decision subject %q fidelity %q", decision.PrincipalRef, decision.ActorFidelity)
 		}
 		if opened := w.sessions.opened[0]; opened.Evidence != nil || opened.Profile != agentidentity.ProfileAutonomousAttributed {

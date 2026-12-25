@@ -161,7 +161,7 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.Len(t, events, 3)
 	require.Equal(t, []string{"grant.propose", "grant.approve", "grant.revoke"},
 		[]string{events[0].Action, events[1].Action, events[2].Action})
-	require.Equal(t, "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000200", events[1].Principal)
+	require.Equal(t, "user:00000000-0000-0000-0000-000000000200", events[1].Principal)
 	require.EqualValues(t, 2, events[2].Epoch)
 }
 

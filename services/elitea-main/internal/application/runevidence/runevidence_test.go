@@ -28,7 +28,7 @@ func sample(kind Kind) Record {
 	at := time.Date(2026, 10, 28, 9, 0, 0, 123456000, time.UTC)
 	return Record{
 		RunID: "run-1", StepID: "0192f0c1-7b6e-7c3a-8f00-0000000000a1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: kind,
-		Actor: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000008", StartedAt: at, EndedAt: at.Add(time.Second), Summary: []byte(`{"b":1e2,"a":[1,2.50]}`),
+		Actor: "user:00000000-0000-0000-0000-000000000008", StartedAt: at, EndedAt: at.Add(time.Second), Summary: []byte(`{"b":1e2,"a":[1,2.50]}`),
 		Inputs: ContentMeta{Digest: bytes.Repeat([]byte{1}, 32), Size: 4, OriginalSize: 4, MediaType: MediaJSON, ObjectKey: "k"},
 	}
 }
@@ -145,7 +145,7 @@ func (f *fakeStore) log(event string) {
 }
 
 func (f *fakeStore) RunContext(context.Context, string, uint64) (RunContext, error) {
-	return RunContext{RunID: "run-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Actor: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000008"}, nil
+	return RunContext{RunID: "run-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Actor: "user:00000000-0000-0000-0000-000000000008"}, nil
 }
 
 func (f *fakeStore) EvidenceFields(_ context.Context, _ objectids.ProjectID, toolkit string) ([]string, bool, error) {

@@ -196,18 +196,18 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	// Read up to the question: the answer is still unread.
 	state, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || !state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != question {
-		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %s", state, err, question)
+		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %d", state, err, question)
 	}
 	// Read up to now, by the UUID of the conversation.
 	state, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
 	if err != nil || state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != answer {
-		t.Fatalf("read up to now = %+v, %v; want read, marker at %s", state, err, answer)
+		t.Fatalf("read up to now = %+v, %v; want read, marker at %d", state, err, answer)
 	}
 	first := state.ReadAt
 	// Idempotent, and never back: a repeat and an older message keep it.
 	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || again.Unread || again.ReadAt != first || *again.LastReadMessageID != answer {
-		t.Fatalf("an older read = %+v, %v; want the marker of %s at %s", again, err, first, answer)
+		t.Fatalf("an older read = %+v, %v; want the marker of %d at %d", again, err, first, answer)
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversation_reads WHERE conversation_id = $1`, c.id).Scan(&rows); err != nil || rows != 1 {

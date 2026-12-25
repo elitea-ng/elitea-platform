@@ -220,7 +220,7 @@ func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	}
 	var dump string
 	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(o)::text, ' '), '') FROM elitea_runtime.security_audit_outbox o`)
-	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000009"} {
+	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:00000000-0000-0000-0000-000000000009"} {
 		if !strings.Contains(dump, want) {
 			t.Fatalf("the audit chain lacks %q: %s", want, dump)
 		}

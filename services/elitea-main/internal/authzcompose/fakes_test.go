@@ -263,7 +263,7 @@ func (w *world) decider(t testing.TB) *Decider {
 func permitRequest() OperationRequest {
 	return OperationRequest{
 		Subject: Subject{
-			PrincipalRef: "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005", UserID: testUser, AuthSource: auth.AuthenticationSourceSession,
+			PrincipalRef: "user:00000000-0000-0000-0000-000000000005", UserID: testUser, AuthSource: auth.AuthenticationSourceSession,
 			WorkloadID: "spiffe://elitea/worker",
 		},
 		Agent: AgentRef{

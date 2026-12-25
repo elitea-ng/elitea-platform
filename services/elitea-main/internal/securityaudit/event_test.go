@@ -25,8 +25,8 @@ func sampleEvent() SecurityEvent {
 		Action:               "credential.use",
 		Effect:               EffectDeny,
 		Reasons:              []string{"grant.missing", "epoch.stale"},
-		PrincipalRef:         "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007",
-		ActorChain:           []string{"agent:binding-1", "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007"},
+		PrincipalRef:         "user:00000000-0000-0000-0000-000000000007",
+		ActorChain:           []string{"agent:binding-1", "user:00000000-0000-0000-0000-000000000007"},
 		ActorFidelity:        FidelityConfiguredAct,
 		CallingApplicationID: "client-abc",
 		AuthenticationRef:    "pat:991",
@@ -309,7 +309,7 @@ func TestAdminAccessChangedCanonicalCarriesTheSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if decoded.Subject != "user/42" || decoded.Data.Action != "admin.access.role_assignment" ||
-		decoded.Data.PrincipalRef != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007" {
+		decoded.Data.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("decoded = %+v", decoded)
 	}
 	access := decoded.Data.Access

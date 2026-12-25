@@ -43,10 +43,10 @@ import (
 // normalizes ID to the token's owner, and every authorization below must
 // follow the owner.
 var patRoutesTokens = map[string]auth.User{
-	"pat-member":    {ID: "4", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
-	"pat-admin":     {ID: "3", UserID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000103", AuthType: "token"},
-	"pat-nonmember": {ID: "10", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000110", AuthType: "token"},
-	"pat-ambiguous": {ID: "8", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
+	"pat-member":    {ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
+	"pat-admin":     {ID: "00000000-0000-0000-0000-000000000003", UserID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000103", AuthType: "token"},
+	"pat-nonmember": {ID: "00000000-0000-0000-0000-000000000010", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000110", AuthType: "token"},
+	"pat-ambiguous": {ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
 }
 
 type patRoutesTokenValidator struct{}

@@ -52,7 +52,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 	}}
 
 	resolution := &CurrentStoredConfigurationResolution{expander: expander, unsecreter: unsecreter}
-	author := int32(13)
+	author := objectids.UserIDFromTestNumber(13)
 	stored := map[string]any{"api_key": "{{secret.key}}", "api_base": "https://api.openai.com/v1"}
 
 	resolved, err := resolution.ResolveStoredConfiguration(

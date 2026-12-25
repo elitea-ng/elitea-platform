@@ -105,7 +105,7 @@ func TestRuntimeApplicationDefinitionProducerHashesBeforeCredentialRedemption(t 
 	for _, secret := range []string{"synthetic-credential-one", "synthetic-credential-two"} {
 		materializer := definitionMaterializerFunc(func(_ context.Context, project objectids.ProjectID, actor objectids.UserID, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 			require.Equal(t, objectids.ProjectIDFromTestNumber(17), project)
-			require.EqualValues(t, 11, actor)
+			require.Equal(t, objectids.UserIDFromTestNumber(11), actor)
 			require.Equal(t, objectids.ApplicationIDFromTestNumber(31), appID)
 			require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(41), verID)
 			require.Equal(t, frozen, received)
@@ -281,7 +281,7 @@ func definitionServiceForTest(t *testing.T, frozen json.RawMessage, materializer
 	})
 	freezer := currentApplicationVersionFreezerFunc(func(_ context.Context, request agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {
 		require.Equal(t, objectids.ProjectIDFromTestNumber(17), request.ProjectID)
-		require.EqualValues(t, 11, request.ActorUserID)
+		require.Equal(t, objectids.UserIDFromTestNumber(11), request.ActorUserID)
 		return append(json.RawMessage(nil), frozen...), nil
 	})
 	service, err := NewRuntimeApplicationVersionService(authorizer, source, freezer, materializer)

@@ -98,7 +98,7 @@ func hasLabel(s storedSignal, label string) bool {
 
 func roleAssignment(actor objectids.UserID, roles []string, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
-		ActorUserID: actor, SubjectType: "user", SubjectID: "9",
+		ActorUserID: actor, SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000009",
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console",
 			After: roles, LockedRoles: roles, ElevationID: elevation,
@@ -108,7 +108,7 @@ func roleAssignment(actor objectids.UserID, roles []string, elevation string) se
 
 func membership(actor objectids.UserID, project int64, facts securityaudit.MembershipFacts, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
-		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)),
+		ActorUserID: actor, SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000009", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &facts, ElevationID: elevation,
 		},

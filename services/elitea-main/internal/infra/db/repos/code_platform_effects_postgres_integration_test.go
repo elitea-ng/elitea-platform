@@ -91,7 +91,7 @@ VALUES ($1, '1', 'application/x-protobuf', $2::uuid, sha256('m'::bytea), 1, 'm':
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/json', sha256('{}'::bytea), 2, 'inline://request', 'internal', 'worker', '{}'::bytea)`, bundle)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
-VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
+VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000011', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
 }
 
 // access makes the execution claimable by one worker and returns its claim.

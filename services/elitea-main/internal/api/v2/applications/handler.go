@@ -590,13 +590,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	authorID, err := ownership.NewUserID(ownerID)
+	if err != nil {
+		apierr.Write(w, apierr.Unauthorized("an authenticated principal is required"))
+		return
+	}
 	req := applications.CreateRequest{
 		ProjectID:   projectID,
 		Name:        strVal(body, "name"),
 		Description: strVal(body, "description"),
 		Type:        strVal(body, "type"),
 		Icon:        strVal(body, "icon"),
-		AuthorID:    ownership.UserID(ownerID),
+		AuthorID:    authorID,
 	}
 
 	// The legacy runtime creates the first version alongside the application,

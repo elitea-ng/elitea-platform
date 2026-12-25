@@ -102,7 +102,7 @@ func desktopProxy(t *testing.T, v assemblerVector) (*Proxy, *http.Header, *[]byt
 	}))
 	key := vectorKey(t, v)
 	keys := NewDesktopKeys(func(_ context.Context, tokenID string) (DesktopKey, bool, error) {
-		if tokenID != "70" {
+		if tokenID != "00000000-0000-0000-0000-000000000070" {
 			return DesktopKey{}, false, nil
 		}
 		return DesktopKey{DeviceID: v.DeviceID, PublicKey: key}, true, nil
@@ -179,7 +179,7 @@ func TestOnlyANativeDesktopWithAKeyGetsTheDesktopValues(t *testing.T) {
 	v := readAssemblerVector(t)
 	pat := auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token"}
 	otherDevice := desktopUser
-	otherDevice.TokenID = "71"
+	otherDevice.TokenID = "00000000-0000-0000-0000-000000000071"
 	cases := []struct {
 		name  string
 		user  auth.User
@@ -342,18 +342,18 @@ func TestTheKeyCacheHoldsAKeyForAMinuteAndNoFailureOrMiss(t *testing.T) {
 		return DesktopKey{DeviceID: "d"}, true, nil
 	})
 	keys.now = func() time.Time { return now }
-	if _, _, err := keys.Key(t.Context(), "70"); err == nil {
+	if _, _, err := keys.Key(t.Context(), "00000000-0000-0000-0000-000000000070"); err == nil {
 		t.Fatal("a failed lookup answered")
 	}
 	// No key yet (the device registers it right after sign-in): not
 	// cached, so the next request finds the key.
 	state = "none"
-	if _, found, err := keys.Key(t.Context(), "70"); err != nil || found {
+	if _, found, err := keys.Key(t.Context(), "00000000-0000-0000-0000-000000000070"); err != nil || found {
 		t.Fatal("a device with no key answered a key")
 	}
 	state = "found"
 	for range 3 {
-		if _, found, err := keys.Key(t.Context(), "70"); err != nil || !found {
+		if _, found, err := keys.Key(t.Context(), "00000000-0000-0000-0000-000000000070"); err != nil || !found {
 			t.Fatal("lookup failed")
 		}
 	}
@@ -361,7 +361,7 @@ func TestTheKeyCacheHoldsAKeyForAMinuteAndNoFailureOrMiss(t *testing.T) {
 		t.Fatalf("%d lookups; a failure or a miss must not be cached and a key must be", calls)
 	}
 	now = now.Add(desktopKeyTTL)
-	if _, _, _ = keys.Key(t.Context(), "70"); calls != 4 {
+	if _, _, _ = keys.Key(t.Context(), "00000000-0000-0000-0000-000000000070"); calls != 4 {
 		t.Fatalf("%d lookups: the entry outlived its minute", calls)
 	}
 }

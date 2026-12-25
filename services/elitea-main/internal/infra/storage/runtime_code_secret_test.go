@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -18,7 +17,7 @@ type codeSecretAuthorizer struct {
 }
 
 func (a *codeSecretAuthorizer) AuthorizeAgentRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: strconv.FormatInt(a.actor, 10)}, a.err
+	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: objectids.UserIDFromTestNumber(uint64(a.actor)).String()}, a.err
 }
 
 type codeSecretPermissions struct {

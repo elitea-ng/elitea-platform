@@ -49,7 +49,7 @@ func TestCSVQuotesAndDefusesFormulas(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via\r\n" +
-		"1,a@x.io,\"'=HYPERLINK(\"\"x\"\")\",true,project,00000000-0000-0000-0000-000000000002,\"A, \"\"B\"\"\r\nC\",00000000-0000-0000-0000-000000000002,false,admin,publish_agents,p.one p.two,role\r\n"
+		"00000000-0000-0000-0000-000000000001,a@x.io,\"'=HYPERLINK(\"\"x\"\")\",true,project,00000000-0000-0000-0000-000000000002,\"A, \"\"B\"\"\r\nC\",00000000-0000-0000-0000-000000000002,false,admin,publish_agents,p.one p.two,role\r\n"
 	if buffer.String() != want || writer.Rows() != 1 {
 		t.Fatalf("got %q", buffer.String())
 	}

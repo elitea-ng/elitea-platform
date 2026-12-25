@@ -321,7 +321,7 @@ ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, started_at, ended_at, prev_hash, hash)
-VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
+VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:00000000-0000-0000-0000-000000000011', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
     decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, i+1, tool, at); err != nil {
 			t.Fatal(err)
 		}

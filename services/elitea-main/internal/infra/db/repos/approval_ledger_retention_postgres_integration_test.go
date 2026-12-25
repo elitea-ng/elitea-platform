@@ -78,11 +78,11 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 		"a delete of another run":     {`SELECT set_config('elitea.approval_ledger_delete', 'run:exec-guard-a', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE execution_id = 'exec-guard-b'`},
 		"a delete of another project": {`SELECT set_config('elitea.approval_ledger_delete', 'project:00000000-0000-0000-0000-000000000061', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE project_id = '00000000-0000-0000-0000-000000000062'`},
 		"a plain update":              {`UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE execution_id = 'exec-guard-a'`},
-		"an update of another column under the erasure setting": {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
-		"an erasure that also changes another column":           {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL, tool_name = 'x' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
-		"an erasure of another person":                          {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000008'`},
+		"an update of another column under the erasure setting": {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"an erasure that also changes another column":           {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL, tool_name = 'x' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"an erasure of another person":                          {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000008'`},
 		"an erasure without the setting":                        {`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
-		"a re-attribution under the erasure setting":            {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_user_id = '00000000-0000-0000-0000-000000000009' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"a re-attribution under the erasure setting":            {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_user_id = '00000000-0000-0000-0000-000000000009' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
 	}
 	for name, statements := range refused {
 		err := inTx(ctx, pool, statements...)
@@ -96,7 +96,7 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 
 	// The three admitted paths.
 	if err := inTx(ctx, pool,
-		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', true)`,
+		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`,
 		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatalf("the erasure of the named person: %v", err)
 	}
@@ -364,7 +364,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatal(err)
 	}
 	if err := inTx(ctx, pool,
-		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000009201', true)`,
+		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000009201', true)`,
 		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000009201'`); err == nil {
 		t.Fatal("the trigger erased a person a user hold names")
 	}

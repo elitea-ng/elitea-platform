@@ -30,7 +30,7 @@ func baseKey() PartitionKey {
 	return PartitionKey{
 		TenantProjectID:       objectids.ProjectIDFromTestNumber(42),
 		AgentBindingID:        bindingA,
-		SubjectPrincipalRef:   "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007",
+		SubjectPrincipalRef:   "user:00000000-0000-0000-0000-000000000007",
 		AuthorityID:           "0192b6e4-0000-7000-8000-00000000000c",
 		CredentialReferenceID: "0192b6e4-0000-7000-8000-00000000000d",
 		TargetBindingID:       "0192b6e4-0000-7000-8000-00000000000e",
@@ -58,7 +58,7 @@ func TestPartitionKeyEveryFieldSeparatesEntries(t *testing.T) {
 		"tenant project": func(k *PartitionKey) { k.TenantProjectID = objectids.ProjectIDFromTestNumber(999) },
 		"agent binding":  func(k *PartitionKey) { k.AgentBindingID = "0192b6e4-0000-7000-8000-0000000000f1" },
 		"subject principal": func(k *PartitionKey) {
-			k.SubjectPrincipalRef = "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000008"
+			k.SubjectPrincipalRef = "user:00000000-0000-0000-0000-000000000008"
 		},
 		"authority":            func(k *PartitionKey) { k.AuthorityID = "0192b6e4-0000-7000-8000-0000000000f2" },
 		"credential reference": func(k *PartitionKey) { k.CredentialReferenceID = "0192b6e4-0000-7000-8000-0000000000f3" },

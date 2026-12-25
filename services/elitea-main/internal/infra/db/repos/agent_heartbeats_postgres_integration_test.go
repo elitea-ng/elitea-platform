@@ -100,7 +100,7 @@ SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jso
 	}
 	name := "team"
 	if personal {
-		name = "project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011"
+		name = "project_user_00000000-0000-0000-0000-000000000011"
 	}
 	if _, err := pool.Exec(t.Context(), tq(`
 SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), 100);

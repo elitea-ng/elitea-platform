@@ -189,7 +189,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: fail closed when retiredAgents returns a DB error.
 	repoRetiredErr := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -213,7 +213,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: parent verification rejects foreign actor or missing parent.
 	repoForeignParent := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:   "999",
+			parentActor:   "00000000-0000-0000-0000-000000000999",
 			parentProject: pn(7),
 			parentState:   "RUNNING",
 			parentDesired: "RUNNING",
@@ -231,7 +231,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: server-side execution_root_budgets rejects expired hard deadline.
 	repoExpiredBudget := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -251,7 +251,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: real delegation_grants are populated on admitted launch.
 	repoAdmitted := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -280,7 +280,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3-BUDGET: 1) missing execution_root_budgets row fails closed with LaunchRefusalDelegationMissing.
 	repoMissingBudget := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:   "11",
+			parentActor:   "00000000-0000-0000-0000-000000000011",
 			parentProject: pn(7),
 			parentState:   "RUNNING",
 			parentDesired: "RUNNING",
@@ -298,7 +298,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3-BUDGET: 2) repeated admissions increment used_child_spawns via UPDATE and (max+1)-th fails closed,
 	// while 3) refused calls (retired/hidden/invalid) do NOT consume a spawn slot.
 	txBudget := &fakeOrchTx{
-		parentActor:    "11",
+		parentActor:    "00000000-0000-0000-0000-000000000011",
 		parentProject:  pn(7),
 		parentState:    "RUNNING",
 		parentDesired:  "RUNNING",

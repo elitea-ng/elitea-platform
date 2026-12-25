@@ -103,7 +103,7 @@ func olderSources(t *testing.T) map[string]auditexport.Event {
 		"ocsfclassuid": securityaudit.OCSFClassAPIActivity, "ocsfcategoryuid": securityaudit.OCSFCategoryApplicationActivity,
 		"data": map[string]any{
 			"tenant_project_id": 7, "action": "credential.use", "effect": "deny", "reasons": []string{"no_grant"},
-			"principal_ref": "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000042", "workload_id": "spiffe://elitea.local/ns/elitea/sa/elitea-worker",
+			"principal_ref": "user:00000000-0000-0000-0000-000000000042", "workload_id": "spiffe://elitea.local/ns/elitea/sa/elitea-worker",
 		},
 	})
 	if err != nil {

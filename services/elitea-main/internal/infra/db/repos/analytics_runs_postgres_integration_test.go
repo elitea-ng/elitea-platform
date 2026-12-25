@@ -180,7 +180,7 @@ func TestExecutionAnalyticsSumsTheRunsOwnCalls(t *testing.T) {
 	require.EqualValues(t, 2, result.ByModel[0].LLMCalls)
 
 	require.Len(t, result.ByUser, 1)
-	require.Equal(t, "7", result.ByUser[0].UserID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", result.ByUser[0].UserID)
 	require.EqualValues(t, 2, result.ByUser[0].LLMCalls)
 
 	require.Len(t, result.ByErrorCode, 1)

@@ -22,7 +22,7 @@ import (
 type oneRun struct{ executionID string }
 
 func (o oneRun) VerifyExecution(_ context.Context, projectID, userID, tokenID, nativeClientID, executionID string) (bool, error) {
-	return projectID == pid(42).String() && userID == "7" && tokenID == "70" &&
+	return projectID == pid(42).String() && userID == "00000000-0000-0000-0000-000000000007" && tokenID == "00000000-0000-0000-0000-000000000070" &&
 		nativeClientID == desktopUser.NativeClientID && executionID == o.executionID, nil
 }
 
@@ -58,7 +58,7 @@ func TestADesktopTurnWithItsOwnRunIsAttestedAndAttributed(t *testing.T) {
 func TestAForgedRunIDIsNeitherAttestedNorAttributed(t *testing.T) {
 	v := readAssemblerVector(t)
 	otherSession := desktopUser
-	otherSession.TokenID = "71"
+	otherSession.TokenID = "00000000-0000-0000-0000-000000000071"
 	pat := auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token"}
 	cases := []struct {
 		name  string

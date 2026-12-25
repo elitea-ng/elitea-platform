@@ -211,7 +211,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	}
 	e := appender.events[0]
 	if e.Type != securityaudit.TypeConfigChanged || e.Action != ActionSinkPseudonymKeyRotated ||
-		e.ResourceID != sinkID || e.PrincipalRef != "user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007" ||
+		e.ResourceID != sinkID || e.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" ||
 		!slices.Contains(e.Reasons, "key:k2") || !slices.Contains(e.Reasons, "previous_key:k1") {
 		t.Fatalf("the audit event: %+v", e)
 	}

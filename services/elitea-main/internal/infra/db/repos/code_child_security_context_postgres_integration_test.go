@@ -32,11 +32,11 @@ func TestPostgresCodeChildInheritsTheGovernedRunsBinding(t *testing.T) {
 	// The parent run's stored context: a binding and one frozen reference.
 	parent := securitycontext.Context{
 		PolicyRevisionID: revision.ID, PolicyDigest: runtimedomain.Digest(revision.Digest),
-		TenantProjectID: g7Project(7), SubjectPrincipalRef: "5",
+		TenantProjectID: g7Project(7), SubjectPrincipalRef: "00000000-0000-0000-0000-000000000005",
 		AgentBindingID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1a02", AgentBindingEpoch: 4,
 		DefinitionDigest: runtimedomain.Digest{9}, IssuedAt: now,
 		ApplicationID: g7App(3), ApplicationVersionID: g7Version(4),
-		ActorChain:      []securitycontext.ActorLink{{Kind: "user", Ref: "5"}},
+		ActorChain:      []securitycontext.ActorLink{{Kind: "user", Ref: "00000000-0000-0000-0000-000000000005"}},
 		AgentSessionRef: "parent-session",
 		CredentialReferences: []securitycontext.CredentialReference{{
 			ToolkitID: g7Toolkit(11), CredentialReferenceID: "ref-11", TargetBindingID: "target-11", Generation: 2,

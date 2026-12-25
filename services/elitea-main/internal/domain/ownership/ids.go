@@ -48,9 +48,10 @@ var ErrNotAUserID = errors.New("ownership: not a user id")
 type ProjectID [16]byte
 
 // UserID is the PRINCIPAL that created a row. It is the value of an `author_id`
-// column, and of the USER-kind `owner_id` columns: the GUID of the user, with
-// the bytes of objectids.UserID. Convert with ID and with NewUserID.
-type UserID [16]byte
+// column, and of the USER-kind `owner_id` columns: the GUID of the user.
+// It is a struct, so Go has no conversion between it and ProjectID either.
+// Convert with ID and with NewUserID.
+type UserID struct{ id objectids.UserID }
 
 // NewProjectID refuses an id that cannot name a project: the zero id and the
 // nil GUID.
@@ -67,7 +68,7 @@ func NewUserID(value objectids.UserID) (UserID, error) {
 	if !value.Valid() {
 		return UserID{}, ErrNotAUserID
 	}
-	return UserID(value), nil
+	return UserID{id: value}, nil
 }
 
 // ID gives the project id for a statement parameter or a response field.
@@ -77,7 +78,7 @@ func (p ProjectID) ID() objectids.ProjectID { return objectids.ProjectID(p) }
 func (p ProjectID) String() string { return objectids.ProjectID(p).String() }
 
 // ID gives the user id for a statement parameter or a response field.
-func (u UserID) ID() objectids.UserID { return objectids.UserID(u) }
+func (u UserID) ID() objectids.UserID { return u.id }
 
 // String gives the canonical GUID text that the API responses carry.
-func (u UserID) String() string { return objectids.UserID(u).String() }
+func (u UserID) String() string { return u.id.String() }

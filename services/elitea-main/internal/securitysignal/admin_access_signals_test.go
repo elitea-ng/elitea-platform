@@ -270,7 +270,7 @@ func TestAdminAccessActorWithoutAPerson(t *testing.T) {
 		"provisional": {Type: "unknown", Role: "subject"},
 	} {
 		e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			SubjectType: "user", SubjectID: "9",
+			SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000009",
 			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: source, After: []string{"helpdesk"}},
 		})
 		e.ID, e.Time = testAuditEventID, time.Now()

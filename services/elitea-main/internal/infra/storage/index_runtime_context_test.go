@@ -84,7 +84,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 		}),
 		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			issueCalls++
-			require.EqualValues(t, 900, actorID)
+			require.Equal(t, objectids.UserIDFromTestNumber(900), actorID)
 			return token, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {

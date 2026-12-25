@@ -25,7 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -53,7 +53,7 @@ func newDatabaseBefore0396(t *testing.T) *pgxpool.Pool {
 }
 
 // writeAccess sets the access of a token the way a token write does.
-func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID, access string, scopes ...string) {
+func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32, access string, scopes ...string) {
 	t.Helper()
 	if scopes == nil {
 		scopes = []string{}
@@ -63,12 +63,12 @@ func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID, ac
 }
 
 type inheritFixture struct {
-	administrator objectids.UserID
-	inherit       objectids.TokenID
-	inheritTwo    objectids.TokenID
-	scoped        objectids.TokenID
-	none          objectids.TokenID
-	deviceAnchor  objectids.TokenID
+	administrator int32
+	inherit       int32
+	inheritTwo    int32
+	scoped        int32
+	none          int32
+	deviceAnchor  int32
 }
 
 func seedInheritTokens(t *testing.T, pool *pgxpool.Pool) inheritFixture {
@@ -90,7 +90,7 @@ func seedInheritTokens(t *testing.T, pool *pgxpool.Pool) inheritFixture {
 
 func assertUntouchedAfterTheUpgrade(t *testing.T, pool *pgxpool.Pool, f inheritFixture) {
 	t.Helper()
-	for what, id := range map[string]objectids.TokenID{"the first inherit token": f.inherit, "the second inherit token": f.inheritTwo,
+	for what, id := range map[string]int32{"the first inherit token": f.inherit, "the second inherit token": f.inheritTwo,
 		"an anchor row that says inherit": f.deviceAnchor} {
 		if got := readAdminAccess(t, pool, id); got.access != "none" || len(got.scopes) != 0 {
 			t.Errorf("%s: admin_access %q, admin_scopes %v after the upgrade; want none and empty", what, got.access, got.scopes)
@@ -111,9 +111,6 @@ func TestInheritSunsetEndsEveryInheritTokenAndNothingElse(t *testing.T) {
 	f := seedInheritTokens(t, pool)
 	upgrade(t, pool)
 	assertUntouchedAfterTheUpgrade(t, pool, f)
-	if got := resolveAdministration(t, pool, f.inherit, f.administrator); len(got) != 0 {
-		t.Errorf("an ended inherit token resolves %v, want nothing", got)
-	}
 }
 
 // The notice to the owners (R3.15b) has no purpose left: a notice still
@@ -164,7 +161,13 @@ func TestInheritSunsetKeepsTheConstraintOpenForOldReplicasAndReadsTheirRowsAsNot
 		`UPDATE public.auth_core__token SET admin_access = 'inherit' WHERE id = $1`, id); err != nil {
 		t.Fatalf("a replica of the previous release could not write inherit: %v", err)
 	}
-	if got := resolveAdministration(t, pool, id, owner); len(got) != 0 {
+
+	// The resolver reads GUIDs: the same row on the converted catalog.
+	converted := dbtest.New(t).Pool
+	person := newConvertedUser(t, converted, "inherit-late-write@example.test", "admin")
+	token := createPAT(t, converted, person, "late").ID
+	mustExec(t, converted, `UPDATE public.auth_core__token SET admin_access = 'inherit' WHERE id = $1`, token)
+	if got := resolveAdministration(t, converted, token, person); len(got) != 0 {
 		t.Errorf("a row that says inherit resolves %v after the upgrade, want nothing (fail closed)", got)
 	}
 }

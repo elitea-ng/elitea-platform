@@ -306,7 +306,7 @@ VALUES ($1, $2, 1, 'session-capability', $3, 'producer-1', $4, clock_timestamp()
 	agentAuthorization, err := repository.AuthorizeAgentRuntimeContext(ctx, agentClaim)
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(42), agentAuthorization.ResourceProjectID)
-	require.Equal(t, "17", agentAuthorization.ActorID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000017", agentAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, agentAuthorization.Initiator)
 
 	// The narrow method is narrower only in capability: every other predicate
