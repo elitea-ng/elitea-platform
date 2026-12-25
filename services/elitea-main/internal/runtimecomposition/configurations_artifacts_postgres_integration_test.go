@@ -66,7 +66,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 		if err != nil {
 			t.Fatalf("create s3 configuration: %v", err)
 		}
-		if created.ID <= 0 {
+		if !created.ID.Valid() {
 			t.Fatalf("created configuration=%#v", created)
 		}
 

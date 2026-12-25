@@ -62,9 +62,9 @@ func TestTheProjectOwnedTwinLeavesOnlyGlobalSecretsUnredeemed(t *testing.T) {
 
 	// The project's own github credential references both.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO %s.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared,
+		INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, meta, shared,
 			status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'gh', 'gh', 'github', 'credentials', $2::jsonb, '{}'::jsonb, false,
+		VALUES ($1, 'gh', 'gh', 'github', 'credentials', $2::jsonb, '{}'::jsonb, false,
 			true, 'user', (now() AT TIME ZONE 'UTC'))`, schemaOf(toolkitProject)),
 		toolkitProject, `{"base_url":"https://api.github.com",`+
 			`"access_token":"{{secret.platform_oauth}}","app_private_key":"{{secret.project_oauth}}"}`); err != nil {

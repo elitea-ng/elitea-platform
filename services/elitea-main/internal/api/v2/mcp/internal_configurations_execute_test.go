@@ -70,7 +70,7 @@ func TestInternalConfigurationCreateUsesAllowlistAndNormalizesTitle(t *testing.T
 
 func TestInternalConfigurationUpdateIsPartialAndCannotReplaceIdentityOrType(t *testing.T) {
 	body, failure := internalConfigurationWriteBody(map[string]any{
-		"config_id":    json.Number("17"),
+		"config_id":    guidText(17),
 		"elitea_title": "renamed",
 		"shared":       false,
 		"type":         "other",
@@ -101,7 +101,7 @@ func TestInternalConfigurationValidationStopsBeforeHandlerInvocation(t *testing.
 		{"invalid title", map[string]any{"elitea_title": "spaces fail", "label": "Label", "type": "open_ai", "data": map[string]any{}}, true},
 		{"missing label", map[string]any{"elitea_title": "ok", "type": "open_ai", "data": map[string]any{}}, true},
 		{"missing data", map[string]any{"elitea_title": "ok", "label": "Label", "type": "open_ai"}, true},
-		{"empty update", map[string]any{"config_id": json.Number("17")}, false},
+		{"empty update", map[string]any{"config_id": guidText(17)}, false},
 		{"wrong shared", map[string]any{"shared": "false"}, false},
 	}
 	for _, test := range tests {

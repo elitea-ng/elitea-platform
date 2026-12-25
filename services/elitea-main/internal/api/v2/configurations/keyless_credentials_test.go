@@ -11,6 +11,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // keyless_credentials_test.go — the write-side rules for data.auth_mode.
@@ -362,7 +364,7 @@ func TestFederatedFieldsAreListedAndFollowTheMode(t *testing.T) {
 		"aws_role_arn": "arn:aws:iam::000000000000:role/r", "aws_role_session_name": "s1",
 	})
 	item, err := scanGlobalProvider(func(dest ...any) error {
-		*dest[0].(*int) = 1
+		*(dest[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
 		*dest[4].(*string) = "amazon_bedrock"
 		*dest[5].(*[]byte) = data
 		return nil

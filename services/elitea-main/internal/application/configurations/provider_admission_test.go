@@ -71,7 +71,7 @@ func TestCurrentProviderAdmissionAdmitsResolvedCredential(t *testing.T) {
 		t.Fatalf("resolver calls = %d, want 1", len(resolver.calls))
 	}
 	call := resolver.calls[0]
-	if call.ProjectID != objectids.ProjectIDFromTestNumber(7) || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.UUID {
+	if call.ProjectID != objectids.ProjectIDFromTestNumber(7) || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.ID.String() {
 		t.Fatalf("resolution = %#v", call)
 	}
 }

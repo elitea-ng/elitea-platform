@@ -23,7 +23,9 @@ import (
 // currentMutationReader answers the stored type of a row by its id, and
 // not found for an id it does not name: the mutation route reads the stored
 // type for the guarded-type rule and the central branch (#3024).
-type currentMutationReader struct{ types map[int32]string }
+type currentMutationReader struct {
+	types map[objectids.ConfigurationID]string
+}
 
 func (currentMutationReader) List(
 	context.Context, configurationapp.CurrentConfigurationListRequest,
@@ -31,12 +33,12 @@ func (currentMutationReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r currentMutationReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r currentMutationReader) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	typeName, ok := r.types[id]
 	if !ok {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
-	return configurationapp.CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: projectID, Type: typeName}, nil
+	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: typeName}, nil
 }
 
 type currentConfigurationMutatorStub struct {
@@ -182,7 +184,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 		t.Fatalf("status=%d mutator_calls=%d permission_calls=%d body=%s", response.Code, mutator.calls, permissionCalls, response.Body.String())
 	}
 	for _, fragment := range []string{
-		`"id":9`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
+		`"id":"00000000-0000-0000-0000-000000000009"`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
 		`"type":"github"`, `"section":"credentials"`, `"password":"{{secret.configuration.9.password}}"`,
 		`"status_ok":true`, `"source":"user"`, `"author_id":"00000000-0000-0000-0000-000000000042"`, `"is_pinned":false`,
 	} {
@@ -261,7 +263,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodPut,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 		`{"label":null,"data":null,"meta":{},"shared":false}`,
 	))
 
@@ -290,7 +292,7 @@ func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodDelete,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 		"",
 	))
 
@@ -339,7 +341,7 @@ func TestCurrentConfigurationMutationRejectsUntrustedTopLevelFields(t *testing.T
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 				`{"`+field+`":"caller-owned"}`,
 			))
 			assertCurrentMutationError(t, response, http.StatusBadRequest, "field is not allowed", field)
@@ -467,7 +469,7 @@ func TestCurrentConfigurationMutationMapsSafeServiceErrors(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 				`{}`,
 			))
 			assertCurrentMutationError(t, response, test.wantStatus, test.wantError, test.wantField)

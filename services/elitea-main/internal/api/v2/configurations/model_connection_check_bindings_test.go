@@ -57,8 +57,8 @@ func savedRow(model string, private bool) storedConfigurationRow {
 }
 
 func withRow(handler *Handler, row storedConfigurationRow, found bool) *Handler {
-	handler.llmModelRow = func(_ context.Context, projectID, configID string) (storedConfigurationRow, bool, error) {
-		if projectID != "00000000-0000-0000-0000-000000000007" || configID != "11" {
+	handler.llmModelRow = func(_ context.Context, projectID string, configID objectids.ConfigurationID) (storedConfigurationRow, bool, error) {
+		if projectID != "00000000-0000-0000-0000-000000000007" || configID != objectids.ConfigurationIDFromTestNumber(11) {
 			return storedConfigurationRow{}, false, nil
 		}
 		return row, found, nil
@@ -96,7 +96,7 @@ func TestLLMModelCheck_EditResolvesAgainstTheRowAuthor(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), savedRow("gpt-5", true), true)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
-	form := `{"configuration_id":11,"name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
@@ -125,7 +125,7 @@ func TestLLMModelCheck_NonAuthorCannotSpendAPrivateCredentialOnOtherValues(t *te
 	stub := okGateway(t)
 	handler := withRow(modelCheckHandler(stub, resolver), savedRow("gpt-4o", true), true)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
-	form := `{"configuration_id":11,"name":"o3-pro","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"o3-pro","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(body["message"].(string), "private AI credentials") {
 		t.Fatalf("status %d body %v, want the private-credential refusal", recorder.Code, body)
@@ -153,7 +153,7 @@ func TestLLMModelCheck_EditOfAnotherTypeIsNotFound(t *testing.T) {
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), row, true)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000042"}
 	recorder, _ := postModelCheckAs(t, handler, &user,
-		`{"configuration_id":11,"name":"m","ai_credentials":{"elitea_title":"my_openai","private":true}}`)
+		`{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"m","ai_credentials":{"elitea_title":"my_openai","private":true}}`)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status %d, want 404", recorder.Code)
 	}

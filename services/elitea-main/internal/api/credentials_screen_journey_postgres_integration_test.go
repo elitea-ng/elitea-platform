@@ -262,7 +262,7 @@ func assertNoPlaintextInStoredRow(t *testing.T, pool *pgxpool.Pool, configuratio
 
 	var stored string
 	if err := pool.QueryRow(ctx,
-		`SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE uuid::text = $1 OR id::text = $1`,
+		`SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE id = $1::uuid`,
 		configurationID).Scan(&stored); err != nil {
 		t.Fatalf("read the stored configuration row: %v", err)
 	}

@@ -579,10 +579,10 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerSupportsConcurrentCalls(t
 		go func() {
 			defer group.Done()
 			after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
-			after.UUID = fmt.Sprintf("configuration-%d", index)
+			after.ID = objectids.ConfigurationIDFromTestNumber(uint64(index + 1))
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			event.EventID = fmt.Sprintf("event-%d", index)
-			event.ConfigurationUUID = after.UUID
+			event.ConfigurationUUID = after.ID.String()
 			intent.ID = event.EventID
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			if err != nil || result.Disposition != CurrentConfigurationLifecycleReconciled {
@@ -653,7 +653,7 @@ func currentLifecycleEffectsTestIntent(
 		snapshot = after
 	}
 	event := CurrentConfigurationLifecycleEvent{
-		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.UUID,
+		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.ID.String(),
 		Revision: 4, Operation: operation, ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 	}
 	return event, CurrentConfigurationLifecycleIntent{

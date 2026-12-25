@@ -34,15 +34,15 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 	if err != nil {
 		t.Fatalf("commit atomic configuration: %v", err)
 	}
-	if created.ID <= 0 {
+	if !created.ID.Valid() {
 		t.Fatalf("created configuration=%#v", created)
 	}
 
 	var storedTitle string
-	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, created.UUID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
+	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, created.ID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
 		t.Fatalf("stored title=%q err=%v", storedTitle, err)
 	}
-	assertCurrentLifecycleEvent(t, pool, created.UUID, 1, committedSecret)
+	assertCurrentLifecycleEvent(t, pool, created.ID.String(), 1, committedSecret)
 	assertCurrentVaultSecret(t, pool, "11111111111111111111111111111111", committedSecret, true)
 
 	injected := errors.New("fault after all atomic writes")
@@ -71,7 +71,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 		t.Fatalf("fault error=%v", err)
 	}
 	var rolledBackRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
 		t.Fatalf("rolled-back configuration count=%d err=%v", rolledBackRows, err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox WHERE configuration_uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
@@ -116,7 +116,7 @@ func currentPostgresCreateInput(configurationUUID, title, secretName string) con
 	label := "Integration lifecycle configuration"
 	authorID := objectids.UserIDFromTestNumber(42)
 	return configurationapp.CurrentConfigurationCreate{
-		UUID:        configurationUUID,
+		ID:          postgresConfigurationID(configurationUUID),
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		Label:       &label,
 		EliteaTitle: title,
@@ -317,4 +317,13 @@ WHERE table_schema = 'elitea_runtime'
 	if fmt.Sprint(columns) != fmt.Sprint(expected) {
 		t.Fatalf("lifecycle columns=%v", columns)
 	}
+}
+
+// postgresConfigurationID reads the fixed id of a test configuration.
+func postgresConfigurationID(text string) objectids.ConfigurationID {
+	id, ok := objectids.Param[objectids.ConfigurationID](text)
+	if !ok {
+		panic("not a configuration id: " + text)
+	}
+	return id
 }

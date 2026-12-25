@@ -112,14 +112,14 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 			userID:     "00000000-0000-0000-0000-000000000011",
 			tokenID:    "00000000-0000-0000-0000-000000000501",
 			wantStatus: http.StatusOK,
-			wantBody:   `{"id":41,"content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
+			wantBody:   `{"id":"00000000-0000-0000-0000-000000000041","content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
 		},
 		{
 			name:       "project context exact stored projection",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
 			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
-			wantBody:   `{"id":41,"content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
+			wantBody:   `{"id":"00000000-0000-0000-0000-000000000041","content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
 			forbidBody: "tenant-two-canary",
 		},
 		{
@@ -178,7 +178,7 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 			userID:     "00000000-0000-0000-0000-000000000015",
 			tokenID:    "00000000-0000-0000-0000-000000000502",
 			wantStatus: http.StatusOK,
-			wantBody:   `{"id":44,"content":"Central fallback context","enabled":true,"updated_at":"2026-07-27T13:14:15"}`,
+			wantBody:   `{"id":"00000000-0000-0000-0000-000000000044","content":"Central fallback context","enabled":true,"updated_at":"2026-07-27T13:14:15"}`,
 		},
 		{
 			name:       "suspended principal",
@@ -236,7 +236,7 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		server.URL+"/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
 	)
 	if status != http.StatusOK ||
-		strings.TrimSpace(body) != `{"id":41,"content":"","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` {
+		strings.TrimSpace(body) != `{"id":"00000000-0000-0000-0000-000000000041","content":"","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` {
 		t.Fatalf("empty object status=%d body=%q", status, body)
 	}
 
@@ -272,9 +272,9 @@ func setPromptContextDataFixture(t *testing.T, pool *pgxpool.Pool, data *string)
 	defer cancel()
 	var err error
 	if data == nil {
-		_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = NULL WHERE id = 41`)
+		_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = NULL WHERE id = '00000000-0000-0000-0000-000000000041'`)
 	} else {
-		_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = $1::jsonb WHERE id = 41`, *data)
+		_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = $1::jsonb WHERE id = '00000000-0000-0000-0000-000000000041'`, *data)
 	}
 	if err != nil {
 		t.Fatalf("set project-context fixture: %v", err)
@@ -457,7 +457,8 @@ CREATE SCHEMA p_00000000000000000000000000000002;
 CREATE SCHEMA p_00000000000000000000000000000003;
 CREATE SCHEMA p_00000000000000000000000000000004;
 CREATE TABLE p_00000000000000000000000000000001.configuration (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
     project_id UUID NOT NULL,
     type TEXT NOT NULL,
     data JSONB,
@@ -468,7 +469,7 @@ CREATE TABLE p_00000000000000000000000000000003.configuration (LIKE p_0000000000
 CREATE TABLE p_00000000000000000000000000000004.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING ALL);
 INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, type, data, updated_at)
 VALUES (
-    41,
+    '00000000-0000-0000-0000-000000000041',
     '00000000-0000-0000-0000-000000000001',
     'project_context',
     '{"content":"Project one context","enabled":"off"}',
@@ -476,7 +477,7 @@ VALUES (
 );
 INSERT INTO p_00000000000000000000000000000002.configuration (id, project_id, type, data, updated_at)
 VALUES (
-    42,
+    '00000000-0000-0000-0000-000000000042',
     '00000000-0000-0000-0000-000000000001',
     'project_context',
     '{"content":"tenant-two-canary","enabled":true}',
@@ -484,7 +485,7 @@ VALUES (
 );
 INSERT INTO p_00000000000000000000000000000003.configuration (id, project_id, type, data, updated_at)
 VALUES (
-    43,
+    '00000000-0000-0000-0000-000000000043',
     '00000000-0000-0000-0000-000000000003',
     'project_context',
     '{"content":"suspended-project-canary","enabled":true}',
@@ -492,7 +493,7 @@ VALUES (
 );
 INSERT INTO p_00000000000000000000000000000004.configuration (id, project_id, type, data, updated_at)
 VALUES (
-    44,
+    '00000000-0000-0000-0000-000000000044',
     '00000000-0000-0000-0000-000000000004',
     'project_context',
     '{"content":"Central fallback context","enabled":true}',

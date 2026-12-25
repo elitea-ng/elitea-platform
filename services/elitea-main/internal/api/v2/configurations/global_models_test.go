@@ -366,8 +366,8 @@ func modelRowScanUpdated(data string, updated bool) func(...any) error {
 		if len(targets) != 10 {
 			return errors.New("column count mismatch")
 		}
-		*(targets[0].(*int)) = 1
-		*(targets[1].(*string)) = "uuid-1"
+		*(targets[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
+		*(targets[1].(*string)) = "00000000-0000-0000-0000-000000000001"
 		*(targets[2].(*string)) = "gpt-4o"
 		*(targets[3].(*string)) = "llm_model"
 		*(targets[4].(*string)) = "llm"

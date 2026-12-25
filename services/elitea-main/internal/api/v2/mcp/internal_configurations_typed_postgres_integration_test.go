@@ -27,10 +27,10 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	otherSchema := dbtest.On(pool).Schema(other)
 	// Seed only the isolated database. Production discovery uses the shared sqlc repositories.
 	if err := execEach(ctx, pool, `
-		INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
+		INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
 		VALUES (gen_random_uuid(), $1, 'public_shared', 'Shared model', 'llm_model', 'llm', '{"name":"shared-model"}', true, true, now() AT TIME ZONE 'UTC'),
 		       (gen_random_uuid(), $1, 'public_private', 'Private model', 'llm_model', 'llm', '{"name":"private-model"}', false, true, now() AT TIME ZONE 'UTC');
-		INSERT INTO `+otherSchema+`.configuration (uuid, project_id, elitea_title, label, type, section, data, status_ok, created_at)
+		INSERT INTO `+otherSchema+`.configuration (id, project_id, elitea_title, label, type, section, data, status_ok, created_at)
 		VALUES (gen_random_uuid(), $2, 'own_model', 'Own model', 'llm_model', 'llm', '{"name":"own-model"}', true, now() AT TIME ZONE 'UTC'),
 		       (gen_random_uuid(), $2, 'own_credential', 'Own credential', 'openapi', 'credentials', '{}', true, now() AT TIME ZONE 'UTC')`, dbtest.DefaultProject, other); err != nil {
 		t.Fatal(err)

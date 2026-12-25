@@ -58,7 +58,7 @@ func seedCataloguePlatformModel(
 		modelName, grant)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration
-    (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+    (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), $3, 'Autotest platform model', $1, 'llm_model', 'llm',
         $2::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC')`, title, data, projectOf(1)); err != nil {
 		t.Fatalf("seed the catalogue platform model: %v", err)

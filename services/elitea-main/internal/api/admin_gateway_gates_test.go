@@ -264,7 +264,7 @@ func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
 	var modelID int
 	if err := pool.QueryRow(context.Background(), `
 		INSERT INTO p_00000000000000000000000000000001.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(id, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
 		VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'r03_model', 'r03_model', 'llm_model', 'llm',
 			'{"name":"r03-model"}'::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')

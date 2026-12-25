@@ -25,7 +25,6 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	}
 	projectStore := &currentMutationProjectStore{tx: vaultStore}
 	row := currentConfigurationRow(7, 21)
-	row.ConfigurationUuid = "00000000-0000-0000-0000-000000000021"
 	row.Data = []byte(`{"token":"{{secret.11111111111111111111111111111111}}"}`)
 	row.Meta = []byte(`{}`)
 	queries := &currentMutationQueriesStub{
@@ -38,7 +37,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		escaped = store
 		created, err := store.InsertConfiguration(context.Background(), configurationapp.CurrentConfigurationCreate{
-			UUID:        row.ConfigurationUuid,
+			ID:          row.ID,
 			ProjectID:   objectids.ProjectIDFromTestNumber(7),
 			Label:       row.Label,
 			EliteaTitle: row.EliteaTitle,
@@ -76,7 +75,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	if !projectStore.committed || projectStore.projectID != g7Project(7) || projectStore.options.AccessMode != pgx.ReadWrite {
 		t.Fatalf("transaction committed=%v project=%s options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
 	}
-	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
+	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ID.String() ||
 		queries.insertEvent.Revision != 1 || queries.insertEvent.Operation != string(configurationapp.CurrentConfigurationCreated) ||
 		queries.insertEvent.ActorID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("lifecycle event=%#v", queries.insertEvent)
@@ -149,7 +148,6 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 			}
 			projectStore := &currentMutationProjectStore{tx: vaultStore}
 			row := currentConfigurationRow(7, 21)
-			row.ConfigurationUuid = currentMutationCreateInput().UUID
 			row.Data = []byte(`{}`)
 			row.Meta = []byte(`{}`)
 			queries := &currentMutationQueriesStub{
@@ -240,7 +238,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			queries := &currentMutationQueriesStub{
 				lockRow:    sqlcgen.LockCurrentConfigurationForMutationRow(row),
 				replaceRow: sqlcgen.ReplaceCurrentConfigurationRow(row),
-				deleteID:   21,
+				deleteID:   objectids.ConfigurationIDFromTestNumber(21),
 				latest:     test.latest,
 			}
 			repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
@@ -348,7 +346,7 @@ func TestCurrentLifecycleSnapshotKeepsAdmittedPromptBounded(t *testing.T) {
 		Operation: configurationapp.CurrentConfigurationUpdated,
 		ActorID:   objectids.UserIDFromTestNumber(42),
 		After: &configurationapp.CurrentConfigurationLifecycleSnapshot{
-			ID: objectids.ConfigurationIDFromTestNumber(1), UUID: "00000000-0000-0000-0000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
+			ID: objectids.ConfigurationIDFromTestNumber(1), ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "service_prompt", Type: "service_prompt", Section: "settings", Source: "user",
 			Data: map[string]any{"prompt": prompt},
 		},
@@ -464,7 +462,7 @@ type currentMutationQueriesStub struct {
 	insertErr      error
 	replaceRow     sqlcgen.ReplaceCurrentConfigurationRow
 	replaceErr     error
-	deleteID       int32
+	deleteID       objectids.ConfigurationID
 	deleteErr      error
 	latest         int64
 	latestErr      error
@@ -496,7 +494,7 @@ func (s *currentMutationQueriesStub) ReplaceCurrentConfiguration(
 func (s *currentMutationQueriesStub) DeleteCurrentConfiguration(
 	context.Context,
 	sqlcgen.DeleteCurrentConfigurationParams,
-) (int32, error) {
+) (objectids.ConfigurationID, error) {
 	return s.deleteID, s.deleteErr
 }
 

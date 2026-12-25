@@ -48,7 +48,7 @@ func TestCurrentCRUDListPreservesCurrentAndPublicSharedSemantics(t *testing.T) {
 	}
 
 	for _, filter := range append(repository.countFilters, repository.listFilters...) {
-		if !reflect.DeepEqual(filter.IDs, []int32{1, 2}) {
+		if !reflect.DeepEqual(filter.IDs, []objectids.ConfigurationID{objectids.ConfigurationIDFromTestNumber(1), objectids.ConfigurationIDFromTestNumber(2)}) {
 			t.Fatalf("IDs not forwarded: %v", filter.IDs)
 		}
 	}
@@ -196,7 +196,7 @@ func TestCurrentCRUDDelegatesRowOperationsWithoutOwningDeferredBehavior(t *testi
 	if err := service.Delete(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(11)); err != nil {
 		t.Fatal(err)
 	}
-	if repository.getProjectID != objectids.ProjectIDFromTestNumber(7) || repository.getConfigurationID != 11 || repository.deleteProjectID != objectids.ProjectIDFromTestNumber(7) || repository.deleteConfigurationID != 11 {
+	if repository.getProjectID != objectids.ProjectIDFromTestNumber(7) || repository.getConfigurationID != objectids.ConfigurationIDFromTestNumber(11) || repository.deleteProjectID != objectids.ProjectIDFromTestNumber(7) || repository.deleteConfigurationID != objectids.ConfigurationIDFromTestNumber(11) {
 		t.Fatalf("row identity was not preserved: %#v", repository)
 	}
 }
@@ -209,11 +209,11 @@ type currentConfigurationRepositoryStub struct {
 	listFilters  []CurrentConfigurationListFilter
 
 	getProjectID          objectids.ProjectID
-	getConfigurationID    int32
+	getConfigurationID    objectids.ConfigurationID
 	createInput           CurrentConfigurationCreate
 	replaceInput          CurrentConfigurationReplace
 	deleteProjectID       objectids.ProjectID
-	deleteConfigurationID int32
+	deleteConfigurationID objectids.ConfigurationID
 }
 
 func (s *currentConfigurationRepositoryStub) Count(_ context.Context, filter CurrentConfigurationListFilter) (int64, error) {
@@ -234,10 +234,10 @@ func (s *currentConfigurationRepositoryStub) List(_ context.Context, filter Curr
 	return nil, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID objectids.ProjectID, configurationID int32) (CurrentConfiguration, error) {
+func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (CurrentConfiguration, error) {
 	s.getProjectID = projectID
 	s.getConfigurationID = configurationID
-	return CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(uint64(configurationID)), ProjectID: projectID}, nil
+	return CurrentConfiguration{ID: configurationID, ProjectID: projectID}, nil
 }
 
 func (s *currentConfigurationRepositoryStub) Create(_ context.Context, input CurrentConfigurationCreate) (CurrentConfiguration, error) {
@@ -250,7 +250,7 @@ func (s *currentConfigurationRepositoryStub) Replace(_ context.Context, input Cu
 	return CurrentConfiguration{ID: input.ConfigurationID, ProjectID: input.ProjectID, EliteaTitle: input.EliteaTitle}, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID objectids.ProjectID, configurationID int32) error {
+func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) error {
 	s.deleteProjectID = projectID
 	s.deleteConfigurationID = configurationID
 	return nil

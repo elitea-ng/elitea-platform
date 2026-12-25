@@ -76,15 +76,15 @@ INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     catalog_revision, catalog_digest, schema_id, schema_revision,
     schema_digest, created_by
 ) VALUES (
-    'legacy-delete-shadow', 1, 'openapi', 'settings', '1', $1, 'bundle',
+    'legacy-delete-shadow', '00000000-0000-0000-0000-000000000001', 'openapi', 'settings', '1', $1, 'bundle',
     'catalog', $1, 'schema', '1', $1, 'test'
 )`, digest); err != nil {
 		t.Fatalf("seed shadow revision: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatalf("tenant expansion blocked legacy configuration delete: %v", err)
 	}
-	var configurationID *int
+	var configurationID *objectids.ConfigurationID
 	if err := pool.QueryRow(ctx, `
 SELECT configuration_id
 FROM p_00000000000000000000000000000001.configuration_revisions
@@ -835,7 +835,7 @@ func newPostgresIntegrationPoolFromTemplate(t *testing.T, templateName string) *
 func seedPostgresIntegrationFixture(t *testing.T, db *dbtest.Database) {
 	t.Helper()
 	db.SeedConfiguration(t, postgresIntegrationTenantID, dbtest.ConfigurationSeed{
-		Label: "Integration fixture",
+		ID: objectids.ConfigurationIDFromTestNumber(1), Label: "Integration fixture",
 		Title: "integration_fixture", Type: "openapi", Section: "credentials",
 	})
 }

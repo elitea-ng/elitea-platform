@@ -20,16 +20,16 @@ func TestPlatformModelDefaultRowsPostgres(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (21, '21212121-2121-4121-8121-212121212121', '00000000-0000-0000-0000-000000000001', 'GPT Azure', 'gpt-azure', 'llm_model', 'llm',
+    ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000001', 'GPT Azure', 'gpt-azure', 'llm_model', 'llm',
      '{"name":"gpt-4o"}', '{}', true, true, 'user', now() AT TIME ZONE 'UTC'),
-    (22, '22222222-2222-4222-8222-222222222223', '00000000-0000-0000-0000-000000000001', 'GPT OpenAI', 'gpt-openai', 'llm_model', 'llm',
+    ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000001', 'GPT OpenAI', 'gpt-openai', 'llm_model', 'llm',
      '{"name":"gpt-4o"}', '{}', true, false, 'user', now() AT TIME ZONE 'UTC'),
-    (23, '23232323-2323-4323-8323-232323232323', '00000000-0000-0000-0000-000000000001', 'Scratch', 'scratch', 'llm_model', 'llm',
+    ('00000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000001', 'Scratch', 'scratch', 'llm_model', 'llm',
      '{"name":"scratch"}', '{}', false, true, 'user', now() AT TIME ZONE 'UTC'),
-    (24, '24242424-2424-4424-8424-242424242424', '00000000-0000-0000-0000-000000000001', 'Vectors', 'pgvector', 'pgvector', 'vectorstorage',
+    ('00000000-0000-0000-0000-000000000024', '00000000-0000-0000-0000-000000000001', 'Vectors', 'pgvector', 'pgvector', 'vectorstorage',
      '{}', '{}', true, true, 'user', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("seed model rows: %v", err)
 	}

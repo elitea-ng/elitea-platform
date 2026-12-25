@@ -143,8 +143,8 @@ func TestCurrentConfigurationsRepositoryRoutesCurrentAndSharedLists(t *testing.T
 		t.Fatalf("shared params: count=%#v list=%#v", queries.countSharedParams, queries.listSharedParams)
 	}
 
-	for _, ids := range [][]int32{queries.countCurrentParams.Ids, queries.listCurrentParams.Ids, queries.countSharedParams.Ids, queries.listSharedParams.Ids} {
-		if !reflect.DeepEqual(ids, []int32{11, 12}) {
+	for _, ids := range [][]pgtype.UUID{queries.countCurrentParams.Ids, queries.listCurrentParams.Ids, queries.countSharedParams.Ids, queries.listSharedParams.Ids} {
+		if !reflect.DeepEqual(ids, currentConfigurationIDs([]objectids.ConfigurationID{objectids.ConfigurationIDFromTestNumber(11), objectids.ConfigurationIDFromTestNumber(12)})) {
 			t.Fatalf("IDs not forwarded: %v", ids)
 		}
 	}
@@ -248,7 +248,7 @@ func TestCurrentConfigurationsRepositoryMapsAllCurrentColumnsAndCopiesJSON(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != row.ProjectID ||
+	if configuration.ID != row.ID || configuration.ProjectID != row.ProjectID ||
 		configuration.Label == nil || *configuration.Label != *row.Label || configuration.EliteaTitle != row.EliteaTitle ||
 		configuration.Type != row.Type || configuration.Section != row.Section || configuration.Shared != row.Shared ||
 		configuration.StatusOK != row.StatusOk || configuration.StatusLogs == nil || *configuration.StatusLogs != *row.StatusLogs ||
@@ -277,7 +277,7 @@ func TestCurrentConfigurationsRepositoryWritesExactMutableColumns(t *testing.T) 
 	queries := &currentConfigurationQueriesStub{
 		insertRow:  sqlcgen.InsertCurrentConfigurationRow(currentConfigurationRow(7, 21)),
 		replaceRow: sqlcgen.ReplaceCurrentConfigurationRow(currentConfigurationRow(7, 21)),
-		deleteID:   21,
+		deleteID:   objectids.ConfigurationIDFromTestNumber(21),
 	}
 	store := &currentConfigurationProjectStore{}
 	repository := newCurrentConfigurationsRepositoryForTest(t, store, queries)
@@ -394,14 +394,14 @@ func newCurrentConfigurationsRepositoryForTest(t *testing.T, projects projectSto
 	return repository
 }
 
-func currentConfigurationRow(projectID, configurationID int32) sqlcgen.GetCurrentConfigurationRow {
+func currentConfigurationRow(projectID int32, configurationID uint64) sqlcgen.GetCurrentConfigurationRow {
 	label := "team"
 	statusLogs := "healthy"
 	authorID := objectids.UserIDFromTestNumber(42)
 	createdAt := time.Date(2026, 7, 22, 10, 0, 0, 0, time.UTC)
 	updatedAt := createdAt.Add(time.Minute)
 	return sqlcgen.GetCurrentConfigurationRow{
-		ID:        objectids.ConfigurationIDFromTestNumber(uint64(configurationID)),
+		ID:        objectids.ConfigurationIDFromTestNumber(configurationID),
 		ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), Label: &label, EliteaTitle: "github-team", Type: "github", Section: "credentials",
 		Data: []byte(`{"nested":{"value":"unchanged"}}`), Meta: []byte(`{"owner":"team"}`), Shared: true,
 		StatusOk: true, StatusLogs: &statusLogs, Source: "user", AuthorID: &authorID,
@@ -432,7 +432,7 @@ type currentConfigurationQueriesStub struct {
 	getRow           sqlcgen.GetCurrentConfigurationRow
 	insertRow        sqlcgen.InsertCurrentConfigurationRow
 	replaceRow       sqlcgen.ReplaceCurrentConfigurationRow
-	deleteID         int32
+	deleteID         objectids.ConfigurationID
 	findErr          error
 	embeddingErr     error
 	getErr           error
@@ -546,7 +546,7 @@ func (s *currentConfigurationQueriesStub) ReplaceCurrentConfiguration(_ context.
 	return s.replaceRow, s.replaceErr
 }
 
-func (s *currentConfigurationQueriesStub) DeleteCurrentConfiguration(_ context.Context, params sqlcgen.DeleteCurrentConfigurationParams) (int32, error) {
+func (s *currentConfigurationQueriesStub) DeleteCurrentConfiguration(_ context.Context, params sqlcgen.DeleteCurrentConfigurationParams) (objectids.ConfigurationID, error) {
 	s.deleteParams = params
 	return s.deleteID, s.deleteErr
 }

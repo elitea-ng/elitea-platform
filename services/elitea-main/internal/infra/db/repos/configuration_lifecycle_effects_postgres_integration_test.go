@@ -24,7 +24,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
-		ConfigurationUUID: "11111111-1111-4111-8111-111111111111",
+		ConfigurationUUID: "00000000-0000-0000-0000-000000000011",
 		StatusOK:          false,
 	})
 	if err != nil || !updated {
@@ -241,9 +241,9 @@ func prepareCurrentConfigurationLifecycleEffectsPostgres(t *testing.T, pool *pgx
 UPDATE centry.project SET create_success = false WHERE id = '%[2]s';
 UPDATE centry.project SET suspended = true WHERE id = '%[3]s';
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES (
-    11, '11111111-1111-4111-8111-111111111111', '%[1]s', 'preserved-label',
+    '00000000-0000-0000-0000-000000000011', '%[1]s', 'preserved-label',
     'configuration-one', 'openai', 'credentials', '{}', '{}', false, true, 'user', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, owner_id, settings, author_id, meta, created_at) VALUES
     ('%[4]s', 'jira', 'later-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', '00000000-0000-0000-0000-000000000001', '{}', now() AT TIME ZONE 'UTC'),

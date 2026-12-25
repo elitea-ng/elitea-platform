@@ -105,7 +105,7 @@ func TestPlatformDefaultModelRoutesAnswer503WithoutAService(t *testing.T) {
 			t.Fatalf("%s without a service = %d, want 503", method, recorder.Code)
 		}
 	}
-	recorder := servePlatformDefault(t, router, http.MethodGet, "/gateway/platform_models/5/default_usage", "")
+	recorder := servePlatformDefault(t, router, http.MethodGet, "/gateway/platform_models/00000000-0000-0000-0000-000000000005/default_usage", "")
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("default_usage without a service = %d, want 503", recorder.Code)
 	}
@@ -204,14 +204,14 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 		ModelName: "gpt-all", PlatformDefault: true, Projects: 3,
 	}}
 	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
-	handler.modelRowLookup = func(_ context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
+	handler.modelRowLookup = func(_ context.Context, projectID objectids.ProjectID, configID objectids.ConfigurationID) (deletedModelRow, bool, error) {
 		if projectID != objectids.ProjectIDFromTestNumber(1) {
 			t.Fatalf("the usage read project %v, want the public project", projectID)
 		}
 		switch configID {
-		case "5":
+		case objectids.ConfigurationIDFromTestNumber(5):
 			return deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(5), "llm", "GPT all", "gpt-all", true), true, nil
-		case "6":
+		case objectids.ConfigurationIDFromTestNumber(6):
 			return deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(6), "llm", "own", "own", false), true, nil
 		default:
 			return deletedModelRow{}, false, nil
@@ -219,7 +219,7 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 	}
 	router := platformDefaultRouter(handler)
 
-	recorder := servePlatformDefault(t, router, http.MethodGet, "/gateway/platform_models/5/default_usage", "")
+	recorder := servePlatformDefault(t, router, http.MethodGet, "/gateway/platform_models/00000000-0000-0000-0000-000000000005/default_usage", "")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("usage = %d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -237,7 +237,7 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 		t.Fatalf("usage request = %+v; it must count the provider model name, not the title", manager.usages)
 	}
 
-	for _, configID := range []string{"6", "99"} {
+	for _, configID := range []string{"00000000-0000-0000-0000-000000000006", "00000000-0000-0000-0000-000000000099", "5"} {
 		recorder = servePlatformDefault(t, router, http.MethodGet, "/gateway/platform_models/"+configID+"/default_usage", "")
 		if recorder.Code != http.StatusNotFound {
 			t.Fatalf("usage of %s = %d, want 404 (not a platform row)", configID, recorder.Code)
@@ -265,7 +265,7 @@ func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 		t.Fatalf("releases = %+v, want %+v", manager.releases, want)
 	}
 	for index := range want {
-		// RowID is 0: the row is gone, so the survivor check leaves no row out.
+		// RowID is the nil GUID: the row is gone, so the survivor check leaves no row out.
 		if manager.releases[index] != want[index] {
 			t.Fatalf("release %d = %+v, want %+v", index, manager.releases[index], want[index])
 		}
@@ -312,13 +312,11 @@ func TestProjectRouteDeleteOfAPublicRowReleasesNoPlatformDefault(t *testing.T) {
 	}
 }
 
-func TestGlobalModelDefaultUsageAnswers404ForAnOutOfRangeID(t *testing.T) {
+func TestGlobalModelDefaultUsageAnswers404ForANumber(t *testing.T) {
 	manager := &fakeModelDefaults{}
 	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
-	handler.modelRowLookup = func(_ context.Context, _ objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
-		if configurationIDColumn(configID) != "uuid::text" {
-			t.Fatalf("an out-of-range id %q was bound to the integer id column", configID)
-		}
+	handler.modelRowLookup = func(_ context.Context, _ objectids.ProjectID, configID objectids.ConfigurationID) (deletedModelRow, bool, error) {
+		t.Fatalf("a number was looked up as %s", configID)
 		return deletedModelRow{}, false, nil
 	}
 	recorder := servePlatformDefault(t, platformDefaultRouter(handler), http.MethodGet,

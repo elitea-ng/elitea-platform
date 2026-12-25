@@ -77,7 +77,7 @@ VALUES ('cloud_executor', 'project_default_enabled', 'false'::jsonb, now() AT TI
 		t.Fatalf("platform only = %+v, %v", got, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Cloud executor', 'cloud_executor', 'cloud_executor', 'project_settings',
         '{"shell": false, "network_allowlist": ["pypi.org"], "max_segment_mb": 500, "max_project_workspace_gb": 3,
           "exclusions_add": ["secrets/**"], "allow_user_include": false, "env_harvest": true, "env_deny_add": ["AWS_*"]}'::jsonb,
@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)
 	// A row of another type already holds the plain title `cloud_executor`,
 	// and elitea_title is UNIQUE across the table.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'cloud_executor', 'project_icon', 'project_settings', '{"url": "x"}'::jsonb,
         '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)

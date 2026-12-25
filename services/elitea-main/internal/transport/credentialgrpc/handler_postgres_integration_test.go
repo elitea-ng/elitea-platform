@@ -63,7 +63,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
 			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 			VALUES ($1::uuid, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user', now() AT TIME ZONE 'utc')
-			RETURNING uuid::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
+			RETURNING id::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
 			t.Fatalf("insert %s: %v", title, err)
 		}
 		return id

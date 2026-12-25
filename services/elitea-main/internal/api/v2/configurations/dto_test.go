@@ -30,7 +30,7 @@ func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	}
 	text := string(payload)
 	for _, field := range []string{
-		`"id":9`, `"uuid":"00000000-0000-4000-8000-000000000009"`,
+		`"id":"00000000-0000-0000-0000-000000000009"`, `"uuid":"00000000-0000-0000-0000-000000000009"`,
 		`"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"elitea-pgvector"`, `"label":null`,
 		`"data":{}`, `"meta":{}`, `"status_logs":null`, `"author_id":null`,
 		`"created_at":"2026-07-22T10:00:00"`, `"updated_at":null`,

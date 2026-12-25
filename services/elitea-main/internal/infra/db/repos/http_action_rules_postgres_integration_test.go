@@ -21,14 +21,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 )
 
-const testHTTPActionRuleConfigID = int32(701)
+var testHTTPActionRuleConfigID = objectids.ConfigurationIDFromTestNumber(701)
 
 func newHTTPActionRulesTestRepo(t *testing.T) (*HTTPActionRulesRepo, *pgxpool.Pool) {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	if _, err := pool.Exec(httpActionRuleContext(t), `
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000701','00000000-0000-0000-0000-000000000001','shared_openapi','openapi','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`,
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ($1,'00000000-0000-0000-0000-000000000001','shared_openapi','openapi','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`,
 		testHTTPActionRuleConfigID); err != nil {
 		t.Fatal(err)
 	}
@@ -288,10 +288,10 @@ func TestHTTPActionRulesRepoPostgres_ConfigurationAccessCheckedAtWrite(t *testin
 	repo, pool := newHTTPActionRulesTestRepo(t)
 	ctx := httpActionRuleContext(t)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at) VALUES
- (710,'60000000-0000-4000-8000-000000000710','00000000-0000-0000-0000-000000000001','own_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
- (711,'60000000-0000-4000-8000-000000000711','00000000-0000-0000-0000-000000000001','other_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000099',now() AT TIME ZONE 'UTC'),
- (712,'60000000-0000-4000-8000-000000000712','00000000-0000-0000-0000-000000000001','wrong_type','github','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at) VALUES
+ ('00000000-0000-0000-0000-000000000710','00000000-0000-0000-0000-000000000001','own_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000711','00000000-0000-0000-0000-000000000001','other_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000099',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000712','00000000-0000-0000-0000-000000000001','wrong_type','github','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	// Own private openapi config is accepted.

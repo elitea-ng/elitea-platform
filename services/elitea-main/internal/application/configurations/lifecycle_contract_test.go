@@ -34,13 +34,13 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 	for index, test := range tests {
 		eventID := "event-" + test.name
 		configurationUUID := "configuration-" + test.name
-		configurationID := int32(40 + index)
+		configurationID := objectids.ConfigurationIDFromTestNumber(uint64(40 + index))
 		intent := CurrentConfigurationLifecycleIntent{
 			ID:        eventID,
 			Operation: CurrentConfigurationCreated,
 			ActorID:   objectids.UserIDFromTestNumber(17),
 			After: &CurrentConfigurationLifecycleSnapshot{
-				ID:          objectids.ConfigurationIDFromTestNumber(uint64(configurationID)),
+				ID:          configurationID,
 				ProjectID:   objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "config_" + test.name,
 				Type:        "github",

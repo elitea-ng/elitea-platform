@@ -37,7 +37,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
  INSERT INTO ` + homeSchemaText + `.application_version_tag_association(version_id,tag_id) VALUES (@101,1),(@102,1),(@201,1),(@201,2),(@301,4);
  INSERT INTO ` + homeSchemaText + `.skill_version_tag_association(version_id,tag_id) VALUES (@401,1),(@401,3);
  INSERT INTO ` + homeSchemaText + `.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (@50,'','github',$1,'00000000-0000-0000-0000-000000000041','{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
- INSERT INTO ` + homeSchemaText + `.configuration(uuid,project_id,label,elitea_title,type,section,data, created_at) VALUES (gen_random_uuid(),$1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
+ INSERT INTO ` + homeSchemaText + `.configuration(id,project_id,label,elitea_title,type,section,data, created_at) VALUES (gen_random_uuid(),$1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.entity_folders(id integer PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.social_folder_items(folder_id integer,entity text,entity_id uuid);
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.folder_access_overrides(folder_id integer,user_id uuid,access_level text);
@@ -135,8 +135,8 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	// Shared credential options never include private public-project credentials.
 	other := dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Second project")
 	if err := execEach(ctx, pool, withGUIDs(`
- INSERT INTO `+dbtest.On(pool).Schema(other)+`.configuration(uuid,project_id,label,elitea_title,type,section, created_at) VALUES (gen_random_uuid(),$1,'Private project credential','project_credential','github','credentials', now() AT TIME ZONE 'UTC');
- INSERT INTO `+homeSchemaText+`.configuration(uuid,project_id,label,elitea_title,type,section,shared, created_at) VALUES (gen_random_uuid(),$2,'Shared credential','shared_credential','github','credentials',true, now() AT TIME ZONE 'UTC');`), other, dbtest.DefaultProject); err != nil {
+ INSERT INTO `+dbtest.On(pool).Schema(other)+`.configuration(id,project_id,label,elitea_title,type,section, created_at) VALUES (gen_random_uuid(),$1,'Private project credential','project_credential','github','credentials', now() AT TIME ZONE 'UTC');
+ INSERT INTO `+homeSchemaText+`.configuration(id,project_id,label,elitea_title,type,section,shared, created_at) VALUES (gen_random_uuid(),$2,'Shared credential','shared_credential','github','credentials',true, now() AT TIME ZONE 'UTC');`), other, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	shared, err := svc.SearchOptions(ctx, otherProjectText, url.Values{"entities[]": {"credential"}, "include_shared": {"true"}})

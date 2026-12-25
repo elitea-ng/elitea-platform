@@ -25,10 +25,10 @@ func TestCurrentEmbeddingConfigurationPostgresResolutionIsTenantRoutedAndAmbigui
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    2, '00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_one',
+    '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_one',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
@@ -42,7 +42,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 	if err != nil || !found {
 		t.Fatalf("configuration=%#v found=%t err=%v", configuration, found, err)
 	}
-	if configuration.UUID != "00000000-0000-0000-0000-000000000111" ||
+	if configuration.UUID != "00000000-0000-0000-0000-000000000002" ||
 		!configuration.Shared ||
 		string(configuration.Data) == "" {
 		t.Fatalf("configuration=%#v", configuration)
@@ -50,10 +50,10 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    3, '00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000001', 'Embedding duplicate', 'embedding_two',
+    '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Embedding duplicate', 'embedding_two',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
@@ -82,7 +82,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	statusLogs := "validated"
 	authorID := objectids.UserIDFromTestNumber(42)
 	created, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
-		UUID:        "00000000-0000-0000-0000-000000000201",
+		ID:          objectids.ConfigurationIDFromTestNumber(1),
 		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		Label:       &label,
 		EliteaTitle: "project_two_github",
@@ -102,7 +102,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create project configuration: %v", err)
 	}
-	if created.ID != objectids.ConfigurationIDFromTestNumber(1) || created.UUID != "00000000-0000-0000-0000-000000000201" || created.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
+	if created.ID != objectids.ConfigurationIDFromTestNumber(1) || created.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		created.Label == nil || *created.Label != label || created.EliteaTitle != "project_two_github" ||
 		created.Type != "github" || created.Section != "credentials" || !created.Shared || !created.StatusOK ||
 		created.StatusLogs == nil || *created.StatusLogs != statusLogs || created.Source != "user" ||
@@ -134,7 +134,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 
 	companionLabel := "project-two-confluence"
 	companion, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
-		UUID:        "00000000-0000-0000-0000-000000000202",
+		ID:          objectids.ConfigurationIDFromTestNumber(2),
 		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		Label:       &companionLabel,
 		EliteaTitle: "project_two_confluence",
@@ -152,7 +152,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_pins (
     entity, user_id, project_id, entity_id, updated_at
-, created_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000077', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000202', (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`); err != nil {
+, created_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000077', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("pin companion configuration: %v", err)
 	}
 	pinnedCompanion, err := repository.Get(ctx, g7Project(2), companion.ID)
@@ -242,9 +242,9 @@ INSERT INTO centry.social_pins (
 		t.Fatalf("public shared page total=%d items=%#v", sharedTotal, sharedItems)
 	}
 
-	duplicateTitle := "duplicate_uuid"
+	duplicateTitle := "duplicate_id"
 	_, err = repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
-		UUID:        created.UUID,
+		ID:          created.ID,
 		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		EliteaTitle: duplicateTitle,
 		Type:        "github",
@@ -273,7 +273,7 @@ INSERT INTO centry.social_pins (
 	if err != nil {
 		t.Fatalf("replace configuration: %v", err)
 	}
-	if replaced.ID != created.ID || replaced.UUID != created.UUID || replaced.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
+	if replaced.ID != created.ID || replaced.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		replaced.Label == nil || *replaced.Label != replacementLabel || replaced.EliteaTitle != "project_two_github_updated" ||
 		replaced.Type != created.Type || replaced.Section != created.Section || replaced.Shared || replaced.StatusOK ||
 		replaced.StatusLogs == nil || *replaced.StatusLogs != replacementLogs || replaced.Source != created.Source ||
@@ -302,7 +302,7 @@ INSERT INTO centry.social_pins (
 	}
 
 	if _, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
-		UUID:        "00000000-0000-0000-0000-000000000203",
+		ID:          objectids.ConfigurationIDFromTestNumber(3),
 		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		EliteaTitle: "project_two_openai_model",
 		Type:        "openai",
@@ -354,10 +354,10 @@ func prepareCurrentConfigurationsProjectTwo(t *testing.T, pool *pgxpool.Pool) {
 -- relation. The transcribed shape was identical, which is why this only broke
 -- once the shared history reached 0064.
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, status_logs, source, author_id
 , created_at) VALUES (
-    2, '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
+    '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
     'public_shared_github', 'github', 'credentials', '{}'::jsonb,
     '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', '00000000-0000-0000-0000-000000000001'
 , now() AT TIME ZONE 'UTC');

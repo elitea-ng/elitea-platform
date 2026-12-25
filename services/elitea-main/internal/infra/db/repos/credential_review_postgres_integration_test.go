@@ -532,7 +532,7 @@ func TestPermissionTrimming_GrantsYoungerThanTheWindowAreNotCandidates(t *testin
 	if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
 WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('70000000-0000-4000-8000-000000001501', '00000000-0000-0000-0000-000000000001', 'Egress', 'worker_egress', 'worker_egress', 'project',
         '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)

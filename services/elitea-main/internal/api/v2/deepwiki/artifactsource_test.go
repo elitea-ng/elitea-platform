@@ -115,7 +115,7 @@ func TestAFolderSourceOpensNoConfigurationRow(t *testing.T) {
 func TestABodyNamingTwoSourcesIsRefused(t *testing.T) {
 	minter := &recordingMinter{}
 	body := `{"configuration":{"parameters":{` +
-		`"code_toolkit":42,"artifact_configuration":{"bucket":"handbook"}}}}`
+		`"code_toolkit":"00000000-0000-0000-0000-000000000042","artifact_configuration":{"bucket":"handbook"}}}}`
 	_, _, err := rewriter(t, minter).Rewrite(
 		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, deepwiki.ErrToolkitNotResolvable) {

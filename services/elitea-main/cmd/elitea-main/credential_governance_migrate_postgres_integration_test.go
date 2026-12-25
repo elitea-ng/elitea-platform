@@ -52,7 +52,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed users: %v", err)
 	}
-	for _, configuration := range []struct{ uuid, title, kind, data string }{
+	for _, configuration := range []struct{ id, title, kind, data string }{
 		{"11111111-1111-4111-8111-111111111111", "jira-prod", "jira",
 			`{"base_url": "https://Acme.Atlassian.net/", "username": "bot", "token": "{{secret.` + migrateTestSecretName + `}}"}`},
 		{"22222222-2222-4222-8222-222222222222", "wiki", "confluence", `{"base_url": "https://acme.atlassian.net/wiki"}`},
@@ -60,12 +60,12 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 			`{"base_url": "https://qtest.example.com", "qtest_api_token": "plaintext-token"}`},
 		{"44444444-4444-4444-8444-444444444444", "gh", "github", `{"base_url": "https://api.github.com"}`},
 	} {
-		uuid, err := objectids.ParseObjectID(configuration.uuid)
+		id, err := objectids.ParseConfigurationID(configuration.id)
 		if err != nil {
 			t.Fatal(err)
 		}
 		database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-			Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
+			ID: id, Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
 		})
 	}
 	for _, toolkit := range []struct {
@@ -572,12 +572,12 @@ const (
 func seedBasicAuth(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	database := dbtest.On(pool)
-	uuid, err := objectids.ParseObjectID(migrateTestCloudConfig)
+	id, err := objectids.ParseConfigurationID(migrateTestCloudConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-		Title: "jira-cloud", Type: "jira",
+		ID: id, Title: "jira-cloud", Type: "jira",
 		Data: json.RawMessage(`{"base_url": "https://cloud.atlassian.net", "username": "bot@acme.example", "api_key": "{{secret.` + migrateTestAPIKeyName + `}}"}`),
 	})
 	database.SeedToolkit(t, migrateProject, dbtest.ToolkitSeed{

@@ -60,7 +60,7 @@ func TestCurrentConfigurationLifecycleStatusEffectRejectsInvalidDependenciesAndU
 		t.Fatalf("NewCurrentConfigurationLifecycleStatusEffect() error = %v", err)
 	}
 	invalid := currentLifecycleStatusTestUpdate()
-	invalid.ConfigurationUUID = ""
+	invalid.ConfigurationID = objectids.ConfigurationID{}
 	if err := effect.SetCurrentConfigurationLifecycleStatus(context.Background(), invalid); !errors.Is(err, ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
 		t.Fatalf("invalid update error = %v", err)
 	}

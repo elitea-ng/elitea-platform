@@ -90,8 +90,8 @@ func (f *fakeProviderRows) Scan(targets ...any) error {
 	if len(targets) != 10 {
 		return errors.New("column count mismatch")
 	}
-	*(targets[0].(*int)) = 1
-	*(targets[1].(*string)) = "uuid-1"
+	*(targets[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
+	*(targets[1].(*string)) = "00000000-0000-0000-0000-000000000001"
 	*(targets[2].(*string)) = "label"
 	*(targets[3].(*string)) = "platform-openai"
 	*(targets[4].(*string)) = "open_ai"
@@ -304,7 +304,7 @@ func TestAnExplicitlyUnsharedWriteIsRefusedRatherThanOverridden(t *testing.T) {
 // without restating what it is.
 func TestAnUpdateMayOmitTheType(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request := providerRequest(http.MethodPut, "/7", `{"elitea_title":"renamed"}`)
+	request := providerRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000007", `{"elitea_title":"renamed"}`)
 
 	if _, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false); !ok {
 		t.Fatalf("a partial update was refused: %d %s", recorder.Code, recorder.Body.String())
@@ -316,7 +316,7 @@ func TestAnUpdateMayOmitTheType(t *testing.T) {
 // set and left behind on a surface that no longer admits it.
 func TestAnUpdateMayNotChangeTheTypeToANonProvider(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request := providerRequest(http.MethodPut, "/7", `{"type":"github"}`)
+	request := providerRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000007", `{"type":"github"}`)
 
 	if _, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false); ok {
 		t.Error("an update retyped a platform provider to a toolkit credential")

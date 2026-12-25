@@ -26,7 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 )
 
-const testDBActionRuleConfigID = int32(721)
+var testDBActionRuleConfigID = objectids.ConfigurationIDFromTestNumber(721)
 
 var testDBActionRuleTarget = DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}
 
@@ -34,8 +34,8 @@ func newDBActionRulesTestRepo(t *testing.T) (*DBActionRulesRepo, *pgxpool.Pool) 
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	if _, err := pool.Exec(dbActionRuleContext(t), `
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000721','00000000-0000-0000-0000-000000000001','shared_sql','sql','credentials',
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ($1,'00000000-0000-0000-0000-000000000001','shared_sql','sql','credentials',
  '{"host":"warehouse.example.com","port":5432,"username":"etl_ro","password":"{{secret.WAREHOUSE_PASS}}"}'::jsonb,
  '{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`,
 		testDBActionRuleConfigID); err != nil {
@@ -175,12 +175,12 @@ func TestDBActionRulesRepoPostgres_ConflictsScopingTargetDriftAndConfigurationAc
 	repo, pool := newDBActionRulesTestRepo(t)
 	ctx := dbActionRuleContext(t)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at) VALUES
- (730,'60000000-0000-4000-8000-000000000730','00000000-0000-0000-0000-000000000001','own_private_sql','sql','credentials','{"host":"priv.example.com","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
- (731,'60000000-0000-4000-8000-000000000731','00000000-0000-0000-0000-000000000001','other_private_sql','sql','credentials','{"host":"priv2.example.com","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000099',now() AT TIME ZONE 'UTC'),
- (732,'60000000-0000-4000-8000-000000000732','00000000-0000-0000-0000-000000000001','wrong_type','openapi','credentials','{"host":"api.example.com"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
- (733,'60000000-0000-4000-8000-000000000733','00000000-0000-0000-0000-000000000001','mysql_dialect_cfg','sql','credentials','{"host":"mysql.example.com","dialect":"mysql","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
- (734,'60000000-0000-4000-8000-000000000734','00000000-0000-0000-0000-000000000001','secret_username_cfg','sql','credentials','{"host":"warehouse.example.com","username":"{{secret.ADMIN}}","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at) VALUES
+ ('00000000-0000-0000-0000-000000000730','00000000-0000-0000-0000-000000000001','own_private_sql','sql','credentials','{"host":"priv.example.com","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000731','00000000-0000-0000-0000-000000000001','other_private_sql','sql','credentials','{"host":"priv2.example.com","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000099',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000732','00000000-0000-0000-0000-000000000001','wrong_type','openapi','credentials','{"host":"api.example.com"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000733','00000000-0000-0000-0000-000000000001','mysql_dialect_cfg','sql','credentials','{"host":"mysql.example.com","dialect":"mysql","username":"u","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),
+ ('00000000-0000-0000-0000-000000000734','00000000-0000-0000-0000-000000000001','secret_username_cfg','sql','credentials','{"host":"warehouse.example.com","username":"{{secret.ADMIN}}","password":"{{secret.P}}"}'::jsonb,'{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -332,8 +332,8 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009301', '00000000-0000-0000-0000-000000000001', 'db-action-admin');
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000009301', 'configurations.configuration.details');
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009301');
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES (739,'60000000-0000-4000-8000-000000000739','00000000-0000-0000-0000-000000000001','unsealed_sql','sql','credentials',
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ('00000000-0000-0000-0000-000000000739','00000000-0000-0000-0000-000000000001','unsealed_sql','sql','credentials',
  '{"host":"warehouse.example.com","port":5432,"username":"etl_ro","password":"legacy-plaintext-password"}'::jsonb,
  '{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)

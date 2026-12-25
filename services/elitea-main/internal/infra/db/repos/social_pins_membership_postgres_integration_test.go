@@ -72,8 +72,7 @@ VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil 
 }
 
 // seedPinFixtures creates the second project row and one row per backed entity
-// type in the converted catalog. It returns the id of the row each type pins (a
-// configuration is pinned by its uuid).
+// type in the converted catalog. It returns the id of the row each type pins.
 func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.ObjectID {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
@@ -85,7 +84,7 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.Obje
 		"application":   objectids.ObjectID(db.SeedAgent(t, pinP1, dbtest.AgentSeed{Name: "pin-app"}).ID),
 		"toolkit":       objectids.ObjectID(db.SeedToolkit(t, pinP1, dbtest.ToolkitSeed{Name: "pin-toolkit"})),
 		"skill":         objectids.ObjectID(db.SeedSkill(t, pinP1, dbtest.SkillSeed{Name: "pin-skill"}).ID),
-		"configuration": db.SeedConfiguration(t, pinP1, dbtest.ConfigurationSeed{Title: "pin-config", Type: "openapi"}).ObjectID(),
+		"configuration": objectids.ObjectID(db.SeedConfiguration(t, pinP1, dbtest.ConfigurationSeed{Title: "pin-config", Type: "openapi"})),
 	}
 	// Agents and pipelines are rows of `applications`; MCP servers of `elitea_tools`.
 	ids["agent"], ids["pipeline"], ids["mcp"] = ids["application"], ids["application"], ids["toolkit"]

@@ -43,12 +43,12 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	pool := newCreateEchoPool(t)
 	ctx := context.Background()
 
-	var providerID, modelID int
+	var providerID, modelID objectids.ConfigurationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
+		VALUES ($1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
 			'ai_credentials', $2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
@@ -58,9 +58,9 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
+		VALUES ($1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
 			$2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,

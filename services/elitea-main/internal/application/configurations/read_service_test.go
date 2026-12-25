@@ -18,7 +18,7 @@ type currentConfigurationBaseReaderStub struct {
 	getCalls   int
 	request    CurrentConfigurationListRequest
 	projectID  objectids.ProjectID
-	configID   int32
+	configID   objectids.ConfigurationID
 }
 
 func (s *currentConfigurationBaseReaderStub) List(
@@ -33,7 +33,7 @@ func (s *currentConfigurationBaseReaderStub) List(
 func (s *currentConfigurationBaseReaderStub) Get(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 ) (CurrentConfiguration, error) {
 	s.getCalls++
 	s.projectID = projectID
@@ -149,7 +149,7 @@ func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testi
 		t.Fatalf("get: %v", err)
 	}
 	options := (*result.Options)["credential"].([]CurrentConfigurationOption)
-	if base.getCalls != 1 || base.projectID != objectids.ProjectIDFromTestNumber(2) || base.configID != 9 ||
+	if base.getCalls != 1 || base.projectID != objectids.ProjectIDFromTestNumber(2) || base.configID != objectids.ConfigurationIDFromTestNumber(9) ||
 		len(options) != 1 || options[0].EliteaTitle != "public_github" {
 		t.Fatalf("base=%#v result=%#v", base, result)
 	}
@@ -172,14 +172,14 @@ func TestCurrentConfigurationReadServiceValidatesCompositionAndCancellation(t *t
 	invalid := []struct {
 		base    CurrentConfigurationBaseReader
 		options *CurrentConfigurationOptionsEnricher
-		public  int32
+		public  objectids.ProjectID
 	}{
-		{nil, options, 1},
-		{base, nil, 1},
-		{base, options, 0},
+		{nil, options, objectids.ProjectIDFromTestNumber(1)},
+		{base, nil, objectids.ProjectIDFromTestNumber(1)},
+		{base, options, objectids.ProjectID{}},
 	}
 	for _, test := range invalid {
-		if _, err := NewCurrentConfigurationReadService(test.base, test.options, objectids.ProjectIDFromTestNumber(uint64(test.public))); err == nil {
+		if _, err := NewCurrentConfigurationReadService(test.base, test.options, test.public); err == nil {
 			t.Fatalf("accepted invalid composition %#v", test)
 		}
 	}

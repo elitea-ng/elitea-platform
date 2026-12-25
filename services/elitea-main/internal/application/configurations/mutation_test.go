@@ -45,7 +45,7 @@ func TestCurrentAvailableCatalogLookupReturnsDefensiveDataSchema(t *testing.T) {
 }
 
 func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 41}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(41)}}
 	service := currentMutationTestService(t, repository, nil)
 	request := CurrentConfigurationCreateRequest{
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
@@ -68,7 +68,7 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 	if repository.projectID != objectids.ProjectIDFromTestNumber(7) || repository.calls != 1 {
 		t.Fatalf("repository scope: project=%s calls=%d", repository.projectID, repository.calls)
 	}
-	if got := store.inserted; got.UUID != currentMutationUUID(1) || got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.EliteaTitle != "code_assistant" ||
+	if got := store.inserted; !got.ID.Valid() || got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.EliteaTitle != "code_assistant" ||
 		got.Type != "service_prompt" || got.Section != "service_prompts" || got.Source != CurrentConfigurationSourceUser ||
 		got.Label == nil || *got.Label != "Code assistant" || got.StatusOK || !got.Shared || got.AuthorID == nil ||
 		*got.AuthorID != objectids.UserIDFromTestNumber(13) || got.StatusLogs != nil || len(got.Meta) != 0 {
@@ -102,7 +102,7 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 }
 
 func TestCurrentMutationCreateAppliesProjectContextDefaultsAndCoercion(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 42}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(42)}}
 	service := currentMutationTestService(t, repository, nil)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), EliteaTitle: "caller_context", Label: currentMutationLabel("Context"), Type: "project_context",
@@ -121,7 +121,7 @@ func TestCurrentMutationCreateAppliesProjectContextDefaultsAndCoercion(t *testin
 }
 
 func TestCurrentMutationRequiresExplicitNormalizerForUnportedPydanticTypes(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 1}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(1)}}
 	service := currentMutationTestService(t, repository, nil)
 	for _, request := range []CurrentConfigurationCreateRequest{
 		{
@@ -145,7 +145,7 @@ func TestCurrentMutationRequiresExplicitNormalizerForUnportedPydanticTypes(t *te
 }
 
 func TestCurrentMutationCreateExtractsRegistrySecretsBeforeAtomicCommit(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 43}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(43)}}
 	normalizer := &currentMutationCapturingNormalizer{}
 	service := currentMutationTestService(t, repository, normalizer)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
@@ -360,7 +360,7 @@ func TestCurrentMutationDeleteUsesMinimalSanitizedSnapshotForAnyCurrentType(t *t
 	if intent.Operation != CurrentConfigurationDeleted || intent.ActorID != objectids.UserIDFromTestNumber(13) || intent.Before == nil || intent.After != nil {
 		t.Fatalf("delete intent = %#v", intent)
 	}
-	if intent.Before.Data != nil || intent.Before.Type != existing.Type || intent.Before.UUID != existing.UUID {
+	if intent.Before.Data != nil || intent.Before.Type != existing.Type || intent.Before.ID != existing.ID {
 		t.Fatalf("delete snapshot was not minimal/sanitized: %#v", intent.Before)
 	}
 }
@@ -552,17 +552,17 @@ func (s *currentMutationRepositoryStub) WithinCurrentConfigurationMutation(
 
 type currentMutationStoreStub struct {
 	existing CurrentConfiguration
-	nextID   int32
+	nextID   objectids.ConfigurationID
 
 	inserted        CurrentConfigurationCreate
 	replaced        CurrentConfigurationReplace
-	deletedID       int32
+	deletedID       objectids.ConfigurationID
 	secretMutations []HiddenSecretMutation
 	intent          CurrentConfigurationLifecycleIntent
 	callOrder       []string
 }
 
-func (s *currentMutationStoreStub) GetForMutation(_ context.Context, _ int32) (CurrentConfiguration, error) {
+func (s *currentMutationStoreStub) GetForMutation(_ context.Context, _ objectids.ConfigurationID) (CurrentConfiguration, error) {
 	s.callOrder = append(s.callOrder, "get")
 	return cloneCurrentConfiguration(s.existing), nil
 }
@@ -600,7 +600,7 @@ func (s *currentMutationStoreStub) ReplaceConfiguration(
 	return row, nil
 }
 
-func (s *currentMutationStoreStub) DeleteConfiguration(_ context.Context, configurationID int32) error {
+func (s *currentMutationStoreStub) DeleteConfiguration(_ context.Context, configurationID objectids.ConfigurationID) error {
 	s.callOrder = append(s.callOrder, "delete")
 	s.deletedID = configurationID
 	return nil
