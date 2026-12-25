@@ -1,0 +1,12 @@
+./internal/auditexport
+./internal/infra/db/repos
+./internal/scimdirectory
+./internal/api/nativeauth
+./internal/nativeauth
+./internal/infra/storage
+./internal/infra/storage/guidnames
+./internal/guidswitch
+./internal/domain/credentialgrant
+./internal/api/v2/conversations
+./internal/api/v2/auth
+./internal/api/gateway
