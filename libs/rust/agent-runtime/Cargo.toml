@@ -99,7 +99,7 @@ delta_kernel = { version = "~0.32.0", optional = true, default-features = false,
 delta_kernel_default_engine = { version = "~0.32.0", optional = true, default-features = false, features = ["arrow", "rustls"] }
 # The Figma family applies a caller-supplied output `regexp` the way the SDK's
 # Python `re` does, lookaround included (its documented example uses one).
-fancy-regex = "0.21.0"
+fancy-regex = "0.22.0"
 futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 hmac = "0.13.0"
 # The confluence family renders Confluence's page HTML as Markdown, as the
