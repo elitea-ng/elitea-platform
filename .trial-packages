@@ -1,0 +1,12 @@
+./internal/api/v2/releasegates
+./internal/api/v2/retention
+./internal/api/v2/runcaps
+./internal/api/v2/safety
+./internal/api/v2/secrets
+./internal/api/v2/sharedchat
+./internal/api/v2/skilltrust
+./internal/api/v2/tags
+./internal/api/v2/telemetry
+./internal/api/v2/toolkitrun
+./internal/api/v2/toolkittypes
+./internal/api/v2/tracing
