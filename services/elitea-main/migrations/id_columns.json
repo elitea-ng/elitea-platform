@@ -796,6 +796,7 @@
   {"scope": "shared", "table": "elitea_storage.buckets", "column": "project_id", "type": "bigint", "object": "project", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "shared", "table": "elitea_storage.guid_copies", "column": "project_id", "type": "bigint", "object": "project", "decision": "stays", "on_deleted": "none", "note": "The number in the old object names. The table serves the preparation only: the switch drops it."},
   {"scope": "shared", "table": "elitea_storage.guid_projects", "column": "project_id", "type": "bigint", "object": "project", "decision": "stays", "on_deleted": "none", "note": "The number in the old object names, next to the GUID. The step that deletes the old objects after the switch reads the table and drops it."},
+  {"scope": "shared", "table": "elitea_storage.key_shreds", "column": "versions", "type": "integer[]", "object": "key version numbers", "decision": "stays", "on_deleted": "none", "internal": "the versions of a project key that were destroyed: counts from 1 for each project, not ids"},
   {"scope": "shared", "table": "elitea_storage.objects", "column": "bucket_id", "type": "bigint", "object": "bucket", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "shared", "table": "elitea_storage.objects", "column": "id", "type": "bigint", "object": "stored_object", "decision": "moves", "on_deleted": "none"},
   {"scope": "shared", "table": "elitea_storage.project_storage_policy", "column": "project_id", "type": "bigint", "object": "project", "decision": "moves", "on_deleted": "remove-row"},

@@ -181,6 +181,7 @@ func TestMigrationsAfterTheSwitchAddUUIDColumns(t *testing.T) {
 	}
 	runner := migrate.New(pool, platformmigrations.Files)
 	require.NoError(t, runner.ApplyShared(ctx))
+	requireProjectKeysFollowTheProject(t, pool)
 	for _, schema := range schemas {
 		require.NoError(t, runner.ApplyTenantProject(ctx, projectGUID(schema)))
 		requireWebhookColumns(t, pool, schema, "uuid", "uuid", "uuid")
@@ -207,9 +208,41 @@ func TestMigrationsBeforeTheSwitchAddNumberColumnsThatTheSwitchConverts(t *testi
 	requireWebhookColumns(t, pool, "p_1", "integer", "bigint", "integer")
 	requireWebhookColumns(t, pool, "p_2", "integer", "bigint", "integer")
 	exec(t, pool, realRows)
+	// A key that exists before the switch stays with its project (shared 0439).
+	exec(t, pool, `INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
+SELECT uuid, 1, 'active', 'ring', 'legacy', '\x01' FROM centry.project WHERE id = 1`)
 	runCore(t, pool, 1)
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_storage.project_keys AS k JOIN centry.project AS p ON p.id = k.project_guid`))
+	requireProjectKeysFollowTheProject(t, pool)
 	for _, schema := range projectSchemas(t, pool) {
 		requireWebhookColumns(t, pool, schema, "uuid", "uuid", "uuid")
 		useTheWebhookColumns(t, pool, schema)
 	}
+}
+
+// requireProjectKeysFollowTheProject checks shared 0439 in a switched database:
+// both foreign keys point to the id of the project, which holds the GUID, a key
+// goes with its project, and a project that does not exist gets no key.
+func requireProjectKeysFollowTheProject(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	for _, table := range []string{"project_keys", "closed_classes"} {
+		require.Equal(t, "FOREIGN KEY (project_guid) REFERENCES centry.project(id) ON DELETE CASCADE",
+			scalar[string](t, pool, `SELECT string_agg(pg_get_constraintdef(oid), '; ') FROM pg_constraint
+ WHERE contype = 'f' AND conrelid = $1::regclass`, "elitea_storage."+table))
+	}
+	const insertKey = `INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
+VALUES ($1::uuid, 1, 'active', 'ring', 'legacy', '\x01')`
+	project := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success)
+SELECT 'keys', owner_id, true FROM centry.project LIMIT 1 RETURNING id::text`)
+	_, err := pool.Exec(ctx, insertKey, project)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_storage.closed_classes (project_guid, class) VALUES ($1::uuid, 'artifacts')`, project)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `DELETE FROM centry.project WHERE id = $1::uuid`, project)
+	require.NoError(t, err)
+	require.Zero(t, scalar[int](t, pool, `SELECT (SELECT count(*) FROM elitea_storage.project_keys WHERE project_guid = $1::uuid)::int
+ + (SELECT count(*) FROM elitea_storage.closed_classes WHERE project_guid = $1::uuid)::int`, project))
+	_, err = pool.Exec(ctx, insertKey, project)
+	require.ErrorContains(t, err, "project_keys_project_guid_fkey")
 }

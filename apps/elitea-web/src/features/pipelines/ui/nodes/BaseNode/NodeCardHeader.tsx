@@ -156,7 +156,7 @@ function findRenameRejection(
   if (foundToolName) {
     return t(
       'pipelines.flowEditor.nodeCardHeader.duplicateToolName',
-      `The name conflicts with an existing toolkit name "${foundToolName}", please input a new name!`,
+      'The name conflicts with an existing toolkit name "{{toolName}}", please input a new name!',
       { toolName: foundToolName },
     );
   }

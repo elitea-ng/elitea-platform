@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # env-drift-check.sh — fail CI when service code reads an env var the Helm
-# chart cannot set, or warn when the chart sets a var the code never reads.
+# chart cannot set, or when the chart sets a var the code never reads.
 #
 # Why: the "Helm env drift" bug class recurred twice in review (NATS_URL vs
 # GATEWAY_NATS_URL; missing GATEWAY_TLS_*). A var the code REQUIRES (os.Getenv,
@@ -8,13 +8,11 @@
 # in the deployed pod, and no unit test catches it.
 #
 # Coverage: run with no arguments it checks BOTH deployed Go services —
-#   1. elitea-llm-gateway  (internal/            vs deploy/helm/elitea-llm-gateway)
-#   2. elitea-main         (internal/ + cmd/     vs deploy/helm/elitea-main)
-# The gateway pass is byte-identical to what it always was, so the existing CI
-# invocation (.github/workflows/ci-gateway.yml, `./scripts/env-drift-check.sh`
-# with no args) keeps working unchanged — it just also covers elitea-main now.
+#   1. elitea-llm-gateway  (internal/ + cmd/ vs llmGateway of deploy/helm/elitea)
+#   2. elitea-main         (internal/ + cmd/ vs main of deploy/helm/elitea)
+# With one argument, `elitea-llm-gateway` or `elitea-main`, it checks that one.
 #
-# Single-target form (for local iteration):
+# Free form (the test, local iteration):
 #   env-drift-check.sh <label> <chart-dir> <allowlist-file> <src-dir> [<src-dir>...]
 #
 # Severity tiers:
@@ -25,7 +23,10 @@
 #           sets a var the code never reads (dead config).
 #   OK    — allowlisted (intentionally external), or code-read matches chart-set.
 #
-# Exit 0 on OK/WARN-only; exit 1 if any FAIL. Deterministic, no network.
+# Exit 1 on any FAIL and on any WARN (issue #2575): with a backlog of warnings
+# nobody saw a new one. The two words stay because they say what is wrong. A new
+# name goes in the chart, or in the allowlist with a reason. Deterministic, no
+# network.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # services/elitea-llm-gateway
@@ -53,6 +54,19 @@ MIN_CODE_NAMES="${MIN_CODE_NAMES:-10}"
 MIN_CHART_NAMES="${MIN_CHART_NAMES:-5}"
 
 in_list() { grep -qxF "$1" <<<"$2"; }
+
+# Names the code builds from a prefix and a suffix: compiledSnapshotConfigPrefix
+# (internal/runtimecomposition/compiled_snapshots_config.go) and codeConsumerFlag
+# (code_consumers_config.go). Neither whole name is in the source.
+READ_PREFIXES="ELITEA_RUNTIME_RUST_COMPILED_SNAPSHOTS_ ELITEA_RUNTIME_CODE_ ELITEA_MICROSOFT_OAUTH_APP_SECRET_"
+
+has_read_prefix() {
+  local prefix
+  for prefix in $READ_PREFIXES; do
+    case "$1" in "$prefix"?*) return 0 ;; esac
+  done
+  return 1
+}
 
 count_lines() { grep -c . <<<"$1" || true; }
 
@@ -149,8 +163,11 @@ check_target() {
   # (#382). Same WARN-tier-only treatment as `lookup(` above: these helpers DO
   # fail closed on a missing value, but the regex cannot prove that, so the
   # required/defaulted split still comes from the os.Getenv form.
+  #
+  # A name needs two underscores here: the same helpers also take a bare suffix
+  # ("GLOBAL_BYTES") that they join to a prefix; prefix_reads below has those.
   code_all="$(printf '%s\n%s\n' "$code_all" \
-                "$({ grep -roE '(required|integer)\("[A-Z][A-Z0-9_]+"' \
+                "$({ grep -roE '(required|integer)\("[A-Z][A-Z0-9]*_[A-Z0-9]+_[A-Z0-9_]+"' \
                        "${srcs[@]}" --include='*.go' 2>/dev/null || true; } \
                    | { grep -v '_test.go' || true; } \
                    | sed -E 's/.*\("//; s/"$//')" \
@@ -193,6 +210,9 @@ check_target() {
                          "$prefix" "$prefix" "$prefix"
                      done)" \
               | sed '/^$/d' | sort -u)"
+  # A literal that ends in `_` is a prefix the code joins to something, not a
+  # name. The compiled snapshot suffixes are read as `integer("READY_TTL_SECONDS")`.
+  code_all="$(grep -vE '_$|^(PUBLISHING|READY)_TTL_SECONDS$' <<<"$code_all" || true)"
   code_required="$({ grep -roE 'os\.Getenv\("[A-Z][A-Z0-9_]+"' \
                        "${srcs[@]}" --include='*.go' 2>/dev/null || true; } \
                    | { grep -v '_test.go' || true; } \
@@ -203,7 +223,7 @@ check_target() {
   # (rendered as valueFrom.secretKeyRef); c) hard-coded names in template blocks
   # (e.g. the mtls TLS paths); d) ConfigMap DATA keys written directly in a
   # template. All four are legitimate ways the chart sets an env.
-  local chart_env chart_secrets chart_tmpl chart_data chart_all allow
+  local chart_env chart_secrets chart_tmpl chart_data chart_set chart_all allow
   # CHART_VALUES_PREFIX names the component's subtree when one chart carries
   # several components (deploy/helm/elitea: `main`, `llmGateway`, ...). Empty —
   # the default — reads the root, which is what a single-component chart has.
@@ -224,10 +244,20 @@ check_target() {
   # the directories of the component's own hook Jobs that live beside it, such
   # as elitea-main's security signal key bootstrap (templates/securitySignals,
   # ADR-0058 E0.14c), whose tool reads its own variables.
+  # A name may also be one file: a partial at the root of templates/ that writes
+  # this component's env.
   local tmpl_dirs=("$tmpl_dir") extra
   for extra in ${CHART_EXTRA_TEMPLATE_DIRS:-}; do
-    [ -d "$chart/templates/$extra" ] || { echo "FAIL: $label CHART_EXTRA_TEMPLATE_DIRS names $extra, which is not a directory under $chart/templates" >&2; exit 1; }
+    [ -e "$chart/templates/$extra" ] || { echo "FAIL: $label CHART_EXTRA_TEMPLATE_DIRS names $extra, which is not under $chart/templates" >&2; exit 1; }
     tmpl_dirs+=("$chart/templates/$extra")
+  done
+  # CHART_SETTABLE_TEMPLATES (the same form) holds templates that also write the
+  # env of another program, such as the upgrade Job's elitea-vector container.
+  # Their names count as settable, but not as this component's dead config.
+  local settable="" file
+  for file in ${CHART_SETTABLE_TEMPLATES:-}; do
+    [ -f "$chart/templates/$file" ] || { echo "FAIL: $label CHART_SETTABLE_TEMPLATES names $file, which is not a file under $chart/templates" >&2; exit 1; }
+    settable="$settable$({ grep -hoE 'name: [A-Z][A-Z0-9_]+' "$chart/templates/$file" || true; } | sed -E 's/name: //')"$'\n'
   done
   chart_tmpl="$({ grep -rhoE 'name: [A-Z][A-Z0-9_]+' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
                 | sed -E 's/name: //' | sort -u)"
@@ -236,9 +266,14 @@ check_target() {
   # written that way, because it is all-or-nothing and one helper owns the whole
   # block (#382). Without this pass the chart set thirty runtime names that the
   # gate still reported as never set.
-  chart_data="$({ grep -rhoE '^[[:space:]]*[A-Z][A-Z0-9_]+:' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
+  # An underscore is required: a comment line that starts with "RBAC:" is not one.
+  chart_data="$({ grep -rhoE '^[[:space:]]*[A-Z][A-Z0-9]*_[A-Z0-9_]+:' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
                 | sed -E 's/^[[:space:]]*//; s/:$//' | sort -u)"
-  chart_all="$(printf '%s\n%s\n%s\n%s\n' "$chart_env" "$chart_secrets" "$chart_tmpl" "$chart_data" | sort -u | sed '/^$/d')"
+  # e) a name a template adds to the env or secrets map: `set $env "NAME" …`,
+  # `(dict "NAME" …)`, or a line `"NAME" (dict …)` inside such a dict.
+  chart_set="$({ grep -rhoE '(set \$[A-Za-z]+|\(dict) "[A-Z][A-Z0-9]*_[A-Z0-9_]+"|^[[:space:]]*"[A-Z][A-Z0-9]*_[A-Z0-9_]+" \(dict' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
+                | sed -E 's/^[^"]*"//; s/".*$//' | sort -u)"
+  chart_all="$(printf '%s\n%s\n%s\n%s\n%s\n' "$chart_env" "$chart_secrets" "$chart_tmpl" "$chart_data" "$chart_set" | sort -u | sed '/^$/d')"
 
   allow="$(grep -vE '^\s*#|^\s*$' "$allowfile" 2>/dev/null | sort -u || true)"
 
@@ -253,6 +288,16 @@ check_target() {
     echo "FAIL: $label extracted only $chart_count settable env names from $chart, under the floor of $MIN_CHART_NAMES — the chart read stopped matching, so every code name would look unsettable or nothing would be compared." >&2
     exit 1
   fi
+
+  # Every name the code holds as a string, for the dead-config direction only:
+  # a helper that takes its own getter (`get("SMTP_HOST")`) reads the variable
+  # as much as os.Getenv does. EXTRA_READ_DIRS adds one shared library the binary
+  # links. A comment does not count: the name must be in quotes.
+  local code_strings read_dirs=("${srcs[@]}")
+  [ -z "${EXTRA_READ_DIRS:-}" ] || read_dirs+=("$EXTRA_READ_DIRS")
+  code_strings="$({ grep -roE '"[A-Z][A-Z0-9_]+"' "${read_dirs[@]}" --include='*.go' 2>/dev/null || true; } \
+                  | { grep -v '_test.go' || true; } \
+                  | sed -E 's/.*"([A-Z][A-Z0-9_]+)"/\1/' | sort -u)"
 
   local fail=0 warn=0 v
   echo "== env-drift-check: $label ($code_count code names, $chart_count chart names) =="
@@ -276,6 +321,7 @@ check_target() {
   while IFS= read -r v; do
     [ -z "$v" ] && continue
     in_list "$v" "$chart_all" && continue      # chart sets it — fine
+    in_list "$v" "$settable" && continue
     in_list "$v" "$allow" && continue           # intentionally external — fine
     if in_list "$v" "$code_required"; then
       echo "FAIL: $v is read via os.Getenv (no default) but the chart never sets it and it is not allowlisted — the feature is silently broken in the deployed pod."
@@ -290,6 +336,8 @@ check_target() {
   while IFS= read -r v; do
     [ -z "$v" ] && continue
     in_list "$v" "$code_all" && continue
+    in_list "$v" "$code_strings" && continue
+    has_read_prefix "$v" && continue
     in_list "$v" "$allow" && continue
     echo "WARN: chart sets $v but no $label code reads it (dead config)."
     warn=$((warn+1))
@@ -300,32 +348,47 @@ check_target() {
   total_warn=$((total_warn+warn))
 }
 
-if [ "$#" -gt 0 ]; then
-  [ "$#" -ge 4 ] || {
-    echo "usage: env-drift-check.sh [<label> <chart-dir> <allowlist-file> <src-dir>...]" >&2
-    exit 2
-  }
-  check_target "$@"
-else
-  # Both services are components of the one platform chart, so each target names
-  # its own subtree with CHART_VALUES_PREFIX. Set per call rather than exported:
-  # the two targets read different subtrees in the same run, and an exported
-  # value would silently check one of them against the other's env map.
-  CHART_VALUES_PREFIX=llmGateway check_target "elitea-llm-gateway" \
+# Both services are components of the one platform chart, so each target names
+# its own subtree with CHART_VALUES_PREFIX. Set per call rather than exported:
+# the two targets read different subtrees in the same run, and an exported
+# value would silently check one of them against the other's env map.
+check_gateway() {
+  CHART_VALUES_PREFIX=llmGateway EXTRA_READ_DIRS="$REPO/libs/go/observability" \
+    check_target "elitea-llm-gateway" \
     "$REPO/deploy/helm/elitea" \
     "$ROOT/scripts/env-drift-allowlist.txt" \
-    "$ROOT/internal"
+    "$ROOT/internal" "$ROOT/cmd"
+}
 
-  echo
-  # elitea-main reads env in both internal/ and cmd/ (the composition root sets
-  # up DB/NATS/runtime wiring there), so both dirs are scanned. Its allowlist
-  # lives next to the chart because the chart is the artifact under test.
-  CHART_VALUES_PREFIX=main CHART_EXTRA_TEMPLATE_DIRS=securitySignals check_target "elitea-main" \
+# elitea-main reads env in both internal/ and cmd/ (the composition root sets
+# up DB/NATS/runtime wiring there), so both dirs are scanned. Its allowlist
+# lives next to the chart because the chart is the artifact under test. The
+# extra templates are the hook Jobs that run its tools (keda-cleanup,
+# securitySignals) and the partials that write its ConfigMap.
+check_main() {
+  CHART_VALUES_PREFIX=main \
+    CHART_EXTRA_TEMPLATE_DIRS="securitySignals keda-cleanup.yaml _code-nodes.tpl _browser-view.tpl" \
+    CHART_SETTABLE_TEMPLATES="upgrade/_helpers.tpl" \
+    EXTRA_READ_DIRS="$REPO/libs/go/observability" \
+    check_target "elitea-main" \
     "$REPO/deploy/helm/elitea" \
     "$REPO/deploy/helm/elitea/env-drift-allowlist.txt" \
     "$REPO/services/elitea-main/internal" "$REPO/services/elitea-main/cmd"
-fi
+}
+
+case "$#:${1:-}" in
+  0:) check_gateway; echo; check_main ;;
+  1:elitea-llm-gateway) check_gateway ;;
+  1:elitea-main) check_main ;;
+  *)
+    [ "$#" -ge 4 ] || {
+      echo "usage: env-drift-check.sh [elitea-llm-gateway | elitea-main | <label> <chart-dir> <allowlist-file> <src-dir>...]" >&2
+      exit 2
+    }
+    check_target "$@"
+    ;;
+esac
 
 echo "== total: $total_fail fail, $total_warn warn =="
-[ "$total_fail" -eq 0 ] || { echo "env-drift-check FAILED"; exit 1; }
+[ "$((total_fail + total_warn))" -eq 0 ] || { echo "env-drift-check FAILED"; exit 1; }
 echo "env-drift-check passed"
