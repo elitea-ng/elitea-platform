@@ -184,6 +184,7 @@ fn catalog_and_nested_configuration_preserve_source_contract() {
     let dial_ip = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
     let postgres = test_connection_profile(config(SqlDialect::Postgres), dial_ip);
     assert_eq!(postgres.host, "database.example.test");
+    assert_eq!(postgres.tls_server_name, "database.example.test");
     assert_eq!(postgres.port, 5432);
     assert_eq!(postgres.connect_addr, Some(dial_ip));
     assert_eq!(postgres.username, "application_user");
@@ -193,7 +194,10 @@ fn catalog_and_nested_configuration_preserve_source_contract() {
     assert!(!postgres.has_ssl_client_cert);
     assert!(!postgres.has_ssl_client_key);
     let mysql = test_connection_profile(config(SqlDialect::MySql), dial_ip);
-    assert_eq!(mysql.host, "database.example.test");
+    // The MySQL driver dials its host: the checked IP literal. The certificate
+    // is verified against the configured name, carried as the TLS server name.
+    assert_eq!(mysql.host, dial_ip.to_string());
+    assert_eq!(mysql.tls_server_name, "database.example.test");
     assert_eq!(mysql.port, 3306);
     assert_eq!(mysql.connect_addr, Some(dial_ip));
     assert_eq!(mysql.tls, "verify-identity");
@@ -225,6 +229,16 @@ fn invalid_configuration_is_bounded_and_secret_safe() {
         json!({
             "dialect": "postgres", "database_name": "db",
             "sql_configuration": {"host":"https://db.test","username":"u","password":"p"}
+        }),
+        // sqlx routes a host that starts with a slash to a Unix socket before it
+        // looks at the pinned address; the configuration must never admit one.
+        json!({
+            "dialect": "postgres", "database_name": "db",
+            "sql_configuration": {"host":"/var/run/postgresql","username":"u","password":"p"}
+        }),
+        json!({
+            "dialect": "mysql", "database_name": "db",
+            "sql_configuration": {"host":"/var/run/mysqld","username":"u","password":"p"}
         }),
         json!({
             "dialect": "mysql", "database_name": "db",
@@ -783,7 +797,8 @@ fn production_slice_has_no_debug_output_or_unbounded_collection_helpers() {
     let client = include_str!("families/sql/client.rs");
     assert!(client.contains("PgConnectOptions::new_without_env()"));
     assert!(!client.contains("new_without_pgpass"));
-    assert!(client.contains(".connect_addr("));
+    assert!(client.contains(".hostaddr("));
+    assert!(client.contains(".tls_sni_servername("));
     assert!(client.contains("resolve_checked_with"));
     assert!(client.contains("statement_cache_capacity(0)"));
     assert!(client.contains("disable_statement_logging()"));
@@ -1186,7 +1201,7 @@ fn postgres_options_new_without_env_eliminates_ambient_tls_file_seam() {
     assert!(!options.has_ssl_root_cert());
     assert!(!options.has_ssl_client_cert());
     assert!(!options.has_ssl_client_key());
-    assert_eq!(options.get_connect_addr(), None);
+    assert_eq!(options.get_hostaddr(), None);
     assert_eq!(options.get_options(), None);
     assert_eq!(options.get_application_name(), None);
 }
@@ -1249,7 +1264,7 @@ async fn postgres_guarded_dial_verifies_hostname_against_checked_ip() {
         .await
         .expect("client finishes")
         .expect_err("auth denied after verified TLS");
-    // Reaching SQLSTATE 28P01 proves the client dialed 127.0.0.1 via connect_addr,
+    // Reaching SQLSTATE 28P01 proves the client dialed 127.0.0.1 via hostaddr,
     // completed TLS VerifyFull for warehouse.pg.example.test, and sent Startup.
     assert_eq!(err.code(), SqlClientErrorCode::Authentication);
     assert_eq!(lookup.calls(), 1);

@@ -689,61 +689,66 @@ Last move: 2026-12-23, from `=9.1.3` to `=9.10.1`. It changed only the pin in
 `calamine/`, `zavora-xlsx/`, `zavora-docx-opc/`, `zavora-slide-opc/` and `zavora-slide-xlsx/`;
 no source line of a copy changed.
 
-## `sqlx-postgres/`, `sqlx-mysql/` — SQLx 0.9.0 guarded dial and environment-free options
+## `sqlx-postgres/` — SQLx 0.9.1 with environment-free options; `sqlx-mysql` from crates.io
 
-Patched copies of `sqlx-postgres 0.9.0` and `sqlx-mysql 0.9.0`, applied via
-`[patch.crates-io]` in `libs/rust/Cargo.toml` and
-`services/elitea-worker-rust/Cargo.toml`.
+A patched copy of `sqlx-postgres 0.9.1`, applied via `[patch.crates-io]` in
+`libs/rust/Cargo.toml` and `services/elitea-worker-rust/Cargo.toml`. The
+inventory and DeepWiki engine workspaces use the registry crate.
 
-**Why vendored.** Upstream `sqlx 0.9.0` dials `&options.host` directly in TCP
-connect and uses the same `&options.host` for TLS hostname verification
-(`PgSslMode::VerifyFull`, `MySqlSslMode::VerifyIdentity`), so an egress guard
-cannot pin the TCP dial to a pre-checked IP without breaking certificate
-hostname verification. Upstream `PgConnectOptions::new_without_pgpass` also
-reads ambient `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`, and other `PG*`
-environment variables with no constructor to bypass them.
+**What went away (0.9.0 to 0.9.1).** The 0.9.0 copies of `sqlx-postgres` and
+`sqlx-mysql` carried a `connect_addr` patch: the egress guard resolves and checks
+a host itself, then must dial that exact IP (no second lookup) while TLS still
+verifies the certificate against the original name. SQLx 0.9.1 has this in the
+stock crates (its changelog, #4514 and #4529), so that patch and the whole
+`sqlx-mysql` copy are gone. `elitea-agent-runtime` (`toolkit-sql`) now uses:
+
+- PostgreSQL: `PgConnectOptions::hostaddr(ip)`, which dials the IP and keeps
+  `host` for SNI and `VerifyFull`.
+- MySQL: `.host(<checked IP>)` (the dial target) and
+  `.tls_sni_servername(<original name>)` (the name the certificate is verified
+  against under `VerifyIdentity`).
+
+**What stays, and why.** Upstream `PgConnectOptions::new_without_pgpass` (and
+`new`) still read the ambient `PGSSLROOTCERT`, `PGSSLCERT` and `PGSSLKEY` (and
+the other `PG*` variables) of the worker process, and no stock constructor skips
+them. A tenant-chosen server must not be offered a file that the operator named
+for the platform's own database, so the copy adds one constructor and four
+getters, all in `src/options/mod.rs`; every other file is the archive.
+`stream.rs` and all of `sqlx-mysql` are stock (the MySQL driver reads no
+environment variable). Refusing at run time when one of the three variables is
+set was weighed and rejected: it would switch the toolkit off for any worker
+that sets one of them for its own database.
 
 | | |
 | --- | --- |
 | Upstream repository | `https://github.com/launchbadge/sqlx` |
-| Published commit | `003b698e99e024f3621b8043a2426fde5b741171` (`.cargo_vcs_info.json`) |
-| `sqlx-postgres 0.9.0` archive SHA-256 | `87a2bdd6e83f6b3ea525ca9fee568030508b58355a43d0b2c1674d5f79dcd65e` |
-| `sqlx-mysql 0.9.0` archive SHA-256 | `90b8020fe17c5f2c245bfa2505d7ef59c5604839527c740266ad2214acebea27` |
+| Published commit | `30f4eae0793ecaafbf6808623c84ff57e8001222` (`.cargo_vcs_info.json`) |
+| `sqlx-postgres 0.9.1` archive SHA-256 | `b0e9e02f764a1fe640eeefc8eb33eeddd274204654ec9f2db8ff851a1dee2364` (equals the crates.io index `cksum` and the `checksum` in every `Cargo.lock`) |
 | Licence | `MIT OR Apache-2.0` |
-| Changes | Removed each archive's `Cargo.lock` (see "Why no `Cargo.lock`" above). Added `connect_addr: Option<IpAddr>` (`connect_addr` builder + `get_connect_addr`) to `PgConnectOptions` and `MySqlConnectOptions` and used it in `PgStream::connect` (`sqlx-postgres/src/connection/stream.rs`) and `MySqlConnection::establish` (`sqlx-mysql/src/connection/establish.rs`) so TCP dials the checked IP literal with no DNS lookup while TLS verifies `&options.host`. Added `PgConnectOptions::new_without_env` and `has_ssl_{root_cert,client_cert,client_key}` in `sqlx-postgres/src/options/mod.rs`. |
+| Changes | Removed the archive's `Cargo.lock` and `.cargo-ok` (see "Why no `Cargo.lock`" above). In `src/options/mod.rs`: `PgConnectOptions::new_without_env()` (no `PG*` variable, no `.pgpass`, no OS user name, no Unix socket), `get_hostaddr()`, and `has_ssl_{root_cert,client_cert,client_key}()`. |
 
-**Compile-time guard.** `elitea-agent-runtime` (`toolkit-sql`) calls
-`PgConnectOptions::new_without_env`, `PgConnectOptions::connect_addr`, and
-`MySqlConnectOptions::connect_addr`. Any workspace that enables `toolkit-sql`
-without the `[patch.crates-io]` entries fails to compile.
+**Compile-time guard.** `elitea-agent-runtime` calls
+`PgConnectOptions::new_without_env`. Any workspace that enables `toolkit-sql`
+without the `[patch.crates-io]` entry fails to compile.
+
+**Host names that start with `/`.** Stock 0.9.1 routes such a host to a Unix
+socket before it looks at `hostaddr` (the 0.9.0 copy let the pinned address
+win). `SqlToolkitConfig` refuses every host that is not a DNS name or an IP
+literal (`validate_host`), so no tenant value reaches that path; a test pins it.
 
 **Re-vendoring on a `sqlx` update / security fix.**
 
-1. Download the new `sqlx-postgres-<ver>.crate` and `sqlx-mysql-<ver>.crate`
-   archives from `https://static.crates.io/crates/` and record their SHA-256
-   digests and `.cargo_vcs_info.json` commit in the table above.
-2. Replace `libs/rust/vendor/sqlx-postgres/` and `libs/rust/vendor/sqlx-mysql/`
-   with the extracted archives and remove each archive's `Cargo.lock` (and
-   `.cargo-ok` if present).
-3. Re-apply the 4 small patched source files (keep every other file identical
-   to the archive):
-   - `sqlx-postgres/src/options/mod.rs`: `connect_addr: Option<IpAddr>`,
-     `connect_addr()` / `get_connect_addr()`, `PgConnectOptions::new_without_env()`,
-     and `has_ssl_{root_cert,client_cert,client_key}()`.
-   - `sqlx-postgres/src/connection/stream.rs`: dial `&addr.to_string()` when
-     `options.connect_addr` is `Some` (skipping UDS and DNS lookup) while
-     `MaybeUpgradeTls` verifies `&options.host`.
-   - `sqlx-mysql/src/options/mod.rs`: `connect_addr: Option<IpAddr>`,
-     `connect_addr()` / `get_connect_addr()`.
-   - `sqlx-mysql/src/connection/establish.rs`: dial `&addr.to_string()` when
-     `options.connect_addr` is `Some` while `tls::maybe_upgrade` verifies
-     `&options.host`.
-4. Bump the `sqlx` / `sqlx-postgres` / `sqlx-mysql` version pins consistently
-   across `libs/rust/Cargo.toml`, `libs/rust/agent-runtime/Cargo.toml`, and
-   `services/elitea-worker-rust/Cargo.toml`, and refresh `libs/rust/Cargo.lock`
-   and `services/elitea-worker-rust/Cargo.lock` (keep `Cargo.toml` and
-   `Cargo.lock` locked to the matching version so `[patch.crates-io]` stays
-   active).
+1. Download `sqlx-postgres-<ver>.crate` from `https://static.crates.io/crates/`
+   and record its SHA-256 and `.cargo_vcs_info.json` commit in the table above.
+2. Replace `libs/rust/vendor/sqlx-postgres/` with the extracted archive and
+   remove its `Cargo.lock` and `.cargo-ok`.
+3. Re-apply the additions to `src/options/mod.rs` (the constructor before
+   `apply_pgpass`, the getters after `get_options`); keep every other file
+   identical to the archive.
+4. Bump `sqlx` consistently in `libs/rust/agent-runtime/Cargo.toml`,
+   `libs/rust/pg-migrate/Cargo.toml` and `services/elitea-worker-rust/Cargo.toml`
+   (`sqlx` pins `sqlx-postgres` and `sqlx-mysql` with `=`, so the copy and the
+   registry crates move together), and refresh the two lockfiles.
 5. Verify before merging:
    - `cargo test --locked -p elitea-agent-runtime --features toolkit-sql sql_tests`
    - `cargo clippy --locked -p elitea-agent-runtime --features toolkit-sql --all-targets -- -D warnings`
@@ -751,9 +756,8 @@ without the `[patch.crates-io]` entries fails to compile.
    - `cargo deny --manifest-path services/elitea-worker-rust/Cargo.toml --all-features check advisories`
    - `node scripts/ci/check-vendor-manifest-notes.mjs origin/main HEAD` and
      `bash scripts/ci/check-dependabot-coverage.sh`.
-6. Drop the vendored copies and `.github/dependabot.yml` ignore entries once
-   upstream `sqlx` provides separated `connect_addr` dialing and environment-free
-   PostgreSQL options.
+6. Drop the copy and the `.github/dependabot.yml` ignore entries once upstream
+   `sqlx-postgres` has a constructor that reads no `PG*` variable.
 
 ## A vendored manifest needs its note
 
