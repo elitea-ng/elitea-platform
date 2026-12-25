@@ -11,6 +11,7 @@ part is tested with recorded answers.
 | `chunk` | `extract`: one model call for one chunk of prose or a ticket, read into entities `{name, type, description}`, relations `{source, target, type, description, weight}` and claims `{text, subject}`, each with its chunk and document (`Origin`) |
 | `normalise` | Name keys, entity types (a small default list plus the index's own) and relation types, shared by extraction and resolution |
 | `prompts` | The versioned prompt assets and `build` |
+| `resolve` | Basic entity resolution (below) |
 
 ## Prompt versioning rule
 
@@ -26,3 +27,22 @@ version therefore re-extracts every index, so it changes only on purpose. It cha
 
 The prompts are generic (prose, pages, tickets). The Inventory engine keeps its own prompts, for code
 repositories, in `inventory-core`; they are not shared.
+
+## Resolution
+
+`resolve::resolve` (or `Draft::new`, `Draft::texts`, `Draft::finish` for a caller that embeds
+asynchronously) merges the entities of many extractions:
+
+1. By normalised name and type: `ACME Corp.` and `acme corp` are one entity.
+2. By embedding of `name (type)`: cosine at or above `Options::threshold` (default 0.9, to be tuned).
+   Different types never merge. Names that differ in a word with a digit (`Release 3.1` and
+   `Release 3.2`) never merge. A group merges only when every pair in it is close, so a chain of near
+   names does not pull far ones together.
+
+A merged entity keeps the union of its parts: every spelling (the most used is the name), every
+description and every `Origin`. Relations and claims are carried to the merged entities and keep their
+origins; a relation's weight is the sum, over the chunks that state it, of the strongest weight each
+gave. The result is sorted and the same input gives the same output in any order. The comparison is
+quadratic in the number of entities of one type.
+
+Visibility of entities by the access control of their documents is not done here.
