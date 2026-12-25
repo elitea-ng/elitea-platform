@@ -86,8 +86,8 @@ func candidateIDs(page candidatesPage) []objectids.UserID {
 	return ids
 }
 
-// everyone is the list of all candidates: Anna, Bob, then zed@example.com, after
-// the caller.
+// everyone is the list of all candidates: Alice (the caller), Anna, Bob, then
+// zed@example.com.
 var everyone = fmt.Sprint([]objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(12)})
 
 func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {

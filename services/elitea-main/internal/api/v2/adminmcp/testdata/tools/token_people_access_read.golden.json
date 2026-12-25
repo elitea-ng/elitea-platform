@@ -209,7 +209,7 @@
                             "type": "boolean"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"
@@ -403,7 +403,7 @@
                                       "type": "string"
                                     },
                                     "id": {
-                                      "type": "integer"
+                                      "type": "string"
                                     },
                                     "name": {
                                       "type": "string"
@@ -553,7 +553,7 @@
                       "type": "array"
                     },
                     "user_id": {
-                      "type": "integer"
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -582,7 +582,7 @@
                             "type": "string"
                           },
                           "actor_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "approver_email": {
                             "type": "string"
@@ -591,7 +591,7 @@
                             "type": "string"
                           },
                           "approver_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "elevation_id": {
                             "type": "string"
@@ -612,7 +612,7 @@
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "kind": {
                             "type": "string"
@@ -686,7 +686,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "user_name": {
                             "type": "string"

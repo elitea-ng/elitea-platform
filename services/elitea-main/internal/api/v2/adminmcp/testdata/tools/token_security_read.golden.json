@@ -319,7 +319,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "via": {
                             "type": "string"
