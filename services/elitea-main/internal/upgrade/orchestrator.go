@@ -47,8 +47,14 @@ type Deps struct {
 	Bounds    Bounds
 	Clock     Clock
 	Log       *slog.Logger
-	// Out receives the window table. Default: discard.
+	// Out receives the window table and the note of a run that stopped. Default: discard.
 	Out io.Writer
+	// Hints say how this deployment is operated, for the commands in the note of
+	// a run that stopped (HintsFromEnv).
+	Hints Hints
+	// Notice, when set, also receives that note (the command writes it to the
+	// termination message of the pod).
+	Notice func(string)
 	// NewRunID makes the id of a run: 12 hexadecimal digits, because it is part
 	// of a database name. Default: random.
 	NewRunID func() string
@@ -137,8 +143,14 @@ var (
 )
 
 // Upgrade is "elitea-migrate upgrade". It returns nil for exit 0, else an
-// *ExitError.
+// *ExitError. A command that fails says where the run stands (announce).
 func (o *Orchestrator) Upgrade(ctx context.Context) error {
+	err := o.upgrade(ctx)
+	o.announce(ctx, err)
+	return err
+}
+
+func (o *Orchestrator) upgrade(ctx context.Context) error {
 	if err := o.require(upgradeParts...); err != nil {
 		return exit(ExitFailed, err)
 	}
