@@ -1,0 +1,10 @@
+./internal/application/configurations
+./internal/application/agentexecution
+./internal/agenticadmin/reads
+./internal/domain/analytics
+./internal/db/sqlcgen
+./internal/application/toolkitcalltool
+./internal/application/toolkitexecution
+./internal/auth/runtoken
+./internal/infra/authsession
+./internal/infra/db/provisionalgrants
