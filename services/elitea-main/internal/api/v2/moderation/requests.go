@@ -138,12 +138,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
@@ -174,7 +175,7 @@ const (
 // address rather than vanishing.
 type requestRow struct {
 	ID               int64               `json:"id"`
-	UserID           int64               `json:"user_id"`
+	UserID           objectids.UserID    `json:"user_id"`
 	UserEmail        string              `json:"user_email"`
 	ProjectID        objectids.ProjectID `json:"project_id"`
 	IssueType        string              `json:"issue_type"`
@@ -374,7 +375,7 @@ type requestDecisionBody struct {
 	Status           *string              `json:"status"`
 	RejectionComment *string              `json:"rejection_comment"`
 	Meta             json.RawMessage      `json:"meta"`
-	UserID           *int64               `json:"user_id"`
+	UserID           *objectids.UserID    `json:"user_id"`
 	ProjectID        *objectids.ProjectID `json:"project_id"`
 	EntityID         *string              `json:"entity_id"`
 	IssueType        *string              `json:"issue_type"`
@@ -715,11 +716,11 @@ WHERE m.project_id = $1 AND m.entity_id = $2 AND m.user_id = $3`
 // `EntityID` are absent entirely: they come from the path, so a body carrying
 // them cannot disagree with the URL in the first place.
 type requestCreateBody struct {
-	IssueType   *string         `json:"issue_type"`
-	Description *string         `json:"description"`
-	Status      *string         `json:"status"`
-	UserID      *int64          `json:"user_id"`
-	Meta        json.RawMessage `json:"meta"`
+	IssueType   *string           `json:"issue_type"`
+	Description *string           `json:"description"`
+	Status      *string           `json:"status"`
+	UserID      *objectids.UserID `json:"user_id"`
+	Meta        json.RawMessage   `json:"meta"`
 }
 
 // RequestCreate serves `POST /admin/moderation_status/{mode}/{projectID}/{entityID}`.
@@ -911,7 +912,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 // request that no longer exists, and the reverse would leave the row this
 // endpoint was called to remove.
 func (h *Handler) deleteOwnRequests(
-	ctx context.Context, projectID objectids.ProjectID, entityID string, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, entityID string, userID objectids.UserID,
 ) ([]requestRow, int64, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -972,14 +973,14 @@ func pathProjectID(r *http.Request) (objectids.ProjectID, bool) {
 // `OwningUserID` refuses a token principal as an author, which is the behaviour
 // wanted here rather than an obstacle: a request filed by an API key has no
 // person to notify of the decision and no one for the operator to answer.
-func requesterID(r *http.Request) (int64, error) {
+func requesterID(r *http.Request) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, errors.New("an app request requires an authenticated user")
+		return objectids.UserID{}, errors.New("an app request requires an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, errors.New("an app request must be filed by a user, not by a token principal")
+		return objectids.UserID{}, errors.New("an app request must be filed by a user, not by a token principal")
 	}
 	return id, nil
 }
