@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adk_core::{ReadonlyContext, ToolContext};
+use adk_core::ReadonlyContext;
 use serde_json::{Value, json};
 
 use super::super::families::github::client::{GitHubApi, GitHubClient};
@@ -261,20 +261,6 @@ async fn an_issue_in_the_boards_repository_needs_the_app_there_and_not_on_the_to
     assert!(!asked_about_the_toolkits_repository(&script));
 }
 
-/// The error text of a call that failed.
-async fn failure(rig: &Rig, name: &str, arguments: Value) -> String {
-    let tool = rig
-        .tools
-        .iter()
-        .find(|tool| tool.name() == name)
-        .unwrap_or_else(|| panic!("no tool {name}"));
-    let context: Arc<dyn ToolContext> = context();
-    match tool.execute(context, arguments).await {
-        Ok(value) => panic!("{name} did not fail: {value}"),
-        Err(error) => format!("{} {error}", error.code),
-    }
-}
-
 #[tokio::test]
 async fn an_issue_repository_the_app_is_not_installed_on_is_refused_before_anything_is_written() {
     let script = create_script();
@@ -287,16 +273,22 @@ async fn an_issue_repository_the_app_is_not_installed_on_is_refused_before_anyth
         json!({"message": "Not Found"}),
     );
     let rig = app_rig(&script, "7204").await;
-    let says = failure(
-        &rig,
-        "create_issue_on_project",
-        json!({
-            "board_repo": "EliteaAI/board", "issue_repo": "EliteaAI/issues",
-            "project_title": "WebApp Redesign", "title": "t", "body": "b"
-        }),
-    )
-    .await;
-    assert!(says.starts_with("github.app.not_installed "), "{says}");
+    let says = rig
+        .says(
+            "create_issue_on_project",
+            json!({
+                "board_repo": "EliteaAI/board", "issue_repo": "EliteaAI/issues",
+                "project_title": "WebApp Redesign", "title": "t", "body": "b"
+            }),
+        )
+        .await;
+    assert!(
+        says.starts_with(
+            "Could not create the issue on the project: the GitHub App is not installed"
+        ),
+        "{says}"
+    );
+    assert!(says.ends_with("Nothing was changed."), "{says}");
     // Only the board was read: no draft, and so nothing left on the board.
     let sent = authorizations(&script);
     assert_eq!(pairs(&sent), [("EliteaBoard", BOARD)]);
