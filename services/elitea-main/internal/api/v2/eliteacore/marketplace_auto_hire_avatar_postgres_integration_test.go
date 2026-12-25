@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -41,7 +42,7 @@ UPDATE elitea_marketplace.listing_versions
 	// which is what the wizard's hire does with the caller.
 	readable := func(ctx context.Context, owner string) bool {
 		user, ok := auth.UserFromContext(ctx)
-		return ok && user.ID == "11" && owner == projectOf(9).String()
+		return ok && user.ID == objectids.UserIDFromTestNumber(11).String() && owner == projectOf(9).String()
 	}
 	j.store.WithListingHirer(eliteacore.NewHandler(j.pool,
 		eliteacore.WithPublishGovernor(j.lifecycle),

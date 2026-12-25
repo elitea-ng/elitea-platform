@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -59,7 +60,7 @@ func TestFormSessionsResolveALiveSession(t *testing.T) {
 	})
 
 	principal, err := sessions.AuthenticateFormSession(formSessionRequest(CookieValuePrefix + sessionID))
-	if err != nil || principal.UserID != "71" || principal.ID != "71" || principal.AuthType != "session" {
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(71).String() || principal.ID != objectids.UserIDFromTestNumber(71).String() || principal.AuthType != "session" {
 		t.Fatalf("principal = %+v, %v", principal, err)
 	}
 }

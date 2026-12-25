@@ -36,7 +36,7 @@ func TestPermissionListReturnsOnlyResolvedPermissions(t *testing.T) {
 		mode string,
 		projectID string,
 	) (identity.PermissionResolution, error) {
-		if principal.ID != "42" || mode != identity.PermissionModeDefault || projectID != "7" {
+		if principal.ID != objectids.UserIDFromTestNumber(42).String() || mode != identity.PermissionModeDefault || projectID != "7" {
 			t.Fatalf("unexpected resolver input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return identity.PermissionResolution{
@@ -117,7 +117,7 @@ func TestAdministrationPermissionListResolvesTheCallersAdministrationMode(t *tes
 		mode string,
 		projectID string,
 	) (identity.PermissionResolution, error) {
-		if principal.ID != "42" || mode != identity.PermissionModeAdministration || projectID != "" {
+		if principal.ID != objectids.UserIDFromTestNumber(42).String() || mode != identity.PermissionModeAdministration || projectID != "" {
 			t.Fatalf("unexpected resolver input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.users.view"}}, nil

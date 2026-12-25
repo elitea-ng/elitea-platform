@@ -115,7 +115,7 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 	if seenMode != auth.PermissionModeAdministration {
 		t.Errorf("resolver mode = %q, want %q", seenMode, auth.PermissionModeAdministration)
 	}
-	if seenPrincipal.UserID != "42" || seenPrincipal.AuthType != "session" {
+	if seenPrincipal.UserID != objectids.UserIDFromTestNumber(42).String() || seenPrincipal.AuthType != "session" {
 		t.Errorf("resolver principal = %+v, want the Form session of user 42", seenPrincipal)
 	}
 }

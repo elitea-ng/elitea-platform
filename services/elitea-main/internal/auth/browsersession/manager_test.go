@@ -168,7 +168,7 @@ func TestSessionLifecycle(t *testing.T) {
 			if session.UserID != objectids.UserIDFromTestNumber(7) || session.Email != "owner@example.test" {
 				t.Fatalf("session = %+v, want user 7", session)
 			}
-			if user := session.User(); user.UserID != "7" || user.AuthType != "session" {
+			if user := session.User(); user.UserID != objectids.UserIDFromTestNumber(7).String() || user.AuthType != "session" {
 				t.Fatalf("principal = %+v, want user id 7 from a session", user)
 			}
 		})

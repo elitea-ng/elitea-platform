@@ -127,7 +127,7 @@ func TestRunTokenIsAcceptedOnTheModelGateway(t *testing.T) {
 	if response := serve(nil); response.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s, want 200", response.Code, response.Body.String())
 	}
-	if seen.UserID != "9" || seen.ID != "9" || seen.TokenID != "11" || seen.AuthType != "token" || principalCalls != 1 {
+	if seen.UserID != objectids.UserIDFromTestNumber(9).String() || seen.ID != "9" || seen.TokenID != objectids.TokenIDFromTestNumber(11).String() || seen.AuthType != "token" || principalCalls != 1 {
 		t.Fatalf("principal = %+v (principal checks %d), want the actor's validated token principal", seen, principalCalls)
 	}
 	if selector != runProjectID.String() {

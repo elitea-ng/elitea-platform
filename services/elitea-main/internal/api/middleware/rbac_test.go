@@ -168,7 +168,7 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 		mode string,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if principal.TokenID != "900" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if principal.TokenID != objectids.TokenIDFromTestNumber(900).String() || mode != auth.PermissionModeDefault || projectID != "7" {
 			t.Fatalf("unexpected resolution input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return auth.PermissionResolution{
@@ -554,7 +554,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				ran = true
 				user, _ := auth.UserFromContext(r.Context())
-				if user.UserID != "9" {
+				if user.UserID != objectids.UserIDFromTestNumber(9).String() {
 					t.Fatalf("resolved user id = %q, want the resolver's answer", user.UserID)
 				}
 			}))

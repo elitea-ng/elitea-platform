@@ -132,7 +132,7 @@ func TestSealedSessionAuthenticatesOnTheSurface(t *testing.T) {
 				t.Fatalf("status %d, principal %v; want the sealed session served", recorder.Code, user)
 			}
 			if user.CredentialKind != auth.CredentialKindSealed || user.BrowserSessionProvider != browsersession.ProviderSealed ||
-				user.BrowserSessionRef != sealedUserRef || user.UserID != "42" {
+				user.BrowserSessionRef != sealedUserRef || user.UserID != objectids.UserIDFromTestNumber(42).String() {
 				t.Errorf("principal %+v is not the sealed session's", *user)
 			}
 			if user.BrowserSessionAuthenticationProven {

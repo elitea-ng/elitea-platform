@@ -76,7 +76,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if principal.TokenID != fmt.Sprintf("%d", created.ID) || principal.UserID != "7" || principal.ID != "7" {
+	if principal.TokenID != fmt.Sprintf("%d", created.ID) || principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.ID != objectids.UserIDFromTestNumber(7).String() {
 		t.Fatalf("validated principal = %+v", principal)
 	}
 	currentUser, err := authsvc.NewCurrentUserResolver(pool).Resolve(ctx, principal)
@@ -100,7 +100,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if forwarded.ID != "7" || forwarded.UserID != "7" || forwarded.TokenID != fmt.Sprintf("%d", created.ID) || forwarded.Email != "owner@example.test" {
+	if forwarded.ID != "7" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != fmt.Sprintf("%d", created.ID) || forwarded.Email != "owner@example.test" {
 		t.Fatalf("forwarded principal = %+v", forwarded)
 	}
 	session, err := principalValidator.ValidatePrincipal(ctx, identity.User{
@@ -112,7 +112,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.ID != "7" || session.UserID != "7" || session.Email != "owner@example.test" {
+	if session.ID != "7" || session.UserID != objectids.UserIDFromTestNumber(7).String() || session.Email != "owner@example.test" {
 		t.Fatalf("session principal = %+v", session)
 	}
 
@@ -734,7 +734,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("v2 bearer: %v", err)
 	}
-	if user.TokenID != fmt.Sprintf("%d", created.ID) || user.UserID != "7" || user.CredentialFormat != authsvc.PATFormatV2 {
+	if user.TokenID != fmt.Sprintf("%d", created.ID) || user.UserID != objectids.UserIDFromTestNumber(7).String() || user.CredentialFormat != authsvc.PATFormatV2 {
 		t.Fatalf("v2 principal = %+v", user)
 	}
 

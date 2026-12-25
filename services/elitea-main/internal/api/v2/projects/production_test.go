@@ -83,7 +83,7 @@ func TestCurrentProjectListRouteValidatesPeerPrincipalRBACBeforeQuery(t *testing
 		return []sqlcgen.ListCurrentUserProjectsRow{}, nil
 	})
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "7" || user.UserID != "7" || user.AuthType != "session" {
+		if user.ID != objectids.UserIDFromTestNumber(7).String() || user.UserID != objectids.UserIDFromTestNumber(7).String() || user.AuthType != "session" {
 			t.Fatalf("forwarded principal = %+v", user)
 		}
 		user.Email = "server-derived@example.test"

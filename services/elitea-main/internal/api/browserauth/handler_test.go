@@ -473,7 +473,7 @@ func TestFormLifecycleAcrossRealHTTPAndApplicationBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authorization.Principal.UserID != "71" || authorization.Provider != browserapp.FormProviderName ||
+	if authorization.Principal.UserID != objectids.UserIDFromTestNumber(71).String() || authorization.Provider != browserapp.FormProviderName ||
 		!json.Valid(authorization.ProviderAttributes) {
 		t.Fatalf("authorization = %+v", authorization)
 	}
@@ -487,7 +487,7 @@ func TestFormLifecycleAcrossRealHTTPAndApplicationBoundaries(t *testing.T) {
 	readRequest := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/projects", nil)
 	readRequest.AddCookie(authenticatedCookies[0])
 	principal, err := formSessions.AuthenticateFormSession(readRequest)
-	if err != nil || principal.UserID != "71" || principal.ID != "71" || principal.AuthType != "session" {
+	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(71).String() || principal.ID != objectids.UserIDFromTestNumber(71).String() || principal.AuthType != "session" {
 		t.Fatalf("Form session principal = %+v, %v", principal, err)
 	}
 

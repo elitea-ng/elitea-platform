@@ -102,7 +102,7 @@ func TestTwoConcurrentCallsForOneUserJoinOneAttempt(t *testing.T) {
 	// The close is the LAST action, after the in-flight entry is released and
 	// the slot is returned. A caller woken by the channel therefore re-reads a
 	// world in which nothing about this user is still pending.
-	if _, pending := ensurer.inFlight.Load(int64(9)); pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(9)); pending {
 		t.Fatal("the in-flight entry outlived the channel close")
 	}
 	awaitIdle(t, ensurer)
@@ -191,7 +191,7 @@ func TestAFullBudgetQueuesTheCallInsteadOfDroppingIt(t *testing.T) {
 		t.Fatal("the queued caller was released before its attempt ever ran")
 	default:
 	}
-	if _, pending := ensurer.inFlight.Load(int64(10)); !pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(10)); !pending {
 		t.Fatal("the queued call left the user unmarked, so its own next request " +
 			"would take a second place in the queue")
 	}
@@ -309,7 +309,7 @@ func TestAFullQueueRefusesRatherThanGrowing(t *testing.T) {
 			t.Fatal("the refused caller holds a channel nothing closes")
 		}
 	}
-	if _, pending := ensurer.inFlight.Load(int64(11)); pending {
+	if _, pending := ensurer.inFlight.Load(objectids.UserIDFromTestNumber(11)); pending {
 		t.Fatal("the refused call left the user marked as being provisioned, so its " +
 			"next request would join an entry no worker holds")
 	}

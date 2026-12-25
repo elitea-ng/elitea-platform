@@ -125,7 +125,7 @@ func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	if injected.Access != accessDenied {
 		t.Fatalf("access = %q, want denied", injected.Access)
 	}
-	if seenPrincipal.UserID != "42" {
+	if seenPrincipal.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Errorf("resolver saw user %q, want \"42\"", seenPrincipal.UserID)
 	}
 	if seenMode != auth.PermissionModeAdministration {

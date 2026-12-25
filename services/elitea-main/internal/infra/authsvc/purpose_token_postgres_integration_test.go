@@ -123,7 +123,7 @@ VALUES
 	if err != nil {
 		t.Fatalf("validate the project system token: %v", err)
 	}
-	if systemPrincipal.UserID != "74" {
+	if systemPrincipal.UserID != objectids.UserIDFromTestNumber(74).String() {
 		t.Fatalf("validated system principal user = %q, want 74", systemPrincipal.UserID)
 	}
 	assertPurposeRow(ctx, t, pool, systemPrincipal.TokenID, PurposeProjectSystem, before)

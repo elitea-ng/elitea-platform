@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -50,7 +51,7 @@ func TestAuthResolvesTheFormSessionAsASessionPrincipal(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
-	if seen.UserID != "42" || seen.Email != "member@example.test" {
+	if seen.UserID != objectids.UserIDFromTestNumber(42).String() || seen.Email != "member@example.test" {
 		t.Fatalf("principal = %+v, want the validated user 42", seen)
 	}
 	// A cookie authenticated it, so BrowserWriteOrigin must treat it as one.
@@ -161,7 +162,7 @@ func TestAuthPrefersAnExplicitTokenOverTheFormCookie(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 
-	if response.Code != http.StatusNoContent || seen.UserID != "7" || source != auth.AuthenticationSourceToken {
+	if response.Code != http.StatusNoContent || seen.UserID != objectids.UserIDFromTestNumber(7).String() || source != auth.AuthenticationSourceToken {
 		t.Fatalf("status = %d principal = %+v source = %d; body = %s", response.Code, seen, source, response.Body.String())
 	}
 }

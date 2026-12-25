@@ -130,13 +130,13 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authorized.Principal.UserID != "42" || authorized.Principal.ID != "42" ||
+	if authorized.Principal.UserID != objectids.UserIDFromTestNumber(42).String() || authorized.Principal.ID != "42" ||
 		authorized.Principal.AuthType != "session" || authorized.Principal.Email != "user@example.test" ||
 		authorized.Provider != "oidc" || string(authorized.ProviderAttributes) != string(completed.ProviderAttributes) {
 		t.Fatalf("authorization = %+v", authorized)
 	}
 	validated := validator.lastPrincipal(t)
-	if validated.ID != "42" || validated.UserID != "42" || validated.AuthType != "session" || validated.TokenID != "" {
+	if validated.ID != "42" || validated.UserID != objectids.UserIDFromTestNumber(42).String() || validated.AuthType != "session" || validated.TokenID != "" {
 		t.Fatalf("principal validation input = %+v", validated)
 	}
 
