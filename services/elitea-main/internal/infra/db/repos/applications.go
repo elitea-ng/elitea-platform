@@ -654,13 +654,13 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 }
 
 const applicationColumns = `id, name, COALESCE(description, ''), COALESCE(icon, ''),
-	owner_id, created_at, updated_at, id::text`
+	owner_id, created_at, updated_at`
 
 func scanApplication(row rowScanner, projectID string) (applications.Application, error) {
 	var app applications.Application
 	if err := row.Scan(
 		&app.ID, &app.Name, &app.Description, &app.Icon,
-		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.UUID,
+		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
 	); err != nil {
 		return applications.Application{}, err
 	}

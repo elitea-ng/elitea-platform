@@ -26,16 +26,18 @@ var secretsRoutes = []struct {
 	method string
 	route  string
 }{
-	{http.MethodGet, "/api/v2/secrets/secrets/{mode}/{projectID}"},
-	{http.MethodPost, "/api/v2/secrets/secrets/{mode}/{projectID}"},
-	{http.MethodGet, "/api/v2/secrets/secret/{mode}/{projectID}/{name}"},
-	// administration-mode create (unit A14). The legacy ProjectAPI has no POST
-	// on this path; its AdminAPI does, and it is how admin_ui creates a global
-	// secret.
-	{http.MethodPost, "/api/v2/secrets/secret/{mode}/{projectID}/{name}"},
-	{http.MethodPut, "/api/v2/secrets/secret/{mode}/{projectID}/{name}"},
-	{http.MethodDelete, "/api/v2/secrets/secret/{mode}/{projectID}/{name}"},
-	{http.MethodPost, "/api/v2/secrets/hide/{mode}/{projectID}/{name}"},
+	{http.MethodGet, "/api/v2/secrets/secrets/default/{projectID}"},
+	{http.MethodPost, "/api/v2/secrets/secrets/default/{projectID}"},
+	{http.MethodGet, "/api/v2/secrets/secret/default/{projectID}/{name}"},
+	{http.MethodPut, "/api/v2/secrets/secret/default/{projectID}/{name}"},
+	{http.MethodDelete, "/api/v2/secrets/secret/default/{projectID}/{name}"},
+	{http.MethodPost, "/api/v2/secrets/hide/default/{projectID}/{name}"},
+	// The global vault is one per platform: its routes name no project.
+	{http.MethodGet, "/api/v2/secrets/secrets/administration"},
+	{http.MethodGet, "/api/v2/secrets/secret/administration/{name}"},
+	{http.MethodPost, "/api/v2/secrets/secret/administration/{name}"},
+	{http.MethodPut, "/api/v2/secrets/secret/administration/{name}"},
+	{http.MethodDelete, "/api/v2/secrets/secret/administration/{name}"},
 	// The mode-less show route the legacy runtime also serves and elitea-sdk is the sole
 	// caller of (elitea_sdk/runtime/clients/client.py:108 builds
 	// {api_v2}/secrets/secret/{project_id} and appends /{name}).
@@ -187,9 +189,8 @@ func TestSecretsRoutesAnswerRequests(t *testing.T) {
 	}
 }
 
-// TestSecretsModeDispatch pins the mode half of #151. The legacy
-// APIBase.proxy_method looks `mode` up in mode_handlers and abort(404)s on a
-// miss, so an invented mode must not be silently accepted — `prompt_lib`, the
+// TestSecretsModeDispatch pins the mode half of #151. An invented mode must
+// not be silently accepted — `prompt_lib`, the
 // third convention the new client had introduced, is exactly such a miss.
 //
 // `administration` selects the legacy AdminAPI over the GLOBAL vault
@@ -211,7 +212,7 @@ func TestSecretsModeDispatch(t *testing.T) {
 		{
 			name: "invented mode is rejected", method: http.MethodGet,
 			path: "/api/v2/secrets/secrets/prompt_lib/00000000-0000-0000-0000-000000000001",
-			want: http.StatusNotFound, body: "unknown mode",
+			want: http.StatusNotFound,
 		},
 		{
 			// This router is built with no permission resolver, and the
@@ -219,26 +220,31 @@ func TestSecretsModeDispatch(t *testing.T) {
 			// a 500 from the nil pool the handler would otherwise reach. That
 			// is the property worth pinning: the gate runs before the handler.
 			name: "administration is routed and gated", method: http.MethodGet,
-			path: "/api/v2/secrets/secrets/administration/0",
+			path: "/api/v2/secrets/secrets/administration",
 			want: http.StatusForbidden, body: "insufficient permissions",
 		},
 		{
 			name: "administration create is routed and gated", method: http.MethodPost,
-			path: "/api/v2/secrets/secret/administration/0/probe",
+			path: "/api/v2/secrets/secret/administration/probe",
 			want: http.StatusForbidden, body: "insufficient permissions",
 		},
 		{
-			// The one administration route deliberately not built: the legacy
-			// bulk vault replacement, which no client in the workspace calls.
-			name: "bulk vault replacement is not implemented", method: http.MethodPost,
-			path: "/api/v2/secrets/secrets/administration/0",
-			want: http.StatusNotImplemented, body: "bulk replacement of the global vault is not implemented",
+			// The global vault belongs to no project, so its address has no
+			// place for one: the placeholder that was needed there is gone.
+			name: "a project in an administration address is no route", method: http.MethodGet,
+			path: "/api/v2/secrets/secrets/administration/00000000-0000-0000-0000-000000000000",
+			want: http.StatusNotFound,
+		},
+		{
+			name: "administration has no create of many secrets", method: http.MethodPost,
+			path: "/api/v2/secrets/secrets/administration",
+			want: http.StatusMethodNotAllowed,
 		},
 		{
 			// Project mode has no POST on the single-secret path.
 			name: "project mode rejects the create verb", method: http.MethodPost,
 			path: "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000001/probe",
-			want: http.StatusMethodNotAllowed, body: "method not allowed",
+			want: http.StatusMethodNotAllowed,
 		},
 	}
 

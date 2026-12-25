@@ -495,7 +495,7 @@ func TestCurrentRegenerationRouteAdmitsOneEditedQuestionItem(t *testing.T) {
 	body := strings.Replace(
 		validCurrentRegenerationBody(),
 		`"updated_items":[]`,
-		`"updated_items":[{"uuid":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"the rewritten question","item_type":"text_message"}]`,
+		`"updated_items":[{"id":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"the rewritten question","item_type":"text_message"}]`,
 		1,
 	)
 	response := httptest.NewRecorder()
@@ -554,11 +554,11 @@ func TestCurrentRegenerationRouteLeavesARetryUnedited(t *testing.T) {
 // this server cannot act on without guessing what the user meant.
 func TestCurrentRegenerationRouteRejectsMalformedEditsBeforeUseCase(t *testing.T) {
 	for name, items := range map[string]string{
-		"no item type":          `[{"uuid":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"edited"}]`,
+		"no item type":          `[{"id":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"edited"}]`,
 		"unknown item type":     `[{"content":"edited","item_type":"attachment_message"}]`,
 		"blank content":         `[{"content":"   ","item_type":"text_message"}]`,
 		"two items":             `[{"content":"a","item_type":"text_message"},{"content":"b","item_type":"text_message"}]`,
-		"item id is not a uuid": `[{"uuid":"item","content":"edited","item_type":"text_message"}]`,
+		"item id is not a uuid": `[{"id":"item","content":"edited","item_type":"text_message"}]`,
 		"not an array":          `{"content":"edited","item_type":"text_message"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -868,16 +868,12 @@ func currentOutputContinuationRequest(body string) *http.Request {
 
 func validCurrentOutputContinuationBody() string {
 	return `{
-  "project_id":"00000000-0000-0000-0000-000000000007",
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a"
 }`
 }
 
 func validCurrentContinuationBody() string {
 	return `{
-  "project_id":"00000000-0000-0000-0000-000000000007",
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "thread_id":"thread-current-1",
   "hitl_resume":true,
@@ -893,8 +889,6 @@ func validCurrentContinuationBody() string {
 
 func validCurrentAuthorizationContinuationBody() string {
 	return `{
-  "project_id":"00000000-0000-0000-0000-000000000007",
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "thread_id":"thread-current-1",
   "hitl_resume":false,
@@ -915,29 +909,26 @@ func validCurrentRegenerationBody() string {
     "attachments_info":[],
     "mcp_tokens":{}
   },
-  "project_id":"00000000-0000-0000-0000-000000000007",
   "participant_id":"00000000-0000-0000-0000-000000000021",
   "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
-  "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
-  "stream_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "regeneration_id":"9fba0a08-5049-42bb-9019-c2f3df686010",
   "updated_items":[]
 }`
 }
 
 func validCurrentStartBody() string {
-	return `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":"00000000-0000-0000-0000-000000000021","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
+	return `{"payload":{"user_input":"hello"},"participant_id":"00000000-0000-0000-0000-000000000021","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
 }
 
 func validCurrentAdhocStartBody() string {
-	return `{"payload":{"user_input":"hello from main chat"},"project_id":"00000000-0000-0000-0000-000000000007","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"mcp_tokens":{}}`
+	return `{"payload":{"user_input":"hello from main chat"},"question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"mcp_tokens":{}}`
 }
 
 func TestCurrentStaticContinuationUsesASeparateContractAndOriginalResponse(t *testing.T) {
 	useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: "static-resume", CommandID: "static-command", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Created: true}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := `{"project_id":"00000000-0000-0000-0000-000000000007","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"}`
+	body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"}`
 	request := currentContinuationRequest(body)
 	query := request.URL.Query()
 	query.Set("execution_contract", CurrentStaticContinuationContract)
@@ -953,7 +944,7 @@ func TestCurrentStaticContinuationRefusesMixedHITLAndUnboundText(t *testing.T) {
 	for _, suffix := range []string{`,"hitl_resume":true`, `,"hitl_action":"approve"`, `,"static_pause_id":""`} {
 		useCase := &currentStartUseCaseStub{}
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-		body := `{"project_id":"00000000-0000-0000-0000-000000000007","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"` + suffix + `}`
+		body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"` + suffix + `}`
 		request := currentContinuationRequest(body)
 		query := request.URL.Query()
 		query.Set("execution_contract", CurrentStaticContinuationContract)
@@ -969,7 +960,7 @@ func TestCurrentStaticContinuationRefusesMixedHITLAndUnboundText(t *testing.T) {
 func TestCurrentStaticContinuationCarriesAnExplicitParallelLeafSelection(t *testing.T) {
 	useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: "static-leaf", CommandID: "command-leaf", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Created: true}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := `{"project_id":"00000000-0000-0000-0000-000000000007","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_decisions":[{"pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","child_thread_id":"child-1","tool_call_id":"call-1","action":"continue","value":"next"}]}`
+	body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_decisions":[{"pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","child_thread_id":"child-1","tool_call_id":"call-1","action":"continue","value":"next"}]}`
 	request := currentContinuationRequest(body)
 	query := request.URL.Query()
 	query.Set("execution_contract", CurrentStaticContinuationContract)

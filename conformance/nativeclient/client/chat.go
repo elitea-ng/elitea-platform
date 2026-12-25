@@ -50,7 +50,7 @@ func NotificationPath(projectID objectids.ProjectID, notificationID string) stri
 }
 
 // ProjectsPath is the project list; the trailing 1 is a literal segment.
-const ProjectsPath = "/api/v2/projects/project/default/1"
+const ProjectsPath = "/api/v2/projects/project/default"
 
 // DevicesPath is the caller's device list.
 const DevicesPath = "/api/v2/auth/native/devices"

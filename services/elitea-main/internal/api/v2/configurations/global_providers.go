@@ -326,9 +326,7 @@ func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*htt
 // gateway will admit it, and whether each secret is SET — never what the secret
 // is. `Secrets` answers the last of those as booleans.
 type GlobalProvider struct {
-	ID objectids.ConfigurationID `json:"id"`
-	// UUID is the same GUID as ID. The contract still names both.
-	UUID  objectids.ConfigurationID `json:"uuid"`
+	ID    objectids.ConfigurationID `json:"id"`
 	Name  string                    `json:"elitea_title"`
 	Label string                    `json:"label"`
 	Type  string                    `json:"type"`
@@ -476,7 +474,6 @@ func scanGlobalProvider(scan func(...any) error) (GlobalProvider, error) {
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalProvider{}, err
 	}
-	item.UUID = item.ID
 
 	var decoded map[string]any
 	// A row whose `data` will not decode is reported as a credential with no

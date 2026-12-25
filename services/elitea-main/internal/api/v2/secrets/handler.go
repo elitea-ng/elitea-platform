@@ -221,27 +221,10 @@ func NewHandler(pool *pgxpool.Pool, opts ...Option) *Handler {
 	return h
 }
 
-// Legacy API modes (legacy/plugins/shared/tools/config.py:40-41).
-// `mode` is a real path segment that SELECTS THE HANDLER in the legacy runtime
-// (api_tools.APIBase.proxy_method looks it up in mode_handlers and
-// abort(404)s on a miss), not decoration.
-const (
-	// modeDefault is the legacy c.DEFAULT_MODE: the project-scoped vault
-	// (VaultClient.from_project(project_id)).  It is also what the legacy
-	// runtime uses when the segment is omitted entirely — proxy_method's `mode`
-	// kwarg defaults to "default", and api_tools.with_modes registers both the
-	// mode-ful and the mode-less URL for every resource.
-	modeDefault = "default"
-	// modeAdministration is the legacy c.ADMINISTRATION_MODE: a DIFFERENT
-	// handler over the GLOBAL vault (a bare VaultClient(), project_id nil
-	// → row id "admin"), with different request/response shapes.  Unit A14
-	// implements it, in admin.go — see that file's header for why it had to
-	// be a separate handler rather than a flag on this one, and where the
-	// "admin" row id is established.  (Earlier revisions of this comment
-	// said the row id was "project-None"; that is the HashiCorp engine's
-	// naming, not the database engine this deployment runs.)
-	modeAdministration = "administration"
-)
+// modeAdministration is the permission mode of the GLOBAL vault's routes: a
+// different handler over a different store (row id "admin") than the project
+// vault. See admin.go.
+const modeAdministration = "administration"
 
 // Routes returns the secrets subrouter.  It is Mount()ed at "/secrets" by
 // internal/api/router.go, which reproduces the legacy URL shape exactly:
@@ -260,47 +243,22 @@ const (
 // all four; #151 restores them and moves the new client onto this shape.
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
-	// Each route serves BOTH legacy modes: the first handler is the project
-	// vault, the second the global vault (admin.go).  They are separate
-	// handlers over separate stores with separate bodies — see withModes.
-	//
-	// GET  /secrets/{mode}/{projectID}            – list secret names
-	r.Method(http.MethodGet, "/secrets/{mode}/{projectID}", h.withModes(
-		h.projectGate(permSecretList, h.List),
-		h.adminGate(permSecretView, h.AdminList)))
-	// POST /secrets/{mode}/{projectID}            – create a new secret
-	//
-	// The administration form of this ONE route is not implemented.  The legacy
-	// `AdminAPI.post` takes `{"secrets": {…}}` and REPLACES the entire global
-	// vault in a single call; no client in this workspace calls it (admin_ui
-	// creates through /secret/…/{name}, and elitea-sdk and qa/ never touch
-	// administration mode), so it is a bulk-destructive operation with no
-	// caller and no test that could discriminate a correct implementation
-	// from a wrong one.  501 says so instead of guessing.
-	r.Method(http.MethodPost, "/secrets/{mode}/{projectID}", h.withModes(
-		h.projectGate(permSecretCreate, h.Create), http.HandlerFunc(notImplementedBulkReplace)))
-	// GET  /secret/{mode}/{projectID}/{name}      – get a single secret (with value)
-	r.Method(http.MethodGet, "/secret/{mode}/{projectID}/{name}", h.withModes(
-		h.projectGate(permSecretUnsecret, h.Get),
-		h.adminGate(permSecretView, h.AdminGet)))
-	// POST /secret/{mode}/{projectID}/{name}      – administration-mode create
-	//
-	// Project mode has no POST on this path (the legacy ProjectAPI defines only
-	// get/put/delete here), so it 405s rather than pretending.
-	r.Method(http.MethodPost, "/secret/{mode}/{projectID}/{name}", h.withModes(methodNotAllowed,
-		h.adminGate(permSecretCreate, h.AdminCreate)))
-	// PUT  /secret/{mode}/{projectID}/{name}      – rename / update a secret
-	r.Method(http.MethodPut, "/secret/{mode}/{projectID}/{name}", h.withModes(
-		h.projectGate(permSecretEdit, h.Update),
-		h.adminGate(permSecretEdit, h.AdminUpdate)))
-	// DELETE /secret/{mode}/{projectID}/{name}    – delete a secret
-	r.Method(http.MethodDelete, "/secret/{mode}/{projectID}/{name}", h.withModes(
-		h.projectGate(permSecretDelete, h.Delete),
-		h.adminGate(permSecretDelete, h.AdminDelete)))
-	// POST /hide/{mode}/{projectID}/{name}        – move secret to hidden_secrets
-	r.Method(http.MethodPost, "/hide/{mode}/{projectID}/{name}", h.withModes(
-		h.projectGate(permSecretHide, h.Hide),
-		h.adminGate(permSecretEdit, h.AdminHide)))
+	// The project vault: `default` and the project in the path. An address with
+	// another word in the place of `default` is no route (404).
+	r.Get("/secrets/default/{projectID}", h.projectGate(permSecretList, h.List))
+	r.Post("/secrets/default/{projectID}", h.projectGate(permSecretCreate, h.Create))
+	r.Get("/secret/default/{projectID}/{name}", h.projectGate(permSecretUnsecret, h.Get))
+	r.Put("/secret/default/{projectID}/{name}", h.projectGate(permSecretEdit, h.Update))
+	r.Delete("/secret/default/{projectID}/{name}", h.projectGate(permSecretDelete, h.Delete))
+	r.Post("/hide/default/{projectID}/{name}", h.projectGate(permSecretHide, h.Hide))
+
+	// The global vault (admin.go): one per platform, so its routes name no
+	// project. It has no hidden section and no create of many secrets at once.
+	r.With(h.adminGate(permSecretView)).Get("/secrets/administration", h.AdminList)
+	r.With(h.adminGate(permSecretView)).Get("/secret/administration/{name}", h.AdminGet)
+	r.With(h.adminGate(permSecretCreate)).Post("/secret/administration/{name}", h.AdminCreate)
+	r.With(h.adminGate(permSecretEdit)).Put("/secret/administration/{name}", h.AdminUpdate)
+	r.With(h.adminGate(permSecretDelete)).Delete("/secret/administration/{name}", h.AdminDelete)
 
 	// The mode-LESS form of the show route, which the legacy runtime also
 	// serves (with_modes registers `<project_id>/<secret>` alongside
@@ -349,15 +307,8 @@ const (
 // projectGate wraps a project-mode handler in the central permission check,
 // resolved against the `{projectID}` in the path in `default` mode.
 //
-// It is applied here rather than in `router.go` because the mode that selects
-// this handler is a PATH SEGMENT resolved at request time: one chi route serves
-// both legacy modes, so route-level middleware could not gate one and not the
-// other.
-//
-// It is passed as the `project` branch of withModes rather than wrapped around
-// it, so each mode keeps its OWN gate: `administration` resolves centrally via
-// adminGate (it ignores the {projectID} entirely), and an unknown mode stays a
-// 404 rather than becoming a 403 that says nothing about why.
+// It is applied here rather than in `router.go`, because this package is
+// mounted as a sub-router and chi carries no per-route gate across a mount.
 //
 // Fail-closed by construction — RequireResolvedPermissionsForProject answers
 // 403 when the resolver is nil, so a Handler built without one (the
@@ -374,73 +325,6 @@ func (h *Handler) projectGate(permission string, next http.HandlerFunc) http.Han
 		permission,
 	)(next)
 	return gated.ServeHTTP
-}
-
-// withModes reproduces the legacy mode dispatch for the routes that carry a
-// {mode} segment.  Anything other than the two modes the legacy runtime defines
-// is a 404, exactly as APIBase.proxy_method's `abort(404)` on an unknown mode —
-// which is what makes the third convention the new client had invented
-// (`prompt_lib`, #151) a hard error rather than a silently-accepted alias.
-//
-// The two branches are genuinely different handlers, not one handler with a
-// flag.  `project` is keyed by dbKey(projectID); `administration` addresses the
-// GLOBAL vault (row id "admin") with its own request and response bodies, and
-// IGNORES the {projectID} segment entirely — which is why admin_ui sends the
-// placeholder `0` there.  Routing `administration` into the project handler
-// would read and WRITE project 0's vault: the wrong store, silently.  That is
-// what the 501 this replaced was protecting against; unit A14 implements the
-// real second handler in admin.go instead.
-//
-// The answer is a modeDispatch, which tells the maintenance gate (ADR-0059
-// R0.4b) that a request in the administration mode reaches an
-// administration-mode route gate, when it does: a holder of a narrow
-// administration permission then keeps the route during a window.
-func (h *Handler) withModes(project http.HandlerFunc, administration http.Handler) http.Handler {
-	return modeDispatch{
-		project:             project,
-		administration:      administration,
-		administrationGated: apimw.IsAdministrationGated(administration),
-	}
-}
-
-// modeDispatch is the handler withModes answers.
-type modeDispatch struct {
-	project, administration http.Handler
-	administrationGated     bool
-}
-
-func (d modeDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch chi.URLParam(r, "mode") {
-	case modeDefault:
-		d.project.ServeHTTP(w, r)
-	case modeAdministration:
-		d.administration.ServeHTTP(w, r)
-	default:
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown mode"})
-	}
-}
-
-// AdministrationGated implements apimw.ModeGatedEndpoint: the administration
-// mode is behind an administration-mode route gate on every route but the
-// bulk replacement, which answers 501 to everyone.
-func (d modeDispatch) AdministrationGated(mode string) bool {
-	return mode == modeAdministration && d.administrationGated
-}
-
-// notImplementedBulkReplace is the administration branch of
-// `POST /secrets/{mode}/{projectID}` — see the route comment for why it is not
-// built.
-func notImplementedBulkReplace(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotImplemented, map[string]string{
-		"error": "bulk replacement of the global vault is not implemented; " +
-			"create secrets one at a time through POST /secret/administration/{projectID}/{name}",
-	})
-}
-
-// methodNotAllowed is the project branch of routes the legacy runtime defines
-// for the administration mode only.
-func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed for this mode"})
 }
 
 // ─── response models ─────────────────────────────────────────────────────────

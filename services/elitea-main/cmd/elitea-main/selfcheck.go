@@ -145,8 +145,8 @@ func constPath(p string) func(selfCheckTarget) string {
 
 // projectListPath is the route that lists the projects a caller can reach
 // (listProjects in v2.yaml).
-func projectListPath(t selfCheckTarget) string {
-	return "/api/v2/projects/project/default/" + t.PublicProjectID.String()
+func projectListPath(selfCheckTarget) string {
+	return "/api/v2/projects/project/default"
 }
 
 // runSelfCheck makes the test identity, calls the list and removes the identity.

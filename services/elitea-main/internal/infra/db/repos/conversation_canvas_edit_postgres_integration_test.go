@@ -57,9 +57,9 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID ob
 	if err != nil {
 		t.Fatalf("CreateCanvas: %v", err)
 	}
-	canvasUUID, _ = canvas["uuid"].(string)
+	canvasUUID, _ = canvas["id"].(string)
 	if canvasUUID == "" {
-		t.Fatalf("CreateCanvas answered no uuid: %v", canvas)
+		t.Fatalf("CreateCanvas answered no id: %v", canvas)
 	}
 	if err := pool.QueryRow(ctx,
 		`SELECT conversation_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&conversationID); err != nil {

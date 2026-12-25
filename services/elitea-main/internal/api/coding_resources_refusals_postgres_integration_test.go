@@ -44,7 +44,7 @@ func TestTheTokensOfTheOtherResourcesOpenNoRoute(t *testing.T) {
 			{http.MethodGet, "/api/v2/social/author"},
 			{http.MethodGet, "/api/v2/auth/native/devices"},
 			{http.MethodGet, "/api/v2/admin/console"},
-			{http.MethodGet, "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000007"},
+			{http.MethodGet, "/api/v2/projects/project/default"},
 			{http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007"},
 			{http.MethodGet, "/api/v2/billing/summary"},
 		} {

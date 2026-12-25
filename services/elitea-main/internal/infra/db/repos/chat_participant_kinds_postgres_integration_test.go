@@ -89,9 +89,9 @@ SELECT id FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id); err != 
 	}
 	for _, message := range list.Items {
 		if message.Visibility != "all" || message.AddressedTo == nil || message.AuthorKind == nil {
-			t.Fatalf("message %s: %+v", message.UUID, message)
+			t.Fatalf("message %s: %+v", message.ID, message)
 		}
-		expectation, ok := want[message.UUID]
+		expectation, ok := want[message.ID]
 		if !ok {
 			// The toolkit-authored message speaks as an agent; nothing
 			// started it that the trigger can name.
@@ -103,7 +103,7 @@ SELECT id FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id); err != 
 		if *message.AuthorKind != expectation.kind || message.Cause == nil || *message.Cause != expectation.cause ||
 			!slices.Equal(message.AddressedTo, expectation.addressedTo) {
 			t.Fatalf("message %s: kind %v cause %v addressed %v, want %+v",
-				message.UUID, *message.AuthorKind, message.Cause, message.AddressedTo, expectation)
+				message.ID, *message.AuthorKind, message.Cause, message.AddressedTo, expectation)
 		}
 	}
 

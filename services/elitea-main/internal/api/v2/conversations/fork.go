@@ -379,10 +379,8 @@ func forkedFrom(meta map[string]any) map[string]any {
 		return nil
 	}
 	out := map[string]any{"conversation_id": conversationID}
-	out["conversation_uuid"] = conversationID.String()
 	if messageID, ok := guidFrom[objectids.MessageID](value["message_id"]); ok {
 		out["message_id"] = messageID
-		out["message_uuid"] = messageID.String()
 	}
 	forkMarkerOptions(value, out)
 	return out

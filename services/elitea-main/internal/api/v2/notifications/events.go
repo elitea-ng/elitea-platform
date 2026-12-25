@@ -294,7 +294,6 @@ func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 
 type currentNotificationPayload struct {
 	ID        objectids.NotificationID `json:"id"`
-	UUID      objectids.NotificationID `json:"uuid"`
 	IsSeen    bool                     `json:"is_seen"`
 	ProjectID *objectids.ProjectID     `json:"project_id"`
 	Scope     string                   `json:"scope"`
@@ -335,7 +334,6 @@ func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificatio
 	}
 	data, err := json.Marshal(currentNotificationPayload{
 		ID:        event.ID,
-		UUID:      event.ID,
 		IsSeen:    event.IsSeen,
 		ProjectID: wireProjectID(event.ProjectID),
 		Scope:     notificationScope(event.ProjectID),

@@ -120,14 +120,14 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 		{
 			name:   "admin sees public and private with exact DTO",
 			userID: "00000000-0000-0000-0000-000000000007",
-			query:  "?check_public_role=true",
+			query:  "?check_public_role=true&public_project_id=" + projectGUID(1),
 			// The list sorts by name, then id: a project has no time column (ADR-0068).
 			want: `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
 		},
 		{
 			name:   "non-admin public membership is hidden",
 			userID: "00000000-0000-0000-0000-000000000008",
-			query:  "?check_public_role=true",
+			query:  "?check_public_role=true&public_project_id=" + projectGUID(1),
 			want:   `[]`,
 		},
 		{
@@ -146,7 +146,7 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/"+projectGUID(1)+test.query, nil)
+			request := httptest.NewRequest(http.MethodGet, "/projects/project/default"+test.query, nil)
 			request = withUser(request, auth.User{ID: test.userID, UserID: test.userID, AuthType: "user"})
 			recorder := httptest.NewRecorder()
 

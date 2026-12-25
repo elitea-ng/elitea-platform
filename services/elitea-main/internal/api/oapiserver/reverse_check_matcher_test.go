@@ -5,7 +5,7 @@ package oapiserver_test
 // THE DEFECT. MissingFromSpec resolves a manifest entry that carries no
 // operationId by comparing its method+path with the document. It compared
 // against SpecOperation.CandidatePaths(), which is `servers[0].url` + the
-// document path — "/api/v2/secrets/secrets/{mode}/{projectID}". No entry of
+// document path — "/api/v2/secrets/secrets/default/{projectID}". No entry of
 // apps/elitea-web/src/shared/api/endpoints.manifest.json carries that base, so
 // the first segment compared "api" with the plugin name and EVERY comparison
 // failed.
@@ -34,13 +34,13 @@ func TestMissingFromSpecIgnoresTheServerBase(t *testing.T) {
 	ops := []oapiserver.SpecOperation{{
 		OperationID: "listSecrets",
 		Method:      "GET",
-		Path:        "/secrets/secrets/{mode}/{projectID}",
+		Path:        "/secrets/secrets/default/{projectID}",
 		BasePaths:   []string{"/api/v2"},
 	}}
 	endpoints := []oapiserver.ManifestEndpoint{{
 		ID:     "secrets.list",
 		Method: "GET",
-		Path:   "/secrets/secrets/{mode}/{projectID}",
+		Path:   "/secrets/secrets/default/{projectID}",
 	}}
 
 	if missing := oapiserver.MissingFromSpec(ops, endpoints); len(missing) != 0 {
@@ -83,12 +83,12 @@ func TestMissingFromSpecStillDiscriminatesMethodAndShape(t *testing.T) {
 	ops := []oapiserver.SpecOperation{{
 		OperationID: "listSecrets",
 		Method:      "GET",
-		Path:        "/secrets/secrets/{mode}/{projectID}",
+		Path:        "/secrets/secrets/default/{projectID}",
 		BasePaths:   []string{"/api/v2"},
 	}}
 	endpoints := []oapiserver.ManifestEndpoint{
-		{ID: "secrets.create", Method: "POST", Path: "/secrets/secrets/{mode}/{projectID}"},
-		{ID: "secrets.show", Method: "GET", Path: "/secrets/secrets/{mode}/{projectID}/{name}"},
+		{ID: "secrets.create", Method: "POST", Path: "/secrets/secrets/default/{projectID}"},
+		{ID: "secrets.show", Method: "GET", Path: "/secrets/secrets/default/{projectID}/{name}"},
 	}
 
 	if missing := oapiserver.MissingFromSpec(ops, endpoints); len(missing) != 2 {
@@ -107,7 +107,7 @@ func TestMissingFromSpecLeavesTheLLMDataPlaneOut(t *testing.T) {
 	endpoints := []oapiserver.ManifestEndpoint{
 		{ID: "voice.synthesizeSpeech", Method: "POST", Path: "/llm/v1/audio/speech", OriginRoot: true},
 		{ID: "voice.unflagged", Method: "POST", Path: "/llm/v1/audio/transcriptions"},
-		{ID: "secrets.flagged", Method: "GET", Path: "/secrets/secrets/{mode}/{projectID}", OriginRoot: true},
+		{ID: "secrets.flagged", Method: "GET", Path: "/secrets/secrets/default/{projectID}", OriginRoot: true},
 	}
 
 	missing := oapiserver.MissingFromSpec(nil, endpoints)

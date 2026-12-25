@@ -160,8 +160,8 @@ func TestEvalDimensionCreatedThroughTheRouteIsReadBackThroughTheRoute(t *testing
 	if stored.DefaultTargetOperator != ">=" {
 		t.Errorf("default_target_operator: got %q", stored.DefaultTargetOperator)
 	}
-	if stored.ID == "" || stored.UUID == "" {
-		t.Errorf("the stored row must carry an id and a uuid, got id=%q uuid=%q", stored.ID, stored.UUID)
+	if stored.ID == "" {
+		t.Error("the stored row must carry an id")
 	}
 	if stored.CreatedAt == "" || stored.UpdatedAt == "" {
 		t.Errorf("timestamps must be returned, got created=%q updated=%q", stored.CreatedAt, stored.UpdatedAt)

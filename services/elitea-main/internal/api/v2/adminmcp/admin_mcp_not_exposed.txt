@@ -69,7 +69,7 @@ DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget | wr
 DELETE /api/v2/elitea_core/register_descriptor/{projectID} | write_console | Removes a service descriptor registration of a project's provider hub; no plan tool registers descriptors
 DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | write_console | Removes one member's authored budget row inside a project; plan_set_budget changes a member limit but never deletes the row, which stays in the console
 DELETE /api/v2/projects/project/{mode}/{projectID} | write_console | Deletes a project with everything in it: critical with token: never, so it is only done in the console
-DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Deletes a stored secret by name; secrets are changed through the secret slot page, never through a tool, and a delete would also hide the value from review
+DELETE /api/v2/secrets/secret/administration/{name} | secrets | Deletes a stored secret by name; secrets are changed through the secret slot page, never through a tool, and a delete would also hide the value from review
 GET /api/v2/admin/access/legacy_permissions | read_pending | Lists the custom roles that still hold a legacy permission, a feed for the role repair screen; it is in the contract but belongs to the repair action, which no tool offers, so it has no view in the first catalogue
 GET /api/v2/admin/access/sealed_credentials | sealed_credentials | Lists the sealed break-glass credentials (metadata only); the entry is token: never and elevation: deny, and no tool touches sealed credentials in any phase
 GET /api/v2/admin/access/tokens | token_scopes | Lists the personal access tokens that carry administration access, with their scopes; tokens and their scopes are never read or set through a tool
@@ -166,8 +166,8 @@ GET /api/v2/elitea_core/project_user_activity/{mode} | no_contract_operation | T
 GET /api/v2/elitea_core/user_activity_summary/administration | read_pending | Counts one person's model calls per day across projects, a per-person read with no view in the first catalogue
 GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | no_contract_operation | One person's budget inside a project
 GET /api/v2/elitea_core/user_budgets/administration/{projectID} | no_contract_operation | The per-person budgets of a project
-GET /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Reads one secret, including its plaintext value; no tool reads a secret value, ever
-GET /api/v2/secrets/secrets/{mode}/{projectID} | secrets | Lists the secret names of a project; the names are the index of what a project holds, and secrets are handled through the secret slot page only
+GET /api/v2/secrets/secret/administration/{name} | secrets | Reads one secret, including its plaintext value; no tool reads a secret value, ever
+GET /api/v2/secrets/secrets/administration | secrets | Lists the secret names of the platform; the names are the index of what the platform holds, and secrets are handled through the secret slot page only
 GET /api/v2/tracing/status/administration | read_pending | Reads the tracing ingest status and its configuration; a platform-area read with no view yet
 POST /api/v2/admin/access/legacy_permissions/{role}/replace | role_matrix | Replaces the legacy permissions of one custom role with narrow ones: an edit of a role, critical, console_only and refused under elevation
 POST /api/v2/admin/agent_identities | write_console | Proposes an agent identity binding, which names what an agent may act as; bindings have no plan tool in the first set
@@ -258,8 +258,7 @@ POST /api/v2/elitea_core/register_descriptor/{projectID} | write_console | Regis
 POST /api/v2/elitea_core/register_descriptor/{projectID}/activate | write_console | Activates a registered descriptor, which makes its endpoints callable
 POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate | write_console | Deactivates a registered descriptor; no plan tool manages descriptors
 POST /api/v2/projects/project/{mode} | plan_pending | Creates a project; the first step of plan_onboard_team, not built yet
-POST /api/v2/secrets/hide/{mode}/{projectID}/{name} | secrets | Moves a secret into the hidden secrets of a project; secrets are handled through the secret slot page only
-POST /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Creates one secret value in administration mode; a secret is never typed into a tool call
+POST /api/v2/secrets/secret/administration/{name} | secrets | Creates one secret value in administration mode; a secret is never typed into a tool call
 PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Attaches a toolkit to an agent identity binding, which widens what the agent identity may call; bindings have no plan tool
 PUT /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Changes an export sink, including where the audit trail is sent; refused under elevation and done in the console
 PUT /api/v2/admin/branding/administration | plan_pending | Writes the brand pack's database layer; the main step of plan_branding_and_email, not built yet
@@ -301,4 +300,4 @@ PUT /api/v2/admin/users/{mode}/{projectID} | plan_pending | Changes a project me
 PUT /api/v2/admin/web-providers/{provider} | write_console | Sets a web search provider and its key; critical with token: never in the action table, so a client cannot apply it
 PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | secrets | Changes a project configuration entry (a credential set) in a mode; credential values are entered on the secret slot page only
 PUT /api/v2/configurations/configuration/{projectID}/{configID} | secrets | Changes a project configuration entry on the short route; credential values are entered on the secret slot page only
-PUT /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Renames or re-values a secret; a secret value is never carried by a tool call
+PUT /api/v2/secrets/secret/administration/{name} | secrets | Renames or re-values a secret; a secret value is never carried by a tool call

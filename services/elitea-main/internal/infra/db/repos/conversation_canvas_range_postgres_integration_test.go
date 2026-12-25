@@ -152,7 +152,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	if err != nil {
 		t.Fatalf("a canvas at the cap was refused: %v", err)
 	}
-	canvasUUID, _ := created["uuid"].(string)
+	canvasUUID, _ := created["id"].(string)
 	err = repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{
 		"name": "renamed", "canvas_content": seeded,
 	})

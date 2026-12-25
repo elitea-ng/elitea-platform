@@ -190,7 +190,7 @@ func probes() []probe {
 		{"llm audio", http.MethodPost, "/llm/v1/audio/speech", projectHeader(), `{"model":"m","input":"x"}`},
 		{"llm metered", http.MethodPost, "/llm/v1/metered/admit", projectHeader(), `{}`},
 		{"admin MCP", http.MethodPost, "/mcp/admin", nil, adminMCPInitialize},
-		{"api project", http.MethodGet, "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000007", nil, ""},
+		{"api project", http.MethodGet, "/api/v2/projects/project/default", nil, ""},
 		{"api social", http.MethodGet, "/api/v2/social/author", nil, ""},
 		{"api devices", http.MethodGet, "/api/v2/auth/native/devices", nil, ""},
 		{"api billing", http.MethodGet, "/api/v2/billing/summary", nil, ""},

@@ -1207,7 +1207,7 @@ func TestUpdateCanvas_Success(t *testing.T) {
 	repo := &mockRepo{
 		updateCanvasFn: func(_ context.Context, _, _ string, _ map[string]any) error { return nil },
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID, "canvas_content": "print(2)"}, nil
+			return map[string]any{"id": canvasID, "canvas_content": "print(2)"}, nil
 		},
 	}
 	h := conversations.NewHandler(repo)
@@ -1273,7 +1273,7 @@ func TestCanvasWritesUseTheParticipantRuleAndReadsTheReadRule(t *testing.T) {
 			return nil
 		},
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID}, nil
+			return map[string]any{"id": canvasID}, nil
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
@@ -1311,7 +1311,7 @@ func TestUpdateCanvasRefusesOversizedContentWithASafeMessage(t *testing.T) {
 			return nil
 		},
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID}, nil
+			return map[string]any{"id": canvasID}, nil
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))

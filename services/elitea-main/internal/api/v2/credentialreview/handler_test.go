@@ -64,6 +64,7 @@ func TestInvalidRequestsAreRefusedBeforeTheStore(t *testing.T) {
 		{"window over 365", h.AdminTrimming, httptest.NewRequest(http.MethodGet, "/?window_days=400", nil)},
 		{"application without project", h.AdminTrimming, httptest.NewRequest(http.MethodGet, "/?application_id=3", nil)},
 		{"admin remove without project", h.AdminRemove, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"kind":"tool","key":"1/2/x"}`))},
+		{"project remove with a project in the body", h.ProjectRemove, project(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"kind":"tool","key":"1/2/x","project_id":"00000000-0000-0000-0000-000000000004"}`)), "00000000-0000-0000-0000-000000000004")},
 		{"project remove of a platform entry", h.ProjectRemove, project(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"kind":"egress_host","key":"platform:a.example"}`)), "4")},
 	}
 	for _, tc := range cases {

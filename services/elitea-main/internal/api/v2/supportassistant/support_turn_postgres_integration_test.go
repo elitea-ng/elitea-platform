@@ -531,10 +531,10 @@ func (h *supportHarness) createConversation(t *testing.T, userID objectids.UserI
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode the created conversation: %v", err)
 	}
-	if created.UUID == "" || created.ID.IsZero() {
+	if created.ID.IsZero() {
 		t.Fatalf("the created conversation has no identity: %+v", created)
 	}
-	return created.UUID
+	return created.ID.String()
 }
 
 // uploadAttachment drives one multipart upload through UploadAttachment (the
@@ -980,7 +980,7 @@ func TestSupportHistoryIsScopedToItsAuthor(t *testing.T) {
 	if err := json.Unmarshal(listing.Body.Bytes(), &page); err != nil {
 		t.Fatalf("decode the listing: %v", err)
 	}
-	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].UUID != mine {
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID.String() != mine {
 		t.Fatalf("the listing is not scoped to its author: %+v", page)
 	}
 	if page.HasMore {
@@ -1011,8 +1011,8 @@ func TestConversationDetailsCarryTheTranscriptAndParticipants(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &details); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if details.UUID != conversationUUID {
-		t.Fatalf("uuid = %q, want %q", details.UUID, conversationUUID)
+	if details.ID.String() != conversationUUID {
+		t.Fatalf("id = %q, want %q", details.ID, conversationUUID)
 	}
 	if details.MessageGroups == nil {
 		t.Fatal("message_groups is null; the widget iterates it")

@@ -463,10 +463,9 @@ allowed allowed allowed refused refused refused allowed    allowed    allowed  w
 allowed allowed allowed allowed refused refused allowed    allowed    allowed  read    GET /api/v2/elitea_core/user_budgets/administration/{projectID} -
 allowed allowed refused allowed refused refused allowed    allowed    allowed  write   POST /api/v2/projects/project/{mode} -
 allowed allowed refused allowed refused refused allowed    allowed    refused  write   DELETE /api/v2/projects/project/{mode}/{projectID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/hide/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secrets/{mode}/{projectID} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secrets/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/tracing/status/administration -

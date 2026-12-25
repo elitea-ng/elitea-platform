@@ -167,15 +167,12 @@ func (h *Handler) readConfigurationForRevalidation(
 		}
 		return Configuration{}, false, err
 	}
-	c.UUID = c.ID
 	if err := json.Unmarshal(data, &c.Data); err != nil {
 		return Configuration{}, false, err
 	}
-	c.UUID = c.ID
 	if err := json.Unmarshal(meta, &c.Meta); err != nil {
 		return Configuration{}, false, err
 	}
-	c.UUID = c.ID
 	if createdAt != nil {
 		c.CreatedAt = createdAt.Format(time.RFC3339)
 	}

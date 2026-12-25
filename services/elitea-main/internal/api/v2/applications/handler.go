@@ -1016,18 +1016,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	// Validate version IDs if provided
 	if versionData != nil {
-		vAppID := anyStr(versionData, "application_id")
+		// The application is the one in the path; the version is named here.
 		versionID := anyStr(versionData, "id")
-
-		// application_id is required and must match
-		if _, hasAppID := versionData["application_id"]; !hasAppID {
-			apierr.Write(w, apierr.BadRequest("application_id is required in version"))
-			return
-		}
-		if vAppID != applicationID {
-			apierr.Write(w, apierr.BadRequest("application_id mismatch in version"))
-			return
-		}
 
 		// version id is required
 		if _, hasID := versionData["id"]; !hasID {
@@ -2190,19 +2180,8 @@ func (h *Handler) SetDefaultVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	applicationID := chi.URLParam(r, "applicationID")
 
-	// UI sends PATCH with body {"version_id": 123}; fall back to URL path param for backward compat.
+	// The path names the version. The route takes no body.
 	versionID := chi.URLParam(r, "versionID")
-	var body struct {
-		VersionID string `json:"version_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err == nil && body.VersionID != "" {
-		versionID = body.VersionID
-	}
-
-	if versionID == "" {
-		apierr.Write(w, apierr.BadRequest("version_id is required"))
-		return
-	}
 	if refuseMalformedIDs(w, applicationID, versionID) {
 		return
 	}

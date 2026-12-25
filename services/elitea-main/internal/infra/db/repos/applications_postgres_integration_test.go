@@ -196,10 +196,10 @@ func TestApplicationsRepoPostgres_CreateReturnsTheSerialIDAndTheUUIDSeparately(t
 	if app.ID != rowID {
 		t.Errorf("app.ID = %q, want the row id %s", app.ID, rowID)
 	}
-	if app.UUID != uuid {
-		t.Errorf("app.UUID = %q, want the row id %q", app.UUID, uuid)
+	if app.ID != uuid {
+		t.Errorf("app.ID = %q, want the row id %q", app.ID, uuid)
 	}
-	if app.UUID == "" {
+	if app.ID == "" {
 		t.Error("app.UUID is empty: the RETURNING uuid is being discarded again")
 	}
 	// The generated uuid must never land in ProjectID, which is what the
@@ -213,7 +213,7 @@ func TestApplicationsRepoPostgres_CreateReturnsTheSerialIDAndTheUUIDSeparately(t
 	if err != nil {
 		t.Fatalf("get by returned id: %v", err)
 	}
-	if fetched.Name != "identifiers" || fetched.UUID != uuid {
+	if fetched.Name != "identifiers" || fetched.ID != uuid {
 		t.Errorf("fetched = %+v, want name=identifiers uuid=%s", fetched, uuid)
 	}
 }
@@ -561,8 +561,8 @@ func TestApplicationsRepoPostgres_UpdateWritesOnlySuppliedFields(t *testing.T) {
 	if updated.Name != "after" || updated.Description != "keep me" || updated.Icon != "icon-a" {
 		t.Errorf("update clobbered unsupplied fields: %+v", updated)
 	}
-	if updated.UUID != app.UUID {
-		t.Errorf("update returned uuid %q, want the row's %q", updated.UUID, app.UUID)
+	if updated.ID != app.ID {
+		t.Errorf("update returned id %q, want the row's %q", updated.ID, app.ID)
 	}
 	if updated.OwnerID != testProjectID {
 		t.Errorf("update returned owner_id %q, want %q", updated.OwnerID, testProjectID)

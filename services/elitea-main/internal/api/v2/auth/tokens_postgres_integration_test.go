@@ -48,7 +48,7 @@ VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false), ('
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.UserID != objectids.UserIDFromTestNumber(7) || !created.ID.Valid() || created.UUID == nil || !validTokenUUID(*created.UUID) || created.Name == nil || *created.Name != "ci-token" {
+	if created.UserID != objectids.UserIDFromTestNumber(7) || !created.ID.Valid() || created.UUID == nil || !validTokenUUID(created.ID.String()) || created.Name == nil || *created.Name != "ci-token" {
 		t.Fatalf("created = %+v", created)
 	}
 	if created.ProjectID != nil {
@@ -593,7 +593,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	}
 
 	// A refused change writes nothing and appends nothing.
-	target := "/token/" + *created.UUID + "/admin_scopes"
+	target := "/token/" + created.ID.String() + "/admin_scopes"
 	if status, _ := do(freshSession, http.MethodPut, target,
 		`{"admin_access":"scoped","admin_scopes":["identity.sso.trust.manage"]}`); status != http.StatusForbidden {
 		t.Fatalf("a token: never scope: status %d, want 403", status)
@@ -635,7 +635,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	}
 
 	// The list and the read state the access.
-	status, listed := do(freshSession, http.MethodGet, "/token/"+*created.UUID, "")
+	status, listed := do(freshSession, http.MethodGet, "/token/"+created.ID.String(), "")
 	if status != http.StatusOK || listed.AdminAccess != "none" || listed.AdminScopes == nil {
 		t.Fatalf("read: status %d %+v", status, listed)
 	}

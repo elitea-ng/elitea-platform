@@ -35,7 +35,6 @@ func NewEvalDatasetsRepo(pool *pgxpool.Pool) *EvalDatasetsRepo {
 // the table at ten rows per dataset.
 const datasetColumns = `
 	d.id::text,
-	d.id::text,
 	d.name,
 	COALESCE(d.description, ''),
 	d.application_id,
@@ -50,7 +49,6 @@ func scanDataset(row pgx.Row) (evaluation.Dataset, error) {
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&dataset.ID,
-		&dataset.UUID,
 		&dataset.Name,
 		&dataset.Description,
 		&dataset.ApplicationID,

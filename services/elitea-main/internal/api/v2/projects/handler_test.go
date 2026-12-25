@@ -53,7 +53,7 @@ func TestGetProjectRequiresAuthenticatedOwningUser(t *testing.T) {
 		"token without owning user": {ID: objectids.TokenIDFromTestNumber(17).String(), TokenID: objectids.TokenIDFromTestNumber(17).String(), AuthType: "token"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil)
+			request := httptest.NewRequest(http.MethodGet, "/projects/project/default", nil)
 			if user != nil {
 				request = withUser(request, *user)
 			}
@@ -71,7 +71,7 @@ func TestGetProjectRequiresAuthenticatedOwningUser(t *testing.T) {
 func TestGetProjectReportsMissingRepositoryAsUnavailable(t *testing.T) {
 	router := setupProjectRouter(nil)
 	request := withUser(
-		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/projects/project/default", nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
@@ -130,7 +130,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	})
 	router := setupProjectRouter(store)
 	request := withUser(
-		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=true", nil),
+		httptest.NewRequest(http.MethodGet, "/projects/project/default?public_project_id=00000000-0000-0000-0000-000000000001&check_public_role=true", nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"},
 	)
 	recorder := httptest.NewRecorder()
@@ -166,7 +166,7 @@ func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	})
 	router := setupProjectRouter(store)
 	request := withUser(
-		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001?check_public_role=false&search=Private&offset=2&limit=5", nil),
+		httptest.NewRequest(http.MethodGet, "/projects/project/default?public_project_id=00000000-0000-0000-0000-000000000001&check_public_role=false&search=Private&offset=2&limit=5", nil),
 		auth.User{ID: objectids.TokenIDFromTestNumber(19).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(19).String(), AuthType: "token"},
 	)
 	recorder := httptest.NewRecorder()
@@ -184,7 +184,7 @@ func TestGetProjectDoesNotFabricateFallbackOnQueryFailure(t *testing.T) {
 	})
 	router := setupProjectRouter(store)
 	request := withUser(
-		httptest.NewRequest(http.MethodGet, "/projects/project/default/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/projects/project/default", nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
@@ -207,8 +207,8 @@ func TestGetProjectRejectsUnusableNumericParametersBeforeQuery(t *testing.T) {
 	router := setupProjectRouter(store)
 
 	for _, path := range []string{
-		"/projects/project/default/00000000-0000-0000-0000-000000000001?limit=not-a-number",
-		"/projects/project/default/00000000-0000-0000-0000-000000000001?offset=2147483648",
+		"/projects/project/default?public_project_id=00000000-0000-0000-0000-000000000001&limit=not-a-number",
+		"/projects/project/default?public_project_id=00000000-0000-0000-0000-000000000001&offset=2147483648",
 	} {
 		t.Run(path, func(t *testing.T) {
 			request := withUser(httptest.NewRequest(http.MethodGet, path, nil), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
@@ -237,7 +237,7 @@ func TestGetProjectTreatsANonGUIDPublicProjectLikeAnUnknownOne(t *testing.T) {
 		"not-a-project", "1", "00000000-0000-0000-0000-000000000000", "0A000000-0000-4000-8000-000000000001",
 		objectids.ProjectIDFromTestNumber(404).String(),
 	} {
-		request := withUser(httptest.NewRequest(http.MethodGet, "/projects/project/default/"+value, nil),
+		request := withUser(httptest.NewRequest(http.MethodGet, "/projects/project/default?public_project_id="+value, nil),
 			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)

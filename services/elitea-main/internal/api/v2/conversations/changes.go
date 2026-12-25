@@ -19,9 +19,8 @@ import (
 
 // conversationSelectSQL is the projection of one conversation-list row,
 // shared by the legacy page and the delta so a delta row is byte-identical to
-// the legacy row. withSync appends c.sync_at (the cursor position) and
-// c.id::text (the uuid member and the id of a tombstone), never wire
-// fields of the row. The caller appends WHERE / ORDER BY / LIMIT.
+// the legacy row. withSync appends c.sync_at (the cursor position), never a wire
+// field of the row. The caller appends WHERE / ORDER BY / LIMIT.
 //
 // `is_pinned` (client contract 1.4) is whether the project holds a
 // conversation pin for the row (centry.social_pins, one shared pin per
@@ -63,7 +62,7 @@ func conversationSelectSQL(s, projectID string, withSync bool) string {
 			(SELECT COUNT(*) FROM %[1]s.chat_message_group mg WHERE mg.conversation_id = c.id),
 			EXISTS (SELECT 1 FROM centry.social_pins sp
 			        WHERE sp.entity = 'conversation' AND sp.project_id = '%[3]s'::uuid AND sp.entity_id = c.id),
-			arch.archived_by, arch.archived_at, c.id::text, COALESCE(c.source, '')%[2]s
+			arch.archived_by, arch.archived_at, COALESCE(c.source, '')%[2]s
 		FROM %[1]s.chat_conversations c
 		LEFT JOIN %[1]s.chat_conversation_archives arch ON arch.conversation_id = c.id`, s, sync, project.String())
 }
@@ -116,9 +115,9 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 	var pinned bool
 	var archivedBy *objectids.UserID
 	var archivedAt *time.Time
-	var conversationUUID, source string
+	var source string
 	var syncAt time.Time
-	dest := []any{&id, &name, &createdAt, &updatedAt, &metaBytes, &msgCount, &pinned, &archivedBy, &archivedAt, &conversationUUID, &source}
+	dest := []any{&id, &name, &createdAt, &updatedAt, &metaBytes, &msgCount, &pinned, &archivedBy, &archivedAt, &source}
 	if withSync {
 		dest = append(dest, &syncAt)
 	}
@@ -144,10 +143,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		"message_groups_count": msgCount,
 		"is_pinned":            pinned,
 		"is_archived":          archivedBy != nil,
-		// The chat has one id, its GUID; `uuid` repeats it for the clients
-		// that read the old member.
-		"uuid":   conversationUUID,
-		"source": source,
+		"source":               source,
 	}
 	// Client contract 1.11: the fork's source, from the server-owned meta key.
 	if ff := forkedFrom(meta); ff != nil {

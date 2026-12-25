@@ -1241,7 +1241,7 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": id, "uuid": id, "is_seen": isSeen,
+					"id": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}

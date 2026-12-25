@@ -206,7 +206,7 @@ func internalConfigurationListQuery(arguments map[string]any) (url.Values, *inte
 	}
 	for name, allowed := range map[string]map[string]struct{}{
 		"sort_by": {
-			"id": {}, "uuid": {}, "project_id": {}, "label": {}, "elitea_title": {}, "type": {},
+			"id": {}, "project_id": {}, "label": {}, "elitea_title": {}, "type": {},
 			"section": {}, "data": {}, "meta": {}, "shared": {}, "status_ok": {}, "status_logs": {},
 			"source": {}, "author_id": {}, "created_at": {}, "updated_at": {},
 		},

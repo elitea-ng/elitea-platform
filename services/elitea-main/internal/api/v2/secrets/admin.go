@@ -23,8 +23,8 @@ package secrets
 //   - `legacy/plugins/secrets/api/v2/{secrets,secret,hide}.py` — every `AdminAPI`
 //     method constructs a bare `VaultClient()` (no project), while every
 //     `ProjectAPI` method constructs `VaultClient.from_project(project_id)`. The
-//     `project_id` path segment is accepted and then IGNORED by all six admin
-//     methods, which is why admin_ui sends the placeholder `0`.
+//     legacy routes carried a `project_id` segment that no admin method read;
+//     here an administration route names no project.
 //   - The request and response bodies differ in every single method. Listing
 //     returns `{"name","secret":"******"}` rather than `{"name","secret_name"}`;
 //     reading returns `{"secret": …}` rather than a `SecretDetail`; creating
@@ -37,8 +37,8 @@ package secrets
 // — `internal/infra/storage/postgres_secret_vault.go` calls the same id
 // `currentAdminVaultID = "admin"` for its shared-admin fallback.
 //
-// So serving `administration` from the project handler with the placeholder `0`
-// really would have read and WRITTEN `project-0`: the wrong store, silently.
+// So serving `administration` from the project handler really would have read
+// and WRITTEN a project vault: the wrong store, silently.
 // The 501 was policy. This file is the handler it was pointing at.
 //
 // ## The global vault is shared into every project
@@ -114,7 +114,7 @@ var validSecretName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 /* ── wire shapes (the legacy ones, exactly) ───────────────────────────────── */
 
-// adminSecretListItem is one row of `GET …/secrets/administration/{projectID}`.
+// adminSecretListItem is one row of `GET …/secrets/administration`.
 // The value is always the literal mask — the listing never carries plaintext,
 // and the page fetches a single value on demand through AdminGet.
 type adminSecretListItem struct {
@@ -140,28 +140,26 @@ type adminSecretUpdateBody struct {
 
 // adminGate wraps an admin-mode handler in the central permission check.
 //
-// It is applied here rather than in `router.go` because the mode that selects
-// this handler is a PATH SEGMENT resolved at request time: one chi route serves
-// both modes, so route-level middleware could not gate one and not the other.
+// It is applied here rather than in `router.go`, because this package is
+// mounted as a sub-router and chi carries no per-route gate across a mount.
 //
 // Fail-closed by construction — `RequireCentralPermissions` answers 403 when the
 // resolver is nil, so a Handler built without one (the programmatic constructors
 // in applications/ and conversations/, which never serve HTTP) exposes nothing.
 //
-// It answers the gated handler itself, not its ServeHTTP method value, so that
-// withModes can tell the maintenance gate that the administration branch is an
-// administration-mode route gate (apimw.IsAdministrationGated).
-func (h *Handler) adminGate(permission string, next http.HandlerFunc) http.Handler {
+// It answers the middleware itself, so that the maintenance gate sees an
+// administration-mode route gate (apimw.IsAdministrationGate).
+func (h *Handler) adminGate(permission string) func(http.Handler) http.Handler {
 	return apimw.RequireCentralPermissions(
 		h.permissionResolver,
 		modeAdministration,
 		permission,
-	)(next)
+	)
 }
 
 /* ── handler methods ──────────────────────────────────────────────────────── */
 
-// AdminList answers `GET /secrets/secrets/administration/{projectID}` with every
+// AdminList answers `GET /secrets/secrets/administration` with every
 // global secret NAME, each masked. The legacy runtime returns `[]` shaped
 // exactly this way.
 //
@@ -186,7 +184,7 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-// AdminGet answers `GET /secrets/secret/administration/{projectID}/{name}` with
+// AdminGet answers `GET /secrets/secret/administration/{name}` with
 // `{"secret": "<value>"}`, or `{"secret": null}` when the name is unknown —
 // the legacy `secrets.get(secret)`, 200 either way.
 //
@@ -214,7 +212,7 @@ func (h *Handler) AdminGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]*string{"secret": nil})
 }
 
-// AdminCreate answers `POST /secrets/secret/administration/{projectID}/{name}`
+// AdminCreate answers `POST /secrets/secret/administration/{name}`
 // with body `{"secret": "<value>"}`.
 //
 // Unlike the legacy runtime it refuses to overwrite an existing name — see
@@ -261,7 +259,7 @@ func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Project secret was saved"})
 }
 
-// AdminUpdate answers `PUT /secrets/secret/administration/{projectID}/{name}`
+// AdminUpdate answers `PUT /secrets/secret/administration/{name}`
 // with body `{"secret":{"old_name":"…","value":"…"}}`.
 //
 // `old_name` names the entry being replaced and `{name}` is what it becomes, so
@@ -323,7 +321,7 @@ func (h *Handler) AdminUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Project secret was updated"})
 }
 
-// AdminDelete answers `DELETE /secrets/secret/administration/{projectID}/{name}`
+// AdminDelete answers `DELETE /secrets/secret/administration/{name}`
 // with 204. Deleting an unknown name is a no-op success, as in the legacy
 // runtime.
 func (h *Handler) AdminDelete(w http.ResponseWriter, r *http.Request) {
@@ -350,18 +348,6 @@ func (h *Handler) AdminDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// AdminHide answers `POST /secrets/hide/administration/{projectID}/{name}`.
-//
-// The legacy runtime refuses it with 401 and that sentence — the global vault
-// has no hidden section — so the route exists to say so rather than 404ing as
-// an unknown path. The admin page renders no hide control at all; this is the
-// contract, kept complete because elitea-sdk and qa/ speak to the same surface.
-func (h *Handler) AdminHide(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusUnauthorized, map[string]string{
-		"message": "There are no hidden secrets in administration mode",
-	})
 }
 
 /* ── small helpers ────────────────────────────────────────────────────────── */

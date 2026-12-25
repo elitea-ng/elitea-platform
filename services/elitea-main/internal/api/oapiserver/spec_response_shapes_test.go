@@ -121,7 +121,7 @@ func jsonSchemaRef(response any) string {
 // `active|suspended` enum. internal/api/v2/projects/handler.go's Project
 // struct has no status field, and it does carry owner_id, plugins,
 // keycloak_groups, create_success and groups, none of which the schema
-// declared. A live GET /api/v2/projects/project/default/1 therefore failed
+// declared. A live GET /api/v2/projects/project/default therefore failed
 // validation against its own spec on the missing required `status`, and the
 // generated TypeScript type promised a field the server never sends.
 //
@@ -359,9 +359,9 @@ func listSecretsSuccessSchema(t *testing.T) *openapi3.Schema {
 	if err != nil {
 		t.Fatalf("load %s: %v", shapeSpecPath, err)
 	}
-	item := document.Paths.Find("/secrets/secrets/{mode}/{projectID}")
+	item := document.Paths.Find("/secrets/secrets/default/{projectID}")
 	if item == nil || item.Get == nil {
-		t.Fatal("v2.yaml declares no GET /secrets/secrets/{mode}/{projectID}")
+		t.Fatal("v2.yaml declares no GET /secrets/secrets/default/{projectID}")
 	}
 	response := item.Get.Responses.Status(http.StatusOK)
 	if response == nil || response.Value == nil {

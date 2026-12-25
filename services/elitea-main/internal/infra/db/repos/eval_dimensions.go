@@ -32,7 +32,6 @@ func NewEvalDimensionsRepo(pool *pgxpool.Pool) *EvalDimensionsRepo {
 // step.
 const dimensionColumns = `
 	id::text,
-	id::text,
 	name,
 	COALESCE(description, ''),
 	tier,
@@ -55,7 +54,6 @@ func scanDimension(row pgx.Row) (evaluation.Dimension, error) {
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&d.ID,
-		&d.UUID,
 		&d.Name,
 		&d.Description,
 		&d.Tier,

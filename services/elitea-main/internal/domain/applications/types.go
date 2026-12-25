@@ -15,11 +15,7 @@ type Author struct {
 }
 
 type Application struct {
-	ID string `json:"id"`
-	// UUID is the applications.uuid column. It is a second, stable identity
-	// for the row; ID is the SERIAL primary key every other endpoint and the
-	// UI's /agents/$tab/$agentId route address the application by.
-	UUID        string `json:"uuid,omitempty"`
+	ID          string `json:"id"`
 	ProjectID   string `json:"project_id,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`

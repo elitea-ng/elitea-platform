@@ -187,7 +187,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ objectids.MessageID) {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
-					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.ID,
 					MessageID: "naive-utc", SenderUserID: objectids.UserIDFromTestNumber(1),
 				}}); err != nil {
 					t.Fatalf("write mention: %v", err)

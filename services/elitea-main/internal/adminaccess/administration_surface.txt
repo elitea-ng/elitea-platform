@@ -30,7 +30,7 @@ DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget
 DELETE /api/v2/elitea_core/register_descriptor/{projectID}
 DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
 DELETE /api/v2/projects/project/{mode}/{projectID}
-DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name}
+DELETE /api/v2/secrets/secret/administration/{name}
 GET /api/v2/admin/access/history
 GET /api/v2/admin/access/legacy_permissions
 GET /api/v2/admin/access/posture
@@ -144,8 +144,8 @@ GET /api/v2/elitea_core/project_user_activity/{mode}
 GET /api/v2/elitea_core/user_activity_summary/administration
 GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
 GET /api/v2/elitea_core/user_budgets/administration/{projectID}
-GET /api/v2/secrets/secret/{mode}/{projectID}/{name}
-GET /api/v2/secrets/secrets/{mode}/{projectID}
+GET /api/v2/secrets/secret/administration/{name}
+GET /api/v2/secrets/secrets/administration
 GET /api/v2/tracing/status/administration
 POST /api/v2/admin/access/legacy_permissions/{role}/replace
 POST /api/v2/admin/agent_identities
@@ -236,8 +236,7 @@ POST /api/v2/elitea_core/register_descriptor/{projectID}
 POST /api/v2/elitea_core/register_descriptor/{projectID}/activate
 POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate
 POST /api/v2/projects/project/{mode}
-POST /api/v2/secrets/hide/{mode}/{projectID}/{name}
-POST /api/v2/secrets/secret/{mode}/{projectID}/{name}
+POST /api/v2/secrets/secret/administration/{name}
 PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID}
 PUT /api/v2/admin/audit_export/sinks/{sink_id}
 PUT /api/v2/admin/branding/administration
@@ -282,4 +281,4 @@ PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}
 PUT /api/v2/configurations/configuration/{projectID}/{configID}
 PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget
 PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
-PUT /api/v2/secrets/secret/{mode}/{projectID}/{name}
+PUT /api/v2/secrets/secret/administration/{name}

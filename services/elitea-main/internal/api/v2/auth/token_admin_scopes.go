@@ -434,7 +434,7 @@ type tokenAdminScopesRequest struct {
 	AdminScopes *[]string `json:"admin_scopes"`
 }
 
-// TokenSetAdminScopes serves PUT /auth/token/{tokenUUID}/admin_scopes.
+// TokenSetAdminScopes serves PUT /auth/token/{tokenID}/admin_scopes.
 func (h *Handler) TokenSetAdminScopes(w http.ResponseWriter, r *http.Request) {
 	user, ok := identity.UserFromContext(r.Context())
 	if !ok {
@@ -460,9 +460,9 @@ func (h *Handler) TokenSetAdminScopes(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenID"))
 	if !parsed {
-		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
+		apierr.Write(w, apierr.BadRequest("invalid token id"))
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxTokenRequestBodyBytes)

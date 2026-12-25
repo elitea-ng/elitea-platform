@@ -149,7 +149,6 @@ func (l RunLimits) validateRuntime() error {
 // Suite is one stored suite row.
 type Suite struct {
 	ID          string `json:"id"`
-	UUID        string `json:"uuid,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	RunLimits

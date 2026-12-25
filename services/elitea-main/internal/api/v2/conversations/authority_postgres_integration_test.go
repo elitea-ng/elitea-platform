@@ -196,7 +196,7 @@ func TestChatAuthorityPrivateReadsMutationsAndFolders(t *testing.T) {
 	if err := repo.AddParticipant(ctx, testProject, private.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000008"}}); err != nil {
 		t.Fatal(err)
 	}
-	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "GET", "/00000000-0000-0000-0000-000000000001/conversations/"+private.UUID, "", 200)
+	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "GET", "/00000000-0000-0000-0000-000000000001/conversations/"+private.ID, "", 200)
 	sidebarResponse := callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "GET", "/00000000-0000-0000-0000-000000000001/folders?grouped=true", "", 200)
 	var sidebar map[string]any
 	if err := json.Unmarshal(sidebarResponse.Body.Bytes(), &sidebar); err != nil {

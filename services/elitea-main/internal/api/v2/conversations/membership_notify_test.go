@@ -59,7 +59,7 @@ func participantRepo(existing ...int) *mockRepo {
 			return listed, nil
 		},
 		getFn: func(_ context.Context, _, _ string) (conversations.Conversation, error) {
-			return conversations.Conversation{ID: "1", UUID: "conv-uuid", Name: "Release plan"}, nil
+			return conversations.Conversation{ID: "conv-uuid", Name: "Release plan"}, nil
 		},
 	}
 }
@@ -132,7 +132,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 	notifier := &recordingNotifier{}
 	repo := &mockRepo{
 		createFn: func(_ context.Context, projectID string, conv conversations.Conversation) (conversations.Conversation, error) {
-			conv.ID, conv.UUID, conv.ProjectID = "5", "new-uuid", projectID
+			conv.ID, conv.ProjectID = "new-uuid", projectID
 			return conv, nil
 		},
 	}
