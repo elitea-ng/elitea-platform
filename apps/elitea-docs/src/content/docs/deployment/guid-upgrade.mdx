@@ -292,7 +292,7 @@ The upgrade changes names. It does not make content again, and no model is calle
 Kept, with the GUID of its project, toolkit or agent in place of the number:
 
 - Wikis of DeepWiki, with their pages, search index and sections, and knowledge graphs of Inventory, with entities, relations, sources, vectors and the saved answers of the models. This is also true when DeepWiki or Inventory keep a database of their own.
-- The vector points of wikis, graphs, agent memory, memory toolkits and toolkit indexes, with their vectors. Each point is copied under its new key (a toolkit index only gets its project GUID). The old points stay for the keep time.
+- The vector points of wikis, graphs, agent memory, memory toolkits and toolkit indexes, with their vectors. Each point is copied under its new key (a toolkit index only gets its project GUID). A personal memory is copied to the GUID of its person. The old points stay for the keep time.
 - The refresh settings of Inventory sources and the confirmations of the people who switched them on. A confirmation keeps its digests, so it stays valid.
 - The icon and the context text of every project.
 - The sandbox receipts of the code runner, and the budget counters of the gateway.
@@ -304,7 +304,7 @@ Not kept:
 - The index of the sandbox dependency cache. It is only a cache: a run that finds no entry prepares its dependencies again and records them. The index names each bundle by an object key that holds the old project number, and every key the new server builds holds the GUID, so an old entry could only miss.
 - Rows of a project, toolkit or agent that no longer exists, and the tombstones of deleted toolkits. A tombstone names a toolkit that has no GUID.
 - The position of the Inventory refresh scan. The next scan starts again.
-- Vector points of an object that no longer exists, and memory points of a toolkit whose memory label was changed after they were written. The old platform could not find them either. They are not copied, the job counts them and logs each group, and the clean-up removes them with the other old points of the project.
+- Vector points of an object that no longer exists, personal memories of a person who no longer exists or whose owner cannot be read, and memory points of a toolkit whose memory label was changed after they were written. The old platform could not show them to anyone either. They are not copied, the job counts them and logs each group, and the clean-up removes them with the other old points of the project.
 
 Not done by the upgrade:
 
