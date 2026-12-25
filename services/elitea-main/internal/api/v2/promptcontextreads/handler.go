@@ -184,10 +184,10 @@ var _ CurrentChatConfigReader = (*CurrentChatConfigVaultReader)(nil)
 // preformatted naive timestamp because the current SQLAlchemy column is
 // TIMESTAMP WITHOUT TIME ZONE and Pydantic does not append a UTC designator.
 type CurrentProjectContext struct {
-	ID        *objectids.ConfigurationID  `json:"id"`
-	Content   string  `json:"content"`
-	Enabled   bool    `json:"enabled"`
-	UpdatedAt *string `json:"updated_at"`
+	ID        *objectids.ConfigurationID `json:"id"`
+	Content   string                     `json:"content"`
+	Enabled   bool                       `json:"enabled"`
+	UpdatedAt *string                    `json:"updated_at"`
 }
 
 type CurrentProjectContextReader interface {

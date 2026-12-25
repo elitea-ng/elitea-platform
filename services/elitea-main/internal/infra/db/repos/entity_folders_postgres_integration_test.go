@@ -180,14 +180,14 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	}
 	// An entity of another kind, a folder of another kind and a missing entity are all 404.
 	for name, err := range map[string]error{
-		"pipeline as agent":  move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
-		"agent as pipeline":  move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
-		"mcp as toolkit":     move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
-		"toolkit as mcp":     move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
-		"agent into skill":   move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
-		"missing entity":     move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
-		"missing folder":     move(entityfolders.KindSkill, entityTestOID(601), strPtr("00000000-0000-0000-0000-000000009999")),
-		"folder of no GUID":  move(entityfolders.KindSkill, entityTestOID(601), strPtr("1")),
+		"pipeline as agent": move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
+		"agent as pipeline": move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
+		"mcp as toolkit":    move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
+		"toolkit as mcp":    move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
+		"agent into skill":  move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
+		"missing entity":    move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
+		"missing folder":    move(entityfolders.KindSkill, entityTestOID(601), strPtr("00000000-0000-0000-0000-000000009999")),
+		"folder of no GUID": move(entityfolders.KindSkill, entityTestOID(601), strPtr("1")),
 	} {
 		if apiStatus(err) != 404 {
 			t.Errorf("%s: status %d, err %v", name, apiStatus(err), err)
