@@ -1,13 +1,9 @@
 /**
  * Configured i18next instance (spec N3, §2.5, §9.3 unit S8).
  *
- * A single `en` bundle (`./en.json`), no HTTP backend, no language
- * detector: the old app never shipped a language switcher and N3 keeps
- * shipping *translations* out of scope. What IS in scope is the extraction
- * *discipline* this instance makes real — every user-visible string in JSX
- * must flow through `t()` (`./t.ts`) instead of being written inline — so
- * adding a second locale later is a config change here (a new `resources`
- * entry + a language selector somewhere in the app), not a second rewrite.
+ * English (`./en.json`) is bundled and is the fallback of every other
+ * language; those are loaded when a person uses one (`./locales.ts`). Every
+ * user-visible string in JSX must flow through `t()` (`./t.ts`).
  *
  * `resources` is passed inline (no backend plugin), so `.init()` populates
  * the resource store synchronously even though it returns a `Promise` —
