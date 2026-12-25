@@ -62,7 +62,7 @@ SELECT '00000000-0000-0000-0000-000000009202', id FROM public.auth_core__role WH
 }
 
 func newCloudSwitchRouter(pool *pgxpool.Pool, userID objectids.UserID, projectPermissions ...string) http.Handler {
-	id := fmt.Sprintf("%s", userID)
+	id := userID.String()
 	user := auth.User{ID: id, UserID: id, Email: "ce-" + id + "@autotest.local"}
 	// A browser session: only it carries the administration set (ADR-0059 R1.2a).
 	return asConsoleSession(NewRouter(RouterConfig{

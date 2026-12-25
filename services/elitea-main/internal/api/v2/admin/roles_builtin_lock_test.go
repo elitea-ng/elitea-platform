@@ -14,7 +14,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -30,11 +29,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
-
-// seedTableDDLPattern matches the CREATE SCHEMA and the CREATE TABLE up to the
-// first line that closes the column list, whatever its indentation.
-var seedTableDDLPattern = regexp.MustCompile(
-	`(?s)CREATE SCHEMA IF NOT EXISTS elitea_auth;\s*CREATE TABLE IF NOT EXISTS elitea_auth\.admin_role_seeds \(.*?\n\s*\);`)
 
 // seedBuiltIn creates the administration role if absent and gives it a seed row.
 func seedBuiltIn(t *testing.T, pool *pgxpool.Pool, name string) {

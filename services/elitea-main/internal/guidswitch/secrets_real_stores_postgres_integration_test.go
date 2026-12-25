@@ -43,14 +43,6 @@ type realSeed struct {
 	args func(sealed [][]byte) []any
 }
 
-func digestOf(b byte) []byte {
-	out := make([]byte, 32)
-	for i := range out {
-		out[i] = b
-	}
-	return out
-}
-
 // seeds is one live row for each real store, with every moving id set to a number
 // of an object that exists (project 1, toolkit 1 of project 1).
 func seeds(expires time.Time) []realSeed {

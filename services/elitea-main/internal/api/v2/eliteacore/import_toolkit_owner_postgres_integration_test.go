@@ -140,9 +140,9 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 		"import_uuid": "tk-foreign",
 		// Every field an export from another installation could plausibly use
 		// to name its original owner.
-		"owner_id":  fmt.Sprintf("%s", importAbsentUID),
-		"author_id": fmt.Sprintf("%s", importAbsentUID),
-		"user_id":   fmt.Sprintf("%s", importAbsentUID),
+		"owner_id":  importAbsentUID.String(),
+		"author_id": importAbsentUID.String(),
+		"user_id":   importAbsentUID.String(),
 		"settings":  map[string]any{},
 	}})
 
@@ -292,7 +292,7 @@ func importToolkits(t *testing.T, pool *pgxpool.Pool, entities []any) map[string
 		bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: fmt.Sprintf("%s", importCallerID)}))
+		auth.User{ID: importCallerID.String()}))
 
 	recorder := httptest.NewRecorder()
 	importRouter(eliteacore.NewHandler(pool)).ServeHTTP(recorder, request)

@@ -26,7 +26,6 @@ package social_test
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -47,7 +46,7 @@ func TestFeedbacksAnswer404ForAProjectThatDoesNotExist(t *testing.T) {
 	do := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: fmt.Sprintf("%s", adminID)}))
+			auth.User{ID: adminID.String()}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		return recorder

@@ -1,8 +1,6 @@
 package repos
 
 import (
-	"strings"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -36,10 +34,3 @@ func tenantSchema(projectID string) (string, error) {
 // GUID. The name is older than the switch; the callers that read a row of an
 // object table (agent, version) still use it.
 func isNumericRowID(id string) bool { return tenantschema.Valid(id) }
-
-// isDecimalRowID reports whether id is the text of a number: the id of a row
-// that keeps its number (a message). It is not isNumericRowID, which
-// since the switch asks for a GUID.
-func isDecimalRowID(id string) bool {
-	return id != "" && strings.Trim(id, "0123456789") == ""
-}

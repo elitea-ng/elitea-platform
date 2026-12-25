@@ -794,7 +794,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// transaction and before the gate of the insert below reads the answers.
 	// Its locks are those of lockEarlierAnswers.
 	if personsNewQuestion(admission) && currentProjectID.Valid() {
-		actor := objectids.UserID{}
+		var actor objectids.UserID
 		if admission.CurrentTurn != nil {
 			actor = admission.CurrentTurn.ActorUserID
 		} else {

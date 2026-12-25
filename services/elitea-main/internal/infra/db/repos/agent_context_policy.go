@@ -117,6 +117,5 @@ func decodeFrozenContextPolicy(encoded, storedDigest []byte, conversationID, gen
 }
 
 func validContextPolicyIdentity(projectID objectids.ProjectID, actorID objectids.UserID, conversationID string) bool {
-	const maxRowID = 1<<31 - 1
 	return projectID.Valid() && actorID.Valid() && uuid.Validate(conversationID) == nil
 }

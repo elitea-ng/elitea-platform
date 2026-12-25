@@ -37,9 +37,6 @@ type fakeChatStore struct {
 	listErr      error
 	addErr       error
 	updateErr    error
-	// nextID numbers the participants the fake creates, so an add is visible
-	// to the read that follows it.
-	nextID objectids.ParticipantID
 }
 
 func (f *fakeChatStore) ListMessageGroups(

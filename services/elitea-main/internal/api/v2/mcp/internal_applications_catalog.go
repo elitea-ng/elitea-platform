@@ -285,10 +285,6 @@ func stringProperty(description string) map[string]any {
 	return map[string]any{"type": "string", "description": description}
 }
 
-func intProperty(description string) map[string]any {
-	return map[string]any{"type": "integer", "minimum": 1, "description": description}
-}
-
 // guidPattern is the canonical text of an id: lower case, 36 characters. The
 // server answers a number or any other text as an unknown id, but the schema
 // tells a client what an id looks like.

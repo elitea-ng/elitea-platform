@@ -240,7 +240,7 @@ func publishAttributionPublish(
 	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(fixture.projectID), fixture.versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
-	principal := auth.User{ID: fmt.Sprintf("%s", userID), UserID: fmt.Sprintf("%s", userID)}
+	principal := auth.User{ID: userID.String(), UserID: userID.String()}
 	request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

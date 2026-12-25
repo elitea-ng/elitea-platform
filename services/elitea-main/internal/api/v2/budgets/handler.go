@@ -61,7 +61,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -227,12 +226,6 @@ func numeric(text *string) *json.Number {
 // not a project, exactly as a GUID that names none.
 func projectPath(r *http.Request) (objectids.ProjectID, bool) {
 	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
-}
-
-// pathID reads a user number of the address.
-func pathID(r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	return value, err == nil && value > 0
 }
 
 // callerID is the authenticated user's own id, which the project-scoped reads

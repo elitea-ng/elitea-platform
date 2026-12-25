@@ -128,7 +128,7 @@ SELECT EXISTS (
 }
 
 func newMemberWriteRouter(pool *pgxpool.Pool, userID objectids.UserID) http.Handler {
-	id := fmt.Sprintf("%s", userID)
+	id := userID.String()
 	user := auth.User{ID: id, UserID: id, Email: "f1-" + id + "@autotest.local"}
 	// The admin panel's caller is a browser session, and since ADR-0059 R1.2a
 	// only a browser credential carries its owner's administration set: the

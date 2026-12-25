@@ -45,7 +45,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1065,9 +1064,6 @@ func plainText(s string) bool {
 	}
 	return true
 }
-
-// formatID is a positive id in decimal.
-func formatID(id int64) string { return strconv.FormatInt(id, 10) }
 
 // egressProvenanceOnly reports whether an egress provenance names its
 // destination (url_host) and no content: no toolkit, MCP server, document,

@@ -222,7 +222,7 @@ func (p JSONPath) SQL() string {
 	for _, seg := range p.Segs {
 		switch {
 		case seg.Each && seg.WhereKey != "":
-			b.WriteString(fmt.Sprintf(`[*] ? (@.%s == "%s")`, seg.WhereKey, seg.WhereValue))
+			fmt.Fprintf(&b, `[*] ? (@.%s == "%s")`, seg.WhereKey, seg.WhereValue)
 		case seg.Each:
 			b.WriteString("[*]")
 		case seg.Deep:

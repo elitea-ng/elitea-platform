@@ -7,7 +7,6 @@ package admin_test
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -85,5 +84,3 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 		t.Fatalf("lifting a suspension: %d %s, want 200", rec.Code, rec.Body.String())
 	}
 }
-
-func itoa[T ~int | ~int64](n T) string { return strconv.FormatInt(int64(n), 10) }

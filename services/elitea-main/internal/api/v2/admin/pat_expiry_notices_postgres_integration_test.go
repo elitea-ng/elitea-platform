@@ -34,14 +34,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-const (
-	// the token owner: the only person who may be told
-	// a second user, who must be told nothing (ELITEA-0756)
-	patExpiryProjectID = 9100
-)
-
+// patExpiryOwnerID is the token owner: the only person who may be told.
 var patExpiryOwnerID = objectids.UserIDFromTestNumber(9101)
 
+// patExpiryBystanderID is a second user, who must be told nothing (ELITEA-0756).
 var patExpiryBystanderID = objectids.UserIDFromTestNumber(9102)
 
 type patExpiryRunResult struct {

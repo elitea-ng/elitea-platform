@@ -306,8 +306,6 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func int64Ptr(v int64) *int64 { return &v }
-
 // userPtr is the person of an audit row: nil for the zero id, which names nobody.
 func userPtr(id objectids.UserID) *objectids.UserID {
 	if !id.Valid() {
