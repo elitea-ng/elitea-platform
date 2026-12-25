@@ -264,7 +264,7 @@ ORDER BY m.created_at DESC, m.id DESC`, userID, ProjectRequestIssueType)
 // lookupIssueType reads the one immutable field AdministrationRequestUpdate
 // needs to route a decision, without taking the row lock
 // decideProjectRequest needs for the write itself.
-func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error) {
+func (h *Handler) lookupIssueType(ctx context.Context, id objectids.ObjectID) (string, error) {
 	var issueType string
 	err := h.pool.QueryRow(ctx, `SELECT issue_type FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&issueType)
@@ -287,7 +287,7 @@ func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error)
 // `pending`, so an operator sees an ordinary undecided request to retry
 // (or reject), never an "approved" row with no project behind it.
 func (h *Handler) decideProjectRequest(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	if status == statusApproved && h.provisioner == nil {
 		return nil, fmt.Errorf("%w: no project provisioner is configured", errProjectProvisioningFailed)

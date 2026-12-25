@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -1742,7 +1741,6 @@ RETURNING `+attestationColumns, a.ProjectID, string(a.Kind), a.CustomKind, strin
 // not have. A toolkit or an index is not checked: their stores differ by
 // type and the id is a reference the GRC tool owns.
 func subjectExists(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) error {
-	id, err := strconv.ParseInt(subjectID, 10, 64)
 	switch subjectType {
 	case agentlifecycle.SubjectAgent:
 		application, ok := objectids.Param[objectids.ApplicationID](subjectID)
@@ -1753,16 +1751,21 @@ func subjectExists(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 			return err
 		}
 	case agentlifecycle.SubjectRelease:
-		if err != nil || id <= 0 {
-			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A release subject is the release's numeric id.")
+		release, ok := objectids.Param[objectids.ReleaseID](subjectID)
+		if !ok {
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A release subject is the release's GUID.")
 		}
 		var exists bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.application_releases
-WHERE tenant_project_id = $1 AND id = $2)`, projectID, id).Scan(&exists); err != nil {
+WHERE tenant_project_id = $1 AND id = $2)`, projectID, release).Scan(&exists); err != nil {
 			return fmt.Errorf("agent lifecycle: read the release: %w", err)
 		}
 		if !exists {
 			return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The release is not a release of this project.")
+		}
+	case agentlifecycle.SubjectConnector:
+		if _, ok := objectids.Param[objectids.ObjectID](subjectID); !ok {
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A connector subject is the connector request's GUID.")
 		}
 	}
 	return nil

@@ -257,7 +257,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	var created struct {
-		ID        int64               `json:"id"`
+		ID        objectids.ObjectID  `json:"id"`
 		ProjectID objectids.ProjectID `json:"project_id"`
 		IssueType string              `json:"issue_type"`
 		EntityID  string              `json:"entity_id"`
@@ -292,7 +292,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	var mineBody struct {
 		Total int `json:"total"`
 		Rows  []struct {
-			ID int64 `json:"id"`
+			ID objectids.ObjectID `json:"id"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(mine.Body.Bytes(), &mineBody); err != nil {
@@ -346,7 +346,7 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	created := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
 		map[string]string{"name": "Ordinary name", "description": "Filed earlier."})
 	var row struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || created.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, err = %v, body = %s", created.Code, err, created.Body.String())
@@ -388,7 +388,7 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -458,7 +458,7 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -491,10 +491,10 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		}
 	}
 	if found == nil {
-		t.Fatalf("request %d not found in the approved queue (rows: %+v)", createdRow.ID, listing.Rows)
+		t.Fatalf("request %s not found in the approved queue (rows: %+v)", createdRow.ID, listing.Rows)
 	}
 	if found.CreatedProjectID == nil {
-		t.Fatalf("queue row for request %d carries no created_project_id", createdRow.ID)
+		t.Fatalf("queue row for request %s carries no created_project_id", createdRow.ID)
 	}
 	if *found.CreatedProjectID != decided.CreatedProjectID {
 		t.Errorf("queue row created_project_id = %s, want %s (the decide response's own answer)",
@@ -522,7 +522,7 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -574,7 +574,7 @@ func TestApprovingAProjectRequestTwiceProvisionsOnlyOnce(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
