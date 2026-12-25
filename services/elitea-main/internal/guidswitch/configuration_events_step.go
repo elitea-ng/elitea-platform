@@ -46,7 +46,7 @@ UPDATE `+configurationEventsTable+`
    SET state = 'DEAD', dead_at = clock_timestamp(), last_error_code = 'ACTOR_NOT_FOUND', updated_at = clock_timestamp(),
        attempt_count = greatest(attempt_count, 1), last_attempt_at = COALESCE(last_attempt_at, clock_timestamp()),
        lease_owner = NULL, lease_expires_at = NULL
- WHERE state NOT IN ('DELIVERED', 'DEAD') AND actor_id = `+nilGUID)
+ WHERE state NOT IN ('DELIVERED', 'DEAD') AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS person WHERE person.id = actor_id)`)
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: give up the configuration changes of people who are gone: %w", err)
 	}

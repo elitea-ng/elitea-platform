@@ -215,8 +215,8 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		}
 		return providerTables[table] || providerOwnTable(table)
 	}
-	for key := range converted {
-		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !addedSeq(key) && !ofProvider(key) {
+	for key, value := range converted {
+		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !addedSeq(key, value) && !ofProvider(key) {
 			diffs = append(diffs, key+onlyInConverted)
 		}
 	}
@@ -254,14 +254,20 @@ var addedBySwitch = map[string]bool{
 
 // addedSeq says whether a signature key is the internal column seq of a kind that
 // keeps its old number there. The switch adds it when no migration has made it, so
-// a database that has not run the switch does not have it.
-func addedSeq(key string) bool {
+// a database that has not run the switch does not have it. PostgreSQL 18 keeps
+// "seq is not null" as a constraint, which comes with the column.
+func addedSeq(key, value string) bool {
+	kind, name, _ := strings.Cut(key, " ")
+	table, _, _ := cutLast(name, ".")
+	if kind != "column" && (kind != "constraint" || value != "n columns=seq") {
+		return false
+	}
 	for _, k := range kindTable {
-		table := k.Table
+		own := k.Table
 		if !k.Shared {
-			table = "p_*." + table
+			own = "p_*." + own
 		}
-		if k.KeepSeq && key == "column "+table+".seq" {
+		if k.KeepSeq && table == own && (kind == "constraint" || strings.HasSuffix(name, ".seq")) {
 			return true
 		}
 	}

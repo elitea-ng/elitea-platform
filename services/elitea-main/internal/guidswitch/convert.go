@@ -196,6 +196,9 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 				fn, self = "guids_of", "0::bigint"
 			}
 			using := fmt.Sprintf(`elitea_switch.%[1]s(%[2]s, %[3]s, %[4]s)`, fn, c.kindSQL(), c.scopeSQL(sc, self), ident)
+			if c.namesPeopleForGood(notNull) {
+				using = fmt.Sprintf(`COALESCE(%s, %s)`, using, deletedPersonSQL(ident))
+			}
 			if notNull && c.Class == ClassScalar {
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
 				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
@@ -364,6 +367,9 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
 		// a number without an object.
 		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
+		if c.namesPeopleForGood(notNull) {
+			cond += ` AND ` + deletedPersonSQL(ident) + ` IS NULL`
+		}
 	}
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {

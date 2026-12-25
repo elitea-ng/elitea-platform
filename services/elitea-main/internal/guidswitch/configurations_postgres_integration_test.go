@@ -153,6 +153,9 @@ func TestTheConfigurationsAndWhatNamesThemAreGUIDsAfterTheUpgrade(t *testing.T) 
 	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox WHERE snapshot_digest = sha256(convert_to(sanitized_snapshot::text, 'UTF8'))`))
 	require.Equal(t, "DEAD/ACTOR_NOT_FOUND", guid(`SELECT state || '/' || last_error_code FROM elitea_runtime.configuration_lifecycle_outbox WHERE event_id = $1::uuid`, nobody))
 
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox AS event JOIN elitea_audit.guid_number_map AS map ON map.guid = event.actor_id
+ WHERE event.event_id = $1::uuid AND map.kind = 'deleted_user' AND map.old_number = 9999`, nobody), "the row still names one person, and the map knows the old number")
+
 	// Tags, memory, folders, indexes and schedules.
 	require.Equal(t, blue, guid(q(`SELECT tag_id::text FROM $S.application_version_tag_association`)))
 	require.Equal(t, entry, guid(q(`SELECT DISTINCT entry_id::text FROM $S.agent_memory_entry_versions WHERE version = 1 AND status = 'active'`)))

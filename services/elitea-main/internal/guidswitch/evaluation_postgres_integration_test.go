@@ -38,7 +38,7 @@ INSERT INTO p_1.eval_runs (id, uuid, dataset_id, application_id, application_ver
   (1, 'f0000000-0000-4000-8000-000000000001', 1, 1, 1, '2026-01-01', '{"cases": [{"id": "1", "order_index": 0}, {"id": "3", "order_index": 1}],
     "dimensions": {"4": {"name": "tone"}, "9": {"name": "old"}}, "bindings": [{"dimension_id": "4", "weight": 1}, {"dimension_id": "9", "weight": 1}],
     "suite_id": "1", "suite_overrides": {"dimensions": ["4"], "excluded_cases": ["2"]}}'),
-  (2, 'c0000000-0000-4000-8000-000000000002', 1, 1, 1, '2026-01-01', '{}'),
+  (2, 'c2000000-0000-4000-8000-000000000002', 1, 1, 1, '2026-01-01', '{}'),
   (3, 'a0000000-0000-4000-8000-000000000003', 1, 1, 1, '2026-01-01', '{}');
 INSERT INTO p_2.eval_runs (id, uuid, dataset_id, created_at) VALUES (1, 'e0000000-0000-4000-8000-000000000001', 1, '2026-01-01');
 INSERT INTO p_1.eval_results (run_id, dataset_case_id, dimension_id, status, native_score, normalized_score) VALUES
@@ -78,7 +78,7 @@ func TestEvaluationAndMonitoringAreGUIDsAfterTheUpgrade(t *testing.T) {
 	exec(t, pool, evaluationRows)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	const (
-		run1, run2, run3     = "f0000000-0000-4000-8000-000000000001", "c0000000-0000-4000-8000-000000000002", "a0000000-0000-4000-8000-000000000003"
+		run1, run2, run3     = "f0000000-0000-4000-8000-000000000001", "c2000000-0000-4000-8000-000000000002", "a0000000-0000-4000-8000-000000000003"
 		dataset1             = "d1000000-0000-4000-8000-000000000001"
 		case1, case2         = "ca000000-0000-4000-8000-000000000001", "c0000000-0000-4000-8000-000000000002"
 		dimension4           = "d4000000-0000-4000-8000-000000000004"
