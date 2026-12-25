@@ -51,7 +51,7 @@ tools:
         permission: admin.auth.users
         personal_data: true
         arguments:
-          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: user_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One person's GUID. }
           - { name: client_id, in: query, type: string, max_length: 128, pattern: '^[A-Za-z0-9_.:-]{1,128}$', summary: One client id. }
         paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
 
@@ -99,7 +99,7 @@ tools:
         permission: access.roles.view
         personal_data: true
         arguments:
-          - { name: user_id, in: path, type: integer, required: true, summary: The person's id. }
+          - { name: user_id, in: path, type: string, required: true, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: The person's GUID. }
         paging: { style: none }
       - name: history
         summary: Role changes, elevations and central overrides, newest first.
@@ -108,7 +108,7 @@ tools:
         permission: access.roles.view
         personal_data: true
         arguments:
-          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: user_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One person's GUID. }
           - { name: role, in: query, type: string, max_length: 64, pattern: '^[A-Za-z0-9_.-]{1,64}$', summary: One role name. }
         omit: [credential_kind]
         paging: { style: cursor, limit: limit, cursor: cursor, max: 100, items: rows, next: next_cursor }
@@ -148,7 +148,7 @@ tools:
         personal_data: true
         path: { mode: administration }
         arguments:
-          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: user_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One person's GUID. }
           - { name: project_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One project's GUID. }
           - { name: is_error, in: query, type: boolean, summary: Only failed requests. }
           - { name: date_from, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: Start of the period (ISO date and time). }
